@@ -1436,6 +1436,7 @@
       "yourPhoto": "Your photo: {name}",
       "noPreview": "No preview of this file",
       "noSuggestions": "No suggestions for this photo. Type a species name to compare.",
+      "alreadyFiled": "{reason}, so it's filed as {species}.",
       "referencePosition": "{current} of {total}",
       "search": "e.g. {example}",
       "searchAny": "e.g. Song Sparrow",

@@ -89,6 +89,36 @@ const shown = () => screen.getByTestId("import-compare").querySelectorAll("figca
 beforeEach(() => document.body.replaceChildren());
 
 describe("ImportCompareView", () => {
+  it("says it's still matching, then that an edited copy takes the photo it was made from's species", () => {
+    const props = {
+      target: { key: "e1", group: null },
+      regionId: null,
+      photoUrl: () => "/e1.jpg",
+      nameOf: () => "e1.jpg",
+      onConfirm: vi.fn(),
+      onClose: vi.fn(),
+    };
+    const { rerender } = render(
+      <ImportCompareView rows={[row("e1", { suggestions: [], isInspecting: true })]} {...props} />,
+    );
+    expect(screen.getByText("Finding species suggestions")).toBeTruthy();
+    rerender(
+      <ImportCompareView
+        rows={[
+          row("e1", {
+            suggestions: [],
+            isInspecting: false,
+            speciesId: "s1",
+            speciesLabel: "Song Sparrow",
+            editedVersionOf: { captureId: "c1", speciesName: "Song Sparrow" },
+          }),
+        ]}
+        {...props}
+      />,
+    );
+    expect(screen.getByText(/so it's filed as Song Sparrow/)).toBeTruthy();
+  });
+
   it("Skip moves to the next photo without confirming or marking anything", () => {
     const { onConfirm, onNoAnimal } = setup();
     fireEvent.click(screen.getByRole("button", { name: /^Skip/ }));

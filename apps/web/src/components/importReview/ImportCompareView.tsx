@@ -371,6 +371,13 @@ export default function ImportCompareView<R extends ReviewRowBase>({
   const openRight = () => setViewer("right");
   const shownBox = draft ? null : row.chosenBox;
   const failed = matchError?.key === currentKey ? matchError.message : null;
+  const known = row.editedVersionOf ?? row.rawMatch;
+  const filedWith = known
+    ? {
+        reason: row.editedVersionOf ? t("import.review.meta.editedVersion") : t("import.review.meta.rawMatch"),
+        species: known.speciesName,
+      }
+    : null;
   const meta = metaLine([
     percent != null
       ? t("species.suggestion.match", { percent: formatPercent(percent / 100) })
@@ -604,9 +611,23 @@ export default function ImportCompareView<R extends ReviewRowBase>({
                 </p>
               ) : active ? (
                 <PhotoPlaceholder className="h-full w-full" />
+              ) : row.isInspecting ? (
+                <p
+                  role="status"
+                  className="flex h-full w-full items-center justify-center gap-2 p-4 text-center text-callout text-muted"
+                >
+                  <InlineSpinner size="sm" />
+                  {t("import.review.findingSuggestions")}
+                </p>
               ) : (
-                <p className="flex h-full w-full items-center justify-center p-4 text-center text-callout text-muted">
-                  {t("import.compare.noSuggestions")}
+                // An edit or RAW of a photo already in Lifer takes its species, so there's nothing to match.
+                <p
+                  role="status"
+                  className="flex h-full w-full items-center justify-center p-4 text-center text-callout text-muted"
+                >
+                  {filedWith
+                    ? t("import.compare.alreadyFiled", { reason: filedWith.reason, species: filedWith.species })
+                    : t("import.compare.noSuggestions")}
                 </p>
               )}
             </ZoomPane>
