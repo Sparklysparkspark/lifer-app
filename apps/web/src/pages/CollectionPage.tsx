@@ -8,7 +8,7 @@ import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { useSettings } from "../hooks/useSettings";
 import { Spinner } from "../components/LoadingScreen";
 import EmptyState from "../components/EmptyState";
-import { useCollectionUrlState } from "./collection/useCollectionUrlState";
+import { ALL_REGIONS, useCollectionUrlState } from "./collection/useCollectionUrlState";
 import { useCollectionDisplayPrefs } from "./collection/useCollectionDisplayPrefs";
 import { useRegionTree } from "./collection/useRegionTree";
 import { useTaxonAvailability } from "./collection/useTaxonAvailability";
@@ -78,6 +78,7 @@ export default function CollectionPage() {
   const url = useCollectionUrlState();
   const {
     regionId,
+    regionParam,
     taxonFilters,
     singleTaxonFilter,
     seaZoneIds: explicitSeaZoneIds,
@@ -99,11 +100,12 @@ export default function CollectionPage() {
   const [namedCountries, setNamedCountries] = useState<string[]>([]);
   const tree = useRegionTree(regionId, namedCountries);
   const setRegionParam = useCallback(
-    (id: string | null, options?: { replace?: boolean }) => updateParam("region", id, options),
+    (id: string | null, options?: { replace?: boolean }) => updateParam("region", id ?? ALL_REGIONS, options),
     [updateParam],
   );
   const { firstRunPrompt, regionResolved, navigateToRegion } = useFirstRunRegion({
     regionId,
+    regionParam,
     setRegionParam,
     regionsLoaded: tree.regionsLoaded,
     allRegions: tree.allRegions,
@@ -147,6 +149,7 @@ export default function CollectionPage() {
   );
   const data = useCollectionData({
     regionId,
+    regionParam,
     taxonRaw: url.taxonRaw,
     singleTaxonFilter,
     seaZoneIds,

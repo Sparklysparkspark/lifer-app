@@ -48,6 +48,7 @@ export function storedLastRegionId(): string | null {
 
 export function useCollectionData({
   regionId,
+  regionParam,
   taxonRaw,
   singleTaxonFilter,
   seaZoneIds,
@@ -59,6 +60,8 @@ export function useCollectionData({
   photographedIn = "anywhere",
 }: {
   regionId: string | null;
+  /** ?region= as written; null (absent) means the last region is about to be restored. */
+  regionParam: string | null;
   taxonRaw: string;
   singleTaxonFilter: TaxonFilter | undefined;
   seaZoneIds: string[];
@@ -74,7 +77,15 @@ export function useCollectionData({
   // Arriving from the nav has no ?region= yet (it's restored after the first render), so the
   // cache is looked up by the region about to be restored.
   const [initial] = useState(() =>
-    collectionCache.get(cacheKey(regionId ?? storedLastRegionId(), taxonRaw, seaZoneIds, includeLand, photographedIn)),
+    collectionCache.get(
+      cacheKey(
+        regionParam === null ? storedLastRegionId() : regionId,
+        taxonRaw,
+        seaZoneIds,
+        includeLand,
+        photographedIn,
+      ),
+    ),
   );
   const [items, setItemsState] = useState<CollectionItem[] | null>(initial?.items ?? null);
   const [regionMeta, setRegionMeta] = useState<RegionMeta | null>(initial?.regionMeta ?? null);

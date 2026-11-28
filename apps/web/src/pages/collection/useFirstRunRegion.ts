@@ -17,12 +17,15 @@ export function startsOnboarding(o: {
 // exactly one downloaded country, jump straight into it.
 export function useFirstRunRegion({
   regionId,
+  regionParam,
   setRegionParam,
   regionsLoaded,
   allRegions,
   downloadedCountryNames,
 }: {
   regionId: string | null;
+  /** ?region= as written: null when absent, ALL_REGIONS for the whole collection on purpose. */
+  regionParam: string | null;
   setRegionParam: (id: string | null, options?: { replace?: boolean }) => void;
   regionsLoaded: boolean;
   allRegions: RegionSummary[];
@@ -31,21 +34,17 @@ export function useFirstRunRegion({
   // Decided once, from the URL and storage as the page first renders: restore a stored region,
   // or (with none) wait for the region list and then show the first-run prompt.
   const [decision] = useState<{ restore: string | null; pending: boolean }>(() => {
-    if (regionId) return { restore: null, pending: false };
-    try {
-      const lastRegionId = localStorage.getItem("lifer:lastRegionId");
-      if (lastRegionId) return { restore: lastRegionId, pending: false };
-    } catch {
-      // Storage disabled: fall through to the first-run decision.
-    }
-    return { restore: null, pending: true };
+    if (regionParam !== null) return { restore: null, pending: false };
+    const lastRegionId = storedRegionId();
+    return lastRegionId ? { restore: lastRegionId, pending: false } : { restore: null, pending: true };
   });
   const [firstRunPrompt, setFirstRunPrompt] = useState(false);
   const [pendingFirstRunDecision, setPendingFirstRunDecision] = useState(decision.pending);
-  // Gates the first fetch until the restored region is in the URL, so the page doesn't load the
-  // whole collection first. Latched: leaving the region later doesn't un-resolve it.
-  const [regionResolved, setRegionResolved] = useState(false);
-  if (!regionResolved && (decision.restore === null || regionId)) setRegionResolved(true);
+  // Any arrival with no ?region= brings the last region back, also the sidebar's Collection link
+  // while this page is open (it doesn't remount). "All species" writes ?region=all instead.
+  const restoreTo = regionParam === null ? storedRegionId() : null;
+  // Gates the fetch until the restored region is in the URL, so the whole collection never loads first.
+  const regionResolved = restoreTo === null;
 
   const navigateToRegion = useCallback(
     (id: string | null) => {
@@ -55,15 +54,11 @@ export function useFirstRunRegion({
     [setRegionParam],
   );
 
-  // setRegionParam writes the URL, so it runs after render. Latched to once: a new setRegionParam
-  // (it changes with the URL) mustn't send the user back to the stored region.
-  const restored = useRef(false);
+  // setRegionParam writes the URL, so it runs after render. Replaces the bare page: as its own
+  // history entry, Back would land on it and bounce forward.
   useEffect(() => {
-    if (restored.current || !decision.restore) return;
-    restored.current = true;
-    // Replaces the bare page: as its own history entry, Back would land on it and bounce forward.
-    setRegionParam(decision.restore, { replace: true });
-  }, [decision.restore, setRegionParam]);
+    if (restoreTo) setRegionParam(restoreTo, { replace: true });
+  }, [restoreTo, setRegionParam]);
 
   useEffect(() => {
     if (!regionId) return;
@@ -95,7 +90,9 @@ export function useFirstRunRegion({
   // on its own once a second country is downloaded.
   const onlyName = downloadedCountryNames?.size === 1 ? [...downloadedCountryNames][0] : null;
   const autoRegionId =
-    regionResolved && !regionId && onlyName ? (allRegions.find((r) => r.name === onlyName)?.id ?? null) : null;
+    regionResolved && regionParam === null && onlyName
+      ? (allRegions.find((r) => r.name === onlyName)?.id ?? null)
+      : null;
   if (autoRegionId && firstRunPrompt) setFirstRunPrompt(false);
   useEffect(() => {
     if (autoRegionId) setRegionParam(autoRegionId, { replace: true });
@@ -123,4 +120,13 @@ export function restoreFallback(
     .sort((a, b) => a.name.localeCompare(b.name));
   const sameContinent = continent ? downloaded.find((r) => r.parentId === continent.id) : undefined;
   return (sameContinent ?? downloaded[0] ?? continent)?.id ?? null;
+}
+
+function storedRegionId(): string | null {
+  try {
+    return localStorage.getItem("lifer:lastRegionId");
+  } catch {
+    // Storage disabled: no region to restore.
+    return null;
+  }
 }

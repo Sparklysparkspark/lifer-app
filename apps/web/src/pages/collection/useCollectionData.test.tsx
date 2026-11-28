@@ -31,6 +31,7 @@ function deferred<T>() {
 type Args = Parameters<typeof useCollectionData>[0];
 const base: Args = {
   regionId: null,
+  regionParam: "all",
   taxonRaw: "",
   singleTaxonFilter: undefined,
   seaZoneIds: [],

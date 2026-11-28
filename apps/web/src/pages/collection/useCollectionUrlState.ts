@@ -15,6 +15,8 @@ export type TraitFilter = (typeof TRAIT_FILTERS)[number];
 const PHOTOS_TAKEN_FILTERS = ["anywhere", "here", "elsewhere"] as const;
 export type PhotosTakenFilter = (typeof PHOTOS_TAKEN_FILTERS)[number];
 export const SEA_ZONES_NONE = "none";
+/** ?region= for the whole collection, chosen on purpose; with no ?region= the last region comes back. */
+export const ALL_REGIONS = "all";
 export type ParamUpdates = Record<string, string | null>;
 export type UpdateParams = (updates: ParamUpdates, options?: { replace?: boolean }) => void;
 
@@ -44,7 +46,8 @@ export function useCollectionUrlState() {
     [updateParams],
   );
 
-  const regionId = searchParams.get("region");
+  const regionParam = searchParams.get("region");
+  const regionId = regionParam === ALL_REGIONS ? null : regionParam;
   // Memoized on the raw strings so an unrelated URL change (a search keystroke) keeps the same
   // Set/array and doesn't refetch the checklist.
   const taxonRaw = searchParams.get("taxon") ?? "";
@@ -150,6 +153,7 @@ export function useCollectionUrlState() {
 
   return {
     regionId,
+    regionParam,
     taxonRaw,
     taxonFilters,
     // Pack prompts and sea-zone relevance only apply to exactly one taxon.

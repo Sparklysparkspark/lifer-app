@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectionItem, RegionSummary } from "@lifer/shared";
 
@@ -109,6 +109,8 @@ function renderAt(path: string) {
       <ToastContext.Provider value={toast}>
         <ConfirmContext.Provider value={vi.fn().mockResolvedValue(false)}>
           <MemoryRouter initialEntries={[path]}>
+            {/* The sidebar's Collection link, which names no region. */}
+            <Link to="/collection">Sidebar Collection</Link>
             <CollectionPage />
             <LocationProbe />
           </MemoryRouter>
@@ -157,6 +159,25 @@ describe("CollectionPage", () => {
     renderAt("/collection");
     expect(await screen.findByText("Welcome to Lifer")).toBeTruthy();
     expect(screen.getByTestId("location-path").textContent).toBe("/collection");
+  });
+
+  it("brings the last region back when the Collection link is clicked on this page", async () => {
+    localStorage.setItem("lifer:lastRegionId", "r1");
+    renderAt("/collection?region=r1");
+    expect(await screen.findByText("Marsh Robin")).toBeTruthy();
+    fireEvent.click(screen.getByText("Sidebar Collection"));
+    await waitFor(() => expect(params().get("region")).toBe("r1"));
+    expect(screen.getByText("Marsh Robin")).toBeTruthy();
+    expect(get).not.toHaveBeenCalledWith("/collection");
+  });
+
+  it("shows the whole collection for All species, and stays there", async () => {
+    localStorage.setItem("lifer:lastRegionId", "r1");
+    renderAt("/collection?region=r1");
+    expect(await screen.findByText("Marsh Robin")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "All species" }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/collection"));
+    expect(params().get("region")).toBe("all");
   });
 
   it("shows a region's checklist with the default sort selected", async () => {
