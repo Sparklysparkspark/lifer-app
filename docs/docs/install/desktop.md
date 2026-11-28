@@ -37,13 +37,9 @@ These steps are the same for the Apple Silicon and the Intel download.
 
 1. Open the downloaded `.zip` (`Lifer-macos-arm64.zip` or `Lifer-macos-x64.zip`).
 2. Drag **Lifer** into your **Applications** folder. Run it from Applications, not from Downloads. Updates can't install while Lifer runs from a temporary location, and Lifer will remind you to move it.
-3. Open Lifer. The first time, macOS says it can't check Lifer for malicious software and won't open it. Click **Done** (or **OK**).
-4. Open **System Settings > Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the message about Lifer.
-5. Confirm with **Open Anyway** again and your Mac's password or Touch ID, and Lifer opens.
+3. Open Lifer. The first time, macOS asks whether you're sure you want to open an app downloaded from the internet. Click **Open**.
 
-On macOS 14 you can instead right-click Lifer, choose **Open**, then **Open** again. On macOS 15 and later that doesn't skip this; use **Open Anyway** as above.
-
-macOS shows this warning because Lifer, a free project, isn't notarized by Apple; to make sure your download is the one the release published, check it against the release's `SHA256SUMS` [as shown above](#verify).
+Lifer is signed with a Developer ID and notarized by Apple, so macOS has checked it for malicious software. To make sure your download is the one the release published, check it against the release's `SHA256SUMS` [as shown above](#verify).
 
 Updates installed from inside Lifer open without this step. A copy you download and install by hand gets the same one-time warning again.
 
@@ -122,7 +118,7 @@ Lifer checks for updates by itself and shows a notice with an **Update** link in
 2. In **App updates**, click **Check for updates**.
 3. If a new version is available, click **Update now**. Lifer downloads it, checks its signature, installs it, and restarts.
 
-If macOS blocks the update from replacing the app, the card shows a **Download Lifer _version_ (.zip)** button instead. Download it, open the `.zip`, and drag Lifer into Applications, replacing the old copy. Then use **Open Anyway** again as in the install steps.
+If macOS blocks the update from replacing the app, the card shows a **Download Lifer _version_ (.zip)** button instead. Download it, open the `.zip`, and drag Lifer into Applications, replacing the old copy. Then open it and click **Open** as in the install steps.
 
 On Windows, if an update can't install, download the new installer from the [Releases page](https://github.com/Sparklysparkspark/lifer-app/releases/latest) and run it. On Linux, only the AppImage updates itself. For the `.deb`, install the new version by hand.
 

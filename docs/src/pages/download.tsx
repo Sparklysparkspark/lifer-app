@@ -59,8 +59,8 @@ export default function Download() {
       <Section title="First launch" muted>
         <ul>
           <li>
-            <strong>Mac:</strong> Lifer is not notarized by Apple, so macOS asks you to confirm the first launch in
-            System Settings, Privacy and Security, with Open Anyway.
+            <strong>Mac:</strong> drag Lifer into Applications and open it. Lifer is notarized by Apple, so macOS only asks you to
+            confirm once with Open.
           </li>
           <li>
             <strong>Windows:</strong> run the installer, then open Lifer from the Start menu.

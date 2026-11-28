@@ -103,7 +103,7 @@ Every device that was signed in is signed out. To see which email your account u
 - **"Another program (possibly an earlier copy of Lifer) is still using port 4310."** Quit any other copy of Lifer (check the menu bar or Task Manager), then open it again. Restarting the computer also clears it.
 - **"Lifer's backend didn't start in time."** Quit and reopen Lifer. The first launch can be slow while it sets up its database.
 - **"Lifer stopped unexpectedly."** The dialog includes the last error messages. Copy them into a [bug report](./support.md).
-- **macOS says Lifer can't be opened.** See [Install on macOS](./install/desktop.md#install-on-macos) for **Open Anyway**.
+- **macOS says Lifer can't be opened.** Make sure it came from the [Releases page](https://github.com/Sparklysparkspark/lifer-app/releases), then see [Install on macOS](./install/desktop.md#install-on-macos).
 
 ## Countries or checklists are empty on a new server
 

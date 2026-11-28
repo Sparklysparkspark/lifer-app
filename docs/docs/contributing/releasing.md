@@ -31,7 +31,7 @@ When a `v*` tag is pushed, `release.yml`:
 1. Runs the full CI first, and the desktop database upgrade test on Apple Silicon (`desktop-build.yml`'s `pg-upgrade` job, see [Desktop app](./desktop-app.md#pg-upgrade)). Nothing is published if either fails.
 2. Extracts the version's section from `CHANGELOG.md` into the release notes.
 3. Builds the desktop installers:
-   - macOS: `Lifer-macos-arm64.zip` (Apple Silicon) and `Lifer-macos-x64.zip` (Intel), both built on an Apple Silicon runner, the Intel one cross-compiled (see [Desktop app](./desktop-app.md#intel-macs)). Each ships FFmpeg built from source by `build-ffmpeg-macos.sh` in place of ffmpeg-static's nonfree binary (see [Desktop app](./desktop-app.md#building-an-installer)), and PostgreSQL built from source by `build-postgres-macos.sh` (see [The bundled PostgreSQL](./desktop-app.md#bundled-postgres)). With the Developer ID settings (see [below](#macos-developer-id)) both are signed with Lifer's Developer ID, notarized by Apple and stapled, so they open without a warning. Without them, they're signed with Lifer's own self-signed identity and users confirm the first launch once (see the [code signing policy](../code-signing.md)). The FFmpeg and PostgreSQL builds are each cached until their script changes, but a tag can only reuse a cache saved on the default branch, so after changing either script, run the Desktop build workflow on `main` once for each architecture to save them.
+   - macOS: `Lifer-macos-arm64.zip` (Apple Silicon) and `Lifer-macos-x64.zip` (Intel), both built on an Apple Silicon runner, the Intel one cross-compiled (see [Desktop app](./desktop-app.md#intel-macs)). Each ships FFmpeg built from source by `build-ffmpeg-macos.sh` in place of ffmpeg-static's nonfree binary (see [Desktop app](./desktop-app.md#building-an-installer)), and PostgreSQL built from source by `build-postgres-macos.sh` (see [The bundled PostgreSQL](./desktop-app.md#bundled-postgres)). With the Developer ID settings (see [below](#macos-developer-id)) both are signed with Lifer's Developer ID, notarized by Apple and stapled, so they open after macOS's usual downloaded-app confirmation. Without them, they're signed with Lifer's own self-signed identity and users confirm the first launch once (see the [code signing policy](../code-signing.md)). The FFmpeg and PostgreSQL builds are each cached until their script changes, but a tag can only reuse a cache saved on the default branch, so after changing either script, run the Desktop build workflow on `main` once for each architecture to save them.
    - Windows (x64): an NSIS `.exe` installer, signed through SignPath once that's set up (see [below](#windows-code-signing))
    - Linux (x64): a `.deb` and an AppImage
 4. Writes the signed Tauri update manifest (`latest.json`) that the desktop app's updater reads, and a `SHA256SUMS` file for every download.
@@ -84,7 +84,7 @@ Cut releases as usual. While the Windows build runs, approve its two signing req
 
 ## macOS Developer ID and notarization {#macos-developer-id}
 
-Notarized, the macOS app opens with no Gatekeeper prompt. It needs a paid Apple Developer Program membership. Without the settings below, releases keep Lifer's self-signed identity.
+Notarized, the macOS app opens with no Gatekeeper block. It needs a paid Apple Developer Program membership. Without the settings below, releases keep Lifer's self-signed identity.
 
 1. In the Apple Developer account, create a **Developer ID Application** certificate. Export it with its private key from Keychain Access as a `.p12` with a password.
 2. In App Store Connect, under **Users and Access > Integrations**, create a team API key with the **Developer** role. Download the `.p8` (it can be downloaded once) and note its key ID and the issuer ID.
@@ -98,7 +98,7 @@ Notarized, the macOS app opens with no Gatekeeper prompt. It needs a paid Apple 
 | Variable | `APPLE_NOTARY_KEY_ID` | The API key's ID |
 | Variable | `APPLE_NOTARY_ISSUER` | The issuer ID |
 
-Notarizing switches on when `APPLE_DEVELOPER_ID_P12_BASE64` is set; if anything else in the table is missing, the macOS build fails rather than shipping an unnotarized release. `resign-macos.js` then signs every binary in the app with the hardened runtime (`src-tauri/entitlements.plist` lists its exceptions), submits it with `notarytool`, staples the ticket and checks it with `spctl`. Notarization usually takes a few minutes. After the first notarized release, update the macOS steps in [Install the desktop app](../install/desktop.md) and the [code signing policy](../code-signing.md), which still describe the first-launch prompt.
+Notarizing switches on when `APPLE_DEVELOPER_ID_P12_BASE64` is set; if anything else in the table is missing, the macOS build fails rather than shipping an unnotarized release. `resign-macos.js` then signs every binary in the app with the hardened runtime (`src-tauri/entitlements.plist` lists its exceptions), submits it with `notarytool`, staples the ticket and checks it with `spctl`. Notarization usually takes a few minutes.
 
 ## Prereleases
 

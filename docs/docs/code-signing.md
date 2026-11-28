@@ -10,7 +10,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 ## What is signed
 
 - **Windows:** the Lifer installer and the app it installs, for each [release](https://github.com/Sparklysparkspark/lifer-app/releases). Signing applies once Lifer's application to the SignPath Foundation is approved; until then Windows builds are unsigned.
-- **macOS:** signed with Lifer's own self-signed identity, which keeps macOS permissions and updates working across versions. Lifer isn't notarized by Apple: it's a free project, so macOS asks you to confirm the first launch. See [Install the desktop app](./install/desktop.md).
+- **macOS:** signed with Lifer's Developer ID and notarized by Apple, so macOS opens it after a single confirmation on first launch. See [Install the desktop app](./install/desktop.md).
 - **Updates:** every platform's in-app updates are signed separately with Lifer's update key, and the app refuses an update that doesn't match it.
 - **Every download** is listed in the release's `SHA256SUMS` file, so you can check a file wasn't altered.
 
