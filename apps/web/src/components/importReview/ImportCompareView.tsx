@@ -73,8 +73,8 @@ export default function ImportCompareView<R extends ReviewRowBase>({
   photoUrl: (row: R) => string | null;
   nameOf: (row: R) => string;
   onConfirm: (keys: string[], species: SpeciesResult) => void;
-  /** Leaves the photos out as having no animal in them. */
-  onNoAnimal: (keys: string[]) => void;
+  /** Leaves the photos out as having no animal in them. Absent for photos already in the library. */
+  onNoAnimal?: (keys: string[]) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -261,7 +261,7 @@ export default function ImportCompareView<R extends ReviewRowBase>({
     moveOn(keys);
   }
   function noAnimal() {
-    if (!row) return;
+    if (!row || !onNoAnimal) return;
     const keys = group ?? [row.key];
     onNoAnimal(keys);
     moveOn(keys);
@@ -722,14 +722,16 @@ export default function ImportCompareView<R extends ReviewRowBase>({
               {shortcutLabel("nextGroup")}
             </span>
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={noAnimal}
-            tooltip={{ label: t("import.review.noAnimalTip"), shortcut: shortcutLabel("importNoAnimal") }}
-          >
-            {t("import.compare.noAnimal")}
-          </Button>
+          {onNoAnimal && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={noAnimal}
+              tooltip={{ label: t("import.review.noAnimalTip"), shortcut: shortcutLabel("importNoAnimal") }}
+            >
+              {t("import.compare.noAnimal")}
+            </Button>
+          )}
           {active && candidates.indexOf(active) < candidates.length - 1 && (
             <Button variant="secondary" size="sm" onClick={notThis}>
               {t("import.compare.notThis")}

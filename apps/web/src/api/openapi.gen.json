@@ -5649,7 +5649,16 @@
                         "additionalProperties": true
                       }
                     },
-                    "code": { "type": "string" }
+                    "code": { "type": "string" },
+                    "photo": {
+                      "type": "object",
+                      "required": ["id", "commonName", "scientificName"],
+                      "properties": {
+                        "id": { "type": "string", "format": "uuid" },
+                        "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "scientificName": { "type": "string" }
+                      }
+                    }
                   },
                   "additionalProperties": true
                 }
@@ -6769,7 +6778,16 @@
                         "additionalProperties": true
                       }
                     },
-                    "code": { "type": "string" }
+                    "code": { "type": "string" },
+                    "photo": {
+                      "type": "object",
+                      "required": ["id", "commonName", "scientificName"],
+                      "properties": {
+                        "id": { "type": "string", "format": "uuid" },
+                        "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "scientificName": { "type": "string" }
+                      }
+                    }
                   },
                   "additionalProperties": true
                 }

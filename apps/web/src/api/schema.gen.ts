@@ -5509,6 +5509,12 @@ export interface paths {
                 [key: string]: unknown;
               })[];
               code?: string;
+              photo?: {
+                /** Format: uuid */
+                id: string;
+                commonName: string | null;
+                scientificName: string;
+              };
             } & {
               [key: string]: unknown;
             };
@@ -6982,6 +6988,12 @@ export interface paths {
                 [key: string]: unknown;
               })[];
               code?: string;
+              photo?: {
+                /** Format: uuid */
+                id: string;
+                commonName: string | null;
+                scientificName: string;
+              };
             } & {
               [key: string]: unknown;
             };

@@ -8,6 +8,10 @@ import { SpeciesSuggestion } from "../uploads/responses.js";
 export const PhotoSuggestions = Open({
   suggestions: Type.Array(SpeciesSuggestion),
   code: Type.Optional(Type.String()),
+  /** A library photo's own image and current ID, so "Correct the ID" can compare against them. */
+  photo: Type.Optional(
+    Type.Object({ id: Uuid(), commonName: Nullable(Type.String()), scientificName: Type.String() }),
+  ),
 });
 
 export const VideoSuggestions = Open({

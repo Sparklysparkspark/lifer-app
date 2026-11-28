@@ -132,6 +132,19 @@ describe.skipIf(!url)("photo suggestions", () => {
     expect(ids).toEqual([SPECIES.close, SPECIES.twin, SPECIES.far]);
   });
 
+  it("names the photo shown and its current species, for Compare", async () => {
+    const photoId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nowhere/d.webp', '/nowhere/t.webp') RETURNING id`,
+        [capture.withVector],
+      )
+    ).rows[0].id;
+    await db.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, capture.withVector]);
+    const { photo } = (await get(capture.withVector)).json() as { photo: { id: string; scientificName: string } };
+    expect(photo.id).toBe(photoId);
+    expect(photo.scientificName).toBeTruthy();
+  });
+
   it("offers the genus the near-tied top species share, since neither is a confident pick", async () => {
     const [top, ...rest] = (
       (await get(capture.withVector)).json() as { suggestions: Array<{ confident?: boolean; probably?: unknown }> }

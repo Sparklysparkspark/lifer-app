@@ -5,6 +5,7 @@ import { formatPercent } from "../lib/format";
 import { ignore } from "../lib/ignore";
 import { useSpeciesName } from "../lib/speciesName";
 import Button from "./Button";
+import ImportCompareView from "./importReview/ImportCompareView";
 import Modal from "./Modal";
 import ProbableGroupText from "./ProbableGroupText";
 import TagEditor from "./TagEditor";
@@ -79,6 +80,7 @@ export default function CaptureEditModal({
       {reassign && capture.captureId && (
         <LikelySpecies
           captureId={capture.captureId}
+          regionId={capture.regionId ?? null}
           onSelect={(s) => {
             onReassign(s);
             onClose();
@@ -99,16 +101,32 @@ export default function CaptureEditModal({
   );
 }
 
+type ShownPhoto = { id: string; commonName: string | null; scientificName: string };
+
 // The photo's next-best matches, from the vector stored at import. Nothing shows without one.
-function LikelySpecies({ captureId, onSelect }: { captureId: string; onSelect: (s: SpeciesResult) => void }) {
+// Compare opens the import's side-by-side view on the photo and these species.
+function LikelySpecies({
+  captureId,
+  regionId,
+  onSelect,
+}: {
+  captureId: string;
+  regionId: string | null;
+  onSelect: (s: SpeciesResult) => void;
+}) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
   const [suggestions, setSuggestions] = useState<SuggestedSpecies[]>([]);
+  const [photo, setPhoto] = useState<ShownPhoto | null>(null);
+  const [comparing, setComparing] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     api
       .get(apiPath("/captures/{id}/suggestions", { id: captureId }), { signal: controller.signal })
-      .then((res) => setSuggestions(res.suggestions))
+      .then((res) => {
+        setSuggestions(res.suggestions);
+        setPhoto(res.photo ?? null);
+      })
       // Optional: the search below still works.
       .catch(ignore("Couldn't load species suggestions"));
     return () => controller.abort();
@@ -116,7 +134,19 @@ function LikelySpecies({ captureId, onSelect }: { captureId: string; onSelect: (
   if (suggestions.length === 0) return null;
   return (
     <div className="mb-3">
-      <p className="mb-1 text-footnote font-medium text-muted">{t("captureEdit.couldAlsoBe")}</p>
+      <div className="mb-1 flex items-baseline justify-between gap-3">
+        <p className="text-footnote font-medium text-muted">{t("captureEdit.couldAlsoBe")}</p>
+        {photo && (
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => setComparing(true)}
+            tooltip={{ label: t("import.review.compareTip") }}
+          >
+            {t("import.review.compare")}
+          </Button>
+        )}
+      </div>
       {suggestions[0].probably && (
         <p className="mb-1 text-footnote text-muted wrap-anywhere">
           <ProbableGroupText group={suggestions[0].probably} />
@@ -143,6 +173,25 @@ function LikelySpecies({ captureId, onSelect }: { captureId: string; onSelect: (
           </li>
         ))}
       </ul>
+      {comparing && photo && (
+        <ImportCompareView
+          // Every choice stays on offer, even beside a confident top match.
+          rows={[
+            {
+              key: captureId,
+              speciesId: null,
+              speciesLabel: null,
+              suggestions: suggestions.map(({ confident: _, ...s }) => s),
+            },
+          ]}
+          target={{ key: captureId, group: null }}
+          regionId={regionId}
+          photoUrl={() => `/api/photos/${photo.id}/display`}
+          nameOf={() => speciesName(photo)}
+          onConfirm={(_, species) => onSelect(species)}
+          onClose={() => setComparing(false)}
+        />
+      )}
     </div>
   );
 }

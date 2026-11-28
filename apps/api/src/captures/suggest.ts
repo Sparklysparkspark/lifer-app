@@ -92,9 +92,13 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         region_id: string | null;
         taken_at: Date | null;
         species_suggest_enabled: boolean;
+        current_photo_id: string | null;
+        common_name: string | null;
+        scientific_name: string;
       }>(
-        `SELECT c.species_id, c.region_id, c.taken_at, u.species_suggest_enabled
-         FROM captures c JOIN users u ON u.id = c.user_id
+        `SELECT c.species_id, c.region_id, c.taken_at, u.species_suggest_enabled, c.current_photo_id,
+                s.common_name, s.scientific_name
+         FROM captures c JOIN users u ON u.id = c.user_id JOIN species s ON s.id = c.species_id
          WHERE c.id = $1 AND c.user_id = $2`,
         [request.params.id, userId],
       );
@@ -132,7 +136,10 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
       );
       const boosted = (s: (typeof ranked)[number]) => s.score + (listed.has(s.scientific_name) ? CHECKLIST_BOOST : 0);
       const suggestions = listed.size > 0 ? [...ranked].sort((a, b) => boosted(b) - boosted(a)).slice(0, 5) : ranked;
-      return { suggestions };
+      const photo = capture.current_photo_id
+        ? { id: capture.current_photo_id, commonName: capture.common_name, scientificName: capture.scientific_name }
+        : undefined;
+      return { suggestions, photo };
     },
   );
 
