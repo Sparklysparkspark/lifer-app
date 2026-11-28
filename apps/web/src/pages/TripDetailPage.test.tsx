@@ -214,7 +214,7 @@ describe("TripDetailPage", () => {
         ? Promise.resolve({ items: [{ ...species("a", "Marsh Robin"), rawOnly: true }, species("b", "Ridge Jay")] })
         : answer(path),
     );
-    renderAt("/trips/t1?rawOnly=1");
+    renderAt("/trips/t1?rawOnly=only");
     expect(await screen.findByText("Marsh Robin")).toBeTruthy();
     expect(screen.queryByText("RAW only")).toBeNull();
     expect(screen.queryByText("Ridge Jay")).toBeNull();

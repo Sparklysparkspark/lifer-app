@@ -302,3 +302,18 @@ describe("header counts under the photos taken filter", () => {
     expect(photosTakenStats(stats, null, "here")).toBe(stats);
   });
 });
+
+describe("RAW-only species", () => {
+  const items = [
+    item({ speciesId: "r", scientificName: "Rawus", rawOnly: true }),
+    item({ speciesId: "e", scientificName: "Editus" }),
+  ];
+  const ids = (rawOnly: "any" | "only" | "hide") =>
+    filterCollectionItems(items, { ...base, search: "", rawOnly }, new Map()).map((i) => i.speciesId);
+
+  it("keeps them all, only them, or hides them", () => {
+    expect(ids("any")).toEqual(["r", "e"]);
+    expect(ids("only")).toEqual(["r"]);
+    expect(ids("hide")).toEqual(["e"]);
+  });
+});

@@ -203,7 +203,7 @@ describe("AlbumDetailPage", () => {
     const ids = get.mock.calls.map((c) => c[0] as string).find((p) => p.startsWith("/gallery/ids?"))!;
     expect(new URLSearchParams(ids.split("?")[1]).get("albumId")).toBe("a1");
     cleanup();
-    renderAt("/albums/a1?view=species&rawOnly=1");
+    renderAt("/albums/a1?view=species&rawOnly=only");
     expect(await screen.findByText("Mallard")).toBeTruthy();
     expect(screen.queryByText("RAW only")).toBeNull();
     expect(screen.queryByText("Snowy Owl")).toBeNull();

@@ -123,7 +123,7 @@ export default function CollectionToolbar({
     (url.ghostOnly ? 1 : 0) +
     (url.lostOnly ? 1 : 0) +
     (url.needsBetterOnly ? 1 : 0) +
-    (url.rawOnlyOnly ? 1 : 0) +
+    (url.rawOnlyFilter !== "any" ? 1 : 0) +
     (url.likelyThisMonthOnly ? 1 : 0) +
     (url.yearFilter ? 1 : 0) +
     (url.introducedFilter !== "any" ? 1 : 0) +
@@ -367,15 +367,16 @@ export default function CollectionToolbar({
               </FilterCheckbox>
             </div>
           )}
-          {(hasRawOnly || url.rawOnlyOnly) && (
+          {(hasRawOnly || url.rawOnlyFilter !== "any") && (
             <div className="mt-1.5">
-              <FilterCheckbox
-                checked={url.rawOnlyOnly}
-                onChange={(c) => updateParam("rawOnly", c ? "1" : null)}
+              <TraitSelect
+                label={t("collection.toolbar.rawOnly")}
+                value={url.rawOnlyFilter}
+                onChange={(v) => updateParam("rawOnly", v)}
+                only={t("collection.toolbar.rawOnlyOnly")}
+                hide={t("collection.toolbar.rawOnlyHide")}
                 title={t("collection.toolbar.rawOnlyTitle")}
-              >
-                {t("collection.toolbar.rawOnly")}
-              </FilterCheckbox>
+              />
             </div>
           )}
         </div>
