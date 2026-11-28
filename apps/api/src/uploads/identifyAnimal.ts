@@ -1,7 +1,9 @@
 // POST /uploads/identify-animal: ranks species again on one animal the user chose in a photo being
 // imported (a numbered detector box or a box they drew in compare mode), and on the same spot in the
 // other frames of its burst, so a photo with several animals or a wrong subject gets the right answer.
-// Writes no rows: the import screen keeps the choice until the user confirms a species.
+// POST /captures/:id/identify-animal does the same for a library photo (Correct the ID's compare).
+// Neither writes rows: the screen keeps the choice until the user confirms a species.
+import { readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { Type } from "typebox";
@@ -16,7 +18,8 @@ import {
 } from "@lifer/core/species/embeddings.js";
 import { contentHash, type ImageSource } from "@lifer/core/species/inference.js";
 import { requireScope } from "../auth/session.js";
-import { replies, Uuid, withSchemas } from "../lib/schema.js";
+import { IdParams, notFoundOnInvalidId, replies, Uuid, withSchemas } from "../lib/schema.js";
+import { PhotoSuggestions } from "../captures/responses.js";
 import { finishedTusUpload } from "../lib/tusUploads.js";
 import { burstMates } from "../species/bursts.js";
 import { extractEmbeddedPreview, extractExif, readExifTags } from "./exif.js";
@@ -27,19 +30,26 @@ import { prepareWorkingImage } from "./workingImage.js";
 type PercentBox = { x: number; y: number; w: number; h: number };
 
 const pct = (o: { minimum?: number; exclusiveMinimum?: number }) => Type.Number({ maximum: 100, ...o });
+const AnimalBox = Type.Object(
+  {
+    x: pct({ minimum: 0 }),
+    y: pct({ minimum: 0 }),
+    w: pct({ exclusiveMinimum: 0 }),
+    h: pct({ exclusiveMinimum: 0 }),
+  },
+  { description: "The animal, in percent of the upright photo" },
+);
 const Body = Type.Object({
   uploadId: Type.String({ minLength: 1, maxLength: 200, description: "The photo's finished resumable upload" }),
   regionId: Uuid({ description: "The region to rank for, as for POST /uploads/inspect" }),
-  box: Type.Object(
-    {
-      x: pct({ minimum: 0 }),
-      y: pct({ minimum: 0 }),
-      w: pct({ exclusiveMinimum: 0 }),
-      h: pct({ exclusiveMinimum: 0 }),
-    },
-    { description: "The animal, in percent of the upright photo" },
-  ),
+  box: AnimalBox,
 });
+const offPhoto = (box: PercentBox) => box.x + box.w > 100.5 || box.y + box.h > 100.5;
+const boxKeyOf = (box: PercentBox) => [box.x, box.y, box.w, box.h].map((v) => v.toFixed(2)).join(",");
+const MODELS_NOT_READY = {
+  error: "Download the species-matching model in Settings to match an animal.",
+  code: "models_not_ready",
+};
 
 // The box as drawn and a looser view with more of the animal: a tight crop alone can lose the head
 // or take in a branch, and either view can carry the match.
@@ -111,17 +121,12 @@ export async function identifyAnimalRoutes(fastify: FastifyInstance): Promise<vo
       whileImporting(async () => {
         const userId = request.user!.id;
         const { uploadId, regionId, box } = request.body;
-        if (box.x + box.w > 100.5 || box.y + box.h > 100.5)
-          return reply.code(400).send({ error: "The box runs off the photo." });
+        if (offPhoto(box)) return reply.code(400).send({ error: "The box runs off the photo." });
         const model = await suggestionVectorKind(pool).catch(() => null);
-        if (!model)
-          return reply.code(409).send({
-            error: "Download the species-matching model in Settings to match an animal.",
-            code: "models_not_ready",
-          });
+        if (!model) return reply.code(409).send(MODELS_NOT_READY);
 
         const whole = WHOLE_KIND[model.kind];
-        const boxKey = [box.x, box.y, box.w, box.h].map((v) => v.toFixed(2)).join(",");
+        const boxKey = boxKeyOf(box);
         const vectors: Float32Array[] = [];
         const followed: string[] = [];
         let takenAt: Date | null = null;
@@ -157,5 +162,51 @@ export async function identifyAnimalRoutes(fastify: FastifyInstance): Promise<vo
         const suggestions = await rankSpeciesByEmbeddings(pool, userId, vectors, regionId, 5, takenAt, model.space);
         return { suggestions, burst: followed.length > 0 ? { uploadIds: followed } : null };
       }),
+  );
+
+  // Matched on the display image, the one compare draws the box on, in the photo's own region.
+  app.post(
+    "/captures/:id/identify-animal",
+    {
+      preValidation: requireScope("photos.write"),
+      config: notFoundOnInvalidId("Capture not found"),
+      schema: { params: IdParams, body: Type.Object({ box: AnimalBox }), response: replies(PhotoSuggestions) },
+    },
+    async (request, reply) => {
+      const { box } = request.body;
+      if (offPhoto(box)) return reply.code(400).send({ error: "The box runs off the photo." });
+      const res = await pool.query<{ display_path: string; region_id: string | null; taken_at: Date | null }>(
+        `SELECT p.display_path, c.region_id, c.taken_at
+         FROM captures c JOIN photos p ON p.id = c.current_photo_id
+         WHERE c.id = $1 AND c.user_id = $2`,
+        [request.params.id, request.user!.id],
+      );
+      const capture = res.rows[0];
+      if (!capture) return reply.code(404).send({ error: "Capture not found" });
+      const model = await suggestionVectorKind(pool).catch(() => null);
+      if (!model) return reply.code(409).send(MODELS_NOT_READY);
+      const bytes = await readFile(capture.display_path).catch(() => null);
+      if (!bytes) return reply.code(410).send({ error: "This photo's preview is missing." });
+      const key = contentHash(bytes);
+      const views = await cropViews(bytes, box);
+      const vectors = await Promise.all(
+        views.map((view, i) =>
+          photoVector(WHOLE_KIND[model.kind], view, {
+            key: `${key}:animal:${VIEW_SCALES[i]}:${boxKeyOf(box)}`,
+            priority: "interactive",
+          }),
+        ),
+      );
+      const suggestions = await rankSpeciesByEmbeddings(
+        pool,
+        request.user!.id,
+        vectors,
+        capture.region_id,
+        5,
+        capture.taken_at,
+        model.space,
+      );
+      return { suggestions };
+    },
   );
 }

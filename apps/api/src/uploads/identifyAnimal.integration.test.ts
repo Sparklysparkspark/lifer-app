@@ -67,6 +67,7 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000b17";
 const OTHER = "dddddddd-0000-4000-8000-000000000b18";
 const REGION = "dddddddd-0000-4000-8000-000000000b20";
+const SPECIES = "dddddddd-0000-4000-8000-000000000b21";
 const KEY = "lifer_test_identify_animal_token_b17";
 const OTHER_KEY = "lifer_test_identify_animal_token_b18";
 const API = { "x-api-key": KEY };
@@ -93,7 +94,9 @@ describe.skipIf(!url)("POST /uploads/identify-animal", () => {
 
   async function cleanup() {
     await db.query(`DELETE FROM api_keys WHERE user_id = ANY($1)`, [[USER, OTHER]]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = ANY($1)`, [[USER, OTHER]]);
     await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[USER, OTHER]]);
+    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
   }
 
   beforeAll(async () => {
@@ -185,5 +188,38 @@ describe.skipIf(!url)("POST /uploads/identify-animal", () => {
       400,
     );
     expect(fake.views).toEqual([]);
+  });
+
+  it("matches a chosen animal in a library photo's display image, only for its owner", async () => {
+    const { writeFile } = await import("node:fs/promises");
+    const display = `${dataDir}/display-b21.webp`;
+    await writeFile(display, await sharp(await photo(40)).webp().toBuffer());
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+       VALUES ($1, 990321, 'Libraryus photographus', 'Library Animal', 'aves')`,
+      [SPECIES],
+    );
+    const captureId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'identify-library') RETURNING id`,
+        [USER, SPECIES],
+      )
+    ).rows[0].id;
+    const photoId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, $2, '/nowhere/t.webp') RETURNING id`,
+        [captureId, display],
+      )
+    ).rows[0].id;
+    await db.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+    const post = (headers = API, body: object = { box }) =>
+      app.inject({ method: "POST", url: `/api/captures/${captureId}/identify-animal`, headers, payload: body });
+
+    const res = await post();
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().suggestions[0].common_name).toBe("Chosen Animal");
+    expect(fake.ranked).toEqual([2]);
+    expect((await post({ "x-api-key": OTHER_KEY })).statusCode).toBe(404);
+    expect((await post(API, { box: { x: 90, y: 0, w: 20, h: 10 } })).statusCode).toBe(400);
   });
 });

@@ -143,6 +143,7 @@ describe.skipIf(!url)("photo suggestions", () => {
     const { photo } = (await get(capture.withVector)).json() as { photo: { id: string; scientificName: string } };
     expect(photo.id).toBe(photoId);
     expect(photo.scientificName).toBeTruthy();
+    expect((photo as { speciesId?: string }).speciesId).toBe(SPECIES.current);
   });
 
   it("offers the genus the near-tied top species share, since neither is a confident pick", async () => {

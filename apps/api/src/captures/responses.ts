@@ -10,7 +10,7 @@ export const PhotoSuggestions = Open({
   code: Type.Optional(Type.String()),
   /** A library photo's own image and current ID, so "Correct the ID" can compare against them. */
   photo: Type.Optional(
-    Type.Object({ id: Uuid(), commonName: Nullable(Type.String()), scientificName: Type.String() }),
+    Type.Object({ id: Uuid(), speciesId: Uuid(), commonName: Nullable(Type.String()), scientificName: Type.String() }),
   ),
 });
 

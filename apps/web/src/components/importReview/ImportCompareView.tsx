@@ -62,7 +62,10 @@ export default function ImportCompareView<R extends ReviewRowBase>({
   onNoAnimal,
   onClose,
   identifyAnimal,
+  noteOf,
 }: {
+  /** A line under a species card, such as the photo's current ID. */
+  noteOf?: (species: SuggestedSpecies) => string | undefined;
   /** Matches species again on one animal in the row's photo (and its burst), or with null goes back
    *  to the automatic subject. Absent where the photo can't be matched again. */
   identifyAnimal?: (row: R, box: PercentBox | null) => Promise<void>;
@@ -646,7 +649,7 @@ export default function ImportCompareView<R extends ReviewRowBase>({
                     key={c.id}
                     suggestion={c}
                     matchPercent={percentOf(c)}
-                    note={isPick(c) ? t("import.compare.yourPick") : undefined}
+                    note={isPick(c) ? t("import.compare.yourPick") : noteOf?.(c)}
                     highlighted={c === active}
                     onSelect={() => setActiveId(c.id)}
                     onViewPhoto={() => setActiveId(c.id)}

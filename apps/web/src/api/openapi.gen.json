@@ -4938,6 +4938,117 @@
         }
       }
     },
+    "/captures/{id}/identify-animal": {
+      "post": {
+        "summary": "Match species on one animal in a library photo",
+        "description": "JSON with `box`, the animal in percent of the photo's display image. Ranks species on that animal alone in the photo's region. Saves nothing. 409 `models_not_ready` until the species-matching model is downloaded; 410 when the display image is missing.",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["box"],
+                "properties": {
+                  "box": {
+                    "type": "object",
+                    "required": ["x", "y", "w", "h"],
+                    "properties": {
+                      "x": { "type": "number", "maximum": 100, "minimum": 0 },
+                      "y": { "type": "number", "maximum": 100, "minimum": 0 },
+                      "w": { "type": "number", "maximum": 100, "exclusiveMinimum": 0 },
+                      "h": { "type": "number", "maximum": 100, "exclusiveMinimum": 0 }
+                    },
+                    "description": "The animal, in percent of the upright photo"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["suggestions"],
+                  "properties": {
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "scientific_name", "common_name", "score", "source"],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "scientific_name": { "type": "string" },
+                          "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "score": { "type": "number" },
+                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "confident": { "type": "boolean" },
+                          "matchPercent": { "type": "number" },
+                          "probably": {
+                            "type": "object",
+                            "required": ["rank", "name", "taxonClass"],
+                            "properties": {
+                              "rank": { "enum": ["genus", "family"] },
+                              "name": { "type": "string", "description": "Scientific name of the genus or family" },
+                              "taxonClass": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "The top candidate's catalog class, e.g. amphibia"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "additionalProperties": true,
+                            "description": "Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog'"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    },
+                    "code": { "type": "string" },
+                    "photo": {
+                      "type": "object",
+                      "required": ["id", "speciesId", "commonName", "scientificName"],
+                      "properties": {
+                        "id": { "type": "string", "format": "uuid" },
+                        "speciesId": { "type": "string", "format": "uuid" },
+                        "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "scientificName": { "type": "string" }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/captures/{id}/rating": {
       "patch": {
         "summary": "Set the star rating",
@@ -5598,6 +5709,7 @@
     "/captures/{id}/suggestions": {
       "get": {
         "summary": "Other likely species for a photo, from its stored vector. Empty when there is none",
+        "description": "`photo` is the photo shown (its id and current species), for comparing against.",
         "tags": ["photos"],
         "security": [{ "apiKey": [] }],
         "x-required-scope": "photos.read",
@@ -5652,9 +5764,10 @@
                     "code": { "type": "string" },
                     "photo": {
                       "type": "object",
-                      "required": ["id", "commonName", "scientificName"],
+                      "required": ["id", "speciesId", "commonName", "scientificName"],
                       "properties": {
                         "id": { "type": "string", "format": "uuid" },
+                        "speciesId": { "type": "string", "format": "uuid" },
                         "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "scientificName": { "type": "string" }
                       }
@@ -6781,9 +6894,10 @@
                     "code": { "type": "string" },
                     "photo": {
                       "type": "object",
-                      "required": ["id", "commonName", "scientificName"],
+                      "required": ["id", "speciesId", "commonName", "scientificName"],
                       "properties": {
                         "id": { "type": "string", "format": "uuid" },
+                        "speciesId": { "type": "string", "format": "uuid" },
                         "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "scientificName": { "type": "string" }
                       }

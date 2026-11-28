@@ -137,7 +137,10 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
       const boosted = (s: (typeof ranked)[number]) => s.score + (listed.has(s.scientific_name) ? CHECKLIST_BOOST : 0);
       const suggestions = listed.size > 0 ? [...ranked].sort((a, b) => boosted(b) - boosted(a)).slice(0, 5) : ranked;
       const photo = capture.current_photo_id
-        ? { id: capture.current_photo_id, commonName: capture.common_name, scientificName: capture.scientific_name }
+        ? {
+            id: capture.current_photo_id,
+            speciesId: capture.species_id,
+            commonName: capture.common_name, scientificName: capture.scientific_name }
         : undefined;
       return { suggestions, photo };
     },

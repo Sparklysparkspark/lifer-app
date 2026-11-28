@@ -6,6 +6,7 @@ import { ignore } from "../lib/ignore";
 import { useSpeciesName } from "../lib/speciesName";
 import Button from "./Button";
 import ImportCompareView from "./importReview/ImportCompareView";
+import type { PercentBox } from "./importReview/useImportReview";
 import Modal from "./Modal";
 import ProbableGroupText from "./ProbableGroupText";
 import TagEditor from "./TagEditor";
@@ -77,14 +78,17 @@ export default function CaptureEditModal({
         {reassign ? t("captureEdit.reassign.description") : t("captureEdit.tagSpecies.description")}
       </p>
       {reassign && scope && <div className="mb-3">{scope}</div>}
-      {reassign && capture.captureId && (
+      {capture.captureId && (
         <LikelySpecies
           captureId={capture.captureId}
           regionId={capture.regionId ?? null}
+          withCurrent={reassign}
           onSelect={(s) => {
-            onReassign(s);
+            if (reassign) onReassign(s);
+            else onTagSpecies?.(s.id);
             onClose();
           }}
+          onKeep={onClose}
         />
       )}
       <SpeciesPicker
@@ -101,24 +105,32 @@ export default function CaptureEditModal({
   );
 }
 
-type ShownPhoto = { id: string; commonName: string | null; scientificName: string };
+type ShownPhoto = { id: string; speciesId: string; commonName: string | null; scientificName: string };
 
-// The photo's next-best matches, from the vector stored at import. Nothing shows without one.
-// Compare opens the import's side-by-side view on the photo and these species.
+// The photo's likeliest species, from the vector stored at import. Compare opens the import's
+// side-by-side view on the photo and these species, where the user can also choose the animal to
+// match. Correcting the ID, the current species is there too, to compare against.
 function LikelySpecies({
   captureId,
   regionId,
+  withCurrent,
   onSelect,
+  onKeep,
 }: {
   captureId: string;
   regionId: string | null;
+  withCurrent: boolean;
   onSelect: (s: SpeciesResult) => void;
+  /** Compare confirmed the current species: nothing to change. */
+  onKeep: () => void;
 }) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
   const [suggestions, setSuggestions] = useState<SuggestedSpecies[]>([]);
   const [photo, setPhoto] = useState<ShownPhoto | null>(null);
   const [comparing, setComparing] = useState(false);
+  // Matches on an animal chosen in compare, replacing the whole-photo ones until it's reset.
+  const [chosen, setChosen] = useState<{ box: PercentBox; suggestions: SuggestedSpecies[] } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     api
@@ -131,7 +143,23 @@ function LikelySpecies({
       .catch(ignore("Couldn't load species suggestions"));
     return () => controller.abort();
   }, [captureId]);
-  if (suggestions.length === 0) return null;
+  if (suggestions.length === 0 && !photo) return null;
+
+  const current: SuggestedSpecies | null =
+    withCurrent && photo
+      ? { id: photo.speciesId, common_name: photo.commonName, scientific_name: photo.scientificName, score: 0 }
+      : null;
+  // Every choice stays on offer, even beside a confident top match.
+  const candidates = [
+    ...(chosen?.suggestions ?? suggestions).filter((s) => s.id !== current?.id).map(({ confident: _, ...s }) => s),
+    ...(current ? [current] : []),
+  ];
+  async function identifyAnimal(_row: unknown, box: PercentBox | null) {
+    if (!box) return setChosen(null);
+    const res = await api.post(apiPath("/captures/{id}/identify-animal", { id: captureId }), { box });
+    setChosen({ box, suggestions: res.suggestions });
+  }
+
   return (
     <div className="mb-3">
       <div className="mb-1 flex items-baseline justify-between gap-3">
@@ -147,48 +175,52 @@ function LikelySpecies({
           </Button>
         )}
       </div>
-      {suggestions[0].probably && (
+      {suggestions[0]?.probably && (
         <p className="mb-1 text-footnote text-muted wrap-anywhere">
           <ProbableGroupText group={suggestions[0].probably} />
         </p>
       )}
-      <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line">
-        {suggestions.map((s) => (
-          <li key={s.id}>
-            {/* raw-control: a row of the suggestion list. */}
-            <button
-              type="button"
-              onClick={() => onSelect(s)}
-              className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-callout hover:bg-surface-muted focus-visible:outline-offset-[-2px]"
-            >
-              <span className="truncate text-ink">
-                {speciesName({ commonName: s.common_name, scientificName: s.scientific_name })}
-              </span>
-              {s.matchPercent != null && (
-                <span className="shrink-0 text-footnote text-muted">
-                  {t("species.suggestion.match", { percent: formatPercent(s.matchPercent / 100) })}
+      {suggestions.length > 0 && (
+        <ul className="divide-y divide-line overflow-hidden rounded-panel border border-line">
+          {suggestions.map((s) => (
+            <li key={s.id}>
+              {/* raw-control: a row of the suggestion list. */}
+              <button
+                type="button"
+                onClick={() => onSelect(s)}
+                className="flex w-full items-baseline justify-between gap-3 px-3 py-2 text-left text-callout hover:bg-surface-muted focus-visible:outline-offset-[-2px]"
+              >
+                <span className="truncate text-ink">
+                  {speciesName({ commonName: s.common_name, scientificName: s.scientific_name })}
                 </span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
+                {s.matchPercent != null && (
+                  <span className="shrink-0 text-footnote text-muted">
+                    {t("species.suggestion.match", { percent: formatPercent(s.matchPercent / 100) })}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {comparing && photo && (
         <ImportCompareView
-          // Every choice stays on offer, even beside a confident top match.
           rows={[
             {
               key: captureId,
               speciesId: null,
               speciesLabel: null,
-              suggestions: suggestions.map(({ confident: _, ...s }) => s),
+              suggestions: candidates,
+              chosenBox: chosen?.box ?? null,
             },
           ]}
           target={{ key: captureId, group: null }}
           regionId={regionId}
           photoUrl={() => `/api/photos/${photo.id}/display`}
           nameOf={() => speciesName(photo)}
-          onConfirm={(_, species) => onSelect(species)}
+          noteOf={(s) => (s.id === current?.id ? t("captureEdit.yourId") : undefined)}
+          identifyAnimal={identifyAnimal}
+          onConfirm={(_, species) => (species.id === current?.id ? onKeep() : onSelect(species))}
           onClose={() => setComparing(false)}
         />
       )}

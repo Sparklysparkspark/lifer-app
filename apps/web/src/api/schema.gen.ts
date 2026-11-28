@@ -4888,6 +4888,121 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/captures/{id}/identify-animal": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Match species on one animal in a library photo
+     * @description JSON with `box`, the animal in percent of the photo's display image. Ranks species on that animal alone in the photo's region. Saves nothing. 409 `models_not_ready` until the species-matching model is downloaded; 410 when the display image is missing.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The animal, in percent of the upright photo */
+            box: {
+              x: number;
+              y: number;
+              w: number;
+              h: number;
+            };
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              suggestions: ({
+                /** Format: uuid */
+                id: string;
+                scientific_name: string;
+                common_name: string | null;
+                score: number;
+                /** @description your_photos, reference_photo or keyword_tag */
+                source: string;
+                confident?: boolean;
+                matchPercent?: number;
+                /** @description Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog' */
+                probably?: {
+                  /** @enum {unknown} */
+                  rank: "genus" | "family";
+                  /** @description Scientific name of the genus or family */
+                  name: string;
+                  taxonClass: string | null;
+                } & {
+                  [key: string]: unknown;
+                };
+              } & {
+                [key: string]: unknown;
+              })[];
+              code?: string;
+              photo?: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                speciesId: string;
+                commonName: string | null;
+                scientificName: string;
+              };
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/captures/{id}/rating": {
     parameters: {
       query?: never;
@@ -5466,7 +5581,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Other likely species for a photo, from its stored vector. Empty when there is none */
+    /**
+     * Other likely species for a photo, from its stored vector. Empty when there is none
+     * @description `photo` is the photo shown (its id and current species), for comparing against.
+     */
     get: {
       parameters: {
         query?: never;
@@ -5512,6 +5630,8 @@ export interface paths {
               photo?: {
                 /** Format: uuid */
                 id: string;
+                /** Format: uuid */
+                speciesId: string;
                 commonName: string | null;
                 scientificName: string;
               };
@@ -6991,6 +7111,8 @@ export interface paths {
               photo?: {
                 /** Format: uuid */
                 id: string;
+                /** Format: uuid */
+                speciesId: string;
                 commonName: string | null;
                 scientificName: string;
               };
