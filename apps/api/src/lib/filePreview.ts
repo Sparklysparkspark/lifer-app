@@ -2,7 +2,7 @@ import path from "node:path";
 import { stat } from "node:fs/promises";
 import type { FastifyReply } from "fastify";
 import sharp from "sharp";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import {
   DECODED_FORMATS,
   VENDOR_RAW_EXTENSIONS,
@@ -30,7 +30,7 @@ export async function sendFilePreview(absolutePath: string, reply: FastifyReply,
       if (format && DECODED_FORMATS.has(format)) working = await prepareWorkingImage(absolutePath, format);
       source = working?.decodePath ?? absolutePath;
     }
-    const buffer = await sharp(source, originalSharpOptions())
+    const buffer = await sharp(await imageInput(source), originalSharpOptions())
       .rotate()
       .resize({ width, withoutEnlargement: true })
       .webp({ quality: 75 })

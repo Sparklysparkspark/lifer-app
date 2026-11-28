@@ -13,7 +13,7 @@ import sharp, { type FormatEnum } from "sharp";
 import type { InferenceSession, Tensor } from "onnxruntime-node";
 import type { PreTrainedTokenizer, CLIPTextModelWithProjection } from "@huggingface/transformers";
 import { log } from "../lib/log.js";
-import { maxImagePixels } from "../lib/imageLimits.js";
+import { imageInput, maxImagePixels } from "../lib/imageLimits.js";
 import { DECODED_FORMATS, sniffPhotoFormat } from "../uploads/formats.js";
 import { decodedJpegBuffer } from "../uploads/decodedJpeg.js";
 import { summarizeScene, type SceneShares } from "./sceneSummary.js";
@@ -29,7 +29,7 @@ sharp.cache(false);
 /** Either the file's bytes or a path the worker reads itself (keeps big buffers off the queue). */
 export type ImageInput = { bytes: Uint8Array } | { path: string };
 
-/** An encoded photo: its bytes, or a file path sharp opens itself (never read whole into memory). */
+/** An encoded photo: its bytes, or the path of one too big to read into memory (imageInput). */
 type ImageData = Uint8Array | string;
 
 function openImage(image: ImageData) {
@@ -40,7 +40,7 @@ function openImage(image: ImageData) {
 // JPEG the previews are made from (decodedJpeg.ts).
 async function decodableInput(filePath: string): Promise<ImageData> {
   const format = await sniffPhotoFormat(filePath);
-  return format && DECODED_FORMATS.has(format) ? decodedJpegBuffer(format, filePath) : filePath;
+  return format && DECODED_FORMATS.has(format) ? decodedJpegBuffer(format, filePath) : imageInput(filePath);
 }
 
 /** An ONNX Runtime execution provider: "cpu", "cuda", "webgpu", "dml", or one with options. */

@@ -30,7 +30,7 @@ import { stagedPath, stageUpload, sweepStagedUploads } from "../lib/stagedUpload
 import { prepareAhead, whileImporting } from "./preparedAhead.js";
 import { finishedTusUpload, removeTusUpload } from "../lib/tusUploads.js";
 import { assertImportRoom, currentImportTier } from "../lib/importSpace.js";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import {
   findNearDuplicate,
   photoVectors,
@@ -74,7 +74,7 @@ const MAX_BYTES_IN_MEMORY = 64 * 1024 * 1024;
 
 async function boundedBytes(filePath: string): Promise<Buffer> {
   if ((await stat(filePath)).size <= MAX_BYTES_IN_MEMORY) return readFile(filePath);
-  return sharp(filePath, originalSharpOptions())
+  return sharp(await imageInput(filePath), originalSharpOptions())
     .rotate()
     .resize({ width: 4096, height: 4096, fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: 92 })

@@ -7,7 +7,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { DECODED_FORMATS, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
 import { decodedJpegBuffer } from "@lifer/core/uploads/decodedJpeg.js";
 import { extractEmbeddedPreview } from "../uploads/exif.js";
@@ -43,7 +43,7 @@ export function fullRender(photoId: string, sourcePath: string, raw: boolean): P
         ? await decodedJpegBuffer(format, sourcePath)
         : sourcePath;
     if (!input) return false;
-    await sharp(input, originalSharpOptions()).rotate().jpeg({ quality: 92 }).toFile(tmp);
+    await sharp(await imageInput(input), originalSharpOptions()).rotate().jpeg({ quality: 92 }).toFile(tmp);
     return true;
   });
 }

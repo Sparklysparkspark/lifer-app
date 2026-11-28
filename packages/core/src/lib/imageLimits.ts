@@ -1,3 +1,5 @@
+import { readFile, stat } from "node:fs/promises";
+
 // sharp's pixel limit for opening a photo. Config-free (env only) so the inference worker and the
 // desktop's inference-only sidecar can use it too.
 
@@ -18,6 +20,17 @@ export function maxImagePixels(): number | false {
  *  never holds the whole decoded image. */
 export function originalSharpOptions(): { limitInputPixels: number | false; sequentialRead: true } {
   return { limitInputPixels: maxImagePixels(), sequentialRead: true };
+}
+
+// libvips memory-maps some files it opens by path. On a macOS network share (smbfs), mapping a file
+// while another thread reads it deadlocks the whole process in the kernel, so sharp gets bytes.
+// shortcut: files over this size still open by path to cap memory; raise it if one ever hangs.
+const MAX_IMAGE_BYTES_IN_MEMORY = 512 * 1024 * 1024;
+
+/** What to hand sharp for an image file: its bytes (never memory-mapped), or bytes passed through. */
+export async function imageInput<T extends Uint8Array>(file: string | T): Promise<string | Buffer | T> {
+  if (typeof file !== "string") return file;
+  return (await stat(file)).size <= MAX_IMAGE_BYTES_IN_MEMORY ? readFile(file) : file;
 }
 
 // sharp's own default limit. Photos above it get a smaller working copy for species matching,

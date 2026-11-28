@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { APP_DATA_DIR } from "../config.js";
 import { ensureDir } from "../lib/safeFs.js";
 import { createLimiter } from "../lib/concurrency.js";
-import { originalSharpOptions } from "../lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "../lib/imageLimits.js";
 import { DECODED_FORMATS, sniffPhotoBytes, sniffPhotoFormat } from "./formats.js";
 import { decodedJpegBuffer } from "./decodedJpeg.js";
 
@@ -77,11 +77,10 @@ export interface DerivativePaths {
  *  photo an upright sRGB JPEG made from it. */
 async function decodableImage(image: Buffer | string): Promise<Buffer | string> {
   const format = typeof image === "string" ? await sniffPhotoFormat(image) : sniffPhotoBytes(image.subarray(0, 64));
-  return format && DECODED_FORMATS.has(format) ? decodedJpegBuffer(format, image) : image;
+  return format && DECODED_FORMATS.has(format) ? decodedJpegBuffer(format, image) : imageInput(image);
 }
 
 // Under APP_DATA_DIR, not DATA_DIR: these are regenerable caches, not part of the portable library.
-// Pass a path rather than bytes where possible, so sharp streams instead of holding the whole photo.
 export async function generateDerivatives(image: Buffer | string, photoId: string): Promise<DerivativePaths> {
   const displayDir = path.join(APP_DATA_DIR, "display");
   const thumbDir = path.join(APP_DATA_DIR, "thumb");

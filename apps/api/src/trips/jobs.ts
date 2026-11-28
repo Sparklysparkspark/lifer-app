@@ -16,7 +16,7 @@ import { matchSpeciesByKeywords, groupByScientificName } from "../species/matchB
 import { checkSubject, unlessLikelyMatch } from "../species/wildlifeCheck.js";
 import { PHOTO_FORMATS, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
 import { prepareWorkingImage } from "../uploads/workingImage.js";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { movingTripId } from "./moveFiles.js";
 import sharp from "sharp";
@@ -360,7 +360,7 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
         if (!format) return reply.code(400).send({ error: "That file isn't a photo Lifer can read" });
         const working = await prepareWorkingImage(absolutePath, format);
         try {
-          const jpeg = await sharp(working.decodePath, originalSharpOptions())
+          const jpeg = await sharp(await imageInput(working.decodePath), originalSharpOptions())
             .rotate()
             .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
             .jpeg({ quality: 85 })

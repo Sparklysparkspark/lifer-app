@@ -3,7 +3,7 @@
 // metadata (GPS included), only colour. Nothing else in Lifer reads it.
 import { readFile } from "node:fs/promises";
 import sharp, { type Sharp } from "sharp";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { decodeJxl } from "@lifer/core/uploads/jxl.js";
 import { HLG, PQ, pngCicp, type HdrSource } from "./detect.js";
 import { parseGainMapMetadata, type GainMapMetadata } from "./gainMapMetadata.js";
@@ -36,7 +36,7 @@ async function raw16(
   input: string | Buffer,
   size: { width: number; height: number; fit: "inside" | "fill" },
 ): Promise<Raw> {
-  const { data, info } = await sharp(input, originalSharpOptions())
+  const { data, info } = await sharp(await imageInput(input), originalSharpOptions())
     .rotate()
     .keepIccProfile()
     .resize({ ...size, withoutEnlargement: size.fit === "inside" })
@@ -264,8 +264,9 @@ export async function renderHdr(file: string, source: HdrSource): Promise<Buffer
     case "gainMap":
       if (source.container === "jxl") return fromJxl(file, source);
       if (source.container === "avif") return fromAvifGainMap(file);
-      if (!(await sharp(file, originalSharpOptions()).metadata()).gainMap) return null;
-      return (sharp(file, originalSharpOptions()).rotate() as GainMapSharp)
+      const bytes = await imageInput(file);
+      if (!(await sharp(bytes, originalSharpOptions()).metadata()).gainMap) return null;
+      return (sharp(bytes, originalSharpOptions()).rotate() as GainMapSharp)
         .keepGainMap()
         .resize({ ...FIT, withoutEnlargement: true })
         .jpeg({ quality: QUALITY })

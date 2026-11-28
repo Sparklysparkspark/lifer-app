@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { claimedPhotoFormat, isRawFile, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
 import {
   photoVector,
@@ -63,7 +63,7 @@ export function squareAround(box: PercentBox, k: number, width: number, height: 
 }
 
 async function cropViews(image: ImageSource, box: PercentBox): Promise<Buffer[]> {
-  const input = image instanceof Uint8Array ? image : image.path;
+  const input = await imageInput(image instanceof Uint8Array ? image : image.path);
   const meta = await sharp(input, originalSharpOptions()).metadata();
   const turned = (meta.orientation ?? 1) >= 5;
   const width = (turned ? meta.height : meta.width) ?? 0;

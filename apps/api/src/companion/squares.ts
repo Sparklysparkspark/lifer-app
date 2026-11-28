@@ -13,7 +13,7 @@ import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
-import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { requireScope } from "../auth/session.js";
 import { statFile } from "../lib/cachedFile.js";
 import { withSchemas } from "../lib/schema.js";
@@ -46,7 +46,7 @@ const waiting: Array<() => void> = [];
 const inFlight = new Map<string, Promise<string | null>>();
 
 async function orientedSize(file: string): Promise<{ width: number; height: number } | null> {
-  const m = await sharp(file, originalSharpOptions()).metadata();
+  const m = await sharp(await imageInput(file), originalSharpOptions()).metadata();
   if (!m.width || !m.height) return null;
   return (m.orientation ?? 1) >= 5 ? { width: m.height, height: m.width } : { width: m.width, height: m.height };
 }
@@ -102,7 +102,7 @@ async function squareFile(
         : Math.floor((height - cut) / 2);
       await ensureDir(dir());
       const tmp = `${target}.${process.pid}.tmp`;
-      await sharp(src.file, originalSharpOptions())
+      await sharp(await imageInput(src.file), originalSharpOptions())
         .rotate()
         .extract({ left, top, width: cut, height: cut })
         .resize({ width: SQUARE_SIDE, height: SQUARE_SIDE, withoutEnlargement: true })

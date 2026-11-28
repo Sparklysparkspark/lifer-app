@@ -2,14 +2,14 @@
 // ignores the colour primaries an nclx box states, so the working JPEG made here is converted to
 // sRGB from those (heifColour.ts). Config-free, so the inference worker can use it too.
 import sharp from "sharp";
-import { maxImagePixels } from "../lib/imageLimits.js";
+import { imageInput, maxImagePixels } from "../lib/imageLimits.js";
 import { nclxToSrgb, readHeifColour } from "./heifColour.js";
 
 /** The AVIF's primary image as sRGB, upright (libheif applies irot/imir) and with no metadata, so
  *  nothing turns it again. A gain map is ignored: this is the SDR base. */
 async function avifToSrgb(input: string | Uint8Array) {
   const colour = await readHeifColour(input);
-  const image = sharp(input, { limitInputPixels: maxImagePixels() });
+  const image = sharp(await imageInput(input), { limitInputPixels: maxImagePixels() });
   return (colour && "primaries" in colour ? nclxToSrgb(image, colour.primaries) : image)
     .toColourspace("srgb")
     .jpeg({ quality: 92, chromaSubsampling: "4:4:4" });

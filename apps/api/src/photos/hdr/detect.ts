@@ -3,6 +3,7 @@
 // matching and every other step decode the file as before.
 import { open } from "node:fs/promises";
 import { inflateSync } from "node:zlib";
+import { imageInput } from "@lifer/core/lib/imageLimits.js";
 import sharp from "sharp";
 import { readHeif, nclx } from "./heifItems.js";
 
@@ -113,7 +114,7 @@ async function detectIn(file: string, buf: Buffer, more: boolean): Promise<HdrSo
     return colour ? { kind: "signal", container: "png", ...colour } : null;
   }
   if (buf.toString("latin1", 0, 2) === "II" || buf.toString("latin1", 0, 2) === "MM") {
-    const meta = await sharp(file)
+    const meta = await sharp(await imageInput(file))
       .metadata()
       .catch(() => null);
     if (meta?.format !== "tiff") return null;

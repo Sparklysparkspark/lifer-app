@@ -3,7 +3,7 @@
 // smaller copy). Temp files live in the upload temp folder and are removed by release().
 import { rm } from "node:fs/promises";
 import sharp from "sharp";
-import { INFERENCE_SOURCE_MAX_PIXELS, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { INFERENCE_SOURCE_MAX_PIXELS, imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { DECODED_FORMATS, type PhotoFormat } from "@lifer/core/uploads/formats.js";
 import { decodedJpegFile } from "@lifer/core/uploads/decodedJpeg.js";
 import { uploadTempPath } from "./common.js";
@@ -43,7 +43,7 @@ export async function prepareWorkingImage(originalPath: string, format: PhotoFor
       made.push(decodePath);
       ({ width, height } = await decodedJpegFile(format, originalPath, decodePath));
     } else {
-      const meta = await sharp(originalPath, originalSharpOptions()).metadata();
+      const meta = await sharp(await imageInput(originalPath), originalSharpOptions()).metadata();
       const turned = (meta.orientation ?? 1) >= 5;
       width = (turned ? meta.height : meta.width) ?? null;
       height = (turned ? meta.width : meta.height) ?? null;
@@ -55,7 +55,7 @@ export async function prepareWorkingImage(originalPath: string, format: PhotoFor
       const scale = Math.sqrt(INFERENCE_COPY_PIXELS / pixels);
       inferencePath = await uploadTempPath(null, ".jpg");
       made.push(inferencePath);
-      await sharp(decodePath, originalSharpOptions())
+      await sharp(await imageInput(decodePath), originalSharpOptions())
         .rotate()
         .resize({ width: Math.max(1, Math.round(width! * scale)) })
         .jpeg({ quality: INFERENCE_COPY_QUALITY })
@@ -87,7 +87,7 @@ export async function prepareWorkingImage(originalPath: string, format: PhotoFor
 
 /** A small JPEG of the photo for the import screen, as a data URL. */
 export async function previewDataUrlFor(decodePath: string): Promise<string> {
-  const jpeg = await sharp(decodePath, originalSharpOptions())
+  const jpeg = await sharp(await imageInput(decodePath), originalSharpOptions())
     .rotate()
     .resize({ width: PREVIEW_WIDTH, height: PREVIEW_WIDTH, fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: 82 })
