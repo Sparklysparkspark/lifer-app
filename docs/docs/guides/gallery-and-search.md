@@ -106,7 +106,7 @@ In **Filters**, set **RAW files** to **Not edited yet**. The Gallery then shows 
 
 Only edits Lifer has linked count. An edit Lifer hasn't grouped with its RAW is a photo of its own, so the RAW stays on this list until you link them (see [Link a version yourself](./photo-versions.md#link-a-version-yourself)). A JPEG your camera saved beside the RAW counts as an edit.
 
-For whole species, open **Filters** on the Collection, or on a trip's or album's species view, and tick **Only RAW photos so far**: it lists the species whose every photo is still a RAW with no edited version. Their cards say **RAW only**, unless something rarer about the species is shown there instead.
+For whole species, open **Filters** on the Collection, or on a trip's or album's species view, and set **Species with only RAW photos** to **Only these** for the species whose every photo is still a RAW with no edited version, or **Hide these** to leave them out. Their cards say **RAW only**, unless something rarer about the species is shown there instead.
 
 ## Working with photos
 
