@@ -445,45 +445,6 @@ export default function ImportCompareView<R extends ReviewRowBase>({
             </Button>
           )}
         </div>
-        {canChoose &&
-          (draft ? (
-            <div className="flex items-center gap-1">
-              <Button variant="secondary" size="sm" onClick={() => setDraft(null)}>
-                {t("common.cancel")}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={identify}
-                tooltip={{ label: t("import.compare.animal.identifyTip"), shortcut: shortcutLabel("confirm") }}
-              >
-                {t("import.compare.animal.identify")}
-              </Button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={startChoosing}
-                disabled={matching}
-                tooltip={{ label: t("import.compare.animal.chooseTip") }}
-              >
-                {t("import.compare.animal.choose")}
-              </Button>
-              {row.chosenBox && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => runIdentify(null)}
-                  disabled={matching}
-                  tooltip={{ label: t("import.compare.animal.resetTip") }}
-                >
-                  {t("import.compare.animal.reset")}
-                </Button>
-              )}
-            </div>
-          ))}
         <label className="flex items-center gap-2 text-callout text-ink">
           <Switch
             checked={linked}
@@ -559,24 +520,66 @@ export default function ImportCompareView<R extends ReviewRowBase>({
           </ZoomPane>
           {/* Both captions are this one fixed height, so the two photo frames match. A genus line gets
               room for two lines so a long name wraps instead of ending in "...". */}
-          <figcaption className={`${captionHeight} shrink-0 border-t border-line px-3 py-2`}>
-            <p
-              className={`text-callout text-ink wrap-anywhere ${probably || draft ? "truncate" : "line-clamp-2"}`}
-              title={nameOf(row)}
-            >
-              {t("import.compare.yourPhoto", { name: nameOf(row) })}
-            </p>
-            {draft ? (
-              <p role="status" className="line-clamp-2 text-footnote text-muted">
-                {t("import.compare.animal.hint", { count: boxes.length })}
+          <figcaption className={`${captionHeight} flex shrink-0 items-start gap-3 border-t border-line px-3 py-2`}>
+            <div className="min-w-0 flex-1">
+              <p
+                className={`text-callout text-ink wrap-anywhere ${probably || draft ? "truncate" : "line-clamp-2"}`}
+                title={nameOf(row)}
+              >
+                {t("import.compare.yourPhoto", { name: nameOf(row) })}
               </p>
-            ) : (
-              probably && (
-                <p className="line-clamp-2 text-footnote text-muted wrap-anywhere" title={probably.name}>
-                  <ProbableGroupText group={probably} />
+              {draft ? (
+                <p role="status" className="line-clamp-2 text-footnote text-muted">
+                  {t("import.compare.animal.hint", { count: boxes.length })}
                 </p>
-              )
-            )}
+              ) : (
+                probably && (
+                  <p className="line-clamp-2 text-footnote text-muted wrap-anywhere" title={probably.name}>
+                    <ProbableGroupText group={probably} />
+                  </p>
+                )
+              )}
+            </div>
+            {/* It acts on this photo, so it sits under it. */}
+            {canChoose &&
+              (draft ? (
+                <div className="flex items-center gap-1">
+                  <Button variant="secondary" size="sm" onClick={() => setDraft(null)}>
+                    {t("common.cancel")}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={identify}
+                    tooltip={{ label: t("import.compare.animal.identifyTip"), shortcut: shortcutLabel("confirm") }}
+                  >
+                    {t("import.compare.animal.identify")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={startChoosing}
+                    disabled={matching}
+                    tooltip={{ label: t("import.compare.animal.chooseTip") }}
+                  >
+                    {t("import.compare.animal.choose")}
+                  </Button>
+                  {row.chosenBox && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => runIdentify(null)}
+                      disabled={matching}
+                      tooltip={{ label: t("import.compare.animal.resetTip") }}
+                    >
+                      {t("import.compare.animal.reset")}
+                    </Button>
+                  )}
+                </div>
+              ))}
           </figcaption>
         </figure>
 

@@ -602,7 +602,9 @@ export async function rankSpeciesByEmbedding(
 /** rankSpeciesByEmbedding against several embeddings (e.g. video frames): each species scores by
  * its best single match, not an average, so blurry frames don't drag it down. `embeddings` must
  * come from the model `space` describes. `excludeSpeciesId` is left out before the ranking is cut
- * and scored, so a photo's current species doesn't crowd out the alternatives. */
+ * and scored, so a photo's current species doesn't crowd out the alternatives. `pinSpeciesId`
+ * instead scores that species with the rest and puts it first, wherever it ranks (or nowhere when
+ * it isn't a candidate), so its percent compares with theirs; the others are cut as if it weren't there. */
 export async function rankSpeciesByEmbeddings(
   pool: Pool | PoolClient,
   userId: string,
@@ -612,7 +614,7 @@ export async function rankSpeciesByEmbeddings(
   takenAt: Date | null = null,
   space: VectorSpace = CLIP_SPACE,
   excludeSpeciesId: string | null = null,
-  opts: { openOnly?: boolean } = {},
+  opts: { openOnly?: boolean; pinSpeciesId?: string } = {},
 ): Promise<SpeciesSuggestion[]> {
   if (embeddings.length === 0) return [];
   const [ranked] = await rankSpeciesBatch(
@@ -638,7 +640,7 @@ export async function rankSpeciesBatch(
   limit = 5,
   space: VectorSpace = CLIP_SPACE,
   excludeSpeciesId: string | null = null,
-  opts: { openOnly?: boolean } = {},
+  opts: { openOnly?: boolean; pinSpeciesId?: string } = {},
 ): Promise<SpeciesSuggestion[][]> {
   if (items.every((i) => i.embeddings.length === 0)) return items.map(() => []);
   noteSuggestionUse();
@@ -650,7 +652,18 @@ export async function rankSpeciesBatch(
   return items.map(({ embeddings, takenAt }) =>
     embeddings.length === 0
       ? []
-      : rankCandidates(entries, yours, embeddings, limit, takenAt, space, excludeSpeciesId, openOnly),
+      : rankCandidates(
+          entries,
+          yours,
+          embeddings,
+          limit,
+          takenAt,
+          space,
+          excludeSpeciesId,
+          openOnly,
+          RANKING_DEFAULTS,
+          opts.pinSpeciesId ?? null,
+        ),
   );
 }
 
@@ -665,6 +678,7 @@ export function rankCandidates(
   excludeSpeciesId: string | null,
   openOnly: boolean,
   tuning: RankingTuning = RANKING_DEFAULTS,
+  pinSpeciesId: string | null = null,
 ): SpeciesSuggestion[] {
   const scored: SpeciesSuggestion[] = [];
   const bestImageScores: number[] = [];
@@ -746,7 +760,12 @@ export function rankCandidates(
     const group = probableGroup(scored, taxa, tuning);
     if (group) scored[0].probably = group;
   }
-  return trimLowRelevance(scored, limit, space);
+  const pinned = pinSpeciesId ? scored.find((s) => s.id === pinSpeciesId) : undefined;
+  if (!pinned) return trimLowRelevance(scored, limit, space);
+  // The others rank, and get their confidence and genus hint, exactly as with it left out.
+  const { confident: _, probably: __, ...score } = pinned;
+  const rest = rankCandidates(entries, yours, embeddings, limit, takenAt, space, pinned.id, openOnly, tuning);
+  return [score, ...rest];
 }
 
 /** The ranking's knobs the matching benchmark sweeps (data-pipeline benchmark-matching.ts). */

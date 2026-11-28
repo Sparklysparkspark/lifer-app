@@ -170,13 +170,27 @@ export async function identifyAnimalRoutes(fastify: FastifyInstance): Promise<vo
     {
       preValidation: requireScope("photos.write"),
       config: notFoundOnInvalidId("Capture not found"),
-      schema: { params: IdParams, body: Type.Object({ box: AnimalBox }), response: replies(PhotoSuggestions) },
+      schema: {
+        params: IdParams,
+        body: Type.Object({
+          box: AnimalBox,
+          withCurrent: Type.Optional(
+            Type.Boolean({ description: "Also score the photo's current species, as `current`" }),
+          ),
+        }),
+        response: replies(PhotoSuggestions),
+      },
     },
     async (request, reply) => {
-      const { box } = request.body;
+      const { box, withCurrent } = request.body;
       if (offPhoto(box)) return reply.code(400).send({ error: "The box runs off the photo." });
-      const res = await pool.query<{ display_path: string; region_id: string | null; taken_at: Date | null }>(
-        `SELECT p.display_path, c.region_id, c.taken_at
+      const res = await pool.query<{
+        display_path: string;
+        region_id: string | null;
+        taken_at: Date | null;
+        species_id: string;
+      }>(
+        `SELECT p.display_path, c.region_id, c.taken_at, c.species_id
          FROM captures c JOIN photos p ON p.id = c.current_photo_id
          WHERE c.id = $1 AND c.user_id = $2`,
         [request.params.id, request.user!.id],
@@ -205,8 +219,11 @@ export async function identifyAnimalRoutes(fastify: FastifyInstance): Promise<vo
         5,
         capture.taken_at,
         model.space,
+        null,
+        withCurrent ? { pinSpeciesId: capture.species_id } : {},
       );
-      return { suggestions };
+      const current = withCurrent && suggestions[0]?.id === capture.species_id ? suggestions.shift()! : null;
+      return { suggestions, current };
     },
   );
 }

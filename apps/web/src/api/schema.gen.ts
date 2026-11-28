@@ -4899,7 +4899,7 @@ export interface paths {
     put?: never;
     /**
      * Match species on one animal in a library photo
-     * @description JSON with `box`, the animal in percent of the photo's display image. Ranks species on that animal alone in the photo's region. Saves nothing. 409 `models_not_ready` until the species-matching model is downloaded; 410 when the display image is missing.
+     * @description JSON with `box`, the animal in percent of the photo's display image, and optional `withCurrent` to also score the photo's current species as `current`. Ranks species on that animal alone in the photo's region. Saves nothing. 409 `models_not_ready` until the species-matching model is downloaded; 410 when the display image is missing.
      */
     post: {
       parameters: {
@@ -4920,6 +4920,8 @@ export interface paths {
               w: number;
               h: number;
             };
+            /** @description Also score the photo's current species, as `current` */
+            withCurrent?: boolean;
           };
         };
       };
@@ -4955,6 +4957,31 @@ export interface paths {
                 [key: string]: unknown;
               })[];
               code?: string;
+              current?:
+                | ({
+                    /** Format: uuid */
+                    id: string;
+                    scientific_name: string;
+                    common_name: string | null;
+                    score: number;
+                    /** @description your_photos, reference_photo or keyword_tag */
+                    source: string;
+                    confident?: boolean;
+                    matchPercent?: number;
+                    /** @description Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog' */
+                    probably?: {
+                      /** @enum {unknown} */
+                      rank: "genus" | "family";
+                      /** @description Scientific name of the genus or family */
+                      name: string;
+                      taxonClass: string | null;
+                    } & {
+                      [key: string]: unknown;
+                    };
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
               photo?: {
                 /** Format: uuid */
                 id: string;
@@ -5583,7 +5610,7 @@ export interface paths {
     };
     /**
      * Other likely species for a photo, from its stored vector. Empty when there is none
-     * @description `photo` is the photo shown (its id and current species), for comparing against.
+     * @description `photo` is the photo shown (its id and current species), and `current` that species scored like the suggestions (null when it isn't a candidate), for comparing against.
      */
     get: {
       parameters: {
@@ -5627,6 +5654,31 @@ export interface paths {
                 [key: string]: unknown;
               })[];
               code?: string;
+              current?:
+                | ({
+                    /** Format: uuid */
+                    id: string;
+                    scientific_name: string;
+                    common_name: string | null;
+                    score: number;
+                    /** @description your_photos, reference_photo or keyword_tag */
+                    source: string;
+                    confident?: boolean;
+                    matchPercent?: number;
+                    /** @description Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog' */
+                    probably?: {
+                      /** @enum {unknown} */
+                      rank: "genus" | "family";
+                      /** @description Scientific name of the genus or family */
+                      name: string;
+                      taxonClass: string | null;
+                    } & {
+                      [key: string]: unknown;
+                    };
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
               photo?: {
                 /** Format: uuid */
                 id: string;
@@ -7108,6 +7160,31 @@ export interface paths {
                 [key: string]: unknown;
               })[];
               code?: string;
+              current?:
+                | ({
+                    /** Format: uuid */
+                    id: string;
+                    scientific_name: string;
+                    common_name: string | null;
+                    score: number;
+                    /** @description your_photos, reference_photo or keyword_tag */
+                    source: string;
+                    confident?: boolean;
+                    matchPercent?: number;
+                    /** @description Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog' */
+                    probably?: {
+                      /** @enum {unknown} */
+                      rank: "genus" | "family";
+                      /** @description Scientific name of the genus or family */
+                      name: string;
+                      taxonClass: string | null;
+                    } & {
+                      [key: string]: unknown;
+                    };
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
               photo?: {
                 /** Format: uuid */
                 id: string;

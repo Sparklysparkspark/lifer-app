@@ -130,6 +130,10 @@ describe.skipIf(!url)("photo suggestions", () => {
     expect(res.statusCode).toBe(200);
     const ids = (res.json() as { suggestions: Array<{ id: string }> }).suggestions.map((s) => s.id);
     expect(ids).toEqual([SPECIES.close, SPECIES.twin, SPECIES.far]);
+    // Scored with them, so its percent compares with theirs.
+    const { current } = res.json() as { current: { id: string; matchPercent: number } };
+    expect(current.id).toBe(SPECIES.current);
+    expect(typeof current.matchPercent).toBe("number");
   });
 
   it("names the photo shown and its current species, for Compare", async () => {

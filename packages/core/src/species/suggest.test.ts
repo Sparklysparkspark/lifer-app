@@ -181,4 +181,29 @@ describe("rankCandidates with bats", () => {
     expect(top.confident).toBe(true);
     expect(top.probably).toBeUndefined();
   });
+
+  it("puts a pinned species first with its own percent, wherever it ranked", () => {
+    const pinned = (id: string) =>
+      rankCandidates(
+        [
+          entry("a", [1, 0], "Artibeus", "Rodentia"),
+          entry("b", [0.96, 0.28], "Artibeus", "Rodentia"),
+          entry("c", [0, 1], "Other", "Rodentia"),
+        ],
+        new Map(),
+        [Float32Array.from([1, 0])],
+        5,
+        null,
+        ID_SPACE,
+        null,
+        false,
+        undefined,
+        id,
+      );
+    const [first, ...rest] = pinned("c");
+    expect(first.id).toBe("c");
+    expect(first.matchPercent).toBeLessThan(rest[0].matchPercent!);
+    expect(rest.map((s) => s.id)).toEqual(rank("Rodentia").map((s) => s.id));
+    expect(pinned("missing").map((s) => s.id)).toEqual(rank("Rodentia").map((s) => s.id));
+  });
 });

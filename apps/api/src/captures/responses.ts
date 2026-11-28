@@ -8,6 +8,8 @@ import { SpeciesSuggestion } from "../uploads/responses.js";
 export const PhotoSuggestions = Open({
   suggestions: Type.Array(SpeciesSuggestion),
   code: Type.Optional(Type.String()),
+  /** The photo's current species scored like the suggestions (which leave it out), when it's a candidate. */
+  current: Type.Optional(Nullable(SpeciesSuggestion)),
   /** A library photo's own image and current ID, so "Correct the ID" can compare against them. */
   photo: Type.Optional(
     Type.Object({ id: Uuid(), speciesId: Uuid(), commonName: Nullable(Type.String()), scientificName: Type.String() }),

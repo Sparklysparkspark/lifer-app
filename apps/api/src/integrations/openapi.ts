@@ -536,14 +536,15 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   "/captures/{id}/suggestions": {
     get: {
       summary: "Other likely species for a photo, from its stored vector. Empty when there is none",
-      description: "`photo` is the photo shown (its id and current species), for comparing against.",
+      description:
+        "`photo` is the photo shown (its id and current species), and `current` that species scored like the suggestions (null when it isn't a candidate), for comparing against.",
     },
   },
   "/captures/{id}/identify-animal": {
     post: {
       summary: "Match species on one animal in a library photo",
       description:
-        "JSON with `box`, the animal in percent of the photo's display image. Ranks species on that animal alone in the photo's region. Saves nothing. 409 `models_not_ready` until the species-matching model is downloaded; 410 when the display image is missing.",
+        "JSON with `box`, the animal in percent of the photo's display image, and optional `withCurrent` to also score the photo's current species as `current`. Ranks species on that animal alone in the photo's region. Saves nothing. 409 `models_not_ready` until the species-matching model is downloaded; 410 when the display image is missing.",
     },
   },
   "/captures/{id}/species": {

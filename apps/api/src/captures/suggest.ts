@@ -132,8 +132,10 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         listed.size > 0 ? 15 : 5,
         capture.taken_at,
         model.space,
-        capture.species_id,
+        null,
+        { pinSpeciesId: capture.species_id },
       );
+      const current = ranked[0]?.id === capture.species_id ? ranked.shift()! : null;
       const boosted = (s: (typeof ranked)[number]) => s.score + (listed.has(s.scientific_name) ? CHECKLIST_BOOST : 0);
       const suggestions = listed.size > 0 ? [...ranked].sort((a, b) => boosted(b) - boosted(a)).slice(0, 5) : ranked;
       const photo = capture.current_photo_id
@@ -142,7 +144,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
             speciesId: capture.species_id,
             commonName: capture.common_name, scientificName: capture.scientific_name }
         : undefined;
-      return { suggestions, photo };
+      return { suggestions, current, photo };
     },
   );
 

@@ -130,13 +130,20 @@ function LikelySpecies({
   const [photo, setPhoto] = useState<ShownPhoto | null>(null);
   const [comparing, setComparing] = useState(false);
   // Matches on an animal chosen in compare, replacing the whole-photo ones until it's reset.
-  const [chosen, setChosen] = useState<{ box: PercentBox; suggestions: SuggestedSpecies[] } | null>(null);
+  // The current species scored like the suggestions, when it's a candidate.
+  const [currentScore, setCurrentScore] = useState<SuggestedSpecies | null>(null);
+  const [chosen, setChosen] = useState<{
+    box: PercentBox;
+    suggestions: SuggestedSpecies[];
+    current: SuggestedSpecies | null;
+  } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     api
       .get(apiPath("/captures/{id}/suggestions", { id: captureId }), { signal: controller.signal })
       .then((res) => {
         setSuggestions(res.suggestions);
+        setCurrentScore(res.current ?? null);
         setPhoto(res.photo ?? null);
       })
       // Optional: the search below still works.
@@ -145,19 +152,28 @@ function LikelySpecies({
   }, [captureId]);
   if (suggestions.length === 0 && !photo) return null;
 
+  // First, as the choice to beat, with its own match percent when it has one.
   const current: SuggestedSpecies | null =
     withCurrent && photo
-      ? { id: photo.speciesId, common_name: photo.commonName, scientific_name: photo.scientificName, score: 0 }
+      ? ((chosen ? chosen.current : currentScore) ?? {
+          id: photo.speciesId,
+          common_name: photo.commonName,
+          scientific_name: photo.scientificName,
+          score: 0,
+        })
       : null;
   // Every choice stays on offer, even beside a confident top match.
   const candidates = [
-    ...(chosen?.suggestions ?? suggestions).filter((s) => s.id !== current?.id).map(({ confident: _, ...s }) => s),
     ...(current ? [current] : []),
+    ...(chosen?.suggestions ?? suggestions).filter((s) => s.id !== current?.id).map(({ confident: _, ...s }) => s),
   ];
   async function identifyAnimal(_row: unknown, box: PercentBox | null) {
     if (!box) return setChosen(null);
-    const res = await api.post(apiPath("/captures/{id}/identify-animal", { id: captureId }), { box });
-    setChosen({ box, suggestions: res.suggestions });
+    const res = await api.post(apiPath("/captures/{id}/identify-animal", { id: captureId }), {
+      box,
+      withCurrent,
+    });
+    setChosen({ box, suggestions: res.suggestions, current: res.current ?? null });
   }
 
   return (
