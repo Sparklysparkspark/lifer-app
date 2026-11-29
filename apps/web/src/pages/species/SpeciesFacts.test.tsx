@@ -63,6 +63,13 @@ describe("SpeciesOverview", () => {
     expect(screen.getByText(/No hotspot data for Troglodytes pacificus in Canada/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Alberta" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Belize" }).getAttribute("href")).toBe("/?regionId=bz");
+    // The counts, links and that note keep their column beside the notes, map or not.
+    expect(screen.getByText(/No hotspot data/).closest(".grid")?.className).toContain("lg:grid-cols-");
+  });
+
+  it("stacks the counts and links under the notes when there's no region to map", () => {
+    render(<SpeciesOverview detail={detail} encounters={null} />);
+    expect(screen.getByRole("link", { name: /eBird/ }).closest(".grid")?.className).not.toContain("lg:grid-cols-");
   });
 
   it("links to iNaturalist once, beside eBird", () => {

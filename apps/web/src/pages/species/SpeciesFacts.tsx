@@ -304,7 +304,8 @@ export function SpeciesOverview({
   // Without a chart or map (species added by hand from iNaturalist), the counts and links sit under
   // the notes instead of in a mostly empty side column.
   const hasData = (values: number[] | null) => !!values?.some((v) => v > 0);
-  const sideColumn = hasData(detail.weeklyFrequency) || detail.hotspots.length > 0;
+  // A region named for the locality map counts: it says where there's no data and where to look.
+  const sideColumn = hasData(detail.weeklyFrequency) || detail.hotspots.length > 0 || !!detail.hotspotRegionName;
   return (
     <Panel as="section">
       <h2>

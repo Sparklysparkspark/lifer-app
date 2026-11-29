@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAccountCaches } from "../lib/resource";
@@ -191,6 +191,12 @@ describe("SpeciesDetailPage", () => {
     await screen.findByRole("heading", { level: 1, name: "Great Blue Heron" });
     expect(await screen.findByText("1 / 2")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Next reference photo" })).toBeTruthy();
+
+    // Your own photo opens with the same controls as from the grid: its menu, rating and tags.
+    fireEvent.click(screen.getAllByRole("button", { name: "Great Blue Heron" })[0]);
+    const viewer = await screen.findByRole("dialog");
+    expect(within(viewer).getByRole("button", { name: "More options" })).toBeTruthy();
+    expect(within(viewer).getByPlaceholderText("Add a tag")).toBeTruthy();
   });
 
   it("unmarks a species already seen from its pressed Seen toggle", async () => {

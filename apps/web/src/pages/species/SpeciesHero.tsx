@@ -22,6 +22,7 @@ function heroSlides(detail: SpeciesDetail): LightboxSlide[] {
     // Your own photo: its shooting details, like anywhere else you open it.
     slides.push({
       url: coverUrl,
+      captureId: coverCapture.id,
       info: captureInfo(coverCapture),
     });
     // The catalog photo stays one click away, even when the gallery has no row for it.
@@ -55,10 +56,19 @@ function heroSlides(detail: SpeciesDetail): LightboxSlide[] {
 const FRAME = "mx-auto aspect-[3/2] w-full overflow-hidden rounded-panel";
 const FRAME_STYLE = { maxWidth: "calc(75vh * 1.5)" };
 
-export default function SpeciesHero({ detail }: { detail: SpeciesDetail }) {
+export default function SpeciesHero({
+  detail,
+  onOpenPhoto,
+}: {
+  detail: SpeciesDetail;
+  /** Opens your own photo in the photo grid's viewer, with every control it has there. */
+  onOpenPhoto: (captureId: string) => void;
+}) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
   const slides = useMemo(() => heroSlides(detail), [detail]);
+  // This viewer is only for the catalog's photos: your own opens in the grid's.
+  const catalogSlides = useMemo(() => slides.filter((s) => !s.captureId), [slides]);
   const [rawIndex, setRawIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -94,7 +104,9 @@ export default function SpeciesHero({ detail }: { detail: SpeciesDetail }) {
           {/* raw-control: the whole photo frame opens the viewer, so it can't take a sized Button. */}
           <button
             type="button"
-            onClick={() => setLightboxIndex(index)}
+            onClick={() =>
+              slide.captureId ? onOpenPhoto(slide.captureId) : setLightboxIndex(catalogSlides.indexOf(slide))
+            }
             className="block h-full w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
             <img
@@ -120,10 +132,10 @@ export default function SpeciesHero({ detail }: { detail: SpeciesDetail }) {
         </div>
         {slide.caption && <figcaption className="mt-1 text-caption text-muted">{slide.caption}</figcaption>}
       </figure>
-      {lightboxIndex != null && (
+      {lightboxIndex != null && catalogSlides.length > 0 && (
         <Lightbox
-          slides={slides}
-          index={Math.min(lightboxIndex, slides.length - 1)}
+          slides={catalogSlides}
+          index={Math.min(lightboxIndex, catalogSlides.length - 1)}
           onIndexChange={setLightboxIndex}
           onClose={() => setLightboxIndex(null)}
         />

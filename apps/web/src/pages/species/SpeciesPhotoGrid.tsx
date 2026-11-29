@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import EmptyState from "../../components/EmptyState";
@@ -68,7 +68,10 @@ export default function SpeciesPhotoGrid({
   updateCaptures,
   onUpload,
   trip,
+  openRequest,
 }: {
+  /** Opens the viewer on this photo; a new object each time, so the same photo opens again. */
+  openRequest?: { captureId: string } | null;
   /** Opened from a trip: its photos lead in their own section, the rest follow. */
   trip?: { id: string; name: string | null };
   detail: SpeciesDetail;
@@ -111,6 +114,12 @@ export default function SpeciesPhotoGrid({
   // The lightbox browses every kind regardless of the grid's filter; the grid shows the filtered subset.
   const photoCaptures = useMemo(() => sortedCaptures.filter((c) => c.photo_id), [sortedCaptures]);
   const slideIndexById = useMemo(() => new Map(photoCaptures.map((c, i) => [c.id, i])), [photoCaptures]);
+  useEffect(() => {
+    const i = openRequest ? slideIndexById.get(openRequest.captureId) : undefined;
+    if (i !== undefined) setLightboxIndex(i);
+    // Only a new request opens it, not the list changing while it's open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
   const visibleCaptures = useMemo(
     () => photoCaptures.filter((c) => matchesFilter(c, photoFilter)),
     [photoCaptures, photoFilter],

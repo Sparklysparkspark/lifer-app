@@ -61,6 +61,8 @@ export default function SpeciesDetailPage() {
   const [addingToChecklist, setAddingToChecklist] = useState(false);
   const volumeDestination = useVolumeDestination(id ?? "");
   const rawViewer = useLightbox();
+  // The hero's own photo opens in the grid's viewer, with the grid's controls.
+  const [openPhoto, setOpenPhoto] = useState<{ captureId: string } | null>(null);
   const rawSlides = useMemo(
     () =>
       unmatchedRaws.map((r) => ({
@@ -264,7 +266,7 @@ export default function SpeciesDetailPage() {
           onDoneAdding={() => setAddingToChecklist(false)}
         />
 
-        <SpeciesHero detail={detail} />
+        <SpeciesHero detail={detail} onOpenPhoto={(captureId) => setOpenPhoto({ captureId })} />
 
         <SpeciesOverview detail={detail} encounters={encounters} />
 
@@ -275,6 +277,7 @@ export default function SpeciesDetailPage() {
           updateCaptures={updateCaptures}
           onUpload={() => setShowUploadDialog(true)}
           trip={trip}
+          openRequest={openPhoto}
         />
         {/* RAWs filed with no matching JPEG: no capture to rate, so viewing and Download are the actions.
             A long run scrolls inside its own box. */}
