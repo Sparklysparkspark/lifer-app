@@ -228,6 +228,8 @@ function SpeciesCard({
         )}
       </>
     ) : null;
+  // Long names scale down to fit two lines rather than ending in "..." (UX rule S8).
+  const { ref: nameRef, fontSize: nameFontSize } = useFitText([displayName, hideNames], { maxPx: 16, minPx: 9 });
   const { ref: secondNameRef, fontSize: secondNameFontSize } = useFitText(
     [secondaryName.map((p) => p.text).join(" "), hideNames],
     { maxPx: 12, minPx: 8 },
@@ -530,7 +532,9 @@ function SpeciesCard({
             <span title={shownTier ? `${displayName}, ${tierLabel(shownTier)}` : displayName}>{displayName}</span>
           )
         }
-        titleClassName={`line-clamp-2 select-text ${namePartClass(primaryName)}`}
+        titleRef={nameRef}
+        titleFontSize={nameFontSize}
+        titleClassName={`select-text ${namePartClass(primaryName)}`}
         lines={[
           ...(secondaryName.length > 0
             ? [

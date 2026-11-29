@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import ProgressiveImg from "./ProgressiveImg";
 import SelectMark from "./SelectMark";
@@ -24,6 +24,8 @@ export default function MediaCard({
   mediaClassName = "aspect-square",
   title,
   titleClassName = "",
+  titleRef,
+  titleFontSize,
   lines = [],
   badge,
   footer,
@@ -44,6 +46,9 @@ export default function MediaCard({
   /** Omitted: just the media, rounded on every corner. */
   title?: ReactNode;
   titleClassName?: string;
+  /** For a title that scales to fit (useFitText): its element and the size it settled on. */
+  titleRef?: Ref<HTMLParagraphElement>;
+  titleFontSize?: number;
   /** Muted lines under the title; empty ones are skipped and elements pass through as they are. */
   lines?: ReactNode[];
   badge?: ReactNode;
@@ -81,6 +86,8 @@ export default function MediaCard({
       {hasText && (
         <div className={`flex flex-1 flex-col ${compact ? "gap-0 px-1.5 py-1" : "gap-0.5 p-3"} ${textClassName}`}>
           <p
+            ref={titleRef}
+            style={titleFontSize ? { fontSize: titleFontSize } : undefined}
             className={`break-words font-medium leading-tight text-ink ${titleLines === 2 ? "min-h-[2lh]" : ""} ${titleClassName}`}
           >
             {title}
