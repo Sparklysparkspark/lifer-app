@@ -515,7 +515,7 @@ describe("TaxaExplorer targets and seen", () => {
     expect(screen.getByRole("img", { name: "Seen, not yet photographed" }).closest("[role=treeitem]")).toBe(
       item(/^Delta/),
     );
-    expect(screen.getByRole("link", { name: "1 target" }).getAttribute("href")).toBe("/collection?show=target");
+    expect(screen.getByRole("link", { name: "1 target" }).getAttribute("href")).toBe("/?show=target");
   });
 
   it("targets a group's species you haven't photographed at once, with Undo", async () => {

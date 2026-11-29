@@ -405,7 +405,7 @@ export default function TaxaExplorer() {
   };
   const menuNode = menu.openKey ? index.byId.get(menu.openKey.id)?.node : undefined;
   const targets = tree.tree.reduce((n, c) => n + c.targetCount, 0);
-  const targetsLink = `/collection?${new URLSearchParams({ show: "target", ...(urlRegion ? { region: urlRegion } : {}) })}`;
+  const targetsLink = `/?${new URLSearchParams({ show: "target", ...(urlRegion ? { region: urlRegion } : {}) })}`;
 
   const found = searchTree(index, query, label).filter((id) => genus || index.byId.get(id)!.node.rank !== "genus");
   const results = found.slice(0, RESULTS);
