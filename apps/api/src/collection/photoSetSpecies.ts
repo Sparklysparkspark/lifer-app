@@ -11,19 +11,30 @@ export interface SetPhoto {
   quality_rating: number | null;
 }
 
-/** Each species' best photo: the highest rated, then the first in `photos` order. */
-export function bestPhotoBySpecies(photos: SetPhoto[]): Map<string, string> {
+/** Each species' best photo: the highest rated, then one with an edited file before a RAW (as a
+ *  trip's cover), then the first in `photos` order. */
+export function bestPhotoBySpecies(photos: SetPhoto[], edited: ReadonlySet<string> = new Set()): Map<string, string> {
   const best = new Map<string, SetPhoto>();
+  const better = (p: SetPhoto, current: SetPhoto) => {
+    const [a, b] = [p.quality_rating ?? 0, current.quality_rating ?? 0];
+    return a !== b ? a > b : edited.has(p.photo_id) && !edited.has(current.photo_id);
+  };
   for (const p of photos) {
     const current = best.get(p.species_id);
-    if (!current || (p.quality_rating ?? 0) > (current.quality_rating ?? 0)) best.set(p.species_id, p);
+    if (!current || better(p, current)) best.set(p.species_id, p);
   }
   return new Map([...best].map(([speciesId, p]) => [speciesId, p.photo_id]));
 }
 
 /** Same shape as /collection items. A species with no photo in `photos` keeps its featured one. */
 export async function photoSetSpeciesCards(userId: string, speciesIds: string[], photos: SetPhoto[]) {
-  const picks = bestPhotoBySpecies(photos);
+  const editedRes = await pool.query<{ id: string }>(
+    `SELECT p.id FROM photos p
+     WHERE p.id = ANY($1::uuid[])
+       AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = p.capture_id AND o.kind <> 'raw')`,
+    [photos.map((p) => p.photo_id)],
+  );
+  const picks = bestPhotoBySpecies(photos, new Set(editedRes.rows.map((r) => r.id)));
   const res = await pool.query<CollectionRow & { picked: boolean }>(
     `WITH pick AS (SELECT * FROM unnest($2::uuid[], $3::uuid[]) AS x(species_id, photo_id))
      SELECT
