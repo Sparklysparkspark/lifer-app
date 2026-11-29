@@ -856,6 +856,7 @@ export default function Lightbox({
         ) : slide.videoUrl && unplayableVideo === slide.videoUrl ? (
           <div className="flex w-full max-w-3xl flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
             <img src={slide.url} alt="" draggable={false} className="max-h-[60vh] w-full object-contain" />
+            {/* design-token: light text on the viewer's dark backdrop, as its other captions. */}
             <p className="text-callout text-white/70">{t("lightbox.videoUnplayable")}</p>
           </div>
         ) : slide.videoUrl ? (

@@ -11,7 +11,13 @@ const get = vi.fn();
 const post = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
-  api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: {
+    get: (...a: unknown[]) => get(...a),
+    post: (...a: unknown[]) => post(...a),
+    put: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+  },
 }));
 const uploadFile = vi.fn();
 vi.mock("../hooks/useJobPoll", () => ({ useJobPoll: () => ({ status: null }) }));
@@ -70,7 +76,12 @@ describe("PhotoImportRows: Import before the check finishes", () => {
         possibleDuplicate: null,
         suggestions: [],
         previewDataUrl: null,
-        editedVersionOf: { captureId: "cap-0", speciesId: "sp-sungrebe", commonName: "Sungrebe", scientificName: "Heliornis fulica" },
+        editedVersionOf: {
+          captureId: "cap-0",
+          speciesId: "sp-sungrebe",
+          commonName: "Sungrebe",
+          scientificName: "Heliornis fulica",
+        },
         takenAt: "2026-11-11T09:43:00Z",
       });
     });

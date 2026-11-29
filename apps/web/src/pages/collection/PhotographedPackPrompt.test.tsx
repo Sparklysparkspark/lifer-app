@@ -41,7 +41,9 @@ describe("PhotographedPackPrompt", () => {
         <PhotographedPackPrompt onDownloaded={() => {}} />
       </MemoryRouter>,
     );
-    expect(await screen.findByText("4 species in your photos aren't on any species list you've downloaded")).toBeTruthy();
+    expect(
+      await screen.findByText("4 species in your photos aren't on any species list you've downloaded"),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Download Canada/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: "See other downloads" }).getAttribute("href")).toContain("Alces%20alces");
 

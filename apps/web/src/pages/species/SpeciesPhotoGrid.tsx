@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import EmptyState from "../../components/EmptyState";
@@ -119,12 +119,13 @@ export default function SpeciesPhotoGrid({
   // The lightbox browses every kind regardless of the grid's filter; the grid shows the filtered subset.
   const photoCaptures = useMemo(() => sortedCaptures.filter((c) => c.photo_id), [sortedCaptures]);
   const slideIndexById = useMemo(() => new Map(photoCaptures.map((c, i) => [c.id, i])), [photoCaptures]);
-  useEffect(() => {
+  // Only a new request opens it, not the list changing while it's open: noticed while rendering.
+  const [seenRequest, setSeenRequest] = useState(openRequest);
+  if (openRequest !== seenRequest) {
+    setSeenRequest(openRequest);
     const i = openRequest ? slideIndexById.get(openRequest.captureId) : undefined;
     if (i !== undefined) setLightboxIndex(i);
-    // Only a new request opens it, not the list changing while it's open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openRequest]);
+  }
   const visibleCaptures = useMemo(
     () => photoCaptures.filter((c) => matchesFilter(c, photoFilter)),
     [photoCaptures, photoFilter],

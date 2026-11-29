@@ -623,9 +623,7 @@ export async function packIndexRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        response: replies(
-          Type.Intersect([PackRecommendation, Open({ scientificNames: Type.Array(Type.String()) })]),
-        ),
+        response: replies(Type.Intersect([PackRecommendation, Open({ scientificNames: Type.Array(Type.String()) })])),
       },
     },
     async (request, reply) => {

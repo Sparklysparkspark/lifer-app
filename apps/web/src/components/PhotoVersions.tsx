@@ -428,9 +428,7 @@ function PhotoVersionsPanel({
                   {f.shown && <p className="text-footnote text-muted">{t("versions.shownEverywhere")}</p>}
                   <p className="text-footnote text-muted">{meta(f, true)}</p>
                   {evidenceLabel(f) && <p className="text-footnote text-muted">{evidenceLabel(f)}</p>}
-                  {copies.has(f.captureId) && (
-                    <p className="text-footnote text-muted">{t("versions.identicalCopy")}</p>
-                  )}
+                  {copies.has(f.captureId) && <p className="text-footnote text-muted">{t("versions.identicalCopy")}</p>}
                 </div>
                 {fileMenu(f)}
               </li>

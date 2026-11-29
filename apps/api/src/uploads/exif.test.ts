@@ -136,9 +136,9 @@ describe("extractFilePlace", () => {
       countryCode: "CA",
       state: "British Columbia",
     });
-    expect(
-      extractFilePlace({ "Country-PrimaryLocationName": "Belize", "Country-PrimaryLocationCode": "BLZ" }),
-    ).toEqual({ country: "Belize", countryCode: "BLZ", state: null });
+    expect(extractFilePlace({ "Country-PrimaryLocationName": "Belize", "Country-PrimaryLocationCode": "BLZ" })).toEqual(
+      { country: "Belize", countryCode: "BLZ", state: null },
+    );
     expect(extractFilePlace({ State: "Alberta" })).toBeNull();
   });
 });

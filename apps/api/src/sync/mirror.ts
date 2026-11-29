@@ -276,7 +276,12 @@ export async function dropCaptures(
   );
   // As a delete here would: a photo shown by a version now gone shows its own again.
   const recrop: string[] = [];
-  await handBackShownVersionsTx(db as PoolClient, userId, trashed.rows.map((r) => r.id), recrop);
+  await handBackShownVersionsTx(
+    db as PoolClient,
+    userId,
+    trashed.rows.map((r) => r.id),
+    recrop,
+  );
   for (const speciesId of new Set(recrop)) ensureDefaultCardCropLater(userId, speciesId);
   return mirrored + (trashed.rowCount ?? 0);
 }

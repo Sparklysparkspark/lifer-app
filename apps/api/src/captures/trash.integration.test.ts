@@ -340,8 +340,11 @@ describe.skipIf(!url)("captures trash and reassign", () => {
       [version, group, USER],
     );
     const trashedNow = async () =>
-      (await db.query<{ id: string }>(`SELECT id FROM captures_all WHERE id = ANY($1) AND deleted_at IS NOT NULL`, [[group, version]]))
-        .rows.map((r) => r.id);
+      (
+        await db.query<{ id: string }>(`SELECT id FROM captures_all WHERE id = ANY($1) AND deleted_at IS NOT NULL`, [
+          [group, version],
+        ])
+      ).rows.map((r) => r.id);
 
     // Plain Delete: the edit goes, the RAW is the photo again.
     const plain = (await call("POST", "/api/captures/batch-delete", { captureIds: [group] })).json();
@@ -350,18 +353,29 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     const link = await db.query(`SELECT displayed FROM capture_versions WHERE capture_id = $1`, [version]);
     expect(link.rows[0].displayed).toBe(false);
     // Undo puts back exactly what went, the edit shown again.
-    expect((await call("POST", "/api/trash/restore", { captureIds: plain.trashedIds })).json()).toEqual({ restored: 1, skipped: 0 });
+    expect((await call("POST", "/api/trash/restore", { captureIds: plain.trashedIds })).json()).toEqual({
+      restored: 1,
+      skipped: 0,
+    });
     expect(await trashedNow()).toEqual([]);
-    expect((await db.query(`SELECT displayed FROM capture_versions WHERE capture_id = $1`, [version])).rows[0].displayed).toBe(true);
+    expect(
+      (await db.query(`SELECT displayed FROM capture_versions WHERE capture_id = $1`, [version])).rows[0].displayed,
+    ).toBe(true);
 
     // With RAW files: the whole photo goes, and restoring it brings its versions back too.
     const all = (await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true })).json();
     expect(all.trashedIds.sort()).toEqual([group, version].sort());
-    expect((await call("POST", "/api/trash/restore", { captureIds: [group] })).json()).toEqual({ restored: 1, skipped: 0 });
+    expect((await call("POST", "/api/trash/restore", { captureIds: [group] })).json()).toEqual({
+      restored: 1,
+      skipped: 0,
+    });
     expect(await trashedNow()).toEqual([]);
     // Restoring only the version from the Trash brings back its photo with it.
     await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true });
-    expect((await call("POST", "/api/trash/restore", { captureIds: [version] })).json()).toEqual({ restored: 1, skipped: 0 });
+    expect((await call("POST", "/api/trash/restore", { captureIds: [version] })).json()).toEqual({
+      restored: 1,
+      skipped: 0,
+    });
     expect(await trashedNow()).toEqual([]);
 
     // Emptied after a plain Delete: the edit's file goes, the RAW's stays.

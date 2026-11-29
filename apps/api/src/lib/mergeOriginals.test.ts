@@ -30,7 +30,9 @@ describe("mergeOriginalsFolder", () => {
     const at = (side: string, name: string) => path.join(root, side, "Birds", name);
     writeFileSync(at("from", "osprey.jpg"), osprey);
     writeFileSync(at("to", "osprey.jpg"), osprey);
-    await writer.write(at("to", "osprey.jpg"), { Keywords: ["Osprey"] } as never, { writeArgs: ["-overwrite_original"] });
+    await writer.write(at("to", "osprey.jpg"), { Keywords: ["Osprey"] } as never, {
+      writeArgs: ["-overwrite_original"],
+    });
     writeFileSync(at("from", "heron.jpg"), heron);
     writeFileSync(at("to", "heron.jpg"), osprey);
     writeFileSync(at("from", "owl.xmp"), "ours");

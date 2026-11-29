@@ -1069,7 +1069,9 @@ export default function PhotoImportRows({
     );
     // Rows already imported earlier count as covered; anything still unassigned would be lost.
     onImportStarted?.(
-      rowsRef.current.every((r) => r.status === "done" || r.notWildlife || skipsRow(r) || toImport.some((t) => t.key === r.key)),
+      rowsRef.current.every(
+        (r) => r.status === "done" || r.notWildlife || skipsRow(r) || toImport.some((t) => t.key === r.key),
+      ),
       regionId,
     );
 

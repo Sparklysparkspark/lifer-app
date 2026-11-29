@@ -14,3 +14,4 @@ packages/data-pipeline/data
 packages/data-pipeline/migrations
 CHANGELOG.md
 packages/shared/src/designTokens.ts
+docs/src/data/treeSnapshot.json

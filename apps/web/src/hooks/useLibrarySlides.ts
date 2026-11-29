@@ -26,21 +26,21 @@ export function useLibrarySlides(photoIds: readonly string[], slides: LightboxSl
   // A catalog photo has no id here and stays as it is.
   const key = photoIds.filter(Boolean).slice(0, LOOKUP_MAX).join(",");
 
-  const load = useCallback(async () => {
-    if (!key) return setItems(new Map());
+  const load = useCallback(() => {
+    // Nothing to look up: the slides stay plain, whatever an earlier lookup found.
+    if (!key) return;
     const params = new URLSearchParams({ limit: String(LOOKUP_MAX) });
     for (const id of key.split(",")) params.append("photoId", id);
-    try {
-      const res = await api.get(apiPath("/gallery", {}, params));
-      setItems(new Map(res.items.map((i: GalleryItem) => [i.photoId, i])));
-    } catch {
+    api
+      .get(apiPath("/gallery", {}, params))
+      .then((res) => setItems(new Map(res.items.map((i: GalleryItem) => [i.photoId, i]))))
       // Offline or an older server: the plain slides still show.
-    }
+      .catch(() => {});
   }, [key]);
-  useEffect(() => void load(), [load]);
+  useEffect(load, [load]);
 
   const changed = useLatest(() => {
-    void load();
+    load();
     onChanged?.();
   });
   const reassign = useReassignCapture(() => changed.current());

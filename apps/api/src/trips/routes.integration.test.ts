@@ -185,7 +185,9 @@ describe.skipIf(!url)("trip route validation", () => {
     const pick = (photoId: string | null) => call("PUT", `/api/trips/${tripId}/species-covers/${SPECIES}`, { photoId });
     expect((await pick(low)).statusCode).toBe(200);
     expect(await card()).toBe(`/api/photos/${low}/thumb`);
-    expect((await call("GET", `/api/trips/${tripId}`)).json().speciesCovers).toEqual([{ speciesId: SPECIES, photoId: low }]);
+    expect((await call("GET", `/api/trips/${tripId}`)).json().speciesCovers).toEqual([
+      { speciesId: SPECIES, photoId: low },
+    ]);
     // Only one of the species' photos on this trip can be picked.
     expect((await pick(featured)).statusCode).toBe(400);
     // Unpicked, the trip's best again.

@@ -158,11 +158,13 @@ export default function YearInReviewPage() {
                   <button
                     type="button"
                     aria-label={t("yearInReview.openPhoto", { name: name(f) })}
-                    onClick={() => setLightbox({
+                    onClick={() =>
+                      setLightbox({
                         photoIds: firstsWithPhotos.map((p) => p.photoId!),
                         slides: firstSlides,
                         index: firstsWithPhotos.indexOf(f),
-                      })}
+                      })
+                    }
                     className={photoButton}
                   >
                     <ProgressiveImg
@@ -195,7 +197,9 @@ export default function YearInReviewPage() {
                 <button
                   type="button"
                   aria-label={t("yearInReview.openBestPhoto")}
-                  onClick={() => setLightbox({ photoIds: data.bestPhotos.map((b) => b.photoId), slides: bestSlides, index: i })}
+                  onClick={() =>
+                    setLightbox({ photoIds: data.bestPhotos.map((b) => b.photoId), slides: bestSlides, index: i })
+                  }
                   className={photoButton}
                 >
                   <ProgressiveImg

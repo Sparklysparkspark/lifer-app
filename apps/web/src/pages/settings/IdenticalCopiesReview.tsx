@@ -100,11 +100,12 @@ export default function IdenticalCopiesReview({
         }
         footer={
           <>
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="secondary" size="sm" onClick={onClose}>
               {t("common.cancel")}
             </Button>
             <Button
               variant="danger"
+              size="sm"
               disabled={plan.trash.length === 0 || blocked}
               loading={busy}
               onClick={() => onConfirm(plan)}
@@ -122,6 +123,7 @@ export default function IdenticalCopiesReview({
                   const kept = !ticked.has(f.captureId);
                   return (
                     <div key={f.captureId} className="flex w-28 min-w-0 flex-col gap-1">
+                      {/* raw-control: a photo thumbnail that opens it full size, as the Versions panel's. */}
                       <button
                         type="button"
                         onClick={() => setViewing({ group: g, index: i })}

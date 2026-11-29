@@ -132,9 +132,7 @@ function TripCoverItems({
   return (
     <>
       {photo.speciesId && photo.photoId && (
-        <MenuItem
-          onSelect={() => void edits.setSpeciesCover(photo.speciesId!, isSpeciesCover ? null : photo.photoId!)}
-        >
+        <MenuItem onSelect={() => void edits.setSpeciesCover(photo.speciesId!, isSpeciesCover ? null : photo.photoId!)}>
           {isSpeciesCover
             ? t("trips.photoMenu.isSpeciesCover", { species: speciesLabel })
             : t("trips.photoMenu.useAsSpeciesCover", { species: speciesLabel })}

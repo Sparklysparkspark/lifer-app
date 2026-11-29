@@ -24,7 +24,10 @@ export default function DeleteVersionsList({
   const [selected, setSelected] = useState(() => defaultDeleteSelection(versions, deleteRaw));
   const group = versions.find((v) => v.isGroup);
   const all = !!group && selected.has(group.captureId);
-  useEffect(() => onChange(all ? new Set(versions.map((v) => v.captureId)) : selected), [all, selected, versions, onChange]);
+  useEffect(
+    () => onChange(all ? new Set(versions.map((v) => v.captureId)) : selected),
+    [all, selected, versions, onChange],
+  );
 
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
@@ -41,6 +44,7 @@ export default function DeleteVersionsList({
         {versions.map((v) => (
           <li key={v.captureId} className="flex min-w-0 items-center gap-3">
             {v.photoId ? (
+              // dead-thumb-ok: a small marker beside each checkbox in a confirm dialog; the Versions panel opens them full size.
               <img
                 src={`/api/photos/${v.photoId}/thumb`}
                 alt=""
@@ -54,11 +58,13 @@ export default function DeleteVersionsList({
               checked={all || selected.has(v.captureId)}
               disabled={all && !v.isGroup}
               onChange={(on) => toggle(v.captureId, on)}
-              description={
-                [v.fileName, v.shown ? t("versions.shownEverywhere") : null, v.isGroup ? t("versions.delete.takesAll") : null]
-                  .filter(Boolean)
-                  .join(" · ")
-              }
+              description={[
+                v.fileName,
+                v.shown ? t("versions.shownEverywhere") : null,
+                v.isGroup ? t("versions.delete.takesAll") : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               labelClassName="min-w-0 wrap-anywhere"
             >
               {names.get(v.captureId)}

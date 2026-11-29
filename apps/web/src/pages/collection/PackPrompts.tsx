@@ -466,7 +466,11 @@ export function PhotographedPackPrompt({ onDownloaded }: { onDownloaded: () => v
                 : t("collection.packPrompt.photographed.download", { name })}
             </Button>
             {offered.length > 1 && (
-              <Button variant="secondary" onClick={() => void download(offered.map((p) => p.id))} disabled={job.starting}>
+              <Button
+                variant="secondary"
+                onClick={() => void download(offered.map((p) => p.id))}
+                disabled={job.starting}
+              >
                 {t("collection.packPrompt.photographed.downloadAll", { count: offered.length })}
               </Button>
             )}

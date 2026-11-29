@@ -43,7 +43,10 @@ export function fullRender(photoId: string, sourcePath: string, raw: boolean): P
         ? await decodedJpegBuffer(format, sourcePath)
         : sourcePath;
     if (!input) return false;
-    await sharp(await imageInput(input), originalSharpOptions()).rotate().jpeg({ quality: 92 }).toFile(tmp);
+    await sharp(await imageInput(input), originalSharpOptions())
+      .rotate()
+      .jpeg({ quality: 92 })
+      .toFile(tmp);
     return true;
   });
 }

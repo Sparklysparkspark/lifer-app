@@ -193,7 +193,12 @@ describe.skipIf(!url)("POST /uploads/identify-animal", () => {
   it("matches a chosen animal in a library photo's display image, only for its owner", async () => {
     const { writeFile } = await import("node:fs/promises");
     const display = `${dataDir}/display-b21.webp`;
-    await writeFile(display, await sharp(await photo(40)).webp().toBuffer());
+    await writeFile(
+      display,
+      await sharp(await photo(40))
+        .webp()
+        .toBuffer(),
+    );
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
        VALUES ($1, 990321, 'Libraryus photographus', 'Library Animal', 'aves')`,

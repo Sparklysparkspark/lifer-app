@@ -555,7 +555,7 @@
       "otherTaxaGroupTitle": "No {group} added for {region} yet",
       "otherTaxaTitle": "No other species added for {region} yet",
       "photographed": {
-        "allCover": "All {count} downloads have {covered} of them, {size}.",
+        "allCover": "{count, plural, one {# download has} other {All # downloads have}} {covered, plural, one {# of them} other {# of them}}, {size}.",
         "covers": "{name} has {count, plural, one {# of them} other {# of them}}, {size}.",
         "download": "Download {name}",
         "downloadAll": "Download all {count}",
@@ -3713,7 +3713,7 @@
       "saveFailed": "Couldn't save the folder names. Try again.",
       "copies": {
         "label": "Identical copies",
-        "description": "Versions that are the same picture as another file of their photo, with only their tags different. Review them, and the ones you pick go to Trash for 7 days. RAWs stay.",
+        "description": "Versions identical to another of their photo's files apart from their tags. Pick which go to Trash; RAWs always stay.",
         "look": "Look for copies",
         "looking": "Comparing versions",
         "found": "{count, plural, one {# identical copy} other {# identical copies}} of {photos, plural, one {# photo} other {# photos}}, {size}.",
@@ -3722,7 +3722,7 @@
         "review": {
           "open": "Review copies",
           "title": "Identical copies",
-          "description": "Each photo's files that are the same picture, only their tags different. Tick the ones to move to Trash and leave the ones to keep; the plainest name is kept to start with. Click a photo to compare them full size.",
+          "description": "Files identical apart from their tags. Untick any to keep; the plainest name is kept to start. Click one to compare full size.",
           "keep": "Keep",
           "trash": "Move to Trash",
           "trashOne": "Move {name} to Trash",
@@ -3734,7 +3734,6 @@
           "selected": "{count, plural, one {# file} other {# files}} to move, {size}",
           "confirm": "{count, plural, =0 {Move to Trash} one {Move # to Trash} other {Move # to Trash}}"
         }
-
       }
     }
   },
@@ -5023,7 +5022,7 @@
       "manual": "Linked by you",
       "versionFolder": "Linked: same name, in a versions folder, same moment and camera"
     },
-    "identicalCopy": "Identical copy: the same picture as another file here, only its tags differ",
+    "identicalCopy": "Identical copy: matches another file here apart from its tags",
     "useAsPhoto": "Use as the photo",
     "splitOut": "Split out",
     "linkTo": "Link to another photo",
@@ -5069,7 +5068,7 @@
     "renamedToast": "Version renamed",
     "deleteAll": "Delete the photo and its versions",
     "delete": {
-      "title": "Delete this photo's {count, number} versions?",
+      "title": "{count, plural, one {Delete this photo's version?} other {Delete this photo's # versions?}}",
       "intro": "Untick any you want to keep. They go to Trash, where you can restore them for 7 days.",
       "takesAll": "the other versions go with it",
       "confirm": "Delete"

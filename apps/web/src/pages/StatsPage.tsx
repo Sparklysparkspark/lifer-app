@@ -5,7 +5,6 @@ import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import CollectionStatsPanel from "../components/CollectionStats";
 import { LoadingScreen } from "../components/LoadingScreen";
-import Lightbox, { type LightboxSlide } from "../components/Lightbox";
 import Button from "../components/Button";
 import FormMessage from "../components/FormMessage";
 import { useSettings } from "../hooks/useSettings";
@@ -268,9 +267,7 @@ export default function StatsPage() {
             y={scatterY}
             onXChange={setScatterX}
             onYChange={setScatterY}
-            onOpenPoints={(points, startIndex) =>
-              setLightbox({ index: startIndex, photos: pointPhotos(points) })
-            }
+            onOpenPoints={(points, startIndex) => setLightbox({ index: startIndex, photos: pointPhotos(points) })}
             onViewAll={(points, title) => setPhotoSet({ title, photos: pointPhotos(points) })}
           />
           <GearChart

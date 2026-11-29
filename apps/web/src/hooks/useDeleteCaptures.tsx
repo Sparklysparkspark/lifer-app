@@ -38,6 +38,7 @@ export function useDeleteCaptures({
   // server would take them with the photo anyway.
   let confirm: ConfirmFn | null = null;
   try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- called on every render; the catch only covers a bare component test with no provider
     confirm = useConfirm();
   } catch {
     // No ConfirmProvider.
@@ -101,7 +102,10 @@ export function useDeleteCaptures({
 
   /** The versions to delete with a photo: all of them, or the user's pick when it has several.
    *  Null when cancelled. */
-  async function chooseVersions(captureId: string, deleteRaw: boolean): Promise<{ ids: string[]; deleteRaw: boolean } | null> {
+  async function chooseVersions(
+    captureId: string,
+    deleteRaw: boolean,
+  ): Promise<{ ids: string[]; deleteRaw: boolean } | null> {
     let versions: PhotoVersion[] = [];
     try {
       versions = (await api.get(apiPath("/captures/{id}/versions", { id: captureId }))).versions;

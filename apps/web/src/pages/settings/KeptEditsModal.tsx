@@ -18,6 +18,14 @@ const text = (v: string | string[]) => (Array.isArray(v) ? v.join(", ") : v);
 
 // The photos Apply left as they were because someone edited a field in another app: what each says
 // now beside what Lifer would write, so the user can have Lifer write over the ones they tick.
+// Literal keys, so the translation check can see every one.
+const FIELD_LABEL = {
+  title: "settings.metadata.templates.fields.title",
+  headline: "settings.metadata.templates.fields.headline",
+  caption: "settings.metadata.templates.fields.caption",
+  keywords: "settings.metadata.templates.fields.keywords",
+} as const;
+
 export default function KeptEditsModal({
   edits,
   total,
@@ -53,10 +61,10 @@ export default function KeptEditsModal({
       description={t("settings.metadata.keptEdits.description")}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" size="sm" onClick={onClose}>
             {t("settings.metadata.keptEdits.keep")}
           </Button>
-          <Button disabled={chosen.size === 0} onClick={() => onOverwrite([...chosen])}>
+          <Button size="sm" disabled={chosen.size === 0} onClick={() => onOverwrite([...chosen])}>
             {t("settings.metadata.keptEdits.overwrite", { count: chosen.size })}
           </Button>
         </>
@@ -79,7 +87,9 @@ export default function KeptEditsModal({
                 .filter((v, i, all) => all.findIndex((o) => o.field === v.field) === i)
                 .map((v) => (
                   <div key={v.field}>
-                    <dt className="font-medium text-ink">{t(`settings.metadata.templates.fields.${v.field}`)}</dt>
+                    <dt className="font-medium text-ink">
+                      {t(FIELD_LABEL[v.field as keyof typeof FIELD_LABEL] ?? FIELD_LABEL.caption)}
+                    </dt>
                     <dd className="line-clamp-3 text-muted wrap-anywhere" title={text(v.current)}>
                       {t("settings.metadata.keptEdits.now", {
                         value: text(v.current) || t("settings.metadata.keptEdits.empty"),
