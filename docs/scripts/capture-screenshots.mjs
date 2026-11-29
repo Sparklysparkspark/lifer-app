@@ -106,8 +106,13 @@ const shots = [
   },
   // Belize 2026.
   { name: "trip", path: "/trips/2c613d56-7ff5-47ab-8252-6ca9f5d0a42d?rawOnly=hide", storage: HIDE_RAW },
-  // The newest edited photos.
-  { name: "gallery", path: "/gallery", storage: HIDE_RAW },
+  // The landing page quotes this search (src/data/features.ts).
+  {
+    name: "gallery",
+    path: "/gallery",
+    storage: HIDE_RAW,
+    act: (page) => search(page, "colorful bird on a branch"),
+  },
   {
     name: "metadata",
     path: "/settings/metadata",
