@@ -1,6 +1,7 @@
 // Archive health: rehashes every original about every 90 days to catch files that silently
 // changed (bit rot), went missing or became unreadable. An edit always bumps the modification
 // time, so a new mtime just re-baselines; the same mtime with different bytes is damage.
+import { sameMtime } from "@lifer/core/lib/verifiedCopy.js";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -82,7 +83,7 @@ async function inspect(filePath: string): Promise<Outcome> {
     const before = await stat(filePath);
     const hash = await computeContentHash(filePath);
     // Written while hashing (Lifer's own keyword write, say): the hash is of neither version.
-    if ((await stat(filePath)).mtimeMs !== before.mtimeMs) return { kind: "skip" };
+    if (!sameMtime(await stat(filePath), before)) return { kind: "skip" };
     return { kind: "read", hash, mtime: before.mtime, size: before.size };
   } catch (err) {
     if (errorCode(err) !== "ENOENT") return { kind: "gone", health: "unreadable" };

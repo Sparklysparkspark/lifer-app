@@ -17,6 +17,10 @@ export async function hashFile(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
+/** Whether two stats of a file show the same modification time. Under a millisecond apart counts
+ *  as the same: iCloud-synced folders report an unchanged file's time a few hundred ns differently. */
+export const sameMtime = (a: { mtimeMs: number }, b: { mtimeMs: number }) => Math.abs(a.mtimeMs - b.mtimeMs) < 1;
+
 function coded(message: string, code: string): Error {
   return Object.assign(new Error(message), { code });
 }
@@ -65,7 +69,7 @@ export async function copyVerified(
       await writeAll(handle, chunk);
     }
     const after = await stat(from);
-    if (bytes !== before.size || after.size !== before.size || after.mtimeMs !== before.mtimeMs)
+    if (bytes !== before.size || after.size !== before.size || !sameMtime(after, before))
       throw coded("The file changed while it was being copied", "source_changed");
     // Best effort, as copyFile does: some network and camera-card filesystems refuse modes.
     await handle.chmod(before.mode & 0o7777).catch(() => {});

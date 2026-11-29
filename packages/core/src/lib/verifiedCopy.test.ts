@@ -51,7 +51,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
-const { copyVerified, hashFile, PARTIAL_SUFFIX } = await import("./verifiedCopy.js");
+const { copyVerified, hashFile, PARTIAL_SUFFIX, sameMtime } = await import("./verifiedCopy.js");
 const { DiskFullError } = await import("./freeSpace.js");
 
 let dir: string;
@@ -145,5 +145,12 @@ describe("copyVerified", () => {
     await expect(copyVerified(src, lost)).rejects.toMatchObject({ code: "ENOENT" });
     expect(existsSync(path.dirname(lost))).toBe(false);
     untouched();
+  });
+});
+
+describe("sameMtime", () => {
+  it("ignores sub-millisecond jitter but not a real change", () => {
+    expect(sameMtime({ mtimeMs: 1793941218746.3064 }, { mtimeMs: 1793941218746.3062 })).toBe(true);
+    expect(sameMtime({ mtimeMs: 1793941218746 }, { mtimeMs: 1793941218748 })).toBe(false);
   });
 });
