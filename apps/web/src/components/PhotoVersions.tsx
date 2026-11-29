@@ -169,7 +169,8 @@ function PhotoVersionsPanel({
         onChange?.();
       });
     try {
-      await api.post("/captures/batch-delete", { captureIds: ids, deleteRaw: false });
+      // A RAW-only version deleted here means that RAW file; the whole photo keeps its RAW.
+      await api.post("/captures/batch-delete", { captureIds: ids, deleteRaw: f.kind === "raw" && !f.isGroup });
     } catch (err) {
       toast.error(errorMessage(err, t("gallery.edits.deleteFailed")));
       return;

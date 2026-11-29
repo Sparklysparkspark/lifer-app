@@ -310,6 +310,49 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     expect(existsSync(files.companion)).toBe(true);
   });
 
+  it("trashes an edit shown over its RAW with the photo, restores both together, and keeps the RAW when emptied", async () => {
+    const dir = path.join(dataDir, "Birds", "Version Bird");
+    mkdirSync(dir, { recursive: true });
+    const raw = path.join(dir, "shot.cr3");
+    const edit = path.join(dir, "shot.jpg");
+    for (const f of [raw, edit]) writeFileSync(f, "x");
+    const [group, version] = await Promise.all(
+      ["raw-group", "jpeg-version"].map(
+        async (name) =>
+          (
+            await db.query<{ id: string }>(
+              `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
+              [USER, SPECIES_B, `trash-${name}`],
+            )
+          ).rows[0].id,
+      ),
+    );
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size) VALUES
+         ($1, 'raw', 'path', $3, true, $5, 'trash-group-raw', 1), ($2, 'jpeg', 'path', $4, true, $5, 'trash-version-jpeg', 1)`,
+      [group, version, raw, edit, USER],
+    );
+    await db.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [version]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture, displayed)
+       VALUES ($1, $2, $3, 'document_id', 'linked', true, true)`,
+      [version, group, USER],
+    );
+    const deleted = async () =>
+      (await db.query<{ id: string }>(`SELECT id FROM captures_all WHERE id = ANY($1) AND deleted_at IS NOT NULL`, [[group, version]]))
+        .rows.length;
+
+    expect((await call("POST", "/api/captures/batch-delete", { captureIds: [group] })).json()).toEqual({ deleted: 1, notFound: 0 });
+    expect(await deleted()).toBe(2);
+    expect((await call("POST", "/api/trash/restore", { captureIds: [group] })).json()).toEqual({ restored: 1, skipped: 0 });
+    expect(await deleted()).toBe(0);
+
+    await call("POST", "/api/captures/batch-delete", { captureIds: [group] });
+    await call("POST", "/api/trash/empty", {});
+    expect(existsSync(edit)).toBe(false);
+    expect(existsSync(raw)).toBe(true);
+  });
+
   it("stops counting a species as collected while its only photo is in the Trash", async () => {
     const c = await db.query<{ id: string }>(
       `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'trash-lone') RETURNING id`,

@@ -13,7 +13,7 @@ Open it from **Settings > Library > Trash**, or type "trash" in [quick search](.
 
 Use **Delete photo** (or **Delete video**) in a photo's **⋯** menu, or click **Select**, choose several and use **Delete selected**. This works on a species page, in the Gallery, and on a trip. In the Gallery you can also press <kbd>Delete</kbd> or <kbd>Backspace</kbd> in select mode.
 
-The photo goes to the Trash at once, with **Undo** on the message. When a photo has a RAW beside its edited file, the menu (and **More** in select mode) also has **Delete with RAW files**, which deletes the RAW too once the Trash is emptied. Plain **Delete** keeps the RAW on disk.
+The photo goes to the Trash at once, with **Undo** on the message. When a photo has a RAW beside its edited file, the menu (and **More** in select mode) also has **Delete with RAW files**, which deletes the RAW too once the Trash is emptied. Plain **Delete** keeps the RAW on disk. This holds when the edit is a [version](./photo-versions.md) linked to its RAW too, and the photo's versions go to the Trash with it and come back with it.
 
 Nothing on disk changes while a photo is in the Trash.
 

@@ -26,19 +26,29 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   // recorded as intent and acted on at purge time. Returns the ids actually trashed.
   async function trashCaptures(userId: string, captureIds: string[], deleteRaw: boolean): Promise<string[]> {
     const recropSpecies: string[] = [];
+    const requested = new Set(captureIds);
     const trashed = await withTransaction(async (client) => {
+      // A photo takes its linked versions with it: left behind, they'd stay hidden under a photo
+      // that's gone (an edit shown over its RAW, say). They share its deleted_at, so a restore
+      // brings them back together.
+      const versions = await client.query<{ capture_id: string }>(
+        `SELECT capture_id FROM capture_versions WHERE group_capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked'`,
+        [captureIds, userId],
+      );
+      const all = [...new Set([...captureIds, ...versions.rows.map((r) => r.capture_id)])];
       // A version shown as its group's photo hands the group its own photo back first, so neither
       // photo leaves with the other's capture (an undone import of an edited copy, say).
       const shown = await client.query<{ group_capture_id: string }>(
         `SELECT group_capture_id FROM capture_versions
-         WHERE capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked' AND displayed`,
-        [captureIds, userId],
+         WHERE capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked' AND displayed
+           AND NOT group_capture_id = ANY($1::uuid[])`,
+        [all, userId],
       );
       for (const r of shown.rows) await showVersionTx(client, r.group_capture_id, null, recropSpecies);
       const res = await client.query<{ id: string }>(
         `UPDATE captures_all SET deleted_at = now(), pending_delete_raw = $1
          WHERE id = ANY($2::uuid[]) AND user_id = $3 AND deleted_at IS NULL RETURNING id`,
-        [deleteRaw, captureIds, userId],
+        [deleteRaw, all, userId],
       );
       const ids = res.rows.map((r) => r.id);
       await syncCollectedState(client, userId, ids);
@@ -49,7 +59,8 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     });
     if (trashed.length > 0) invalidateUserVectors(userId);
     for (const speciesId of recropSpecies) ensureDefaultCardCropLater(userId, speciesId);
-    return trashed;
+    // The photos asked for, for counts: their versions went along with them.
+    return trashed.filter((id) => requested.has(id));
   }
 
   /** Un-trashes captures in one transaction, clearing deleted_at and the pending RAW delete.
@@ -57,9 +68,18 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
    *  restored before it exactly as a single restore would. */
   async function restoreCaptures(userId: string, captureIds: string[]): Promise<string[]> {
     const recropSpecies: string[] = [];
+    const requested = new Set(captureIds);
     const restored = await withTransaction(async (client) => {
+      // The versions trashed with a photo come back with it.
+      const versions = await client.query<{ id: string }>(
+        `SELECT v.id FROM capture_versions cv
+         JOIN captures_all v ON v.id = cv.capture_id JOIN captures_all g ON g.id = cv.group_capture_id
+         WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked'
+           AND v.deleted_at IS NOT NULL AND v.deleted_at = g.deleted_at`,
+        [captureIds, userId],
+      );
       const ids: string[] = [];
-      for (const captureId of captureIds) {
+      for (const captureId of new Set([...captureIds, ...versions.rows.map((r) => r.id)])) {
         const res = await client.query(
           `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
           [captureId, userId],
@@ -74,7 +94,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     });
     if (restored.length > 0) invalidateUserVectors(userId);
     for (const speciesId of new Set(recropSpecies)) ensureDefaultCardCropLater(userId, speciesId);
-    return restored;
+    return restored.filter((id) => requested.has(id));
   }
 
   // Permanent removal, after the retention window or when the trash is emptied. Managed files
@@ -107,8 +127,13 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       `SELECT capture_id, kind, ref, volume_id, volume_relative_path FROM originals
        WHERE capture_id = ANY($1::uuid[]) AND managed = true
          AND (kind IN ('jpeg', 'video', 'audio') OR (kind = 'raw' AND (capture_id = ANY($2::uuid[])
-           -- A RAW with no edited original beside it is the photo itself, so it goes with it.
-           OR NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = originals.capture_id AND o.kind <> 'raw'))))`,
+           -- A RAW with no edited original beside it is the photo itself, so it goes with it,
+           -- unless its edit is a linked version: then it stays, as one beside its edit would.
+           OR (NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = originals.capture_id AND o.kind <> 'raw')
+               AND NOT EXISTS (
+                 SELECT 1 FROM capture_versions cv
+                 JOIN originals o ON o.capture_id IN (cv.capture_id, cv.group_capture_id) AND o.kind <> 'raw'
+                 WHERE cv.state = 'linked' AND originals.capture_id IN (cv.capture_id, cv.group_capture_id))))))`,
       [[...found], rawCaptureIds],
     );
     const originalFiles: Array<{ captureId: string; path: string }> = [];
