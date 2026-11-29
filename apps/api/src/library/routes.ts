@@ -184,6 +184,7 @@ async function runReimportJob(
   foreign: boolean,
   cullOption: CullMarksOption,
   app: AppImport | null = null,
+  mergeRecord = false,
 ): Promise<ReimportResult> {
   const job = reimportJob.status;
   const filed = (relativePath: string, captureId: string | null | undefined) => {
@@ -285,7 +286,7 @@ async function runReimportJob(
 
     await suggestSpecies(ctx, userId, job.unmatched, tagsByPath);
 
-    if (recordDir === ORIGINALS_DIR) {
+    if (recordDir === ORIGINALS_DIR && !mergeRecord) {
       // Pointing a fresh install at an old library: also bring back archived, hidden, seen and
       // target species from the library's own record (only if this install has none of its own).
       await restoreCollectionState(userId).catch((err) =>
@@ -324,9 +325,10 @@ function startScan(
   foreign: boolean,
   cullOption: CullMarksOption,
   app: AppImport | null = null,
+  mergeRecord = false,
 ): boolean {
   const started = reimportJob.start(
-    (ctx) => runReimportJob(ctx, userId, walkDir, volumeContext, organize, foreign, cullOption, app),
+    (ctx) => runReimportJob(ctx, userId, walkDir, volumeContext, organize, foreign, cullOption, app, mergeRecord),
     freshExtra(),
   );
   if (!started) return false;
@@ -338,9 +340,10 @@ function startScan(
 }
 
 /** The library folder scanned in place, after a merge into a folder that held another library: its
- *  photos Lifer doesn't know yet join as library files (not foreign), culling rejects hidden. */
+ *  photos Lifer doesn't know yet join as library files (not foreign), culling rejects hidden, and
+ *  that library's record (archived, hidden, targets, card covers) is added to this one's. */
 export function startLibraryRescan(userId: string): boolean {
-  return startScan(userId, DATA_DIR, null, false, false, "hide");
+  return startScan(userId, DATA_DIR, null, false, false, "hide", null, true);
 }
 
 /** The scan a watched folder triggers: in place, culling rejects left out, like a folder import. */

@@ -127,7 +127,10 @@ async function listFiles(dir: string, rel = ""): Promise<string[]> {
  *  Answers each file's old path with where it is now. `from` is left as it was. */
 export async function mergeOriginalsFolder(from: string, to: string): Promise<Map<string, string>> {
   guard(from, to);
-  const files = await listFiles(from);
+  // Lifer's own record (.lifer at the top) is a copy of the database the running app keeps
+  // rewriting: the destination's stays to be merged in after the restart, and this one's is
+  // written there again from the database.
+  const files = (await listFiles(from)).filter((rel) => rel.split(path.sep)[0] !== ".lifer");
   const groups = new Map<string, string[]>();
   for (const rel of files) {
     const key = path.join(path.dirname(rel), shotStem(path.basename(rel)));

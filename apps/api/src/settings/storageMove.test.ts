@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -355,6 +355,11 @@ describe("storage routes", () => {
     writeFileSync(path.join(to, "Birds", "owl.jpg"), "their owl");
     writeFileSync(path.join(from, "Birds", "heron.CR3"), "our heron");
     writeFileSync(path.join(from, "Birds", "heron.xmp"), "our heron sidecar");
+    // Each library's record: ours is rewritten from the database, theirs is merged after the restart.
+    mkdirSync(path.join(from, ".lifer"));
+    writeFileSync(path.join(from, ".lifer", "collection-state.json"), "ours");
+    mkdirSync(path.join(to, ".lifer"));
+    writeFileSync(path.join(to, ".lifer", "collection-state.json"), "theirs");
 
     const res = await put(to, "", { merge: true });
     expect(res.statusCode, res.body).toBe(200);
@@ -366,6 +371,8 @@ describe("storage routes", () => {
     expect(read("heron-2.CR3")).toBe("our heron");
     expect(read("heron-2.xmp")).toBe("our heron sidecar");
     expect(existsSync(path.join(to, "Birds", "osprey-2.jpg"))).toBe(false);
+    expect(readdirSync(path.join(to, ".lifer"))).toEqual(["collection-state.json"]);
+    expect(readFileSync(path.join(to, ".lifer", "collection-state.json"), "utf8")).toBe("theirs");
     expect(existsSync(from)).toBe(false);
     // Each moved file's records follow it by its old path, renamed ones included.
     const moved = db.relinks.find((params) => Array.isArray(params[0]));
