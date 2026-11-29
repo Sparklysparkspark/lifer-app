@@ -43,6 +43,20 @@ COPY docker/prune-node-modules.mjs /tmp/prune/docker/prune-node-modules.mjs
 COPY scripts/runtime-deps.mjs /tmp/prune/scripts/runtime-deps.mjs
 RUN node /tmp/prune/docker/prune-node-modules.mjs /app apps/api/dist packages/data-pipeline/dist
 
+# FFmpeg from pinned sources (apps/desktop/scripts/build-ffmpeg-linux.sh): ffmpeg-static's Linux
+# binary crashes on MPEG-TS (AVCHD) clips. Built on the build machine's own platform and
+# cross-compiled for another, which is far faster than compiling under emulation.
+FROM --platform=$BUILDPLATFORM node:22-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS ffmpeg
+ARG TARGETARCH
+COPY apps/desktop/scripts/build-ffmpeg-linux.sh /tmp/build-ffmpeg-linux.sh
+RUN set -eux; \
+  arch="$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64)"; \
+  cross=""; \
+  if [ "$(uname -m)" != "$arch" ]; then cross="gcc-$(echo "$arch" | tr _ -)-linux-gnu libc6-dev-${TARGETARCH}-cross"; fi; \
+  apt-get update; \
+  apt-get install -y --no-install-recommends build-essential pkg-config curl ca-certificates xz-utils bzip2 $cross; \
+  bash /tmp/build-ffmpeg-linux.sh /out "$arch"
+
 # Runtime stage: the compiled server, the web app and the pruned dependencies.
 FROM base AS runtime
 # Vulkan and Mesa drivers let matching use a passed-in Intel/AMD GPU (python3-minimal: Mesa needs a python).
@@ -53,6 +67,9 @@ COPY package.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/data-pipeline/package.json packages/data-pipeline/package.json
 COPY --from=deps /app/node_modules node_modules
+# The API finds ffmpeg through require("ffmpeg-static"), so ours takes that binary's place.
+COPY --from=ffmpeg /out/ node_modules/ffmpeg-static/
+RUN node_modules/ffmpeg-static/ffmpeg -hide_banner -version
 # The compiled server (apps/api/scripts/build.mjs) and migrations. Lifer's own TypeScript is bundled
 # into dist/, so nothing else of the workspaces is needed.
 COPY --from=build /app/apps/api/dist apps/api/dist

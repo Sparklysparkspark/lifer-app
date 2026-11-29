@@ -21,8 +21,9 @@ packages/data-pipeline/packs
 packages/data-pipeline/python
 packages/data-pipeline/ops
 
-# Not part of the server image.
+# Not part of the server image, except the FFmpeg build script the image's ffmpeg stage runs.
 apps/desktop
+!apps/desktop/scripts/build-ffmpeg-linux.sh
 docs
 assets
 docker-compose*.yml

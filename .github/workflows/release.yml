@@ -149,14 +149,19 @@ jobs:
       # app ships a GPL one built from pinned sources. The app also bundles the embedded
       # database's PostgreSQL, so first launch needs no download, built for the app's own macOS
       # floor. Both take minutes, so they're cached per architecture until their build script
-      # (which holds the versions and checksums) changes. Linux and Windows keep ffmpeg-static's
-      # and bundle the pinned, hash-checked theseus-rs PostgreSQL, which stage-postgres.js
-      # downloads itself.
+      # (which holds the versions and checksums) changes. Linux and Windows bundle the pinned,
+      # hash-checked theseus-rs PostgreSQL, which stage-postgres.js downloads itself.
       - name: Restore or build the macOS FFmpeg and PostgreSQL
         if: startsWith(matrix.os, 'macos')
         uses: ./.github/actions/macos-natives
         with:
           mac-arch: ${{ matrix.mac-arch }}
+      # ffmpeg-static's Linux binary crashes on MPEG-TS (AVCHD) clips, so Linux ships one built
+      # from pinned sources too, from the cache CI's test job saves on main. Windows keeps
+      # ffmpeg-static's.
+      - name: Restore or build the Linux FFmpeg
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/linux-ffmpeg
       # Signs the macOS app with a stable identity (see resign-macos.js) so macOS folder permissions
       # and the updater's code requirement survive across versions. With the Developer ID secrets
       # the app is also notarized and stapled, so it opens without a Gatekeeper warning; without

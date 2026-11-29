@@ -232,19 +232,23 @@ function stripNonHostPrebuilds(stagingNodeModulesDir) {
 }
 
 // ffmpeg-static's macOS binary is built with --enable-nonfree, which FFmpeg's license doesn't
-// allow to be redistributed. Release builds point LIFER_FFMPEG_DIR at the output of
-// build-ffmpeg-macos.sh, and its ffmpeg, ffmpeg.LICENSE and ffmpeg.README replace
-// ffmpeg-static's in the bundle. The API still finds it through require("ffmpeg-static"), and the
+// allow to be redistributed, and its Linux one crashes on MPEG-TS (AVCHD) clips. Release builds
+// point LIFER_FFMPEG_DIR at the output of build-ffmpeg-macos.sh or build-ffmpeg-linux.sh, and its
+// ffmpeg, ffmpeg.LICENSE and ffmpeg.README replace ffmpeg-static's in the bundle. The API still finds it through require("ffmpeg-static"), and the
 // repo's own node_modules is untouched.
 function substituteFfmpeg(stagingNodeModulesDir) {
   const dir = path.join(stagingNodeModulesDir, "ffmpeg-static");
   const binary = path.join(dir, target.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
   const ownDir = process.env.LIFER_FFMPEG_DIR?.trim();
-  // ffmpeg-static only downloaded the build machine's binary, so a cross build needs its own.
-  if (target.cross && !ownDir) {
+  // ffmpeg-static only downloaded the build machine's binary, so a cross build needs its own, and
+  // a Linux release must not ship ffmpeg-static's.
+  if ((target.cross || (target.platform === "linux" && process.env.CI)) && !ownDir) {
+    const script =
+      target.platform === "linux"
+        ? "apps/desktop/scripts/build-ffmpeg-linux.sh <dir>"
+        : `apps/desktop/scripts/build-ffmpeg-macos.sh <dir> ${target.arch === "x64" ? "x86_64" : target.arch}`;
     throw new Error(
-      `[prepare-resources] a ${target.triple} build needs LIFER_FFMPEG_DIR: build one with ` +
-        `apps/desktop/scripts/build-ffmpeg-macos.sh <dir> ${target.arch === "x64" ? "x86_64" : target.arch}`,
+      `[prepare-resources] a ${target.triple ?? target.platform} build needs LIFER_FFMPEG_DIR: build one with ${script}`,
     );
   }
   if (ownDir) {
@@ -282,7 +286,7 @@ function assertFfmpegRedistributable(binary) {
   if (!buildconf.includes("--enable-nonfree")) return;
   const message =
     "[prepare-resources] the bundled ffmpeg is built with --enable-nonfree and can't be redistributed. " +
-    "On macOS, build one with apps/desktop/scripts/build-ffmpeg-macos.sh and set LIFER_FFMPEG_DIR.";
+    "Build one with apps/desktop/scripts/build-ffmpeg-macos.sh or build-ffmpeg-linux.sh and set LIFER_FFMPEG_DIR.";
   if (process.env.CI) throw new Error(message);
   console.warn(`${message} Continuing, since this isn't CI.`);
 }

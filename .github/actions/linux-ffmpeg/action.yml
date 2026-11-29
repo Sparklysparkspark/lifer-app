@@ -1,0 +1,41 @@
+name: Linux FFmpeg
+description: >-
+  Restores or builds the GPL FFmpeg Lifer ships on Linux (build-ffmpeg-linux.sh) for the runner's
+  architecture, cached until the script changes, and exports LIFER_FFMPEG_DIR. With
+  replace-npm, also puts it over node_modules/ffmpeg-static/ffmpeg, which the tests run.
+
+inputs:
+  replace-npm:
+    description: Copy the build over ffmpeg-static's binary in node_modules (after npm ci)
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # ffmpeg-static's Linux binaries crash on MPEG-TS (AVCHD) video, so Linux uses one built from
+    # pinned sources, which prepare-resources.js swaps into the app. The binary needs the build
+    # machine's glibc or newer, so the cache key holds it: a newer Ubuntu's build isn't reused on
+    # an older one.
+    - name: Read the glibc version
+      id: glibc
+      shell: bash
+      run: echo "version=$(ldd --version | head -n1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+    - name: Restore the Linux FFmpeg build
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/lifer-ffmpeg-linux
+        key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-glibc${{ steps.glibc.outputs.version }}-${{ hashFiles('apps/desktop/scripts/build-ffmpeg-linux.sh') }}
+    - name: Build FFmpeg for Linux
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash apps/desktop/scripts/build-ffmpeg-linux.sh "$RUNNER_TEMP/lifer-ffmpeg-linux"
+    - name: Use the Linux FFmpeg build
+      shell: bash
+      run: |
+        echo "LIFER_FFMPEG_DIR=$RUNNER_TEMP/lifer-ffmpeg-linux" >> "$GITHUB_ENV"
+        if [ "$REPLACE_NPM" = "true" ]; then
+          cp "$RUNNER_TEMP/lifer-ffmpeg-linux/ffmpeg" node_modules/ffmpeg-static/ffmpeg
+        fi
+      env:
+        REPLACE_NPM: ${{ inputs.replace-npm }}

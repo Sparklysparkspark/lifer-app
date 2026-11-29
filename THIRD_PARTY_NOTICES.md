@@ -37,14 +37,17 @@ binary differs by platform:
     <https://github.com/Sparklysparkspark/lifer-app/releases/download/third-party-sources/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.bz2>
     (sha256 `6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224`), the archive of that
     commit from <https://code.videolan.org/videolan/x264.git>.
-- Linux desktop app and Docker (x64 and arm64): ffmpeg-static's binaries, FFmpeg 7.0.2 static
-  builds by [John Van Sickle](https://johnvansickle.com/ffmpeg/), unmodified.
-  - License: GPL-3.0-or-later
-  - Configuration: `--enable-gpl --enable-version3 --enable-static`, plus external libraries
-    (including libx264, libx265, libvpx, libaom, libdav1d, libmp3lame, libopus and gnutls). No
-    `--enable-nonfree`.
-  - Source: <https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz>; the build's library versions are
-    in `node_modules/ffmpeg-static/ffmpeg.README`.
+- Linux desktop app (x64) and Docker (x64 and arm64): the same FFmpeg 8.1.3 and x264, plus zlib
+  1.3.1 linked statically, built by
+  [`apps/desktop/scripts/build-ffmpeg-linux.sh`](./apps/desktop/scripts/build-ffmpeg-linux.sh) in
+  Lifer's release workflow and the Docker image's build, in place of ffmpeg-static's Linux binary
+  (which can't read MPEG-TS video). The configuration is the macOS one plus the WAV, FLAC and MP3
+  readers and the formats Lifer's tests make clips in; NASM 3.02 is again a build tool only.
+  - License: GPL-2.0-or-later (FFmpeg with `--enable-gpl`; x264 is GPL-2.0-or-later; zlib is under
+    the zlib license)
+  - Source: the build script and the tarballs it downloads and checks by SHA-256: the FFmpeg and
+    x264 ones above and <https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz>
+    (sha256 `9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23`).
 - Windows desktop app (x64): ffmpeg-static's binary, the FFmpeg 6.1.1 "essentials" build from
   [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), unmodified.
   - License: GPL-3.0-or-later

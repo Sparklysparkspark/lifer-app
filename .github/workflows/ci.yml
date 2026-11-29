@@ -90,6 +90,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The FFmpeg the Linux app and Docker image ship, in place of ffmpeg-static's, which crashes
+      # on MPEG-TS clips. On main this also saves the cache release.yml's Linux leg restores.
+      - uses: ./.github/actions/linux-ffmpeg
+        with:
+          replace-npm: "true"
       # The web app's tests; core, API and pipeline run once below, under coverage.
       - run: npm test -w web
       - name: Apply migrations
