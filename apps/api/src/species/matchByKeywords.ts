@@ -10,8 +10,9 @@ export { groupByScientificName, type KeywordMatchedSpecies };
 export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): Promise<KeywordMatchedSpecies[]> {
   if (candidates.length === 0) return [];
   const lowerCandidates = candidates.map((c) => c.toLowerCase());
-  const res = await pool.query<KeywordMatchedSpecies>(
-    `SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family
+  const res = await pool.query<KeywordMatchedSpecies & { by_scientific: boolean }>(
+    `SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family,
+            lower(s.scientific_name) = ANY($1) AS by_scientific
      FROM species s
      WHERE lower(s.scientific_name) = ANY($1)
         OR lower(s.common_name) = ANY($1)
@@ -21,5 +22,8 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
         OR lower(s.ebird_code) = ANY($1)`,
     [lowerCandidates],
   );
-  return res.rows;
+  // A scientific name settles it: tagged "Red Squirrel, Tamiasciurus hudsonicus" (as Lifer and
+  // most tools write a species), the loose common name doesn't add the other red squirrels.
+  const scientific = res.rows.filter((r) => r.by_scientific);
+  return (scientific.length > 0 ? scientific : res.rows).map(({ by_scientific: _, ...row }) => row);
 }
