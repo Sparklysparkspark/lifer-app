@@ -156,6 +156,8 @@ To move one trip's photos rather than the whole library, see [Move a trip's file
 2. In **Library folder**, click **Move** and pick the new place.
 3. Confirm **Move and restart**. Lifer moves every file, updates its records and restarts itself on the new folder. Downloads pause and pick up again after the restart. If photos are still importing, Lifer asks you to wait for them first.
 
+If the new place already has photos in it, for example a Lifer library from another computer or an earlier install, Lifer asks whether to merge instead. **Merge and restart** adds your library to the one there without replacing anything: a file identical to one already there is kept once, and a different file with the same name arrives with -2 (its sidecars too, so they still pair). After the restart, Lifer brings in the photos that were already in that folder, with the species their keywords name.
+
 **Server:** stop Lifer, move the folder, update `LIFER_STORAGE_DIR` in `.env`, then start it again. See [Volumes](../install/docker.md#volumes).
 
 If you move or delete the library folder while Lifer is running, a "Lifer can't save photos right now" banner appears under the toolbar:

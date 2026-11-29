@@ -15,6 +15,7 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   immich_too_old: "errors.api.immich_too_old",
   immich_unreachable: "errors.api.immich_unreachable",
   invalid_request: "errors.api.invalid_request",
+  folder_not_empty: "errors.api.folder_not_empty",
   library_folder_unavailable: "errors.api.library_folder_unavailable",
   maybe_on_inaturalist: "errors.api.maybe_on_inaturalist",
   missing_scope: "errors.api.missing_scope",

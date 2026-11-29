@@ -7,7 +7,7 @@ import { link, mkdir, readdir, readlink, rename, rm, stat, symlink, writeFile } 
 import path from "node:path";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";
-import { copyVerified } from "@lifer/core/lib/verifiedCopy.js";
+import { copyVerified, hashFile } from "@lifer/core/lib/verifiedCopy.js";
 import { promisify } from "node:util";
 
 export { copyVerified as copyOriginal } from "@lifer/core/lib/verifiedCopy.js";
@@ -96,6 +96,68 @@ export async function copyOriginalsFolder(from: string, to: string): Promise<voi
     // The caller deletes `from` after this, so nothing may be skipped silently.
     else throw new Error(`Can't copy ${src}: it isn't a file or folder`);
   }
+}
+
+// A photo and its sidecars share the name before the first dot: IMG_1.CR3, IMG_1.xmp, IMG_1.CR3.xmp.
+const shotStem = (name: string) => (name.indexOf(".") > 0 ? name.slice(0, name.indexOf(".")) : name);
+const withSuffix = (name: string, n: number) => {
+  const stem = shotStem(name);
+  return n === 0 ? name : `${stem}-${n}${name.slice(stem.length)}`;
+};
+async function sameContent(a: string, b: string): Promise<boolean> {
+  const [sa, sb] = await Promise.all([stat(a), stat(b)]);
+  return sa.size === sb.size && (await hashFile(a)) === (await hashFile(b));
+}
+async function listFiles(dir: string, rel = ""): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await readdir(path.join(dir, rel), { withFileTypes: true })) {
+    const r = path.join(rel, entry.name);
+    if (entry.isDirectory()) out.push(...(await listFiles(dir, r)));
+    else if (entry.isFile() && entry.name !== ".DS_Store") out.push(r);
+    // `from` is deleted after a merge, so nothing may be skipped silently.
+    else if (!entry.isFile() && entry.name !== ".DS_Store")
+      throw new Error(`Can't merge ${path.join(dir, r)}: it isn't a file or folder`);
+  }
+  return out;
+}
+
+/** Copies every file of the folder `from` into the folder `to`, which may already hold a library,
+ *  never replacing a file there: one identical to it is kept once, and a different one under the
+ *  same name arrives with a "-2" (its sidecars too, so they still pair). Every copy is verified.
+ *  Answers each file's old path with where it is now. `from` is left as it was. */
+export async function mergeOriginalsFolder(from: string, to: string): Promise<Map<string, string>> {
+  guard(from, to);
+  const files = await listFiles(from);
+  const groups = new Map<string, string[]>();
+  for (const rel of files) {
+    const key = path.join(path.dirname(rel), shotStem(path.basename(rel)));
+    groups.set(key, [...(groups.get(key) ?? []), rel]);
+  }
+  const moved = new Map<string, string>();
+  for (const group of groups.values()) {
+    // The whole shot keeps one name: as it is when nothing there differs, else the first "-n" free
+    // or already holding these same files (a merge run again after it was interrupted).
+    let suffix = 0;
+    for (;;) {
+      let clash = false;
+      for (const rel of group) {
+        const dest = path.join(to, path.dirname(rel), withSuffix(path.basename(rel), suffix));
+        if (existsSync(dest) && !(await sameContent(path.join(from, rel), dest))) clash = true;
+      }
+      if (!clash) break;
+      suffix = suffix === 0 ? 2 : suffix + 1;
+    }
+    for (const rel of group) {
+      const src = path.join(from, rel);
+      const dest = path.join(to, path.dirname(rel), withSuffix(path.basename(rel), suffix));
+      if (!existsSync(dest)) {
+        await mkdir(path.dirname(dest), { recursive: true });
+        await copyVerified(src, dest);
+      }
+      moved.set(src, dest);
+    }
+  }
+  return moved;
 }
 
 const run = promisify(execFile);

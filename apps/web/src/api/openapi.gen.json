@@ -29310,7 +29310,13 @@
               "schema": {
                 "type": "object",
                 "required": ["dataDir"],
-                "properties": { "dataDir": { "type": "string", "minLength": 1 } },
+                "properties": {
+                  "dataDir": { "type": "string", "minLength": 1 },
+                  "merge": {
+                    "type": "boolean",
+                    "description": "Into a folder that already has files (another library): add to it, never replacing a file, and import its photos in place after the restart"
+                  }
+                },
                 "additionalProperties": false
               }
             }

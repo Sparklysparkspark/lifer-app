@@ -774,6 +774,7 @@
       "pack_index_unavailable": "Couldn't reach the list of downloadable regions. Check your connection and try again.",
       "reorganize_failed": "Couldn't reorganize your originals",
       "storage_move_failed": "Couldn't move this library",
+      "folder_not_empty": "That folder already has files in it. Merge your library into it, or choose an empty folder.",
       "undo_expired": "That can no longer be undone",
       "suggestion_failed": "Couldn't suggest a species for this file",
       "server_only": "Immich works with a Lifer server, not the desktop app",
@@ -3305,6 +3306,11 @@
           "title": "Move your photo library?",
           "message": "Move your photo library from {from} to {to}? Every file in it moves and Lifer's records follow.",
           "confirm": "Move and restart"
+        },
+        "mergeConfirm": {
+          "title": "Merge into the library already there?",
+          "message": "{to} already has photos in it, perhaps another Lifer library. Lifer can add your library from {from} to it: nothing there is replaced, a file identical to one there is kept once, and a different file with the same name arrives with -2. After the restart, Lifer brings in the photos that were already there.",
+          "confirm": "Merge and restart"
         },
         "chooseConfirm": {
           "title": "Use {folder} as your library folder?",

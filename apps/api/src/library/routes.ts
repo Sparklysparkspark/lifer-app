@@ -9,7 +9,7 @@ import { sendFilePreview } from "../lib/filePreview.js";
 import { requireAuth } from "../auth/session.js";
 import { assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
-import { ORIGINALS_DIR } from "@lifer/core/config.js";
+import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import {
   listManagedFiles,
@@ -335,6 +335,12 @@ function startScan(
   jobUserId = userId;
   jobImport = { volumeContext, organize, foreign, cullOption };
   return true;
+}
+
+/** The library folder scanned in place, after a merge into a folder that held another library: its
+ *  photos Lifer doesn't know yet join as library files (not foreign), culling rejects hidden. */
+export function startLibraryRescan(userId: string): boolean {
+  return startScan(userId, DATA_DIR, null, false, false, "hide");
 }
 
 /** The scan a watched folder triggers: in place, culling rejects left out, like a folder import. */

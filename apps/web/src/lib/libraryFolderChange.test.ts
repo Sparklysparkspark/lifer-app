@@ -33,6 +33,11 @@ describe("changeLibraryFolder", () => {
     expect(relaunch).toHaveBeenCalled();
   });
 
+  it("asks the server to merge into a folder that already holds a library when told to", async () => {
+    await changeLibraryFolder("/nas/Lifer Photos", true);
+    expect(api.put).toHaveBeenCalledWith("/settings/storage", { dataDir: "/nas/Lifer Photos", merge: true });
+  });
+
   it("notes running downloads so they resume after the relaunch", async () => {
     api.get.mockResolvedValue({ running: true, packIds: ["ca-birds", "us-birds"] });
     await changeLibraryFolder("/new");

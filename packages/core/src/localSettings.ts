@@ -13,6 +13,8 @@ export interface StorageMigration {
   to: string;
   /** The new folder is a complete copy; only deleting the old one may be unfinished. */
   copied?: boolean;
+  /** Merged into a folder that already held a library: `to` is never removed, only `from`. */
+  merge?: boolean;
 }
 
 interface LocalSettings {
@@ -20,6 +22,9 @@ interface LocalSettings {
   // Set before a storage move touches a file and cleared once the move and relink succeed, so
   // startup recovery can finish or roll back an interrupted move.
   migration?: StorageMigration;
+  // After a merge, the library folder is scanned once at the next start for the photos it already
+  // held, so they join Lifer in place.
+  scanLibraryOnStart?: boolean;
 }
 
 // Windows can briefly lock the file (AV, indexer): EPERM/EBUSY/EACCES are retried a few times.

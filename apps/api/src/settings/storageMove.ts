@@ -9,7 +9,12 @@ import { requireAuth } from "../auth/session.js";
 import { DATA_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
 import { createJob, type JobContext } from "../lib/job.js";
-import { copyOriginalsFolder, removeOriginalsFolder, renameOriginal } from "../lib/originalsWrite.js";
+import {
+  copyOriginalsFolder,
+  mergeOriginalsFolder,
+  removeOriginalsFolder,
+  renameOriginal,
+} from "../lib/originalsWrite.js";
 import { log } from "@lifer/core/lib/log.js";
 import { Flag, replies, withSchemas } from "../lib/schema.js";
 import { desktopOnly } from "./requireDesktopMode.js";
@@ -80,6 +85,23 @@ async function relinkAbsolutePaths(client: PoolClient, oldDir: string, newDir: s
   );
 }
 
+// A merge's files may have new names ("-2"), so each moved file's records follow it by its old path.
+async function relinkMergedFiles(client: PoolClient, moved: Map<string, string>): Promise<void> {
+  const olds = [...moved.keys()];
+  const news = [...moved.values()];
+  await client.query(
+    `UPDATE originals o SET ref = m.new FROM unnest($1::text[], $2::text[]) AS m(old, new)
+      WHERE o.managed = true AND o.ref_type = 'path' AND o.ref = m.old`,
+    [olds, news],
+  );
+  for (const column of ["display_path", "thumb_path"]) {
+    await client.query(
+      `UPDATE photos p SET ${column} = m.new FROM unnest($1::text[], $2::text[]) AS m(old, new) WHERE p.${column} = m.old`,
+      [olds, news],
+    );
+  }
+}
+
 // Runs at startup before anything touches DATA_DIR. A leftover `migration` marker means a move
 // was interrupted: if the old folder still has content the move never finished, so roll back;
 // otherwise only the relink was pending, and it's safe to rerun (it matches nothing once applied).
@@ -87,6 +109,18 @@ export async function recoverInterruptedStorageMigration(): Promise<void> {
   const { migration } = readLocalSettings();
   if (!migration) return;
   const { from, to } = migration;
+
+  // A merge is never rolled back by removing `to`: it held another library before. Until the
+  // records followed the files (copied), Lifer still uses `from`, whole; after, only `from` is left
+  // to delete.
+  if (migration.merge) {
+    if (migration.copied) await removeOriginalsFolder(from);
+    writeLocalSettings({ migration: undefined });
+    log.warn(
+      `[storage] Finished an interrupted merge into ${to} on startup${migration.copied ? "" : " (still using " + from + ")"}.`,
+    );
+    return;
+  }
 
   const moveNeverCompleted = !migration.copied && (await hasEntries(from));
   if (moveNeverCompleted) {
@@ -129,8 +163,34 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
     dataDir: string,
     hadExistingContent: boolean,
     oldMissing: boolean,
+    merge: boolean,
   ): Promise<StorageMoveResult> {
-    if (hadExistingContent) {
+    if (hadExistingContent && merge) {
+      writeLocalSettings({ migration: { from: oldDir, to: dataDir, merge: true } });
+      ctx.update({ phase: "moving" });
+      let moved: Map<string, string>;
+      try {
+        await ensureRoom(dataDir, await dirSizeBytes(oldDir));
+        moved = await mergeOriginalsFolder(oldDir, dataDir);
+      } catch (err) {
+        // `from` is untouched and Lifer's records still point there; copies already made stay.
+        writeLocalSettings({ migration: undefined });
+        throw new Error(`Couldn't merge your library: ${(err as Error).message}`, { cause: err });
+      }
+      ctx.update({ phase: "relinking" });
+      await withTransaction(async (client) => {
+        await relinkMergedFiles(client, moved);
+        await relinkAbsolutePaths(client, oldDir, dataDir);
+      });
+      // Only once the records point at the copies may the old folder go. A crash before this line
+      // leaves Lifer on `from` with nothing lost.
+      writeLocalSettings({
+        dataDir,
+        migration: { from: oldDir, to: dataDir, merge: true, copied: true },
+        scanLibraryOnStart: true,
+      });
+      await removeOriginalsFolder(oldDir);
+    } else if (hadExistingContent) {
       // Recorded before a single file moves, so a crash from here on is recoverable at startup.
       writeLocalSettings({ migration: { from: oldDir, to: dataDir } });
       ctx.update({ phase: "moving" });
@@ -165,7 +225,18 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
       preValidation: [requireAuth, desktopOnly],
       schema: {
         // Absolute is checked in the handler, where path.isAbsolute knows this platform's rules.
-        body: Type.Object({ dataDir: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
+        body: Type.Object(
+          {
+            dataDir: Type.String({ minLength: 1 }),
+            merge: Type.Optional(
+              Type.Boolean({
+                description:
+                  "Into a folder that already has files (another library): add to it, never replacing a file, and import its photos in place after the restart",
+              }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
         querystring: Type.Object({ background: Flag("1 to start the move and return at once, for polling") }),
         response: replies(StorageMoveOutcome),
       },
@@ -194,14 +265,16 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         () => false,
         () => true,
       );
-      if (hadExistingContent && (await hasEntries(dataDir))) {
-        return reply
-          .code(400)
-          .send({ error: "That folder isn't empty. Choose an empty folder to move your library into" });
+      const merge = request.body.merge === true;
+      if (hadExistingContent && !merge && (await hasEntries(dataDir))) {
+        return reply.code(409).send({
+          error: "That folder already has files in it. Merge your library into it, or choose an empty folder",
+          code: "folder_not_empty",
+        });
       }
 
       if (
-        !storageMoveJob.start((ctx) => runStorageMove(ctx, oldDir, dataDir, hadExistingContent, oldMissing), {
+        !storageMoveJob.start((ctx) => runStorageMove(ctx, oldDir, dataDir, hadExistingContent, oldMissing, merge), {
           phase: "preparing",
           currentItem: dataDir,
         })

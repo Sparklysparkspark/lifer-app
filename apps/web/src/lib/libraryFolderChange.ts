@@ -26,9 +26,9 @@ export function importsRunning(): boolean {
 
 /** Saves `dataDir` as the library folder (moving files when the old folder has them) and restarts
  *  Lifer on it. API failures throw, for the caller to show. */
-export async function changeLibraryFolder(dataDir: string): Promise<LibraryFolderChange> {
+export async function changeLibraryFolder(dataDir: string, merge = false): Promise<LibraryFolderChange> {
   if (importsRunning()) return { kind: "importsRunning" };
-  const res = await api.put("/settings/storage", { dataDir });
+  const res = await api.put("/settings/storage", merge ? { dataDir, merge } : { dataDir });
   const saved = res.dataDir ?? dataDir;
   // The desktop shell starts the API from its own config, so it has to hear about the move or the
   // next launch opens the old folder.

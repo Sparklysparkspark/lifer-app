@@ -62,6 +62,8 @@ import { startEventLoopWatchdog } from "./lib/eventLoopWatchdog.js";
 import { startParentWatchdog } from "./lib/parentWatchdog.js";
 import { LibraryFolderUnavailableError, watchLibraryFolder } from "@lifer/core/lib/libraryFolder.js";
 import { startWatchedFolders } from "./library/watchedFolders.js";
+import { startLibraryRescan } from "./library/routes.js";
+import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
 import { startTreeWarming } from "./collection/tree.js";
 import { getOrCreateLocalUser } from "./auth/session.js";
 import { registerCollectionStateSaving, syncCollectionStateOnStartup } from "./lib/collectionState.js";
@@ -290,6 +292,14 @@ startMaintenance(app.log);
 // Logs when the library folder goes missing under a running server.
 watchLibraryFolder();
 if (SINGLE_USER_MODE) startWatchedFolders();
+// The first start after merging the library into another library's folder imports that one's photos.
+if (SINGLE_USER_MODE && readLocalSettings().scanLibraryOnStart) {
+  void getOrCreateLocalUser()
+    .then((user) => {
+      if (startLibraryRescan(user.id)) writeLocalSettings({ scanLibraryOnStart: undefined });
+    })
+    .catch((err) => app.log.warn({ err }, "Scanning the merged library failed"));
+}
 // Tree of life is a 10+ MB answer built in seconds; its default view stays built in the background.
 if (SINGLE_USER_MODE) startTreeWarming(async () => (await getOrCreateLocalUser()).id, app.log);
 // Which network share each mount point came from, so a share mounted under a new name still resolves.

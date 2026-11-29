@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { StorageVolume } from "@lifer/shared";
-import { api, apiPath } from "../../api/client";
+import { api, apiPath, ApiError } from "../../api/client";
 import Button from "../../components/Button";
 import { FolderBrowser } from "../../components/FolderPicker";
 import { pickFolderNative } from "../../lib/pickFolderNative";
@@ -78,18 +78,36 @@ function StorageLocationRow() {
       .catch(() => setAvailable(false));
   }, []);
 
-  async function moveTo(newPath: string) {
-    const ok = await confirm({
-      title: t("settings.storage.location.moveConfirm.title"),
-      message: `${t("settings.storage.location.moveConfirm.message", { from: currentDataDir, to: newPath })} ${t("settings.storage.location.restartWarning")}`,
-      confirmLabel: t("settings.storage.location.moveConfirm.confirm"),
-    });
+  // `merge`: the folder already holds files (another Lifer library), and the user chose to add to it.
+  async function moveTo(newPath: string, merge = false) {
+    const ok = await confirm(
+      merge
+        ? {
+            title: t("settings.storage.location.mergeConfirm.title"),
+            message: `${t("settings.storage.location.mergeConfirm.message", { from: currentDataDir, to: newPath })} ${t("settings.storage.location.restartWarning")}`,
+            confirmLabel: t("settings.storage.location.mergeConfirm.confirm"),
+          }
+        : {
+            title: t("settings.storage.location.moveConfirm.title"),
+            message: `${t("settings.storage.location.moveConfirm.message", { from: currentDataDir, to: newPath })} ${t("settings.storage.location.restartWarning")}`,
+            confirmLabel: t("settings.storage.location.moveConfirm.confirm"),
+          },
+    );
     if (!ok) return;
     setSaving(true);
     setError(null);
     setResult(null);
     try {
-      const outcome = await changeLibraryFolder(newPath);
+      let outcome;
+      try {
+        outcome = await changeLibraryFolder(newPath, merge);
+      } catch (err) {
+        if (!merge && err instanceof ApiError && err.code === "folder_not_empty") {
+          setSaving(false);
+          return await moveTo(newPath, true);
+        }
+        throw err;
+      }
       if (outcome.kind === "restarting") return;
       setBrowsing(false);
       if (outcome.kind === "importsRunning") setError(t("settings.storage.location.importsRunning"));

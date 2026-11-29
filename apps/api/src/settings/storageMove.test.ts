@@ -87,6 +87,21 @@ describe("recoverInterruptedStorageMigration", () => {
     writeFileSync(path.join(to, "complete-copy.jpg"), "x");
   });
 
+  it("never removes the folder an interrupted merge went into", async () => {
+    settings.current = { migration: { from, to, merge: true } };
+    await recoverInterruptedStorageMigration();
+    expect(existsSync(path.join(to, "complete-copy.jpg"))).toBe(true);
+    expect(existsSync(path.join(from, "left-behind.jpg"))).toBe(true);
+    expect(settings.written).toStrictEqual([{ migration: undefined }]);
+  });
+
+  it("finishes a merge whose records already followed the files, deleting only the old folder", async () => {
+    settings.current = { migration: { from, to, merge: true, copied: true } };
+    await recoverInterruptedStorageMigration();
+    expect(existsSync(from)).toBe(false);
+    expect(existsSync(path.join(to, "complete-copy.jpg"))).toBe(true);
+  });
+
   it("does nothing when no move was in progress", async () => {
     await recoverInterruptedStorageMigration();
     expect(settings.written).toEqual([]);
@@ -208,8 +223,13 @@ describe("storage routes", () => {
   afterEach(() => app.close());
 
   const signedIn = { "x-test-signed-in": "1" };
-  const put = (dataDir: unknown, query = "") =>
-    app.inject({ method: "PUT", url: `/settings/storage${query}`, payload: { dataDir } as object, headers: signedIn });
+  const put = (dataDir: unknown, query = "", extra: object = {}) =>
+    app.inject({
+      method: "PUT",
+      url: `/settings/storage${query}`,
+      payload: { dataDir, ...extra } as object,
+      headers: signedIn,
+    });
   const get = (url: string) => app.inject({ method: "GET", url, headers: signedIn });
   const libraryUntouched = () => expect(readFileSync(path.join(from, "Birds", "osprey.jpg"), "utf8")).toBe("osprey");
 
@@ -320,11 +340,43 @@ describe("storage routes", () => {
     mkdirSync(to);
     writeFileSync(path.join(to, "someone-elses.txt"), "keep me");
     const res = await put(to);
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toMatch(/isn't empty/);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe("folder_not_empty");
     libraryUntouched();
     expect(readFileSync(path.join(to, "someone-elses.txt"), "utf8")).toBe("keep me");
     expect(settings.written).toEqual([]);
+  });
+
+  it("merges into another library's folder: never replaces a file, keeps identical ones once, and scans after restart", async () => {
+    // The other library: the same osprey (identical), a different heron under our heron's name, and its own photo.
+    mkdirSync(path.join(to, "Birds"), { recursive: true });
+    writeFileSync(path.join(to, "Birds", "osprey.jpg"), "osprey");
+    writeFileSync(path.join(to, "Birds", "heron.CR3"), "their heron");
+    writeFileSync(path.join(to, "Birds", "owl.jpg"), "their owl");
+    writeFileSync(path.join(from, "Birds", "heron.CR3"), "our heron");
+    writeFileSync(path.join(from, "Birds", "heron.xmp"), "our heron sidecar");
+
+    const res = await put(to, "", { merge: true });
+    expect(res.statusCode, res.body).toBe(200);
+    const read = (name: string) => readFileSync(path.join(to, "Birds", name), "utf8");
+    expect(read("owl.jpg")).toBe("their owl");
+    expect(read("osprey.jpg")).toBe("osprey");
+    expect(read("heron.CR3")).toBe("their heron");
+    // Ours arrives beside theirs, its sidecar renamed with it so the two still pair.
+    expect(read("heron-2.CR3")).toBe("our heron");
+    expect(read("heron-2.xmp")).toBe("our heron sidecar");
+    expect(existsSync(path.join(to, "Birds", "osprey-2.jpg"))).toBe(false);
+    expect(existsSync(from)).toBe(false);
+    // Each moved file's records follow it by its old path, renamed ones included.
+    const moved = db.relinks.find((params) => Array.isArray(params[0]));
+    expect(moved?.[0]).toContain(path.join(from, "Birds", "heron.CR3"));
+    expect(moved?.[1]).toContain(path.join(to, "Birds", "heron-2.CR3"));
+    expect(settings.written[0]).toEqual({ migration: { from, to, merge: true } });
+    expect(settings.written).toContainEqual({
+      dataDir: to,
+      migration: { from, to, merge: true, copied: true },
+      scanLibraryOnStart: true,
+    });
   });
 
   it("moves into an existing empty folder", async () => {

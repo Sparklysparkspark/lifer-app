@@ -33185,6 +33185,8 @@ export interface paths {
         content: {
           "application/json": {
             dataDir: string;
+            /** @description Into a folder that already has files (another library): add to it, never replacing a file, and import its photos in place after the restart */
+            merge?: boolean;
           };
         };
       };
