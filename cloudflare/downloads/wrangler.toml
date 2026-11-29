@@ -1,0 +1,12 @@
+name = "lifer-downloads"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+routes = [{ pattern = "dl.liferwildlife.com", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lifer-downloads"
+# From `wrangler d1 create lifer-downloads`.
+database_id = "REPLACE_WITH_DATABASE_ID"

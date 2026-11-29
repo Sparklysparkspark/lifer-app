@@ -75,6 +75,4 @@ Your browser talks only to your own Lifer server, which makes the connections ab
 
 ## This website
 
-The website is hosted on GitHub Pages, which keeps its own access logs. Downloads come from GitHub's release pages, which count how often each file is downloaded.
-
-The website also uses [Plausible](https://plausible.io/data-policy), a privacy-friendly analytics service, to count visits and which download links are clicked. It sets no cookies and stores nothing on your device, and it keeps no IP addresses or anything else that identifies you: to count unique visitors, it uses a code that changes every day and can't be traced back to you. It sees the page you visited, the site that sent you, your country, and your browser and operating system type. That's all. The Lifer app itself never loads it.
+The website is hosted on GitHub Pages, which keeps its own access logs. It has no analytics or tracking, sets no cookies and stores nothing on your device.
