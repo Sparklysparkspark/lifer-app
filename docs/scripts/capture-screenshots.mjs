@@ -113,10 +113,16 @@ const shots = [
     path: "/settings/metadata",
     // Example templates typed in to fill the preview; never saved, the page closes without Save.
     act: async (page) => {
-      await page
-        .getByPlaceholder("Optional, for example a photo of a species")
-        .fill("{species} ({scientific}), {longdate}. {camera}, {focal}");
-      await page.getByPlaceholder("Optional, for example wildlife, birding").fill("wildlife, {family}, {trip}");
+      // By the row's label: a template already saved there hides the field's placeholder.
+      const field = (label) =>
+        page
+          .getByText(label, { exact: true })
+          .first()
+          .locator("xpath=ancestor::*[.//textarea][1]")
+          .locator("textarea")
+          .first();
+      await field("Description or caption").fill("{species} ({scientific}), {longdate}. {camera}, {focal}");
+      await field("Extra keywords").fill("wildlife, {family}, {trip}");
       await page.getByRole("heading", { name: "Titles, captions and keywords" }).click();
     },
     // From the caption field down to the preview.
