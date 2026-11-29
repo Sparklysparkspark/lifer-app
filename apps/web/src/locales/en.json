@@ -3702,7 +3702,17 @@
       "found": "{linked, plural, one {Linked # version} other {Linked # versions}}{suggested, plural, =0 {.} one {, # to review on the Import page.} other {, # to review on the Import page.}}",
       "foundNone": "No new versions found.",
       "review": "Review",
-      "saveFailed": "Couldn't save the folder names. Try again."
+      "saveFailed": "Couldn't save the folder names. Try again.",
+      "copies": {
+        "label": "Identical copies",
+        "description": "Versions that are the same picture as another file of their photo, with only their tags different. They go to Trash, where you can restore them for 7 days. RAWs stay.",
+        "look": "Look for copies",
+        "looking": "Comparing versions",
+        "found": "{count, plural, one {# identical copy} other {# identical copies}} of {photos, plural, one {# photo} other {# photos}}, {size}.",
+        "none": "No identical copies found.",
+        "trash": "Move to Trash",
+        "trashFailed": "Couldn't move the copies to Trash. Try again."
+      }
     }
   },
   "share": {
@@ -4983,6 +4993,7 @@
       "manual": "Linked by you",
       "versionFolder": "Linked: same name, in a versions folder, same moment and camera"
     },
+    "identicalCopy": "Identical copy: the same picture as another file here, only its tags differ",
     "useAsPhoto": "Use as the photo",
     "splitOut": "Split out",
     "linkTo": "Link to another photo",

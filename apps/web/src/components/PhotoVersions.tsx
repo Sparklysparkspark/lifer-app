@@ -239,6 +239,8 @@ function PhotoVersionsPanel({
               ? t("versions.evidence.versionFolder")
               : null;
 
+  const copies = new Set(group.data?.versions.filter((v) => v.identicalCopy).map((v) => v.captureId));
+
   // What the list holds, said plainly: a RAW and its JPG are one photo's files, not versions.
   const summary = !group.data
     ? undefined
@@ -400,6 +402,9 @@ function PhotoVersionsPanel({
                       )}
                     </Tooltip>
                     <p className="text-caption text-muted">{meta(f, false)}</p>
+                    {copies.has(f.captureId) && (
+                      <p className="text-caption text-muted">{t("versions.identicalCopy")}</p>
+                    )}
                   </div>
                   {fileMenu(f)}
                 </div>
@@ -422,6 +427,9 @@ function PhotoVersionsPanel({
                   {f.shown && <p className="text-footnote text-muted">{t("versions.shownEverywhere")}</p>}
                   <p className="text-footnote text-muted">{meta(f, true)}</p>
                   {evidenceLabel(f) && <p className="text-footnote text-muted">{evidenceLabel(f)}</p>}
+                  {copies.has(f.captureId) && (
+                    <p className="text-footnote text-muted">{t("versions.identicalCopy")}</p>
+                  )}
                 </div>
                 {fileMenu(f)}
               </li>

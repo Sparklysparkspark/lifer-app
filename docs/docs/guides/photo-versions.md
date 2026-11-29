@@ -132,6 +132,14 @@ You can pick a photo that already has versions, marked with its stack badge: the
 
 A linked version counts under the original's species and date. Its own species and date are kept, so **Split out** gives them back. Every link and split offers **Undo**. The photo you link can't have versions of its own; split those out first.
 
+## Identical copies {#identical-copies}
+
+Sometimes a version is the very same picture as another file of its photo, with only the tags inside it different, for example after merging two libraries or importing the same export twice. In **Settings > Species and import > Photo versions**, click **Look for copies** under **Identical copies**. Lifer compares the picture in each file, ignoring tags, and says how many it found and how much space they take. **Move to Trash** sends them to Lifer's Trash, where you can restore them for 7 days. The photo as it's shown, and any RAW, always stay.
+
+A photo's **Versions** list marks each one found as **Identical copy**.
+
+When you merge libraries, a photo whose file is already there under the same name with the same picture is kept once instead of arriving again with `-2`.
+
 ## Keyboard shortcuts
 
 | Key                                                                       | What it does                                                                   |

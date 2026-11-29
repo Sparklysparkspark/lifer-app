@@ -5,6 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { rawPixelSize } from "../uploads/exif.js";
+import { identicalCopiesJob, isKnownIdenticalCopy, startIdenticalCopiesLook } from "./identicalCopies.js";
 import { requireAuth } from "../auth/session.js";
 import { IdParams, Nullable, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { jobStatusFields } from "../lib/schema.js";
@@ -51,6 +52,7 @@ const Version = Type.Object({
   isGroup: Type.Boolean(),
   shown: Type.Boolean(),
   rawOnly: Type.Boolean({ description: "Only RAW files: listed and switchable, but not counted as a version" }),
+  identicalCopy: Type.Boolean({ description: "The last look for identical copies found the same picture in another version" }),
 });
 
 const VersionFile = Type.Object({
@@ -280,6 +282,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
             shown: f.captureId === shownCapture,
             // Named after its non-RAW file when it has one, so a RAW here means it has nothing else.
             rawOnly: f.kind === "raw",
+            identicalCopy: isKnownIdenticalCopy(userId, f.captureId),
           };
         }),
         nearby: await describeCandidates(
@@ -583,6 +586,31 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
     "/captures/versions/scan/cancel",
     { preValidation: requireAuth, schema: { response: replies(Type.Object({ cancelled: Type.Boolean() })) } },
     async () => ({ cancelled: versionGroupingJob.cancel() }),
+  );
+
+  // Versions that are the same picture as another of their photo's files, for Settings to move to
+  // Trash. Reads every such file, so it runs in the background.
+  const CopiesStatus = Type.Object(
+    jobStatusFields(Type.Object({ captureIds: Type.Array(Uuid()), photos: Type.Integer(), bytes: Type.Number() })),
+  );
+  app.get(
+    "/captures/identical-copies",
+    { preValidation: requireAuth, schema: { response: replies(CopiesStatus) } },
+    async () => identicalCopiesJob.status,
+  );
+  app.post(
+    "/captures/identical-copies",
+    { preValidation: requireAuth, schema: { response: replies(Type.Object({ started: Type.Boolean() }), 202) } },
+    async (request, reply) => {
+      if (!startIdenticalCopiesLook(request.user!.id))
+        return reply.code(409).send({ error: "Lifer is already looking for identical copies." });
+      return reply.code(202).send({ started: true });
+    },
+  );
+  app.post(
+    "/captures/identical-copies/cancel",
+    { preValidation: requireAuth, schema: { response: replies(Type.Object({ cancelled: Type.Boolean() })) } },
+    async () => ({ cancelled: identicalCopiesJob.cancel() }),
   );
 
   // Suggested groups (same shutter press, different names) for the review after an import.

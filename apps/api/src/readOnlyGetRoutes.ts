@@ -121,6 +121,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/captures/version-summary",
   "/api/captures/versions/folders",
   "/api/captures/versions/scan",
+  "/api/captures/identical-copies",
   "/api/regions",
   "/api/regions/taxon-presence",
   "/api/regions/:id/photographed-taxa",
