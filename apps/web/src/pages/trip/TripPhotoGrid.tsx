@@ -75,6 +75,10 @@ export default function TripPhotoGrid({
             coverItems={
               <TripCoverItems
                 photo={photo}
+                speciesLabel={speciesName(photo)}
+                isSpeciesCover={trip.speciesCovers.some(
+                  (c) => c.speciesId === photo.speciesId && c.photoId === photo.photoId,
+                )}
                 isCover={trip.coverCaptureId === photo.captureId}
                 coverLayout={trip.coverLayout}
                 edits={edits}
@@ -107,12 +111,17 @@ export default function TripPhotoGrid({
 // The trip's cover choices, in the shared photo menu.
 function TripCoverItems({
   photo,
+  speciesLabel,
+  isSpeciesCover,
   isCover,
   coverLayout,
   edits,
   closeMenu,
 }: {
   photo: TripPhoto;
+  speciesLabel: string;
+  /** Picked as its species' photo on this trip's species cards. */
+  isSpeciesCover: boolean;
   isCover: boolean;
   coverLayout: "single" | "quad";
   edits: TripEdits;
@@ -122,6 +131,15 @@ function TripCoverItems({
   const displayUrl = `/api/photos/${photo.photoId}/display`;
   return (
     <>
+      {photo.speciesId && photo.photoId && (
+        <MenuItem
+          onSelect={() => void edits.setSpeciesCover(photo.speciesId!, isSpeciesCover ? null : photo.photoId!)}
+        >
+          {isSpeciesCover
+            ? t("trips.photoMenu.isSpeciesCover", { species: speciesLabel })
+            : t("trips.photoMenu.useAsSpeciesCover", { species: speciesLabel })}
+        </MenuItem>
+      )}
       {/* Stays open: the cover's style choice appears below once it's the cover. */}
       <MenuItem
         keepOpen

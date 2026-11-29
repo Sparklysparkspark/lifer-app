@@ -43,6 +43,7 @@ const trip = {
   coverCropY: null,
   coverCropSize: null,
   coverLayout: "single" as const,
+  speciesCovers: [],
   startDate: "2026-05-03",
   endDate: "2026-05-10",
   regionId: null,

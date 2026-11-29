@@ -41,6 +41,18 @@ export function useTripEdits({
     }
   }
 
+  // The photo a species' card shows on this trip; null goes back to the trip's best.
+  async function setSpeciesCover(speciesId: string, photoId: string | null) {
+    if (!id) return;
+    closeMenu();
+    try {
+      await api.put(apiPath("/trips/{id}/species-covers/{speciesId}", { id, speciesId }), { photoId });
+      void load();
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't change the species' photo on this trip"));
+    }
+  }
+
   // A new cover opens straight into the crop editor, since positioning it is the next step anyway.
   async function setCoverAndEdit(captureId: string, photoUrl: string) {
     if (!id) return;
@@ -118,6 +130,7 @@ export function useTripEdits({
   return {
     settingCover,
     setCover,
+    setSpeciesCover,
     setCoverAndEdit,
     croppingCoverPhotoUrl,
     setCroppingCoverPhotoUrl,

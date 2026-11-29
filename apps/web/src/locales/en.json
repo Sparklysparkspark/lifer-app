@@ -4665,6 +4665,8 @@
       "importing": "Importing",
       "isCover": "Trip cover ✓",
       "useAsCover": "Use as trip cover",
+      "isSpeciesCover": "{species}'s photo on this trip ✓",
+      "useAsSpeciesCover": "Use as {species}'s photo on this trip",
       "coverStyle": "Cover style",
       "coverSingle": "Single photo",
       "coverQuad": "Quad grid",

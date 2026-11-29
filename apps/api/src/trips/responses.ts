@@ -49,6 +49,9 @@ export const TripDetail = Open({
   coverCropY: Percent,
   coverCropSize: Percent,
   coverLayout: CoverLayout,
+  speciesCovers: Type.Array(Type.Object({ speciesId: Uuid(), photoId: Uuid() }), {
+    description: "The photo picked for a species' card on this trip, while it's still in the trip",
+  }),
   ...TripDateFields,
 });
 

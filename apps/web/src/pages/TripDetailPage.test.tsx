@@ -6,12 +6,13 @@ import type { CollectionItem } from "@lifer/shared";
 
 const get = vi.fn();
 const post = vi.fn();
+const put = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: {
     get: (...a: unknown[]) => get(...a),
     post: (...a: unknown[]) => post(...a),
-    put: vi.fn(),
+    put: (...a: unknown[]) => put(...a),
     patch: vi.fn(),
     delete: vi.fn(),
   },
@@ -41,6 +42,7 @@ const trip = {
   coverCropX: null,
   coverCropY: null,
   coverCropSize: null,
+  speciesCovers: [] as Array<{ speciesId: string; photoId: string }>,
 };
 
 function species(speciesId: string, commonName: string, taxonClass = "aves"): CollectionItem {
@@ -120,10 +122,20 @@ beforeEach(() => {
   resetAccountCaches();
   localStorage.clear();
   post.mockReturnValue(new Promise(() => {}));
+  put.mockResolvedValue({ ok: true });
   serve();
 });
 
 describe("TripDetailPage", () => {
+  it("picks a photo as its species' photo on this trip from the photo's menu", async () => {
+    renderAt("/trips/t1?view=gallery");
+    await screen.findAllByRole("img", { name: "Marsh Robin" });
+    // The first is the trip's own menu; the photo's follow.
+    fireEvent.click(screen.getAllByRole("button", { name: "More options" })[1]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Use as Marsh Robin's photo on this trip" }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith("/trips/t1/species-covers/a", { photoId: "p-c1" }));
+  });
+
   it("shows the trip and its species once everything has loaded", async () => {
     renderAt("/trips/t1");
     expect(await screen.findByDisplayValue("Marsh weekend")).toBeTruthy();

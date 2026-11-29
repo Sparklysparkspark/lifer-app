@@ -172,15 +172,25 @@ describe.skipIf(!url)("trip route validation", () => {
       return photo;
     };
     const featured = await photoFor("trip-species-featured", 5, null);
-    await photoFor("trip-species-low", 1, tripId);
+    const low = await photoFor("trip-species-low", 1, tripId);
     const best = await photoFor("trip-species-best", 3, tripId);
     await db.query(
       `INSERT INTO user_species (user_id, species_id, state, cover_photo_id, first_collected) VALUES ($1, $2, 'collected', $3, CURRENT_DATE)`,
       [OWNER, SPECIES, featured],
     );
-    expect((await call("GET", `/api/trips/${tripId}/species`)).json().items).toEqual([
-      expect.objectContaining({ speciesId: SPECIES, coverPhotoUrl: `/api/photos/${best}/thumb` }),
-    ]);
+    const card = async () => (await call("GET", `/api/trips/${tripId}/species`)).json().items[0].coverPhotoUrl;
+    expect(await card()).toBe(`/api/photos/${best}/thumb`);
+
+    // A photo picked for the species' card on this trip shows there, and the trip lists the pick.
+    const pick = (photoId: string | null) => call("PUT", `/api/trips/${tripId}/species-covers/${SPECIES}`, { photoId });
+    expect((await pick(low)).statusCode).toBe(200);
+    expect(await card()).toBe(`/api/photos/${low}/thumb`);
+    expect((await call("GET", `/api/trips/${tripId}`)).json().speciesCovers).toEqual([{ speciesId: SPECIES, photoId: low }]);
+    // Only one of the species' photos on this trip can be picked.
+    expect((await pick(featured)).statusCode).toBe(400);
+    // Unpicked, the trip's best again.
+    expect((await pick(null)).statusCode).toBe(200);
+    expect(await card()).toBe(`/api/photos/${best}/thumb`);
   });
 
   // Remembered state (docs/docs/contributing/remembered-state.md): a trip whose folder is gone.

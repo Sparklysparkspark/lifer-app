@@ -39918,6 +39918,7 @@
                     "coverCropY",
                     "coverCropSize",
                     "coverLayout",
+                    "speciesCovers",
                     "startDate",
                     "endDate",
                     "regionId",
@@ -39934,6 +39935,18 @@
                     "coverCropY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                     "coverCropSize": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                     "coverLayout": { "enum": ["single", "quad"] },
+                    "speciesCovers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["speciesId", "photoId"],
+                        "properties": {
+                          "speciesId": { "type": "string", "format": "uuid" },
+                          "photoId": { "type": "string", "format": "uuid" }
+                        }
+                      },
+                      "description": "The photo picked for a species' card on this trip, while it's still in the trip"
+                    },
                     "startDate": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
                     "endDate": {
                       "anyOf": [
@@ -41607,6 +41620,51 @@
           },
           "401": {
             "description": "Missing key, or the key lacks the trips.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/trips/{id}/species-covers/{speciesId}": {
+      "put": {
+        "summary": "PUT /trips/{id}/species-covers/{speciesId}",
+        "tags": ["trips"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "speciesId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["photoId"],
+                "properties": { "photoId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {

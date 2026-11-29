@@ -248,6 +248,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       );
       if (res.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
       const trip = res.rows[0];
+      const covers = await tripSpeciesCovers(trip.id);
       return {
         id: trip.id,
         name: trip.name,
@@ -259,6 +260,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
         coverCropY: trip.cover_crop_y == null ? null : Number(trip.cover_crop_y),
         coverCropSize: trip.cover_crop_size == null ? null : Number(trip.cover_crop_size),
         coverLayout: trip.cover_layout,
+        speciesCovers: [...covers].map(([speciesId, photoId]) => ({ speciesId, photoId })),
         ...dateFields(trip),
       };
     },
@@ -500,13 +502,52 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
           [request.params.id, userId],
         ),
       ]);
+      // A species' picked photo is its card's; the rest go by the trip's best.
+      const covers = await tripSpeciesCovers(request.params.id);
       return {
         items: await photoSetSpeciesCards(
           userId,
           species.rows.map((r) => r.species_id),
-          photos.rows,
+          photos.rows.filter((p) => !covers.has(p.species_id) || covers.get(p.species_id) === p.photo_id),
         ),
       };
+    },
+  );
+
+  // Picks the photo a species' card shows on this trip, or with null goes back to the trip's best.
+  app.put(
+    "/trips/:id/species-covers/:speciesId",
+    {
+      preValidation: requireAuth,
+      config: tripNotFound,
+      schema: {
+        params: Type.Object({ id: Uuid(), speciesId: Uuid() }),
+        body: Type.Object({ photoId: Nullable(Uuid()) }, { additionalProperties: false }),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { id, speciesId } = request.params;
+      const { photoId } = request.body;
+      const trip = await pool.query(`SELECT 1 FROM trips WHERE id = $1 AND user_id = $2`, [id, userId]);
+      if (trip.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
+      if (photoId === null) {
+        await pool.query(`DELETE FROM trip_species_covers WHERE trip_id = $1 AND species_id = $2`, [id, speciesId]);
+        return { ok: true };
+      }
+      const inTrip = await pool.query(
+        `SELECT 1 FROM captures c WHERE c.current_photo_id = $1 AND c.trip_id = $2 AND c.species_id = $3 AND c.user_id = $4`,
+        [photoId, id, speciesId, userId],
+      );
+      if (inTrip.rows.length === 0)
+        return reply.code(400).send({ error: "That photo isn't one of this species' photos on this trip." });
+      await pool.query(
+        `INSERT INTO trip_species_covers (trip_id, species_id, photo_id) VALUES ($1, $2, $3)
+         ON CONFLICT (trip_id, species_id) DO UPDATE SET photo_id = EXCLUDED.photo_id`,
+        [id, speciesId, photoId],
+      );
+      return { ok: true };
     },
   );
 
@@ -643,4 +684,15 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
   await app.register(tripJobRoutes);
   await app.register(tripMembershipRoutes);
   await app.register(tripFileMoveRoutes);
+}
+
+/** Each species' picked card photo on a trip, while that photo is still the species' on the trip. */
+async function tripSpeciesCovers(tripId: string): Promise<Map<string, string>> {
+  const res = await pool.query<{ species_id: string; photo_id: string }>(
+    `SELECT tc.species_id, tc.photo_id FROM trip_species_covers tc
+     JOIN captures c ON c.current_photo_id = tc.photo_id AND c.trip_id = tc.trip_id AND c.species_id = tc.species_id
+     WHERE tc.trip_id = $1`,
+    [tripId],
+  );
+  return new Map(res.rows.map((r) => [r.species_id, r.photo_id]));
 }
