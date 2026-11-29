@@ -2,8 +2,9 @@
 // Every file keeps its own capture; a version's capture is hidden behind its group's capture
 // (capture_versions), so a split brings it back exactly as it was. Wrong merges are worse than
 // missed ones: only a shared XMP document ID, or the same shutter press (time, sub-second and body
-// serial) with a stem that differs by a known suffix, link on their own. The same press alone is
-// only suggested for a person to confirm. File size and dimensions are never a signal.
+// serial) with a stem that differs by a known suffix, link on their own, and only within one
+// species. The same press alone is only suggested for a person to confirm. File size and
+// dimensions are never a signal.
 import path from "node:path";
 import type { PoolClient } from "pg";
 import { pool, withTransaction } from "@lifer/core/db.js";
@@ -348,7 +349,11 @@ async function linkCapture(
     [captureId],
   );
   const byDocumentResult = await settle(
-    byDocument.rows.map((r) => r.capture_id),
+    await sameSpecies(
+      client,
+      captureId,
+      byDocument.rows.map((r) => r.capture_id),
+    ),
     "document_id",
   );
   if (byDocumentResult != null) return byDocumentResult;
@@ -364,7 +369,20 @@ async function linkCapture(
     const otherDocument = mine.documents.size > 0 && theirs.documents.size > 0;
     if (!otherDocument && [...theirs.stems].some((s) => mine.stems.has(s))) sameStem.push(id);
   }
-  return (await settle(sameStem, "time_serial_suffix")) ?? false;
+  return (await settle(await sameSpecies(client, captureId, sameStem), "time_serial_suffix")) ?? false;
+}
+
+/** The candidates filed under this capture's species. A version hides behind its group, so one
+ *  under another species would drop that species from the life list; the same press filed under
+ *  two species is left for a person (the review offers it). */
+async function sameSpecies(client: PoolClient, captureId: string, candidates: string[]): Promise<string[]> {
+  if (candidates.length === 0) return candidates;
+  const res = await client.query<{ id: string }>(
+    `SELECT c2.id FROM captures_all c1 JOIN captures_all c2 ON c2.species_id = c1.species_id
+     WHERE c1.id = $1 AND c2.id = ANY($2::uuid[])`,
+    [captureId, candidates],
+  );
+  return res.rows.map((r) => r.id);
 }
 
 async function decided(client: PoolClient, captureId: string): Promise<boolean> {

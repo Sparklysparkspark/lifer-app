@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000001851";
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000185a";
+const OTHER_SPECIES = "eeeeeeee-0000-4000-8000-00000000185b";
 const TOKEN = "lifer_test_versions_1851";
 
 describe.skipIf(!url)("photo versions", () => {
@@ -51,13 +52,20 @@ describe.skipIf(!url)("photo versions", () => {
   }
 
   /** One file imported as its own capture, as every import does before grouping. */
-  async function importFile(key: string, rel: string, size: number, tags: Tags, kind: "jpeg" | "raw" = "jpeg") {
+  async function importFile(
+    key: string,
+    rel: string,
+    size: number,
+    tags: Tags,
+    kind: "jpeg" | "raw" = "jpeg",
+    species = SPECIES,
+  ) {
     const file = await writeFile(rel, size, tags);
     const fp = await fingerprintOf(file);
     const c = await db.query<{ id: string }>(
       `INSERT INTO captures (user_id, species_id, fingerprint, exif_fingerprint, taken_at)
        VALUES ($1, $2, $3, $4, '2024-05-01T07:12:33Z') RETURNING id`,
-      [USER, SPECIES, `versions-${key}`, fp.strict],
+      [USER, species, `versions-${key}`, fp.strict],
     );
     const p = await db.query<{ id: string }>(
       `INSERT INTO photos (capture_id, display_path, thumb_path, width, height)
@@ -88,7 +96,7 @@ describe.skipIf(!url)("photo versions", () => {
     await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
-    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+    await db.query(`DELETE FROM species WHERE id = ANY($1)`, [[SPECIES, OTHER_SPECIES]]);
   }
 
   beforeAll(async () => {
@@ -113,8 +121,8 @@ describe.skipIf(!url)("photo versions", () => {
     ]);
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
-       VALUES ($1, 921851, 'Alces testus', 'Test Moose', 'mammalia')`,
-      [SPECIES],
+       VALUES ($1, 921851, 'Alces testus', 'Test Moose', 'mammalia'), ($2, 921852, 'Alces alter', 'Other Moose', 'mammalia')`,
+      [SPECIES, OTHER_SPECIES],
     );
     await db.query(`INSERT INTO user_species (user_id, species_id, state) VALUES ($1, $2, 'collected')`, [
       USER,
@@ -141,6 +149,12 @@ describe.skipIf(!url)("photo versions", () => {
       await importFile(`fox${n}`, `Fox/IMG_1-${n}.jpg`, 80, { ...foxDoc, "XMP-xmpMM:DocumentID": `xmp.did:e${n}` });
     }
 
+    // One press filed under two species (a misidentified copy): never linked, which would hide
+    // one species behind the other.
+    const heron = { ...PRESS, DateTimeOriginal: "2024:07:03 09:00:00" };
+    await importFile("heronRaw", "Heron/IMG_9.CR3", 100, heron, "raw");
+    await importFile("heronCopy", "Hawk/IMG_9-2.jpg", 80, heron, "jpeg", OTHER_SPECIES);
+
     // One stem in two folders, different presses.
     await importFile("a", "a/IMG_5.jpg", 50, { ...PRESS, DateTimeOriginal: "2023:01:01 10:00:00" });
     await importFile("b", "b/IMG_5.jpg", 50, { ...PRESS, DateTimeOriginal: "2023:02:01 10:00:00" });
@@ -161,7 +175,7 @@ describe.skipIf(!url)("photo versions", () => {
 
   it("links only on evidence and counts the moment once", async () => {
     const before = await visible();
-    expect(before).toBe(11);
+    expect(before).toBe(13);
     await runPass();
 
     // The camera file wins the group; the exports link on their shared document.
@@ -180,8 +194,10 @@ describe.skipIf(!url)("photo versions", () => {
 
     expect(await groupOf("a")).toBeNull();
     expect(await groupOf("b")).toBeNull();
-    // 11 files: one moose, one suggested moose, one fox, two IMG_5.
-    expect(await visible()).toBe(5);
+    expect((await groupOf("heronCopy"))?.state ?? null).not.toBe("linked");
+    expect((await groupOf("heronRaw"))?.state ?? null).not.toBe("linked");
+    // 13 files: one moose, one suggested moose, one fox, two IMG_5, and both species' copies.
+    expect(await visible()).toBe(7);
 
     const roles = await db.query<{ ref: string; role: string }>(`SELECT ref, role FROM originals WHERE user_id = $1`, [
       USER,
@@ -220,7 +236,7 @@ describe.skipIf(!url)("photo versions", () => {
   it("splits a version out and links it back", async () => {
     const split = await call("POST", `/api/captures/${ids.moose6}/versions/split`);
     expect(split.json()).toEqual({ groupCaptureId: ids.moose });
-    expect(await visible()).toBe(6);
+    expect(await visible()).toBe(8);
     expect(await groupOf("moose6")).toMatchObject({ state: "dismissed" });
 
     // A rerun never re-links what a person split.
@@ -231,7 +247,7 @@ describe.skipIf(!url)("photo versions", () => {
     const undo = await call("POST", `/api/captures/${ids.moose6}/versions/link`, { groupCaptureId: ids.moose });
     expect(undo.statusCode).toBe(200);
     expect(await groupOf("moose6")).toMatchObject({ state: "linked", evidence: "document_id" });
-    expect(await visible()).toBe(5);
+    expect(await visible()).toBe(7);
   });
 
   it("refuses nesting groups", async () => {
@@ -241,13 +257,20 @@ describe.skipIf(!url)("photo versions", () => {
 
   it("confirms suggested groups and undoes a confirmation", async () => {
     const list = (await call("GET", "/api/captures/version-suggestions")).json().suggestions;
-    expect(list).toEqual([expect.objectContaining({ captureId: ids.other, groupCaptureId: ids.moose })]);
+    // The press filed under two species is offered for a person to decide, never linked.
+    expect(list).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ captureId: ids.other, groupCaptureId: ids.moose }),
+        expect.objectContaining({ captureId: ids.heronCopy, groupCaptureId: ids.heronRaw }),
+      ]),
+    );
+    expect(list).toHaveLength(2);
     const accept = await call("POST", "/api/captures/version-suggestions/accept", { captureIds: [ids.other] });
     expect(accept.json()).toEqual({ linked: [ids.other] });
     expect(await groupOf("other")).toMatchObject({ state: "linked", evidence: "suggested" });
-    expect(await visible()).toBe(4);
+    expect(await visible()).toBe(6);
     await call("POST", `/api/captures/${ids.other}/versions/split`);
-    expect(await visible()).toBe(5);
+    expect(await visible()).toBe(7);
   });
 
   it("is idempotent", async () => {
