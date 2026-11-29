@@ -121,8 +121,16 @@ const shots = [
           .locator("xpath=ancestor::*[.//textarea][1]")
           .locator("textarea")
           .first();
-      await field("Description or caption").fill("{species} ({scientific}), {longdate}. {camera}, {focal}");
-      await field("Extra keywords").fill("wildlife, {family}, {trip}");
+      // Cleared first: the field keeps a saved template's text and adds what's typed to it.
+      const type = async (label, text) => {
+        const f = field(label);
+        await f.click();
+        await f.press("ControlOrMeta+a");
+        await f.press("Backspace");
+        await f.fill(text);
+      };
+      await type("Description or caption", "{species} ({scientific}), {longdate}. {camera}, {focal}");
+      await type("Extra keywords", "wildlife, {family}, {trip}");
       await page.getByRole("heading", { name: "Titles, captions and keywords" }).click();
     },
     // From the caption field down to the preview.
