@@ -9,6 +9,8 @@ import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";
 import { copyVerified, hashFile } from "@lifer/core/lib/verifiedCopy.js";
 import { promisify } from "node:util";
+import { isRawExtension, photoFormatFor } from "@lifer/core/uploads/formats.js";
+import { imageDataHash } from "../uploads/exif.js";
 
 export { copyVerified as copyOriginal } from "@lifer/core/lib/verifiedCopy.js";
 
@@ -106,7 +108,12 @@ const withSuffix = (name: string, n: number) => {
 };
 async function sameContent(a: string, b: string): Promise<boolean> {
   const [sa, sb] = await Promise.all([stat(a), stat(b)]);
-  return sa.size === sb.size && (await hashFile(a)) === (await hashFile(b));
+  if (sa.size === sb.size && (await hashFile(a)) === (await hashFile(b))) return true;
+  // The same picture with only its tags rewritten (Lifer's keywords, a rating) is the same photo.
+  // Sidecars and other files never match this way, so a sidecar's edits are never dropped.
+  if (!photoFormatFor(a) && !isRawExtension(a)) return false;
+  const [ha, hb] = await Promise.all([imageDataHash(a).catch(() => null), imageDataHash(b).catch(() => null)]);
+  return ha !== null && ha === hb;
 }
 async function listFiles(dir: string, rel = ""): Promise<string[]> {
   const out: string[] = [];
@@ -122,7 +129,8 @@ async function listFiles(dir: string, rel = ""): Promise<string[]> {
 }
 
 /** Copies every file of the folder `from` into the folder `to`, which may already hold a library,
- *  never replacing a file there: one identical to it is kept once, and a different one under the
+ *  never replacing a file there: one identical to it (or the same picture with only its tags
+ *  different) is kept once, and a different one under the
  *  same name arrives with a "-2" (its sidecars too, so they still pair). Every copy is verified.
  *  Answers each file's old path with where it is now. `from` is left as it was. */
 export async function mergeOriginalsFolder(from: string, to: string): Promise<Map<string, string>> {
