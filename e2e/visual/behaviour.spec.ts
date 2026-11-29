@@ -40,6 +40,8 @@ async function expectFramed(page: Page, expected: Bounds): Promise<void> {
     .poll(async () => bounds(await map(page).getAttribute("data-outline-bounds")).map((x) => x.toFixed(2)))
     .toEqual(expected.map((x) => x.toFixed(2)));
   await expect(map(page)).toHaveAttribute("data-view-bounds", /./);
+  // The first view crops the stretched far north above 76°N (mapCamera.ts startFraming).
+  expected = [expected[0], expected[1], expected[2], Math.min(expected[3], 76)];
   const view = bounds(await map(page).getAttribute("data-view-bounds"));
   const slack = 0.5; // degrees, for MapLibre's rounding at the padding edge
   expect(view[0], "view's west edge").toBeLessThanOrEqual(expected[0] + slack);
@@ -123,6 +125,7 @@ test.describe("collection grid", () => {
             let holeFrames = 0;
             const holes: string[] = [];
             let frames = 0;
+            const started = performance.now();
             const loaded = (card: Element) =>
               Array.from(card.querySelectorAll("img")).some((img) => img.complete && img.naturalWidth > 0) ||
               !!card.querySelector("svg circle");
@@ -160,7 +163,8 @@ test.describe("collection grid", () => {
                   );
                 }
               } else if (window.scrollY > 0) holeFrames++;
-              if (frames < 240) {
+              // Headless WebKit on Linux can throttle frames, so wall time caps the flick too.
+              if (frames < 240 && performance.now() - started < 10_000) {
                 window.scrollBy(0, 120);
                 requestAnimationFrame(tick);
               } else resolve({ worstBlankRun, worstCard, holeFrames, holes, frames });
@@ -184,9 +188,10 @@ test.describe("collection grid", () => {
     await card.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - (innerHeight - 20)));
     await page.waitForLoadState("networkidle");
     await card.hover();
-    const button = card.getByRole("button", { name: "More options" });
+    // The menu button sits beside the card's link, and its panel is portaled to the body.
+    const button = card.locator("..").getByRole("button", { name: "More options" });
     await button.click();
-    const panel = button.locator("xpath=following-sibling::*[1]");
+    const panel = page.locator('[data-menu-layer] [role="menu"]');
     await expect(panel).toBeVisible();
 
     const rects = await panel.evaluate(
@@ -312,12 +317,18 @@ test.describe("menus and popovers", () => {
     return href;
   }
 
-  /** The panel a trigger opened: a menu next to it, or the popover in the same wrapper. */
+  /** The panel a trigger opened: a menu (portaled to the body) or the popover in the same wrapper. */
   const panelOf = async (trigger: Locator) =>
     (
       await trigger.evaluateHandle((el) => {
         const wrap = el.parentElement!;
-        return wrap.querySelector<HTMLElement>('[role="menu"]') ?? wrap.querySelector<HTMLElement>(".shadow-lg");
+        return (
+          wrap.querySelector<HTMLElement>('[role="menu"]') ??
+          wrap.querySelector<HTMLElement>(".shadow-lg") ??
+          (el.getAttribute("aria-expanded") === "true"
+            ? document.querySelector<HTMLElement>('[data-menu-layer] [role="menu"]')
+            : null)
+        );
       })
     ).asElement();
 
@@ -354,6 +365,17 @@ test.describe("menus and popovers", () => {
           const label = `${scrollTo} trigger ${index} (${(await trigger.textContent())?.trim() || "dots"})`;
           // Measured after Playwright scrolls the trigger in, so only the panel's own scrolling counts.
           await trigger.scrollIntoViewIfNeeded();
+          // An open panel lying over this trigger can't be clicked through, by a user either: close it first.
+          if (
+            previous &&
+            (await trigger.evaluate((el, panel) => {
+              const r = el.getBoundingClientRect();
+              return panel.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            }, previous.panel))
+          ) {
+            await page.keyboard.press("Escape");
+            previous = null;
+          }
           const [height, top] = await page.evaluate(() => [document.documentElement.scrollHeight, window.scrollY]);
           const clicked = await trigger.click({ timeout: 5_000 }).then(
             () => true,
