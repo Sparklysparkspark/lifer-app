@@ -185,13 +185,16 @@ export function filterBucketFor(c: SpeciesCapture): Exclude<PhotoFilter, "all"> 
 }
 
 // Full-resolution JPEG original when it's reachable, otherwise the display WebP (browsers can't
-// render RAW, and an unavailable original would 404).
+// render RAW, and an unavailable original would 404). `renderRaw` (the viewer) shows a RAW at its
+// full size too, from the server's render of its full-size embedded JPEG.
 export function fullSizeUrl(
   capture: Pick<SpeciesCapture, "photo_id" | "original_ref" | "original_kind" | "original_available">,
+  opts: { renderRaw?: boolean } = {},
 ) {
   if (!capture.photo_id) return null;
-  if (capture.original_ref && capture.original_kind === "jpeg" && capture.original_available !== false) {
-    return `/api/photos/${capture.photo_id}/original`;
+  if (capture.original_ref && capture.original_available !== false) {
+    if (capture.original_kind === "jpeg") return `/api/photos/${capture.photo_id}/original`;
+    if (capture.original_kind === "raw" && opts.renderRaw) return `/api/photos/${capture.photo_id}/full`;
   }
   return `/api/photos/${capture.photo_id}/display`;
 }

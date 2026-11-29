@@ -169,7 +169,8 @@ export default function SpeciesPhotoGrid({
   const captureSlides = useMemo<LightboxSlide[]>(
     () =>
       photoCaptures.map((c) => ({
-        url: fullSizeUrl(c)!,
+        url: fullSizeUrl(c, { renderRaw: true })!,
+        thumbUrl: c.photo_id ? `/api/photos/${c.photo_id}/display` : null,
         videoUrl: c.photo_kind === "video" ? `/api/photos/${c.photo_id}/video` : null,
         audioUrl: c.photo_kind === "audio" ? `/api/photos/${c.photo_id}/audio` : null,
         frameUrl: c.photo_kind === "video" ? `/photos/${c.photo_id}/frame` : null,
