@@ -56,6 +56,20 @@ interface Arc {
 }
 
 const sumOf = (ns: TreeNode[], f: (n: TreeNode) => number) => ns.reduce((k, n) => k + f(n), 0);
+
+const PANEL_PHOTOS = 4;
+/** Up to `max` photos from the photographed species under these groups, each group's own first,
+ *  then taking one species at a time from each so a big group doesn't fill the panel alone. */
+function photosUnder(groups: TreeNode[], max: number): string[] {
+  const out = new Set<string>();
+  for (const g of groups) if (g.photo && out.size < max) out.add(g.photo);
+  const species = (n: TreeNode): string[] =>
+    n.rank === "species" ? (n.photo ? [n.photo] : []) : n.children.flatMap(species);
+  const lists = groups.map(species);
+  for (let i = 0; out.size < max && lists.some((l) => i < l.length); i++)
+    for (const l of lists) if (i < l.length && out.size < max) out.add(l[i]!);
+  return [...out];
+}
 const winOf = (f: Focus): Win =>
   f.ids
     ? { x0: f.ids[0].x0, x1: f.ids[f.ids.length - 1].x1, d: f.node.depth }
@@ -301,8 +315,11 @@ export default function TreeDemo() {
 
   const outlined = arcs.find((a) => a.key === hover) ?? (kbd ? arcs[active] : undefined);
   const og = outlined && project(outlined, w);
-  // The panel beside the circle shows the hovered segment's photo, else the group in the middle's.
-  const photo = readout ? readout.node?.photo : focus.ids ? undefined : focus.node.photo;
+  // The panel beside the circle shows the hovered segment, else the group in the middle: a
+  // species' own photo, or a few of a group's photographed species.
+  const inPanel = readout ? (readout.more ?? (readout.node ? [readout.node] : [])) : (focus.ids ?? [focus.node]);
+  const single = inPanel.length === 1 && inPanel[0]!.rank === "species";
+  const photos = single ? (inPanel[0]!.photo ? [inPanel[0]!.photo] : []) : photosUnder(inPanel, PANEL_PHOTOS);
 
   return (
     <div className={styles.tree}>
@@ -391,8 +408,14 @@ export default function TreeDemo() {
       </div>
       <div className={styles.treePanel}>
         <div className={styles.panelPhoto}>
-          {photo ? (
-            <img src={`${photoBase}${photo}-wide.jpg`} alt="" />
+          {single && photos.length === 1 ? (
+            <img src={`${photoBase}${photos[0]}-wide.jpg`} alt="" />
+          ) : photos.length > 0 ? (
+            <div className={styles.panelGrid} data-count={photos.length}>
+              {photos.map((p) => (
+                <img key={p} src={`${photoBase}${p}.jpg`} alt="" />
+              ))}
+            </div>
           ) : (
             <span>{summary.collected ? "Hover a segment for its photo" : "Not photographed yet"}</span>
           )}

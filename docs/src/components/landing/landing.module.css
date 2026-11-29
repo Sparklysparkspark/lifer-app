@@ -136,6 +136,21 @@
   height: 100%;
   object-fit: contain;
 }
+/* A group's few photos: two by two, or side by side for two. */
+.panelGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+}
+.panelGrid[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.panelGrid img {
+  object-fit: cover;
+  min-height: 0;
+}
 .treeBar {
   display: flex;
   flex-wrap: wrap;
