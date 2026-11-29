@@ -110,7 +110,7 @@ const shots = [
   {
     name: "gallery",
     path: "/gallery",
-    storage: HIDE_RAW,
+    // RAWs included: the search finds better shots across the whole library.
     act: (page) => search(page, "bird flying over water"),
   },
   {
