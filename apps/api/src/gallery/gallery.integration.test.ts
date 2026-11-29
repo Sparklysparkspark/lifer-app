@@ -627,6 +627,15 @@ describe.skipIf(!url)("GET /gallery keyset pages", () => {
     expect(byTrip.body.items.map((i: { captureId: string }) => i.captureId).sort()).toEqual(ids.slice(0, 3).sort());
     const byAlbum = await get(`/gallery/search?q=best%20warblers%20ever`);
     expect(byAlbum.body.items.map((i: { captureId: string }) => i.captureId).sort()).toEqual(ids.slice(3, 5).sort());
+    // A smart album is a saved search with no photos of its own: its name ("Riverbank") stays a
+    // word to search for, never a place that matches nothing.
+    await db.query(`INSERT INTO albums (user_id, name, rules) VALUES ($1, 'Riverbank', $2)`, [
+      USER,
+      { query: { q: "riverbank" }, version: 2 },
+    ]);
+    (await import("./routes.js")).clearGallerySearchCaches();
+    const bySmartName = await get(`/gallery/search?q=riverbank&quick=1`);
+    expect(JSON.stringify(bySmartName.body.interpretation?.places ?? [])).not.toContain("Riverbank");
 
     // tripId / albumId narrow both the listing and a search to that trip or album.
     const ofIds = (r: { body: { items: Array<{ captureId: string }> } }) => r.body.items.map((i) => i.captureId).sort();

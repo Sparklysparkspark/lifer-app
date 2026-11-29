@@ -758,7 +758,8 @@ async function searchVocabulary(
 }
 
 // Places a query can name: regions with photos and their ancestors, import location labels, and
-// trip and album names. "World" is left out: it contains everything.
+// trip and album names. "World" is left out: it contains everything. A smart album is left out
+// too: it has no photos of its own to narrow by, and its name is usually a search word ("Water").
 async function searchablePlaces(userId: string): Promise<PlaceEntry[]> {
   const res = await pool.query<{ kind: PlaceEntry["kind"]; id: string; name: string }>(
     `WITH RECURSIVE up AS (
@@ -774,7 +775,8 @@ async function searchablePlaces(userId: string): Promise<PlaceEntry[]> {
      UNION ALL
      SELECT 'trip', id::text, name FROM trips WHERE user_id = $1 AND name IS NOT NULL AND name <> ''
      UNION ALL
-     SELECT 'album', id::text, name FROM albums WHERE user_id = $1 AND name IS NOT NULL AND name <> ''`,
+     SELECT 'album', id::text, name FROM albums
+      WHERE user_id = $1 AND name IS NOT NULL AND name <> '' AND rules IS NULL`,
     [userId],
   );
   return res.rows;
