@@ -65,6 +65,8 @@ Species you added from iNaturalist, one at a time or by importing a list, aren't
 
 If you [reimport your library](../settings.md#reimport) and some recovered species are missing reference photos or descriptions, the result links to **see which regions would restore them**. **Species downloads** then lists those regions with their sizes. Click **Select these regions**, then **Download selected**.
 
+When your photos include species that none of your downloads list, for example mammals from a library you merged in while you only had birds for that country, the Collection page says how many and offers the download that covers most of them, trying countries you already have first: **Download Canada (Mammals)**. **See other downloads** lists every region that would cover them, and **Not now** hides that suggestion.
+
 ## Species catalog updates
 
 Separately from downloaded regions, Lifer's species catalog (rarity, occurrence statistics and endemic labels for every species) gets occasional updates. Check in [Settings > Offline data > Species catalog](../settings.md#species-catalog).

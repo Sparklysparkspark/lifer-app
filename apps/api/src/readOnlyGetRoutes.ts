@@ -164,6 +164,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/settings/jobs/progress",
   "/api/settings/embedding-model/status",
   "/api/offline-packs/index",
+  "/api/offline-packs/uncovered",
   "/api/offline-packs/updates-summary",
   "/api/offline-packs/download/status",
   "/api/offline-packs/removal-status",

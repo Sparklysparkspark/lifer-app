@@ -23,7 +23,7 @@ import SpeciesListsStatus from "./collection/SpeciesListsStatus";
 import CollectionSelectBar from "./collection/CollectionSelectBar";
 import CollectionToolbar from "./collection/CollectionToolbar";
 import CategoryCards from "./collection/CategoryCards";
-import { NeedsPackPrompt, TaxonPackPrompt } from "./collection/PackPrompts";
+import { NeedsPackPrompt, PhotographedPackPrompt, TaxonPackPrompt } from "./collection/PackPrompts";
 import { isOtherTaxaFilter } from "./collection/taxonLabels";
 import { useScrollMemory } from "../hooks/useScrollMemory";
 import { useReadyMarker } from "../lib/readyMarker";
@@ -421,6 +421,7 @@ export default function CollectionPage() {
       {selectMode && <Tip id="collection-select" className="mx-page mt-3" />}
 
       <main className="space-y-section p-page">
+        {!selectMode && <PhotographedPackPrompt onDownloaded={handlePackDownloaded} />}
         {regionId && settings?.anyTaxaSearchEnabled && <SpeciesListsStatus regionId={regionId} />}
         {showMapToggle && !prefs.mapCollapsed && (
           <Suspense fallback={MAP_PLACEHOLDER}>

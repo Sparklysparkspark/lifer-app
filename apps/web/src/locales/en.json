@@ -552,16 +552,23 @@
       "otherTaxaBody": "Lifer has no dataset to download for insects, plants, fungi and the like. Add a whole group from iNaturalist, or search for one species.",
       "otherTaxaGroupTitle": "No {group} added for {region} yet",
       "otherTaxaTitle": "No other species added for {region} yet",
+      "photographed": {
+        "covers": "{name} has {count, plural, one {# of them} other {# of them}}, {size}.",
+        "download": "Download {name}",
+        "more": "See other downloads",
+        "notNow": "Not now",
+        "title": "{count, plural, one {# species in your photos isn't} other {# species in your photos aren't}} on any species list you've downloaded"
+      },
       "regionFailed": "Couldn't download this region",
       "seaZones": "Or get sea life from a nearby ocean area instead. It's a separate, optional download, not part of {region}'s own download above:",
+      "searchSpecies": "Search for a species",
       "size": "{count, plural, one {# species} other {# species}}, {size}.",
       "starting": "Starting…",
       "taxonBanner": "You've photographed {count, plural, one {# {taxon} species} other {# {taxon} species}} in {region}",
       "taxonBannerSize": "Download {region}'s {taxon} list to see the rest: {count, plural, one {# species} other {# species}}, {size}.",
       "taxonNotDownloaded": "{region}'s {taxon} list isn't downloaded yet",
       "zoneCount": "({count, plural, one {# species} other {# species}})",
-      "zoneFailed": "Couldn't download this ocean area",
-      "searchSpecies": "Search for a species"
+      "zoneFailed": "Couldn't download this ocean area"
     },
     "tiers": {
       "common": "Common",
@@ -2064,7 +2071,7 @@
     "recommend": {
       "covers": "{name}: covers {count} species, {size}",
       "failed": "Couldn't work out which regions to suggest",
-      "intro": "These regions would restore reference data for the species your reimport found missing:",
+      "intro": "These regions would fill in the species from your photos that are missing:",
       "none": "None of the available regions cover the missing species from your library. They may not have downloads yet.",
       "select": "Select these regions",
       "uncovered": "{count, plural, one {# species isn't} other {# species aren't}} covered by any available region yet."

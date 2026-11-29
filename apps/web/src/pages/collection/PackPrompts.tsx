@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PackStatusEntry } from "../../lib/packIndex";
 import { useLatest } from "../../hooks/useLatest";
 import { Link } from "react-router-dom";
@@ -14,7 +14,7 @@ import JobProgress from "../../components/JobProgress";
 import Button from "../../components/Button";
 import { usePackDownloadJob } from "../../hooks/usePackDownloadStatus";
 import PackProgress from "../../components/PackProgress";
-import { SEA_ZONE_TAXA } from "@lifer/shared";
+import { SEA_ZONE_TAXA, taxonDisplayLabel } from "@lifer/shared";
 import { isOtherTaxaFilter, taxonFilterLabel, type TaxonFilter } from "./taxonLabels";
 import Panel from "../../components/Panel";
 import { SPECIES_DOWNLOADS_PATH } from "../../lib/speciesDownloads";
@@ -369,6 +369,115 @@ export function TaxonPackPrompt({
             ))}
           </div>
         </div>
+      )}
+    </Panel>
+  );
+}
+
+interface UncoveredSpecies {
+  recommended: Array<{
+    id: string;
+    region?: string;
+    seaZone?: string;
+    taxon: string | null;
+    sizeBytes: number;
+    covers: number;
+  }>;
+  scientificNames: string[];
+}
+
+const DISMISSED_PACKS_KEY = "lifer:photographedPackDismissed";
+function readDismissedPacks(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(DISMISSED_PACKS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function writeDismissedPacks(ids: string[]) {
+  try {
+    localStorage.setItem(DISMISSED_PACKS_KEY, JSON.stringify(ids));
+  } catch {
+    // Dismissed for this session only.
+  }
+}
+
+// Photographed species no downloaded pack lists (a library from another trip, say), with the pack
+// that covers most of them: a place already downloaded for another group first.
+export function PhotographedPackPrompt({ onDownloaded }: { onDownloaded: () => void }) {
+  const { t } = useTranslation();
+  const { freeBytes } = usePackIndex();
+  const namingStyles = useSettings().settings?.speciesNamingStyles ?? [];
+  const [found, setFound] = useState<UncoveredSpecies | null>(null);
+  const [dismissed, setDismissed] = useState(readDismissedPacks);
+  const load = useCallback(() => {
+    // Offline or no index yet: nothing to offer, and nothing to say about it here.
+    api
+      .get<UncoveredSpecies>("/offline-packs/uncovered")
+      .then(setFound)
+      .catch(() => setFound(null));
+  }, []);
+  useEffect(load, [load]);
+  const { job, download, running, startedHere } = usePackDownloadAndWait(() => {
+    load();
+    onDownloaded();
+  });
+
+  const pack = found?.recommended.find((p) => !dismissed.includes(p.id));
+  if (!found || !pack) return null;
+  const name = pack.taxon
+    ? t("offlinePacks.downloaded.nameWithTaxon", {
+        name: pack.region ?? pack.seaZone,
+        taxon: taxonDisplayLabel(pack.taxon, namingStyles),
+      })
+    : (pack.region ?? pack.seaZone);
+
+  return (
+    <Panel className="text-center">
+      <h2 className="text-headline font-semibold text-ink">
+        {t("collection.packPrompt.photographed.title", { count: found.scientificNames.length })}
+      </h2>
+      <p className="mx-auto mt-1 max-w-md text-callout text-muted">
+        {t("collection.packPrompt.photographed.covers", {
+          name,
+          count: pack.covers,
+          size: formatBytes(pack.sizeBytes),
+        })}
+        <FreeSpaceNote needed={pack.sizeBytes} free={freeBytes} />
+      </p>
+      {running ? (
+        <DownloadProgress job={job} />
+      ) : (
+        <>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <Button onClick={() => void download([pack.id])} disabled={job.starting}>
+              {job.starting
+                ? t("collection.packPrompt.starting")
+                : t("collection.packPrompt.photographed.download", { name })}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const next = [...dismissed, pack.id];
+                setDismissed(next);
+                writeDismissedPacks(next);
+              }}
+            >
+              {t("collection.packPrompt.photographed.notNow")}
+            </Button>
+          </div>
+          <p className="mt-2 text-footnote text-muted">
+            <Link
+              to={`${SPECIES_DOWNLOADS_PATH}?missing=${encodeURIComponent(found.scientificNames.join(","))}`}
+              state={{ backLabel: t("nav.collection") }}
+              className="underline hover:no-underline"
+            >
+              {t("collection.packPrompt.photographed.more")}
+            </Link>
+          </p>
+          <DownloadOutcome job={job} startedHere={startedHere} />
+        </>
       )}
     </Panel>
   );

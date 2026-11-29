@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { requireAuth, requireScope } from "../auth/session.js";
-import { replies, withSchemas } from "../lib/schema.js";
+import { Open, replies, withSchemas } from "../lib/schema.js";
 import { PackList, PackRecommendation, PackUpdatesSummary } from "./responses.js";
 import { APP_DATA_DIR, PACK_INDEX_URL } from "@lifer/core/config.js";
 import { freeSpace } from "@lifer/core/lib/freeSpace.js";
@@ -608,72 +608,131 @@ export async function packIndexRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const { scientificNames } = request.body;
       try {
-        // Recommending needs each pack's species names: the full index.
-        // Needs each pack's species names: the full index, read once in a worker.
-        const { index, names } = await packNames();
-        const position = new Map(names.packIds.map((id, i) => [id, i]));
-        const tableIndex = new Map(names.table.map((name, k) => [name, k]));
-        const downloadedRes = await pool.query<{ pack_id: string }>(`SELECT pack_id FROM downloaded_packs`);
-        const downloadedIds = new Set(downloadedRes.rows.map((r) => r.pack_id));
-
-        // Worked on as positions in the shared name table; names not in any pack stay uncovered.
-        const remaining = new Set(scientificNames);
-        const remainingK = new Set<number>();
-        for (const name of scientificNames) {
-          const k = tableIndex.get(name);
-          if (k !== undefined) remainingK.add(k);
-        }
-        const coverageOf = (packId: string) => {
-          const i = position.get(packId);
-          if (i === undefined) return 0;
-          let count = 0;
-          for (let j = names.offsets[i]; j < names.offsets[i + 1]; j++) if (remainingK.has(names.ids[j])) count++;
-          return count;
-        };
-        // Small variants cover the same species as full ones, so only full packs are candidates.
-        const candidates = index.packs.filter((p) => !downloadedIds.has(p.id) && (p.variant ?? "full") === "full");
-        const picked: Array<{
-          id: string;
-          region?: string;
-          seaZone?: string;
-          taxon: string | null;
-          sizeBytes: number;
-          covers: number;
-        }> = [];
-
-        while (remainingK.size > 0) {
-          let best: PackIndexEntry | null = null;
-          let bestCoverage = 0;
-          for (const pack of candidates) {
-            if (picked.some((p) => p.id === pack.id)) continue;
-            const coverage = coverageOf(pack.id);
-            if (coverage > bestCoverage) {
-              best = pack;
-              bestCoverage = coverage;
-            }
-          }
-          if (!best || bestCoverage === 0) break;
-          picked.push({
-            id: best.id,
-            region: best.region,
-            seaZone: best.seaZone,
-            taxon: best.taxon ?? null,
-            sizeBytes: best.sizeBytes,
-            covers: bestCoverage,
-          });
-          const i = position.get(best.id)!;
-          for (const name of namesOf(names, i)) {
-            remaining.delete(name);
-            remainingK.delete(tableIndex.get(name)!);
-          }
-        }
-
-        return { recommended: picked, uncovered: [...remaining] };
+        return await recommendPacks(request.body.scientificNames);
       } catch (err) {
         return reply.code(503).send({ error: (err as Error).message, code: "pack_index_unavailable" });
       }
     },
   );
+
+  // The species in the user's photos that no downloaded pack lists, and the packs that would
+  // (Collection page prompt, library scan summary).
+  app.get(
+    "/offline-packs/uncovered",
+    {
+      preValidation: requireAuth,
+      schema: {
+        response: replies(
+          Type.Intersect([PackRecommendation, Open({ scientificNames: Type.Array(Type.String()) })]),
+        ),
+      },
+    },
+    async (request, reply) => {
+      try {
+        const { names } = await packNames();
+        const downloaded = await downloadedPackIds();
+        const covered = new Set<string>();
+        names.packIds.forEach((id, i) => {
+          if (downloaded.has(id)) for (const name of namesOf(names, i)) covered.add(name);
+        });
+        const photographed = await pool.query<{ scientific_name: string }>(
+          `SELECT DISTINCT s.scientific_name FROM captures c JOIN species s ON s.id = c.species_id
+            WHERE c.user_id = $1`,
+          [request.user!.id],
+        );
+        const scientificNames = photographed.rows.map((r) => r.scientific_name).filter((n) => !covered.has(n));
+        if (scientificNames.length === 0) return { recommended: [], uncovered: [], scientificNames };
+        return { ...(await recommendPacks(scientificNames)), scientificNames };
+      } catch (err) {
+        return reply.code(503).send({ error: (err as Error).message, code: "pack_index_unavailable" });
+      }
+    },
+  );
+}
+
+async function downloadedPackIds(): Promise<Set<string>> {
+  const res = await pool.query<{ pack_id: string }>(`SELECT pack_id FROM downloaded_packs`);
+  return new Set(res.rows.map((r) => r.pack_id));
+}
+
+/** Greedy set cover: the fewest not-yet-downloaded packs that cover the given species, trying
+ *  first the places the user already has a pack for (Canada mammals, with Canada birds in). */
+export async function recommendPacks(scientificNames: string[]) {
+  // Needs each pack's species names: the full index, read once in a worker.
+  const { index, names } = await packNames();
+  const position = new Map(names.packIds.map((id, i) => [id, i]));
+  const tableIndex = new Map(names.table.map((name, k) => [name, k]));
+  const downloadedIds = await downloadedPackIds();
+  const placeOf = (p: PackIndexEntry) => p.region ?? p.seaZone;
+  const knownPlaces = new Set(index.packs.filter((p) => downloadedIds.has(p.id)).map(placeOf));
+
+  // Worked on as positions in the shared name table; names not in any pack stay uncovered.
+  const wanted = new Set<number>();
+  for (const name of scientificNames) {
+    const k = tableIndex.get(name);
+    if (k !== undefined) wanted.add(k);
+  }
+  // Small variants cover the same species as full ones, so only full packs are candidates.
+  const candidates = index.packs.filter((p) => !downloadedIds.has(p.id) && (p.variant ?? "full") === "full");
+  const picks = pickPacks(
+    candidates,
+    (id) => {
+      const i = position.get(id);
+      return i === undefined ? [] : names.ids.subarray(names.offsets[i], names.offsets[i + 1]);
+    },
+    wanted,
+    knownPlaces,
+  );
+  const covered = new Set(picks.flatMap(({ pack }) => namesOf(names, position.get(pack.id)!)));
+  return {
+    recommended: picks.map(({ pack, covers }) => ({
+      id: pack.id,
+      region: pack.region,
+      seaZone: pack.seaZone,
+      taxon: pack.taxon ?? null,
+      sizeBytes: pack.sizeBytes,
+      covers,
+    })),
+    uncovered: scientificNames.filter((n) => !covered.has(n)),
+  };
+}
+
+/** Greedy set cover over species ids: each round the pack adding the most still-wanted species,
+ *  looking first among packs for a place already downloaded and at the rest only when none adds any. */
+export function pickPacks<P extends { id: string; region?: string; seaZone?: string }>(
+  candidates: P[],
+  speciesOf: (packId: string) => ArrayLike<number>,
+  wanted: Set<number>,
+  knownPlaces: Set<string | undefined>,
+): Array<{ pack: P; covers: number }> {
+  const remaining = new Set(wanted);
+  const coverageOf = (pack: P) => {
+    const ids = speciesOf(pack.id);
+    let count = 0;
+    for (let j = 0; j < ids.length; j++) if (remaining.has(ids[j]!)) count++;
+    return count;
+  };
+  const tiers = [candidates.filter((p) => knownPlaces.has(p.region ?? p.seaZone)), candidates];
+  const picked: Array<{ pack: P; covers: number }> = [];
+  while (remaining.size > 0) {
+    let best: P | null = null;
+    let bestCoverage = 0;
+    for (const tier of tiers) {
+      for (const pack of tier) {
+        if (picked.some((p) => p.pack.id === pack.id)) continue;
+        const coverage = coverageOf(pack);
+        if (coverage > bestCoverage) {
+          best = pack;
+          bestCoverage = coverage;
+        }
+      }
+      if (best) break;
+    }
+    if (!best) break;
+    picked.push({ pack: best, covers: bestCoverage });
+    const ids = speciesOf(best.id);
+    for (let j = 0; j < ids.length; j++) remaining.delete(ids[j]!);
+  }
+  return picked;
 }
