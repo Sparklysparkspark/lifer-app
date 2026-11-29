@@ -763,8 +763,44 @@ async function groupBatch(
 const IMPORT_QUIET_MS = 15_000;
 const TICK_MS = 20_000;
 
+/** Undoes links the rules made between two species before they checked species: each such
+ *  version is a photo of its own again, undecided rather than split, so it can still join a
+ *  photo of its own species. Links a person made stay. Returns how many it undid. */
+export async function unlinkAcrossSpecies(): Promise<number> {
+  const recrop: string[] = [];
+  const species = new Set<string>();
+  const undone = await withTransaction(async (client) => {
+    const rows = await client.query<{
+      capture_id: string;
+      group_capture_id: string;
+      user_id: string;
+      displayed: boolean;
+    }>(
+      `SELECT cv.capture_id, cv.group_capture_id, cv.user_id, cv.displayed
+       FROM capture_versions cv
+       JOIN captures_all v ON v.id = cv.capture_id JOIN captures_all g ON g.id = cv.group_capture_id
+       WHERE cv.state = 'linked' AND cv.evidence IN ('document_id', 'time_serial_suffix', 'version_folder')
+         AND v.species_id <> g.species_id
+       FOR UPDATE OF cv`,
+    );
+    for (const r of rows.rows) {
+      if (r.displayed) await showVersionTx(client, r.group_capture_id, null, recrop);
+      await client.query(`DELETE FROM capture_versions WHERE capture_id = $1`, [r.capture_id]);
+      await unhideCapturesTx(client, r.user_id, [r.capture_id], species);
+    }
+    return rows.rows;
+  });
+  for (const userId of new Set(undone.map((r) => r.user_id))) {
+    invalidateUserVectors(userId);
+    for (const speciesId of new Set([...recrop, ...species])) ensureDefaultCardCropLater(userId, speciesId);
+  }
+  if (undone.length > 0) log.info({ count: undone.length }, "[version-grouping] undid links between two species");
+  return undone.length;
+}
+
 /** Groups new files once imports go quiet, so a long import never waits on it. */
 export function scheduleVersionGrouping(): void {
+  void unlinkAcrossSpecies().catch((err) => log.warn({ err }, "[version-grouping] couldn't undo cross-species links"));
   const tick = async () => {
     if (versionGroupingJob.status.running || Date.now() - lastOriginalInsertAt < IMPORT_QUIET_MS) return;
     const any = await pool.query(

@@ -290,6 +290,22 @@ describe.skipIf(!url)("photo versions", () => {
     expect((await call("POST", `/api/captures/${ids.fox2}/versions/promote`)).statusCode).toBe(404);
   });
 
+  it("undoes a link the rules made between two species, leaving the photo undecided", async () => {
+    // As an older pass left it: the copy under another species hidden behind the RAW.
+    await db.query(`DELETE FROM capture_versions WHERE capture_id = $1`, [ids.heronCopy]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture)
+       VALUES ($1, $2, $3, 'time_serial_suffix', 'linked', true)`,
+      [ids.heronCopy, ids.heronRaw, USER],
+    );
+    await db.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [ids.heronCopy]);
+    const { unlinkAcrossSpecies } = await import("./versionGrouping.js");
+    expect(await unlinkAcrossSpecies()).toBeGreaterThanOrEqual(1);
+    expect(await groupOf("heronCopy")).toBeNull();
+    const shown = await db.query(`SELECT hidden_at FROM captures_all WHERE id = $1`, [ids.heronCopy]);
+    expect(shown.rows[0].hidden_at).toBeNull();
+  });
+
   it("is idempotent", async () => {
     const before = await db.query(`SELECT capture_id, state FROM capture_versions WHERE user_id = $1 ORDER BY 1`, [
       USER,
