@@ -47,6 +47,20 @@ if (window.liferSetup?.platform === "darwin") {
   void win?.onResized(syncFullscreen).catch(ignore("Couldn't watch the window size"));
 }
 
+// A screen's code from before an update is gone from the server: reload once for the new version
+// rather than show an error. Not again within a minute, so a real outage can't loop.
+window.addEventListener("vite:preloadError", (event) => {
+  try {
+    const last = Number(sessionStorage.getItem("lifer:staleBundleReload") ?? 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem("lifer:staleBundleReload", String(Date.now()));
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  window.location.reload();
+});
+
 // Tauri routes target="_blank" links through the shell plugin's "open", which the capabilities
 // deliberately don't grant. Send external links through the permitted opener plugin instead.
 if (invoke) {

@@ -7,8 +7,15 @@ describe("servesWebApp", () => {
       expect(servesWebApp(url)).toBe(true);
   });
 
-  it("leaves missing API and offline map files as 404s", () => {
-    for (const url of ["/api", "/api/nope", "/maps", "/maps/world-z8.pmtiles", "/maps/world-z8.pmtiles?v=2"]) {
+  it("leaves missing API, offline map and built code files as 404s", () => {
+    for (const url of [
+      "/api",
+      "/api/nope",
+      "/maps",
+      "/maps/world-z8.pmtiles",
+      "/maps/world-z8.pmtiles?v=2",
+      "/assets/Lightbox-OLDHASH.js",
+    ]) {
       expect(servesWebApp(url)).toBe(false);
     }
   });
