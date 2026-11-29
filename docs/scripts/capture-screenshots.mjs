@@ -113,21 +113,12 @@ const shots = [
     path: "/settings/metadata",
     // Example templates typed in to fill the preview; never saved, the page closes without Save.
     act: async (page) => {
-      // By the row's label: a template already saved there hides the field's placeholder.
-      const field = (label) =>
-        page
-          .getByText(label, { exact: true })
-          .first()
-          .locator("xpath=ancestor::*[.//textarea][1]")
-          .locator("textarea")
-          .first();
-      // Cleared first: the field keeps a saved template's text and adds what's typed to it.
+      // A template field is text and chips; a saved template's chips are removed first (as their
+      // x would), leaving one empty text part to type into. Nothing is saved.
       const type = async (label, text) => {
-        const f = field(label);
-        await f.click();
-        await f.press("ControlOrMeta+a");
-        await f.press("Backspace");
-        await f.fill(text);
+        const box = page.getByRole("group", { name: label, exact: true });
+        while ((await box.getByRole("button").count()) > 0) await box.getByRole("button").first().click();
+        await box.locator("textarea").first().fill(text);
       };
       await type("Description or caption", "{species} ({scientific}), {longdate}. {camera}, {focal}");
       await type("Extra keywords", "wildlife, {family}, {trip}");
