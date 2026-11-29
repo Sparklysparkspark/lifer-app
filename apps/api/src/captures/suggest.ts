@@ -11,6 +11,7 @@ import {
 } from "@lifer/core/species/embeddings.js";
 import { probeVideo, extractVideoFrame, toneMapOf } from "@lifer/core/uploads/image.js";
 import { uploadTempPath } from "../uploads/common.js";
+import { readExifTags } from "../uploads/exif.js";
 import { claimedPhotoFormat, isRawVideoName, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
 import { receiveToFile, stageUpload, sweepStagedUploads } from "../lib/stagedUploads.js";
@@ -22,6 +23,22 @@ import { PhotoSuggestions, VideoSuggestions } from "./responses.js";
 // schema: the handlers check the fields (`file`, `regionId`, `uploadId`) as they arrive.
 // Added to a suggestion's score when its species is on the matched checklist.
 const CHECKLIST_BOOST = 0.1;
+
+type DateTag = { toMillis(): number };
+const isDateTag = (v: unknown): v is DateTag => typeof v === "object" && v !== null && "toMillis" in v;
+
+// When a clip started and how long it runs, from its metadata (exiftool reads camera RAW video too),
+// so the import screen can pair a RAW clip with a proxy that has another name.
+async function clipTiming(file: string): Promise<{ startedAt: string | null; durationSeconds: number | null }> {
+  const tags = (await readExifTags(file).catch(() => null)) as Record<string, unknown> | null;
+  const start = [tags?.DateTimeOriginal, tags?.CreateDate, tags?.MediaCreateDate].find(isDateTag);
+  const ms = start?.toMillis();
+  const duration = tags?.Duration;
+  return {
+    startedAt: ms != null && Number.isFinite(ms) ? new Date(ms).toISOString() : null,
+    durationSeconds: typeof duration === "number" && duration > 0 ? duration : null,
+  };
+}
 
 export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -198,6 +215,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         return (await stageUpload(request.user!.id, fingerprint!, tmpPath)) ? fingerprint : null;
       };
       try {
+        const clip = await clipTiming(videoPath);
         if (fileName && isRawVideoName(fileName)) {
           return {
             suggestions: [],
@@ -205,6 +223,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
             code: "raw_video",
             stagedId: await keep(),
             uploadId,
+            clip,
           };
         }
         const video = await probeVideo(videoPath);
@@ -239,7 +258,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         }
 
         const suggestions = await suggestSpeciesForFrames(pool, request.user!.id, frames, regionId);
-        return { suggestions, stagedId: await keep(), uploadId };
+        return { suggestions, stagedId: await keep(), uploadId, clip };
       } catch (err) {
         request.log.warn({ err }, "Video species suggestion failed");
         return {

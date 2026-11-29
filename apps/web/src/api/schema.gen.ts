@@ -7287,6 +7287,11 @@ export interface paths {
               code?: string;
               stagedId?: string | null;
               uploadId?: string | null;
+              /** @description When the clip started and its length, from its metadata, to match a RAW clip with its proxy */
+              clip?: {
+                startedAt: string | null;
+                durationSeconds: number | null;
+              };
             } & {
               [key: string]: unknown;
             };

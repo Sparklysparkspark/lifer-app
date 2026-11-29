@@ -38,7 +38,7 @@ import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { skipKind, type SkipKind } from "./importReview/compareQueue";
 import { isRawFile, VENDOR_RAW_EXTENSIONS } from "../lib/rawExtensions";
 import { isBrowserDisplayable, isVideoFile, photoFormatOf, PHOTO_ACCEPT, VIDEO_ACCEPT } from "../lib/photoFormats";
-import { withProxies } from "../lib/videoProxies";
+import { timedProxyPairs, withProxies, type ClipTiming } from "../lib/videoProxies";
 import {
   computeClientVectors,
   recordServerMatching,
@@ -124,6 +124,8 @@ interface ImportRow extends ReviewRowBase {
   /** A RAW clip's proxy from the same import (the camera's MP4 or MOV of the clip): its frames
    *  give the suggestions, picture and playable copy. */
   proxy?: File;
+  /** A video's start time and length from the check, which pair a RAW clip with a proxy named otherwise. */
+  clip?: ClipTiming | null;
   /** From /uploads/inspect: the animal's box in percent of the preview, when matching found it. */
   subject?: { x: number; y: number; w: number; h: number } | null;
   /** The automatic suggestions, kept while the user's chosen animal (chosenBox) has its own. */
@@ -551,6 +553,39 @@ export default function PhotoImportRows({
     rememberSkipped(files).catch(ignore("Couldn't remember the photos left out"));
   }
 
+  // A RAW clip and the one clip whose start and length match it (a proxy named otherwise, or from
+  // another card) become one row once both are checked: the proxy's upload, suggestions and frames
+  // serve the RAW clip, and only the RAW file is imported.
+  useEffect(() => {
+    const pairs = timedProxyPairs(rows);
+    if (pairs.length === 0) return;
+    for (const [rawKey, clipKey] of pairs) {
+      const upload = uploadsRef.current.get(clipKey);
+      uploadsRef.current.delete(clipKey);
+      if (upload) uploadsRef.current.set(proxyKey(rawKey), upload);
+    }
+    const proxyFor = new Map(pairs);
+    const clips = new Set(pairs.map(([, clipKey]) => clipKey));
+    setRows((prev) => {
+      const byKey = new Map(prev.map((r) => [r.key, r]));
+      return prev.flatMap((r) => {
+        if (clips.has(r.key)) return [];
+        const clip = byKey.get(proxyFor.get(r.key) ?? "");
+        if (!clip) return [r];
+        return [
+          {
+            ...r,
+            proxy: clip.file,
+            suggestions: clip.suggestions,
+            suggestError: clip.suggestError,
+            speciesId: r.speciesId ?? clip.speciesId,
+            speciesLabel: r.speciesLabel ?? clip.speciesLabel,
+          },
+        ];
+      });
+    });
+  }, [rows]);
+
   function addRows(added: File[]) {
     if (added.length === 0) return;
     const { files, proxyOf } = withProxies(added);
@@ -756,6 +791,7 @@ export default function PhotoImportRows({
                 suggestions: res.suggestions,
                 suggestError: res.error,
                 stagedId: res.stagedId ?? null,
+                clip: res.clip ?? null,
                 inspectedRegion: forRegionId,
                 isInspecting: false,
               }

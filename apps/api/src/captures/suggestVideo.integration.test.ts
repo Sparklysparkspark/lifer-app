@@ -161,6 +161,8 @@ describe.skipIf(!url)("video species suggestions by uploadId", () => {
     expect(suggest.json()).toMatchObject({ suggestions: [], stagedId: null, uploadId: id });
     expect(suggest.json().error).toBeUndefined();
     expect(frameCounts.at(-1)).toBeGreaterThan(0);
+    // Its length, for pairing a RAW clip with a proxy named otherwise.
+    expect(suggest.json().clip.durationSeconds).toBeGreaterThan(2);
 
     const res = await app.inject({
       method: "POST",

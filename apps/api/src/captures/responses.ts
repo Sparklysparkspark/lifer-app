@@ -22,6 +22,12 @@ export const VideoSuggestions = Open({
   code: Type.Optional(Type.String()),
   stagedId: Type.Optional(Nullable(Type.String({ description: "The kept copy, for importing without resending" }))),
   uploadId: Type.Optional(Nullable(Type.String())),
+  clip: Type.Optional(
+    Type.Object(
+      { startedAt: Nullable(DateTime()), durationSeconds: Nullable(Type.Number()) },
+      { description: "When the clip started and its length, from its metadata, to match a RAW clip with its proxy" },
+    ),
+  ),
 });
 
 export const TrashList = Open({

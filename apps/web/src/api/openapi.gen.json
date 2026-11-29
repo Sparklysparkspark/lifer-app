@@ -7111,7 +7111,16 @@
                         { "type": "null" }
                       ]
                     },
-                    "uploadId": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                    "uploadId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "clip": {
+                      "type": "object",
+                      "required": ["startedAt", "durationSeconds"],
+                      "properties": {
+                        "startedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+                        "durationSeconds": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                      },
+                      "description": "When the clip started and its length, from its metadata, to match a RAW clip with its proxy"
+                    }
                   },
                   "additionalProperties": true
                 }
