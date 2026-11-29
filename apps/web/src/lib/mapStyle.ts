@@ -23,7 +23,7 @@ const OPEN = ["grassland", "grass", "scrub", "farmland"];
 export const PMTILES_SOURCE_ID = "protomaps";
 export const RELIEF_SOURCE_ID = "relief";
 
-const CREDITS_PAGE = "https://sparklysparkspark.github.io/lifer-app/credits#maps-and-regions";
+const CREDITS_PAGE = "https://liferwildlife.com/credits#maps-and-regions";
 /** The bundled map's licence credit (OpenStreetMap under ODbL, Natural Earth at world zoom). */
 export const BASEMAP_ATTRIBUTION =
   '<a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, Natural Earth';

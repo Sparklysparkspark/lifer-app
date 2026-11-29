@@ -13,7 +13,7 @@
     "type": "git",
     "url": "git+https://github.com/Sparklysparkspark/lifer-app.git"
   },
-  "homepage": "https://sparklysparkspark.github.io/lifer-app/",
+  "homepage": "https://liferwildlife.com/",
   "bugs": "https://github.com/Sparklysparkspark/lifer-app/issues",
   "scripts": {
     "migrate": "npm run migrate -w data-pipeline",

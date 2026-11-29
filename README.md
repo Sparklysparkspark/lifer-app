@@ -6,10 +6,10 @@
 </p>
 
 <p align="center">
-  <a href="https://sparklysparkspark.github.io/lifer-app/"><strong>Documentation</strong></a> ·
-  <a href="https://sparklysparkspark.github.io/lifer-app/install/desktop">Install</a> ·
-  <a href="https://sparklysparkspark.github.io/lifer-app/getting-started">Getting started</a> ·
-  <a href="https://sparklysparkspark.github.io/lifer-app/api/overview">API</a> ·
+  <a href="https://liferwildlife.com/"><strong>Documentation</strong></a> ·
+  <a href="https://liferwildlife.com/install/desktop">Install</a> ·
+  <a href="https://liferwildlife.com/getting-started">Getting started</a> ·
+  <a href="https://liferwildlife.com/api/overview">API</a> ·
   <a href="https://github.com/Sparklysparkspark/lifer-app/releases/latest">Download</a>
 </p>
 
@@ -141,25 +141,25 @@ to a server whenever you're ready.
 `Lifer-macos-arm64.zip` (Apple Silicon Macs), `Lifer-macos-x64.zip` (Intel Macs), the `.exe` for Windows, or the `.AppImage`/`.deb` for
 Linux. The builds aren't signed with a paid certificate, so macOS needs **Open Anyway** in
 System Settings > Privacy & Security, and Windows needs **More info > Run anyway**. See the
-[desktop install guide](https://sparklysparkspark.github.io/lifer-app/install/desktop).
+[desktop install guide](https://liferwildlife.com/install/desktop).
 
 **Docker server:**
 
 1. Copy the short `docker-compose.yml` from the
-   [Docker install guide](https://sparklysparkspark.github.io/lifer-app/install/docker#install) and fill in
+   [Docker install guide](https://liferwildlife.com/install/docker#install) and fill in
    your photo folder, a folder for Lifer's own files, and a database password.
 2. Run `docker compose up -d`, then open `http://<server-ip>:4000` and create your account.
 
-The [Docker install guide](https://sparklysparkspark.github.io/lifer-app/install/docker) covers
+The [Docker install guide](https://liferwildlife.com/install/docker) covers
 volumes, extra library folders, HTTPS, backups, updating, and every
-[environment variable](https://sparklysparkspark.github.io/lifer-app/install/environment-variables).
+[environment variable](https://liferwildlife.com/install/environment-variables).
 
 ## Documentation
 
-Everything else lives on the **[documentation site](https://sparklysparkspark.github.io/lifer-app/)**:
+Everything else lives on the **[documentation site](https://liferwildlife.com/)**:
 the user guide (importing, library folders, checklists, gallery and search, trips, albums and
 sharing, eBird, stats), a reference for every Settings page, troubleshooting, and the
-[API guide](https://sparklysparkspark.github.io/lifer-app/api/overview) for your own integrations.
+[API guide](https://liferwildlife.com/api/overview) for your own integrations.
 The source is in [`docs/`](./docs).
 
 ## Status
@@ -171,15 +171,15 @@ Discussions.
 ## Contributing
 
 Working on Lifer itself, not just running it? Start with [CONTRIBUTING.md](./CONTRIBUTING.md),
-then the [development setup guide](https://sparklysparkspark.github.io/lifer-app/contributing/development).
-[Design and architecture](https://sparklysparkspark.github.io/lifer-app/contributing/architecture) explains how Lifer
-is built and why, including the data model, the [security model](https://sparklysparkspark.github.io/lifer-app/security-model)
+then the [development setup guide](https://liferwildlife.com/contributing/development).
+[Design and architecture](https://liferwildlife.com/contributing/architecture) explains how Lifer
+is built and why, including the data model, the [security model](https://liferwildlife.com/security-model)
 and the architecture decision records.
-Everyone taking part follows the [Code of Conduct](./CODE_OF_CONDUCT.md). Lifer has no telemetry and never sends anything by itself; if it crashes, you can choose to send a crash report. [Privacy](https://sparklysparkspark.github.io/lifer-app/privacy) lists everything it connects to. Please report security
+Everyone taking part follows the [Code of Conduct](./CODE_OF_CONDUCT.md). Lifer has no telemetry and never sends anything by itself; if it crashes, you can choose to send a crash report. [Privacy](https://liferwildlife.com/privacy) lists everything it connects to. Please report security
 problems privately, as described in [SECURITY.md](./SECURITY.md).
 
 ## License
 
 [AGPL-3.0](./LICENSE). Lifer builds on open data and models from many projects; see
-[Data sources and credits](https://sparklysparkspark.github.io/lifer-app/credits) and
+[Data sources and credits](https://liferwildlife.com/credits) and
 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

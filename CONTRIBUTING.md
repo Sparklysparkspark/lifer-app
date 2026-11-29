@@ -2,7 +2,7 @@
 
 Thanks for helping. Lifer is a small project with one maintainer, so a little coordination up
 front saves everyone time. This page covers how contributions work. The
-[contributor docs](https://sparklysparkspark.github.io/lifer-app/contributing/development) cover
+[contributor docs](https://liferwildlife.com/contributing/development) cover
 setup, architecture and how things are built.
 
 By taking part you agree to follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
@@ -41,9 +41,9 @@ npm run dev -w api   # http://localhost:4000, loads the species catalog on first
 npm run dev -w web   # http://localhost:5173
 ```
 
-The [development setup guide](https://sparklysparkspark.github.io/lifer-app/contributing/development)
+The [development setup guide](https://liferwildlife.com/contributing/development)
 has the details, the desktop app and the data pipeline. Read the
-[architecture overview](https://sparklysparkspark.github.io/lifer-app/contributing/architecture)
+[architecture overview](https://liferwildlife.com/contributing/architecture)
 before larger changes.
 
 ## Pull requests
@@ -59,7 +59,7 @@ before larger changes.
 - **Keep CI green.** It runs the same checks as below, plus a Docker build and the desktop app's
   Rust checks.
 - PRs are squash-merged after the maintainer's review. Expect review comments: they're about the
-  code, never about you. The [review process](https://sparklysparkspark.github.io/lifer-app/contributing/review-process)
+  code, never about you. The [review process](https://liferwildlife.com/contributing/review-process)
   explains how review works and how to give and answer feedback; anyone is welcome to review.
 
 ## Checks to run before pushing
@@ -74,12 +74,12 @@ npm run test:integration   # needs TEST_DATABASE_URL, see the testing guide
 
 `npm run check:all` (em dashes, copy, i18n, UI and docs checks), `npm run check:migrations` and
 `npm run check:licences` run in CI too. The
-[testing guide](https://sparklysparkspark.github.io/lifer-app/contributing/testing) explains
+[testing guide](https://liferwildlife.com/contributing/testing) explains
 integration tests and the scratch database they need.
 
 ## Code standards
 
-The [code standards page](https://sparklysparkspark.github.io/lifer-app/contributing/code-standards)
+The [code standards page](https://liferwildlife.com/contributing/code-standards)
 has the details. The essentials:
 
 - TypeScript in strict mode. ESLint and Prettier decide style, so there's nothing to argue about.
@@ -87,15 +87,15 @@ has the details. The essentials:
 - Comments explain _why_, not what the next line does.
 - New behavior comes with tests, next to the code as `*.test.ts` or `*.integration.test.ts`.
 - Database changes are new migrations, never edits to old ones. See
-  [database migrations](https://sparklysparkspark.github.io/lifer-app/contributing/database-migrations).
+  [database migrations](https://liferwildlife.com/contributing/database-migrations).
 - User-facing text is plain and friendly. No em dashes anywhere (CI checks): use a comma, colon,
   period or parentheses.
-- The UI is English-only for now. The translation groundwork (i18next, `apps/web/src/locales/en.json`) is in place but only part of the web app uses it; new interface text should go into `en.json`. Translations into other languages aren't being accepted yet (see [Translating Lifer](https://sparklysparkspark.github.io/lifer-app/contributing/translating)).
+- The UI is English-only for now. The translation groundwork (i18next, `apps/web/src/locales/en.json`) is in place but only part of the web app uses it; new interface text should go into `en.json`. Translations into other languages aren't being accepted yet (see [Translating Lifer](https://liferwildlife.com/contributing/translating)).
 
 ## Use of AI tools
 
 AI coding tools are welcome; Lifer itself is built with their help. The
-[AI usage policy](https://sparklysparkspark.github.io/lifer-app/contributing/ai-policy) sets out
+[AI usage policy](https://liferwildlife.com/contributing/ai-policy) sets out
 how, stage by stage. The short version:
 
 - **You are the author.** You must be able to explain what your change does, why it's done this

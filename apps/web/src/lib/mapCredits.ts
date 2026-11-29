@@ -45,7 +45,7 @@ const TERRAIN_NOTICES = [
 /** The credit OpenStreetMap asks to see on the map itself. */
 export const OSM_CREDIT = "© OpenStreetMap contributors";
 
-const CREDITS_PAGE = "https://sparklysparkspark.github.io/lifer-app/credits#maps-and-regions";
+const CREDITS_PAGE = "https://liferwildlife.com/credits#maps-and-regions";
 
 const FULL: Record<Exclude<CreditKey, "imagery">, Credit> = {
   osm: {

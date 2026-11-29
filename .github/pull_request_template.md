@@ -24,7 +24,7 @@ Fixes #
 ## Use of AI tools
 
 <!-- Required. Write this description yourself, not with AI. See the AI usage policy:
-     https://sparklysparkspark.github.io/lifer-app/contributing/ai-policy -->
+     https://liferwildlife.com/contributing/ai-policy -->
 
 - [ ] No AI tools were used
 - [ ] AI tools were used for: <!-- e.g. "exploring the code", "drafting tests", "the whole change" -->

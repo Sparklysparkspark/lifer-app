@@ -78,7 +78,7 @@ ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="Lifer" \
       org.opencontainers.image.description="Self-hosted, species-indexed life-list app for wildlife photography." \
       org.opencontainers.image.source="https://github.com/Sparklysparkspark/lifer-app" \
-      org.opencontainers.image.url="https://sparklysparkspark.github.io/lifer-app/" \
+      org.opencontainers.image.url="https://liferwildlife.com/" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.version="${APP_VERSION}"
 

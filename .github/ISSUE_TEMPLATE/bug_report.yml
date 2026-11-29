@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug. Please check the [troubleshooting page](https://sparklysparkspark.github.io/lifer-app/troubleshooting)
+        Thanks for reporting a bug. Please check the [troubleshooting page](https://liferwildlife.com/troubleshooting)
         and [existing issues](https://github.com/Sparklysparkspark/lifer-app/issues) first. Questions go in
         [Discussions](https://github.com/Sparklysparkspark/lifer-app/discussions).
   - type: textarea
@@ -58,7 +58,7 @@ body:
       label: Logs
       description: |
         Docker: `docker compose logs api --tail 200`. Desktop: see the
-        [support page](https://sparklysparkspark.github.io/lifer-app/support) for where logs live.
+        [support page](https://liferwildlife.com/support) for where logs live.
         Remove anything private before pasting.
       render: text
   - type: textarea

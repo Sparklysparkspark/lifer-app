@@ -973,7 +973,7 @@ export function buildOpenApi(routes: Iterable<CatalogRoute>, { internal = false 
       // A fixed version for the generated web types, so a release doesn't make them stale.
       version: internal ? "internal" : APP_VERSION,
       description:
-        "Routes an API key can reach on a Lifer server. Create keys under Settings > Account > API keys and send them as the `x-api-key` header. Each key only works for the scopes it was given (`x-required-scope` on each operation). See the API guide at https://sparklysparkspark.github.io/lifer-app/api/overview.",
+        "Routes an API key can reach on a Lifer server. Create keys under Settings > Account > API keys and send them as the `x-api-key` header. Each key only works for the scopes it was given (`x-required-scope` on each operation). See the API guide at https://liferwildlife.com/api/overview.",
     },
     servers: [{ url: "/api/v1" }],
     components: {

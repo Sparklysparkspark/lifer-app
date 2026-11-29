@@ -3,7 +3,7 @@
 A map of the maintainer scripts in `packages/data-pipeline/src/scripts/` and `apps/desktop/scripts/`, and the one command that refreshes everything installs download.
 
 To set up a machine, start from an empty database, or publish to a fork, follow
-[Rebuilding the data](https://sparklysparkspark.github.io/lifer-app/contributing/rebuilding-data)
+[Rebuilding the data](https://liferwildlife.com/contributing/rebuilding-data)
 (`docs/docs/contributing/rebuilding-data.md`): prerequisites with sizes and times, every
 environment variable, and troubleshooting. `npm run doctor -w data-pipeline` checks a machine.
 
@@ -64,7 +64,7 @@ Each stage's start and end is logged in `pipeline_runs`, so `--resume` continues
 stopped. iNaturalist lists are reused while younger than `LIFER_INAT_CACHE_MAX_AGE_DAYS` (90 by
 default); `LIFER_INAT_OFFLINE=1` never calls iNaturalist for anything the caches can answer. What it needs
 (accounts, keys, PostGIS, the Python environment, `pg_dump` 18, disk) is in
-[Rebuilding the data](https://sparklysparkspark.github.io/lifer-app/contributing/rebuilding-data);
+[Rebuilding the data](https://liferwildlife.com/contributing/rebuilding-data);
 `npm run doctor -w data-pipeline` checks it.
 
 ### The gate
@@ -72,7 +72,7 @@ default); `LIFER_INAT_OFFLINE=1` never calls iNaturalist for anything the caches
 `src/pipeline/gate.ts` checks the data before anything is published and refuses on any failure,
 because the build scripts report success whether or not the data is right. Its checks and how to
 read its report (`data/build/gate-<date>.json`) are in
-[Rebuilding the data](https://sparklysparkspark.github.io/lifer-app/contributing/rebuilding-data#the-gate).
+[Rebuilding the data](https://liferwildlife.com/contributing/rebuilding-data#the-gate).
 Add species to `data/reference/checklist-anchors.json` when you spot a gap, and publish past a
 reviewed species-count change with `--accept-drift=<pack id>,...`. Publishing needs the gate to
 have passed in the same run, so `--stages=packs,publish` alone refuses; use

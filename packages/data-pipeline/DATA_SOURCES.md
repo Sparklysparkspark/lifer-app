@@ -2,7 +2,7 @@
 
 Every outside dataset and model Lifer uses, what it's used for, its license, and the credit it
 asks for. The user-facing version of this list is the
-[Data sources and credits](https://sparklysparkspark.github.io/lifer-app/credits) docs page;
+[Data sources and credits](https://liferwildlife.com/credits) docs page;
 bundled software is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 Keep this file in step with the code: when you add, drop or upgrade a source, update its row

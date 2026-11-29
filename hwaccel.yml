@@ -1,6 +1,6 @@
 # Optional GPU access for species matching. Download this file next to docker-compose.yml, then in
 # docker-compose.yml uncomment the `extends` block under `api` and set `service` to your GPU type.
-# See https://sparklysparkspark.github.io/lifer-app/install/hardware-acceleration
+# See https://liferwildlife.com/install/hardware-acceleration
 
 services:
   # Needs the NVIDIA driver (525 or newer) and the NVIDIA Container Toolkit on the server.

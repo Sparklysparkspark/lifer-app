@@ -2,8 +2,8 @@ import { themes as prismThemes } from "prism-react-renderer";
 import type { Config } from "@docusaurus/types";
 import type * as Preset from "@docusaurus/preset-classic";
 
-// Published to GitHub Pages by .github/workflows/docs.yml. DOCS_URL and DOCS_BASE_URL override
-// the defaults, for a fork or a custom domain (a custom domain usually wants DOCS_BASE_URL=/).
+// Published to GitHub Pages at liferwildlife.com (static/CNAME) by .github/workflows/docs.yml.
+// DOCS_URL and DOCS_BASE_URL override the defaults, for a fork on its own github.io address.
 const organizationName = "Sparklysparkspark";
 const projectName = "lifer-app";
 const repoUrl = `https://github.com/${organizationName}/${projectName}`;
@@ -13,8 +13,8 @@ const config: Config = {
   tagline: "Wildlife photo library & life list",
   favicon: "img/favicon.png",
 
-  url: process.env.DOCS_URL ?? `https://${organizationName.toLowerCase()}.github.io`,
-  baseUrl: process.env.DOCS_BASE_URL ?? `/${projectName}/`,
+  url: process.env.DOCS_URL ?? "https://liferwildlife.com",
+  baseUrl: process.env.DOCS_BASE_URL ?? "/",
   organizationName,
   projectName,
   trailingSlash: false,

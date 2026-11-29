@@ -223,7 +223,7 @@ never published in packs, the photo store or the catalog seed; an install may do
 iNaturalist for its user's personal viewing, with their credit and license. The full list, with
 licenses and required citations, is in
 [packages/data-pipeline/DATA_SOURCES.md](./packages/data-pipeline/DATA_SOURCES.md) and on the
-[Data sources and credits](https://sparklysparkspark.github.io/lifer-app/credits) docs page.
+[Data sources and credits](https://liferwildlife.com/credits) docs page.
 
 The iNaturalist logo shown beside Lifer's iNaturalist page is a trademark of iNaturalist. Lifer uses it
 only to mark that integration, and is not affiliated with or endorsed by iNaturalist.
