@@ -304,7 +304,7 @@ JPEG, PNG, TIFF, DNG, WebP, HEIC, AVIF, JPEG 2000 (`.jp2`, `.jpf`, `.jpx`) and J
 2. Click **Import** in the **Your photos** section.
 3. If you have external drives connected, choose where to save under **Save these photos to**: **Main library** or one of your drives.
 4. Drop photos, RAWs or videos in, or click **Choose files** (see [Supported files](#supported-files)). They're listed like on the **Import photos** page, each already set to this species.
-5. Click **Import**. The window closes and they upload in the background, appearing on the page as each one finishes.
+5. Click **Import**. If Lifer is still checking some files, the button shows it's busy until those checks finish, so a RAW or an edited copy of a photo you already have joins that photo. Then the window closes and they upload in the background, appearing on the page as each one finishes.
 
 You can change any photo's species in the list, the same way as on the **Import photos** page. When species recognition thinks a photo shows something else, its row says so, like "Looks like Black-collared Hawk", with **Use Black-collared Hawk** to switch it in one click. Nothing is switched unless you choose it.
 

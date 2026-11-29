@@ -191,6 +191,9 @@ function scrollParentOf(el: Element): Element | Window {
 
 // Batch import: drop files, assign a species to each (or bulk-assign a selection), then import.
 // Used by BulkImportPage, TripDetailPage and AlbumDetailPage; tripId/albumId go straight to /uploads.
+// How long Import waits for files still being checked before going ahead without their answer.
+const INSPECT_WAIT_MS = 60_000;
+
 export default function PhotoImportRows({
   tripId,
   albumId,
@@ -644,7 +647,18 @@ export default function PhotoImportRows({
   // file is embedded once. Best-effort: a failure never blocks assigning a species by hand.
   // `cameraRegion`: rank with the region of the photo's own GPS point when it has one, so a first
   // check needs no second for its camera's region.
-  async function inspectFile(key: string, file: File, forRegionId: string | null, cameraRegion = false) {
+  // Checks still running, so Import can wait for what they find (an edited copy of a photo you
+  // have, a RAW for one) rather than importing the file as a photo of its own.
+  const inspectingRef = useRef(new Map<string, Promise<void>>());
+  function inspectFile(key: string, file: File, forRegionId: string | null, cameraRegion = false): Promise<void> {
+    const run = inspectFileNow(key, file, forRegionId, cameraRegion);
+    inspectingRef.current.set(key, run);
+    void run.finally(() => {
+      if (inspectingRef.current.get(key) === run) inspectingRef.current.delete(key);
+    });
+    return run;
+  }
+  async function inspectFileNow(key: string, file: File, forRegionId: string | null, cameraRegion: boolean) {
     const isLatest = startInspect(key);
     try {
       // TIFF, HEIC, AVIF, JPEG 2000 and JPEG XL are matched on the server's decoded copy, which only it
@@ -1022,15 +1036,31 @@ export default function PhotoImportRows({
     });
 
   async function importAll() {
-    const toImport = rows.filter(
-      (r) => r.speciesId && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r),
-    );
-    if (toImport.length === 0) return;
+    if (importing) return;
+    const importable = (r: ImportRow) =>
+      !!r.speciesId && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r);
+    // Import pressed while files are still being checked waits for those checks (the button shows
+    // it's busy), so each file goes in as what they found.
+    setImporting(true);
+    const checking = rows.filter(importable).flatMap((r) => inspectingRef.current.get(r.key) ?? []);
+    if (checking.length > 0) {
+      await Promise.race([Promise.allSettled(checking), new Promise((r) => setTimeout(r, INSPECT_WAIT_MS))]);
+      // Their answers are in state; one tick lets the screen take them before they're read.
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    const toImport = rowsRef.current.filter(importable);
+    if (toImport.length === 0) {
+      setImporting(false);
+      toast.info(t("import.rows.nothingLeftToImport"));
+      return;
+    }
     // Too full to start: the notice says how much to free.
     const before = await refreshSpace();
-    if (before.tier === "critical") return;
+    if (before.tier === "critical") {
+      setImporting(false);
+      return;
+    }
     rememberLeftOut();
-    setImporting(true);
     for (const row of toImport) importingKeysRef.current.add(row.key);
     setRows((prev) =>
       prev.map((r) =>
@@ -1039,7 +1069,7 @@ export default function PhotoImportRows({
     );
     // Rows already imported earlier count as covered; anything still unassigned would be lost.
     onImportStarted?.(
-      rows.every((r) => r.status === "done" || r.notWildlife || skipsRow(r) || toImport.some((t) => t.key === r.key)),
+      rowsRef.current.every((r) => r.status === "done" || r.notWildlife || skipsRow(r) || toImport.some((t) => t.key === r.key)),
       regionId,
     );
 
