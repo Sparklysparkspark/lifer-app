@@ -52,15 +52,55 @@ export function hdrToSdr(rgb: Uint16Array, transfer: HdrTransfer): Buffer {
       g *= gain;
       b *= gain;
     }
-    const lr = Math.max(m[0]! * r + m[1]! * g + m[2]! * b, 0);
-    const lg = Math.max(m[3]! * r + m[4]! * g + m[5]! * b, 0);
-    const lb = Math.max(m[6]! * r + m[7]! * g + m[8]! * b, 0);
-    const peak = Math.max(lr, lg, lb);
-    const scale =
-      peak <= SHOULDER ? 1 : (SHOULDER + (1 - SHOULDER) * (1 - Math.exp(-(peak - SHOULDER) / (1 - SHOULDER)))) / peak;
-    out[i] = Math.round(encode(Math.min(lr * scale, 1)) * 255);
-    out[i + 1] = Math.round(encode(Math.min(lg * scale, 1)) * 255);
-    out[i + 2] = Math.round(encode(Math.min(lb * scale, 1)) * 255);
+    writeSrgb(
+      out,
+      i,
+      m[0]! * r + m[1]! * g + m[2]! * b,
+      m[3]! * r + m[4]! * g + m[5]! * b,
+      m[6]! * r + m[7]! * g + m[8]! * b,
+    );
+  }
+  return out;
+}
+
+// Linear sRGB-primaries light (SDR white = 1) to 8-bit sRGB, rolled off above the shoulder.
+function writeSrgb(out: Buffer, i: number, r: number, g: number, b: number): void {
+  const lr = Math.max(r, 0);
+  const lg = Math.max(g, 0);
+  const lb = Math.max(b, 0);
+  const peak = Math.max(lr, lg, lb);
+  const scale =
+    peak <= SHOULDER ? 1 : (SHOULDER + (1 - SHOULDER) * (1 - Math.exp(-(peak - SHOULDER) / (1 - SHOULDER)))) / peak;
+  out[i] = Math.round(encode(Math.min(lr * scale, 1)) * 255);
+  out[i + 1] = Math.round(encode(Math.min(lg * scale, 1)) * 255);
+  out[i + 2] = Math.round(encode(Math.min(lb * scale, 1)) * 255);
+}
+
+// A mid grey a frame's average is brought to, and the most a dark frame is lifted.
+const TARGET_MEAN = 0.18;
+const MAX_GAIN = 16;
+
+/** Linear 16-bit camera RGB (ProRes RAW, debayered by ffmpeg, before any white balance or curve) to
+ *  8-bit sRGB: grey-world white balance, exposure to an 18% mean, then the same roll-off.
+ *  shortcut: never checked against real ProRes RAW footage; tune once a sample clip is to hand. */
+export function rawToSdr(rgb: Uint16Array): Buffer {
+  let sr = 0;
+  let sg = 0;
+  let sb = 0;
+  for (let i = 0; i + 2 < rgb.length; i += 3) {
+    sr += rgb[i]!;
+    sg += rgb[i + 1]!;
+    sb += rgb[i + 2]!;
+  }
+  const out = Buffer.alloc(rgb.length);
+  if (sg === 0) return out;
+  // Red and blue scaled to green's average; then one exposure gain for the frame.
+  const kr = sr > 0 ? sg / sr : 1;
+  const kb = sb > 0 ? sg / sb : 1;
+  const mean = sg / (rgb.length / 3) / 65535;
+  const gain = Math.min(TARGET_MEAN / mean, MAX_GAIN) / 65535;
+  for (let i = 0; i + 2 < rgb.length; i += 3) {
+    writeSrgb(out, i, rgb[i]! * kr * gain, rgb[i + 1]! * gain, rgb[i + 2]! * kb * gain);
   }
   return out;
 }

@@ -9,7 +9,7 @@ import {
   suggestSpecies,
   suggestSpeciesForFrames,
 } from "@lifer/core/species/embeddings.js";
-import { probeVideo, extractVideoFrame } from "@lifer/core/uploads/image.js";
+import { probeVideo, extractVideoFrame, toneMapOf } from "@lifer/core/uploads/image.js";
 import { uploadTempPath } from "../uploads/common.js";
 import { claimedPhotoFormat, isRawVideoName, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
@@ -207,7 +207,8 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
             uploadId,
           };
         }
-        const { durationSeconds, hdr } = await probeVideo(videoPath);
+        const video = await probeVideo(videoPath);
+        const { durationSeconds } = video;
         const duration = durationSeconds && durationSeconds > 0.5 ? durationSeconds : 1;
         // Up to 5 frames, one at a random point in each equal slice of the clip. Short clips get fewer.
         const frameCount = Math.max(1, Math.min(5, Math.floor(duration / 0.4)));
@@ -220,7 +221,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         const frames: Buffer[] = [];
         for (const t of timestamps) {
           try {
-            frames.push(await extractVideoFrame(videoPath, t, false, hdr));
+            frames.push(await extractVideoFrame(videoPath, t, false, toneMapOf(video)));
           } catch {
             // One unreadable timestamp shouldn't sink the rest.
           }

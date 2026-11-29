@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hdrToSdr } from "./hdrToSdr.js";
+import { hdrToSdr, rawToSdr } from "./hdrToSdr.js";
 
 // PQ code values (of 65535) for 0, 100 and 203 nits, and 4,000 nits for a highlight.
 const PQ = {
@@ -26,5 +26,24 @@ describe("hdrToSdr", () => {
     const high = hdrToSdr(grey(Math.round(0.75 * 65535)), "hlg")[0]!;
     expect(low).toBeGreaterThan(0);
     expect(high).toBeGreaterThan(low);
+  });
+});
+
+describe("rawToSdr", () => {
+  it("balances a green cast to grey and lifts a dark linear frame toward mid grey", () => {
+    // Every pixel the same dim, green-heavy camera RGB, as an unbalanced sensor gives.
+    const px = new Uint16Array(300);
+    for (let i = 0; i < px.length; i += 3) px.set([1000, 2000, 1300], i);
+    const out = rawToSdr(px);
+    const [r, g, b] = [out[0]!, out[1]!, out[2]!];
+    expect(Math.abs(r - g)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b - g)).toBeLessThanOrEqual(1);
+    // 18% linear grey in sRGB is about 118 of 255.
+    expect(g).toBeGreaterThan(105);
+    expect(g).toBeLessThan(130);
+  });
+
+  it("leaves a black frame black", () => {
+    expect([...rawToSdr(new Uint16Array(6))]).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });

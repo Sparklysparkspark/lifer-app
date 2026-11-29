@@ -7,7 +7,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
-import { extractVideoFrame, probeVideo } from "@lifer/core/uploads/image.js";
+import { extractVideoFrame, probeVideo, toneMapOf } from "@lifer/core/uploads/image.js";
 import { IdParams, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireScope } from "../auth/session.js";
 import { resolveOriginalPath } from "../storageVolumes/resolve.js";
@@ -62,8 +62,8 @@ export async function videoFrameRoutes(fastify: FastifyInstance): Promise<void> 
       }
       const originalPath = original.path;
       const { atSeconds } = request.body;
-      const hdr = (await probeVideo(originalPath).catch(() => null))?.hdr ?? null;
-      const jpeg = await extractVideoFrame(originalPath, atSeconds, true, hdr).catch(() => null);
+      const video = await probeVideo(originalPath).catch(() => null);
+      const jpeg = await extractVideoFrame(originalPath, atSeconds, true, video && toneMapOf(video)).catch(() => null);
       if (!jpeg || jpeg.length === 0) return reply.code(400).send({ error: "Couldn't read a frame at that time" });
 
       const tmp = await uploadTempPath("frame.jpg");

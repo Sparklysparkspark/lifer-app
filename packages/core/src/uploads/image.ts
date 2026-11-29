@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import sharp, { type Sharp } from "sharp";
 import { isRawVideoName } from "./formats.js";
-import { hdrToSdr, type HdrTransfer } from "./hdrToSdr.js";
+import { hdrToSdr, rawToSdr, type HdrTransfer } from "./hdrToSdr.js";
 import { APP_DATA_DIR } from "../config.js";
 import { ensureDir } from "../lib/safeFs.js";
 import { createLimiter } from "../lib/concurrency.js";
@@ -255,10 +255,16 @@ export async function generateAudioDerivatives(filePath: string, photoId: string
   };
 }
 
-/** An HDR clip's frame at a timestamp, tone mapped to 8-bit sRGB. ffmpeg's build has no zscale or
- *  tonemap, so it hands over 16-bit RGB (a PNG, which carries the upright size) and hdrToSdr does
+/** How a clip's frames reach SDR: an HDR transfer, "raw" for ProRes RAW's linear camera RGB, or
+ *  null for frames ffmpeg hands over ready to use. */
+export type ToneMap = HdrTransfer | "raw";
+export const toneMapOf = (video: VideoDescription): ToneMap | null =>
+  video.codec === "prores_raw" ? "raw" : video.hdr;
+
+/** A frame at a timestamp, tone mapped to 8-bit sRGB. ffmpeg's build has no zscale or tonemap, so
+ *  it hands over 16-bit RGB (a PNG, which carries the upright size) and hdrToSdr or rawToSdr does
  *  the rest. */
-async function sdrFrameOfHdr(filePath: string, atSeconds: number, hdr: HdrTransfer): Promise<Sharp> {
+async function toneMappedFrame(filePath: string, atSeconds: number, tone: ToneMap): Promise<Sharp> {
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
@@ -270,7 +276,7 @@ async function sdrFrameOfHdr(filePath: string, atSeconds: number, hdr: HdrTransf
       "-frames:v",
       "1",
       "-vf",
-      "scale=in_color_matrix=bt2020,format=rgb48be",
+      tone === "raw" ? "format=rgb48be" : "scale=in_color_matrix=bt2020,format=rgb48be",
       "-f",
       "image2pipe",
       "-vcodec",
@@ -284,21 +290,23 @@ async function sdrFrameOfHdr(filePath: string, atSeconds: number, hdr: HdrTransf
     .toColourspace("rgb16")
     .raw({ depth: "ushort" })
     .toBuffer({ resolveWithObject: true });
-  const sdr = hdrToSdr(new Uint16Array(data.buffer, data.byteOffset, data.length / 2), hdr);
+  const px = new Uint16Array(data.buffer, data.byteOffset, data.length / 2);
+  const sdr = tone === "raw" ? rawToSdr(px) : hdrToSdr(px, tone);
   return sharp(sdr, { raw: { width: info.width, height: info.height, channels: 3 } });
 }
 
 /** One JPEG frame at a timestamp. Not resized. Suggestions take the default quality (the model
- *  resizes anyway); a saved frame asks for the best the encoder offers. Pass an HDR clip's
- *  transfer (probeVideo) to get it tone mapped. */
+ *  resizes anyway); a saved frame asks for the best the encoder offers. Pass toneMapOf(probeVideo)
+ *  for an HDR or ProRes RAW clip. */
 export async function extractVideoFrame(
   filePath: string,
   atSeconds: number,
   bestQuality = false,
-  hdr: HdrTransfer | null = null,
+  tone: ToneMap | null = null,
 ): Promise<Buffer> {
   if (!ffmpegPath) throw new Error("ffmpeg binary not found: reinstall dependencies");
-  if (hdr) return (await sdrFrameOfHdr(filePath, atSeconds, hdr)).jpeg({ quality: bestQuality ? 98 : 90 }).toBuffer();
+  if (tone)
+    return (await toneMappedFrame(filePath, atSeconds, tone)).jpeg({ quality: bestQuality ? 98 : 90 }).toBuffer();
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
@@ -322,7 +330,7 @@ export async function extractVideoFrame(
 }
 
 // Poster frame about 1 s in (the first is often still black); an HDR clip's is tone mapped like its
-// suggestion frames (sdrFrameOfHdr).
+// suggestion frames (toneMappedFrame).
 async function posterPng(filePath: string): Promise<Buffer> {
   const { stdout } = await runFfmpegToBuffer(
     [
@@ -400,15 +408,15 @@ export async function generateVideoDerivatives(
 
   // Cinema RAW no open decoder reads keeps a placeholder picture and plays nowhere.
   if (isRawVideoName(filePath)) return placeholderVideoDerivatives(displayDir, thumbDir, photoId, null);
-  const { durationSeconds, isWebSafe, hdr, codec } = await probeVideo(filePath);
+  const video = await probeVideo(filePath);
+  const { durationSeconds, isWebSafe } = video;
+  const tone = toneMapOf(video);
   // ProRes RAW decodes only with ffmpeg 8 (the Mac app's); elsewhere it's a placeholder too.
-  const posterOf = async (): Promise<Sharp> =>
-    hdr ? sdrFrameOfHdr(filePath, 1, hdr) : sharp(await posterPng(filePath)).rotate();
   let image: Sharp;
   try {
-    image = await posterOf();
+    image = tone ? await toneMappedFrame(filePath, 1, tone) : sharp(await posterPng(filePath)).rotate();
   } catch (err) {
-    if (codec !== "prores_raw") throw err;
+    if (video.codec !== "prores_raw") throw err;
     return placeholderVideoDerivatives(displayDir, thumbDir, photoId, durationSeconds);
   }
 
