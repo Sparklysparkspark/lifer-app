@@ -15,7 +15,7 @@ const copies = {
   status: null as unknown,
   start: vi.fn(async () => true),
 };
-const post = vi.fn(async () => ({}));
+const post = vi.fn(async (..._args: unknown[]) => ({}));
 const show = vi.fn();
 vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
