@@ -33,13 +33,13 @@ describe("parseFfmpegDescription", () => {
     expect(parseFfmpegDescription(sonyPq).hdr).toBe("pq");
   });
   it("reads duration and treats H.264/AAC in MP4 as playable everywhere", () => {
-    expect(parseFfmpegDescription(canonMp4)).toEqual({ durationSeconds: 98.2, isWebSafe: true, hdr: null });
+    expect(parseFfmpegDescription(canonMp4)).toEqual({ durationSeconds: 98.2, isWebSafe: true, hdr: null, codec: "h264" });
   });
   it("flags HEVC for a playable copy", () => {
-    expect(parseFfmpegDescription(iphoneHevc)).toEqual({ durationSeconds: 12.5, isWebSafe: false, hdr: null });
+    expect(parseFfmpegDescription(iphoneHevc)).toEqual({ durationSeconds: 12.5, isWebSafe: false, hdr: null, codec: "hevc" });
   });
   it("flags 10-bit 4:2:2 H.264 for a playable copy, since browsers can't play it", () => {
-    expect(parseFfmpegDescription(sony10bit)).toEqual({ durationSeconds: 8, isWebSafe: false, hdr: null });
+    expect(parseFfmpegDescription(sony10bit)).toEqual({ durationSeconds: 8, isWebSafe: false, hdr: null, codec: "h264" });
   });
   it("fails on something that isn't a video", () => {
     expect(() => parseFfmpegDescription("notes.txt: Invalid data found when processing input")).toThrow();

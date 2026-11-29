@@ -767,6 +767,8 @@
       "models_not_ready": "Download the species-matching model in Settings to match an animal.",
       "no_checklist": "This region has no checklist of its own. Pick a country, or a province or state inside one.",
       "no_video_frames": "Couldn't read any frames from this video",
+      "raw_video": "Lifer can't read the frames of this camera's RAW video, so pick its species yourself.",
+      "unplayable": "Lifer can't play this video",
       "not_added": "You haven't added that species to this checklist",
       "not_computed": "Only facets Lifer works out from the photo's data can be accepted all at once",
       "pack_index_unavailable": "Couldn't reach the list of downloadable regions. Check your connection and try again.",
