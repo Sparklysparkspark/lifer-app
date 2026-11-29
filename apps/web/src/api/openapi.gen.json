@@ -135,6 +135,12 @@
                                         "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                         "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
                                       },
+                                      "photoId": {
+                                        "type": "array",
+                                        "items": { "type": "string", "format": "uuid" },
+                                        "description": "Only these photos",
+                                        "maxItems": 500
+                                      },
                                       "spotId": {
                                         "type": "string",
                                         "format": "uuid",
@@ -415,6 +421,12 @@
                             "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                             "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
                           },
+                          "photoId": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "Only these photos",
+                            "maxItems": 500
+                          },
                           "spotId": {
                             "type": "string",
                             "format": "uuid",
@@ -642,6 +654,12 @@
                                   "type": "string",
                                   "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                   "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
+                                },
+                                "photoId": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only these photos",
+                                  "maxItems": 500
                                 },
                                 "spotId": {
                                   "type": "string",
@@ -926,6 +944,12 @@
                                   "type": "string",
                                   "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                   "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
+                                },
+                                "photoId": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only these photos",
+                                  "maxItems": 500
                                 },
                                 "spotId": {
                                   "type": "string",
@@ -1523,6 +1547,12 @@
                             "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                             "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
                           },
+                          "photoId": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "Only these photos",
+                            "maxItems": 500
+                          },
                           "spotId": {
                             "type": "string",
                             "format": "uuid",
@@ -1750,6 +1780,12 @@
                                   "type": "string",
                                   "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                   "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
+                                },
+                                "photoId": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only these photos",
+                                  "maxItems": 500
                                 },
                                 "spotId": {
                                   "type": "string",
@@ -3358,6 +3394,12 @@
                                     "type": "string",
                                     "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                     "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
+                                  },
+                                  "photoId": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only these photos",
+                                    "maxItems": 500
                                   },
                                   "spotId": {
                                     "type": "string",
@@ -11123,6 +11165,13 @@
             "schema": { "type": "string", "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$" }
           },
           {
+            "name": "photoId",
+            "in": "query",
+            "required": false,
+            "description": "Only these photos",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
             "name": "spotId",
             "in": "query",
             "required": false,
@@ -11976,6 +12025,13 @@
             "schema": { "type": "string", "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$" }
           },
           {
+            "name": "photoId",
+            "in": "query",
+            "required": false,
+            "description": "Only these photos",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
             "name": "spotId",
             "in": "query",
             "required": false,
@@ -12344,6 +12400,13 @@
             "required": false,
             "description": "Only photos with coordinates in this box: west,south,east,north in degrees",
             "schema": { "type": "string", "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$" }
+          },
+          {
+            "name": "photoId",
+            "in": "query",
+            "required": false,
+            "description": "Only these photos",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
           },
           {
             "name": "spotId",
@@ -12806,6 +12869,13 @@
             "schema": { "type": "string", "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$" }
           },
           {
+            "name": "photoId",
+            "in": "query",
+            "required": false,
+            "description": "Only these photos",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
             "name": "spotId",
             "in": "query",
             "required": false,
@@ -13202,6 +13272,13 @@
             "schema": { "type": "string", "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$" }
           },
           {
+            "name": "photoId",
+            "in": "query",
+            "required": false,
+            "description": "Only these photos",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
+          },
+          {
             "name": "spotId",
             "in": "query",
             "required": false,
@@ -13589,6 +13666,13 @@
             "required": false,
             "description": "Only photos with coordinates in this box: west,south,east,north in degrees",
             "schema": { "type": "string", "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$" }
+          },
+          {
+            "name": "photoId",
+            "in": "query",
+            "required": false,
+            "description": "Only these photos",
+            "schema": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 500 }
           },
           {
             "name": "spotId",
@@ -22248,6 +22332,12 @@
                                     "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                     "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
                                   },
+                                  "photoId": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only these photos",
+                                    "maxItems": 500
+                                  },
                                   "spotId": {
                                     "type": "string",
                                     "format": "uuid",
@@ -22511,6 +22601,12 @@
                                   "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                   "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
                                 },
+                                "photoId": {
+                                  "type": "array",
+                                  "items": { "type": "string", "format": "uuid" },
+                                  "description": "Only these photos",
+                                  "maxItems": 500
+                                },
                                 "spotId": {
                                   "type": "string",
                                   "format": "uuid",
@@ -22747,6 +22843,12 @@
                                     "type": "string",
                                     "pattern": "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+$",
                                     "description": "Only photos with coordinates in this box: west,south,east,north in degrees"
+                                  },
+                                  "photoId": {
+                                    "type": "array",
+                                    "items": { "type": "string", "format": "uuid" },
+                                    "description": "Only these photos",
+                                    "maxItems": 500
                                   },
                                   "spotId": {
                                     "type": "string",

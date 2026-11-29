@@ -60,6 +60,8 @@ export interface paths {
                     morph?: string[];
                     /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                     bbox?: string;
+                    /** @description Only these photos */
+                    photoId?: string[];
                     /**
                      * Format: uuid
                      * @description Only photos whose coordinates fall inside this saved place
@@ -284,6 +286,8 @@ export interface paths {
                 morph?: string[];
                 /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                 bbox?: string;
+                /** @description Only these photos */
+                photoId?: string[];
                 /**
                  * Format: uuid
                  * @description Only photos whose coordinates fall inside this saved place
@@ -456,6 +460,8 @@ export interface paths {
                   morph?: string[];
                   /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                   bbox?: string;
+                  /** @description Only these photos */
+                  photoId?: string[];
                   /**
                    * Format: uuid
                    * @description Only photos whose coordinates fall inside this saved place
@@ -690,6 +696,8 @@ export interface paths {
                   morph?: string[];
                   /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                   bbox?: string;
+                  /** @description Only these photos */
+                  photoId?: string[];
                   /**
                    * Format: uuid
                    * @description Only photos whose coordinates fall inside this saved place
@@ -1091,6 +1099,8 @@ export interface paths {
                 morph?: string[];
                 /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                 bbox?: string;
+                /** @description Only these photos */
+                photoId?: string[];
                 /**
                  * Format: uuid
                  * @description Only photos whose coordinates fall inside this saved place
@@ -1263,6 +1273,8 @@ export interface paths {
                   morph?: string[];
                   /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                   bbox?: string;
+                  /** @description Only these photos */
+                  photoId?: string[];
                   /**
                    * Format: uuid
                    * @description Only photos whose coordinates fall inside this saved place
@@ -2805,6 +2817,8 @@ export interface paths {
                     morph?: string[];
                     /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                     bbox?: string;
+                    /** @description Only these photos */
+                    photoId?: string[];
                     /**
                      * Format: uuid
                      * @description Only photos whose coordinates fall inside this saved place
@@ -12003,6 +12017,8 @@ export interface paths {
           morph?: string[];
           /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
           bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
           /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
@@ -12499,6 +12515,8 @@ export interface paths {
           morph?: string[];
           /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
           bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
           /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
@@ -12664,6 +12682,8 @@ export interface paths {
           morph?: string[];
           /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
           bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
           /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
@@ -12867,6 +12887,8 @@ export interface paths {
           morph?: string[];
           /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
           bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
           /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
@@ -13034,6 +13056,8 @@ export interface paths {
           morph?: string[];
           /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
           bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
           /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
@@ -13251,6 +13275,8 @@ export interface paths {
           morph?: string[];
           /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
           bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
           /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
@@ -24157,6 +24183,8 @@ export interface paths {
                     morph?: string[];
                     /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                     bbox?: string;
+                    /** @description Only these photos */
+                    photoId?: string[];
                     /**
                      * Format: uuid
                      * @description Only photos whose coordinates fall inside this saved place
@@ -24365,6 +24393,8 @@ export interface paths {
                   morph?: string[];
                   /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                   bbox?: string;
+                  /** @description Only these photos */
+                  photoId?: string[];
                   /**
                    * Format: uuid
                    * @description Only photos whose coordinates fall inside this saved place
@@ -24535,6 +24565,8 @@ export interface paths {
                     morph?: string[];
                     /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
                     bbox?: string;
+                    /** @description Only these photos */
+                    photoId?: string[];
                     /**
                      * Format: uuid
                      * @description Only photos whose coordinates fall inside this saved place
