@@ -4,6 +4,7 @@
 import { readFile } from "node:fs/promises";
 import sharp, { type Sharp } from "sharp";
 import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { hlgGain, signalToLinear } from "@lifer/core/uploads/hdrToSdr.js";
 import { decodeJxl } from "@lifer/core/uploads/jxl.js";
 import { HLG, PQ, pngCicp, type HdrSource } from "./detect.js";
 import { parseGainMapMetadata, type GainMapMetadata } from "./gainMapMetadata.js";
@@ -13,7 +14,6 @@ import { writeUltraHdr } from "./ultraHdr.js";
 export const HDR_SIDE = 2560;
 const QUALITY = 85;
 // HDR signals are scaled so SDR white (ITU-R BT.2408 reference white) is 1.
-const SDR_WHITE_NITS = 203;
 // Below this many stops of headroom there is nothing an HDR screen would show differently.
 const MIN_HEADROOM = 0.15;
 const OFFSET = 1 / 64;
@@ -69,26 +69,6 @@ function displayP3Icc(): Promise<Buffer> {
     .png()
     .toBuffer()
     .then(async (png) => (await sharp(png).metadata()).icc!));
-}
-
-/** A PQ or HLG signal (0 to 65535) to linear light where SDR white is 1. */
-function signalToLinear(transfer: number): Float32Array {
-  const lut = new Float32Array(65536);
-  if (transfer === PQ) {
-    const [m1, m2, c1, c2, c3] = [0.1593017578125, 78.84375, 0.8359375, 18.8515625, 18.6875];
-    for (let i = 0; i < 65536; i++) {
-      const e = Math.pow(i / 65535, 1 / m2);
-      lut[i] = (Math.pow(Math.max(e - c1, 0) / (c2 - c3 * e), 1 / m1) * 10000) / SDR_WHITE_NITS;
-    }
-  } else {
-    // HLG inverse OETF to scene light; the OOTF (system gamma) is applied per pixel below.
-    const [a, b, c] = [0.17883277, 0.28466892, 0.55991073];
-    for (let i = 0; i < 65536; i++) {
-      const e = i / 65535;
-      lut[i] = e <= 0.5 ? (e * e) / 3 : (Math.exp((e - c) / a) + b) / 12;
-    }
-  }
-  return lut;
 }
 
 /** HDR linear Display P3 (SDR white = 1) to an Ultra HDR JPEG: a tone mapped SDR base and the
@@ -150,16 +130,14 @@ async function fromLinear(hdr: Float32Array, width: number, height: number): Pro
 async function fromSignal(px: Raw, transfer: number, primaries: number): Promise<Buffer | null> {
   const matrix = TO_P3[primaries];
   if (!matrix) return null;
-  const lut = signalToLinear(transfer);
+  const lut = signalToLinear(transfer === PQ ? "pq" : "hlg");
   const out = new Float32Array(px.width * px.height * 3);
   for (let i = 0; i < out.length; i += 3) {
     let r = lut[px.data[i]!]!;
     let g = lut[px.data[i + 1]!]!;
     let b = lut[px.data[i + 2]!]!;
     if (transfer === HLG) {
-      // BT.2100 OOTF for a 1,000 nit display (system gamma 1.2), in nits over SDR white.
-      const ys = 0.2627 * r + 0.678 * g + 0.0593 * b;
-      const gain = (1000 * Math.pow(ys, 0.2)) / SDR_WHITE_NITS;
+      const gain = hlgGain(r, g, b);
       r *= gain;
       g *= gain;
       b *= gain;
@@ -261,7 +239,7 @@ export async function renderHdr(file: string, source: HdrSource): Promise<Buffer
       return fromJxl(file, source);
     case "signal":
       return fromSignal(await raw16(file, FIT), source.transfer, source.primaries);
-    case "gainMap":
+    case "gainMap": {
       if (source.container === "jxl") return fromJxl(file, source);
       if (source.container === "avif") return fromAvifGainMap(file);
       const bytes = await imageInput(file);
@@ -271,5 +249,6 @@ export async function renderHdr(file: string, source: HdrSource): Promise<Buffer
         .resize({ ...FIT, withoutEnlargement: true })
         .jpeg({ quality: QUALITY })
         .toBuffer();
+    }
   }
 }

@@ -20,7 +20,7 @@ Already culled the shoot in Lightroom, Photo Mechanic, digiKam, Vireo, SuperPick
 
 - **Photos:** JPEG, PNG, WebP, TIFF, HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), JPEG 2000 (`.jp2`, `.jpf`, `.jpx`, `.j2k`, `.j2c`) and JPEG XL (`.jxl`).
 - **RAW:** `.cr2`, `.cr3`, `.nef`, `.nrw`, `.arw`, `.raf`, `.rw2`, `.orf`, `.dng`, `.pef`, `.srw`, and unprocessed TIFFs straight from the camera's sensor (see [TIFF files](#tiff)).
-- **Video:** MP4, MOV, AVCHD (MTS and M2TS), MXF, AVI, MKV and 3GP. Clips a browser can't play get a playable copy for viewing; the original is kept as it is.
+- **Video:** MP4, MOV, AVCHD (MTS and M2TS), MXF, AVI, MKV and 3GP. Clips a browser can't play get a playable copy for viewing; the original is kept as it is. HDR clips (HLG or PQ, such as an iPhone's) are converted to normal colour for their cover and species suggestions.
 - **Any size.** There's no size limit per file unless your server sets one (see [Large files](#large-files)).
 
 ### HEIC photos {#heic}

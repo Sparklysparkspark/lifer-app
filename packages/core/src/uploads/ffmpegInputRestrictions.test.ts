@@ -44,6 +44,35 @@ describe("ffmpeg input restrictions", () => {
     }
   });
 
+  it("tone maps an HDR clip's frame to SDR", async () => {
+    const out = path.join(dir, "hdr.mkv");
+    execFileSync(ffmpegPath, [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc=duration=2:size=64x64:rate=10",
+      "-c:v",
+      "ffv1",
+      "-pix_fmt",
+      "yuv420p10le",
+      "-color_primaries",
+      "bt2020",
+      "-color_trc",
+      "smpte2084",
+      "-colorspace",
+      "bt2020nc",
+      out,
+    ]);
+    const probe = await probeVideo(out);
+    expect(probe.hdr).toBe("pq");
+    const frame = await extractVideoFrame(out, 1, false, probe.hdr);
+    expect(frame.subarray(0, 2).toString("hex")).toBe("ffd8");
+  });
+
   it("refuses a container Lifer doesn't take, even named .mp4", async () => {
     const nut = makeClip("real.nut");
     const disguised = path.join(dir, "disguised.mp4");

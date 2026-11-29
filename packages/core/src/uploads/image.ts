@@ -5,7 +5,8 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
+import { hdrToSdr, type HdrTransfer } from "./hdrToSdr.js";
 import { APP_DATA_DIR } from "../config.js";
 import { ensureDir } from "../lib/safeFs.js";
 import { createLimiter } from "../lib/concurrency.js";
@@ -137,7 +138,7 @@ export interface VideoDerivativePaths extends DerivativePaths {
 // H.264/AAC in MP4 is the one format every platform's webview plays, so anything else gets a
 // transcoded playback copy next to the untouched original.
 // Read from "ffmpeg -i" rather than ffprobe: ffprobe-static's Apple Silicon build is an Intel binary.
-export async function probeVideo(filePath: string): Promise<{ durationSeconds: number | null; isWebSafe: boolean }> {
+export async function probeVideo(filePath: string): Promise<VideoDescription> {
   if (!ffmpegPath) throw new Error("ffmpeg binary not found: reinstall dependencies");
   // With no output file ffmpeg exits with an error after printing the description; that's expected.
   const stderr = await runFfmpeg(["-hide_banner", ...FFMPEG_INPUT_RESTRICTIONS, "-i", filePath], FRAME_TIMEOUT_MS).then(
@@ -147,8 +148,15 @@ export async function probeVideo(filePath: string): Promise<{ durationSeconds: n
   return parseFfmpegDescription(stderr);
 }
 
-/** Duration and playback safety from `ffmpeg -i` output. Exported for tests. */
-export function parseFfmpegDescription(text: string): { durationSeconds: number | null; isWebSafe: boolean } {
+export interface VideoDescription {
+  durationSeconds: number | null;
+  isWebSafe: boolean;
+  /** An HDR clip's transfer, whose frames are tone mapped to SDR before anything reads them. */
+  hdr: HdrTransfer | null;
+}
+
+/** Duration, playback safety and HDR from `ffmpeg -i` output. Exported for tests. */
+export function parseFfmpegDescription(text: string): VideoDescription {
   const input = /^Input #0, ([^,\n]+(?:,[^,\n]+)*), from /m.exec(text);
   if (!input) throw new Error("ffmpeg couldn't read this video");
   const formats = input[1].split(",").map((f) => f.trim());
@@ -169,6 +177,8 @@ export function parseFfmpegDescription(text: string): { durationSeconds: number 
     durationSeconds:
       durationSeconds && Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : null,
     isWebSafe,
+    // The stream's colour tags, e.g. "yuv420p10le(tv, bt2020nc/bt2020/smpte2084)".
+    hdr: /smpte2084/.test(videoStream) ? "pq" : /arib-std-b67/.test(videoStream) ? "hlg" : null,
   };
 }
 
@@ -241,10 +251,50 @@ export async function generateAudioDerivatives(filePath: string, photoId: string
   };
 }
 
+/** An HDR clip's frame at a timestamp, tone mapped to 8-bit sRGB. ffmpeg's build has no zscale or
+ *  tonemap, so it hands over 16-bit RGB (a PNG, which carries the upright size) and hdrToSdr does
+ *  the rest. */
+async function sdrFrameOfHdr(filePath: string, atSeconds: number, hdr: HdrTransfer): Promise<Sharp> {
+  const { stdout } = await runFfmpegToBuffer(
+    [
+      "-y",
+      "-ss",
+      String(atSeconds),
+      ...FFMPEG_INPUT_RESTRICTIONS,
+      "-i",
+      filePath,
+      "-frames:v",
+      "1",
+      "-vf",
+      "scale=in_color_matrix=bt2020,format=rgb48be",
+      "-f",
+      "image2pipe",
+      "-vcodec",
+      "png",
+      "-",
+    ],
+    FRAME_TIMEOUT_MS,
+  );
+  const { data, info } = await sharp(stdout)
+    .removeAlpha()
+    .toColourspace("rgb16")
+    .raw({ depth: "ushort" })
+    .toBuffer({ resolveWithObject: true });
+  const sdr = hdrToSdr(new Uint16Array(data.buffer, data.byteOffset, data.length / 2), hdr);
+  return sharp(sdr, { raw: { width: info.width, height: info.height, channels: 3 } });
+}
+
 /** One JPEG frame at a timestamp. Not resized. Suggestions take the default quality (the model
- *  resizes anyway); a saved frame asks for the best the encoder offers. */
-export async function extractVideoFrame(filePath: string, atSeconds: number, bestQuality = false): Promise<Buffer> {
+ *  resizes anyway); a saved frame asks for the best the encoder offers. Pass an HDR clip's
+ *  transfer (probeVideo) to get it tone mapped. */
+export async function extractVideoFrame(
+  filePath: string,
+  atSeconds: number,
+  bestQuality = false,
+  hdr: HdrTransfer | null = null,
+): Promise<Buffer> {
   if (!ffmpegPath) throw new Error("ffmpeg binary not found: reinstall dependencies");
+  if (hdr) return (await sdrFrameOfHdr(filePath, atSeconds, hdr)).jpeg({ quality: bestQuality ? 98 : 90 }).toBuffer();
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
@@ -278,32 +328,37 @@ export async function generateVideoDerivatives(filePath: string, photoId: string
   await ensureDir(displayDir);
   await ensureDir(thumbDir);
 
-  const { durationSeconds, isWebSafe } = await probeVideo(filePath);
+  const { durationSeconds, isWebSafe, hdr } = await probeVideo(filePath);
 
   // Poster frame about 1 s in (the first is often still black), then the same resize and WebP
-  // steps as a photo.
-  const { stdout: posterPng } = await runFfmpegToBuffer(
-    [
-      "-y",
-      "-ss",
-      "1",
-      ...FFMPEG_INPUT_RESTRICTIONS,
-      "-i",
-      filePath,
-      "-frames:v",
-      "1",
-      "-f",
-      "image2pipe",
-      "-vcodec",
-      "png",
-      "-",
-    ],
-    FRAME_TIMEOUT_MS,
-  );
+  // steps as a photo. An HDR clip's is tone mapped like its suggestion frames.
+  const image = hdr
+    ? await sdrFrameOfHdr(filePath, 1, hdr)
+    : sharp(
+        (
+          await runFfmpegToBuffer(
+            [
+              "-y",
+              "-ss",
+              "1",
+              ...FFMPEG_INPUT_RESTRICTIONS,
+              "-i",
+              filePath,
+              "-frames:v",
+              "1",
+              "-f",
+              "image2pipe",
+              "-vcodec",
+              "png",
+              "-",
+            ],
+            FRAME_TIMEOUT_MS,
+          )
+        ).stdout,
+      ).rotate();
 
   const displayPath = path.join(displayDir, `${photoId}.webp`);
   const thumbPath = path.join(thumbDir, `${photoId}.webp`);
-  const image = sharp(posterPng).rotate();
   const displayInfo = await image
     .clone()
     .resize({ width: DISPLAY_WIDTH, withoutEnlargement: true })

@@ -193,7 +193,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         return (await stageUpload(request.user!.id, fingerprint!, tmpPath)) ? fingerprint : null;
       };
       try {
-        const { durationSeconds } = await probeVideo(videoPath);
+        const { durationSeconds, hdr } = await probeVideo(videoPath);
         const duration = durationSeconds && durationSeconds > 0.5 ? durationSeconds : 1;
         // Up to 5 frames, one at a random point in each equal slice of the clip. Short clips get fewer.
         const frameCount = Math.max(1, Math.min(5, Math.floor(duration / 0.4)));
@@ -206,7 +206,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         const frames: Buffer[] = [];
         for (const t of timestamps) {
           try {
-            frames.push(await extractVideoFrame(videoPath, t));
+            frames.push(await extractVideoFrame(videoPath, t, false, hdr));
           } catch {
             // One unreadable timestamp shouldn't sink the rest.
           }
