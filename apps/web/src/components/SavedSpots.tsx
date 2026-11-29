@@ -215,11 +215,14 @@ export function SavedSpotsList({
   nearby,
   reload,
   label,
+  linkState,
 }: {
   spots: SavedSpot[];
   nearby: Record<string, number>;
   reload: () => Promise<unknown>;
   label: string;
+  /** Where the place's own page goes back to. */
+  linkState?: unknown;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -290,6 +293,8 @@ export function SavedSpotsList({
           return {
             key: spot.id,
             primary: spot.name,
+            to: `/places/spots/${spot.id}`,
+            linkState,
             secondary: (
               <>
                 <span className="block">

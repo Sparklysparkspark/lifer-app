@@ -361,6 +361,8 @@
     "hideMap": "Hide the map",
     "noMap": "Download the offline map to pick a spot on it. Typed coordinates work without it.",
     "mapLabel": "Map for placing the photos. Click to drop the pin, or drag it.",
+    "viewNoMap": "Download the offline map to see where this is.",
+    "viewMapLabel": "Map of where this is",
     "regionCentre": "{name} (centre of the area)",
     "saveSpotLabel": "Also save as a spot",
     "saveSpotPlaceholder": "Also save as a spot named…",
@@ -1910,7 +1912,12 @@
     "alsoRename": "{count, plural, one {Also rename it on # photo} other {Also rename it on {formatted} photos}}",
     "renamedPhotos": "{count, plural, one {Renamed on # photo} other {Renamed on {formatted} photos}}",
     "nearbyNotIn": "{count, plural, one {# photo near here isn't in this place yet} other {{formatted} photos near here aren't in this place yet}}",
-    "lastUsed": "Used {when}"
+    "lastUsed": "Used {when}",
+    "detail": {
+      "inPlace": "In this place",
+      "nearby": "Near here, not in this place yet",
+      "gone": "This place was removed."
+    }
   },
   "managePlaces": {
     "title": "Places",

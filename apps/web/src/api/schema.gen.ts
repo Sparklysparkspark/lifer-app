@@ -65,6 +65,11 @@ export interface paths {
                      * @description Only photos whose coordinates fall inside this saved place
                      */
                     spotId?: string;
+                    /**
+                     * Format: uuid
+                     * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                     */
+                    nearSpotId?: string;
                     /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                     orRegionOnly?: string[];
                     /** @description Only photos in this trip */
@@ -284,6 +289,11 @@ export interface paths {
                  * @description Only photos whose coordinates fall inside this saved place
                  */
                 spotId?: string;
+                /**
+                 * Format: uuid
+                 * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                 */
+                nearSpotId?: string;
                 /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                 orRegionOnly?: string[];
                 tripId?: string[] | string;
@@ -451,6 +461,11 @@ export interface paths {
                    * @description Only photos whose coordinates fall inside this saved place
                    */
                   spotId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                   */
+                  nearSpotId?: string;
                   /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                   orRegionOnly?: string[];
                   /** @description Only photos in this trip */
@@ -680,6 +695,11 @@ export interface paths {
                    * @description Only photos whose coordinates fall inside this saved place
                    */
                   spotId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                   */
+                  nearSpotId?: string;
                   /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                   orRegionOnly?: string[];
                   /** @description Only photos in this trip */
@@ -1076,6 +1096,11 @@ export interface paths {
                  * @description Only photos whose coordinates fall inside this saved place
                  */
                 spotId?: string;
+                /**
+                 * Format: uuid
+                 * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                 */
+                nearSpotId?: string;
                 /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                 orRegionOnly?: string[];
                 tripId?: string[] | string;
@@ -1243,6 +1268,11 @@ export interface paths {
                    * @description Only photos whose coordinates fall inside this saved place
                    */
                   spotId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                   */
+                  nearSpotId?: string;
                   /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                   orRegionOnly?: string[];
                   /** @description Only photos in this trip */
@@ -2780,6 +2810,11 @@ export interface paths {
                      * @description Only photos whose coordinates fall inside this saved place
                      */
                     spotId?: string;
+                    /**
+                     * Format: uuid
+                     * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                     */
+                    nearSpotId?: string;
                     /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                     orRegionOnly?: string[];
                     /** @description Only photos in this trip */
@@ -5945,6 +5980,8 @@ export interface paths {
                 shown: boolean;
                 /** @description Only RAW files: listed and switchable, but not counted as a version */
                 rawOnly: boolean;
+                /** @description The last look for identical copies found the same picture in another version */
+                identicalCopy: boolean;
               }[];
               /** @description Photos taken within two minutes, to link to; /versions/candidates searches the rest */
               nearby: {
@@ -6714,6 +6751,200 @@ export interface paths {
                 /** Format: uuid */
                 photoId: string;
               }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/captures/identical-copies": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /captures/identical-copies */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              running: boolean;
+              phase: string | null;
+              downloadedBytes: number | null;
+              totalBytes: number | null;
+              processed: number | null;
+              total: number | null;
+              currentItem: string | null;
+              error: string | null;
+              finishedAt: number | null;
+              cancelRequested: boolean;
+              cancelled: boolean;
+              result: {
+                captureIds: string[];
+                photos: number;
+                bytes: number;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    /** POST /captures/identical-copies */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              started: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/captures/identical-copies/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /captures/identical-copies/cancel */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              cancelled: boolean;
             };
           };
         };
@@ -11772,6 +12003,8 @@ export interface paths {
           bbox?: string;
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
           /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
           orRegionOnly?: string[];
           /** @description Only photos in this trip */
@@ -12266,6 +12499,8 @@ export interface paths {
           bbox?: string;
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
           /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
           orRegionOnly?: string[];
           /** @description Only photos in this trip */
@@ -12429,6 +12664,8 @@ export interface paths {
           bbox?: string;
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
           /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
           orRegionOnly?: string[];
           /** @description Only photos in this trip */
@@ -12630,6 +12867,8 @@ export interface paths {
           bbox?: string;
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
           /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
           orRegionOnly?: string[];
           /** @description Only photos in this trip */
@@ -12795,6 +13034,8 @@ export interface paths {
           bbox?: string;
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
           /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
           orRegionOnly?: string[];
           /** @description Only photos in this trip */
@@ -13010,6 +13251,8 @@ export interface paths {
           bbox?: string;
           /** @description Only photos whose coordinates fall inside this saved place */
           spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
           /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
           orRegionOnly?: string[];
           /** @description Only photos in this trip */
@@ -20971,6 +21214,89 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/offline-packs/uncovered": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /offline-packs/uncovered */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": ({
+              recommended: ({
+                id: string;
+                region?: string;
+                seaZone?: string;
+                taxon: string | null;
+                sizeBytes: number;
+                /** @description How many of the requested species it adds */
+                covers: number;
+              } & {
+                [key: string]: unknown;
+              })[];
+              uncovered: string[];
+            } & {
+              [key: string]: unknown;
+            }) &
+              ({
+                scientificNames: string[];
+              } & {
+                [key: string]: unknown;
+              });
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/offline-packs/updates-summary": {
     parameters: {
       query?: never;
@@ -23834,6 +24160,11 @@ export interface paths {
                      * @description Only photos whose coordinates fall inside this saved place
                      */
                     spotId?: string;
+                    /**
+                     * Format: uuid
+                     * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                     */
+                    nearSpotId?: string;
                     /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                     orRegionOnly?: string[];
                     /** @description Only photos in this trip */
@@ -24037,6 +24368,11 @@ export interface paths {
                    * @description Only photos whose coordinates fall inside this saved place
                    */
                   spotId?: string;
+                  /**
+                   * Format: uuid
+                   * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                   */
+                  nearSpotId?: string;
                   /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                   orRegionOnly?: string[];
                   tripId?: string[] | string;
@@ -24202,6 +24538,11 @@ export interface paths {
                      * @description Only photos whose coordinates fall inside this saved place
                      */
                     spotId?: string;
+                    /**
+                     * Format: uuid
+                     * @description Only photos near this saved place but not filed under its name, as the Places page offers
+                     */
+                    nearSpotId?: string;
                     /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
                     orRegionOnly?: string[];
                     /** @description Only photos in this trip */

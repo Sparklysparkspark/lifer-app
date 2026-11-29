@@ -172,6 +172,7 @@ export default function ManagePlacesPage() {
               nearby={saved.nearby}
               reload={saved.reload}
               label={t("savedSpots.title")}
+              linkState={linkState}
             />
           </div>
         )}

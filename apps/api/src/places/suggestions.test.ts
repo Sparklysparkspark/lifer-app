@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { anchorCell, clusterPoints, type PhotoPoint } from "./suggestions.js";
-import { insideSpotSql, SPOT_OF_PHOTO } from "./spotArea.js";
+import { insideSpotSql, NEARBY_METRES, nearSpotSql, SPOT_OF_PHOTO } from "./spotArea.js";
 
 // Metres to degrees near 50 N, close enough for building fixtures.
 const north = (m: number) => m / 111_320;
@@ -61,5 +61,17 @@ describe("spot containment SQL", () => {
     expect(sql).toContain("<= one.radius_m");
     expect(params).toEqual(["s1"]);
     expect(insideSpotSql(null, () => "$9")).toBe("");
+  });
+
+  it("finds nearby photos within the larger of the radius and the nearby reach, not filed under the name", () => {
+    const params: unknown[] = [];
+    const sql = nearSpotSql("s1", (v) => {
+      params.push(v);
+      return `$${params.length}`;
+    });
+    expect(sql).toContain(`greatest(radius_m, ${NEARBY_METRES})`);
+    expect(sql).toContain("IS DISTINCT FROM lower(one.name)");
+    expect(params).toEqual(["s1"]);
+    expect(nearSpotSql(undefined, () => "$9")).toBe("");
   });
 });

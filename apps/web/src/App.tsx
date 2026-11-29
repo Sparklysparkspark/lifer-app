@@ -60,6 +60,7 @@ const ArchiveHealthPage = lazy(() => import("./pages/ArchiveHealthPage"));
 const SensitiveSpeciesPage = lazy(() => import("./pages/SensitiveSpeciesPage"));
 const ManageTagsPage = lazy(() => import("./pages/ManageTagsPage"));
 const ManagePlacesPage = lazy(() => import("./pages/ManagePlacesPage"));
+const SavedSpotPage = lazy(() => import("./pages/SavedSpotPage"));
 const PortfolioPage = lazy(() => import("./pages/PortfolioPage"));
 const TrashedPhotosPage = lazy(() => import("./pages/TrashedPhotosPage"));
 const PluginPage = lazy(() => import("./pages/PluginPage"));
@@ -289,6 +290,7 @@ export default function App() {
                 <Route path="/sensitive-species" element={<SensitiveSpeciesPage />} />
                 <Route path="/tags" element={<ManageTagsPage />} />
                 <Route path="/places" element={<ManagePlacesPage />} />
+                <Route path="/places/spots/:id" element={<SavedSpotPage />} />
                 <Route path="/portfolio" element={<PortfolioPage />} />
                 <Route path="/apps/offer/:id" element={<PluginOfferPage />} />
                 <Route path="/apps/:id" element={<PluginPage />} />

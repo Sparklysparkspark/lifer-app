@@ -28,3 +28,18 @@ export function insideSpotSql(spotId: string | null | undefined, param: (v: unkn
                    WHERE id = ${param(spotId)}::uuid AND user_id = c.user_id) one
     WHERE ${metresTo("one")} <= one.radius_m)`;
 }
+
+// Photos this close to a spot are offered it even when its radius is smaller: a pond or feeder.
+export const NEARBY_METRES = 150;
+
+/** Gallery filter: photos near this place but not filed under its name, as the Places page counts
+ *  them (the saved-spot suggestions' NEARBY_SQL). */
+export function nearSpotSql(spotId: string | null | undefined, param: (v: unknown) => string): string {
+  if (!spotId) return "";
+  return `AND c.lat IS NOT NULL AND c.lon IS NOT NULL AND EXISTS (
+    SELECT 1 FROM (SELECT name, lat::float8 AS lat, lon::float8 AS lon, greatest(radius_m, ${NEARBY_METRES}) AS reach
+                   FROM saved_spots WHERE id = ${param(spotId)}::uuid AND user_id = c.user_id) one
+    WHERE lower(c.location_label) IS DISTINCT FROM lower(one.name)
+      AND c.lat::float8 BETWEEN one.lat - one.reach / 111000.0 AND one.lat + one.reach / 111000.0
+      AND ${metresTo("one")} <= one.reach)`;
+}

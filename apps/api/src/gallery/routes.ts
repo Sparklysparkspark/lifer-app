@@ -2,7 +2,7 @@
 import { NOT_A_LINKED_VERSION } from "../captures/hidden.js";
 import { galleryItemForDevice, sensitiveForKey, withoutSensitivePlace } from "../companion/privacy.js";
 import { mapAreaSql } from "./mapArea.js";
-import { insideSpotSql, metresTo } from "../places/spotArea.js";
+import { insideSpotSql, metresTo, nearSpotSql } from "../places/spotArea.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { captureIdsOfShotTypes } from "../stats/shotKinds.js";
 import { pool } from "@lifer/core/db.js";
@@ -183,6 +183,8 @@ export interface GalleryFilters {
   orRegionOnly?: string[];
   /** Only photos whose point lies inside this saved place's radius. */
   spotId?: string | null;
+  /** Only photos near this saved place but not filed under its name. */
+  nearSpotId?: string | null;
   tripIds: string[];
   albumIds: string[];
   /** Shot type: any of these actions, and any of these framings (an empty list is any). */
@@ -251,6 +253,9 @@ export const GalleryFilterQuery = Type.Object({
     }),
   ),
   spotId: Type.Optional(Uuid({ description: "Only photos whose coordinates fall inside this saved place" })),
+  nearSpotId: Type.Optional(
+    Uuid({ description: "Only photos near this saved place but not filed under its name, as the Places page offers" }),
+  ),
   orRegionOnly: Many(
     Uuid(),
     "With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list",
@@ -394,6 +399,7 @@ export function parseGalleryFilters(q: GalleryFilterQuery): GalleryFilters | { e
     bbox: bbox as [number, number, number, number] | null,
     orRegionOnly: distinct(q.orRegionOnly),
     spotId: q.spotId || null,
+    nearSpotId: q.nearSpotId || null,
     tripIds: distinct(q.tripId),
     albumIds: distinct(q.albumId),
     shotActions,
@@ -505,6 +511,7 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
     f.morphs.length > 0 ? `AND lower(c.morph) = ANY(${param(f.morphs)}::text[])` : "",
     mapAreaSql(f, param),
     insideSpotSql(f.spotId, param),
+    nearSpotSql(f.nearSpotId, param),
     f.tripIds.length > 0 ? `AND c.trip_id = ANY(${param(f.tripIds)}::uuid[])` : "",
     f.similarTo ? `AND c.id = ANY(${param(f.similarCaptureIds ?? [])}::uuid[])` : "",
     // EXISTS rather than a JOIN so a photo in an album is never listed twice.

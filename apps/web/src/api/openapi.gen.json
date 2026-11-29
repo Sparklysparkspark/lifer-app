@@ -140,6 +140,11 @@
                                         "format": "uuid",
                                         "description": "Only photos whose coordinates fall inside this saved place"
                                       },
+                                      "nearSpotId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
+                                      },
                                       "orRegionOnly": {
                                         "type": "array",
                                         "items": { "type": "string", "format": "uuid" },
@@ -415,6 +420,11 @@
                             "format": "uuid",
                             "description": "Only photos whose coordinates fall inside this saved place"
                           },
+                          "nearSpotId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
+                          },
                           "orRegionOnly": {
                             "type": "array",
                             "items": { "type": "string", "format": "uuid" },
@@ -637,6 +647,11 @@
                                   "type": "string",
                                   "format": "uuid",
                                   "description": "Only photos whose coordinates fall inside this saved place"
+                                },
+                                "nearSpotId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
                                 },
                                 "orRegionOnly": {
                                   "type": "array",
@@ -916,6 +931,11 @@
                                   "type": "string",
                                   "format": "uuid",
                                   "description": "Only photos whose coordinates fall inside this saved place"
+                                },
+                                "nearSpotId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
                                 },
                                 "orRegionOnly": {
                                   "type": "array",
@@ -1508,6 +1528,11 @@
                             "format": "uuid",
                             "description": "Only photos whose coordinates fall inside this saved place"
                           },
+                          "nearSpotId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
+                          },
                           "orRegionOnly": {
                             "type": "array",
                             "items": { "type": "string", "format": "uuid" },
@@ -1730,6 +1755,11 @@
                                   "type": "string",
                                   "format": "uuid",
                                   "description": "Only photos whose coordinates fall inside this saved place"
+                                },
+                                "nearSpotId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
                                 },
                                 "orRegionOnly": {
                                   "type": "array",
@@ -3333,6 +3363,11 @@
                                     "type": "string",
                                     "format": "uuid",
                                     "description": "Only photos whose coordinates fall inside this saved place"
+                                  },
+                                  "nearSpotId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
                                   },
                                   "orRegionOnly": {
                                     "type": "array",
@@ -6070,7 +6105,8 @@
                           "fileName",
                           "isGroup",
                           "shown",
-                          "rawOnly"
+                          "rawOnly",
+                          "identicalCopy"
                         ],
                         "properties": {
                           "captureId": { "type": "string", "format": "uuid" },
@@ -6108,6 +6144,10 @@
                           "rawOnly": {
                             "type": "boolean",
                             "description": "Only RAW files: listed and switchable, but not counted as a version"
+                          },
+                          "identicalCopy": {
+                            "type": "boolean",
+                            "description": "The last look for identical copies found the same picture in another version"
                           }
                         }
                       },
@@ -6667,6 +6707,147 @@
                       "description": "Species whose hand-picked featured photo was hidden, for an undo to set it again"
                     }
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/captures/identical-copies": {
+      "get": {
+        "summary": "GET /captures/identical-copies",
+        "tags": ["captures"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result"
+                  ],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["captureIds", "photos", "bytes"],
+                          "properties": {
+                            "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+                            "photos": { "type": "integer" },
+                            "bytes": { "type": "number" }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /captures/identical-copies",
+        "tags": ["captures"],
+        "parameters": [],
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["started"],
+                  "properties": { "started": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/captures/identical-copies/cancel": {
+      "post": {
+        "summary": "POST /captures/identical-copies/cancel",
+        "tags": ["captures"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["cancelled"],
+                  "properties": { "cancelled": { "type": "boolean" } }
                 }
               }
             }
@@ -10941,6 +11122,13 @@
             "schema": { "type": "string", "format": "uuid" }
           },
           {
+            "name": "nearSpotId",
+            "in": "query",
+            "required": false,
+            "description": "Only photos near this saved place but not filed under its name, as the Places page offers",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
             "name": "orRegionOnly",
             "in": "query",
             "required": false,
@@ -11787,6 +11975,13 @@
             "schema": { "type": "string", "format": "uuid" }
           },
           {
+            "name": "nearSpotId",
+            "in": "query",
+            "required": false,
+            "description": "Only photos near this saved place but not filed under its name, as the Places page offers",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
             "name": "orRegionOnly",
             "in": "query",
             "required": false,
@@ -12147,6 +12342,13 @@
             "in": "query",
             "required": false,
             "description": "Only photos whose coordinates fall inside this saved place",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "nearSpotId",
+            "in": "query",
+            "required": false,
+            "description": "Only photos near this saved place but not filed under its name, as the Places page offers",
             "schema": { "type": "string", "format": "uuid" }
           },
           {
@@ -12603,6 +12805,13 @@
             "schema": { "type": "string", "format": "uuid" }
           },
           {
+            "name": "nearSpotId",
+            "in": "query",
+            "required": false,
+            "description": "Only photos near this saved place but not filed under its name, as the Places page offers",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
             "name": "orRegionOnly",
             "in": "query",
             "required": false,
@@ -12992,6 +13201,13 @@
             "schema": { "type": "string", "format": "uuid" }
           },
           {
+            "name": "nearSpotId",
+            "in": "query",
+            "required": false,
+            "description": "Only photos near this saved place but not filed under its name, as the Places page offers",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
             "name": "orRegionOnly",
             "in": "query",
             "required": false,
@@ -13371,6 +13587,13 @@
             "in": "query",
             "required": false,
             "description": "Only photos whose coordinates fall inside this saved place",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "nearSpotId",
+            "in": "query",
+            "required": false,
+            "description": "Only photos near this saved place but not filed under its name, as the Places page offers",
             "schema": { "type": "string", "format": "uuid" }
           },
           {
@@ -19857,6 +20080,71 @@
         }
       }
     },
+    "/offline-packs/uncovered": {
+      "get": {
+        "summary": "GET /offline-packs/uncovered",
+        "tags": ["offline-packs"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "required": ["recommended", "uncovered"],
+                      "properties": {
+                        "recommended": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "taxon", "sizeBytes", "covers"],
+                            "properties": {
+                              "id": { "type": "string" },
+                              "region": { "type": "string" },
+                              "seaZone": { "type": "string" },
+                              "taxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                              "sizeBytes": { "type": "number" },
+                              "covers": {
+                                "type": "integer",
+                                "description": "How many of the requested species it adds"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        },
+                        "uncovered": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": ["scientificNames"],
+                      "properties": { "scientificNames": { "type": "array", "items": { "type": "string" } } },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/offline-packs/updates-summary": {
       "get": {
         "summary": "GET /offline-packs/updates-summary",
@@ -21957,6 +22245,11 @@
                                     "format": "uuid",
                                     "description": "Only photos whose coordinates fall inside this saved place"
                                   },
+                                  "nearSpotId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
+                                  },
                                   "orRegionOnly": {
                                     "type": "array",
                                     "items": { "type": "string", "format": "uuid" },
@@ -22215,6 +22508,11 @@
                                   "format": "uuid",
                                   "description": "Only photos whose coordinates fall inside this saved place"
                                 },
+                                "nearSpotId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
+                                },
                                 "orRegionOnly": {
                                   "type": "array",
                                   "items": { "type": "string", "format": "uuid" },
@@ -22446,6 +22744,11 @@
                                     "type": "string",
                                     "format": "uuid",
                                     "description": "Only photos whose coordinates fall inside this saved place"
+                                  },
+                                  "nearSpotId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "Only photos near this saved place but not filed under its name, as the Places page offers"
                                   },
                                   "orRegionOnly": {
                                     "type": "array",

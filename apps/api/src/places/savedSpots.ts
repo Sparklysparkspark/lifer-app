@@ -17,12 +17,10 @@ import {
   type LocationEdit,
 } from "../captures/locationHistory.js";
 import { regionAt } from "../regions/regionAt.js";
-import { metresTo } from "./spotArea.js";
+import { metresTo, NEARBY_METRES } from "./spotArea.js";
 import { distanceM } from "./placePrivacy.js";
 import { localityAt } from "./gazetteer.js";
 
-// Photos this close to a spot are offered it even when its radius is smaller: a pond or feeder.
-export const NEARBY_METRES = 150;
 // A photo's own point further than this past the radius is more likely a wrong place than a wrong camera.
 const FAR_MARGIN_METRES = 1000;
 const NAME_MAX = 500;

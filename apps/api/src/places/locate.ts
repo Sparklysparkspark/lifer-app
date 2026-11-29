@@ -8,7 +8,7 @@ import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
-import { NEARBY_METRES } from "./savedSpots.js";
+import { NEARBY_METRES } from "./spotArea.js";
 import { searchTowns } from "./gazetteer.js";
 
 const LIMIT = 8;

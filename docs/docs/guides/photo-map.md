@@ -64,7 +64,7 @@ When you add a place, **Town or area** searches towns and provinces (online too,
 
 Choosing a place gives the photos its name and region. A photo with its own GPS keeps its point; a photo without one takes the place's centre. When some were taken more than a kilometre outside the place, Lifer asks first: **File here** keeps their points, **Move these too** moves them.
 
-In **Places**, **Edit** changes a place's name, size, town or area, notes and iNaturalist privacy. Renaming a place also renames it on its photos unless you untick **Also rename it on 42 photos**, and **Undo** puts both back. The map shades each place's size, and the list says when photos near a place aren't in it yet.
+In **Places**, **Edit** changes a place's name, size, town or area, notes and iNaturalist privacy. Renaming a place also renames it on its photos unless you untick **Also rename it on 42 photos**, and **Undo** puts both back. The map shades each place's size, and the list says when photos near a place aren't in it yet. Click a place to open its page: the place on the map with its size shaded, the photos in it, and the photos near it that aren't in it yet, with **File 4 nearby photos here** to add them (Undo in the toast).
 
 When you send to iNaturalist, a photo inside a place, or filed under its name, takes that place's privacy (the strictest, if it's in two). A hidden or private place never sends its name, only its town or area. iNaturalist hides the locations of threatened species by itself, whatever Lifer sends.
 

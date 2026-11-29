@@ -22,7 +22,8 @@ export default function MapPhotoPanel({
   params: URLSearchParams;
   /** The overflow menu. */
   actions: MenuAction[];
-  onOpenInGallery: () => void;
+  /** Without it, no Open in Gallery button (photos the Gallery's filters can't select). */
+  onOpenInGallery?: () => void;
   /** After an edit from the viewer, so the map's dots follow. */
   onChanged?: () => void;
 }) {
@@ -42,9 +43,11 @@ export default function MapPhotoPanel({
         <p className="min-w-0 flex-1 text-footnote text-muted">
           {total !== null && t("gallery.map.photoCount", { count: total, formatted: formatNumber(total) })}
         </p>
-        <Button variant="secondary" size="sm" onClick={onOpenInGallery}>
-          {t("gallery.map.openInGallery")}
-        </Button>
+        {onOpenInGallery && (
+          <Button variant="secondary" size="sm" onClick={onOpenInGallery}>
+            {t("gallery.map.openInGallery")}
+          </Button>
+        )}
         {actions.length > 0 && (
           <Menu
             open={menu.openKey === true}
