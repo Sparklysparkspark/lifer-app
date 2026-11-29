@@ -13,7 +13,7 @@ const OUTER = C - 4;
 const RINGS = 3;
 const RING = (OUTER - INNER) / RINGS;
 // The thinnest segment drawn on its own, as a length along its ring's outer edge.
-const MIN_ARC = 16;
+const MIN_ARC = 8;
 const BAND = 8;
 const GAP = 2;
 const MS = 400;
