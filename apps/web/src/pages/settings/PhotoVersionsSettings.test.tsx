@@ -19,7 +19,12 @@ const post = vi.fn(async () => ({}));
 const show = vi.fn();
 vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
-  api: { get: vi.fn(async () => ({})), put: vi.fn(async () => ({})), post: (...args: unknown[]) => post(...(args as [])), delete: vi.fn() },
+  api: {
+    get: vi.fn(async () => ({})),
+    put: vi.fn(async () => ({})),
+    post: (...args: unknown[]) => post(...(args as [])),
+    delete: vi.fn(),
+  },
 }));
 vi.mock("../../hooks/useToast", () => ({ useToast: () => ({ show, error: vi.fn(), success: vi.fn() }) }));
 vi.mock("../../hooks/useJobPoll", () => ({
@@ -84,18 +89,30 @@ describe("PhotoVersionsSettings", () => {
     expect(screen.getByTestId("path").textContent).toBe("/import");
   });
 
-  it("lists the identical copies for review, and moves only the ticked ones to Trash, with Undo", async () => {
+  it("reviews identical copies, keeping the plainest name, and moves only the ticked ones to Trash", async () => {
     const { rerender } = renderIt();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Look for copies" })));
-    const file = (captureId: string, fileName: string) => ({ captureId, photoId: null, fileName, bytes: 1_000_000 });
+    const file = (captureId: string, fileName: string, isGroup = false) => ({
+      captureId,
+      photoId: null,
+      fileName,
+      bytes: 1_000_000,
+      removable: true,
+      isGroup,
+    });
     copies.status = {
       running: false,
       finishedAt: 1,
       result: {
-        captureIds: ["c1", "c2"],
+        captureIds: ["main", "c2"],
         photos: 1,
         bytes: 2_000_000,
-        groups: [{ keep: file("k", "IMG_1.jpg"), copies: [file("c1", "IMG_1-2.jpg"), file("c2", "IMG_1-3.jpg")] }],
+        groups: [
+          {
+            keep: "plain",
+            files: [file("main", "IMG_1-3.jpg", true), file("plain", "IMG_1.jpg"), file("c2", "IMG_1-2.jpg")],
+          },
+        ],
       },
     };
     rerender(
@@ -108,12 +125,16 @@ describe("PhotoVersionsSettings", () => {
     // Nothing moves until the review is confirmed.
     fireEvent.click(screen.getByRole("button", { name: "Review copies" }));
     expect(post).not.toHaveBeenCalledWith("/captures/batch-delete", expect.anything());
-    fireEvent.click(screen.getByRole("checkbox", { name: "IMG_1-3.jpg" }));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Move 1 to Trash" })));
-    expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["c1"] });
+    // Every file ticked keeps nothing, which isn't allowed.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Move IMG_1.jpg to Trash" }));
+    expect((screen.getByRole("button", { name: "Move 3 to Trash" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Move IMG_1.jpg to Trash" }));
+    // The main file goes, so the file kept becomes the main file first.
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Move 2 to Trash" })));
+    const order = post.mock.calls.map((c) => c[0]);
+    expect(order.indexOf("/captures/plain/versions/promote")).toBeGreaterThan(-1);
+    expect(order.indexOf("/captures/plain/versions/promote")).toBeLessThan(order.indexOf("/captures/batch-delete"));
+    expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["main", "c2"] });
     expect(show.mock.calls[0]?.[1]?.actions?.[0]?.label).toBe("Undo");
-    // The copy kept stays listed.
-    expect(screen.getByText(/1 identical copy of 1 photo/)).toBeTruthy();
   });
-
 });

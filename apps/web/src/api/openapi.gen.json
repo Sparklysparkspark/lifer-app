@@ -6384,6 +6384,37 @@
         }
       }
     },
+    "/captures/{id}/versions/promote": {
+      "post": {
+        "summary": "POST /captures/{id}/versions/promote",
+        "tags": ["captures"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/captures/{id}/versions/show": {
       "post": {
         "summary": "POST /captures/{id}/versions/show",
@@ -6832,32 +6863,29 @@
                               "type": "array",
                               "items": {
                                 "type": "object",
-                                "required": ["keep", "copies"],
+                                "required": ["keep", "files"],
                                 "properties": {
-                                  "keep": {
-                                    "type": "object",
-                                    "required": ["captureId", "photoId", "fileName", "bytes"],
-                                    "properties": {
-                                      "captureId": { "type": "string", "format": "uuid" },
-                                      "photoId": {
-                                        "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }]
-                                      },
-                                      "fileName": { "type": "string" },
-                                      "bytes": { "type": "number" }
-                                    }
-                                  },
-                                  "copies": {
+                                  "keep": { "type": "string", "format": "uuid" },
+                                  "files": {
                                     "type": "array",
                                     "items": {
                                       "type": "object",
-                                      "required": ["captureId", "photoId", "fileName", "bytes"],
+                                      "required": ["captureId", "photoId", "fileName", "bytes", "removable", "isGroup"],
                                       "properties": {
                                         "captureId": { "type": "string", "format": "uuid" },
                                         "photoId": {
                                           "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }]
                                         },
                                         "fileName": { "type": "string" },
-                                        "bytes": { "type": "number" }
+                                        "bytes": { "type": "number" },
+                                        "removable": {
+                                          "type": "boolean",
+                                          "description": "May go to Trash; a file with a RAW or not stored by Lifer stays"
+                                        },
+                                        "isGroup": {
+                                          "type": "boolean",
+                                          "description": "The photo's main file: promote another before it goes"
+                                        }
                                       }
                                     }
                                   }

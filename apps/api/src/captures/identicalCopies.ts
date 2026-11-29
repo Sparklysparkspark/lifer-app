@@ -13,14 +13,19 @@ export interface CopyFile {
   photoId: string | null;
   fileName: string;
   bytes: number;
+  /** May go to Trash: only stored JPEGs. One with a RAW, or a file of the user's own folder, stays. */
+  removable: boolean;
+  /** The photo's main file; its versions move to another before it goes (promote). */
+  isGroup: boolean;
 }
 
 export interface IdenticalCopies {
+  /** Every file but the one each set keeps by default. */
   captureIds: string[];
   photos: number;
   bytes: number;
-  /** Per photo, the file kept and its copies, for the user to compare before anything moves. */
-  groups: Array<{ keep: CopyFile; copies: CopyFile[] }>;
+  /** Each set of files that are the same picture, and the one kept unless the user picks another. */
+  groups: Array<{ keep: string; files: CopyFile[] }>;
 }
 
 export const identicalCopiesJob = createJob<IdenticalCopies>("identical-copies");
@@ -38,25 +43,35 @@ interface Member {
   files: Array<{ ref: string; size: number }>;
 }
 
-/** Which members repeat a picture an earlier member already has, each with the member it
- *  repeats. The first member (the photo as shown) is always kept, and so is anything with a file
- *  whose picture can't be read. */
-export async function copiesIn<M extends Member>(members: M[], hashOf: (ref: string) => Promise<string | null>) {
-  const keptBy = new Map<string, M>();
-  const keptRefs = new Set<string>();
-  const copies: Array<{ copy: M; of: M }> = [];
-  for (const [i, m] of members.entries()) {
+/** Members that are the same picture, in sets of two or more where at least one may go. A member
+ *  with a file that can't be read, or one sharing the very file of a member already counted (two
+ *  photos of one file: trashing one would take the other's), is left out. */
+export async function identicalSets<M extends Member>(members: M[], hashOf: (ref: string) => Promise<string | null>) {
+  const byPicture = new Map<string, M[]>();
+  const refs = new Set<string>();
+  for (const m of members) {
+    if (m.files.length === 0 || m.files.some((f) => refs.has(f.ref))) continue;
+    for (const f of m.files) refs.add(f.ref);
     const hashes = await Promise.all(m.files.map((f) => hashOf(f.ref)));
-    // Two photos pointing at one file aren't copies: trashing one would take the other's file.
-    const sharesAFile = m.files.some((f) => keptRefs.has(f.ref));
-    if (i > 0 && m.removable && !sharesAFile && hashes.every((h) => h !== null && keptBy.has(h)))
-      copies.push({ copy: m, of: keptBy.get(hashes[0]!)! });
-    else {
-      for (const h of hashes) if (h && !keptBy.has(h)) keptBy.set(h, m);
-      for (const f of m.files) keptRefs.add(f.ref);
-    }
+    if (hashes.some((h) => h === null)) continue;
+    const key = [...hashes].sort().join("|");
+    byPicture.set(key, [...(byPicture.get(key) ?? []), m]);
   }
-  return copies;
+  return [...byPicture.values()].filter((set) => set.length > 1 && set.some((m) => m.removable));
+}
+
+/** The member a set keeps unless the user picks another: one that can't go, else the plainest
+ *  name (IMG_1.jpg before IMG_1-2.jpg and IMG_1-2-2.jpg). */
+export function defaultKeep<M extends Member>(set: M[]): M {
+  const suffix = (m: M) => {
+    const name = path.basename(m.files[0]?.ref ?? "").replace(/\.[^.]+$/, "");
+    return [Number(/-(\d+)$/.exec(name)?.[1] ?? 0), name.length, name] as const;
+  };
+  return [...set].sort((a, b) => {
+    if (a.removable !== b.removable) return a.removable ? 1 : -1;
+    const [x, y] = [suffix(a), suffix(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
+  })[0]!;
 }
 
 async function findIdenticalCopies(ctx: JobContext<IdenticalCopies>, userId: string): Promise<IdenticalCopies> {
@@ -91,14 +106,15 @@ async function findIdenticalCopies(ctx: JobContext<IdenticalCopies>, userId: str
      ORDER BY m.group_id, m.displayed DESC, m.is_group DESC, m.created_at, m.capture_id`,
     [userId],
   );
-  const groups = new Map<string, Map<string, Member & { kinds: Set<string>; managed: boolean }>>();
+  const groups = new Map<string, Map<string, Member & { isGroup: boolean; kinds: Set<string>; managed: boolean }>>();
   for (const r of res.rows) {
     const group = groups.get(r.group_id) ?? new Map();
     groups.set(r.group_id, group);
     const m = group.get(r.capture_id) ?? {
       captureId: r.capture_id,
       photoId: r.photo_id,
-      removable: !r.is_group && !r.displayed,
+      isGroup: r.is_group,
+      removable: true,
       files: [],
       kinds: new Set<string>(),
       managed: true,
@@ -122,11 +138,13 @@ async function findIdenticalCopies(ctx: JobContext<IdenticalCopies>, userId: str
     for (const f of m.files) bytes += f.size || (await stat(f.ref).catch(() => null))?.size || 0;
     return bytes;
   };
-  const fileOf = async (m: Member): Promise<CopyFile> => ({
+  const fileOf = async (m: Member & { isGroup: boolean }): Promise<CopyFile> => ({
     captureId: m.captureId,
     photoId: m.photoId ?? null,
     fileName: path.basename(m.files[0]?.ref ?? ""),
     bytes: await sizeOf(m),
+    removable: m.removable,
+    isGroup: m.isGroup,
   });
   let processed = 0;
   for (const group of groups.values()) {
@@ -136,21 +154,19 @@ async function findIdenticalCopies(ctx: JobContext<IdenticalCopies>, userId: str
       // Only stored JPEGs: a RAW or a file of the user's own folder is never offered for Trash.
       removable: m.removable && m.managed && [...m.kinds].every((k) => k === "jpeg"),
     }));
-    // Nothing to remove means nothing worth reading.
-    if (members.some((m, i) => i > 0 && m.removable)) {
-      const copies = await copiesIn(members, hashOf);
-      if (copies.length > 0) found.photos++;
-      // One row per kept file, its copies beside it.
-      const byKeep = new Map<string, { keep: CopyFile; copies: CopyFile[] }>();
-      for (const { copy, of } of copies) {
-        const row = byKeep.get(of.captureId) ?? { keep: await fileOf(of), copies: [] };
-        byKeep.set(of.captureId, row);
-        const file = await fileOf(copy);
-        row.copies.push(file);
-        found.captureIds.push(copy.captureId);
-        found.bytes += file.bytes;
+    // Two files at least, one of which may go: else nothing worth reading.
+    if (members.length > 1 && members.some((m) => m.removable)) {
+      for (const set of await identicalSets(members, hashOf)) {
+        const keep = defaultKeep(set);
+        found.photos++;
+        const files = await Promise.all(set.map(fileOf));
+        for (const f of files) {
+          if (f.captureId === keep.captureId) continue;
+          found.captureIds.push(f.captureId);
+          if (f.removable) found.bytes += f.bytes;
+        }
+        found.groups.push({ keep: keep.captureId, files });
       }
-      found.groups.push(...byKeep.values());
     }
     ctx.update({ processed: ++processed });
   }
@@ -160,4 +176,3 @@ async function findIdenticalCopies(ctx: JobContext<IdenticalCopies>, userId: str
 
 export const startIdenticalCopiesLook = (userId: string) =>
   identicalCopiesJob.start((ctx) => findIdenticalCopies(ctx, userId));
-

@@ -7,12 +7,13 @@ import { pool } from "@lifer/core/db.js";
 import { rawPixelSize } from "../uploads/exif.js";
 import { identicalCopiesJob, isKnownIdenticalCopy, startIdenticalCopiesLook } from "./identicalCopies.js";
 import { requireAuth } from "../auth/session.js";
-import { IdParams, Nullable, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
+import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { jobStatusFields } from "../lib/schema.js";
 import { galleryFiltersFor, searchGallery } from "../gallery/routes.js";
 import {
   DEFAULT_VERSION_FOLDERS,
   linkVersionTx,
+  promoteVersionTx,
   showVersionTx,
   splitVersionTx,
   startVersionGroupingPass,
@@ -52,7 +53,9 @@ const Version = Type.Object({
   isGroup: Type.Boolean(),
   shown: Type.Boolean(),
   rawOnly: Type.Boolean({ description: "Only RAW files: listed and switchable, but not counted as a version" }),
-  identicalCopy: Type.Boolean({ description: "The last look for identical copies found the same picture in another version" }),
+  identicalCopy: Type.Boolean({
+    description: "The last look for identical copies found the same picture in another version",
+  }),
 });
 
 const VersionFile = Type.Object({
@@ -381,6 +384,25 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
     },
   );
 
+  // Makes a version its photo's main file, the old main file becoming a version: so that file can
+  // go to Trash on its own (the identical copies review keeping another file).
+  app.post(
+    "/captures/:id/versions/promote",
+    {
+      preValidation: requireAuth,
+      config: notFoundOnInvalidId("Version not found"),
+      schema: { params: IdParams, response: replies(Ok) },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const done = await withVersionChanges(userId, (client, after) =>
+        promoteVersionTx(client, userId, request.params.id, after),
+      );
+      if (!done) return reply.code(404).send({ error: "Version not found" });
+      return { ok: true };
+    },
+  );
+
   // "Link to": files this photo as a version of another, joining its group when it has versions.
   // A photo with versions of its own is refused, not merged, so Undo (split it out) gives back
   // exactly what was there.
@@ -595,6 +617,8 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
     photoId: Nullable(Uuid()),
     fileName: Type.String(),
     bytes: Type.Number(),
+    removable: Type.Boolean({ description: "May go to Trash; a file with a RAW or not stored by Lifer stays" }),
+    isGroup: Type.Boolean({ description: "The photo's main file: promote another before it goes" }),
   });
   const CopiesStatus = Type.Object(
     jobStatusFields(
@@ -602,7 +626,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
         captureIds: Type.Array(Uuid()),
         photos: Type.Integer(),
         bytes: Type.Number(),
-        groups: Type.Array(Type.Object({ keep: CopyFile, copies: Type.Array(CopyFile) })),
+        groups: Type.Array(Type.Object({ keep: Uuid(), files: Type.Array(CopyFile) })),
       }),
     ),
   );

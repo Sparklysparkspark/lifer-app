@@ -3722,13 +3722,19 @@
         "review": {
           "open": "Review copies",
           "title": "Identical copies",
-          "description": "Each photo's kept file comes first, then its copies: the same picture, only their tags differ. Untick any to keep. Click a photo to compare them full size.",
-          "keep": "Kept",
+          "description": "Each photo's files that are the same picture, only their tags different. Tick the ones to move to Trash and leave the ones to keep; the plainest name is kept to start with. Click a photo to compare them full size.",
+          "keep": "Keep",
+          "trash": "Move to Trash",
+          "trashOne": "Move {name} to Trash",
+          "stays": "Stays: it has a RAW",
           "keepCaption": "Kept: {name}",
           "view": "Compare {name} full size",
-          "selected": "{count, plural, one {# copy} other {# copies}} selected, {size}",
+          "keepOne": "Keep at least one file of each photo.",
+          "keepOneHere": "Keep at least one of these.",
+          "selected": "{count, plural, one {# file} other {# files}} to move, {size}",
           "confirm": "{count, plural, =0 {Move to Trash} one {Move # to Trash} other {Move # to Trash}}"
         }
+
       }
     }
   },

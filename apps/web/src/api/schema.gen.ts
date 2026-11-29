@@ -6272,6 +6272,73 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/captures/{id}/versions/promote": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /captures/{id}/versions/promote */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/captures/{id}/versions/show": {
     parameters: {
       query?: never;
@@ -6845,19 +6912,18 @@ export interface paths {
                 photos: number;
                 bytes: number;
                 groups: {
-                  keep: {
+                  /** Format: uuid */
+                  keep: string;
+                  files: {
                     /** Format: uuid */
                     captureId: string;
                     photoId: string | null;
                     fileName: string;
                     bytes: number;
-                  };
-                  copies: {
-                    /** Format: uuid */
-                    captureId: string;
-                    photoId: string | null;
-                    fileName: string;
-                    bytes: number;
+                    /** @description May go to Trash; a file with a RAW or not stored by Lifer stays */
+                    removable: boolean;
+                    /** @description The photo's main file: promote another before it goes */
+                    isGroup: boolean;
                   }[];
                 }[];
               } | null;

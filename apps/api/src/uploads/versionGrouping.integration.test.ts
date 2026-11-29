@@ -273,6 +273,23 @@ describe.skipIf(!url)("photo versions", () => {
     expect(await visible()).toBe(7);
   });
 
+  it("makes a version the main file, the old main file and the other versions moving under it", async () => {
+    expect((await call("POST", `/api/captures/${ids.fox2}/versions/promote`)).json()).toEqual({ ok: true });
+    expect(await groupOf("fox2")).toBeNull();
+    expect(await groupOf("raw")).toMatchObject({ group_capture_id: ids.fox2, state: "linked" });
+    expect(await groupOf("fox3")).toMatchObject({ group_capture_id: ids.fox2, state: "linked" });
+    const hidden = await db.query<{ id: string; hidden: boolean }>(
+      `SELECT id, hidden_at IS NOT NULL AS hidden FROM captures_all WHERE id = ANY($1)`,
+      [[ids.fox2, ids.raw]],
+    );
+    expect(Object.fromEntries(hidden.rows.map((r) => [r.id, r.hidden]))).toEqual({
+      [ids.fox2]: false,
+      [ids.raw]: true,
+    });
+    // Only a linked version can be made the main file.
+    expect((await call("POST", `/api/captures/${ids.fox2}/versions/promote`)).statusCode).toBe(404);
+  });
+
   it("is idempotent", async () => {
     const before = await db.query(`SELECT capture_id, state FROM capture_versions WHERE user_id = $1 ORDER BY 1`, [
       USER,

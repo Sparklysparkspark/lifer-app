@@ -18,7 +18,7 @@ import { errorMessage } from "../../lib/errorMessage";
 import { openExternal } from "../../lib/openExternal";
 import { pickFolderNative } from "../../lib/pickFolderNative";
 import { notifyVersionChange } from "../../lib/photoVersions";
-import IdenticalCopiesReview, { type CopyGroup } from "./IdenticalCopiesReview";
+import IdenticalCopiesReview, { type CopiesPlan, type CopyGroup } from "./IdenticalCopiesReview";
 import { formatBytes } from "../../lib/format";
 import { photosDeleted } from "../../lib/resource";
 import { useToast } from "../../hooks/useToast";
@@ -204,19 +204,23 @@ function IdenticalCopiesRow() {
       ? status.result
       : null;
   const groups = (result?.groups ?? [])
-    .map((g) => ({ ...g, copies: g.copies.filter((c) => !gone.has(c.captureId)) }))
-    .filter((g) => g.copies.length > 0);
-  const left = groups.flatMap((g) => g.copies);
+    .map((g) => ({ ...g, files: g.files.filter((f) => !gone.has(f.captureId)) }))
+    .filter((g) => g.files.length > 1 && g.files.some((f) => f.removable));
+  // Every file past the one each photo keeps.
+  const left = groups.flatMap((g) => g.files.filter((f) => f.captureId !== g.keep));
 
   async function start() {
     setError(null);
     setGone(new Set());
     setLookedHere(await look.start(COPIES));
   }
-  async function moveToTrash(captureIds: string[]) {
+  async function moveToTrash(plan: CopiesPlan) {
+    const captureIds = plan.trash;
     setBusy(true);
     setError(null);
     try {
+      // A photo's main file going hands its versions to the file kept first.
+      for (const id of plan.promote) await api.post(apiPath("/captures/{id}/versions/promote", { id }), {});
       await api.post("/captures/batch-delete", { captureIds });
     } catch (err) {
       setError(errorMessage(err, t("settings.versions.copies.trashFailed")));
@@ -240,7 +244,9 @@ function IdenticalCopiesRow() {
               setGone((prev) => new Set([...prev].filter((id) => !captureIds.includes(id))));
               photosDeleted();
               notifyVersionChange();
-            })().catch((err: unknown) => toast.error(errorMessage(err, t("trash.restoreManyFailed", { count: captureIds.length })))),
+            })().catch((err: unknown) =>
+              toast.error(errorMessage(err, t("trash.restoreManyFailed", { count: captureIds.length }))),
+            ),
         },
       ],
     });
@@ -290,7 +296,7 @@ function IdenticalCopiesRow() {
           groups={groups}
           busy={busy}
           onClose={() => setReviewing(false)}
-          onConfirm={(ids) => void moveToTrash(ids)}
+          onConfirm={(plan) => void moveToTrash(plan)}
         />
       )}
     </SettingRow>

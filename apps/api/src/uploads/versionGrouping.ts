@@ -274,6 +274,34 @@ export async function splitVersionTx(
 }
 
 /** Runs `fn` in a transaction, then the after-commit bookkeeping hiding and unhiding needs. */
+/** Makes a linked version its photo's main file: the other versions move under it and the old
+ *  main file becomes one of them. Used before the old main file goes to Trash, so the versions
+ *  kept don't go with it. False when `captureId` isn't a linked version of the user's. */
+export async function promoteVersionTx(
+  client: PoolClient,
+  userId: string,
+  captureId: string,
+  after: { covers: HiddenCover[]; recrop: string[]; species: Set<string> },
+): Promise<boolean> {
+  const res = await client.query<{ group_capture_id: string; evidence: VersionEvidence }>(
+    `SELECT group_capture_id, evidence FROM capture_versions
+     WHERE capture_id = $1 AND user_id = $2 AND state = 'linked' FOR UPDATE`,
+    [captureId, userId],
+  );
+  const row = res.rows[0];
+  if (!row) return false;
+  const oldHead = row.group_capture_id;
+  // Each capture shows its own photo again before the files change places.
+  await showVersionTx(client, oldHead, null, after.recrop);
+  await client.query(`DELETE FROM capture_versions WHERE capture_id = $1`, [captureId]);
+  await client.query(
+    `UPDATE capture_versions SET group_capture_id = $1, displayed = false WHERE group_capture_id = $2`,
+    [captureId, oldHead],
+  );
+  await unhideCapturesTx(client, userId, [captureId], after.species);
+  return linkVersionTx(client, userId, oldHead, captureId, row.evidence, after);
+}
+
 export async function withVersionChanges<T>(
   userId: string,
   fn: (client: PoolClient, after: { covers: HiddenCover[]; recrop: string[]; species: Set<string> }) => Promise<T>,
