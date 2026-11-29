@@ -22,9 +22,11 @@ import styles from "../components/landing/landing.module.css";
 
 // Screenshots are 1600 x 1000 (scripts/capture-screenshots.mjs); the scatter is cropped to its card.
 const SIZES: Record<string, [number, number]> = { "stats-scatter": [1220, 489], metadata: [900, 785] };
+// Through the bundler, so each screenshot's URL carries a hash of its content: a retaken one is
+// never served from a cache under the old name.
 const img = (name: string, file: string): Shot => {
   const [width, height] = SIZES[name] ?? [1600, 1000];
-  return { src: `/img/${file}.jpg`, width, height };
+  return { src: (require(`@site/static/img/${file}.jpg`) as { default: string }).default, width, height };
 };
 const shots = (name: string) => ({ light: img(name, name), dark: img(name, `${name}-dark`) });
 
