@@ -115,9 +115,12 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
       let fingerprint: string | null = null;
       // A resumable upload used here (uploadId): kept for a retry when the import fails.
       let resumable: ReceivedFile | null = null;
+      // A RAW clip's proxy (proxyUploadId): its picture and playable copy, then let go.
+      let proxy: ReceivedFile | null = null;
       // Whatever way this request ends, the temp file goes with it (the video is moved into the
       // library before that).
       reply.raw.once("finish", () => {
+        if (proxy) void proxy.finish(reply.statusCode < 400);
         if (resumable) void resumable.finish(reply.statusCode < 400);
         else if (tmpPath) rmSync(tmpPath, { force: true });
       });
@@ -178,6 +181,15 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
         }
         tmpPath = claimed;
         fingerprint = fields.stagedId;
+      }
+
+      if (spec.kind === "video" && fields.proxyUploadId) {
+        try {
+          proxy = await claimUploadById(request.user!.id, fields.proxyUploadId);
+        } catch (err) {
+          if (isUploadSourceError(err)) return reply.code(err.statusCode).send({ error: err.message });
+          throw err;
+        }
       }
 
       const speciesId = fields.speciesId;
@@ -274,7 +286,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
       try {
         derivatives =
           spec.kind === "video"
-            ? await generateVideoDerivatives(tmpPath, photoId)
+            ? await generateVideoDerivatives(tmpPath, photoId, proxy?.path ?? null)
             : { ...(await generateAudioDerivatives(tmpPath, photoId)), previewPath: null };
         const folder = await speciesFolder(userId, species.id, tripBaseDir ?? chosenVolume?.baseDir ?? ORIGINALS_DIR, {
           subfolder: spec.subfolder,

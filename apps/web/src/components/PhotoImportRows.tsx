@@ -38,6 +38,7 @@ import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { skipKind, type SkipKind } from "./importReview/compareQueue";
 import { isRawFile, VENDOR_RAW_EXTENSIONS } from "../lib/rawExtensions";
 import { isBrowserDisplayable, isVideoFile, photoFormatOf, PHOTO_ACCEPT, VIDEO_ACCEPT } from "../lib/photoFormats";
+import { withProxies } from "../lib/videoProxies";
 import {
   computeClientVectors,
   recordServerMatching,
@@ -92,6 +93,9 @@ const STAYED_WHY = {
 // RAW and HEIC files often have an empty MIME type, so those match by extension.
 const importable = (f: File) => photoFormatOf(f) != null || isRawFile(f.name) || isVideoFile(f);
 
+// A RAW clip's proxy has its own upload, kept apart from the clip's.
+const proxyKey = (key: string) => `${key}:proxy`;
+
 // Species suggestions are one-click only; nothing is ever assigned automatically.
 type RowStatus = "pending" | "ready" | "uploading" | "done" | "error";
 
@@ -117,6 +121,9 @@ interface ImportRow extends ReviewRowBase {
   stagedId?: string | null;
   /** Imports via /uploads/video and gets suggestions from sampled frames; no duplicate check. */
   isVideo?: boolean;
+  /** A RAW clip's proxy from the same import (the camera's MP4 or MOV of the clip): its frames
+   *  give the suggestions, picture and playable copy. */
+  proxy?: File;
   /** From /uploads/inspect: the animal's box in percent of the preview, when matching found it. */
   subject?: { x: number; y: number; w: number; h: number } | null;
   /** The automatic suggestions, kept while the user's chosen animal (chosenBox) has its own. */
@@ -544,8 +551,9 @@ export default function PhotoImportRows({
     rememberSkipped(files).catch(ignore("Couldn't remember the photos left out"));
   }
 
-  function addRows(files: File[]) {
-    if (files.length === 0) return;
+  function addRows(added: File[]) {
+    if (added.length === 0) return;
+    const { files, proxyOf } = withProxies(added);
     const newRows: ImportRow[] = files.map((file) => ({
       key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`,
       file,
@@ -557,6 +565,7 @@ export default function PhotoImportRows({
       isRaw: isRawFile(file.name),
       previewFromServer: isRawFile(file.name) || (!isVideoFile(file) && !isBrowserDisplayable(file)),
       isVideo: isVideoFile(file),
+      proxy: proxyOf.get(file),
       isInspecting: true,
       inspectedRegion: suggestEnabled ? regionId : null,
     }));
@@ -574,7 +583,9 @@ export default function PhotoImportRows({
     const keys = new Set(list.map((r) => r.key));
     setRows((prev) => prev.map((r) => (keys.has(r.key) && !r.isInspecting ? { ...r, isInspecting: true } : r)));
     return mapWithConcurrency(list, roomy ? INSPECT_CONCURRENCY : 1, async (row) =>
-      row.isVideo ? inspectVideoFile(row.key, row.file, forRegion) : inspectFile(row.key, row.file, forRegion, true),
+      row.isVideo
+        ? inspectVideoFile(row.key, row.proxy ?? row.file, forRegion, row.proxy ? proxyKey(row.key) : row.key)
+        : inspectFile(row.key, row.file, forRegion, true),
     );
   }
 
@@ -728,12 +739,12 @@ export default function PhotoImportRows({
 
   // Video version: suggestions from frames sampled across the clip, no duplicate check. Sent
   // once as a resumable upload that the import then reuses; a 410 resends it once.
-  async function inspectVideoFile(key: string, file: File, forRegionId: string | null) {
+  async function inspectVideoFile(key: string, file: File, forRegionId: string | null, uploadKey = key) {
     const isLatest = startInspect(key);
     try {
       const upload = (fresh: boolean) => {
-        if (fresh) uploadsRef.current.delete(key);
-        return ensureUploaded(key, file);
+        if (fresh) uploadsRef.current.delete(uploadKey);
+        return ensureUploaded(uploadKey, file);
       };
       const res = await suggestSpeciesFromVideo(upload, forRegionId);
       if (!isLatest()) return;
@@ -1050,6 +1061,7 @@ export default function PhotoImportRows({
             // A 410 on the reused upload sends the file again.
             post: async (endpoint, uploadId, addFields) => {
               const rawUploadId = raw ? await ensureUploaded(raw.key, raw.file) : null;
+              const proxyUploadId = row.proxy ? await ensureUploaded(proxyKey(row.key), row.proxy) : null;
               // Only a file read from its folder on this computer can be moved; a RAW and its
               // JPG go together or not at all.
               const from = moving && !row.isVideo ? pathsRef.current.get(row.file) : undefined;
@@ -1063,6 +1075,7 @@ export default function PhotoImportRows({
                 addFields: (form) => {
                   addFields(form);
                   if (rawUploadId) form.append("rawUploadId", rawUploadId);
+                  if (proxyUploadId) form.append("proxyUploadId", proxyUploadId);
                   if (moveBoth) form.append("moveSourcePath", from);
                   if (moveBoth && rawFrom) form.append("moveRawSourcePath", rawFrom);
                 },
@@ -1071,6 +1084,7 @@ export default function PhotoImportRows({
           },
         );
         for (const k of keys) uploadsRef.current.delete(k);
+        uploadsRef.current.delete(proxyKey(row.key));
         if (outcome.kind === "rejected") {
           // The server read a reject this screen hadn't seen yet (the check failed or was still
           // running), and the import skips those.

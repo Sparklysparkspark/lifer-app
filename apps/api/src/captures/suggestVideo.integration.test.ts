@@ -204,4 +204,56 @@ describe.skipIf(!url)("video species suggestions by uploadId", () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json()).toMatchObject({ suggestions: [], code: "raw_video", uploadId: id });
   }, 60_000);
+
+  it("imports a RAW clip with its proxy: the proxy gives the picture and the playable copy", async () => {
+    const ffmpeg = createRequire(import.meta.url)("ffmpeg-static") as string;
+    const proxyPath = path.join(dataDir, "proxy.mp4");
+    execFileSync(
+      ffmpeg,
+      [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=2:size=64x48:rate=10",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:v",
+        "libx264",
+        proxyPath,
+      ],
+      { stdio: "ignore" },
+    );
+    const cookies = { [cookieName]: SESSION };
+    const { id: proxyUploadId } = await tusUpload(app, readFileSync(proxyPath), {
+      headers: CLIENT,
+      cookies,
+      filename: "A001C003.MP4",
+      filetype: "video/mp4",
+      chunkSize: 4096,
+    });
+    const f = new FormData();
+    f.append("speciesId", SPECIES);
+    f.append("proxyUploadId", proxyUploadId);
+    f.append("file", new Blob([new Uint8Array(4096).fill(3)]), "A001C003.CRM");
+    const body = new Response(f);
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/uploads/video",
+      payload: Buffer.from(await body.arrayBuffer()),
+      headers: { ...CLIENT, "content-type": body.headers.get("content-type")! },
+      cookies,
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const row = (
+      await db.query<{ ref: string; preview_path: string | null; width: number }>(
+        `SELECT o.ref, p.preview_path, p.width FROM photos p
+           JOIN originals o ON o.capture_id = p.capture_id AND o.kind = 'video' WHERE p.id = $1`,
+        [res.json().photoId],
+      )
+    ).rows[0];
+    expect(row.ref).toMatch(/\.crm$/i);
+    expect(row.preview_path).toBeTruthy();
+    expect(row.width).toBe(64);
+  }, 60_000);
 });

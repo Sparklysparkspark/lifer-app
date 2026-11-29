@@ -1,6 +1,6 @@
 // Derivative generation via sharp/libvips. The app renders from these WebP copies, never from the
 // original.
-import { utimes } from "node:fs/promises";
+import { copyFile, utimes } from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -345,6 +345,20 @@ async function posterPng(filePath: string): Promise<Buffer> {
   return stdout;
 }
 
+// A proxy that plays as it is still becomes the preview, copied, so the RAW clip has something to play.
+async function withPreview(
+  derivatives: VideoDerivativePaths,
+  proxyPath: string,
+  photoId: string,
+): Promise<VideoDerivativePaths> {
+  if (derivatives.previewPath) return derivatives;
+  const previewDir = path.join(APP_DATA_DIR, "video-preview");
+  await ensureDir(previewDir);
+  const previewPath = path.join(previewDir, `${photoId}.mp4`);
+  await copyFile(proxyPath, previewPath);
+  return { ...derivatives, previewPath };
+}
+
 // A plain dark 16:9 picture for a video whose frames can't be read, as display and thumb.
 async function placeholderVideoDerivatives(
   displayDir: string,
@@ -368,8 +382,14 @@ async function placeholderVideoDerivatives(
 }
 
 // Under APP_DATA_DIR like the image derivatives: the poster and preview can be rebuilt from the
-// original.
-export async function generateVideoDerivatives(filePath: string, photoId: string): Promise<VideoDerivativePaths> {
+// original. `viewedThrough` is a RAW clip's proxy: the frames come from it and it always becomes the
+// playable copy, since the RAW itself plays nowhere.
+export async function generateVideoDerivatives(
+  filePath: string,
+  photoId: string,
+  viewedThrough: string | null = null,
+): Promise<VideoDerivativePaths> {
+  if (viewedThrough) return withPreview(await generateVideoDerivatives(viewedThrough, photoId), viewedThrough, photoId);
   // Null only when ffmpeg-static's install failed to fetch a binary: a real installation problem.
   if (!ffmpegPath) throw new Error("ffmpeg binary not found: reinstall dependencies");
   const displayDir = path.join(APP_DATA_DIR, "display");

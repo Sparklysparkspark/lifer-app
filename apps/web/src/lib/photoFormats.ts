@@ -85,6 +85,9 @@ export function isBrowserDisplayable(file: { name: string; type: string }): bool
   return format != null && PHOTO_FORMATS[format].browserDisplayable;
 }
 
+/** Canon, Nikon N-RAW, Blackmagic or RED RAW video: kept as it is, its frames unread. */
+export const isRawVideoName = (name: string) => /\.(crm|nev|braw|r3d)$/i.test(name);
+
 export function isVideoFile(file: { name: string; type: string }): boolean {
   return VIDEO_MIME_TYPES.includes(file.type) || VIDEO_EXTENSIONS.includes(extname(file.name));
 }
