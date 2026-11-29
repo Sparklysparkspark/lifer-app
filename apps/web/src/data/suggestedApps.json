@@ -15,16 +15,16 @@
       "feed": "https://updates.preenwildlife.com/{channel}/latest.json",
       "channel": "stable",
       "hosts": ["updates.preenwildlife.com", "dl.preenwildlife.com"],
-      "minisignKeys": ["PLACEHOLDER"],
+      "minisignKeys": ["RWTE72CdANNXvh9PxVMVk+bAmHowdFUTU8l0gsbptH56xKaaMN2EpTUQ"],
       "pending": true,
       "platforms": {
         "darwin-aarch64": {
           "format": "dmg",
-          "signer": "PLACEHOLDER"
+          "signer": "6NW668B62U"
         },
         "darwin-x86_64": {
           "format": "dmg",
-          "signer": "PLACEHOLDER"
+          "signer": "6NW668B62U"
         },
         "windows-x86_64": {
           "format": "nsis",
