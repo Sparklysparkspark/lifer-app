@@ -39,29 +39,48 @@ const get = async (path) => {
 const { tree } = await (await get(`/api/collection/tree?include=uncollected&regionId=${REGION}`)).json();
 
 // Only photos the user edited go on the site: a RAW straight off the card isn't one they'd show.
-const candidates = [
-  ...new Set(
-    tree.flatMap(function ids(n) {
-      return [...(n.photoId ? [n.photoId] : []), ...(n.children ?? []).flatMap(ids)];
-    }),
-  ),
-];
+// Every edited photo, and each species' best (highest rated) one.
 const edited = new Set();
-for (let i = 0; i < candidates.length; i += 100) {
-  const ids = candidates
-    .slice(i, i + 100)
-    .map((id) => `photoId=${id}`)
-    .join("&");
-  const { items } = await (await get(`/api/gallery?includeRaw=0&limit=500&${ids}`)).json();
-  for (const it of items) edited.add(it.photoId);
+const bestEdited = new Map();
+for (let cursor = null, first = true; first || cursor; first = false) {
+  const page = await (
+    await get(`/api/gallery?includeRaw=0&limit=500${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)
+  ).json();
+  for (const it of page.items) {
+    edited.add(it.photoId);
+    const best = bestEdited.get(it.speciesId);
+    if (!best || (it.qualityRating ?? 0) > best.rating)
+      bestEdited.set(it.speciesId, { id: it.photoId, rating: it.qualityRating ?? 0 });
+  }
+  cursor = page.nextCursor;
 }
 
 // Only the user's own photos go on the site, never catalogue reference photos (other people's).
+// A species shows its featured photo when that's edited, else its best edited one; a group shows
+// its own when edited, else the first of its species' picks.
 const photos = new Set();
+const slugOf = new Map();
+const pickOf = (n) => {
+  if (n.rank === "species") {
+    if (!n.collected) return undefined;
+    // A species with nothing edited yet keeps its featured photo, so every photographed species
+    // still shows one.
+    const id = n.photoId && edited.has(n.photoId) ? n.photoId : (bestEdited.get(n.speciesId)?.id ?? n.photoId);
+    if (id && !slugOf.has(id)) slugOf.set(id, n.name.replace(/[^A-Za-z0-9-]/g, "_"));
+    return id;
+  }
+  if (n.photoId && edited.has(n.photoId)) return n.photoId;
+  for (const c of n.children ?? []) {
+    const id = pickOf(c);
+    if (id) return id;
+  }
+  return undefined;
+};
 const photoOf = (n) => {
-  if (!n.collected || !n.photoId || !edited.has(n.photoId)) return undefined;
-  photos.add(n.photoId);
-  return n.photoId.slice(0, 8);
+  const id = pickOf(n);
+  if (!id) return undefined;
+  photos.add(id);
+  return id.slice(0, 8);
 };
 const tiersOf = (t) => Object.fromEntries(TIERS.filter((k) => t?.[k]).map((k) => [k, t[k]]));
 // The demo's rings are class, order, family, species: genera are skipped.
@@ -92,14 +111,7 @@ const out = tree
 
 rmSync(IMG, { recursive: true, force: true });
 mkdirSync(IMG, { recursive: true });
-// The square each species card shows, cut to the user's crop; a group's cover is one of its species.
-const slugOf = new Map();
-const walk = (n) => {
-  if (n.rank === "species" && n.collected && n.photoId && !slugOf.has(n.photoId))
-    slugOf.set(n.photoId, n.name.replace(/[^A-Za-z0-9-]/g, "_"));
-  (n.children ?? []).forEach(walk);
-};
-tree.forEach(walk);
+// The square each species card shows, cut to the user's crop (slugOf, filled while picking).
 for (const id of photos) {
   const slug = slugOf.get(id);
   const path = slug ? `/api/companion/v1/square/species/${slug}?photo=${id}` : `/api/photos/${id}/thumb`;
