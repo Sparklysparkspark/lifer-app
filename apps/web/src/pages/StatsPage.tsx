@@ -29,6 +29,7 @@ import { useStatsData } from "./stats/useStatsData";
 import { useStatsDownloads } from "./stats/useStatsDownloads";
 import StatsPhotosPopover from "./stats/StatsPhotosPopover";
 import PhotoSetModal from "./stats/PhotoSetModal";
+import LibraryPhotoViewer from "../components/LibraryPhotoViewer";
 import { slidesFor, type PhotoSetPhoto } from "./stats/photoSet";
 import { api, apiPath } from "../api/client";
 import { formatNumber } from "../lib/format";
@@ -85,7 +86,7 @@ export default function StatsPage() {
   const [exifMetric, setExifMetric] = useState<ExifMetric>("focalLength");
   const [scatterX, setScatterX] = useState<ScatterAxisKey>("focalLength");
   const [scatterY, setScatterY] = useState<ScatterAxisKey>("shutterSeconds");
-  const [lightbox, setLightbox] = useState<{ slides: LightboxSlide[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ photos: PhotoSetPhoto[]; index: number } | null>(null);
   // A chart mark's photos as a grid (a scatter dot's View all, an EXIF bar).
   const [photoSet, setPhotoSet] = useState<PhotoSet | null>(null);
   // The timeline's picked dates, in the URL so Back and reload keep them.
@@ -268,7 +269,7 @@ export default function StatsPage() {
             onXChange={setScatterX}
             onYChange={setScatterY}
             onOpenPoints={(points, startIndex) =>
-              setLightbox({ index: startIndex, slides: slidesFor(pointPhotos(points)) })
+              setLightbox({ index: startIndex, photos: pointPhotos(points) })
             }
             onViewAll={(points, title) => setPhotoSet({ title, photos: pointPhotos(points) })}
           />
@@ -302,6 +303,7 @@ export default function StatsPage() {
           title={photoSet.title}
           photos={photoSet.photos}
           onClose={() => setPhotoSet(null)}
+          onChanged={data.retry}
           footer={
             <Button
               variant="secondary"
@@ -315,11 +317,13 @@ export default function StatsPage() {
         />
       )}
       {lightbox && (
-        <Lightbox
-          slides={lightbox.slides}
+        <LibraryPhotoViewer
+          photoIds={lightbox.photos.map((p) => p.photoId)}
+          slides={slidesFor(lightbox.photos)}
           index={lightbox.index}
           onIndexChange={(index) => setLightbox({ ...lightbox, index })}
           onClose={() => setLightbox(null)}
+          onChanged={data.retry}
         />
       )}
     </div>

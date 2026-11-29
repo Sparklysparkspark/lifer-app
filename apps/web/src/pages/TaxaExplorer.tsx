@@ -14,7 +14,8 @@ import { apiPath } from "../api/client";
 import Button from "../components/Button";
 import EmptyState from "../components/EmptyState";
 import FilterPopover from "../components/FilterPopover";
-import Lightbox, { type LightboxSlide } from "../components/Lightbox";
+import type { LightboxSlide } from "../components/Lightbox";
+import LibraryPhotoViewer from "../components/LibraryPhotoViewer";
 import Menu, { MenuItems, MenuPanel } from "../components/Menu";
 import { TargetIcon } from "../components/MarkIcon";
 import Modal from "../components/Modal";
@@ -299,7 +300,7 @@ export default function TaxaExplorer() {
   const [listOpen, setListOpen] = useState(false);
   const [option, setOption] = useState(0);
   const listId = useId();
-  const [lightbox, setLightbox] = useState<{ slides: LightboxSlide[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ nodes: TreeNode[]; index: number } | null>(null);
 
   const rows = useMemo(
     () => (index ? visibleRows(index, expanded, { focus, genus }) : []),
@@ -368,7 +369,7 @@ export default function TaxaExplorer() {
   const openRowPhoto = (row: VisibleRow) => {
     const at = rowPhotos.indexOf(row);
     if (at < 0) return;
-    setLightbox({ index: at, slides: rowPhotos.map((r) => slideFor(r.node, label(r.node))) });
+    setLightbox({ index: at, nodes: rowPhotos.map((r) => r.node) });
   };
   // The collected species Random can jump to: under the selection, never the selection itself.
   const randomPool = (id: string | null) => {
@@ -490,7 +491,7 @@ export default function TaxaExplorer() {
             }
           : null
       }
-      onOpenPhotos={(nodes, start) => setLightbox({ index: start, slides: nodes.map((n) => slideFor(n, label(n))) })}
+      onOpenPhotos={(nodes, start) => setLightbox({ index: start, nodes })}
       marks={marksFor(selectedEntry.node, label(selectedEntry.node))}
       rarity={rarity}
       regionName={regionId ? (regions.breadcrumb.at(-1)?.name ?? null) : null}
@@ -1036,11 +1037,13 @@ export default function TaxaExplorer() {
           </Menu>
         )}
         {lightbox && (
-          <Lightbox
-            slides={lightbox.slides}
+          <LibraryPhotoViewer
+            photoIds={lightbox.nodes.map((n) => n.photoId ?? "")}
+            slides={lightbox.nodes.map((n) => slideFor(n, label(n)))}
             index={lightbox.index}
             onIndexChange={(i) => setLightbox({ ...lightbox, index: i })}
             onClose={() => setLightbox(null)}
+            onChanged={() => void res.reload()}
           />
         )}
       </main>

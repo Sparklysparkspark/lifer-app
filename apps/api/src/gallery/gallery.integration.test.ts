@@ -209,6 +209,13 @@ describe.skipIf(!url)("GET /gallery keyset pages", () => {
     expect((await get(`/gallery?ratingMin=6`)).status).toBe(400);
   });
 
+  it("lists only the photos asked for by id", async () => {
+    const all = (await get(`/gallery?limit=3`)).body.items as Array<{ photoId: string }>;
+    const ids = all.slice(0, 2).map((i) => i.photoId);
+    const picked = (await get(`/gallery?${ids.map((id) => `photoId=${id}`).join("&")}`)).body.items;
+    expect(picked.map((i: { photoId: string }) => i.photoId).sort()).toEqual([...ids].sort());
+  });
+
   it("filters by the number of animals, leaving the photo's edit time alone", async () => {
     const before = await db.query(`SELECT max(updated_at) AS t FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`UPDATE captures_all SET subject_count = quality_rating WHERE user_id = $1`, [USER]);

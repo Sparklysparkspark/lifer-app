@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, apiPath, type ApiResponse } from "../api/client";
 import EmptyState from "../components/EmptyState";
-import Lightbox, { type LightboxSlide } from "../components/Lightbox";
+import type { LightboxSlide } from "../components/Lightbox";
+import LibraryPhotoViewer from "../components/LibraryPhotoViewer";
 import ProgressiveImg from "../components/ProgressiveImg";
 import PageHeader from "../components/PageHeader";
 import Select from "../components/Select";
@@ -49,7 +50,7 @@ export default function YearInReviewPage() {
   const [failed, setFailed] = useState(false);
   // Bumped by Retry to ask again.
   const [attempt, setAttempt] = useState(0);
-  const [lightbox, setLightbox] = useState<{ slides: LightboxSlide[]; index: number } | null>(null);
+  const [lightbox, setLightbox] = useState<{ photoIds: string[]; slides: LightboxSlide[]; index: number } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -157,7 +158,11 @@ export default function YearInReviewPage() {
                   <button
                     type="button"
                     aria-label={t("yearInReview.openPhoto", { name: name(f) })}
-                    onClick={() => setLightbox({ slides: firstSlides, index: firstsWithPhotos.indexOf(f) })}
+                    onClick={() => setLightbox({
+                        photoIds: firstsWithPhotos.map((p) => p.photoId!),
+                        slides: firstSlides,
+                        index: firstsWithPhotos.indexOf(f),
+                      })}
                     className={photoButton}
                   >
                     <ProgressiveImg
@@ -190,7 +195,7 @@ export default function YearInReviewPage() {
                 <button
                   type="button"
                   aria-label={t("yearInReview.openBestPhoto")}
-                  onClick={() => setLightbox({ slides: bestSlides, index: i })}
+                  onClick={() => setLightbox({ photoIds: data.bestPhotos.map((b) => b.photoId), slides: bestSlides, index: i })}
                   className={photoButton}
                 >
                   <ProgressiveImg
@@ -265,11 +270,13 @@ export default function YearInReviewPage() {
         </section>
       )}
       {lightbox && (
-        <Lightbox
+        <LibraryPhotoViewer
+          photoIds={lightbox.photoIds}
           slides={lightbox.slides}
           index={lightbox.index}
           onIndexChange={(index) => setLightbox({ ...lightbox, index })}
           onClose={() => setLightbox(null)}
+          onChanged={() => setAttempt((a) => a + 1)}
         />
       )}
     </main>

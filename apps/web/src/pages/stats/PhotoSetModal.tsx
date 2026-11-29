@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import Modal from "../../components/Modal";
 import PhotoGrid, { type PhotoGridSelection, type PhotoGridTileData } from "../../components/PhotoGrid";
-import Lightbox from "../../components/Lightbox";
+import LibraryPhotoViewer from "../../components/LibraryPhotoViewer";
 import { slidesFor, type PhotoSetPhoto } from "./photoSet";
 
 const NO_SELECT: PhotoGridSelection = { selectMode: false, selectedIds: new Set(), toggle: () => {} };
@@ -16,7 +16,10 @@ export default function PhotoSetModal({
   onClose,
   footer,
   description,
+  onChanged,
 }: {
+  /** Refreshes the page after a photo is rated, corrected or deleted in the viewer. */
+  onChanged?: () => void;
   title: string;
   photos: PhotoSetPhoto[];
   onClose: () => void;
@@ -25,6 +28,7 @@ export default function PhotoSetModal({
 }) {
   const [index, setIndex] = useState<number | null>(null);
   const slides = useMemo(() => slidesFor(photos), [photos]);
+  const photoIds = useMemo(() => photos.map((p) => p.photoId), [photos]);
   return (
     <>
       <Modal open size="lg" title={title} description={description} onClose={onClose} footer={footer}>
@@ -38,7 +42,14 @@ export default function PhotoSetModal({
         />
       </Modal>
       {index !== null && slides[index] && (
-        <Lightbox slides={slides} index={index} onIndexChange={setIndex} onClose={() => setIndex(null)} />
+        <LibraryPhotoViewer
+          photoIds={photoIds}
+          slides={slides}
+          index={index}
+          onIndexChange={setIndex}
+          onClose={() => setIndex(null)}
+          onChanged={onChanged}
+        />
       )}
     </>
   );

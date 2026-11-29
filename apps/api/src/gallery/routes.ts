@@ -181,6 +181,8 @@ export interface GalleryFilters {
   /** Also photos with no coordinates set to exactly one of these regions, alongside the bbox's
    *  (a map cluster's dots and rings in one list). */
   orRegionOnly?: string[];
+  /** Only these photos, for a page that lists photos of its own (Stats, Year in Review). */
+  photoIds?: string[];
   /** Only photos whose point lies inside this saved place's radius. */
   spotId?: string | null;
   /** Only photos near this saved place but not filed under its name. */
@@ -252,6 +254,7 @@ export const GalleryFilterQuery = Type.Object({
       description: "Only photos with coordinates in this box: west,south,east,north in degrees",
     }),
   ),
+  photoId: Many(Uuid(), "Only these photos"),
   spotId: Type.Optional(Uuid({ description: "Only photos whose coordinates fall inside this saved place" })),
   nearSpotId: Type.Optional(
     Uuid({ description: "Only photos near this saved place but not filed under its name, as the Places page offers" }),
@@ -398,6 +401,7 @@ export function parseGalleryFilters(q: GalleryFilterQuery): GalleryFilters | { e
     morphs: distinct(q.morph?.map((m) => m.trim().toLowerCase())),
     bbox: bbox as [number, number, number, number] | null,
     orRegionOnly: distinct(q.orRegionOnly),
+    photoIds: distinct(q.photoId),
     spotId: q.spotId || null,
     nearSpotId: q.nearSpotId || null,
     tripIds: distinct(q.tripId),
@@ -510,6 +514,7 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
     f.plumages.length > 0 ? `AND lower(c.plumage) = ANY(${param(f.plumages)}::text[])` : "",
     f.morphs.length > 0 ? `AND lower(c.morph) = ANY(${param(f.morphs)}::text[])` : "",
     mapAreaSql(f, param),
+    f.photoIds?.length ? `AND p.id = ANY(${param(f.photoIds)}::uuid[])` : "",
     insideSpotSql(f.spotId, param),
     nearSpotSql(f.nearSpotId, param),
     f.tripIds.length > 0 ? `AND c.trip_id = ANY(${param(f.tripIds)}::uuid[])` : "",

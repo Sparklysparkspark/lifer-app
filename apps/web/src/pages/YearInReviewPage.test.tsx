@@ -9,6 +9,8 @@ vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: { get: (...a: unknown[]) => get(...a) },
 }));
+// The library lookup has its own test; here the page's own slides pass straight through.
+vi.mock("../hooks/useLibrarySlides", () => ({ useLibrarySlides: (_ids: string[], slides: LightboxSlide[]) => slides }));
 vi.mock("../components/Lightbox", () => ({
   default: (p: { slides: LightboxSlide[]; index: number; onClose: () => void }) => (
     <div data-testid="viewer" data-count={p.slides.length} data-url={p.slides[p.index].url}>
