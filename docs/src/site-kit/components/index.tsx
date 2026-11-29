@@ -94,7 +94,8 @@ export function ScreenshotFrame({
   priority?: boolean;
 }) {
   const base = useBaseUrl("/");
-  const url = (p: string) => (p.startsWith("/") ? base + p.slice(1) : p);
+  // A bundled image's URL already carries the base; a path under static/ doesn't.
+  const url = (p: string) => (p.startsWith(base) || !p.startsWith("/") ? p : base + p.slice(1));
   const img = (s: Shot, cls: string, lazy: boolean) => (
     <img
       className={cls}
