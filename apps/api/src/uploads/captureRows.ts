@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import type { CullMarks } from "@lifer/shared";
 import type { ExtractedExif } from "./exif.js";
+import { regionForPhotoPlace } from "../regions/photoPlace.js";
 
 type Queryable = Pick<PoolClient, "query">;
 
@@ -65,7 +66,8 @@ export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<st
       c.exif.iso,
       c.exif.rating,
       c.tripId ?? null,
-      c.regionId ?? null,
+      // A region chosen at import wins; else the one the file's location fields name.
+      c.regionId ?? (c.exif.place ? await regionForPhotoPlace(db, c.exif.place) : null),
       c.locationLabel ?? null,
       c.cull?.verdict ?? null,
       c.cull?.label ?? null,

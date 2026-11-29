@@ -46,6 +46,16 @@ export interface ExtractedExif {
   /** How the animal looks, from the file's keywords ("male", "juvenile", "dark morph"), or its
    *  sidecar's when the file names none. Absent where not read. */
   appearance?: Appearance;
+  /** The province and country written in the file's location fields (or its sidecar's), so a
+   *  library read again finds each photo's region. Absent where not read. */
+  place?: FilePlace | null;
+}
+
+export interface FilePlace {
+  country: string | null;
+  /** Two letters (XMP) or three (IPTC-IIM). */
+  countryCode: string | null;
+  state: string | null;
 }
 
 function ratingOf(tags: Record<string, unknown>): number | null {
@@ -188,7 +198,36 @@ export async function extractExif(filePath: string, tags?: ExifTags): Promise<Ex
     iso: typeof tags.ISO === "number" ? tags.ISO : null,
     rating: ratingOf(asTagRecord(tags)) ?? (await sidecarRating(filePath)),
     appearance: await keywordAppearance(filePath, tags),
+    place: await filePlace(filePath, tags),
   };
+}
+
+/** The province and country in a file's location fields (XMP photoshop or IPTC-IIM). */
+export function extractFilePlace(tags: ExifTags | Record<string, unknown>): FilePlace | null {
+  const raw = tags as Record<string, unknown>;
+  const first = (...keys: string[]) => {
+    const v = keys.map((k) => raw[k]).find((x) => typeof x === "string" && x.trim() !== "");
+    return typeof v === "string" ? v.trim() : null;
+  };
+  const place = {
+    country: first("Country", "Country-PrimaryLocationName"),
+    countryCode: first("CountryCode", "Country-PrimaryLocationCode"),
+    state: first("State", "Province-State"),
+  };
+  return place.country || place.countryCode ? place : null;
+}
+
+async function filePlace(filePath: string, tags: ExifTags): Promise<FilePlace | null> {
+  const own = extractFilePlace(tags);
+  if (own) return own;
+  // A RAW's location is written into its sidecar.
+  const sidecar = await findSidecarPath(filePath);
+  if (!sidecar) return null;
+  try {
+    return extractFilePlace(await exiftool.read(sidecar));
+  } catch {
+    return null; // an unreadable sidecar just means no place
+  }
 }
 
 const NO_APPEARANCE: Appearance = { lifeStage: null, sex: null, plumage: null, morph: null };

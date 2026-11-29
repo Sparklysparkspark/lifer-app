@@ -1,7 +1,7 @@
 // extractExif and extractKeywords take already-read `tags`, so these run with no exiftool
 // process; readExifTags itself isn't covered here.
 import { describe, expect, it } from "vitest";
-import { extractExif, extractKeywords } from "./exif.js";
+import { extractExif, extractFilePlace, extractKeywords } from "./exif.js";
 
 function tags(overrides: Record<string, unknown>) {
   return overrides as never;
@@ -38,6 +38,7 @@ describe("extractExif", () => {
       iso: 400,
       rating: null,
       appearance: { lifeStage: null, sex: null, plumage: null, morph: null },
+      place: null,
     });
   });
 
@@ -68,6 +69,7 @@ describe("extractExif", () => {
       iso: null,
       rating: null,
       appearance: { lifeStage: null, sex: null, plumage: null, morph: null },
+      place: null,
     });
   });
 
@@ -124,5 +126,19 @@ describe("extractKeywords", () => {
   it("boundary value: trims whitespace and drops blank entries", async () => {
     const result = await extractKeywords("unused.jpg", tags({ Keywords: ["  Mallard  ", "", "   "] }));
     expect(result).toEqual(["Mallard"]);
+  });
+});
+
+describe("extractFilePlace", () => {
+  it("reads XMP or IPTC-IIM location fields, and nothing without a country", () => {
+    expect(extractFilePlace({ Country: "Canada", CountryCode: "CA", State: "British Columbia" })).toEqual({
+      country: "Canada",
+      countryCode: "CA",
+      state: "British Columbia",
+    });
+    expect(
+      extractFilePlace({ "Country-PrimaryLocationName": "Belize", "Country-PrimaryLocationCode": "BLZ" }),
+    ).toEqual({ country: "Belize", countryCode: "BLZ", state: null });
+    expect(extractFilePlace({ State: "Alberta" })).toBeNull();
   });
 });
