@@ -3858,6 +3858,11 @@
       "unavailableMissing": "Original unavailable. The file couldn't be found at its saved location",
       "fromTrip": "From {trip}",
       "fromThisTrip": "From this trip",
+      "useAsTripPhoto": "Use as its photo on {trip}",
+      "useAsTripPhotoUnnamed": "Use as its photo on this trip",
+      "isTripPhoto": "Its photo on {trip} ✓",
+      "isTripPhotoUnnamed": "Its photo on this trip ✓",
+      "tripPhotoFailed": "Couldn't change its photo on this trip",
       "openTrip": "Open trip",
       "otherPhotos": "Other photos"
     },

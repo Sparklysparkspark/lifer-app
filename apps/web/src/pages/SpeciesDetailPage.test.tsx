@@ -6,6 +6,7 @@ import { resetAccountCaches } from "../lib/resource";
 import type { SpeciesCapture, SpeciesDetail } from "./species/types";
 
 const get = vi.fn();
+const put = vi.fn();
 const patch = vi.fn();
 const del = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
@@ -13,7 +14,7 @@ vi.mock("../api/client", async (importOriginal) => ({
   api: {
     get: (...a: unknown[]) => get(...a),
     post: vi.fn(),
-    put: vi.fn(),
+    put: (...a: unknown[]) => put(...a),
     patch: (...a: unknown[]) => patch(...a),
     delete: (...a: unknown[]) => del(...a),
   },
@@ -304,6 +305,23 @@ describe("SpeciesDetailPage", () => {
       fireEvent.click(trip);
       expect(trip.getAttribute("aria-expanded")).toBe("false");
       expect(tiles()).toEqual(["cap0", "cap2"]);
+    });
+
+    it("picks a trip photo as the species' photo on that trip from its menu", async () => {
+      renderFromTrip([{ trip_id: null }, { trip_id: "t1" }]);
+      const served = get.getMockImplementation()!;
+      get.mockImplementation((path: string) =>
+        path === "/trips/t1" ? Promise.resolve({ speciesCovers: [] }) : served(path),
+      );
+      put.mockResolvedValue({ ok: true });
+      await screen.findByRole("button", { name: "From Yukon (1)" });
+      // The trip's photo leads, so its menu is the first photo's.
+      const tripTile = screen.getAllByTestId("photo-tile")[0]!;
+      fireEvent.click(within(tripTile).getByRole("button", { name: "More options" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: /^Use as its photo on/ }));
+      await waitFor(() =>
+        expect(put).toHaveBeenCalledWith("/trips/t1/species-covers/sp1", { photoId: expect.any(String) }),
+      );
     });
 
     it("is one plain grid when the trip has none of this species' photos", async () => {

@@ -8,6 +8,11 @@ import { usePhotoCaptionPrefs } from "../../hooks/usePhotoCaptionPrefs";
 import Lightbox, { type LightboxSlide } from "../../components/Lightbox";
 import PhotoGrid, { type PhotoGridTileData } from "../../components/PhotoGrid";
 import PhotoMenu from "../../components/PhotoMenu";
+import { MenuItem } from "../../components/Menu";
+import { api, apiPath } from "../../api/client";
+import { useApiRoute } from "../../lib/resource";
+import { useToast } from "../../hooks/useToast";
+import { errorMessage } from "../../lib/errorMessage";
 import AddToAlbumModal from "../../components/AddToAlbumModal";
 import CoordinatesModal from "../../components/CoordinatesModal";
 import SegmentedControl from "../../components/SegmentedControl";
@@ -212,6 +217,17 @@ export default function SpeciesPhotoGrid({
     [pendingUploadCount],
   );
 
+  // Opened from a trip: which of this species' photos its card on that trip shows, when picked.
+  const toast = useToast();
+  const tripDetail = useApiRoute(trip ? apiPath("/trips/{id}", { id: trip.id }) : null);
+  const tripPick = tripDetail.data?.speciesCovers.find((p) => p.speciesId === species.id)?.photoId ?? null;
+  const setTripPick = (photoId: string | null) =>
+    trip &&
+    api
+      .put(apiPath("/trips/{id}/species-covers/{speciesId}", { id: trip.id, speciesId: species.id }), { photoId })
+      .then(() => tripDetail.reload())
+      .catch((err: unknown) => toast.error(errorMessage(err, t("species.photoGrid.tripPhotoFailed"))));
+
   function renderCaptureMenu(c: SpeciesCapture, close = () => menu.setOpenKey(null)) {
     const isCover = userSpecies?.cover_photo_id === c.photo_id;
     const edit = (edit: CaptureEdit) => () => setEditing({ captureId: c.id, edit });
@@ -235,6 +251,19 @@ export default function SpeciesPhotoGrid({
         onClose={close}
         onRate={(rating) => void rateCapture(c.id, rating)}
         featured={isCover}
+        coverItems={
+          trip && inTrip(c) && c.photo_id ? (
+            <MenuItem onSelect={() => void setTripPick(tripPick === c.photo_id ? null : c.photo_id)}>
+              {tripPick === c.photo_id
+                ? trip.name
+                  ? t("species.photoGrid.isTripPhoto", { trip: trip.name })
+                  : t("species.photoGrid.isTripPhotoUnnamed")
+                : trip.name
+                  ? t("species.photoGrid.useAsTripPhoto", { trip: trip.name })
+                  : t("species.photoGrid.useAsTripPhotoUnnamed")}
+            </MenuItem>
+          ) : undefined
+        }
         onToggleFeatured={() => void edits.setCover(isCover ? null : c.photo_id!)}
         onAddToAlbum={() => setAddingToAlbumCaptureId(c.id)}
         onEditTags={editTags}
