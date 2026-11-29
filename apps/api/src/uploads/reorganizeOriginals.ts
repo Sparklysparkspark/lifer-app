@@ -212,18 +212,13 @@ export async function runReorganize(
     try {
       await mkdir(folder, { recursive: true });
       if (existsSync(dest)) {
-        // Another original already sits at this organized path: a rename takes a free "-2"
-        // beside it, a move is skipped. Nothing is ever overwritten.
-        if (name === path.basename(current)) {
-          counts.skipped++;
-          bump();
-          continue;
-        }
+        // Another file already sits at this organized path (often a hidden duplicate of this
+        // photo): take a free "-2" beside it. Nothing is ever overwritten.
         dest = freeName(dest);
         if (original.capture_id) chosenNames.set(original.capture_id, path.basename(dest, path.extname(dest)));
       }
       // Before the first rename, so {original} still means the camera's name later.
-      if (name !== path.basename(current)) await preserveFileName(current, path.basename(current));
+      if (path.basename(dest) !== path.basename(current)) await preserveFileName(current, path.basename(current));
       const oldFolder = path.dirname(current);
       // A file on a drive or library root stays on it: its volume path follows the move.
       const volumeRelativePath = location.mountPath ? dest.slice(location.mountPath.length) : null;
