@@ -21,6 +21,10 @@ const token = execFileSync("ps", ["eww", "-o", "command=", "-p", pid], { encodin
 if (!token) throw new Error("Lifer isn't running: start the desktop app first.");
 
 const BELIZE = "/?region=90e9899d-3af8-469f-8d51-fbda1c2cb3a3";
+// The site shows only edited photos: species with nothing but RAWs are left out, and photo lists
+// hide RAW-only photos (the Gallery's and a trip's saved "hide RAW files").
+const EDITED = "&rawOnly=hide";
+const HIDE_RAW = { "lifer:galleryRawFiles": "hide", "lifer:tripRawFiles": "hide" };
 const search = async (page, text) => {
   await page
     .getByPlaceholder(/^Search/)
@@ -40,7 +44,7 @@ const toggleView = async (page, label) => {
 const shots = [
   {
     name: "collection",
-    path: BELIZE,
+    path: BELIZE + EDITED,
     act: async (page) => {
       await page.getByRole("button", { name: "Hide map" }).click();
       await toggleView(page, "Show progress by group");
@@ -52,9 +56,9 @@ const shots = [
   },
   {
     name: "species-detail",
-    path: BELIZE,
+    path: BELIZE + EDITED,
     act: async (page) => {
-      await search(page, "kingfisher");
+      await search(page, "macaw");
       await page.waitForTimeout(1500);
       await page.locator('a[href*="/species/"]').first().click();
     },
@@ -62,13 +66,15 @@ const shots = [
   {
     name: "map",
     path: "/gallery?view=map",
+    storage: HIDE_RAW,
     act: (page) => page.getByText("Belize", { exact: true }).last().click(),
   },
   {
     name: "photo-viewer",
     path: "/gallery",
+    storage: HIDE_RAW,
     act: async (page) => {
-      await search(page, "kingfisher");
+      await search(page, "hummingbird");
       await page.waitForTimeout(1500);
       await page.locator("main img").nth(1).click();
     },
@@ -98,8 +104,10 @@ const shots = [
     element: (page) =>
       page.getByText("Your photo distribution").locator("xpath=ancestor::*[contains(@class,'rounded')][1]"),
   },
-  { name: "trip", path: "/trips", act: (page) => page.getByText("Belize 2026").first().click() },
-  { name: "gallery", path: "/gallery", act: (page) => search(page, "bird in flight against blue sky") },
+  // Belize 2026.
+  { name: "trip", path: "/trips/2c613d56-7ff5-47ab-8252-6ca9f5d0a42d?rawOnly=hide", storage: HIDE_RAW },
+  // The newest edited photos.
+  { name: "gallery", path: "/gallery", storage: HIDE_RAW },
   {
     name: "metadata",
     path: "/settings/metadata",
@@ -133,8 +141,8 @@ const shots = [
   // A species page from its About section down: the field-guide paragraph, then your photos.
   {
     name: "species-about",
-    path: "/species/bb873dc2-084b-45a3-8c88-68e97a78d254", // Osprey, 17 photos from the Belize trip
-    act: (page) => page.getByRole("button", { name: /^All \(/ }).click(),
+    // Red Fox: the page opens on its edited photos.
+    path: "/species/3ff1fecc-8ae4-4786-bccb-b6e87057fefb",
     // From the About card down, without the empty strip beside it.
     clip: async (page) => {
       const card = await page
@@ -149,7 +157,7 @@ const shots = [
   // Lifer as a server shows it in a browser: the web layout, with its top bar.
   {
     name: "server-collection",
-    path: BELIZE,
+    path: BELIZE + EDITED,
     web: true,
     act: (page) => page.getByRole("button", { name: "Hide map" }).click(),
     after: (page) => page.getByRole("button", { name: "Show map" }).click(),
@@ -160,6 +168,7 @@ const shots = [
 // "own" hides just the line; otherwise its banner goes too.
 const NOTICES = [
   { text: /isn't connected/ },
+  { text: /^Your disk is nearly full/ },
   { text: /Each counts as one photo/ },
   { text: /^Connected as/, own: true },
 ];
@@ -199,39 +208,44 @@ for (const s of shots.filter((s) => !only.length || only.includes(s.name))) {
     continue;
   }
   for (const scheme of ["light", "dark"]) {
-    // 1280 x 800 at 1.25x makes the 1600 x 1000 images the landing page expects.
-    const ctx = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 1.25,
-      colorScheme: scheme,
-      extraHTTPHeaders: { "x-lifer-launch-token": token },
-    });
-    // A stand-in desktop shell, so pages draw the desktop app's sidebar layout rather than the
-    // web version's top bar. Every desktop-only call answers nothing, except the installed apps
-    // list: an empty one, so the sidebar shows the suggested apps a new install does.
-    if (!s.web)
-      await ctx.addInitScript(() => {
-        window.__TAURI__ = { core: { invoke: async (cmd) => (cmd === "plugins_list" ? [] : null) } };
+    // One shot failing (a page that changed) is reported, and the rest still run.
+    try {
+      // 1280 x 800 at 1.25x makes the 1600 x 1000 images the landing page expects.
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 1.25,
+        colorScheme: scheme,
+        extraHTTPHeaders: { "x-lifer-launch-token": token },
       });
-    await ctx.addInitScript((kv) => {
-      for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, JSON.stringify(v));
-    }, s.storage ?? {});
-    const page = await ctx.newPage();
-    await page.goto(APP + s.path, { waitUntil: "networkidle" });
-    await s.act?.(page);
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(2500);
-    await hideNotices(page);
-    await hidePaths(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const file = `${OUT}${s.name}${scheme === "dark" ? "-dark" : ""}.jpg`;
-    if (s.clip)
-      await page.screenshot({ path: file, type: "jpeg", quality: 82, clip: await s.clip(page), fullPage: true });
-    else if (s.element) await s.element(page).screenshot({ path: file, type: "jpeg", quality: 82 });
-    else await page.screenshot({ path: file, type: "jpeg", quality: 82 });
-    console.log(file);
-    await s.after?.(page);
-    await ctx.close();
+      // A stand-in desktop shell, so pages draw the desktop app's sidebar layout rather than the
+      // web version's top bar. Every desktop-only call answers nothing, except the installed apps
+      // list: an empty one, so the sidebar shows the suggested apps a new install does.
+      if (!s.web)
+        await ctx.addInitScript(() => {
+          window.__TAURI__ = { core: { invoke: async (cmd) => (cmd === "plugins_list" ? [] : null) } };
+        });
+      await ctx.addInitScript((kv) => {
+        for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, JSON.stringify(v));
+      }, s.storage ?? {});
+      const page = await ctx.newPage();
+      await page.goto(APP + s.path, { waitUntil: "networkidle" });
+      await s.act?.(page);
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(2500);
+      await hideNotices(page);
+      await hidePaths(page);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const file = `${OUT}${s.name}${scheme === "dark" ? "-dark" : ""}.jpg`;
+      if (s.clip)
+        await page.screenshot({ path: file, type: "jpeg", quality: 82, clip: await s.clip(page), fullPage: true });
+      else if (s.element) await s.element(page).screenshot({ path: file, type: "jpeg", quality: 82 });
+      else await page.screenshot({ path: file, type: "jpeg", quality: 82 });
+      console.log(file);
+      await s.after?.(page);
+      await ctx.close();
+    } catch (err) {
+      console.error(`failed ${s.name} (${scheme}): ${err.message.split("\n")[0]}`);
+    }
   }
 }
 await browser.close();

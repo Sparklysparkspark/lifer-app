@@ -38,10 +38,28 @@ const get = async (path) => {
 
 const { tree } = await (await get(`/api/collection/tree?include=uncollected&regionId=${REGION}`)).json();
 
+// Only photos the user edited go on the site: a RAW straight off the card isn't one they'd show.
+const candidates = [
+  ...new Set(
+    tree.flatMap(function ids(n) {
+      return [...(n.photoId ? [n.photoId] : []), ...(n.children ?? []).flatMap(ids)];
+    }),
+  ),
+];
+const edited = new Set();
+for (let i = 0; i < candidates.length; i += 100) {
+  const ids = candidates
+    .slice(i, i + 100)
+    .map((id) => `photoId=${id}`)
+    .join("&");
+  const { items } = await (await get(`/api/gallery?includeRaw=0&limit=500&${ids}`)).json();
+  for (const it of items) edited.add(it.photoId);
+}
+
 // Only the user's own photos go on the site, never catalogue reference photos (other people's).
 const photos = new Set();
 const photoOf = (n) => {
-  if (!n.collected || !n.photoId) return undefined;
+  if (!n.collected || !n.photoId || !edited.has(n.photoId)) return undefined;
   photos.add(n.photoId);
   return n.photoId.slice(0, 8);
 };
