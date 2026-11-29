@@ -1,5 +1,5 @@
 import useBaseUrl from "@docusaurus/useBaseUrl";
-// Hand-picked squares from the collection, files in static/img/wall/.
+// Hand-picked squares cut from the collector's edited photos: files in static/img/wall/.
 import picks from "../../data/heroPhotos.json";
 import styles from "./landing.module.css";
 
