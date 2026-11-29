@@ -685,13 +685,15 @@ export async function recommendPacks(scientificNames: string[]) {
     knownPlaces,
   );
   const covered = new Set(picks.flatMap(({ pack }) => namesOf(names, position.get(pack.id)!)));
+  // The index size is the species data alone; the list's adds the photos the download fetches.
+  const sized = picks.length ? new Map((await computeStatuses()).packs.map((p) => [p.id, p.sizeBytes])) : null;
   return {
     recommended: picks.map(({ pack, covers }) => ({
       id: pack.id,
       region: pack.region,
       seaZone: pack.seaZone,
       taxon: pack.taxon ?? null,
-      sizeBytes: pack.sizeBytes,
+      sizeBytes: sized?.get(pack.id) ?? pack.sizeBytes,
       covers,
     })),
     uncovered: scientificNames.filter((n) => !covered.has(n)),
