@@ -15,7 +15,11 @@ describe("copiesIn", () => {
       [member("shown", ["a.1"], false), member("copy", ["a.2"]), member("edit", ["b.1"]), member("copy2", ["b.2"])],
       hashOf,
     );
-    expect(copies.map((c) => c.captureId)).toEqual(["copy", "copy2"]);
+    // Each copy with the file it repeats, for the review to show side by side.
+    expect(copies.map((c) => [c.copy.captureId, c.of.captureId])).toEqual([
+      ["copy", "shown"],
+      ["copy2", "edit"],
+    ]);
   });
 
   it("keeps a version it can't read, one with any new picture, and one that may not be removed", async () => {

@@ -590,8 +590,21 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
 
   // Versions that are the same picture as another of their photo's files, for Settings to move to
   // Trash. Reads every such file, so it runs in the background.
+  const CopyFile = Type.Object({
+    captureId: Uuid(),
+    photoId: Nullable(Uuid()),
+    fileName: Type.String(),
+    bytes: Type.Number(),
+  });
   const CopiesStatus = Type.Object(
-    jobStatusFields(Type.Object({ captureIds: Type.Array(Uuid()), photos: Type.Integer(), bytes: Type.Number() })),
+    jobStatusFields(
+      Type.Object({
+        captureIds: Type.Array(Uuid()),
+        photos: Type.Integer(),
+        bytes: Type.Number(),
+        groups: Type.Array(Type.Object({ keep: CopyFile, copies: Type.Array(CopyFile) })),
+      }),
+    ),
   );
   app.get(
     "/captures/identical-copies",

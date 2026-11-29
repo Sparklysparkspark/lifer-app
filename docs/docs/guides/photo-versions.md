@@ -134,7 +134,7 @@ A linked version counts under the original's species and date. Its own species a
 
 ## Identical copies {#identical-copies}
 
-Sometimes a version is the very same picture as another file of its photo, with only the tags inside it different, for example after merging two libraries or importing the same export twice. In **Settings > Species and import > Photo versions**, click **Look for copies** under **Identical copies**. Lifer compares the picture in each file, ignoring tags, and says how many it found and how much space they take. **Move to Trash** sends them to Lifer's Trash, where you can restore them for 7 days. The photo as it's shown, and any RAW, always stay.
+Sometimes a version is the very same picture as another file of its photo, with only the tags inside it different, for example after merging two libraries or importing the same export twice. In **Settings > Species and import > Photo versions**, click **Look for copies** under **Identical copies**. Lifer compares the picture in each file, ignoring tags, and says how many it found and how much space they take. **Review copies** lists each photo's kept file with its copies beside it, all ticked; click a photo to compare them full size, and untick any you want to keep. **Move to Trash** sends only the ticked ones to Lifer's Trash, where you can restore them for 7 days. The photo as it's shown, and any RAW, always stay.
 
 A photo's **Versions** list marks each one found as **Identical copy**.
 

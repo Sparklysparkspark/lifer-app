@@ -6823,11 +6823,47 @@
                       "anyOf": [
                         {
                           "type": "object",
-                          "required": ["captureIds", "photos", "bytes"],
+                          "required": ["captureIds", "photos", "bytes", "groups"],
                           "properties": {
                             "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
                             "photos": { "type": "integer" },
-                            "bytes": { "type": "number" }
+                            "bytes": { "type": "number" },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["keep", "copies"],
+                                "properties": {
+                                  "keep": {
+                                    "type": "object",
+                                    "required": ["captureId", "photoId", "fileName", "bytes"],
+                                    "properties": {
+                                      "captureId": { "type": "string", "format": "uuid" },
+                                      "photoId": {
+                                        "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }]
+                                      },
+                                      "fileName": { "type": "string" },
+                                      "bytes": { "type": "number" }
+                                    }
+                                  },
+                                  "copies": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["captureId", "photoId", "fileName", "bytes"],
+                                      "properties": {
+                                        "captureId": { "type": "string", "format": "uuid" },
+                                        "photoId": {
+                                          "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }]
+                                        },
+                                        "fileName": { "type": "string" },
+                                        "bytes": { "type": "number" }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
                           }
                         },
                         { "type": "null" }

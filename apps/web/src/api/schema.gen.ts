@@ -6844,6 +6844,22 @@ export interface paths {
                 captureIds: string[];
                 photos: number;
                 bytes: number;
+                groups: {
+                  keep: {
+                    /** Format: uuid */
+                    captureId: string;
+                    photoId: string | null;
+                    fileName: string;
+                    bytes: number;
+                  };
+                  copies: {
+                    /** Format: uuid */
+                    captureId: string;
+                    photoId: string | null;
+                    fileName: string;
+                    bytes: number;
+                  }[];
+                }[];
               } | null;
             };
           };

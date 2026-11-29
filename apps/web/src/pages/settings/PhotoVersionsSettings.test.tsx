@@ -84,10 +84,20 @@ describe("PhotoVersionsSettings", () => {
     expect(screen.getByTestId("path").textContent).toBe("/import");
   });
 
-  it("moves the identical copies a look found to Trash, with Undo", async () => {
+  it("lists the identical copies for review, and moves only the ticked ones to Trash, with Undo", async () => {
     const { rerender } = renderIt();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Look for copies" })));
-    copies.status = { running: false, finishedAt: 1, result: { captureIds: ["c1", "c2"], photos: 1, bytes: 2_000_000 } };
+    const file = (captureId: string, fileName: string) => ({ captureId, photoId: null, fileName, bytes: 1_000_000 });
+    copies.status = {
+      running: false,
+      finishedAt: 1,
+      result: {
+        captureIds: ["c1", "c2"],
+        photos: 1,
+        bytes: 2_000_000,
+        groups: [{ keep: file("k", "IMG_1.jpg"), copies: [file("c1", "IMG_1-2.jpg"), file("c2", "IMG_1-3.jpg")] }],
+      },
+    };
     rerender(
       <MemoryRouter initialEntries={["/settings"]}>
         <PhotoVersionsSettings />
@@ -95,9 +105,15 @@ describe("PhotoVersionsSettings", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(/2 identical copies of 1 photo/)).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Move to Trash" })));
-    expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["c1", "c2"] });
+    // Nothing moves until the review is confirmed.
+    fireEvent.click(screen.getByRole("button", { name: "Review copies" }));
+    expect(post).not.toHaveBeenCalledWith("/captures/batch-delete", expect.anything());
+    fireEvent.click(screen.getByRole("checkbox", { name: "IMG_1-3.jpg" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Move 1 to Trash" })));
+    expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["c1"] });
     expect(show.mock.calls[0]?.[1]?.actions?.[0]?.label).toBe("Undo");
-    expect(screen.queryByRole("button", { name: "Move to Trash" })).toBeNull();
+    // The copy kept stays listed.
+    expect(screen.getByText(/1 identical copy of 1 photo/)).toBeTruthy();
   });
+
 });

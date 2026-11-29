@@ -18,6 +18,7 @@ import { errorMessage } from "../../lib/errorMessage";
 import { openExternal } from "../../lib/openExternal";
 import { pickFolderNative } from "../../lib/pickFolderNative";
 import { notifyVersionChange } from "../../lib/photoVersions";
+import IdenticalCopiesReview, { type CopyGroup } from "./IdenticalCopiesReview";
 import { formatBytes } from "../../lib/format";
 import { photosDeleted } from "../../lib/resource";
 import { useToast } from "../../hooks/useToast";
@@ -183,26 +184,33 @@ export default function PhotoVersionsSettings() {
 }
 
 // Versions that repeat another file's picture exactly, found in the background and moved to Trash
-// on request (apps/api/src/captures/identicalCopies.ts). Trash keeps them, so Undo is enough.
+// after the user reviews them side by side and picks which go (apps/api/src/captures/identicalCopies.ts).
 function IdenticalCopiesRow() {
   const { t } = useTranslation();
   const toast = useToast();
-  const look = useJobPoll<JobStatus<{ captureIds: string[]; photos: number; bytes: number }>>(COPIES, {
-    idleIntervalMs: null,
-  });
+  const look = useJobPoll<JobStatus<{ captureIds: string[]; photos: number; bytes: number; groups: CopyGroup[] }>>(
+    COPIES,
+    { idleIntervalMs: null },
+  );
   const [lookedHere, setLookedHere] = useState(false);
-  const [trashed, setTrashed] = useState(false);
+  // Copies moved to Trash from this look: they leave the list, and Undo brings them back.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const status = look.status;
   const result =
-    lookedHere && !trashed && !status?.running && status?.finishedAt != null && !status.error && !status.cancelled
+    lookedHere && !status?.running && status?.finishedAt != null && !status.error && !status.cancelled
       ? status.result
       : null;
+  const groups = (result?.groups ?? [])
+    .map((g) => ({ ...g, copies: g.copies.filter((c) => !gone.has(c.captureId)) }))
+    .filter((g) => g.copies.length > 0);
+  const left = groups.flatMap((g) => g.copies);
 
   async function start() {
     setError(null);
-    setTrashed(false);
+    setGone(new Set());
     setLookedHere(await look.start(COPIES));
   }
   async function moveToTrash(captureIds: string[]) {
@@ -216,7 +224,8 @@ function IdenticalCopiesRow() {
     } finally {
       setBusy(false);
     }
-    setTrashed(true);
+    setReviewing(false);
+    setGone((prev) => new Set([...prev, ...captureIds]));
     photosDeleted();
     notifyVersionChange();
     toast.show(t("gallery.edits.trashed", { count: captureIds.length }), {
@@ -228,7 +237,7 @@ function IdenticalCopiesRow() {
             void (async () => {
               for (let i = 0; i < captureIds.length; i += RESTORE_CHUNK)
                 await api.post("/trash/restore", { captureIds: captureIds.slice(i, i + RESTORE_CHUNK) });
-              setTrashed(false);
+              setGone((prev) => new Set([...prev].filter((id) => !captureIds.includes(id))));
               photosDeleted();
               notifyVersionChange();
             })().catch((err: unknown) => toast.error(errorMessage(err, t("trash.restoreManyFailed", { count: captureIds.length })))),
@@ -259,23 +268,31 @@ function IdenticalCopiesRow() {
         />
       )}
       {result &&
-        (result.captureIds.length === 0 ? (
+        (left.length === 0 ? (
           <FormMessage success={t("settings.versions.copies.none")} />
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-callout text-ink">
               {t("settings.versions.copies.found", {
-                count: result.captureIds.length,
-                photos: result.photos,
-                size: formatBytes(result.bytes),
+                count: left.length,
+                photos: groups.length,
+                size: formatBytes(left.reduce((n, c) => n + c.bytes, 0)),
               })}
             </p>
-            <Button variant="secondary" size="sm" loading={busy} onClick={() => void moveToTrash(result.captureIds)}>
-              {t("settings.versions.copies.trash")}
+            <Button variant="secondary" size="sm" onClick={() => setReviewing(true)}>
+              {t("settings.versions.copies.review.open")}
             </Button>
           </div>
         ))}
       <FormMessage error={error ?? look.actionError} />
+      {reviewing && groups.length > 0 && (
+        <IdenticalCopiesReview
+          groups={groups}
+          busy={busy}
+          onClose={() => setReviewing(false)}
+          onConfirm={(ids) => void moveToTrash(ids)}
+        />
+      )}
     </SettingRow>
   );
 }
