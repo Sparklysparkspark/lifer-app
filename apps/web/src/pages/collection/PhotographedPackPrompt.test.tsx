@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const start = vi.fn(() => Promise.resolve(true));
 const uncovered = {
   recommended: [{ id: "canada-mammalia", region: "Canada", taxon: "mammalia", sizeBytes: 140_000, covers: 4 }],
   uncovered: [],
@@ -26,7 +27,7 @@ vi.mock("../../hooks/useSettings", async (importOriginal) => ({
 }));
 
 vi.mock("../../hooks/usePackDownloadStatus", () => ({
-  usePackDownloadJob: () => ({ status: null, starting: false, cancelling: false, actionError: null, start: vi.fn() }),
+  usePackDownloadJob: () => ({ status: null, starting: false, cancelling: false, actionError: null, start }),
 }));
 
 const { PhotographedPackPrompt } = await import("./PackPrompts");
@@ -56,5 +57,20 @@ describe("PhotographedPackPrompt", () => {
     );
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByRole("button", { name: /^Download Canada/ })).toBeNull();
+  });
+
+  it("downloads every suggested pack at once when there are several", async () => {
+    uncovered.recommended = [
+      { id: "canada-mammalia", region: "Canada", taxon: "mammalia", sizeBytes: 140_000, covers: 3 },
+      { id: "belize-mammalia", region: "Belize", taxon: "mammalia", sizeBytes: 60_000, covers: 1 },
+    ];
+    render(
+      <MemoryRouter>
+        <PhotographedPackPrompt onDownloaded={() => {}} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/All 2 downloads have 4 of them/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download all 2" }));
+    expect(start).toHaveBeenCalledWith("/offline-packs/download", { packIds: ["canada-mammalia", "belize-mammalia"] });
   });
 });

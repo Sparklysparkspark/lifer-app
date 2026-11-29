@@ -424,8 +424,11 @@ export function PhotographedPackPrompt({ onDownloaded }: { onDownloaded: () => v
     onDownloaded();
   });
 
-  const pack = found?.recommended.find((p) => !dismissed.includes(p.id));
+  const offered = found?.recommended.filter((p) => !dismissed.includes(p.id)) ?? [];
+  const pack = offered[0];
   if (!found || !pack) return null;
+  // The picks cover different species, so their counts add up.
+  const allSize = offered.reduce((sum, p) => sum + p.sizeBytes, 0);
   const name = pack.taxon
     ? t("offlinePacks.downloaded.nameWithTaxon", {
         name: pack.region ?? pack.seaZone,
@@ -444,7 +447,13 @@ export function PhotographedPackPrompt({ onDownloaded }: { onDownloaded: () => v
           count: pack.covers,
           size: formatBytes(pack.sizeBytes),
         })}
-        <FreeSpaceNote needed={pack.sizeBytes} free={freeBytes} />
+        {offered.length > 1 &&
+          ` ${t("collection.packPrompt.photographed.allCover", {
+            count: offered.length,
+            covered: offered.reduce((sum, p) => sum + p.covers, 0),
+            size: formatBytes(allSize),
+          })}`}
+        <FreeSpaceNote needed={offered.length > 1 ? allSize : pack.sizeBytes} free={freeBytes} />
       </p>
       {running ? (
         <DownloadProgress job={job} />
@@ -456,6 +465,11 @@ export function PhotographedPackPrompt({ onDownloaded }: { onDownloaded: () => v
                 ? t("collection.packPrompt.starting")
                 : t("collection.packPrompt.photographed.download", { name })}
             </Button>
+            {offered.length > 1 && (
+              <Button variant="secondary" onClick={() => void download(offered.map((p) => p.id))} disabled={job.starting}>
+                {t("collection.packPrompt.photographed.downloadAll", { count: offered.length })}
+              </Button>
+            )}
             <Button
               variant="secondary"
               onClick={() => {

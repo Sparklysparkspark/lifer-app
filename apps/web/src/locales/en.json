@@ -553,8 +553,10 @@
       "otherTaxaGroupTitle": "No {group} added for {region} yet",
       "otherTaxaTitle": "No other species added for {region} yet",
       "photographed": {
+        "allCover": "All {count} downloads have {covered} of them, {size}.",
         "covers": "{name} has {count, plural, one {# of them} other {# of them}}, {size}.",
         "download": "Download {name}",
+        "downloadAll": "Download all {count}",
         "more": "See other downloads",
         "notNow": "Not now",
         "title": "{count, plural, one {# species in your photos isn't} other {# species in your photos aren't}} on any species list you've downloaded"
