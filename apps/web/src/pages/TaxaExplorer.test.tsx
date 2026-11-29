@@ -609,20 +609,23 @@ describe("TaxaExplorer rarity, photos and Random", () => {
   it("shades the circle by rarity once a region is picked, with a legend, and remembers turning it off", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Circle" }));
-    expect(screen.queryByRole("list", { name: "Rarity, commonest to rarest" })).toBeNull();
+    expect(screen.queryByRole("img", { name: /^Rarity, commonest to rarest/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Canada" }));
     // (0 + 0 + 0 + 3) / 4 rounds to occasional; Gamma is the one rare.
     expect(
       screen.getByRole("button", { name: /^Testia, 3 of 4 species.*Mostly Occasional, 1 of 4 rare or rarer$/ }),
     ).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Rarity, commonest to rarest" }).textContent).toBe(
-      "CommonOccasionalUncommonRareLegendary",
-    );
+    // One colour strip, each tier named for screen readers and on hover, then the range.
+    expect(
+      screen.getByRole("img", { name: "Rarity, commonest to rarest: Common, Occasional, Uncommon, Rare, Legendary" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Common to Legendary")).toBeTruthy();
+    expect(screen.getByTitle("Legendary")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show rarity" }));
     // Remembered state (docs/docs/contributing/remembered-state.md): Show rarity.
     expect(localStorage.getItem("lifer:explorer.rarity")).toBe("false");
-    expect(screen.queryByRole("list", { name: "Rarity, commonest to rarest" })).toBeNull();
+    expect(screen.queryByRole("img", { name: /^Rarity, commonest to rarest/ })).toBeNull();
   });
 
   it("keeps the green photographed fill with rarity on, and puts rarity in its own band", () => {

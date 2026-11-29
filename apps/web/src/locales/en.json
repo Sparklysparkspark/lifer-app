@@ -5266,6 +5266,7 @@
       "group": "Mostly {tier}, {count, plural, one {# of {rated} rare or rarer} other {{formatted} of {rated} rare or rarer}}",
       "legend": "Rarity, commonest to rarest",
       "edge": "Outer edge:",
+      "range": "{from} to {to}",
       "local": "{tier} in {place}",
       "worldwide": "{tier} worldwide"
     },

@@ -2015,6 +2015,7 @@
       "group": "On a group: {tier} is its average rarity tier name, like Uncommon; {rated} is how many of its species have a tier. Example: Mostly Uncommon, 4 of 20 rare or rarer.",
       "legend": "Screen reader name of the rarity scale under the circle, which lists the tiers from Common to Legendary.",
       "edge": "Lead-in before the rarity scale under the circle: the colours apply to the thin band on each segment's outer edge.",
+      "range": "After the rarity colour strip under the circle: the commonest and rarest tier names, like Common to Legendary.",
       "local": "Species detail in the Tree of life: its rarity tier in the picked region, like Legendary in Canada. {tier} is the tier name, {place} the region.",
       "worldwide": "Species detail, under the local rarity when they differ: its rarity tier across its whole range, like Common worldwide."
     },
