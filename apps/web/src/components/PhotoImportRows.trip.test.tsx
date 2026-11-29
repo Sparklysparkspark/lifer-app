@@ -40,6 +40,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   offers = [osa];
+  editedVersion = false;
   URL.createObjectURL = vi.fn(() => "blob:preview");
   URL.revokeObjectURL = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
@@ -56,6 +57,9 @@ beforeEach(() => {
         previewDataUrl: null,
         takenAt: "2026-05-04T15:00:00Z",
         cameraTime: "2026-05-04T09:00:00",
+        ...(editedVersion && {
+          editedVersionOf: { captureId: "cap-raw", speciesId: "s1", speciesName: "Great Blue Heron" },
+        }),
       });
     if (path === "/trips/import-suggestions")
       return Promise.resolve({ groups: body.groups!.map((g) => ({ key: g.key, trips: offers })) });
@@ -66,6 +70,8 @@ beforeEach(() => {
     return Promise.reject(new Error(`unexpected POST ${path}`));
   });
 });
+
+let editedVersion = false;
 
 function pick(tripId?: string) {
   const { container } = render(
@@ -127,5 +133,14 @@ describe("PhotoImportRows, trip suggestion", () => {
     await screen.findByText("a.jpg");
     await new Promise((r) => setTimeout(r, 700));
     expect(post.mock.calls.some((c) => c[0] === "/trips/import-suggestions")).toBe(false);
+  });
+
+  it("never asks about edited copies of photos already in Lifer, which join that photo and its trip", async () => {
+    editedVersion = true;
+    pick();
+    expect(await screen.findAllByText("Edited version of the photo you already have")).toHaveLength(2);
+    await new Promise((r) => setTimeout(r, 700));
+    expect(post.mock.calls.some((c) => c[0] === "/trips/import-suggestions")).toBe(false);
+    expect(screen.queryByText(/look like part of/)).toBeNull();
   });
 });

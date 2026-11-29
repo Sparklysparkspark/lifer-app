@@ -873,7 +873,9 @@ export default function PhotoImportRows({
   const orderedRows = useMemo(() => groups.flat(), [groups]);
 
   // A batch going into no trip: each group's photos are checked against the trips they could be
-  // part of, and the page asks (ImportTripNote). Nothing joins a trip unless the user says so.
+  // part of, and the page asks (ImportTripNote). Nothing joins a trip unless the user says so. A
+  // RAW or edited copy of a photo already in Lifer joins that photo, and its trip, so isn't asked about.
+  const asksAboutTrip = (r: ImportRow) => !r.captureId && !r.editedVersionOf && !r.rawMatch;
   const [tripOffers, setTripOffers] = useState<Record<string, OfferedTrip[]>>({});
   const [offeredTrips, setOfferedTrips] = useState<Record<string, OfferedTrip>>({});
   const [tripDismissed, setTripDismissed] = useState<Set<string>>(new Set());
@@ -882,7 +884,7 @@ export default function PhotoImportRows({
       tripId
         ? []
         : groups.flatMap((g) => {
-            const rows = g.filter((r) => r.takenAt && !r.captureId);
+            const rows = g.filter((r) => r.takenAt && asksAboutTrip(r));
             if (rows.length === 0) return [];
             return [
               {
@@ -1487,7 +1489,7 @@ export default function PhotoImportRows({
               tripId
                 ? undefined
                 : (g) => {
-                    const waiting = g.filter((r) => !r.captureId && r.status !== "uploading");
+                    const waiting = g.filter((r) => asksAboutTrip(r) && r.status !== "uploading");
                     const chosenId = waiting.find((r) => r.tripId)?.tripId;
                     const key = g[0].key;
                     if (waiting.length === 0 || (!chosenId && tripDismissed.has(key))) return null;
