@@ -41,8 +41,17 @@ export const PHOTO_FORMATS: Record<PhotoFormat, FormatInfo> = {
 export const PHOTO_MIME_TYPES: string[] = Object.values(PHOTO_FORMATS).flatMap((f) => f.mimeTypes);
 export const PHOTO_EXTENSIONS: string[] = Object.values(PHOTO_FORMATS).flatMap((f) => f.extensions);
 
-export const VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime"];
-export const VIDEO_EXTENSIONS = [".mp4", ".mov"];
+// As core uploads/formats.ts VIDEO_TYPES: AVCHD, MXF, AVI, Matroska and 3GP as well as MP4 and MOV.
+export const VIDEO_MIME_TYPES = [
+  "video/mp4",
+  "video/quicktime",
+  "video/mp2t",
+  "application/mxf",
+  "video/x-msvideo",
+  "video/x-matroska",
+  "video/3gpp",
+];
+export const VIDEO_EXTENSIONS = [".mp4", ".mov", ".mts", ".m2ts", ".mxf", ".avi", ".mkv", ".3gp"];
 
 // Browsers send "" or application/octet-stream for types they don't know (HEIC on most desktops).
 const GENERIC_MIME_TYPES = new Set(["", "application/octet-stream", "binary/octet-stream"]);

@@ -24,9 +24,15 @@ const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const ffmpegPath = require("ffmpeg-static") as string;
 
-// Uploads are only mp4/mov, so ffmpeg may read local files through the MP4-family demuxer and
-// nothing else: a crafted file can't make it open URLs, playlists or other demuxers.
-const FFMPEG_INPUT_RESTRICTIONS = ["-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2"];
+// ffmpeg may read local files through the demuxers of the video types Lifer takes (MP4 family,
+// AVCHD's MPEG-TS, MXF, AVI, Matroska) and nothing else: a crafted file can't make it open URLs,
+// playlists or other demuxers.
+const FFMPEG_INPUT_RESTRICTIONS = [
+  "-protocol_whitelist",
+  "file,pipe",
+  "-format_whitelist",
+  "mov,mp4,m4a,3gp,3g2,mj2,mpegts,mxf,avi,matroska,webm",
+];
 // Recordings come as WAV, FLAC, MP3 or M4A, so the demuxers for them join the video ones.
 const AUDIO_INPUT_RESTRICTIONS = [
   "-protocol_whitelist",

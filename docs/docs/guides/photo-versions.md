@@ -31,7 +31,7 @@ Moose/
     American Robin/
       RAW/        camera originals in a RAW format
       Adjusted/   JPEG, PNG and TIFF files, including your edits and exports
-      Video/      MP4 and MOV clips
+      Video/      video clips
       Audio/      sound recordings
 ```
 

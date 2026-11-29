@@ -4,7 +4,11 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
-import { ACCEPTED_PHOTO_EXTENSIONS, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
+import {
+  ACCEPTED_PHOTO_EXTENSIONS,
+  ACCEPTED_VIDEO_EXTENSIONS,
+  VENDOR_RAW_EXTENSIONS,
+} from "@lifer/core/uploads/formats.js";
 import { quickHash } from "../movedPhotos/fingerprint.js";
 import { walkFiles } from "../library/walkFiles.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
@@ -87,7 +91,7 @@ export async function rememberSkipped(
   );
 }
 
-const IMPORTABLE = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_EXTENSIONS, ".mp4", ".mov"]);
+const IMPORTABLE = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_EXTENSIONS, ...ACCEPTED_VIDEO_EXTENSIONS]);
 export const isImportableName = (name: string) => IMPORTABLE.has(path.extname(name).toLowerCase());
 
 export interface FolderFile {

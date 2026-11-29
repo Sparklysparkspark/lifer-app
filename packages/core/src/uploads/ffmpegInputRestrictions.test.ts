@@ -37,10 +37,17 @@ describe("ffmpeg input restrictions", () => {
     expect(frame.subarray(0, 2).toString("hex")).toBe("ffd8");
   });
 
-  it("refuses a container outside the MP4 family, even named .mp4", async () => {
-    const avi = makeClip("real.avi");
+  it("reads the other video containers Lifer takes", async () => {
+    for (const name of ["ok.mts", "ok.avi", "ok.mkv"]) {
+      const probe = await probeVideo(makeClip(name));
+      expect(probe.durationSeconds, name).toBeGreaterThan(1);
+    }
+  });
+
+  it("refuses a container Lifer doesn't take, even named .mp4", async () => {
+    const nut = makeClip("real.nut");
     const disguised = path.join(dir, "disguised.mp4");
-    execFileSync("cp", [avi, disguised]);
+    execFileSync("cp", [nut, disguised]);
     await expect(probeVideo(disguised)).rejects.toThrow();
   });
 });

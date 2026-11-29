@@ -60,6 +60,19 @@ export const ACCEPTED_PHOTO_TYPES: Record<string, string> = Object.fromEntries(
 
 export const ACCEPTED_PHOTO_EXTENSIONS: string[] = Object.values(PHOTO_FORMATS).flatMap((f) => f.extensions);
 
+/** Video files Lifer imports, by extension, with the MIME type a browser may send for each. */
+export const VIDEO_TYPES: Record<string, string> = {
+  ".mp4": "video/mp4",
+  ".mov": "video/quicktime",
+  ".mts": "video/mp2t",
+  ".m2ts": "video/mp2t",
+  ".mxf": "application/mxf",
+  ".avi": "video/x-msvideo",
+  ".mkv": "video/x-matroska",
+  ".3gp": "video/3gpp",
+};
+export const ACCEPTED_VIDEO_EXTENSIONS: string[] = Object.keys(VIDEO_TYPES);
+
 // Camera RAW extensions. A .tif/.tiff is a RAW only when its content says so (isRawFile).
 export const VENDOR_RAW_EXTENSIONS = new Set([
   ".cr2",

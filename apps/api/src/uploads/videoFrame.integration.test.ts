@@ -117,7 +117,37 @@ describe.skipIf(!url)("save a video frame as a photo", () => {
     expect([meta.width, meta.height]).toEqual([640, 360]);
   }, 60_000);
 
-  it("refuses a time past the end and a photo that isn't a video", async () => {
+  it("imports an AVCHD clip the browser didn't name a type for, keeping .mts, with a playable preview", async () => {
+    const clip = path.join(clips, "00012.mts");
+    execFileSync(
+      ffmpeg,
+      ["-y", "-f", "lavfi", "-i", "testsrc=duration=2:size=320x180:rate=10", "-pix_fmt", "yuv420p", clip],
+      { stdio: "ignore" },
+    );
+    const body = new FormData();
+    body.append("speciesId", SPECIES);
+    body.append("file", new Blob([new Uint8Array(readFileSync(clip))]), "00012.MTS");
+    const res = new Response(body);
+    const uploaded = await app.inject({
+      method: "POST",
+      url: "/api/uploads/video",
+      payload: Buffer.from(await res.arrayBuffer()),
+      headers: { "content-type": res.headers.get("content-type")! },
+      cookies: { [cookieName]: TOKEN },
+    });
+    expect(uploaded.statusCode, uploaded.body).toBe(201);
+    const row = (
+      await db.query(
+        `SELECT o.ref, p.preview_path FROM photos p JOIN originals o ON o.capture_id = p.capture_id AND o.kind = 'video'
+          WHERE p.id = $1`,
+        [uploaded.json().photoId],
+      )
+    ).rows[0];
+    expect(row.ref).toMatch(/\.mts$/);
+    expect(row.preview_path).toBeTruthy();
+  }, 60_000);
+
+    it("refuses a time past the end and a photo that isn't a video", async () => {
     const { rows } = await db.query(
       `SELECT p.id, p.kind FROM photos p JOIN captures c ON c.id = p.capture_id WHERE c.user_id = $1`,
       [USER],

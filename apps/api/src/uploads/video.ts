@@ -22,6 +22,7 @@ import { claimUploadById, isUploadSourceError, type ReceivedFile } from "./uploa
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 import { isUuid } from "../lib/validate.js";
 import { Type } from "typebox";
+import { ACCEPTED_VIDEO_EXTENSIONS, VIDEO_TYPES } from "@lifer/core/uploads/formats.js";
 import { Uuid, replies, withSchemas } from "../lib/schema.js";
 import { markCollected, markHeard } from "../lib/userSpecies.js";
 import {
@@ -32,11 +33,6 @@ import {
   uploadTmpDir,
   type ChosenVolume,
 } from "./common.js";
-
-const ACCEPTED_VIDEO_EXTENSION_BY_MIMETYPE: Record<string, string> = {
-  "video/mp4": ".mp4",
-  "video/quicktime": ".mov",
-};
 
 const ACCEPTED_AUDIO_EXTENSION_BY_MIMETYPE: Record<string, string> = {
   "audio/wav": ".wav",
@@ -59,7 +55,9 @@ interface MediaSpec {
   noun: "video" | "recording";
   kind: "video" | "audio";
   subfolder: "Video" | "Audio";
-  extensions: Record<string, string>;
+  extensions: string[];
+  /** A MIME type a browser may send to the extension it means, for a file sent without a name. */
+  byMimetype: Record<string, string>;
   unsupported: string;
 }
 const VIDEO: MediaSpec = {
@@ -67,23 +65,31 @@ const VIDEO: MediaSpec = {
   noun: "video",
   kind: "video",
   subfolder: "Video",
-  extensions: ACCEPTED_VIDEO_EXTENSION_BY_MIMETYPE,
-  unsupported: "Only MP4 or MOV video uploads are supported",
+  extensions: ACCEPTED_VIDEO_EXTENSIONS,
+  byMimetype: Object.fromEntries(
+    Object.entries(VIDEO_TYPES)
+      .map(([ext, mime]) => [mime, ext])
+      .reverse(),
+  ),
+  unsupported: "Only MP4, MOV, AVCHD (MTS or M2TS), MXF, AVI, MKV or 3GP videos are supported",
 };
 const AUDIO: MediaSpec = {
   route: "/uploads/audio",
   noun: "recording",
   kind: "audio",
   subfolder: "Audio",
-  extensions: ACCEPTED_AUDIO_EXTENSION_BY_MIMETYPE,
+  extensions: [...new Set(Object.values(ACCEPTED_AUDIO_EXTENSION_BY_MIMETYPE))],
+  byMimetype: ACCEPTED_AUDIO_EXTENSION_BY_MIMETYPE,
   unsupported: "Only WAV, FLAC, MP3 or M4A recordings are supported",
 };
 
-// A resumable upload's type as the browser reported it, or from its name when it didn't know.
-function mimetypeFor(spec: MediaSpec, mimetype: string | null, filename: string | null): string | null {
-  if (mimetype && mimetype in spec.extensions) return mimetype;
+// The extension the file is kept under: its own when this medium takes it (an .m2ts stays .m2ts),
+// else the one its MIME type implies (a browser that didn't send a name), else null.
+function extensionFor(spec: MediaSpec, mimetype: string | null, filename: string | null): string | null {
   const ext = filename ? path.extname(filename).toLowerCase() : "";
-  return Object.entries(spec.extensions).find(([, e]) => e === ext)?.[0] ?? mimetype;
+  if (spec.extensions.includes(ext)) return ext;
+  const mime = mimetype?.split(";")[0]?.trim().toLowerCase();
+  return (mime && spec.byMimetype[mime]) || null;
 }
 
 export async function videoUploadRoutes(fastify: FastifyInstance): Promise<void> {
@@ -98,7 +104,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
     { preValidation: requireAuth, schema: { response: replies(Imported, 201) } },
     async (request, reply) => {
       const fields: Record<string, string> = {};
-      let fileMimetype: string | null = null;
+      let fileExtension: string | null = null;
       let fileName: string | null = null;
       // Streamed straight to a temp file (ffprobe, ffmpeg and exiftool all need a real path anyway),
       // never held in memory.
@@ -121,9 +127,9 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
             part.file.resume();
             continue;
           }
-          fileMimetype = part.mimetype;
+          fileExtension = extensionFor(spec, part.mimetype, part.filename);
           fileName = part.filename;
-          tmpPath = path.join(tmpDir, `${randomUUID()}${spec.extensions[part.mimetype] ?? ".upload"}`);
+          tmpPath = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
           ({ fingerprint } = await receiveToFile(part.file, tmpPath));
         } else {
           fields[part.fieldname] = String(part.value);
@@ -138,14 +144,15 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           if (isUploadSourceError(err)) return reply.code(err.statusCode).send({ error: err.message });
           throw err;
         }
-        fileMimetype = mimetypeFor(spec, fields.fileType || resumable.mimetype, fields.fileName || resumable.filename);
+        fileExtension = extensionFor(
+          spec,
+          fields.fileType || resumable.mimetype,
+          fields.fileName || resumable.filename,
+        );
         fileName = fields.fileName || resumable.filename;
         // Moved to a temp name with the right extension (same folder tree, so a rename); moved
         // back if the import fails.
-        const claimed = path.join(
-          tmpDir,
-          `${randomUUID()}${(fileMimetype && spec.extensions[fileMimetype]) ?? ".upload"}`,
-        );
+        const claimed = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
         await moveFile(resumable.path, claimed);
         const original = resumable.path;
         const finishResumable = resumable.finish;
@@ -160,12 +167,9 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
         tmpPath = claimed;
         fingerprint = resumable.sha256;
       } else if (!tmpPath && fields.stagedId) {
-        fileMimetype = fields.fileType || null;
         fileName = fields.fileName || null;
-        const claimed = path.join(
-          tmpDir,
-          `${randomUUID()}${(fileMimetype && spec.extensions[fileMimetype]) ?? ".upload"}`,
-        );
+        fileExtension = extensionFor(spec, fields.fileType || null, fileName);
+        const claimed = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
         if (!(await claimStagedUpload(request.user!.id, fields.stagedId, claimed))) {
           return reply
             .code(410)
@@ -184,10 +188,10 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
       if (fields.tripId && !isUuid(fields.tripId)) return reply.code(400).send({ error: "Unknown trip" });
       if (fields.albumId && !isUuid(fields.albumId)) return reply.code(400).send({ error: "Unknown album" });
       if (!tmpPath || !fingerprint) return reply.code(400).send({ error: "No file uploaded" });
-      if (!fileMimetype || !(fileMimetype in spec.extensions)) {
+      if (!fileExtension) {
         return reply.code(400).send({ error: spec.unsupported });
       }
-      const mediaExtension = spec.extensions[fileMimetype];
+      const mediaExtension = fileExtension;
 
       let chosenVolume: ChosenVolume | null = null;
       if (fields.volumeId) {

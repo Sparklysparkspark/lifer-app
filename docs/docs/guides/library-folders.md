@@ -17,7 +17,7 @@ The folder you chose at setup **is** your library. Inside it, photos are filed b
     American Robin/
       Adjusted/   your edited JPEGs and PNGs
       RAW/        the matching RAW files
-      Video/      MP4 and MOV clips
+      Video/      video clips
   Mammals/
   Reptiles/
   Nudibranchs/
