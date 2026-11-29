@@ -22,9 +22,13 @@
   border: 1px solid var(--ifm-toc-border-color);
 }
 
-.markdown table {
-  display: table;
-  width: 100%;
+/* Full width where there's room; narrower screens keep Docusaurus's own block table, which scrolls
+   sideways inside itself instead of widening the page. */
+@media (min-width: 997px) {
+  .markdown table {
+    display: table;
+    width: 100%;
+  }
 }
 
 /* Pages are pre-rendered with the light code theme and switch after load, which flashed white in
