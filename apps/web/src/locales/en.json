@@ -5045,6 +5045,12 @@
     "renameLabel": "Version name",
     "renamedToast": "Version renamed",
     "deleteAll": "Delete the photo and its versions",
+    "delete": {
+      "title": "Delete this photo's {count, number} versions?",
+      "intro": "Untick any you want to keep. They go to Trash, where you can restore them for 7 days.",
+      "takesAll": "the other versions go with it",
+      "confirm": "Delete"
+    },
     "likelySource": "Made from {name}?",
     "linkIt": "Link",
     "shownEverywhere": "Used as the photo",

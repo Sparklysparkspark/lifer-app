@@ -380,7 +380,7 @@ describe("GalleryPage selection and deleting", () => {
   });
 
   it("deletes the selection at once, with a toast that can undo it, and no confirm", async () => {
-    post.mockResolvedValue({});
+    post.mockResolvedValue({ trashedIds: ["c-a", "c-b"] });
     renderGallery("/gallery?regionId=uncategorized&fix=region");
     await screen.findByRole("img", { name: "Mallard" });
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));
@@ -395,8 +395,7 @@ describe("GalleryPage selection and deleting", () => {
     expect(message).toBe("Moved 2 to Trash");
     expect(opts.actions.map((a) => a.label)).toEqual(["View", "Undo"]);
     opts.actions[1].onClick();
-    expect(post).toHaveBeenCalledWith("/trash/c-a/restore", {});
-    expect(post).toHaveBeenCalledWith("/trash/c-b/restore", {});
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/trash/restore", { captureIds: ["c-a", "c-b"] }));
   });
 
   it("clears the selection when the search or filters change, so nothing unseen is acted on", async () => {

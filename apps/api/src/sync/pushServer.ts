@@ -10,6 +10,8 @@
 // id is one the desktop uploaded itself and is written, but never brought back from the trash;
 // one found only by fingerprint is a conflict. A capture purged here is a conflict with no copy.
 import type { Pool, PoolClient } from "pg";
+import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
+import { handBackShownVersionsTx } from "../uploads/versionGrouping.js";
 import { Type, type Static } from "typebox";
 import { Nullable, Uuid } from "../lib/schema.js";
 import { LibraryReplySchema } from "./library.js";
@@ -181,12 +183,17 @@ export async function applyPushedCaptureDeletions(
   deleted: NonNullable<PushedDeletions["captures"]>,
 ): Promise<number> {
   if (deleted.length === 0) return 0;
-  const res = await db.query(
+  const res = await db.query<{ id: string }>(
     `UPDATE captures_all c SET deleted_at = now()
      FROM unnest($2::uuid[], $3::timestamptz[]) AS d(id, base)
-     WHERE c.user_id = $1 AND c.id = d.id AND c.deleted_at IS NULL AND (d.base IS NULL OR c.updated_at <= d.base)`,
+     WHERE c.user_id = $1 AND c.id = d.id AND c.deleted_at IS NULL AND (d.base IS NULL OR c.updated_at <= d.base)
+     RETURNING c.id`,
     [userId, deleted.map((d) => d.id), deleted.map((d) => d.baseUpdatedAt)],
   );
+  // As a delete here would: a photo shown by a version now gone shows its own again.
+  const recrop: string[] = [];
+  await handBackShownVersionsTx(db as PoolClient, userId, res.rows.map((r) => r.id), recrop);
+  for (const speciesId of new Set(recrop)) ensureDefaultCardCropLater(userId, speciesId);
   return res.rowCount ?? 0;
 }
 

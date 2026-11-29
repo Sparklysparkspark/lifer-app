@@ -164,11 +164,11 @@ describe.skipIf(!url)("covers when a photo is trashed", () => {
 
   it("keeps moving the cover as more photos are batch-trashed, then clears it when none are left", async () => {
     let res = await call("POST", "/api/captures/batch-delete", { captureIds: [capture.best] });
-    expect(res.json()).toEqual({ deleted: 1, notFound: 0 });
+    expect(res.json()).toMatchObject({ deleted: 1, notFound: 0 });
     expect((await speciesCover()).cover_photo_id).toBe(photo.newest);
 
     res = await call("POST", "/api/captures/batch-delete", { captureIds: [capture.newest] });
-    expect(res.json()).toEqual({ deleted: 1, notFound: 0 });
+    expect(res.json()).toMatchObject({ deleted: 1, notFound: 0 });
     // Nothing left to show: no cover, and not collected while its photos are in the Trash.
     expect(await speciesCover()).toEqual({ cover_photo_id: null, state: null, card_crop_x: null });
   });
@@ -213,7 +213,7 @@ describe.skipIf(!url)("covers when a photo is trashed", () => {
     ).rows[0].id;
     const all = [capture.featured, capture.best, capture.newest];
     let res = await call("POST", "/api/captures/batch-delete", { captureIds: all, deleteRaw: true });
-    expect(res.json()).toEqual({ deleted: 3, notFound: 0 });
+    expect(res.json()).toMatchObject({ deleted: 3, notFound: 0 });
     expect(await speciesCover()).toEqual({ cover_photo_id: null, state: null, card_crop_x: null });
 
     const tooMany = Array.from({ length: 501 }, () => capture.featured);

@@ -16,35 +16,44 @@ import { canonicalPath, isWithinResolved } from "@lifer/core/lib/pathContainment
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 import { Flag, IdParams, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { TrashList } from "./responses.js";
-import { showVersionTx } from "../uploads/versionGrouping.js";
+import { handBackShownVersionsTx, showVersionTx } from "../uploads/versionGrouping.js";
 
 // Trash: deleting a capture hides it for TRASH_RETENTION_DAYS, then it's purged for good.
 export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
   // Sets deleted_at, which hides the capture everywhere via the `captures` view. deleteRaw is
-  // recorded as intent and acted on at purge time. Returns the ids actually trashed.
-  async function trashCaptures(userId: string, captureIds: string[], deleteRaw: boolean): Promise<string[]> {
+  // recorded as intent and acted on at purge time. Answers the photos asked for that went (for
+  // counts) and every capture trashed (for an exact Undo).
+  async function trashCaptures(
+    userId: string,
+    captureIds: string[],
+    deleteRaw: boolean,
+  ): Promise<{ deleted: string[]; trashedIds: string[] }> {
     const recropSpecies: string[] = [];
-    const requested = new Set(captureIds);
-    const trashed = await withTransaction(async (client) => {
-      // A photo takes its linked versions with it: left behind, they'd stay hidden under a photo
-      // that's gone (an edit shown over its RAW, say). They share its deleted_at, so a restore
-      // brings them back together.
+    const result = await withTransaction(async (client) => {
+      // Plain Delete of a RAW shown through its edit removes the edit, not the RAW: the RAW
+      // becomes the photo again. Only "Delete with RAW files" removes the RAW.
+      const edits = deleteRaw
+        ? { rows: [] as Array<{ group_capture_id: string; capture_id: string }> }
+        : await client.query<{ group_capture_id: string; capture_id: string }>(
+            `SELECT cv.group_capture_id, cv.capture_id FROM capture_versions cv
+             WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND cv.displayed
+               AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
+               AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id)
+               AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')`,
+            [captureIds, userId],
+          );
+      const editOf = new Map(edits.rows.map((r) => [r.group_capture_id, r.capture_id]));
+      const targets = captureIds.map((id) => editOf.get(id) ?? id);
+      // Any other photo takes its linked versions with it: left behind, they'd stay hidden under a
+      // photo that's gone. They share its deleted_at, so a restore brings them back together.
       const versions = await client.query<{ capture_id: string }>(
         `SELECT capture_id FROM capture_versions WHERE group_capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked'`,
-        [captureIds, userId],
+        [targets, userId],
       );
-      const all = [...new Set([...captureIds, ...versions.rows.map((r) => r.capture_id)])];
-      // A version shown as its group's photo hands the group its own photo back first, so neither
-      // photo leaves with the other's capture (an undone import of an edited copy, say).
-      const shown = await client.query<{ group_capture_id: string }>(
-        `SELECT group_capture_id FROM capture_versions
-         WHERE capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked' AND displayed
-           AND NOT group_capture_id = ANY($1::uuid[])`,
-        [all, userId],
-      );
-      for (const r of shown.rows) await showVersionTx(client, r.group_capture_id, null, recropSpecies);
+      const all = [...new Set([...targets, ...versions.rows.map((r) => r.capture_id)])];
+      await handBackShownVersionsTx(client, userId, all, recropSpecies);
       const res = await client.query<{ id: string }>(
         `UPDATE captures_all SET deleted_at = now(), pending_delete_raw = $1
          WHERE id = ANY($2::uuid[]) AND user_id = $3 AND deleted_at IS NULL RETURNING id`,
@@ -55,12 +64,12 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       // Soft delete leaves user_species.cover_photo_id alone, so without this a trashed featured
       // photo stays the species cover and every card that reads it shows a missing thumbnail.
       recropSpecies.push(...(await repointCoversOffTrashedCaptures(client, userId, ids)));
-      return ids;
+      const gone = new Set(ids);
+      return { deleted: captureIds.filter((id, i) => gone.has(targets[i]!)), trashedIds: ids };
     });
-    if (trashed.length > 0) invalidateUserVectors(userId);
+    if (result.trashedIds.length > 0) invalidateUserVectors(userId);
     for (const speciesId of recropSpecies) ensureDefaultCardCropLater(userId, speciesId);
-    // The photos asked for, for counts: their versions went along with them.
-    return trashed.filter((id) => requested.has(id));
+    return result;
   }
 
   /** Un-trashes captures in one transaction, clearing deleted_at and the pending RAW delete.
@@ -70,16 +79,24 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     const recropSpecies: string[] = [];
     const requested = new Set(captureIds);
     const restored = await withTransaction(async (client) => {
+      // A version restored on its own brings back the photo it belongs to: left in the Trash, the
+      // version would stay hidden under it for good.
+      const groups = await client.query<{ id: string }>(
+        `SELECT g.id FROM capture_versions cv JOIN captures_all g ON g.id = cv.group_capture_id
+         WHERE cv.capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND g.deleted_at IS NOT NULL`,
+        [captureIds, userId],
+      );
+      const photos = [...new Set([...captureIds, ...groups.rows.map((r) => r.id)])];
       // The versions trashed with a photo come back with it.
       const versions = await client.query<{ id: string }>(
         `SELECT v.id FROM capture_versions cv
          JOIN captures_all v ON v.id = cv.capture_id JOIN captures_all g ON g.id = cv.group_capture_id
          WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked'
            AND v.deleted_at IS NOT NULL AND v.deleted_at = g.deleted_at`,
-        [captureIds, userId],
+        [photos, userId],
       );
       const ids: string[] = [];
-      for (const captureId of new Set([...captureIds, ...versions.rows.map((r) => r.id)])) {
+      for (const captureId of new Set([...photos, ...versions.rows.map((r) => r.id)])) {
         const res = await client.query(
           `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
           [captureId, userId],
@@ -90,11 +107,39 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
         recropSpecies.push(...(await restoreCoversForCapture(client, userId, captureId)));
         ids.push(captureId);
       }
+      // An edit deleted from over its RAW is shown again in its place, as before the delete.
+      const edits = await client.query<{ group_capture_id: string; capture_id: string }>(
+        `SELECT DISTINCT ON (cv.group_capture_id) cv.group_capture_id, cv.capture_id FROM capture_versions cv
+         JOIN captures_all g ON g.id = cv.group_capture_id AND g.deleted_at IS NULL
+         WHERE cv.capture_id = ANY($1::uuid[]) AND cv.state = 'linked'
+           AND NOT EXISTS (SELECT 1 FROM capture_versions d WHERE d.group_capture_id = cv.group_capture_id AND d.state = 'linked' AND d.displayed)
+           AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
+           AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')
+         ORDER BY cv.group_capture_id, cv.capture_id`,
+        [ids],
+      );
+      for (const r of edits.rows) await showVersionTx(client, r.group_capture_id, r.capture_id, recropSpecies);
       return ids;
     });
     if (restored.length > 0) invalidateUserVectors(userId);
     for (const speciesId of new Set(recropSpecies)) ensureDefaultCardCropLater(userId, speciesId);
     return restored.filter((id) => requested.has(id));
+  }
+
+  /** RAW-only captures among these whose edit is a linked version: their RAW stays unless asked.
+   *  Worked out for a whole purge before any of it is deleted, since deleting either side of a
+   *  link deletes the link. */
+  async function rawsKeptForEdits(captureIds: string[]): Promise<Set<string>> {
+    const res = await pool.query<{ id: string }>(
+      `SELECT c.id FROM unnest($1::uuid[]) AS c(id)
+       WHERE NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind <> 'raw')
+         AND EXISTS (
+           SELECT 1 FROM capture_versions cv
+           JOIN originals o ON o.capture_id IN (cv.capture_id, cv.group_capture_id) AND o.kind <> 'raw'
+           WHERE cv.state = 'linked' AND c.id IN (cv.capture_id, cv.group_capture_id))`,
+      [captureIds],
+    );
+    return new Set(res.rows.map((r) => r.id));
   }
 
   // Permanent removal, after the retention window or when the trash is emptied. Managed files
@@ -103,8 +148,10 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   async function purgeCaptures(
     userId: string,
     items: Array<{ id: string; deleteRaw: boolean }>,
+    keptRaws?: Set<string>,
   ): Promise<{ purged: number }> {
     if (items.length === 0) return { purged: 0 };
+    keptRaws ??= await rawsKeptForEdits(items.map((i) => i.id));
     const requestedIds = items.map((i) => i.id);
     // captures_all, since trashed captures are invisible via the `captures` view.
     const capturesRes = await pool.query<{ id: string; species_id: string }>(
@@ -130,11 +177,10 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
            -- A RAW with no edited original beside it is the photo itself, so it goes with it,
            -- unless its edit is a linked version: then it stays, as one beside its edit would.
            OR (NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = originals.capture_id AND o.kind <> 'raw')
-               AND NOT EXISTS (
-                 SELECT 1 FROM capture_versions cv
-                 JOIN originals o ON o.capture_id IN (cv.capture_id, cv.group_capture_id) AND o.kind <> 'raw'
-                 WHERE cv.state = 'linked' AND originals.capture_id IN (cv.capture_id, cv.group_capture_id))))))`,
-      [[...found], rawCaptureIds],
+               AND NOT capture_id = ANY($3::uuid[])))))
+         -- A file another photo still uses stays: two photos can point at one file.
+         AND NOT EXISTS (SELECT 1 FROM originals other WHERE other.ref = originals.ref AND NOT other.capture_id = ANY($1::uuid[]))`,
+      [[...found], rawCaptureIds, [...keptRaws]],
     );
     const originalFiles: Array<{ captureId: string; path: string }> = [];
     const waitingForDrive = new Set<string>();
@@ -294,15 +340,16 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   async function purgeManyCaptures(userId: string, items: Array<{ id: string; deleteRaw: boolean }>): Promise<number> {
     const CHUNK = 500;
     let purged = 0;
+    const keptRaws = await rawsKeptForEdits(items.map((i) => i.id));
     for (let i = 0; i < items.length; i += CHUNK) {
       const chunk = items.slice(i, i + CHUNK);
       try {
-        purged += (await purgeCaptures(userId, chunk)).purged;
+        purged += (await purgeCaptures(userId, chunk, keptRaws)).purged;
       } catch (err) {
         app.log.warn({ err }, "Batch purge failed, retrying one at a time");
         for (const item of chunk) {
           try {
-            purged += (await purgeCaptures(userId, [item])).purged;
+            purged += (await purgeCaptures(userId, [item], keptRaws)).purged;
           } catch (itemErr) {
             app.log.error({ err: itemErr, captureId: item.id }, "Failed to purge a trashed capture");
           }
@@ -324,8 +371,8 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const trashed = await trashCaptures(request.user!.id, [request.params.id], request.query.deleteRaw === "1");
-      if (trashed.length === 0) return reply.code(404).send({ error: "Capture not found" });
+      const { deleted } = await trashCaptures(request.user!.id, [request.params.id], request.query.deleteRaw === "1");
+      if (deleted.length === 0) return reply.code(404).send({ error: "Capture not found" });
       return { ok: true };
     },
   );
@@ -344,15 +391,21 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
           },
           { additionalProperties: false },
         ),
-        response: replies(Type.Object({ deleted: Type.Integer(), notFound: Type.Integer() })),
+        response: replies(
+          Type.Object({
+            deleted: Type.Integer(),
+            notFound: Type.Integer(),
+            trashedIds: Type.Array(Uuid(), { description: "Every photo moved to Trash, versions included, for Undo" }),
+          }),
+        ),
       },
     },
     async (request) => {
       const { captureIds, deleteRaw } = request.body;
       const userId = request.user!.id;
-      const deleted = (await trashCaptures(userId, [...new Set(captureIds)], !!deleteRaw)).length;
-      const notFound = captureIds.length - deleted;
-      return { deleted, notFound };
+      const unique = [...new Set(captureIds)];
+      const { deleted, trashedIds } = await trashCaptures(userId, unique, !!deleteRaw);
+      return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds };
     },
   );
 

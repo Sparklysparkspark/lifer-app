@@ -9,6 +9,8 @@
 import { access, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Pool, PoolClient } from "pg";
+import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
+import { handBackShownVersionsTx } from "../uploads/versionGrouping.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
@@ -263,14 +265,19 @@ export async function dropCaptures(
   await asSyncApply(db);
   const ids = gone.map((g) => g.id);
   const mirrored = await removeMirrored(db, userId, `c.id = ANY($2::uuid[])`, [ids]);
-  const trashed = await db.query(
+  const trashed = await db.query<{ id: string }>(
     `UPDATE captures_all SET deleted_at = COALESCE(captures_all.deleted_at, g.deleted_at),
        remote_updated_at = g.base, pushed_at = now()
      FROM unnest($2::uuid[], $3::timestamptz[], $4::timestamptz[]) AS g(id, deleted_at, base)
      WHERE captures_all.user_id = $1 AND (captures_all.id = g.id OR captures_all.remote_id = g.id)
-       AND NOT (${UNPUSHED})`,
+       AND NOT (${UNPUSHED})
+     RETURNING captures_all.id`,
     [userId, ids, gone.map((g) => g.deletedAt), gone.map((g) => g.base)],
   );
+  // As a delete here would: a photo shown by a version now gone shows its own again.
+  const recrop: string[] = [];
+  await handBackShownVersionsTx(db as PoolClient, userId, trashed.rows.map((r) => r.id), recrop);
+  for (const speciesId of new Set(recrop)) ensureDefaultCardCropLater(userId, speciesId);
   return mirrored + (trashed.rowCount ?? 0);
 }
 

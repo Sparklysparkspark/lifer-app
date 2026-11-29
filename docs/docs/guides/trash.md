@@ -13,7 +13,13 @@ Open it from **Settings > Library > Trash**, or type "trash" in [quick search](.
 
 Use **Delete photo** (or **Delete video**) in a photo's **⋯** menu, or click **Select**, choose several and use **Delete selected**. This works on a species page, in the Gallery, and on a trip. In the Gallery you can also press <kbd>Delete</kbd> or <kbd>Backspace</kbd> in select mode.
 
-The photo goes to the Trash at once, with **Undo** on the message. When a photo has a RAW beside its edited file, the menu (and **More** in select mode) also has **Delete with RAW files**, which deletes the RAW too once the Trash is emptied. Plain **Delete** keeps the RAW on disk. This holds when the edit is a [version](./photo-versions.md) linked to its RAW too, and the photo's versions go to the Trash with it and come back with it.
+The photo goes to the Trash at once, with **Undo** on the message. When a photo has a RAW beside its edited file, the menu (and **More** in select mode) also has **Delete with RAW files**, which deletes the RAW too once the Trash is emptied. Plain **Delete** keeps the RAW on disk.
+
+When the photo is an edit shown over its RAW (a [version](./photo-versions.md) linked to it), plain **Delete** removes the edit and keeps the RAW, which becomes the photo again. **Undo** shows the edit again.
+
+When a photo has two or more versions, **Delete** first lists them all, each ticked. Untick any you want to keep, then click **Delete**. A RAW is only ticked for **Delete with RAW files**, and ticking the photo's own original takes every version with it. Deleting several photos at once in select mode doesn't ask: each photo's edit goes and its RAW stays.
+
+A file that another photo in Lifer also uses is never deleted when the Trash is emptied.
 
 Nothing on disk changes while a photo is in the Trash.
 
@@ -22,7 +28,7 @@ Nothing on disk changes while a photo is in the Trash.
 - One photo: open its **⋯** menu and click **Restore**.
 - Several: click **Select**, choose the photos (<kbd>Shift</kbd>-click or drag to pick a range), then **Restore selected**.
 
-A restored photo comes back exactly as it was, with its species, rating, tags and albums. A RAW you chose to delete with it is kept again. Click **View** in the message to see restored photos in the Gallery.
+A restored photo comes back exactly as it was, with its species, rating, tags, albums and versions. Restoring one version on its own brings back the photo it belongs to. A RAW you chose to delete with it is kept again. Click **View** in the message to see restored photos in the Gallery.
 
 Turn on **Labels** to see each photo's species, how many days it has left, and whether its RAW will be deleted too or kept.
 

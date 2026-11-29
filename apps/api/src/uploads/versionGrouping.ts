@@ -195,6 +195,23 @@ async function swapPhotos(client: PoolClient, groupId: string, versionId: string
   return covers.rows.map((r) => r.species_id);
 }
 
+/** For captures being trashed: each one shown as its group's photo, where the group stays, hands
+ *  the group its own photo back, so neither leaves with the other's photo. */
+export async function handBackShownVersionsTx(
+  client: PoolClient,
+  userId: string,
+  trashedIds: string[],
+  recrop: string[],
+): Promise<void> {
+  const shown = await client.query<{ group_capture_id: string }>(
+    `SELECT group_capture_id FROM capture_versions
+     WHERE capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked' AND displayed
+       AND NOT group_capture_id = ANY($1::uuid[])`,
+    [trashedIds, userId],
+  );
+  for (const r of shown.rows) await showVersionTx(client, r.group_capture_id, null, recrop);
+}
+
 /** Shows `versionId`'s file as the group's photo, or the group capture's own with null. */
 export async function showVersionTx(
   client: PoolClient,

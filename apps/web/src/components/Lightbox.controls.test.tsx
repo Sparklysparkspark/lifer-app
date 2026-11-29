@@ -11,7 +11,7 @@ vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/client")>();
   return {
     ...actual,
-    api: { ...actual.api, get: vi.fn(() => new Promise(() => {})), post: (...a: unknown[]) => post(...a) },
+    api: { ...actual.api, get: vi.fn((url: string) => (url.endsWith("/versions") ? Promise.resolve({ versions: [] }) : new Promise(() => {}))), post: (...a: unknown[]) => post(...a) },
   };
 });
 

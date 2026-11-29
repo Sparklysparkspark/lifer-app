@@ -7,6 +7,11 @@ import type { BarAction } from "../components/SelectionActionRow";
 import { errorMessage } from "../lib/errorMessage";
 import { photosDeleted } from "../lib/resource";
 import { useToast } from "./useToast";
+import { useConfirm, type ConfirmFn } from "./useConfirm";
+import DeleteVersionsList, { defaultDeleteSelection } from "../components/DeleteVersionsList";
+import { countedVersions, notifyVersionChange, type PhotoVersion } from "../lib/photoVersions";
+
+const RESTORE_CHUNK = 500;
 import { pruneSelection, type useSelectMode } from "./useSelectMode";
 
 type Select = Pick<ReturnType<typeof useSelectMode<unknown>>, "selectMode" | "selectedIds" | "setSelectedIds" | "exit">;
@@ -29,26 +34,37 @@ export function useDeleteCaptures({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
+  // Always provided in the app; without it (a bare component test) every version goes, as the
+  // server would take them with the photo anyway.
+  let confirm: ConfirmFn | null = null;
+  try {
+    confirm = useConfirm();
+  } catch {
+    // No ConfirmProvider.
+  }
   const navigate = useNavigate();
   // A second click or a held key while a delete is in flight would send it again.
   const busy = useRef(false);
 
-  function showTrashed(captureIds: string[]) {
-    toast.show(t("gallery.edits.trashed", { count: captureIds.length }), {
+  function showTrashed(count: number, trashedIds: string[]) {
+    toast.show(t("gallery.edits.trashed", { count }), {
       tone: "success",
       actions: [
         { label: t("common.view"), onClick: () => navigate("/trash") },
         {
           label: t("common.undo"),
+          // Exactly what went, versions included.
           onClick: () =>
-            void Promise.allSettled(
-              captureIds.map((captureId) => api.post(apiPath("/trash/{id}/restore", { id: captureId }), {})),
-            ).then((results) => {
-              const failed = results.filter((r) => r.status === "rejected").length;
-              if (failed > 0) toast.error(t("trash.restoreManyFailed", { count: failed }));
-              photosDeleted();
-              reload();
-            }),
+            void (async () => {
+              for (let i = 0; i < trashedIds.length; i += RESTORE_CHUNK)
+                await api.post("/trash/restore", { captureIds: trashedIds.slice(i, i + RESTORE_CHUNK) });
+            })()
+              .catch(() => toast.error(t("trash.restoreManyFailed", { count: trashedIds.length })))
+              .finally(() => {
+                photosDeleted();
+                notifyVersionChange();
+                reload();
+              }),
         },
       ],
     });
@@ -58,8 +74,9 @@ export function useDeleteCaptures({
   async function trash(captureIds: string[], deleteRaw: boolean, then: () => void) {
     if (busy.current || captureIds.length === 0) return;
     busy.current = true;
+    let trashedIds: string[];
     try {
-      await api.post("/captures/batch-delete", { captureIds, deleteRaw });
+      ({ trashedIds } = await api.post("/captures/batch-delete", { captureIds, deleteRaw }));
     } catch (err) {
       toast.error(
         errorMessage(
@@ -72,21 +89,51 @@ export function useDeleteCaptures({
       busy.current = false;
     }
     photosDeleted();
+    notifyVersionChange();
     then();
-    onDeleted(captureIds);
-    showTrashed(captureIds);
+    // A photo whose edit went but whose RAW stayed is still here, now shown by its RAW.
+    const gone = new Set(trashedIds);
+    const left = captureIds.filter((id) => gone.has(id));
+    onDeleted(left);
+    if (left.length < captureIds.length) reload();
+    showTrashed(captureIds.length, trashedIds);
+  }
+
+  /** The versions to delete with a photo: all of them, or the user's pick when it has several.
+   *  Null when cancelled. */
+  async function chooseVersions(captureId: string, deleteRaw: boolean): Promise<{ ids: string[]; deleteRaw: boolean } | null> {
+    let versions: PhotoVersion[] = [];
+    try {
+      versions = (await api.get(apiPath("/captures/{id}/versions", { id: captureId }))).versions;
+    } catch {
+      // Not knowing its versions, the server's rules decide: an edit over its RAW goes alone.
+    }
+    if (countedVersions(versions) < 2 || !confirm) return { ids: [captureId], deleteRaw };
+    let picked = defaultDeleteSelection(versions, deleteRaw);
+    const ok = await confirm({
+      title: t("versions.delete.title", { count: countedVersions(versions) }),
+      message: <DeleteVersionsList versions={versions} deleteRaw={deleteRaw} onChange={(s) => (picked = s)} />,
+      confirmLabel: t("versions.delete.confirm"),
+      danger: true,
+    });
+    if (!ok || picked.size === 0) return null;
+    const rawPicked = versions.some((v) => v.rawOnly && picked.has(v.captureId));
+    return { ids: [...picked], deleteRaw: deleteRaw || rawPicked };
   }
 
   return {
-    deletePhoto: (captureId: string, deleteRaw = false) =>
-      trash([captureId], deleteRaw, () =>
+    deletePhoto: async (captureId: string, deleteRaw = false) => {
+      const choice = await chooseVersions(captureId, deleteRaw);
+      if (!choice) return;
+      await trash(choice.ids, choice.deleteRaw, () =>
         select.setSelectedIds((prev) =>
           pruneSelection(
             prev,
             [...prev].filter((id) => id !== captureId),
           ),
         ),
-      ),
+      );
+    },
     deleteSelected: async (deleteRaw = false) => {
       if (select.selectMode) await trash([...select.selectedIds], deleteRaw, exitSelectMode);
     },

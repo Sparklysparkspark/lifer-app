@@ -134,7 +134,8 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     const unknownId = "eeeeeeee-0000-4000-8000-0000000002ff";
     const res = await call("POST", "/api/captures/batch-delete", { captureIds: [captures[0], captures[1], unknownId] });
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toEqual({ deleted: 2, notFound: 1 });
+    expect(res.json()).toMatchObject({ deleted: 2, notFound: 1 });
+    expect(res.json().trashedIds).toHaveLength(2);
   });
 
   it("empties the trash, repoints covers and removes derivative files", async () => {
@@ -310,7 +311,7 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     expect(existsSync(files.companion)).toBe(true);
   });
 
-  it("trashes an edit shown over its RAW with the photo, restores both together, and keeps the RAW when emptied", async () => {
+  it("deletes only the edit shown over a RAW, leaving the RAW as the photo, unless asked to delete the RAW", async () => {
     const dir = path.join(dataDir, "Birds", "Version Bird");
     mkdirSync(dir, { recursive: true });
     const raw = path.join(dir, "shot.cr3");
@@ -338,19 +339,62 @@ describe.skipIf(!url)("captures trash and reassign", () => {
        VALUES ($1, $2, $3, 'document_id', 'linked', true, true)`,
       [version, group, USER],
     );
-    const deleted = async () =>
+    const trashedNow = async () =>
       (await db.query<{ id: string }>(`SELECT id FROM captures_all WHERE id = ANY($1) AND deleted_at IS NOT NULL`, [[group, version]]))
-        .rows.length;
+        .rows.map((r) => r.id);
 
-    expect((await call("POST", "/api/captures/batch-delete", { captureIds: [group] })).json()).toEqual({ deleted: 1, notFound: 0 });
-    expect(await deleted()).toBe(2);
+    // Plain Delete: the edit goes, the RAW is the photo again.
+    const plain = (await call("POST", "/api/captures/batch-delete", { captureIds: [group] })).json();
+    expect(plain).toEqual({ deleted: 1, notFound: 0, trashedIds: [version] });
+    expect(await trashedNow()).toEqual([version]);
+    const link = await db.query(`SELECT displayed FROM capture_versions WHERE capture_id = $1`, [version]);
+    expect(link.rows[0].displayed).toBe(false);
+    // Undo puts back exactly what went, the edit shown again.
+    expect((await call("POST", "/api/trash/restore", { captureIds: plain.trashedIds })).json()).toEqual({ restored: 1, skipped: 0 });
+    expect(await trashedNow()).toEqual([]);
+    expect((await db.query(`SELECT displayed FROM capture_versions WHERE capture_id = $1`, [version])).rows[0].displayed).toBe(true);
+
+    // With RAW files: the whole photo goes, and restoring it brings its versions back too.
+    const all = (await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true })).json();
+    expect(all.trashedIds.sort()).toEqual([group, version].sort());
     expect((await call("POST", "/api/trash/restore", { captureIds: [group] })).json()).toEqual({ restored: 1, skipped: 0 });
-    expect(await deleted()).toBe(0);
+    expect(await trashedNow()).toEqual([]);
+    // Restoring only the version from the Trash brings back its photo with it.
+    await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true });
+    expect((await call("POST", "/api/trash/restore", { captureIds: [version] })).json()).toEqual({ restored: 1, skipped: 0 });
+    expect(await trashedNow()).toEqual([]);
 
+    // Emptied after a plain Delete: the edit's file goes, the RAW's stays.
     await call("POST", "/api/captures/batch-delete", { captureIds: [group] });
     await call("POST", "/api/trash/empty", {});
     expect(existsSync(edit)).toBe(false);
     expect(existsSync(raw)).toBe(true);
+  });
+
+  it("keeps a file another photo still uses when the Trash is emptied", async () => {
+    const dir = path.join(dataDir, "Birds", "Shared Bird");
+    mkdirSync(dir, { recursive: true });
+    const shared = path.join(dir, "shared.jpg");
+    writeFileSync(shared, "x");
+    const [gone, kept] = await Promise.all(
+      ["shared-gone", "shared-kept"].map(
+        async (name) =>
+          (
+            await db.query<{ id: string }>(
+              `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
+              [USER, SPECIES_B, `trash-${name}`],
+            )
+          ).rows[0].id,
+      ),
+    );
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size) VALUES
+         ($1, 'jpeg', 'path', $3, true, $4, 'trash-shared-1', 1), ($2, 'jpeg', 'path', $3, true, $4, 'trash-shared-2', 1)`,
+      [gone, kept, shared, USER],
+    );
+    await call("POST", "/api/captures/batch-delete", { captureIds: [gone] });
+    await call("POST", "/api/trash/empty", {});
+    expect(existsSync(shared)).toBe(true);
   });
 
   it("stops counting a species as collected while its only photo is in the Trash", async () => {

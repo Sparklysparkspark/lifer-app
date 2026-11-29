@@ -5,10 +5,13 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const post = vi.fn();
+const get = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
-  api: { post: (...a: unknown[]) => post(...a) },
+  api: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a) },
 }));
+const confirm = vi.fn();
+vi.mock("./useConfirm", () => ({ useConfirm: () => confirm }));
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 vi.mock("./useToast", () => ({ useToast: () => toast }));
 const photosDeleted = vi.fn();
@@ -35,7 +38,12 @@ function setup(selectMode = true, selected = ["a", "b"]) {
 }
 
 beforeEach(() => {
-  post.mockReset().mockResolvedValue({ ok: true });
+  // The server trashes what it's asked to, unless a test says otherwise.
+  post.mockReset().mockImplementation(async (_url: string, body: { captureIds: string[] }) => ({
+    trashedIds: body.captureIds,
+  }));
+  get.mockReset().mockResolvedValue({ versions: [] });
+  confirm.mockReset().mockResolvedValue(true);
   photosDeleted.mockReset();
   Object.values(toast).forEach((f) => f.mockReset());
 });
@@ -54,8 +62,7 @@ describe("useDeleteCaptures", () => {
     const undo = options.actions.find((a: { label: string }) => a.label === "Undo");
     await act(async () => undo.onClick());
     await vi.waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(post).toHaveBeenCalledWith("/trash/a/restore", {});
-    expect(post).toHaveBeenCalledWith("/trash/b/restore", {});
+    expect(post).toHaveBeenCalledWith("/trash/restore", { captureIds: ["a", "b"] });
     expect(photosDeleted).toHaveBeenCalledTimes(2);
   });
 
@@ -82,7 +89,7 @@ describe("useDeleteCaptures", () => {
 
   it("ignores a second delete while the first is in flight", async () => {
     let finish!: () => void;
-    post.mockReturnValueOnce(new Promise<void>((r) => (finish = r)));
+    post.mockReturnValueOnce(new Promise((r) => (finish = () => r({ trashedIds: ["a", "b"] }))));
     const { result } = setup();
     await act(async () => {
       const first = result.current.deleteSelected();
@@ -97,6 +104,56 @@ describe("useDeleteCaptures", () => {
   it("does nothing outside select mode", async () => {
     const { result } = setup(false);
     await act(() => result.current.deleteSelected());
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  const version = (captureId: string, more: object = {}) => ({
+    captureId,
+    photoId: null,
+    width: null,
+    height: null,
+    label: null,
+    labelKind: "edit",
+    labelSize: null,
+    fileName: `${captureId}.jpg`,
+    isGroup: false,
+    shown: false,
+    rawOnly: false,
+    identicalCopy: false,
+    ...more,
+  });
+
+  it("keeps a photo on screen when only its edit went and its RAW stayed, and Undo puts back the edit", async () => {
+    post.mockImplementationOnce(async () => ({ trashedIds: ["edit"] }));
+    const { result, onDeleted, reload } = setup(false, []);
+    await act(() => result.current.deletePhoto("raw-photo"));
+    expect(onDeleted).toHaveBeenCalledWith([]);
+    expect(reload).toHaveBeenCalled();
+    const undo = toast.show.mock.calls[0][1].actions.find((a: { label: string }) => a.label === "Undo");
+    await act(async () => undo.onClick());
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/trash/restore", { captureIds: ["edit"] }));
+  });
+
+  it("asks which versions to delete when a photo has several, keeping its RAW unless asked", async () => {
+    get.mockResolvedValueOnce({
+      versions: [
+        version("raw", { isGroup: true, rawOnly: true, labelKind: "raw" }),
+        version("edit1", { shown: true }),
+        version("edit2", { labelKind: "bw" }),
+      ],
+    });
+    const { result } = setup(false, []);
+    await act(() => result.current.deletePhoto("raw"));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0].title).toBe("Delete this photo's 2 versions?");
+    expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["edit1", "edit2"], deleteRaw: false });
+  });
+
+  it("deletes nothing when the versions question is cancelled", async () => {
+    get.mockResolvedValueOnce({ versions: [version("a", { isGroup: true }), version("b")] });
+    confirm.mockResolvedValueOnce(false);
+    const { result } = setup(false, []);
+    await act(() => result.current.deletePhoto("a"));
     expect(post).not.toHaveBeenCalled();
   });
 });

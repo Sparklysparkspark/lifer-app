@@ -6521,6 +6521,8 @@ export interface paths {
             "application/json": {
               deleted: number;
               notFound: number;
+              /** @description Every photo moved to Trash, versions included, for Undo */
+              trashedIds: string[];
             };
           };
         };

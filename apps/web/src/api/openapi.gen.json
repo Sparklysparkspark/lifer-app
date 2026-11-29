@@ -6534,8 +6534,16 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["deleted", "notFound"],
-                  "properties": { "deleted": { "type": "integer" }, "notFound": { "type": "integer" } }
+                  "required": ["deleted", "notFound", "trashedIds"],
+                  "properties": {
+                    "deleted": { "type": "integer" },
+                    "notFound": { "type": "integer" },
+                    "trashedIds": {
+                      "type": "array",
+                      "items": { "type": "string", "format": "uuid" },
+                      "description": "Every photo moved to Trash, versions included, for Undo"
+                    }
+                  }
                 }
               }
             }
