@@ -167,6 +167,13 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Each list the user added from iNaturalist, definition only: `id`, `name`, `taxonId` and `placeId` (iNaturalist ids), `taxonName`, `taxonRank`, `placeName`, `nativeOnly` and `sizeEstimate`. Never the species on it, their names or photos: build the equivalent list from sources your app may use.",
     },
   },
+  "/opendata/v1/added-species": {
+    get: {
+      summary: "Species the user added by hand, as facts",
+      description:
+        "Each species the user added to a region or sea zone by hand: `inatTaxonId` (null when Lifer has none), `scientificName`, `regionId` or `seaZoneId`, `countryCode` (ISO3) and `addedAt`. Never common names, photos or vectors; species a list added are in GET /opendata/v1/species-lists. Unpaged: the whole current set each time, so replace your copy.",
+    },
+  },
   "/opendata/v1/gallery-vectors": {
     get: {
       summary: "Openly licensed reference vectors",

@@ -295,6 +295,22 @@ describe.skipIf(!url)("opendata endpoints (API key)", () => {
     });
   });
 
+  it("lists species added by hand as facts only, leaving list additions to species-lists", async () => {
+    await db.query(`UPDATE species SET inat_taxon_id = 9707001 WHERE id = $1`, [SP[0]]);
+    await db.query(
+      `INSERT INTO region_species_user_added (user_id, region_id, species_id, via_list) VALUES ($1, $2, $3, false), ($1, $2, $4, true)`,
+      [USER, PROVINCE, SP[0], SP[1]],
+    );
+    const res = await get("/api/opendata/v1/added-species");
+    expect(res.statusCode).toBe(200);
+    const { species } = res.json();
+    expect(species).toHaveLength(1);
+    expect(Object.keys(species[0]).sort()).toEqual(
+      ["addedAt", "countryCode", "inatTaxonId", "regionId", "scientificName", "seaZoneId"].sort(),
+    );
+    expect(species[0]).toMatchObject({ inatTaxonId: 9707001, scientificName: "Opendatus a", regionId: PROVINCE });
+  });
+
   it("needs the opendata.read scope", async () => {
     expect((await get("/api/opendata/v1/regions", NARROW)).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: "/api/opendata/v1/regions" })).statusCode).toBe(401);

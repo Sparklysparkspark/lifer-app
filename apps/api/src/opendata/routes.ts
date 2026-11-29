@@ -15,6 +15,21 @@ import { SENSITIVE_IUCN } from "../settings/metadataSettings.js";
 
 const scope = requireScope("opendata.read");
 
+/** Joins `c.country_code`: the first region up from `regionCol` with a sovereignty group, by its
+ *  first code, which is its ISO3. */
+const countryOf = (regionCol: string) => `LEFT JOIN LATERAL (
+             WITH RECURSIVE up AS (
+               SELECT id, parent_id, sovereignty_group, external_codes, 0 AS depth FROM regions WHERE id = ${regionCol}
+               UNION ALL
+               SELECT r.id, r.parent_id, r.sovereignty_group, r.external_codes, up.depth + 1
+                 FROM regions r JOIN up ON r.id = up.parent_id
+                WHERE up.sovereignty_group IS NULL AND up.depth < 6
+             )
+             SELECT external_codes[1] AS country_code FROM up
+              WHERE sovereignty_group IS NOT NULL AND external_codes[1] ~ '^[A-Z]{3}$'
+              ORDER BY depth LIMIT 1
+           ) c ON true`;
+
 const Bounds = Open({ minLat: Type.Number(), minLon: Type.Number(), maxLat: Type.Number(), maxLon: Type.Number() });
 const RegionSummary = Open({
   id: Uuid(),
@@ -40,6 +55,22 @@ const Checklist = Open({
   ),
 });
 
+const AddedSpecies = Open({
+  species: Type.Array(
+    Open({
+      inatTaxonId: Nullable(Type.Integer({ description: "iNaturalist taxon id, null when Lifer has none" })),
+      scientificName: Type.String(),
+      regionId: Nullable(Uuid({ description: "The region the user added it to; null for a sea zone" })),
+      seaZoneId: Nullable(Uuid({ description: "The sea zone the user added it to; null for a region" })),
+      countryCode: Nullable(
+        Type.String({
+          description: "ISO 3166-1 alpha-3 code of that region's country; null for a sea zone or continent",
+        }),
+      ),
+      addedAt: Type.String({ format: "date-time" }),
+    }),
+  ),
+});
 const SpeciesListDefinitions = Open({
   lists: Type.Array(
     Open({
@@ -339,22 +370,10 @@ export async function opendataRoutes(fastify: FastifyInstance): Promise<void> {
         updated_at: Date;
         hidden: boolean;
       }>(
-        // The country is the first region up with a sovereignty group; its first code is its ISO3.
         `SELECT l.id, l.name, l.inat_taxon_id, l.taxon_name, l.taxon_rank, l.inat_place_id, l.place_name,
-                l.native_only, l.size_estimate, l.region_id, l.updated_at, l.hidden, c.iso3 AS country_code
+                l.native_only, l.size_estimate, l.region_id, l.updated_at, l.hidden, c.country_code
            FROM species_lists l
-           LEFT JOIN LATERAL (
-             WITH RECURSIVE up AS (
-               SELECT id, parent_id, sovereignty_group, external_codes, 0 AS depth FROM regions WHERE id = l.region_id
-               UNION ALL
-               SELECT r.id, r.parent_id, r.sovereignty_group, r.external_codes, up.depth + 1
-                 FROM regions r JOIN up ON r.id = up.parent_id
-                WHERE up.sovereignty_group IS NULL AND up.depth < 6
-             )
-             SELECT external_codes[1] AS iso3 FROM up
-              WHERE sovereignty_group IS NOT NULL AND external_codes[1] ~ '^[A-Z]{3}$'
-              ORDER BY depth LIMIT 1
-           ) c ON true
+           ${countryOf("l.region_id")}
           WHERE l.user_id = $1 ORDER BY l.created_at`,
         [request.user!.id],
       );
@@ -380,6 +399,46 @@ export async function opendataRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Lifer's names for the scientific names asked about, resolved through its synonyms. Names are facts, so
   // this takes no user data; names Lifer doesn't know are left out.
+  // Species the user added to a region or sea zone by hand, as facts only (taxon id and scientific
+  // name), so an app can find them in sources it may use. Never common names, photos or vectors.
+  // Species a list added are left to /opendata/v1/species-lists.
+  app.get(
+    "/opendata/v1/added-species",
+    { preValidation: scope, schema: { response: replies(AddedSpecies) } },
+    async (request) => {
+      const res = await pool.query<{
+        inat_taxon_id: number | null;
+        scientific_name: string;
+        region_id: string | null;
+        sea_zone_id: string | null;
+        country_code: string | null;
+        added_at: Date;
+      }>(
+        `SELECT s.inat_taxon_id, s.scientific_name, a.region_id, NULL::uuid AS sea_zone_id, c.country_code, a.added_at
+           FROM region_species_user_added a
+           JOIN species s ON s.id = a.species_id
+           ${countryOf("a.region_id")}
+          WHERE a.user_id = $1 AND NOT a.via_list
+         UNION ALL
+         SELECT s.inat_taxon_id, s.scientific_name, NULL, z.sea_zone_id, NULL, z.added_at
+           FROM sea_zone_species_user_added z
+           JOIN species s ON s.id = z.species_id
+          WHERE z.user_id = $1
+          ORDER BY added_at, scientific_name`,
+        [request.user!.id],
+      );
+      return {
+        species: res.rows.map((r) => ({
+          inatTaxonId: r.inat_taxon_id,
+          scientificName: r.scientific_name,
+          regionId: r.region_id,
+          seaZoneId: r.sea_zone_id,
+          countryCode: r.country_code,
+          addedAt: r.added_at.toISOString(),
+        })),
+      };
+    },
+  );
   app.post(
     "/opendata/v1/species/names",
     { preValidation: scope, schema: { body: NamesRequest, response: replies(Names) } },

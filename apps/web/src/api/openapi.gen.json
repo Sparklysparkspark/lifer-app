@@ -20361,6 +20361,98 @@
         }
       }
     },
+    "/opendata/v1/added-species": {
+      "get": {
+        "summary": "Species the user added by hand, as facts",
+        "description": "Each species the user added to a region or sea zone by hand: `inatTaxonId` (null when Lifer has none), `scientificName`, `regionId` or `seaZoneId`, `countryCode` (ISO3) and `addedAt`. Never common names, photos or vectors; species a list added are in GET /opendata/v1/species-lists. Unpaged: the whole current set each time, so replace your copy.",
+        "tags": ["opendata"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "opendata.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["species"],
+                  "properties": {
+                    "species": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "inatTaxonId",
+                          "scientificName",
+                          "regionId",
+                          "seaZoneId",
+                          "countryCode",
+                          "addedAt"
+                        ],
+                        "properties": {
+                          "inatTaxonId": {
+                            "anyOf": [
+                              { "type": "integer", "description": "iNaturalist taxon id, null when Lifer has none" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "scientificName": { "type": "string" },
+                          "regionId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "The region the user added it to; null for a sea zone"
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "seaZoneId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "The sea zone the user added it to; null for a region"
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "countryCode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO 3166-1 alpha-3 code of that region's country; null for a sea zone or continent"
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "addedAt": { "type": "string", "format": "date-time" }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the opendata.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/opendata/v1/attribution": {
       "get": {
         "summary": "Credits for the open reference vectors",

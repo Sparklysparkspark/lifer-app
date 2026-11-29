@@ -51,7 +51,7 @@ extra header.
 | `share.read` / `share.write` | Reading, creating and revoking album share links                                                                                                                                                                                 |
 | `userdata.read`              | Your own data for companion apps: the species you photographed, marked seen or made targets (`GET /userdata/v1/species`), and display images of your own photos. Never catalog data                                              |
 | `imports.write`              | Importing new photos from a companion app, and adding species to the photos that key imported                                                                                                                                    |
-| `opendata.read`              | The species lists of the regions you installed (`/opendata/v1/regions`), your lists from iNaturalist as definitions only (`/opendata/v1/species-lists`), and reference vectors whose photos are CC0 or CC BY, with attribution   |
+| `opendata.read`              | The species lists of the regions you installed (`/opendata/v1/regions`), your lists from iNaturalist as definitions only (`/opendata/v1/species-lists`), species you added by hand as facts only (`/opendata/v1/added-species`), and reference vectors whose photos are CC0 or CC BY, with attribution   |
 
 ## Conventions
 

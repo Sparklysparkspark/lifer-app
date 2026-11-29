@@ -21537,6 +21537,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/opendata/v1/added-species": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Species the user added by hand, as facts
+     * @description Each species the user added to a region or sea zone by hand: `inatTaxonId` (null when Lifer has none), `scientificName`, `regionId` or `seaZoneId`, `countryCode` (ISO3) and `addedAt`. Never common names, photos or vectors; species a list added are in GET /opendata/v1/species-lists. Unpaged: the whole current set each time, so replace your copy.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              species: ({
+                inatTaxonId: number | null;
+                scientificName: string;
+                regionId: string | null;
+                seaZoneId: string | null;
+                countryCode: string | null;
+                /** Format: date-time */
+                addedAt: string;
+              } & {
+                [key: string]: unknown;
+              })[];
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the opendata.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/opendata/v1/attribution": {
     parameters: {
       query?: never;
