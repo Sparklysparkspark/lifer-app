@@ -391,6 +391,7 @@
   },
   "appearance": {
     "title": "Appearance",
+    "alsoSet": "Also set on {count, plural, one {# other photo} other {# other photos}} from the same sequence.",
     "titleMany": "Appearance of {count, plural, one {# photo} other {# photos}}",
     "lifeStage": "Life stage",
     "sexLabel": "Sex",

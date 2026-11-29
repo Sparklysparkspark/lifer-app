@@ -50,6 +50,22 @@ describe("AppearanceModal", () => {
     );
   });
 
+  it("says when the rest of the sequence was filled in, and Undo takes back just those", async () => {
+    post.mockResolvedValueOnce({ updated: 1, alsoSet: { sex: ["c2", "c3"], lifeStage: ["c3"] } });
+    post.mockResolvedValue({ updated: 1 });
+    render(<AppearanceModal captureIds={["c1"]} initial={none} onSaved={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Sex"), { target: { value: "male" } });
+    save();
+    await waitFor(() => expect(toast.show).toHaveBeenCalled());
+    const [message, options] = toast.show.mock.calls.at(-1)!;
+    expect(message).toBe("Also set on 2 other photos from the same sequence.");
+    options.actions[0].onClick();
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/captures/appearance", { captureIds: ["c2", "c3"], sex: null }),
+    );
+    expect(post).toHaveBeenCalledWith("/captures/appearance", { captureIds: ["c3"], lifeStage: null });
+  });
+
   it("clears a value with Not set, and puts it back when the save fails", async () => {
     post.mockRejectedValue(new Error("offline"));
     const onSaved = vi.fn();

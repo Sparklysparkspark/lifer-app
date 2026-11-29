@@ -43,9 +43,10 @@ export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<st
     `INSERT INTO captures
        (user_id, species_id, fingerprint, exif_fingerprint, exif_fingerprint_loose, taken_at, lat, lon,
         camera_model, lens, focal_length_mm, aperture, shutter, iso, quality_rating, trip_id, region_id,
-        location_label, cull_verdict, cull_label, tags, identification_state, suggestion_percent, taken_at_zoned)
+        location_label, cull_verdict, cull_label, tags, identification_state, suggestion_percent, taken_at_zoned,
+        life_stage, sex, plumage, morph)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,COALESCE($21::text[], '{}'),
-        COALESCE($22, 'confirmed'), $23, $24)
+        COALESCE($22, 'confirmed'), $23, $24, $25, $26, $27, $28)
      RETURNING id`,
     [
       c.userId,
@@ -72,6 +73,11 @@ export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<st
       c.identificationState ?? null,
       c.suggestionPercent ?? null,
       c.exif.takenAtZoned ?? null,
+      // How the animal looks, as the file's keywords say.
+      c.exif.appearance?.lifeStage ?? null,
+      c.exif.appearance?.sex ?? null,
+      c.exif.appearance?.plumage ?? null,
+      c.exif.appearance?.morph ?? null,
     ],
   );
   return res.rows[0].id;

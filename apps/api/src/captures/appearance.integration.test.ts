@@ -107,6 +107,38 @@ describe.skipIf(!url)("photo appearance", () => {
     await db?.end();
   });
 
+  it("fills the rest of a photo's sequence where it has no value, never over one, and says where", async () => {
+    const shot = async (n: number, takenAt: string, species = SPECIES) =>
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO captures (user_id, species_id, fingerprint, taken_at) VALUES ($1, $2, $3, $4) RETURNING id`,
+          [USER, species, `appearance-seq-${n}`, takenAt],
+        )
+      ).rows[0].id;
+    // A run 10 s apart, a shot of another species inside it, and the same species 2 minutes on.
+    const first = await shot(1, "2025-06-01T08:00:00Z");
+    const second = await shot(2, "2025-06-01T08:00:10Z");
+    const third = await shot(3, "2025-06-01T08:00:20Z");
+    const elsewhere = await shot(4, "2025-06-01T08:00:15Z", OLD_A);
+    const later = await shot(5, "2025-06-01T08:02:30Z");
+    await db.query(`UPDATE captures_all SET sex = 'female' WHERE id = $1`, [third]);
+
+    const res = (await setAppearance({ captureIds: [first], sex: "male", lifeStage: "adult" })).json();
+    expect(res.updated).toBe(1);
+    expect(res.alsoSet.sex).toEqual([second]);
+    expect([...res.alsoSet.lifeStage].sort()).toEqual([second, third].sort());
+    expect(await row(second)).toMatchObject({ sex: "male", life_stage: "adult" });
+    // Its own value stays; the other species and the later shot are left alone.
+    expect(await row(third)).toMatchObject({ sex: "female", life_stage: "adult" });
+    expect(await row(elsewhere)).toMatchObject({ sex: null, life_stage: null });
+    expect(await row(later)).toMatchObject({ sex: null, life_stage: null });
+
+    // Clearing isn't passed on.
+    const cleared = (await setAppearance({ captureIds: [first], sex: null })).json();
+    expect(cleared.alsoSet).toBeUndefined();
+    expect(await row(second)).toMatchObject({ sex: "male" });
+  });
+
   it("checks the values at the boundary", async () => {
     for (const bad of [
       { captureIds: [ids[0]], lifeStage: "tadpole" },

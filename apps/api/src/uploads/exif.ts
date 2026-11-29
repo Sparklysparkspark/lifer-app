@@ -7,7 +7,14 @@ import { copyFile, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { ExifTool } from "exiftool-vendored";
 import sharp from "sharp";
-import { TAXON_CLASS_LABEL, type TaxonClass, type TemplatedField, type WriteRule } from "@lifer/shared";
+import {
+  appearanceFromKeywords,
+  TAXON_CLASS_LABEL,
+  type Appearance,
+  type TaxonClass,
+  type TemplatedField,
+  type WriteRule,
+} from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { composeSpeciesName } from "./speciesFolderName.js";
 import { DEFAULT_FILE_WRITE, sidecarsToWrite, type FileWriteSettings } from "./sidecarNames.js";
@@ -36,6 +43,9 @@ export interface ExtractedExif {
    *  tool like SuperPicky; a RAW's is read from its sidecar when the file has none. 0 (unrated)
    *  and -1 (rejected) read as null, since Lifer ratings are 1-5. */
   rating: number | null;
+  /** How the animal looks, from the file's keywords ("male", "juvenile", "dark morph"), or its
+   *  sidecar's when the file names none. Absent where not read. */
+  appearance?: Appearance;
 }
 
 function ratingOf(tags: Record<string, unknown>): number | null {
@@ -177,7 +187,21 @@ export async function extractExif(filePath: string, tags?: ExifTags): Promise<Ex
     shutter: tags.ShutterSpeed != null ? String(tags.ShutterSpeed) : null,
     iso: typeof tags.ISO === "number" ? tags.ISO : null,
     rating: ratingOf(asTagRecord(tags)) ?? (await sidecarRating(filePath)),
+    appearance: await keywordAppearance(filePath, tags),
   };
+}
+
+const NO_APPEARANCE: Appearance = { lifeStage: null, sex: null, plumage: null, morph: null };
+async function keywordAppearance(filePath: string, tags: ExifTags): Promise<Appearance> {
+  const own = appearanceFromKeywords(await extractKeywords(filePath, tags));
+  if (Object.values(own).some((v) => v !== null)) return own;
+  const sidecar = await findSidecarPath(filePath);
+  if (!sidecar) return own;
+  try {
+    return appearanceFromKeywords(await extractKeywords(sidecar));
+  } catch {
+    return NO_APPEARANCE; // an unreadable sidecar just means no appearance
+  }
 }
 
 async function sidecarRating(filePath: string): Promise<number | null> {

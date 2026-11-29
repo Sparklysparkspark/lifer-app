@@ -37,6 +37,7 @@ describe("extractExif", () => {
       shutter: "1/1000",
       iso: 400,
       rating: null,
+      appearance: { lifeStage: null, sex: null, plumage: null, morph: null },
     });
   });
 
@@ -66,7 +67,16 @@ describe("extractExif", () => {
       shutter: null,
       iso: null,
       rating: null,
+      appearance: { lifeStage: null, sex: null, plumage: null, morph: null },
     });
+  });
+
+  it("reads how the animal looks from the photo's keywords, Lightroom hierarchies included", async () => {
+    const result = await extractExif(
+      "unused.jpg",
+      tags({ Subject: ["Red-winged Blackbird", "Juvenile"], HierarchicalSubject: ["Appearance|Sex|Male"] }),
+    );
+    expect(result.appearance).toEqual({ lifeStage: "juvenile", sex: "male", plumage: null, morph: null });
   });
 
   it("does not treat a DateTimeOriginal without a toDate method as a real date", async () => {

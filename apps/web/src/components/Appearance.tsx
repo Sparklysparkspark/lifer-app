@@ -136,8 +136,10 @@ export function AppearanceModal({
     onSaved(changes);
     // The API takes up to 5,000 photos a request; a whole-library selection goes in parts.
     const send = async () => {
-      for (let i = 0; i < captureIds.length; i += 5000)
-        await api.post("/captures/appearance", { captureIds: captureIds.slice(i, i + 5000), ...changes });
+      for (let i = 0; i < captureIds.length; i += 5000) {
+        const res = await api.post("/captures/appearance", { captureIds: captureIds.slice(i, i + 5000), ...changes });
+        if (res.alsoSet) offerUndoFill(res.alsoSet);
+      }
     };
     send().catch((err: unknown) => {
       toast.error(errorMessage(err, t("appearance.saveFailed")));
@@ -147,6 +149,27 @@ export function AppearanceModal({
         onSaved(Object.fromEntries(Object.keys(changes).map((k) => [k, before[k as keyof Appearance]])));
       }
       onFailed?.();
+    });
+  }
+
+  // One photo set: Lifer filled the same values into the rest of its sequence where they were empty.
+  // Undo takes back exactly those, field by field.
+  function offerUndoFill(alsoSet: Partial<Record<keyof Appearance, string[]>>) {
+    const photos = new Set(Object.values(alsoSet).flat());
+    if (photos.size === 0) return;
+    const undo = async () => {
+      for (const [field, ids] of Object.entries(alsoSet))
+        if (ids?.length) await api.post("/captures/appearance", { captureIds: ids, [field]: null });
+    };
+    toast.show(t("appearance.alsoSet", { count: photos.size }), {
+      tone: "success",
+      actions: [
+        {
+          label: t("common.undo"),
+          onClick: () =>
+            void undo().catch((err: unknown) => toast.error(errorMessage(err, t("appearance.saveFailed")))),
+        },
+      ],
     });
   }
 

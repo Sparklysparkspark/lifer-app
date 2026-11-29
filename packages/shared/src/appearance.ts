@@ -55,3 +55,66 @@ export function appearanceFromInatAnnotations(annotations: unknown): Pick<Appear
   }
   return out;
 }
+
+// Keywords photographers tag appearance with (Lightroom, digiKam, Photo Mechanic), lowercased.
+const KEYWORD_SEX: Record<string, Sex> = {
+  male: "male",
+  males: "male",
+  "♂": "male",
+  female: "female",
+  females: "female",
+  "♀": "female",
+};
+const KEYWORD_STAGE: Record<string, LifeStage> = {
+  adult: "adult",
+  adults: "adult",
+  juvenile: "juvenile",
+  juveniles: "juvenile",
+  juv: "juvenile",
+  chick: "juvenile",
+  chicks: "juvenile",
+  fledgling: "juvenile",
+  nestling: "juvenile",
+  hatchling: "juvenile",
+  immature: "subadult",
+  subadult: "subadult",
+  "sub-adult": "subadult",
+  egg: "egg",
+  eggs: "egg",
+  larva: "larva",
+  larvae: "larva",
+  caterpillar: "larva",
+  tadpole: "larva",
+  nymph: "nymph",
+  pupa: "pupa",
+  chrysalis: "pupa",
+};
+const KEYWORD_PLUMAGE: Record<string, string> = {
+  breeding: "breeding",
+  "breeding plumage": "breeding",
+  "non-breeding": "non-breeding",
+  nonbreeding: "non-breeding",
+  "non-breeding plumage": "non-breeding",
+  "winter plumage": "non-breeding",
+  eclipse: "eclipse",
+  "eclipse plumage": "eclipse",
+  moulting: "moulting",
+  molting: "moulting",
+};
+
+/** How the animal looks, from a photo's keywords (hierarchy leaves). A field the keywords name two
+ *  ways (a pair tagged male and female) stays unset rather than picking one. */
+export function appearanceFromKeywords(keywords: readonly string[]): Appearance {
+  const one = <T>(found: T[]): T | null => (new Set(found).size === 1 ? found[0]! : null);
+  const words = keywords.map((k) => k.trim().toLowerCase()).filter(Boolean);
+  const morphs = words.flatMap((w) => {
+    const m = /^(.+?)[ -]morph$/.exec(w);
+    return m ? [appearanceText(m[1]!.slice(0, APPEARANCE_TEXT_MAX))!] : [];
+  });
+  return {
+    sex: one(words.flatMap((w) => (KEYWORD_SEX[w] ? [KEYWORD_SEX[w]] : []))),
+    lifeStage: one(words.flatMap((w) => (KEYWORD_STAGE[w] ? [KEYWORD_STAGE[w]] : []))),
+    plumage: one(words.flatMap((w) => (KEYWORD_PLUMAGE[w] ? [KEYWORD_PLUMAGE[w]] : []))),
+    morph: one(morphs),
+  };
+}

@@ -6407,6 +6407,10 @@ export interface paths {
           content: {
             "application/json": {
               updated: number;
+              /** @description One photo edited: per field, the other photos of the same sequence it was filled in on (they had none) */
+              alsoSet?: {
+                [key: string]: string[];
+              };
             };
           };
         };

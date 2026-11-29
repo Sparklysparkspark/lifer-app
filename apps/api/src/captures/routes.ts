@@ -1,6 +1,7 @@
 // Capture edits: species tags, reassigning, date, location, rating and appearance. Removing a
 // capture never touches its original file, only Lifer's records and generated derivatives.
 import { APPEARANCE_TEXT_MAX, LIFE_STAGES, SEXES, appearanceText, dateOnlyToTakenAt } from "@lifer/shared";
+import { fillSequence } from "./appearanceSequence.js";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
@@ -538,7 +539,17 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
           },
           { additionalProperties: false },
         ),
-        response: replies(Type.Object({ updated: Type.Integer() })),
+        response: replies(
+          Type.Object({
+            updated: Type.Integer(),
+            alsoSet: Type.Optional(
+              Type.Record(Type.String(), Type.Array(Uuid()), {
+                description:
+                  "One photo edited: per field, the other photos of the same sequence it was filled in on (they had none)",
+              }),
+            ),
+          }),
+        ),
       },
     },
     async (request) => {
@@ -559,7 +570,16 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
         `UPDATE captures SET ${sets.join(", ")} WHERE user_id = $1 AND id = ANY($2::uuid[])`,
         params,
       );
-      return { updated: res.rowCount ?? 0 };
+      // One photo set: the rest of its sequence takes what it has no value for yet.
+      const filled = {
+        lifeStage,
+        sex,
+        plumage: plumage == null ? plumage : appearanceText(plumage),
+        morph: morph == null ? morph : appearanceText(morph),
+      };
+      const alsoSet =
+        captureIds.length === 1 ? await fillSequence(request.user!.id, captureIds[0]!, filled) : undefined;
+      return { updated: res.rowCount ?? 0, ...(alsoSet && { alsoSet }) };
     },
   );
 

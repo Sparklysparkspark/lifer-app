@@ -6432,7 +6432,16 @@
                 "schema": {
                   "type": "object",
                   "required": ["updated"],
-                  "properties": { "updated": { "type": "integer" } }
+                  "properties": {
+                    "updated": { "type": "integer" },
+                    "alsoSet": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^.*$": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                      },
+                      "description": "One photo edited: per field, the other photos of the same sequence it was filled in on (they had none)"
+                    }
+                  }
                 }
               }
             }
