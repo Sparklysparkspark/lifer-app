@@ -32,7 +32,8 @@ export async function deleteLibraryRows(client: PoolClient, userId: string): Pro
   // Everything is on the server, which keeps it: no deletions to send.
   await asSyncApply(client);
   await client.query(`DELETE FROM user_species WHERE user_id = $1`, [userId]);
-  await client.query(`DELETE FROM captures WHERE user_id = $1`, [userId]);
+  // captures_all: the view would leave trashed and hidden photos whose files go below.
+  await client.query(`DELETE FROM captures_all WHERE user_id = $1`, [userId]);
   // The mirror went with the rows: the next pull fetches it all again.
   await forgetMirrorCursor(client);
   return 0;

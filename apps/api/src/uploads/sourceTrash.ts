@@ -4,7 +4,7 @@
 // this computer or picked in its Choose files dialog (pickedFiles.ts), never one the library
 // itself uses, and only once the library's copy is proven.
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";
@@ -59,20 +59,29 @@ export function sidecarsIn(dir: string, names: string[], members: string[]): str
   return sidecars;
 }
 
+/** The same file on disk, however its path is spelled (letter case, a symlink, another mount). */
+async function sameFile(a: string, b: string): Promise<boolean> {
+  const [sa, sb] = await Promise.all([stat(a).catch(() => null), stat(b).catch(() => null)]);
+  return !!sa && !!sb && sa.dev === sb.dev && sa.ino === sb.ino;
+}
+
 /** Inside Lifer's library folder, a trip's folders, or a file the library points at. */
 async function inLibrary(userId: string, file: string): Promise<boolean> {
   const resolved = canonicalPath(file);
   const res = await pool.query<{ folder: string | null }>(
     `SELECT destination_folder AS folder FROM trips WHERE user_id = $1
-     UNION ALL SELECT source_folder FROM trips WHERE user_id = $1
-     UNION ALL SELECT ref FROM originals WHERE user_id = $1 AND ref = $2`,
-    [userId, file],
+     UNION ALL SELECT source_folder FROM trips WHERE user_id = $1`,
+    [userId],
   );
   const roots = [DATA_DIR, ORIGINALS_DIR, ...res.rows.flatMap((r) => (r.folder ? [r.folder] : []))];
-  return roots.some((r) => {
-    const root = canonicalPath(r);
-    return root === resolved || isWithin(root, resolved);
-  });
+  if (roots.some((r) => canonicalPath(r) === resolved || isWithin(canonicalPath(r), resolved))) return true;
+  // A file the library points at, found by name and then compared on disk.
+  const named = await pool.query<{ ref: string }>(
+    `SELECT ref FROM originals WHERE user_id = $1 AND lower(ref) LIKE '%' || lower($2)`,
+    [userId, path.basename(file)],
+  );
+  for (const r of named.rows) if (r.ref === file || (await sameFile(r.ref, file))) return true;
+  return false;
 }
 
 /** An original in the library made from these bytes, there and readable, its image unchanged.
@@ -92,6 +101,8 @@ async function libraryCopyOk(userId: string, sha256: string, source: string): Pr
   // Why each copy didn't count, logged so a kept original can be explained.
   const misses: Array<{ ref: string; why: string }> = [];
   for (const r of res.rows) {
+    // The source itself under another spelling is no copy of it.
+    if (await sameFile(r.ref, source)) continue;
     const now = await hashFile(r.ref).catch(() => null);
     if (!now) {
       misses.push({ ref: r.ref, why: "unreadable" });

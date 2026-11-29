@@ -31,11 +31,17 @@ interface Member {
  *  as shown) is always kept, and so is anything with a file whose picture can't be read. */
 export async function copiesIn(members: Member[], hashOf: (ref: string) => Promise<string | null>) {
   const kept = new Set<string>();
+  const keptRefs = new Set<string>();
   const copies: Member[] = [];
   for (const [i, m] of members.entries()) {
     const hashes = await Promise.all(m.files.map((f) => hashOf(f.ref)));
-    if (i > 0 && m.removable && hashes.every((h) => h !== null && kept.has(h))) copies.push(m);
-    else for (const h of hashes) if (h) kept.add(h);
+    // Two photos pointing at one file aren't copies: trashing one would take the other's file.
+    const sharesAFile = m.files.some((f) => keptRefs.has(f.ref));
+    if (i > 0 && m.removable && !sharesAFile && hashes.every((h) => h !== null && kept.has(h))) copies.push(m);
+    else {
+      for (const h of hashes) if (h) kept.add(h);
+      for (const f of m.files) keptRefs.add(f.ref);
+    }
   }
   return copies;
 }

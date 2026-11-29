@@ -12,6 +12,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -335,6 +336,19 @@ describe.skipIf(!url)("moving imported originals to the Trash", () => {
     expect(done.json()).toMatchObject({ cleared: 1, trashed: [dupe] });
     expect(existsSync(dupe)).toBe(false);
     expect(existsSync(skippedOnly)).toBe(true);
+  });
+
+  it("never moves a file the library points at by another path, or counts it as its own copy", async () => {
+    const own = await jpeg("l/own.jpg");
+    const alias = path.join(src, "alias");
+    symlinkSync(path.join(src, "l"), alias);
+    const captureId = (await importFile(await jpeg("m/other.jpg"))).json().captureId;
+    await db.query(`UPDATE originals SET ref = $1, content_hash = $2 WHERE capture_id = $3`, [
+      path.join(alias, "own.jpg"),
+      createHash("sha256").update(readFileSync(own)).digest("hex"),
+      captureId,
+    ]);
+    expect((await call("/uploads/source-folders/clear", { paths: [own], dryRun: true })).json().cleared).toBe(0);
   });
 
   it("counts a hidden photo's library copy, as a linked version is, but not one in Lifer's trash", async () => {

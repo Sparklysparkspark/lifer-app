@@ -25,4 +25,8 @@ describe("copiesIn", () => {
     );
     expect(copies).toEqual([]);
   });
+
+  it("never calls a second photo of the very same file a copy", async () => {
+    expect(await copiesIn([member("shown", ["a.1"], false), member("same file", ["a.1"])], hashOf)).toEqual([]);
+  });
 });
