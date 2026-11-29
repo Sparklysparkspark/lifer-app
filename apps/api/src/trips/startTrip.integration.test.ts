@@ -208,14 +208,14 @@ describe.skipIf(!url)("starting a trip", () => {
     expect(existsSync(path.join(folder, "Birds"))).toBe(false);
   });
 
-  it("never moves a file over another one already in the trip's folder", async () => {
+  it("moves a file in beside, never over, another one already in the trip's folder", async () => {
     const { id, folder } = await start({ name: "Chile", startDate: "2026-07-01", folder: path.join(nas, "Chile") });
     const a = await photo(path.join(speciesFolder(lib), "a.jpg"), "2026-07-02T12:00:00Z");
     mkdirSync(speciesFolder(folder), { recursive: true });
     writeFileSync(path.join(speciesFolder(folder), "a.jpg"), "someone else's");
 
     await call("POST", `/trips/${id}/captures`, { captureIds: [a] });
-    expect(await refOf(a)).toBe(path.join(speciesFolder(lib), "a.jpg"));
+    expect(await refOf(a)).toBe(path.join(speciesFolder(folder), "a-2.jpg"));
     expect(readFileSync(path.join(speciesFolder(folder), "a.jpg"), "utf8")).toBe("someone else's");
   });
 

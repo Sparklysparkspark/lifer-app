@@ -146,7 +146,7 @@ describe.skipIf(!url)("place name folders", () => {
     expect(refileJob.status).toMatchObject({ moved: 2, failed: 0 });
   });
 
-  it("moves a removed place's files back out of its folder, never over another file", async () => {
+  it("moves a removed place's files back out of its folder, beside another file rather than over it", async () => {
     const old = folder(region.country, region.province, "Pigeon Lake");
     const a = await photo(path.join(old, "a.jpg"), "Pigeon Lake");
     const b = await photo(path.join(old, "b.jpg"), "Pigeon Lake");
@@ -163,7 +163,7 @@ describe.skipIf(!url)("place name folders", () => {
       movingFiles: true,
     });
     expect(await refOf(a)).toBe(path.join(out, "a.jpg"));
-    expect(await refOf(b)).toBe(path.join(old, "b.jpg"));
+    expect(await refOf(b)).toBe(path.join(out, "b-2.jpg"));
     expect(readFileSync(path.join(out, "b.jpg")).equals(before)).toBe(true);
     expect(await sublocation(path.join(out, "a.jpg"))).toBeNull();
   });
