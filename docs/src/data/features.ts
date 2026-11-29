@@ -49,9 +49,9 @@ export const beats: Beat[] = [
   {
     kicker: "Finding them again",
     title: "Search the way you'd describe it",
-    text: "Type “colorful bird on a branch” and Lifer finds them, on your own computer. Species, places, months, trips and tags work too.",
+    text: "Type “bird flying over water” and Lifer finds them, on your own computer. Species, places, months, trips and tags work too.",
     image: "gallery",
-    alt: "The Gallery searching for colorful bird on a branch",
+    alt: "The Gallery searching for bird flying over water",
   },
   {
     kicker: "The map",

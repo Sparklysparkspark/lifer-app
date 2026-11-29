@@ -111,7 +111,7 @@ const shots = [
     name: "gallery",
     path: "/gallery",
     storage: HIDE_RAW,
-    act: (page) => search(page, "colorful bird on a branch"),
+    act: (page) => search(page, "bird flying over water"),
   },
   {
     name: "metadata",
