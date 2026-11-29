@@ -3479,6 +3479,17 @@
         "applyFailedFiles": "{count, plural, one {# file couldn't be written. It may be read-only or on a drive that isn't connected.} other {# files couldn't be written. They may be read-only or on a drive that isn't connected.}}",
         "applyKeptEdits": "{count, plural, one {# photo kept a value you edited in another app.} other {# photos kept values you edited in another app.}}"
       },
+      "keptEdits": {
+        "review": "Review",
+        "title": "Values edited in another app",
+        "description": "Lifer left these as they are. Tick the ones Lifer should write over.",
+        "now": "Now: {value}",
+        "wanted": "Lifer would write: {value}",
+        "empty": "Empty",
+        "firstOnly": "Showing the first {count, plural, one {# photo} other {# photos}}.",
+        "keep": "Keep them",
+        "overwrite": "{count, plural, one {Overwrite # photo} other {Overwrite # photos}}"
+      },
       "fileNames": {
         "label": "Name new photos",
         "description": "Applies to new imports. Reorganize renames photos already in your library.",

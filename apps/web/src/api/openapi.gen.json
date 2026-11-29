@@ -28563,6 +28563,24 @@
             "schema": { "type": "string", "const": "1" }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "overwriteCaptureIds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "maxItems": 500,
+                    "description": "Photos whose fields edited in another app are written over too"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -28576,7 +28594,35 @@
                     "unchanged": { "type": "integer" },
                     "failed": { "type": "integer" },
                     "edited": { "type": "integer" },
-                    "dryRun": { "type": "boolean" }
+                    "dryRun": { "type": "boolean" },
+                    "editedPhotos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "file", "fields"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "file": { "type": "string" },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["field", "current", "wanted"],
+                              "properties": {
+                                "field": { "enum": ["title", "headline", "caption", "keywords"] },
+                                "current": {
+                                  "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                                },
+                                "wanted": {
+                                  "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "description": "Photos that kept a value someone edited in another app: what it says, and what Lifer would write"
+                    }
                   },
                   "additionalProperties": true
                 }
@@ -28660,7 +28706,8 @@
                     "unchanged",
                     "failed",
                     "edited",
-                    "dryRun"
+                    "dryRun",
+                    "editedPhotos"
                   ],
                   "properties": {
                     "running": { "type": "boolean" },
@@ -28684,7 +28731,35 @@
                     "unchanged": { "type": "integer" },
                     "failed": { "type": "integer" },
                     "edited": { "type": "integer" },
-                    "dryRun": { "type": "boolean" }
+                    "dryRun": { "type": "boolean" },
+                    "editedPhotos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "file", "fields"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "file": { "type": "string" },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["field", "current", "wanted"],
+                              "properties": {
+                                "field": { "enum": ["title", "headline", "caption", "keywords"] },
+                                "current": {
+                                  "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                                },
+                                "wanted": {
+                                  "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "description": "Photos that kept a value someone edited in another app: what it says, and what Lifer would write"
+                    }
                   },
                   "additionalProperties": true
                 }

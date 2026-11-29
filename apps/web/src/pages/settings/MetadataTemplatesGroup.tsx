@@ -25,6 +25,7 @@ import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { ignore } from "../../lib/ignore";
 import { SettingRow, SettingsGroup } from "./shared";
+import KeptEditsModal, { type KeptEdit } from "./KeptEditsModal";
 
 interface FieldsData {
   fields: MetadataFields;
@@ -38,7 +39,13 @@ interface Preview {
   values: TemplateValues;
 }
 
-type ApplyStatus = JobStatus<unknown> & { updated: number; unchanged: number; failed: number; edited: number };
+type ApplyStatus = JobStatus<unknown> & {
+  updated: number;
+  unchanged: number;
+  failed: number;
+  edited: number;
+  editedPhotos?: KeptEdit[];
+};
 
 const SPECIES = { all: "all", main: "main" } as const;
 const FIELD_LABEL: Record<TemplatedField, string> = {
@@ -127,6 +134,9 @@ export default function MetadataTemplatesGroup({
   const [checking, setChecking] = useState(false);
   const apply = useJobPoll<ApplyStatus>("/settings/metadata-template/apply/status");
   const applyStatus = apply.status;
+  // Photos a dry run found nothing else to write for but that kept an edit, and the list open for review.
+  const [keptOnly, setKeptOnly] = useState<{ edits: KeptEdit[]; total: number } | null>(null);
+  const [review, setReview] = useState<{ edits: KeptEdit[]; total: number } | null>(null);
 
   useEffect(() => {
     api
@@ -229,11 +239,13 @@ export default function MetadataTemplatesGroup({
   async function applyToAll() {
     setChecking(true);
     setMessage({});
+    setKeptOnly(null);
     try {
       const counts = await api.post(apiPath("/settings/metadata-template/apply", {}, { dryRun: "1" }));
       const updated = counts.updated ?? 0;
       if (updated === 0) {
         setMessage({ success: t("settings.metadata.templates.applyNothing") });
+        if (counts.edited) setKeptOnly({ edits: counts.editedPhotos ?? [], total: counts.edited });
         return;
       }
       const ok = await confirm({
@@ -247,6 +259,26 @@ export default function MetadataTemplatesGroup({
     } finally {
       setChecking(false);
     }
+  }
+
+  // "N photos kept values you edited in another app", with Review to see them and write over them.
+  const keptLine = (count: number, edits: KeptEdit[]) => (
+    <p className="text-footnote text-muted">
+      {t("settings.metadata.credits.applyKeptEdits", { count })}{" "}
+      {edits.length > 0 && (
+        <Button variant="link" size="sm" onClick={() => setReview({ edits, total: count })}>
+          {t("settings.metadata.keptEdits.review")}
+        </Button>
+      )}
+    </p>
+  );
+  async function overwrite(captureIds: string[]) {
+    setReview(null);
+    setKeptOnly(null);
+    setMessage({});
+    await apply.start(apiPath("/settings/metadata-template/apply", {}, { background: "1" }), {
+      overwriteCaptureIds: captureIds,
+    });
   }
 
   const previewRows = TEMPLATED_FIELDS.map((f) => {
@@ -364,6 +396,7 @@ export default function MetadataTemplatesGroup({
             {t("settings.metadata.credits.save")}
           </Button>
           <FormMessage error={invalid ?? message.error} success={dirty ? null : message.success} />
+          {!dirty && keptOnly && keptLine(keptOnly.total, keptOnly.edits)}
         </div>
       </SettingRow>
       <SettingRow
@@ -404,11 +437,7 @@ export default function MetadataTemplatesGroup({
                 { updated: applyStatus.updated, unchanged: applyStatus.unchanged },
               )}
             />
-            {applyStatus.edited > 0 && (
-              <p className="text-footnote text-muted">
-                {t("settings.metadata.credits.applyKeptEdits", { count: applyStatus.edited })}
-              </p>
-            )}
+            {applyStatus.edited > 0 && keptLine(applyStatus.edited, applyStatus.editedPhotos ?? [])}
             {applyStatus.failed > 0 && (
               <FormMessage error={t("settings.metadata.credits.applyFailedFiles", { count: applyStatus.failed })} />
             )}
@@ -417,6 +446,14 @@ export default function MetadataTemplatesGroup({
         <FormMessage
           error={applyStatus?.error ? t("settings.metadata.credits.applyFailed") : (apply.actionError ?? null)}
         />
+        {review && (
+          <KeptEditsModal
+            edits={review.edits}
+            total={review.total}
+            onClose={() => setReview(null)}
+            onOverwrite={(ids) => void overwrite(ids)}
+          />
+        )}
       </SettingRow>
     </SettingsGroup>
   );

@@ -392,6 +392,8 @@ function isBareJxlCodestream(filePath: string): boolean {
 }
 
 export interface XmpSidecarData {
+  /** As LiferTags.overwriteEdited. */
+  overwriteEdited?: boolean;
   species: SpeciesMetadata[];
   namingStyles: string[];
   /** undefined leaves the file's rating alone (see syncCaptureXmpSidecars); null clears it. */
@@ -558,6 +560,8 @@ interface LiferTags {
   credits?: PhotoCredits;
   fields?: TemplatedWrites;
   originalId?: string;
+  /** Write the templated fields over text someone edited in another app too (the user chose to). */
+  overwriteEdited?: boolean;
 }
 
 /** Where a photo was taken, as names: the photo's region's province or state, and country. */
@@ -608,12 +612,21 @@ async function writeLiferMetadataNow(target: string, data: LiferTags, mode: "emb
   if (plan.slot) await recordWritten(data.originalId!, plan.slot, plan.written);
 }
 
+/** A field Lifer left alone because someone edited it in another app. */
+export interface EditedValue {
+  field: TemplatedField;
+  current: string | string[];
+  wanted: string | string[];
+}
+
 interface WritePlan {
   tags: Record<string, unknown>;
   /** Lifer's own value per templated field, to record once written. */
   written: Written;
   /** Templated fields left alone because someone else edited them. */
   edited: TemplatedField[];
+  /** For each of those, what the file says and what Lifer would write. */
+  editedValues: EditedValue[];
   /** True when the credits or templated fields would change the file. */
   templatedChange: boolean;
   /** Where Lifer's record for this file lives; null without one. */
@@ -657,11 +670,21 @@ async function planLiferWrite(target: string, data: LiferTags, mode: "embedded" 
   const recorded = record?.written ?? {};
   const written: Written = {};
   const edited: TemplatedField[] = [];
+  const editedValues: EditedValue[] = [];
   const tags: Record<string, unknown> = {};
+  const overwrite = data.overwriteEdited === true;
 
-  const extras = keywordPlan(kept, fields.keywords, recorded.keywords as string[] | undefined);
-  if (extras === "edited") edited.push("keywords");
-  else if (extras) written.keywords = extras.own;
+  // Overwriting, the file's own text is taken as Lifer's, so the template replaces it.
+  const recordedKeywords = recorded.keywords as string[] | undefined;
+  const extras = keywordPlan(
+    kept,
+    fields.keywords,
+    overwrite ? (recordedKeywords ?? []).filter((k) => kept.all.includes(k)) : recordedKeywords,
+  );
+  if (extras === "edited") {
+    edited.push("keywords");
+    editedValues.push({ field: "keywords", current: kept.flat, wanted: fields.keywords.values });
+  } else if (extras) written.keywords = extras.own;
   const flat = extras && extras !== "edited" ? kept.flat.filter((k) => !extras.drop.includes(k)) : kept.flat;
   const photoTags = data.tags ?? kept.liferTags;
   const subject = [...new Set([...flat, ...ours, ...(extras && extras !== "edited" ? extras.add : []), ...photoTags])];
@@ -688,8 +711,11 @@ async function planLiferWrite(target: string, data: LiferTags, mode: "embedded" 
         : field === "title" && own === undefined && have !== "" && have !== fields.title.value
           ? await looksLikeLifersTitle(have)
           : false;
-    const plan = textFieldPlan(have, fields[field], own, fallback);
-    if (plan === "edited") edited.push(field);
+    const plan = textFieldPlan(have, fields[field], overwrite ? have : own, fallback);
+    if (plan === "edited") {
+      edited.push(field);
+      editedValues.push({ field, current: have, wanted: fields[field].value });
+    }
     if (!plan || plan === "edited") continue;
     written[field] = plan.own;
     if (plan.value === have) continue;
@@ -756,7 +782,7 @@ async function planLiferWrite(target: string, data: LiferTags, mode: "embedded" 
     if (data.lat != null) tags["XMP-exif:GPSLatitude"] = data.lat;
     if (data.lon != null) tags["XMP-exif:GPSLongitude"] = data.lon;
   }
-  return { tags, written, edited, templatedChange, slot };
+  return { tags, written, edited, editedValues, templatedChange, slot };
 }
 
 /** Lifer's own value per templated field: text, or the extra keywords it added. */
@@ -844,13 +870,18 @@ export function keywordPlan(
 }
 
 /** A title from before Lifer kept a record is Lifer's when every part of it is a species name,
- *  code or rank, as the naming styles compose them. */
+ *  code or rank, as the naming styles compose them, or a name a species had before (a synonym, or a
+ *  common name a catalog update replaced), so a renamed species' old titles update too. */
 async function looksLikeLifersTitle(title: string): Promise<boolean> {
   const parts = [...new Set(title.split(/[,()/]/).map((p) => p.trim().toLowerCase()))].filter(Boolean);
   if (parts.length === 0) return false;
   const res = await pool.query<{ k: string }>(
-    `SELECT DISTINCT lower(k) AS k
-       FROM species, unnest(ARRAY[common_name, scientific_name, aba_code, ebird_code, taxon_class, taxon_order, family]) AS k
+    `SELECT DISTINCT lower(k) AS k FROM (
+       SELECT unnest(ARRAY[common_name, scientific_name, aba_code, ebird_code, taxon_class, taxon_order, family]) AS k
+         FROM species
+       UNION ALL
+       SELECT synonym_name FROM species_synonyms
+     ) names
       WHERE k IS NOT NULL AND lower(k) = ANY($1)`,
     [parts],
   );
@@ -1051,16 +1082,17 @@ export async function templatedWritePlan(
   imagePath: string,
   data: XmpSidecarData,
   settings: FileWriteSettings = DEFAULT_FILE_WRITE,
-): Promise<{ changes: boolean; edited: TemplatedField[] }> {
+): Promise<{ changes: boolean; edited: TemplatedField[]; editedValues: EditedValue[] }> {
   const embeds = metadataGoesInFile(imagePath);
   // The same files writeCaptureMetadata writes.
   const targets =
     embeds && settings.insideFiles ? [imagePath] : await sidecarsToWrite(imagePath, embeds, settings.sidecarNames);
-  const out = { changes: false, edited: [] as TemplatedField[] };
+  const out = { changes: false, edited: [] as TemplatedField[], editedValues: [] as EditedValue[] };
   for (const target of targets) {
     const plan = await planLiferWrite(target, data, target === imagePath ? "embedded" : "sidecar");
     out.changes ||= plan.templatedChange;
     out.edited.push(...plan.edited.filter((f) => !out.edited.includes(f)));
+    out.editedValues.push(...plan.editedValues.filter((v) => !out.editedValues.some((o) => o.field === v.field)));
   }
   return out;
 }

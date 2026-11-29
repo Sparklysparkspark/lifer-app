@@ -215,6 +215,24 @@ async function sharedColumns(
   return seedColumns.filter((c) => types.has(c)).map((c) => ({ name: c, type: types.get(c)! }));
 }
 
+/** A species this release renames keeps its old common name as a synonym (source "renamed"), so
+ *  titles Lifer wrote under it still read as Lifer's and update, and keywords and searches by it
+ *  still find the species. Not a name another species now has. */
+async function keepRenamedCommonNames(client: PoolClient, seedColumns: string[]): Promise<number> {
+  if (!seedColumns.includes("common_name")) return 0;
+  const seed = ident(tmpName("species"));
+  const res = await client.query(
+    `INSERT INTO species_synonyms (species_id, synonym_name, source)
+     SELECT s.id, s.common_name, 'renamed'
+       FROM species s JOIN ${seed} t ON t.id::uuid = s.id
+      WHERE s.common_name IS NOT NULL
+        AND t.common_name::text IS DISTINCT FROM s.common_name
+        AND NOT EXISTS (SELECT 1 FROM ${seed} o WHERE lower(o.common_name::text) = lower(s.common_name))
+     ON CONFLICT (synonym_name) DO NOTHING`,
+  );
+  return res.rowCount ?? 0;
+}
+
 async function mergeGenericTable(
   client: PoolClient,
   spec: (typeof MERGE_TABLES)[number],
@@ -1005,6 +1023,8 @@ export async function applyCatalogSeedFile(
       progress.update({ currentItem: spec.table, processed: done });
       merging(spec.table);
       if (spec.table === "sea_zones") merged.sea_zonesRemoved = await pruneSeaZonesFromSeed(client);
+      if (spec.table === "species")
+        merged.speciesRenamed = await keepRenamedCommonNames(client, loaded.get(spec.table)!);
       if (spec.table === "species_traits")
         loaded.set(spec.table, await normalizeSeedIucnStatus(client, loaded.get(spec.table)!));
       if (await isEmptyTable(client, spec.table)) {

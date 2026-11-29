@@ -446,6 +446,42 @@ describe.skipIf(!url)("applyCatalogSeedFile (integration)", () => {
     }
   });
 
+  it("keeps a renamed species' old common name as a synonym, but not one another species now has", async () => {
+    const OTHER = "77777777-7777-4777-8777-777777777777";
+    await pool.query(`DELETE FROM species_synonyms WHERE synonym_name IN ('Zz Old Petrel', 'Zz Taken Name')`);
+    await pool.query(`DELETE FROM species WHERE id = $1`, [OTHER]);
+    await pool.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, 1, 'Hydrobates melania', 'Zz Old Petrel', 'aves')
+       ON CONFLICT (id) DO UPDATE SET common_name = 'Zz Old Petrel'`,
+      [SPECIES],
+    );
+    await pool.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, 2, 'Hydrobates testus', 'Zz Taken Name', 'aves')`,
+      [OTHER],
+    );
+    // The first species is renamed; the second takes over a name the first will never have had.
+    const dump = [
+      "COPY public.species (id, gbif_key, scientific_name, common_name, taxon_class) FROM stdin;",
+      `${SPECIES}	1	Hydrobates melania	Zz New Petrel	aves`,
+      `${OTHER}	2	Hydrobates testus	Zz Old Petrel	aves`,
+      "\\.",
+      "",
+    ].join("\n");
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "lifer-seed-test-")), "seed.sql.gz");
+    writeFileSync(file, gzipSync(dump));
+    try {
+      await applyCatalogSeedFile(pool, file, null, noProgress);
+      // "Zz Old Petrel" is the other species' name now, so it isn't kept; "Zz Taken Name" is.
+      const rows = await pool.query(
+        `SELECT species_id, synonym_name FROM species_synonyms WHERE source = 'renamed' AND synonym_name LIKE 'Zz %'`,
+      );
+      expect(rows.rows).toEqual([{ species_id: OTHER, synonym_name: "Zz Taken Name" }]);
+    } finally {
+      await pool.query(`DELETE FROM species_synonyms WHERE synonym_name IN ('Zz Old Petrel', 'Zz Taken Name')`);
+      await pool.query(`DELETE FROM species WHERE id = $1`, [OTHER]);
+    }
+  });
+
   it("rewrites a pre-129 seed's IUCN labels to codes instead of failing the CHECK and rolling back", async () => {
     const OTHER = "88888888-8888-4888-8888-888888888802";
     await pool.query(`DELETE FROM species WHERE id = $1`, [OTHER]);

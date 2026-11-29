@@ -31,7 +31,7 @@ import {
   replies,
   withSchemas,
 } from "../lib/schema.js";
-import { templatedWritePlan, writeCaptureMetadata } from "../uploads/exif.js";
+import { templatedWritePlan, writeCaptureMetadata, type EditedValue } from "../uploads/exif.js";
 import { captureWriteData } from "../uploads/xmpSidecarSync.js";
 import { getFileWriteSettings } from "./fileWriteSettings.js";
 import { captureFacts, renderFileStem, templateValues } from "../uploads/templateVars.js";
@@ -113,8 +113,31 @@ interface ApplyCounts {
   edited: number;
   /** Counted only: nothing was written. */
   dryRun: boolean;
+  /** Those photos, with what each kept field says and what Lifer would write (the first 500). */
+  editedPhotos: EditedPhoto[];
 }
-const APPLY_IDLE: ApplyCounts = { updated: 0, unchanged: 0, failed: 0, edited: 0, dryRun: false };
+interface EditedPhoto {
+  captureId: string;
+  file: string;
+  fields: EditedValue[];
+}
+const MAX_EDITED_LISTED = 500;
+const APPLY_IDLE: ApplyCounts = { updated: 0, unchanged: 0, failed: 0, edited: 0, dryRun: false, editedPhotos: [] };
+const TextOrList = Type.Union([Type.String(), Type.Array(Type.String())]);
+const EditedPhotos = Type.Array(
+  Type.Object({
+    captureId: Uuid(),
+    file: Type.String(),
+    fields: Type.Array(
+      Type.Object({
+        field: Type.Enum(["title", "headline", "caption", "keywords"]),
+        current: TextOrList,
+        wanted: TextOrList,
+      }),
+    ),
+  }),
+  { description: "Photos that kept a value someone edited in another app: what it says, and what Lifer would write" },
+);
 const ApplyStatus = Open({
   ...jobStatusFields(Type.Unknown()),
   updated: Type.Integer(),
@@ -122,6 +145,7 @@ const ApplyStatus = Open({
   failed: Type.Integer(),
   edited: Type.Integer(),
   dryRun: Type.Boolean(),
+  editedPhotos: EditedPhotos,
 });
 
 export const applyMetadataJob = createJob<ApplyCounts, ApplyCounts>("apply-metadata-template", APPLY_IDLE);
@@ -134,6 +158,8 @@ export async function runApplyMetadata(
   ctx: JobContext<ApplyCounts, ApplyCounts>,
   userId: string,
   counts: ApplyCounts,
+  /** Photos whose edited fields the user chose to have Lifer write over. */
+  overwrite: ReadonlySet<string> = new Set(),
 ): Promise<ApplyCounts> {
   const saved = { template: await getMetadataTemplate(userId), fields: await getMetadataFields(userId) };
   const fileSettings = await getFileWriteSettings(userId);
@@ -154,19 +180,25 @@ export async function runApplyMetadata(
         try {
           const write = await captureWriteData(userId, row.capture_id, { smartTags: fileSettings.smartTags }, saved);
           const files = write?.originals ?? [];
+          const overwriteEdited = overwrite.has(row.capture_id);
           let differs = false;
-          let edited = false;
+          const keptFields: EditedPhoto[] = [];
           for (const o of files) {
-            const plan = await templatedWritePlan(o.ref, { ...write!.data, originalId: o.id }, fileSettings);
+            const data = { ...write!.data, originalId: o.id, overwriteEdited };
+            const plan = await templatedWritePlan(o.ref, data, fileSettings);
             differs ||= plan.changes;
-            edited ||= plan.edited.length > 0;
+            if (plan.editedValues.length > 0)
+              keptFields.push({ captureId: row.capture_id, file: path.basename(o.ref), fields: plan.editedValues });
           }
           if (differs && !counts.dryRun)
             for (const o of files)
-              await writeCaptureMetadata(o.ref, { ...write!.data, originalId: o.id }, fileSettings);
+              await writeCaptureMetadata(o.ref, { ...write!.data, originalId: o.id, overwriteEdited }, fileSettings);
           if (differs) counts.updated++;
           else counts.unchanged++;
-          if (edited) counts.edited++;
+          if (keptFields.length > 0) {
+            counts.edited++;
+            if (counts.editedPhotos.length < MAX_EDITED_LISTED) counts.editedPhotos.push(...keptFields);
+          }
         } catch {
           counts.failed++;
         }
@@ -482,6 +514,16 @@ export async function metadataSettingsRoutes(fastify: FastifyInstance): Promise<
           background: Flag("1 to start the job and return at once, for polling"),
           dryRun: Flag("1 to count what would change, and what stays as someone edited it, without writing"),
         }),
+        body: Type.Optional(
+          Type.Object({
+            overwriteCaptureIds: Type.Optional(
+              Type.Array(Uuid(), {
+                maxItems: MAX_EDITED_LISTED,
+                description: "Photos whose fields edited in another app are written over too",
+              }),
+            ),
+          }),
+        ),
         response: replies(
           Open({
             started: Type.Optional(Type.Boolean()),
@@ -490,6 +532,7 @@ export async function metadataSettingsRoutes(fastify: FastifyInstance): Promise<
             failed: Type.Optional(Type.Integer()),
             edited: Type.Optional(Type.Integer()),
             dryRun: Type.Optional(Type.Boolean()),
+            editedPhotos: Type.Optional(EditedPhotos),
           }),
         ),
       },
@@ -498,10 +541,14 @@ export async function metadataSettingsRoutes(fastify: FastifyInstance): Promise<
       const userId = request.user!.id;
       const dryRun = request.query.dryRun === "1";
       if (
-        !applyMetadataJob.start((ctx) => runApplyMetadata(ctx, userId, applyMetadataJob.status), {
-          phase: "preparing",
-          dryRun,
-        })
+        !applyMetadataJob.start(
+          (ctx) =>
+            runApplyMetadata(ctx, userId, applyMetadataJob.status, new Set(request.body?.overwriteCaptureIds ?? [])),
+          {
+            phase: "preparing",
+            dryRun,
+          },
+        )
       )
         return reply.code(409).send({ error: "Photo details are already being written" });
       applyJobUserId = userId;
@@ -509,8 +556,8 @@ export async function metadataSettingsRoutes(fastify: FastifyInstance): Promise<
       await applyMetadataJob.settled();
       const status = applyMetadataJob.status;
       if (status.error) return reply.code(500).send({ error: status.error });
-      const { updated, unchanged, failed, edited } = status;
-      return { updated, unchanged, failed, edited, dryRun };
+      const { updated, unchanged, failed, edited, editedPhotos } = status;
+      return { updated, unchanged, failed, edited, dryRun, editedPhotos };
     },
   );
 

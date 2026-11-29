@@ -63,6 +63,7 @@ describe.skipIf(!url)("metadata field templates", { timeout: 30_000 }, () => {
   }
 
   async function cleanup() {
+    await db.query(`DELETE FROM species_synonyms WHERE synonym_name = 'Old Heron Name'`);
     for (const u of [USER, OTHER_USER]) {
       await db.query(
         `DELETE FROM capture_species WHERE capture_id IN (SELECT id FROM captures_all WHERE user_id = $1)`,
@@ -266,10 +267,42 @@ describe.skipIf(!url)("metadata field templates", { timeout: 30_000 }, () => {
     expect(side.Title).toBe("Test Heron");
     expect(side.Subject).toEqual(expect.arrayContaining(["Ardeidae", "Pelecaniformes", "Wildlife"]));
     expect(side.Subject).not.toContain("Accipitridae");
+    const again = (await call("POST", "/settings/metadata-template/apply?dryRun=1")).json();
+    expect(again).toMatchObject({ updated: 0, edited: 1 });
+    // The dry run says what was kept and what Lifer would write instead.
+    const kept = again.editedPhotos.find((p: { file: string }) => p.file === "IMG_4.jpg");
+    expect(kept.captureId).toBe(id);
+    expect(kept.fields).toContainEqual({ field: "title", current: "My own title", wanted: "Test Heron" });
+
+    // Chosen to overwrite: Lifer's text goes over the edited one, and nothing is left kept.
+    const overwritten = (await call("POST", "/settings/metadata-template/apply", { overwriteCaptureIds: [id] })).json();
+    expect(overwritten).toMatchObject({ failed: 0, edited: 0 });
+    expect((await xmp(jpeg)).Title).toBe("Test Heron");
     expect((await call("POST", "/settings/metadata-template/apply?dryRun=1")).json()).toMatchObject({
       updated: 0,
-      edited: 1,
+      edited: 0,
     });
+  });
+
+  it("updates a title Lifer wrote under a species' earlier name", async () => {
+    const jpeg = path.join(dir, "IMG_9.jpg");
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: "#888" } })
+      .jpeg()
+      .toFile(jpeg);
+    const id = await capture("fields-9", [{ kind: "jpeg", file: jpeg }]);
+    // As before a catalog rename, with no record of Lifer having written it.
+    await et.write(jpeg, { "XMP-dc:Title": "Old Heron Name", "IPTC:ObjectName": "Old Heron Name" } as never, [
+      "-overwrite_original",
+    ]);
+    await db.query(`UPDATE captures_all SET species_id = $2 WHERE id = $1`, [id, HERON]);
+    await db.query(
+      `INSERT INTO species_synonyms (species_id, synonym_name, source) VALUES ($1, 'Old Heron Name', 'renamed')
+       ON CONFLICT (synonym_name) DO NOTHING`,
+      [HERON],
+    );
+    const applied = (await call("POST", "/settings/metadata-template/apply")).json();
+    expect(applied).toMatchObject({ failed: 0, edited: 0 });
+    expect((await xmp(jpeg)).Title).toBe("Test Heron");
   });
 
   it("treats files written before the record by their in-file markers", async () => {

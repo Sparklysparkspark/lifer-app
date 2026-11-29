@@ -69,7 +69,7 @@ Lifer writes these the same way it writes species keywords: inside JPEG, TIFF, P
 
 - **When:** on import, and whenever a photo's species, place or region changes, so the text stays right.
 - **Never overwritten:** a creator, copyright, credit or usage terms the file already has stays, unless you turn on **Replace existing creator and copyright**.
-- **Apply to all confirmed photos** writes your details into photos already in your library. First it tells you how many photos it would update and how many it keeps because you edited them elsewhere, for example "Updates 1,200 photos, keeps 14 you edited elsewhere". Nothing is written until you confirm. It only changes files whose details differ, so running it again (or after stopping it) picks up where it left off.
+- **Apply to all confirmed photos** writes your details into photos already in your library. First it tells you how many photos it would update and how many it keeps because you edited them elsewhere, for example "Updates 1,200 photos, keeps 14 you edited elsewhere". Nothing is written until you confirm. It only changes files whose details differ, so running it again (or after stopping it) picks up where it left off. Afterwards, **Review** next to the count of kept photos lists each one with what its field says now and what Lifer would write; tick the ones Lifer should write over and choose **Overwrite**. A title Lifer wrote under a species' earlier name (before the catalog renamed it) counts as Lifer's own and updates without asking.
 
 ## File names
 

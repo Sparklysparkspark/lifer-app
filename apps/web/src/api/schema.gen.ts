@@ -32173,7 +32173,14 @@ export interface paths {
         path?: never;
         cookie?: never;
       };
-      requestBody?: never;
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description Photos whose fields edited in another app are written over too */
+            overwriteCaptureIds?: string[];
+          };
+        };
+      };
       responses: {
         /** @description OK */
         200: {
@@ -32188,6 +32195,18 @@ export interface paths {
               failed?: number;
               edited?: number;
               dryRun?: boolean;
+              /** @description Photos that kept a value someone edited in another app: what it says, and what Lifer would write */
+              editedPhotos?: {
+                /** Format: uuid */
+                captureId: string;
+                file: string;
+                fields: {
+                  /** @enum {unknown} */
+                  field: "title" | "headline" | "caption" | "keywords";
+                  current: string | string[];
+                  wanted: string | string[];
+                }[];
+              }[];
             } & {
               [key: string]: unknown;
             };
@@ -32334,6 +32353,18 @@ export interface paths {
               failed: number;
               edited: number;
               dryRun: boolean;
+              /** @description Photos that kept a value someone edited in another app: what it says, and what Lifer would write */
+              editedPhotos: {
+                /** Format: uuid */
+                captureId: string;
+                file: string;
+                fields: {
+                  /** @enum {unknown} */
+                  field: "title" | "headline" | "caption" | "keywords";
+                  current: string | string[];
+                  wanted: string | string[];
+                }[];
+              }[];
             } & {
               [key: string]: unknown;
             };
