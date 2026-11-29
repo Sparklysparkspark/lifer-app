@@ -185,4 +185,23 @@ describe.skipIf(!url)("video species suggestions by uploadId", () => {
     });
     expect(after.statusCode).toBe(410);
   }, 60_000);
+
+  it("says plainly that a cinema RAW clip's frames can't be read, and keeps it for the import", async () => {
+    const cookies = { [cookieName]: SESSION };
+    const { id } = await tusUpload(app, Buffer.alloc(4096, 7), {
+      headers: CLIENT,
+      cookies,
+      filename: "A001C002.CRM",
+      filetype: "",
+      chunkSize: 4096,
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/captures/suggest-species-from-video",
+      ...(await form({ uploadId: id })),
+      cookies,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ suggestions: [], code: "raw_video", uploadId: id });
+  }, 60_000);
 });

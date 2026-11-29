@@ -1817,6 +1817,7 @@
     "previous": "Previous",
     "next": "Next",
     "noPreview": "No preview available",
+    "videoUnplayable": "Lifer can't play this video. The original file is kept as it is.",
     "viewSpecies": "View species ↗",
     "similar": "Similar photos",
     "noDate": "No date"

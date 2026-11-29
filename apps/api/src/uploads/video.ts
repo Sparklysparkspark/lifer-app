@@ -71,7 +71,8 @@ const VIDEO: MediaSpec = {
       .map(([ext, mime]) => [mime, ext])
       .reverse(),
   ),
-  unsupported: "Only MP4, MOV, AVCHD (MTS or M2TS), MXF, AVI, MKV or 3GP videos are supported",
+  unsupported:
+    "Only MP4, MOV, AVCHD (MTS or M2TS), MXF, AVI, MKV or 3GP videos, or Canon, Nikon, Blackmagic or RED RAW video, are supported",
 };
 const AUDIO: MediaSpec = {
   route: "/uploads/audio",

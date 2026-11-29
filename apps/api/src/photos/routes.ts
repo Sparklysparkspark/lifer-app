@@ -668,7 +668,13 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
       if (!original.ref || !st) {
         return reply.code(404).send({ error: "Video not found" });
       }
-      const contentType = original.ref.toLowerCase().endsWith(".mov") ? "video/quicktime" : "video/mp4";
+      // Only an MP4 or MOV plays as it is; anything else plays from its preview, and one with none
+      // (RAW video, or a codec ffmpeg here can't read) can't be played.
+      const ext = path.extname(original.ref).toLowerCase();
+      if (ext !== ".mp4" && ext !== ".mov") {
+        return reply.code(415).send({ error: "Lifer can't play this video", code: "unplayable" });
+      }
+      const contentType = ext === ".mov" ? "video/quicktime" : "video/mp4";
       return sendRangeableFile(request, reply, original.ref, st, contentType);
     },
   );

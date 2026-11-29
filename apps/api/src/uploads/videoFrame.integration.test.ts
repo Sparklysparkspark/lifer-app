@@ -59,6 +59,8 @@ describe.skipIf(!url)("save a video frame as a photo", () => {
     await app.register(cookie);
     await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } });
     await app.register(uploadRoutes, { prefix: "/api" });
+    const { photoRoutes } = await import("../photos/routes.js");
+    await app.register(photoRoutes, { prefix: "/api" });
     await app.ready();
   }, 60_000);
 
@@ -147,7 +149,40 @@ describe.skipIf(!url)("save a video frame as a photo", () => {
     expect(row.preview_path).toBeTruthy();
   }, 60_000);
 
-    it("refuses a time past the end and a photo that isn't a video", async () => {
+  it("keeps a cinema RAW clip it can't decode, with a placeholder picture, and says it can't play it", async () => {
+    const body = new FormData();
+    body.append("speciesId", SPECIES);
+    body.append("file", new Blob([new Uint8Array(4096).fill(7)]), "A001_C002.braw");
+    const res = new Response(body);
+    const uploaded = await app.inject({
+      method: "POST",
+      url: "/api/uploads/video",
+      payload: Buffer.from(await res.arrayBuffer()),
+      headers: { "content-type": res.headers.get("content-type")! },
+      cookies: { [cookieName]: TOKEN },
+    });
+    expect(uploaded.statusCode, uploaded.body).toBe(201);
+    const { photoId } = uploaded.json();
+    const row = (
+      await db.query(
+        `SELECT o.ref, p.preview_path, p.display_path FROM photos p
+           JOIN originals o ON o.capture_id = p.capture_id AND o.kind = 'video' WHERE p.id = $1`,
+        [photoId],
+      )
+    ).rows[0];
+    expect(row.ref).toMatch(/\.braw$/);
+    expect(row.preview_path).toBeNull();
+    expect((await sharp(row.display_path).metadata()).width).toBeGreaterThan(0);
+    const played = await app.inject({
+      method: "GET",
+      url: `/api/photos/${photoId}/video`,
+      cookies: { [cookieName]: TOKEN },
+    });
+    expect(played.statusCode).toBe(415);
+    expect(played.json().code).toBe("unplayable");
+  }, 60_000);
+
+  it("refuses a time past the end and a photo that isn't a video", async () => {
     const { rows } = await db.query(
       `SELECT p.id, p.kind FROM photos p JOIN captures c ON c.id = p.capture_id WHERE c.user_id = $1`,
       [USER],

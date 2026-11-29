@@ -11,7 +11,7 @@ import {
 } from "@lifer/core/species/embeddings.js";
 import { probeVideo, extractVideoFrame } from "@lifer/core/uploads/image.js";
 import { uploadTempPath } from "../uploads/common.js";
-import { claimedPhotoFormat, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
+import { claimedPhotoFormat, isRawVideoName, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
 import { receiveToFile, stageUpload, sweepStagedUploads } from "../lib/stagedUploads.js";
 import { finishedTusUpload } from "../lib/tusUploads.js";
@@ -142,7 +142,9 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         ? {
             id: capture.current_photo_id,
             speciesId: capture.species_id,
-            commonName: capture.common_name, scientificName: capture.scientific_name }
+            commonName: capture.common_name,
+            scientificName: capture.scientific_name,
+          }
         : undefined;
       return { suggestions, current, photo };
     },
@@ -166,8 +168,10 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
       let fingerprint: string | null = null;
       let regionId: string | null = null;
       let uploadId: string | null = null;
+      let fileName: string | null = null;
       for await (const part of request.parts()) {
         if (part.type === "file" && part.fieldname === "file" && !fingerprint) {
+          fileName = part.filename;
           ({ fingerprint } = await receiveToFile(part.file, tmpPath));
         } else if (part.type === "file") {
           part.file.resume(); // not ours: drain it so the request can finish
@@ -183,6 +187,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         const upload = await finishedTusUpload(request.user!.id, uploadId);
         if (!upload) return reply.code(410).send({ error: "That upload isn't here any more. Upload the file again." });
         videoPath = upload.path;
+        fileName = upload.filename ?? null;
       } else return reply.code(400).send({ error: "No file uploaded" });
 
       // The video is kept for the import whether or not suggestions work out, so it isn't sent
@@ -193,6 +198,15 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         return (await stageUpload(request.user!.id, fingerprint!, tmpPath)) ? fingerprint : null;
       };
       try {
+        if (fileName && isRawVideoName(fileName)) {
+          return {
+            suggestions: [],
+            error: "Lifer can't read the frames of this camera's RAW video, so pick its species yourself.",
+            code: "raw_video",
+            stagedId: await keep(),
+            uploadId,
+          };
+        }
         const { durationSeconds, hdr } = await probeVideo(videoPath);
         const duration = durationSeconds && durationSeconds > 0.5 ? durationSeconds : 1;
         // Up to 5 frames, one at a random point in each equal slice of the clip. Short clips get fewer.

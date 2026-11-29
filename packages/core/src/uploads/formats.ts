@@ -71,7 +71,11 @@ export const VIDEO_TYPES: Record<string, string> = {
   ".mkv": "video/x-matroska",
   ".3gp": "video/3gpp",
 };
-export const ACCEPTED_VIDEO_EXTENSIONS: string[] = Object.keys(VIDEO_TYPES);
+/** Cinema RAW video no open decoder reads (Canon, Nikon N-RAW, Blackmagic, RED): kept as they are,
+ *  with a placeholder picture, and matched by hand. */
+export const RAW_VIDEO_EXTENSIONS: string[] = [".crm", ".nev", ".braw", ".r3d"];
+export const ACCEPTED_VIDEO_EXTENSIONS: string[] = [...Object.keys(VIDEO_TYPES), ...RAW_VIDEO_EXTENSIONS];
+export const isRawVideoName = (name: string) => RAW_VIDEO_EXTENSIONS.includes(path.extname(name).toLowerCase());
 
 // Camera RAW extensions. A .tif/.tiff is a RAW only when its content says so (isRawFile).
 export const VENDOR_RAW_EXTENSIONS = new Set([

@@ -51,7 +51,21 @@ export const VIDEO_MIME_TYPES = [
   "video/x-matroska",
   "video/3gpp",
 ];
-export const VIDEO_EXTENSIONS = [".mp4", ".mov", ".mts", ".m2ts", ".mxf", ".avi", ".mkv", ".3gp"];
+// Canon, Nikon N-RAW, Blackmagic and RED RAW video last: imported as they are, frames unread.
+export const VIDEO_EXTENSIONS = [
+  ".mp4",
+  ".mov",
+  ".mts",
+  ".m2ts",
+  ".mxf",
+  ".avi",
+  ".mkv",
+  ".3gp",
+  ".crm",
+  ".nev",
+  ".braw",
+  ".r3d",
+];
 
 // Browsers send "" or application/octet-stream for types they don't know (HEIC on most desktops).
 const GENERIC_MIME_TYPES = new Set(["", "application/octet-stream", "binary/octet-stream"]);

@@ -331,6 +331,8 @@ export default function Lightbox({
   ).data?.checklists[0];
   // Each dialog holds the slide it opened on, so a reload that moves the slides can't retarget it.
   const [correcting, setCorrecting] = useState<LightboxSlide | null>(null);
+  // A video the server can't play (RAW video, a codec it can't read): its poster and a note instead.
+  const [unplayableVideo, setUnplayableVideo] = useState<string | null>(null);
   const [editingCoordinates, setEditingCoordinates] = useState<LightboxSlide | null>(null);
   const [editingAppearance, setEditingAppearance] = useState<LightboxSlide | null>(null);
   const coordinatesScope = useBurstScope(
@@ -851,6 +853,11 @@ export default function Lightbox({
             <img src={slide.url} alt="" draggable={false} className="max-h-[60vh] w-full object-contain" />
             <audio key={slide.audioUrl} src={slide.audioUrl} controls className="w-full" />
           </div>
+        ) : slide.videoUrl && unplayableVideo === slide.videoUrl ? (
+          <div className="flex w-full max-w-3xl flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <img src={slide.url} alt="" draggable={false} className="max-h-[60vh] w-full object-contain" />
+            <p className="text-callout text-white/70">{t("lightbox.videoUnplayable")}</p>
+          </div>
         ) : slide.videoUrl ? (
           <video
             key={slide.videoUrl}
@@ -865,6 +872,7 @@ export default function Lightbox({
             onClick={(e) => e.stopPropagation()}
             onSeeked={(e) => setVideoTime(e.currentTarget.currentTime)}
             onPause={(e) => setVideoTime(e.currentTarget.currentTime)}
+            onError={() => setUnplayableVideo(slide.videoUrl ?? null)}
           />
         ) : slide.noPreview ? (
           <div

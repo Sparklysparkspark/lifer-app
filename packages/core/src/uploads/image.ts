@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import sharp, { type Sharp } from "sharp";
+import { isRawVideoName } from "./formats.js";
 import { hdrToSdr, type HdrTransfer } from "./hdrToSdr.js";
 import { APP_DATA_DIR } from "../config.js";
 import { ensureDir } from "../lib/safeFs.js";
@@ -153,6 +154,8 @@ export interface VideoDescription {
   isWebSafe: boolean;
   /** An HDR clip's transfer, whose frames are tone mapped to SDR before anything reads them. */
   hdr: HdrTransfer | null;
+  /** The video codec as ffmpeg names it, e.g. "prores_raw". */
+  codec: string | null;
 }
 
 /** Duration, playback safety and HDR from `ffmpeg -i` output. Exported for tests. */
@@ -179,6 +182,7 @@ export function parseFfmpegDescription(text: string): VideoDescription {
     isWebSafe,
     // The stream's colour tags, e.g. "yuv420p10le(tv, bt2020nc/bt2020/smpte2084)".
     hdr: /smpte2084/.test(videoStream) ? "pq" : /arib-std-b67/.test(videoStream) ? "hlg" : null,
+    codec: videoCodec,
   };
 }
 
@@ -317,6 +321,52 @@ export async function extractVideoFrame(
   return stdout;
 }
 
+// Poster frame about 1 s in (the first is often still black); an HDR clip's is tone mapped like its
+// suggestion frames (sdrFrameOfHdr).
+async function posterPng(filePath: string): Promise<Buffer> {
+  const { stdout } = await runFfmpegToBuffer(
+    [
+      "-y",
+      "-ss",
+      "1",
+      ...FFMPEG_INPUT_RESTRICTIONS,
+      "-i",
+      filePath,
+      "-frames:v",
+      "1",
+      "-f",
+      "image2pipe",
+      "-vcodec",
+      "png",
+      "-",
+    ],
+    FRAME_TIMEOUT_MS,
+  );
+  return stdout;
+}
+
+// A plain dark 16:9 picture for a video whose frames can't be read, as display and thumb.
+async function placeholderVideoDerivatives(
+  displayDir: string,
+  thumbDir: string,
+  photoId: string,
+  durationSeconds: number | null,
+): Promise<VideoDerivativePaths> {
+  const displayPath = path.join(displayDir, `${photoId}.webp`);
+  const thumbPath = path.join(thumbDir, `${photoId}.webp`);
+  const blank = (width: number) =>
+    sharp({ create: { width, height: Math.round((width * 9) / 16), channels: 3, background: "#2b2b2b" } }).webp();
+  await Promise.all([blank(DISPLAY_WIDTH).toFile(displayPath), blank(THUMB_WIDTH).toFile(thumbPath)]);
+  return {
+    displayPath,
+    thumbPath,
+    width: DISPLAY_WIDTH,
+    height: Math.round((DISPLAY_WIDTH * 9) / 16),
+    durationSeconds,
+    previewPath: null,
+  };
+}
+
 // Under APP_DATA_DIR like the image derivatives: the poster and preview can be rebuilt from the
 // original.
 export async function generateVideoDerivatives(filePath: string, photoId: string): Promise<VideoDerivativePaths> {
@@ -328,34 +378,19 @@ export async function generateVideoDerivatives(filePath: string, photoId: string
   await ensureDir(displayDir);
   await ensureDir(thumbDir);
 
-  const { durationSeconds, isWebSafe, hdr } = await probeVideo(filePath);
-
-  // Poster frame about 1 s in (the first is often still black), then the same resize and WebP
-  // steps as a photo. An HDR clip's is tone mapped like its suggestion frames.
-  const image = hdr
-    ? await sdrFrameOfHdr(filePath, 1, hdr)
-    : sharp(
-        (
-          await runFfmpegToBuffer(
-            [
-              "-y",
-              "-ss",
-              "1",
-              ...FFMPEG_INPUT_RESTRICTIONS,
-              "-i",
-              filePath,
-              "-frames:v",
-              "1",
-              "-f",
-              "image2pipe",
-              "-vcodec",
-              "png",
-              "-",
-            ],
-            FRAME_TIMEOUT_MS,
-          )
-        ).stdout,
-      ).rotate();
+  // Cinema RAW no open decoder reads keeps a placeholder picture and plays nowhere.
+  if (isRawVideoName(filePath)) return placeholderVideoDerivatives(displayDir, thumbDir, photoId, null);
+  const { durationSeconds, isWebSafe, hdr, codec } = await probeVideo(filePath);
+  // ProRes RAW decodes only with ffmpeg 8 (the Mac app's); elsewhere it's a placeholder too.
+  const posterOf = async (): Promise<Sharp> =>
+    hdr ? sdrFrameOfHdr(filePath, 1, hdr) : sharp(await posterPng(filePath)).rotate();
+  let image: Sharp;
+  try {
+    image = await posterOf();
+  } catch (err) {
+    if (codec !== "prores_raw") throw err;
+    return placeholderVideoDerivatives(displayDir, thumbDir, photoId, durationSeconds);
+  }
 
   const displayPath = path.join(displayDir, `${photoId}.webp`);
   const thumbPath = path.join(thumbDir, `${photoId}.webp`);
