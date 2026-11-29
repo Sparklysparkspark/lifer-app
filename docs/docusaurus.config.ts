@@ -35,6 +35,16 @@ const config: Config = {
   },
 
   plugins: ["./src/plugins/latestRelease.ts"],
+  // Cookie-free visit counts, plus clicks on the app download links (which file, nothing about who).
+  // Listed on the privacy page; the iNaturalist relay is a static file and never loads it.
+  scripts: [
+    {
+      src: "https://plausible.io/js/script.file-downloads.js",
+      defer: true,
+      "data-domain": "liferwildlife.com",
+      "file-types": "zip,exe,AppImage,appimage,deb,flatpak",
+    },
+  ],
 
   presets: [
     [
