@@ -3,6 +3,7 @@ import { api, apiPath } from "../../api/client";
 import { useUploadQueue } from "../../lib/uploadQueue";
 import type { EncountersResponse, SpeciesCapture, SpeciesDetail, UnmatchedRaw } from "./types";
 import { ignore } from "../../lib/ignore";
+import { versionChanges } from "../../lib/photoVersions";
 import { LIBRARY_LOCATION_CONNECTED } from "../../lib/libraryLocations";
 
 const UNAVAILABLE_POLL_START_MS = 8000;
@@ -47,6 +48,16 @@ export function useSpeciesDetail(id: string | undefined, regionId: string | null
     setFailedFor(null);
     fetchDetail();
   }, [fetchDetail]);
+
+  // A photo's versions changed anywhere (Use as the photo, Split out, a delete): its shown file
+  // and the page's photos may have too.
+  const versionRevision = versionChanges.use();
+  const seenRevision = useRef(versionRevision);
+  useEffect(() => {
+    if (seenRevision.current === versionRevision) return;
+    seenRevision.current = versionRevision;
+    fetchDetail();
+  }, [versionRevision, fetchDetail]);
 
   const [loadedRaws, setLoadedRaws] = useState<{ id: string; rawFiles: UnmatchedRaw[] } | null>(null);
   const unmatchedRaws = loadedRaws && loadedRaws.id === id ? loadedRaws.rawFiles : NO_RAWS;
