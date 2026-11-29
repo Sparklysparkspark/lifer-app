@@ -11,15 +11,8 @@ The server runs as two containers: Lifer itself (image `ghcr.io/sparklysparkspar
 
 ## Install
 
-1. Make two folders on your server: one for your photo library and one for Lifer's own files, for example `/mnt/tank/photos` and `/mnt/tank/apps/lifer`.
-2. Make them writable by user and group `568`, which Lifer runs as (the same `apps` user TrueNAS uses):
-
-   ```bash
-   sudo chown -R 568:568 /mnt/tank/photos /mnt/tank/apps/lifer
-   ```
-
-   To run Lifer as a different user instead, see [File ownership](#file-ownership).
-3. Save this as `docker-compose.yml` in a folder of its own, and replace everything in `<angle brackets>`:
+1. Pick the folder for your wildlife photos: make a new one, or use the one you already keep them in, for example `/mnt/tank/photos`. Lifer files new imports into it by species, and [Import a library](../guides/importing.md#existing-library) brings in what's already there.
+2. Save this as `docker-compose.yml` in a folder of its own, with `<your-photos-folder>` replaced by that folder's path, in both places:
 
    ```yaml
    services:
@@ -35,22 +28,37 @@ The server runs as two containers: Lifer itself (image `ghcr.io/sparklysparkspar
          # Only for the first start: Lifer then moves the database onto a generated password.
          POSTGRES_PASSWORD: lifer
        volumes:
-         - <lifer-folder>/postgres:/var/lib/postgresql
+         - lifer-db:/var/lib/postgresql
        healthcheck:
          test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U lifer -d lifer"]
          interval: 2s
          timeout: 3s
          retries: 30
-
+   
+     # Runs for a moment at each start, so Lifer can write to your photos folder.
+     permissions:
+       image: ghcr.io/sparklysparkspark/lifer-app:release
+       user: "0:0"
+       network_mode: none
+       restart: "no"
+       entrypoint: ["/usr/local/bin/lifer-fix-permissions"]
+       command: ["/data", "/app-data"]
+       volumes:
+         - <your-photos-folder>:/data
+         - lifer-app-data:/app-data
+   
      api:
-       # "release" is the newest stable version. Use a version number, like 0.9.1, to update
+       # "release" is the newest stable version. Use a version number, like 0.12.0, to update
        # only when you choose.
        image: ghcr.io/sparklysparkspark/lifer-app:release
        restart: unless-stopped
        init: true
+       user: "568:568"
        depends_on:
          postgres:
            condition: service_healthy
+         permissions:
+           condition: service_completed_successfully
        environment:
          DATABASE_URL: postgres://lifer:lifer@postgres:5432/lifer
          NODE_ENV: production
@@ -60,31 +68,33 @@ The server runs as two containers: Lifer itself (image `ghcr.io/sparklysparkspar
        ports:
          - "4000:4000"
        volumes:
-         # Your photo library.
-         - <photo-library-folder>:/data
+         # Your wildlife photos.
+         - <your-photos-folder>:/data
          # Lifer's own files: previews, the offline map, models, downloads.
-         - <lifer-folder>/app-data:/app-data
+         - lifer-app-data:/app-data
+   
+   volumes:
+     lifer-db:
+     lifer-app-data:
    ```
 
-4. Start Lifer from that folder:
+   Lifer's own files and its database live in Docker volumes, so there's nothing else to make. The `permissions` step lets Lifer write to your photos folder; see [File ownership](#file-ownership).
+3. Start Lifer from that folder:
 
    ```bash
    docker compose up -d
    ```
 
    This downloads the ready-made image. Nothing is built on your server.
-5. Open `http://<server-ip>:4000` in a browser, using your server's LAN IP address, and [create your account](#first-account).
+4. Open `http://<server-ip>:4000` in a browser, using your server's LAN IP address, and [create your account](#first-account).
 
 Every other setting has a default. The ones you might want later are in [Environment variables](./environment-variables.md), and they go under `environment:` in the same file.
 
-On a NAS with a Docker interface (a TrueNAS Custom App, Portainer Stacks, Synology Container Manager, or Unraid's Compose Manager plugin), paste the file from step 3 into it, with your folders filled in. You don't need a terminal.
+On a NAS with a Docker interface (a TrueNAS Custom App, Portainer Stacks, Synology Container Manager, or Unraid's Compose Manager plugin), paste the file from step 2 into it, with your photos folder filled in. You don't need a terminal.
 
 ### Alternative: the repository's compose file with a `.env` file {#env-setup}
 
-The repository has a fuller [`docker-compose.yml`](https://raw.githubusercontent.com/Sparklysparkspark/lifer-app/main/docker-compose.yml) that reads its settings from a [`.env`](https://raw.githubusercontent.com/Sparklysparkspark/lifer-app/main/.env.example) file (rename `.env.example` to `.env`). It adds two things the file above leaves out:
-
-- a `permissions` step that makes the library folder writable for you, with `PUID` and `PGID` choosing the user (see [File ownership](#file-ownership));
-- every optional setting listed, so you can change one by editing `.env`.
+The repository has a fuller [`docker-compose.yml`](https://raw.githubusercontent.com/Sparklysparkspark/lifer-app/main/docker-compose.yml) that reads its settings from a [`.env`](https://raw.githubusercontent.com/Sparklysparkspark/lifer-app/main/.env.example) file (rename `.env.example` to `.env`). It's the same setup with every optional setting listed, so you can change one by editing `.env`, and `PUID` and `PGID` choosing the user Lifer runs as (see [File ownership](#file-ownership)).
 
 In `.env`, set `LIFER_STORAGE_DIR` to your photo library folder, then run `docker compose up -d`.
 
@@ -111,8 +121,8 @@ The compose file stores data in three places:
 | Inside the container | On your server | What it holds |
 |---|---|---|
 | `/data` | Your photo library folder (`LIFER_STORAGE_DIR` with `.env`) | **Your photo library.** `Birds`, `Mammals` and other folders go directly in here. |
-| `/app-data` | `<lifer-folder>/app-data` (Docker volume `lifer-app-data` with `.env`) | Lifer's own files: thumbnails and preview images of your photos, the offline map, species recognition models, and catalog downloads. Lifer can download or rebuild all of it, but a lost volume means a slow rebuild. |
-| `/var/lib/postgresql` (in the `postgres` container) | `<lifer-folder>/postgres` (Docker volume `lifer-db` with `.env`) | The database: your species assignments, ratings, tags, albums, trips and settings. |
+| `/app-data` | Docker volume `lifer-app-data` | Lifer's own files: thumbnails and preview images of your photos, the offline map, species recognition models, and catalog downloads. Lifer can download or rebuild all of it, but a lost volume means a slow rebuild. |
+| `/var/lib/postgresql` (in the `postgres` container) | Docker volume `lifer-db` | The database: your species assignments, ratings, tags, albums, trips and settings. |
 
 Your photos and the database are what you must [back up](./backup-restore.md).
 
@@ -126,9 +136,9 @@ The species catalog is built into the image, so a new server shows countries and
 
 Lifer doesn't run as root. It runs as user and group `568` (the same `apps` user TrueNAS uses), and every file it creates in your library belongs to that user.
 
-With the single-file setup, the folders you mount must be writable by that user, which step 2 of [Install](#install) does. To run Lifer as your own account instead, add `user: "1000:1000"` under `api:` with your own numbers (run `id` on the server to see them), and give the folders to that user.
+To run Lifer as your own account instead, use your own numbers (run `id` on the server to see them): in the single-file setup, change `user: "568:568"` under `api:` and add them as `PUID` and `PGID` under an `environment:` for `permissions:`; with the [`.env` setup](#env-setup), set `PUID` and `PGID` in `.env`.
 
-With the [`.env` setup](#env-setup), `PUID` and `PGID` in `.env` choose the user, and each time you run `docker compose up`, a short-lived `permissions` container runs first, as root. It creates the library folder and the `lifer-app-data` volume if they're missing, then:
+Each time you run `docker compose up`, a short-lived `permissions` container runs first, as root. It creates the library folder and the `lifer-app-data` volume if they're missing, then:
 
 - gives everything in the `lifer-app-data` volume to `PUID:PGID`, since those are Lifer's own files;
 - gives the top of your library folder to `PUID:PGID`, so Lifer can create folders in it;

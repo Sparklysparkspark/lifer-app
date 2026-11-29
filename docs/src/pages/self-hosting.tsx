@@ -2,7 +2,7 @@ import Layout from "@theme/Layout";
 import Link from "@docusaurus/Link";
 import CodeBlock from "@theme/CodeBlock";
 import { Callout, Hero, ScreenshotFrame, Section } from "../site-kit/components";
-import { chownCommand, upCommand } from "../data/selfHostingCommands";
+import { composeFile, upCommand } from "../data/selfHostingCommands";
 
 export default function SelfHosting() {
   return (
@@ -48,20 +48,38 @@ export default function SelfHosting() {
           </tbody>
         </table>
       </Section>
-      <Section title="Docker quick start" muted>
-        <p>Make a folder for your photos and one for Lifer, then give Lifer's user access to them:</p>
-        <CodeBlock language="bash">{chownCommand}</CodeBlock>
+      <Section title="Install with Docker" muted>
+        <ol>
+          <li>
+            Pick the folder for your wildlife photos: make a new one, or use the one you already keep them in. Lifer
+            files new imports into it by species, and <strong>Settings &gt; Library &gt; Import a library</strong>{" "}
+            brings in what's already there.
+          </li>
+          <li>
+            Save this as <code>docker-compose.yml</code> in a folder of its own, with{" "}
+            <code>&lt;your-photos-folder&gt;</code> replaced by that folder's path, in both places:
+            <CodeBlock language="yaml" title="docker-compose.yml">
+              {composeFile}
+            </CodeBlock>
+          </li>
+          <li>
+            Start Lifer from that folder:
+            <CodeBlock language="bash">{upCommand}</CodeBlock>
+          </li>
+          <li>
+            Open <code>http://&lt;server-ip&gt;:4000</code> in a browser and make your account. The first person to open
+            it gets the account, so do this right away.
+          </li>
+        </ol>
         <p>
-          Save the compose file from the <Link to="/install/docker">Docker guide</Link>, then start Lifer from its
-          folder:
+          Your server needs Docker with Docker Compose. The <Link to="/install/docker">Docker guide</Link> covers
+          settings, file ownership and updates.
         </p>
-        <CodeBlock language="bash">{upCommand}</CodeBlock>
-        <p>Open the server's address on port 4000 in a browser and make your account. The guide covers every step.</p>
       </Section>
       <Section title="TrueNAS and other NAS apps">
         <p>
-          On TrueNAS, install Lifer as a custom app from the same compose file. Portainer, Synology Container Manager
-          and Unraid work the same way. See <Link to="/install/docker">Install with Docker</Link>.
+          On TrueNAS, paste the same compose file into a custom app. Portainer, Synology Container Manager and Unraid
+          work the same way, with no terminal needed.
         </p>
       </Section>
       <Section title="Next steps" muted>

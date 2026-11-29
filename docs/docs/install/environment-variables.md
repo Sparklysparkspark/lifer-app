@@ -5,7 +5,7 @@ description: Every setting a Lifer server reads from its environment, with defau
 
 # Environment variables
 
-A Lifer server is configured with environment variables. Everything has a default: the [single-file setup](./docker.md#install) needs only the database address and the two folders. With Docker, a variable goes under the `api` service's `environment:` in `docker-compose.yml`, or, with the [`.env` setup](./docker.md#env-setup), in `.env`. Lifer works out on its own whether it's reached over plain `http://` or HTTPS, and it never sends email: a forgotten password is [reset from the server's shell](../troubleshooting.md#forgot-password).
+A Lifer server is configured with environment variables. Everything has a default: the [single-file setup](./docker.md#install) needs only the database address and your photos folder. With Docker, a variable goes under the `api` service's `environment:` in `docker-compose.yml`, or, with the [`.env` setup](./docker.md#env-setup), in `.env`. Lifer works out on its own whether it's reached over plain `http://` or HTTPS, and it never sends email: a forgotten password is [reset from the server's shell](../troubleshooting.md#forgot-password).
 
 The desktop app sets all of these itself. You never need to touch them there.
 
