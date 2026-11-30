@@ -1,6 +1,7 @@
 // The app menu: the standard macOS items plus switching library or server, and the menus of the
-// embedded app whose page is on screen (set_plugin_menu). Windows and Linux get their own
-// conventions: File > Exit, a Help menu with the guides and About, and no menu named after the app.
+// embedded app whose page is on screen (set_plugin_menu). Laid out like Lightroom Classic (File,
+// Edit, Library, View) with Go and Lifer's Wildlife after it. Windows and Linux follow their own
+// conventions: File > Settings and Exit, About in Help, and no menu named after the app.
 use serde::Deserialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -9,9 +10,9 @@ use tauri_plugin_dialog::DialogExt;
 use crate::commands::switch_to_local_library;
 use crate::{api, app_data_dir, navigate_or_picker, store, PICKER_PAGE, WINDOW_LABEL};
 
-// Menu items that take the window to a page, by id, with their shortcut. menu:navigate tells the
-// web app (App.tsx MenuCommands) where to go.
-const NAV_ITEMS: [(&str, &str, &str, &str); 7] = [
+// Menu items that take the window to a page, by id, with their shortcut ("" for none).
+// menu:navigate tells the web app (App.tsx MenuCommands) where to go.
+const NAV_ITEMS: [(&str, &str, &str, &str); 23] = [
     ("nav-settings", "Settings…", "CmdOrCtrl+,", "/settings"),
     (
         "nav-import",
@@ -19,11 +20,52 @@ const NAV_ITEMS: [(&str, &str, &str, &str); 7] = [
         "CmdOrCtrl+Shift+I",
         "/import",
     ),
+    (
+        "nav-import-lightroom",
+        "Import from Lightroom Classic…",
+        "",
+        "/import/lightroom",
+    ),
+    ("nav-portfolio", "Export Portfolio…", "", "/portfolio"),
     ("nav-collection", "Collection", "CmdOrCtrl+1", "/"),
     ("nav-gallery", "Gallery", "CmdOrCtrl+2", "/gallery"),
     ("nav-map", "Map", "CmdOrCtrl+3", "/gallery?view=map"),
     ("nav-albums", "Albums", "CmdOrCtrl+4", "/albums"),
     ("nav-stats", "Stats", "CmdOrCtrl+5", "/stats"),
+    ("nav-trips", "Trips", "", "/trips"),
+    ("nav-inaturalist", "iNaturalist", "", "/inaturalist"),
+    ("nav-review", "Review Identifications", "", "/review"),
+    ("nav-tags", "Tags", "", "/tags"),
+    ("nav-places", "Places", "", "/places"),
+    (
+        "nav-archive-health",
+        "Archive Health",
+        "",
+        "/archive-health",
+    ),
+    (
+        "nav-library-location",
+        "Library Location…",
+        "",
+        "/settings/storage",
+    ),
+    (
+        "nav-downloads",
+        "Offline Maps and Regions…",
+        "",
+        "/offline-packs",
+    ),
+    ("nav-trash", "Trash", "", "/trash"),
+    ("nav-targets", "Targets", "", "/?show=target"),
+    ("nav-tree", "Tree of Life", "", "/explore"),
+    ("nav-year", "Year in Review", "", "/year-in-review"),
+    ("nav-hidden", "Hidden Species", "", "/hidden-species"),
+    (
+        "nav-sensitive",
+        "Sensitive Species",
+        "",
+        "/sensitive-species",
+    ),
 ];
 
 fn nav_item(app: &AppHandle, id: &str) -> tauri::Result<MenuItem<tauri::Wry>> {
@@ -31,7 +73,21 @@ fn nav_item(app: &AppHandle, id: &str) -> tauri::Result<MenuItem<tauri::Wry>> {
         .iter()
         .find(|(item, ..)| *item == id)
         .expect("a known menu item");
-    MenuItem::with_id(app, *id, *label, true, Some(*accelerator))
+    let accelerator = (!accelerator.is_empty()).then_some(*accelerator);
+    MenuItem::with_id(app, *id, *label, true, accelerator)
+}
+
+/// A menu of page items, with a separator for each "-".
+fn nav_menu(app: &AppHandle, title: &str, ids: &[&str]) -> tauri::Result<Submenu<tauri::Wry>> {
+    let menu = Submenu::new(app, title, true)?;
+    for id in ids {
+        if *id == "-" {
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+        } else {
+            menu.append(&nav_item(app, id)?)?;
+        }
+    }
+    Ok(menu)
 }
 
 // Every chord Lifer's own menu binds, the predefined items' included. A plugin item never takes one.
@@ -130,6 +186,7 @@ fn lifers_accelerator(accel: &str, mac: bool) -> bool {
     NAV_ITEMS
         .iter()
         .map(|(_, _, a, _)| *a)
+        .filter(|a| !a.is_empty())
         .chain(LIFER_ACCELERATORS)
         .any(|a| chord(a, mac).as_ref() == Some(&wanted))
 }
@@ -297,18 +354,53 @@ pub(crate) fn build_menu(
         }),
     )?;
     // Sidebar order, so Cmd or Ctrl plus the position matches (web lib/mainPages.ts).
-    let go_menu = Submenu::with_items(
+    let go_menu = nav_menu(
         app,
         "Go",
-        true,
         &[
-            &nav_item(app, "nav-collection")?,
-            &nav_item(app, "nav-gallery")?,
-            &nav_item(app, "nav-map")?,
-            &nav_item(app, "nav-albums")?,
-            &nav_item(app, "nav-stats")?,
+            "nav-collection",
+            "nav-gallery",
+            "nav-map",
+            "nav-albums",
+            "nav-stats",
+            "-",
+            "nav-trips",
+            "nav-inaturalist",
         ],
     )?;
+    // Lightroom Classic's order: File, Edit, Library, (Photo,) View, then Lifer's own Wildlife.
+    let library_menu = nav_menu(
+        app,
+        "Library",
+        &[
+            "nav-review",
+            "-",
+            "nav-tags",
+            "nav-places",
+            "-",
+            "nav-archive-health",
+            "nav-library-location",
+            "nav-downloads",
+            "-",
+            "nav-trash",
+        ],
+    )?;
+    let wildlife_menu = nav_menu(
+        app,
+        "Wildlife",
+        &[
+            "nav-targets",
+            "nav-tree",
+            "nav-year",
+            "-",
+            "nav-hidden",
+            "nav-sensitive",
+        ],
+    )?;
+    let help_menu = Submenu::new(app, "Help", true)?;
+    for (id, label, _) in HELP_ITEMS {
+        help_menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
+    }
     let view_menu = Submenu::with_items(
         app,
         "View",
@@ -320,7 +412,7 @@ pub(crate) fn build_menu(
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    // Where an embedded app's menus go: before the last menu (Window on a Mac, Help elsewhere).
+    // Where an embedded app's menus go: before Window and Help on a Mac, before Help elsewhere.
     let (bar, plugin_slot) = if cfg!(target_os = "macos") {
         let lifer_menu = Submenu::with_items(
             app,
@@ -343,7 +435,11 @@ pub(crate) fn build_menu(
                 &PredefinedMenuItem::quit(app, None)?,
             ],
         )?;
-        let file_menu = Submenu::with_items(app, "File", true, &[&nav_item(app, "nav-import")?])?;
+        let file_menu = nav_menu(
+            app,
+            "File",
+            &["nav-import", "nav-import-lightroom", "-", "nav-portfolio"],
+        )?;
         let window_menu = Submenu::with_items(
             app,
             "Window",
@@ -359,12 +455,15 @@ pub(crate) fn build_menu(
                 &lifer_menu,
                 &file_menu,
                 &edit_menu,
+                &library_menu,
                 &view_menu,
                 &go_menu,
+                &wildlife_menu,
                 &window_menu,
+                &help_menu,
             ],
         )?;
-        (bar, 5)
+        (bar, 7)
     } else {
         let file_menu = Submenu::with_items(
             app,
@@ -372,6 +471,9 @@ pub(crate) fn build_menu(
             true,
             &[
                 &nav_item(app, "nav-import")?,
+                &nav_item(app, "nav-import-lightroom")?,
+                &PredefinedMenuItem::separator(app)?,
+                &nav_item(app, "nav-portfolio")?,
                 &PredefinedMenuItem::separator(app)?,
                 &nav_item(app, "nav-settings")?,
                 &PredefinedMenuItem::separator(app)?,
@@ -381,17 +483,21 @@ pub(crate) fn build_menu(
                 &PredefinedMenuItem::quit(app, Some("Exit"))?,
             ],
         )?;
-        let help_menu = Submenu::new(app, "Help", true)?;
-        for (id, label, _) in HELP_ITEMS {
-            help_menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
-        }
         help_menu.append(&PredefinedMenuItem::separator(app)?)?;
         help_menu.append(&PredefinedMenuItem::about(app, Some("About Lifer"), None)?)?;
         let bar = Menu::with_items(
             app,
-            &[&file_menu, &edit_menu, &view_menu, &go_menu, &help_menu],
+            &[
+                &file_menu,
+                &edit_menu,
+                &library_menu,
+                &view_menu,
+                &go_menu,
+                &wildlife_menu,
+                &help_menu,
+            ],
         )?;
-        (bar, 4)
+        (bar, 6)
     };
     if let Some(plugin) = plugin {
         let slot = Submenu::new(app, &plugin.title, true)?;
@@ -405,7 +511,7 @@ pub(crate) fn build_menu(
     Ok(bar)
 }
 
-// Help menu items (Windows and Linux): pages of the guides on the website.
+// Help menu items: pages of the guides on the website.
 const HELP_ITEMS: [(&str, &str, &str); 3] = [
     (
         "help-guide",
@@ -566,6 +672,21 @@ mod tests {
         // Ctrl+F is Lifer's Find off macOS, but a free chord on a Mac.
         assert!(lifers_accelerator("Ctrl+F", false));
         assert!(!lifers_accelerator("Ctrl+F", true));
+    }
+
+    #[test]
+    fn every_menu_page_is_a_route_of_the_web_app() {
+        let routes = include_str!("../../../web/src/App.tsx");
+        for (id, _, _, path) in NAV_ITEMS {
+            let page = path.split('?').next().unwrap();
+            // Or a route with a parameter there, like /settings/:groupId for /settings/storage.
+            let parent = page.rsplit_once('/').map_or("", |(p, _)| p);
+            assert!(
+                routes.contains(&format!("path=\"{page}\""))
+                    || routes.contains(&format!("path=\"{parent}/:")),
+                "{id} opens {page}, which App.tsx has no route for"
+            );
+        }
     }
 
     #[test]
