@@ -43,15 +43,8 @@ impl Mounts {
             dirs.push(PathBuf::from("/media"));
             (dirs, false)
         };
-        // C: is the system drive, never a NAS.
         #[cfg(windows)]
-        let (dirs, dirs_are_shares) = (
-            ('D'..='Z')
-                .map(|l| PathBuf::from(format!("{l}:\\")))
-                .filter(|p| p.exists())
-                .collect(),
-            true,
-        );
+        let (dirs, dirs_are_shares) = (windows_drive_roots(), true);
         #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
         let (dirs, dirs_are_shares) = (Vec::new(), false);
         Self {
@@ -93,6 +86,55 @@ fn relative(path: &str) -> Option<PathBuf> {
     let p = Path::new(path);
     let plain = !path.is_empty() && p.components().all(|c| matches!(c, Component::Normal(_)));
     plain.then(|| p.to_path_buf())
+}
+
+// GetDriveTypeW's answers for the drives a share or a copy of it can be on.
+#[cfg(any(windows, test))]
+const DRIVE_REMOVABLE: u32 = 2;
+#[cfg(any(windows, test))]
+const DRIVE_FIXED: u32 = 3;
+#[cfg(any(windows, test))]
+const DRIVE_REMOTE: u32 = 4;
+
+/// Letters set in GetLogicalDrives' mask whose drive type can hold a share. C: is the system
+/// drive, never a NAS; optical drives and unmapped letters are never probed.
+#[cfg(any(windows, test))]
+fn share_drive_letters(mask: u32, drive_type: impl Fn(char) -> u32) -> Vec<char> {
+    ('D'..='Z')
+        .filter(|&l| mask & (1 << (l as u32 - 'A' as u32)) != 0)
+        .filter(|&l| matches!(drive_type(l), DRIVE_REMOVABLE | DRIVE_FIXED | DRIVE_REMOTE))
+        .collect()
+}
+
+#[cfg(windows)]
+fn windows_drive_roots() -> Vec<PathBuf> {
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        SetThreadErrorMode, SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX,
+    };
+    // An empty card-reader slot would otherwise pop a "No disk" dialog on this thread.
+    let mut previous = 0;
+    // SAFETY: plain Win32 calls; the old mode is restored below.
+    unsafe {
+        SetThreadErrorMode(
+            SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX,
+            &mut previous,
+        )
+    };
+    // SAFETY: no arguments.
+    let mask = unsafe { GetLogicalDrives() };
+    let roots = share_drive_letters(mask, |l| {
+        let wide: Vec<u16> = format!("{l}:\\").encode_utf16().chain([0]).collect();
+        // SAFETY: a NUL-terminated root path that outlives the call.
+        unsafe { GetDriveTypeW(wide.as_ptr()) }
+    })
+    .into_iter()
+    .map(|l| PathBuf::from(format!("{l}:\\")))
+    .filter(|p| p.is_dir())
+    .collect();
+    // SAFETY: restores the mode saved above.
+    unsafe { SetThreadErrorMode(previous, std::ptr::null_mut()) };
+    roots
 }
 
 fn holds(prefix: &Path, sample: &Path, size: u64) -> bool {
@@ -261,6 +303,22 @@ pub async fn reveal_server_file(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn only_drives_that_can_hold_a_share_are_probed() {
+        // C, D (fixed), E (optical), F (removable), G (network), Z (unknown type).
+        let mask = b"CDEFGZ".iter().fold(0u32, |m, &l| m | 1 << (l - b'A'));
+        let kinds = |l: char| match l {
+            'D' => DRIVE_FIXED,
+            'E' => 5,
+            'F' => DRIVE_REMOVABLE,
+            'G' => DRIVE_REMOTE,
+            _ => 0,
+        };
+        assert_eq!(share_drive_letters(mask, kinds), vec!['D', 'F', 'G']);
+        // H isn't in the mask, so its type is never asked for.
+        assert!(share_drive_letters(0, |_| panic!("probed")).is_empty());
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir =
