@@ -26,3 +26,15 @@ describe("useKeyboardShortcuts on an embedded app's page", () => {
     expect(trash).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("useKeyboardShortcuts while an IME composes", () => {
+  it("leaves composing keys to the input method", () => {
+    const fullScreen = vi.fn();
+    renderHook(() => useKeyboardShortcuts({ fullScreen }));
+    press({ key: "f", code: "KeyF", isComposing: true });
+    press({ key: "Process", code: "KeyF", keyCode: 229 });
+    expect(fullScreen).not.toHaveBeenCalled();
+    press({ key: "f", code: "KeyF" });
+    expect(fullScreen).toHaveBeenCalledTimes(1);
+  });
+});

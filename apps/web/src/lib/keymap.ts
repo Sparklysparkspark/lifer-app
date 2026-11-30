@@ -233,7 +233,8 @@ export const RESERVED_CHORDS: readonly string[] = [
 ];
 
 /** The parts of a DOM or React keyboard event the registry reads. */
-export type KeyLike = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
+export type KeyLike = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"> &
+  Partial<Pick<KeyboardEvent, "getModifierState">>;
 
 const isCodeToken = (k: string) => /^(Digit\d|Numpad\d|Bracket(Left|Right))$/.test(k);
 
@@ -247,6 +248,8 @@ export function matchesChord(e: KeyLike, chord: string, mac = isMac): boolean {
   const ctrl = mods.has("Ctrl") || (!mac && mods.has("Mod"));
   const meta = mac && mods.has("Mod");
   if (e.ctrlKey !== ctrl || e.metaKey !== meta || e.altKey !== mods.has("Alt")) return false;
+  // Windows sends AltGr as Ctrl+Alt: AltGr+S types "ś" on a Polish keyboard, not Mod+Alt+S.
+  if (e.ctrlKey && e.altKey && e.getModifierState?.("AltGraph")) return false;
   const symbol = !/^[a-z0-9]$/i.test(key) && !isCodeToken(key) && key.length === 1;
   if (!symbol && e.shiftKey !== mods.has("Shift")) return false;
   if (isCodeToken(key)) {
@@ -345,9 +348,18 @@ export function sliderMove(e: Pick<KeyboardEvent, "key">): { step: number } | { 
   }
 }
 
-/** The first action in `actions` the event triggers, or undefined. */
-export function matchAction<A extends KeyAction>(e: KeyLike, actions: readonly A[]): A | undefined {
-  return actions.find((a) => matches(e, a));
+/** Whether the event triggers `action` by the key's position (a Digit or Bracket chord). */
+function matchesPosition(e: KeyLike, action: KeyAction, mac = isMac): boolean {
+  const entry = KEYMAP[action];
+  return (mac && entry.mac ? entry.mac : entry.chords).some(
+    (c) => isCodeToken(c.split("+").pop()!) && matchesChord(e, c, mac),
+  );
+}
+
+/** The first action in `actions` the event triggers, or undefined. A key's position wins over the
+ *  character it types: on a Czech keyboard the 1 key types "+", and it still rates 1 star. */
+export function matchAction<A extends KeyAction>(e: KeyLike, actions: readonly A[], mac = isMac): A | undefined {
+  return actions.find((a) => matchesPosition(e, a, mac)) ?? actions.find((a) => matches(e, a, mac));
 }
 
 const NAMES: Record<string, string> = {

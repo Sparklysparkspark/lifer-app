@@ -7,6 +7,7 @@ import {
   KEYMAP,
   RESERVED_CHORDS,
   chordLabel,
+  matchAction,
   matches,
   matchesChord,
   shortcutLabel,
@@ -22,6 +23,18 @@ describe("keymap", () => {
     expect(matches(ev({ key: "&", code: "Digit1" }), "rate1", false)).toBe(true);
     expect(matches(ev({ key: "0", code: "Digit0", ctrlKey: true }), "rateClear", false)).toBe(false);
     expect(matches(ev({ key: "0", code: "Digit0", ctrlKey: true }), "zoomFit", false)).toBe(true);
+  });
+  it("lets a key's position win over the character it types", () => {
+    // Czech: the 1 key types "+", which is also a zoom key.
+    const czechOne = ev({ key: "+", code: "Digit1" });
+    expect(matchAction(czechOne, ["zoomIn", "rate1"], false)).toBe("rate1");
+    expect(matchAction(ev({ key: "+", code: "Equal", shiftKey: true }), ["zoomIn", "rate1"], false)).toBe("zoomIn");
+  });
+  it("leaves AltGr, which Windows sends as Ctrl+Alt, to type its character", () => {
+    const altGrS = ev({ key: "ś", code: "KeyS", ctrlKey: true, altKey: true });
+    Object.defineProperty(altGrS, "getModifierState", { value: (m: string) => m === "AltGraph" });
+    expect(matches(altGrS, "toggleSidebar", false)).toBe(false);
+    expect(matches(ev({ key: "s", code: "KeyS", ctrlKey: true, altKey: true }), "toggleSidebar", false)).toBe(true);
   });
   it("matches letters by character", () => {
     expect(matches(ev({ key: "f", code: "KeyU" }), "fullScreen", false)).toBe(true);
