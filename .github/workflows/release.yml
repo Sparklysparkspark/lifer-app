@@ -96,9 +96,10 @@ jobs:
             mac-arch: x86_64
           - os: windows-latest
             asset: windows-x64
-          # Pinned, not -latest: a Linux build runs on its own Ubuntu and newer only, and 26.04's
-          # libxml2 renamed the library the bundled binaries link (linuxdeploy can't find it).
-          - os: ubuntu-24.04
+          # Pinned, not -latest: a Linux build runs on its own Ubuntu's glibc and newer only, so
+          # 22.04 (glibc 2.35) keeps Ubuntu 22.04 and Debian 12 working. 26.04's libxml2 also
+          # renamed the library the bundled binaries link (linuxdeploy can't find it).
+          - os: ubuntu-22.04
             asset: linux-x64
     runs-on: ${{ matrix.os }}
     env:
@@ -117,8 +118,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
-          # The two macOS legs share a runner image but not their Rust target.
-          key: ${{ matrix.asset }}
+          # The two macOS legs share a runner image but not their Rust target. Linux adds its
+          # image, so build scripts and proc macros built on a newer glibc aren't reused.
+          key: ${{ matrix.asset }}${{ runner.os == 'Linux' && format('-{0}', matrix.os) || '' }}
       # Tauri's Linux bundler links against these, and AppImage tooling needs fuse, the fuse
       # kernel module and a writable /dev/fuse. macOS and Windows runners have everything already.
       - name: Install Linux system dependencies
@@ -157,8 +159,8 @@ jobs:
         with:
           mac-arch: ${{ matrix.mac-arch }}
       # ffmpeg-static's Linux binary crashes on MPEG-TS (AVCHD) clips, so Linux ships one built
-      # from pinned sources too, from the cache CI's test job saves on main. Windows keeps
-      # ffmpeg-static's.
+      # from pinned sources too, from the cache CI's desktop job saves on main (same Ubuntu).
+      # Windows keeps ffmpeg-static's.
       - name: Restore or build the Linux FFmpeg
         if: runner.os == 'Linux'
         uses: ./.github/actions/linux-ffmpeg
@@ -273,6 +275,24 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           TAURI_BUILD_ARGS: ${{ runner.os == 'Linux' && '--verbose' || env.TAURI_BUILD_ARGS }}
+      # Every ELF in the .deb (app, lifer-node, FFmpeg, PostgreSQL, native modules) must run on
+      # glibc 2.35, Ubuntu 22.04's.
+      - name: Check the Linux glibc floor
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          dir=$(mktemp -d)
+          dpkg-deb -x "$LIFER_BUNDLE_DIR"/deb/*.deb "$dir"
+          objdump -T "$dir/usr/bin/lifer-desktop" | grep GLIBC_ >/dev/null || { echo "::error::objdump found no glibc symbols"; exit 1; }
+          bad=""
+          while IFS= read -r -d '' f; do
+            v=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.(3[6-9]|[4-9][0-9])(\.[0-9]+)?' | sort -uV | tail -1 || true)
+            if [ -n "$v" ]; then bad+="$v ${f#"$dir"}"$'\n'; fi
+          done < <(find "$dir" -type f -print0)
+          if [ -n "$bad" ]; then
+            printf '%s' "$bad"
+            echo "::error::These binaries need a glibc newer than 2.35 (Ubuntu 22.04)"; exit 1
+          fi
       # Tauri's .deb puts every externalBin in /usr/bin under its plain name, so a sidecar named
       # like a distro tool (node, ffmpeg) would clash with that package. Only Lifer's own two belong.
       - name: Check the .deb's /usr/bin

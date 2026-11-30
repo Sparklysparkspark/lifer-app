@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the exact same Linux desktop build CI runs (npm ci + npm run dist -w desktop) inside a
-# persistent Docker container matching ubuntu-latest (24.04, linux/amd64), so the AppImage
+# persistent Docker container matching the release runner (22.04, linux/amd64), so the AppImage
 # bundling step can be iterated on locally in a couple minutes instead of a ~15min CI round trip
 # per attempt. On an Apple Silicon Mac this runs under QEMU emulation (real x86_64 binaries, not
 # Rosetta): slower per-instruction than native, but the FIRST run's ~5min Rust compile is the
@@ -14,7 +14,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CONTAINER_NAME="lifer-linux-build-test"
-IMAGE="ubuntu:24.04"
+IMAGE="ubuntu:22.04"
 
 if [[ "${1:-}" == "--reset" ]]; then
   echo "[test-linux-build] removing container + cached volumes..."
