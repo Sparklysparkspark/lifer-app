@@ -29,10 +29,14 @@ export function overshootStep(state: Overshoot, input: OvershootInput): Overshoo
 }
 
 /** A wheel event's zoom-out in levels, as MapLibre scales them: a trackpad pinch (ctrlKey) or
- *  smooth scroll is fine-grained, a mouse wheel notch about a fifth of a level. */
+ *  smooth scroll is fine-grained, a mouse wheel notch about a fifth of a level. A pinch tick counts
+ *  at most 50 px, since Windows sends Ctrl+wheel as whole 100 px notches. */
 export function wheelLevels(deltaY: number, ctrlKey: boolean): number {
-  return deltaY / (ctrlKey ? 100 : 450);
+  return ctrlKey ? clampPinch(deltaY) / 100 : deltaY / 450;
 }
+
+/** One Ctrl+wheel event's pixels, capped: a Windows mouse notch is 100 px, a trackpad pinch tick a few. */
+export const clampPinch = (deltaY: number): number => Math.max(-50, Math.min(50, deltaY));
 
 /** A touch pinch's zoom-out in levels, from the distance between the fingers before and after. */
 export function pinchLevels(before: number, after: number): number {

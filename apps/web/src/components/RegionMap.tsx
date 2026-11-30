@@ -12,6 +12,7 @@ import { easeOut, FLY_MS, holdableView, regionFraming, startFraming, viewAround 
 import { useApiResource } from "../lib/resource";
 import { showRegionOutline } from "../lib/mapRegionLayers";
 import { useMapControlSlot } from "../lib/mapControlSlot";
+import { clampPinch } from "../lib/zoomOvershoot";
 import Button from "./Button";
 import SpeciesPins from "./map/SpeciesPins";
 import AreaOutlines, { type AreaOutlinesProps } from "./map/AreaOutlines";
@@ -166,7 +167,7 @@ function buildMap(
       e.preventDefault();
       const box = map.getCanvasContainer().getBoundingClientRect();
       const around = map.unproject([e.clientX - box.left, e.clientY - box.top]);
-      map.easeTo({ zoom: map.getZoom() - e.deltaY / 100, around, duration: 0 });
+      map.easeTo({ zoom: map.getZoom() - clampPinch(e.deltaY) / 100, around, duration: 0 });
     },
     { passive: false },
   );

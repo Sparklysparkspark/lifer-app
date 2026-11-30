@@ -68,3 +68,12 @@ describe("zoom overshoot", () => {
     ).toEqual(["released", "building", "released"]);
   });
 });
+
+describe("wheelLevels", () => {
+  it("counts a Windows Ctrl+wheel notch as half a level, a trackpad tick as it comes", () => {
+    expect(wheelLevels(100, true)).toBe(0.5);
+    expect(wheelLevels(-100, true)).toBe(-0.5);
+    expect(wheelLevels(4, true)).toBe(0.04);
+    expect(wheelLevels(450, false)).toBe(1);
+  });
+});
