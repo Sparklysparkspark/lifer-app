@@ -608,6 +608,10 @@ manatus`) with taxon class `actinopterygii` (fish), although its order is Sireni
 9. **Province rebuild for countries whose eBird codes were corrected.** Their refreshed eBird species
    lists only take effect when those countries' provinces are rebuilt. This is optional, but best done
    now.
+   9b. **Pets the matcher can't offer yet.** Every name in `packages/core/src/species/pets.ts` is a
+   possible match in every region, but only once the catalog has it with a photo. Add Domestic Dog
+   (`Canis familiaris`, iNaturalist taxon 47144), which is missing so dogs can only match Gray Wolf.
+   Give Domestic Guinea Pig and Ball Python reference photos; without one they're never offered.
 10. **Rebuild the packs and the catalog seed.** Check the gate (`src/pipeline/gate.ts`), then **ask the
     maintainer before publishing**.
     - Publish `pack-index-lite.json` (no `scientificNames`, about 3.9 MB) next to the full
