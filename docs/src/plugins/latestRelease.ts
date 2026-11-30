@@ -6,8 +6,8 @@ const API = "https://api.github.com/repos/Sparklysparkspark/lifer-app/releases/l
 const RELEASE_FILES = "https://github.com/Sparklysparkspark/lifer-app/releases/download/";
 /** The same file through dl.liferwildlife.com, which counts the download and redirects to GitHub
  *  (cloudflare/downloads). */
-// shortcut: off until the Worker answers at dl.liferwildlife.com; turn on with the privacy page's Downloads line.
-const COUNTER_LIVE = false;
+// Download buttons go through Lifer's counter (cloudflare/downloads), listed on the privacy page.
+const COUNTER_LIVE = true;
 export const countedUrl = (url: string) =>
   COUNTER_LIVE && url.startsWith(RELEASE_FILES)
     ? `https://dl.liferwildlife.com/${url.slice(RELEASE_FILES.length)}`

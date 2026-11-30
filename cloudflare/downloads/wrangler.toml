@@ -9,4 +9,4 @@ routes = [{ pattern = "dl.liferwildlife.com", custom_domain = true }]
 binding = "DB"
 database_name = "lifer-downloads"
 # From `wrangler d1 create lifer-downloads`.
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "6222dd1a-7701-4817-9e65-16522a7b2411"
