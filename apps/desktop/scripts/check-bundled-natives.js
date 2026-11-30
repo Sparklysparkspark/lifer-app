@@ -5,7 +5,7 @@
 //   <node sidecar> apps/desktop/scripts/check-bundled-natives.js <resources dir>
 //
 // For a macOS build the resources dir is Lifer.app/Contents/Resources and the sidecar is
-// Lifer.app/Contents/MacOS/node. release.yml runs it for both macOS architectures; the Intel
+// Lifer.app/Contents/MacOS/lifer-node. release.yml runs it for both macOS architectures; the Intel
 // one under Rosetta 2.
 //
 // Each check runs in its own process: a library one module loads (libvips, say) would otherwise

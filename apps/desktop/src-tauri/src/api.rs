@@ -318,7 +318,7 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
     use tauri::Manager;
     let (mut rx, child) = app
         .shell()
-        .sidecar("node")
+        .sidecar("lifer-node")
         .map_err(|e| format!("Couldn't resolve the node sidecar: {e}"))?
         .current_dir(&spec.api_dir)
         .env_clear()
@@ -463,7 +463,7 @@ async fn run_migrations(
 
     let (mut rx, child) = app
         .shell()
-        .sidecar("node")
+        .sidecar("lifer-node")
         .map_err(|e| format!("Couldn't resolve the node sidecar for migrations: {e}"))?
         .env_clear()
         .envs(envs)

@@ -8,6 +8,65 @@ banner.
 
 ## [Unreleased]
 
+### Added
+
+- Pets, zoo and aquarium animals are matched wherever the photo was taken, not only where they live
+  wild. A photo that looks like a zoo enclosure, a fish tank or a home gives them full weight; a wild
+  scene keeps the local species ahead.
+- Video: AVCHD (MTS, M2TS), MXF, AVI, MKV and 3GP import alongside MP4 and MOV, with a playable
+  preview. HDR clips (HLG, PQ) get proper covers and suggestions. RAW video (ProRes RAW, Blackmagic,
+  Canon, Nikon N-RAW, RED) imports with a plain cover, or takes its cover and suggestions from a
+  proxy clip imported with it.
+- Correct the ID offers **Compare**: your photo beside your current ID and Lifer's other likely
+  species, each with its match percent, and you can choose which animal in the photo to match.
+- Photo versions: Settings > Photo versions finds identical copies and opens them in a review that
+  keeps the plainest file name; delete a file from the Versions dialog with Undo; a photo with no
+  versions offers the nearby photo it was likely made from.
+- Trips: choose which photo a species' card shows on a trip, without changing it elsewhere.
+- Places: a saved spot has its own page, with the spot on the map, the photos in it and the ones
+  nearby.
+- Appearance (life stage, sex, plumage, morph) set on one photo fills in the rest of its sequence,
+  with Undo.
+- Moving the library into a folder that already holds one offers to merge them; nothing there is
+  replaced.
+- The Collection page offers the download that covers species you've photographed but no downloaded
+  region lists.
+- A photo's country and province written into its file come back as its region when the library is
+  read again.
+- The Collection's RAW filter can hide species whose only photos are RAWs, as well as show only them.
+- Photos opened from Stats, Year in Review and the Tree of life have the usual viewer controls.
+
+### Changed
+
+- Windows and Linux menus follow their own conventions: Settings, switching library and Exit are in
+  File, and a Help menu links the guide, keyboard shortcuts and support.
+
+### Fixed
+
+- Windows: a fresh install can create its library. The built-in database couldn't start, and the
+  setup screen could be left blank.
+- Windows: importing to an exFAT or FAT32 drive (most external drives and memory cards) copies the
+  files instead of failing, and an antivirus scan holding a file no longer leaves "-2" duplicates.
+- Windows: photos protected on the camera stay writable in the library, so keywords and ratings
+  save; first setup no longer brings up a firewall prompt; Show in File Explorer works for folders
+  with a comma in their name; and an update can't be blocked by Lifer's matching helper still
+  running.
+- Linux: camcorder videos (AVCHD) import instead of crashing.
+- Linux: the .deb no longer installs its own Node.js as `/usr/bin/node`, which clashed with the
+  system's Node.js package. It's `lifer-node` now.
+- Mac: sound recordings (WAV, FLAC, MP3) import, with their waveform.
+- A RAW opens in the viewer at full resolution.
+- Photos on a macOS network share open reliably.
+- Pressing Import while files are still being checked waits for the checks, so an edited copy or RAW
+  of a photo you have joins it instead of arriving as a new photo.
+- Deleting an edit shown over its RAW trashes only what you asked for, and Undo restores both.
+- Reorganize moves a file whose new place is taken in beside it (with -2) instead of skipping it.
+- Delete local library also removes trashed and hidden photos' records.
+- A scientific name in a photo's tags settles its species.
+- A smart album's name is no longer read as a place in a search.
+- A species card's long name shrinks to fit instead of being cut off.
+- After an update, a screen whose code changed reloads once instead of showing an error.
+
 ## [0.12.0] - 2026-11-26
 
 ### Added

@@ -284,13 +284,13 @@ jobs:
           ARCH=arm64
           [ "$LIFER_TARGET_TRIPLE" = "x86_64-apple-darwin" ] && ARCH=x86_64
           file "$APP/Contents/MacOS/"*
-          arch -"$ARCH" "$APP/Contents/MacOS/node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
+          arch -"$ARCH" "$APP/Contents/MacOS/lifer-node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
       # The same on Windows (ci.yml's desktop-check also starts the database through the app's code).
       - name: Check the Windows app's native modules
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          NODE=$(ls apps/desktop/src-tauri/binaries/node-*.exe | head -1)
+          NODE=$(ls apps/desktop/src-tauri/binaries/lifer-node-*.exe | head -1)
           "$NODE" apps/desktop/scripts/check-bundled-natives.js apps/desktop/src-tauri/resources-staging
       # Pass one of the Windows signing: the app's own exe, before NSIS packs it. The Node
       # sidecar is already signed by the OpenJS Foundation. SignPath's action takes a workflow

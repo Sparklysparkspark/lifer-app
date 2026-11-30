@@ -56,7 +56,7 @@ async fn spawn(app: &AppHandle, generation: u64) -> Result<Sidecar, String> {
 
     let (mut rx, child) = app
         .shell()
-        .sidecar("node")
+        .sidecar("lifer-node")
         .map_err(|e| format!("Couldn't resolve the node sidecar: {e}"))?
         .current_dir(&api_dir)
         .envs(envs)

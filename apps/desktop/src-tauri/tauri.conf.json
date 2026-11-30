@@ -26,7 +26,7 @@
   "bundle": {
     "active": true,
     "targets": ["app", "nsis", "deb", "appimage"],
-    "externalBin": ["binaries/node"],
+    "externalBin": ["binaries/lifer-node"],
     "resources": {
       "resources-staging/api": "api",
       "resources-staging/web": "web",

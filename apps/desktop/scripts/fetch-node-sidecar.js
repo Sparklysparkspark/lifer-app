@@ -1,5 +1,5 @@
 // Downloads the official Node.js binary for this platform and vendors it as the Tauri sidecar
-// (src-tauri/binaries/node-<target-triple>) that api.rs spawns. Run once per target before
+// (src-tauri/binaries/lifer-node-<target-triple>) that api.rs spawns. Run once per target before
 // `npm run dist`.
 import { execFileSync, execSync } from "node:child_process";
 import { chmodSync, copyFileSync, createReadStream, createWriteStream, mkdirSync, rmSync } from "node:fs";
@@ -79,7 +79,7 @@ async function fetchAndExtract(targetTriple) {
     execFileSync("tar", ["-xzf", tmpArchive, "-C", extractDir, "--strip-components=1"]);
   }
 
-  const dest = path.join(binariesDir, `node-${targetTriple}${isWindows ? ".exe" : ""}`);
+  const dest = path.join(binariesDir, `lifer-node-${targetTriple}${isWindows ? ".exe" : ""}`);
   if (isWindows) {
     // The zip's top-level folder is node-v<version>-win-x64, not stripped above.
     const nested = path.join(extractDir, `node-v${NODE_VERSION}-${spec.platform}`, "node.exe");

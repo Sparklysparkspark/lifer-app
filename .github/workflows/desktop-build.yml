@@ -84,7 +84,7 @@ jobs:
         shell: bash
         run: |
           APP="apps/desktop/src-tauri/target/${LIFER_TARGET_TRIPLE:+$LIFER_TARGET_TRIPLE/}release/bundle/macos/Lifer.app"
-          arch -"$MAC_ARCH" "$APP/Contents/MacOS/node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
+          arch -"$MAC_ARCH" "$APP/Contents/MacOS/lifer-node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
           echo "APP=$APP" >> "$GITHUB_ENV"
       # Zipped with ditto: uploading the .app folder directly drops its symlinks and executable
       # bits, and the downloaded app won't open.

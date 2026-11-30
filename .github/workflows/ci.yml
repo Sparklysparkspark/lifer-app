@@ -468,7 +468,7 @@ jobs:
           for dir in api web mcp node_modules catalog-seed postgres postgres-previous; do
             mkdir -p "resources-staging/$dir" && touch "resources-staging/$dir/.placeholder"
           done
-          mkdir -p binaries && touch "binaries/node-$(rustc -vV | sed -n 's/^host: //p')"
+          mkdir -p binaries && touch "binaries/lifer-node-$(rustc -vV | sed -n 's/^host: //p')"
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --lib --locked
@@ -503,7 +503,7 @@ jobs:
           done
           ext=""
           if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
-          mkdir -p binaries && touch "binaries/node-$(rustc -vV | sed -n 's/^host: //p')$ext"
+          mkdir -p binaries && touch "binaries/lifer-node-$(rustc -vV | sed -n 's/^host: //p')$ext"
       - run: cargo check --all-targets --locked
       # Windows-only paths (the bundled pages' address, the install folder's \\?\ prefix) are only
       # tested here.

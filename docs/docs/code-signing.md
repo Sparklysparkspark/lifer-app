@@ -14,7 +14,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 - **Updates:** every platform's in-app updates are signed separately with Lifer's update key, and the app refuses an update that doesn't match it.
 - **Every download** is listed in the release's `SHA256SUMS` file, so you can check a file wasn't altered.
 
-Only Lifer's own code is built and signed this way. Bundled third-party programs (such as FFmpeg, ExifTool and Node.js; see [THIRD_PARTY_NOTICES.md](https://github.com/Sparklysparkspark/lifer-app/blob/main/THIRD_PARTY_NOTICES.md)) keep their own signatures or none: for example, the bundled `node.exe` keeps the Node.js project's signature, and the installer's generated uninstaller isn't signed.
+Only Lifer's own code is built and signed this way. Bundled third-party programs (such as FFmpeg, ExifTool and Node.js; see [THIRD_PARTY_NOTICES.md](https://github.com/Sparklysparkspark/lifer-app/blob/main/THIRD_PARTY_NOTICES.md)) keep their own signatures or none: for example, the bundled `lifer-node.exe` keeps the Node.js project's signature, and the installer's generated uninstaller isn't signed.
 
 ## How a release is built
 
