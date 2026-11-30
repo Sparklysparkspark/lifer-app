@@ -83,7 +83,7 @@ impl PathResolverExt for AppHandle {
 
 // Tauri canonicalizes the app's path, which on Windows adds a \\?\ prefix that PostgreSQL's
 // initdb can't follow to find postgres.exe. dunce drops it when the path is fine without it.
-fn plain_path(dir: &std::path::Path) -> PathBuf {
+pub(crate) fn plain_path(dir: &std::path::Path) -> PathBuf {
     dunce::simplified(dir).to_path_buf()
 }
 

@@ -434,7 +434,10 @@ mod tests {
     #[test]
     #[ignore = "needs resources-staging/postgres from npm run prepare-resources"]
     fn bundled_postgres_starts_and_reopens() {
-        let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources-staging");
+        // Canonicalized as Tauri does for resource_dir (on Windows that adds \\?\), then cleaned as
+        // api::resources_root does: the path a real install starts the server from.
+        let staged = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources-staging");
+        let resources = crate::api::plain_path(&std::fs::canonicalize(staged).unwrap());
         let installation =
             bundled_installation(&resources).expect("no staged PostgreSQL in resources-staging");
         let app_data_dir =

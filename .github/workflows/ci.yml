@@ -508,6 +508,14 @@ jobs:
       # Windows-only paths (the bundled pages' address, the install folder's \\?\ prefix) are only
       # tested here.
       - run: cargo test --lib --locked
+      # Starts the bundled PostgreSQL through the app's own code from a path resolved as Tauri
+      # resolves it, which on Windows carries a \\?\ prefix. A fresh 0.12.0 install on Windows
+      # couldn't create its database because of that prefix.
+      - name: Start the bundled database (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          node ../scripts/stage-postgres.js
+          cargo test --lib --locked bundled_postgres -- --ignored
 
   full-disk:
     # Downloads and copies on a disk that's really full: a 4 MB tmpfs
