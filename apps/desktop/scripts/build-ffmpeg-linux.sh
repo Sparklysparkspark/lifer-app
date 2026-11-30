@@ -160,13 +160,13 @@ FFMPEG_CONFIGURE_FLAGS=(
   --disable-outdevs
   --disable-devices
   # image.ts and jp2.ts: libx264, aac, mjpeg, png. The rest only make the tests' clips: mpeg4,
-  # ffv1 (an HDR clip), mpeg2video (an .mts's default) and pcm_s16le (a .wav's).
-  --enable-encoder=libx264,aac,mjpeg,png,mpeg4,ffv1,mpeg2video,pcm_s16le
+  # ffv1 (an HDR clip), mpeg2video (an .mts's default), pcm_s16le (a .wav's) and flac.
+  --enable-encoder=libx264,aac,mjpeg,png,mpeg4,ffv1,mpeg2video,pcm_s16le,flac
   # FFMPEG_INPUT_RESTRICTIONS' video containers, AUDIO_INPUT_RESTRICTIONS' wav, flac and mp3, and
   # JPEG 2000 photos (configure's name for j2k_pipe is image_j2k_pipe).
   --enable-demuxer=mov,image_j2k_pipe,mpegts,mxf,avi,matroska,wav,flac,mp3
   # mp4 for previews, image2pipe for frames; the rest only for the tests' clips and debugging.
-  --enable-muxer=mp4,mov,image2pipe,image2,avi,null,mpegts,matroska,nut,wav
+  --enable-muxer=mp4,mov,image2pipe,image2,avi,null,mpegts,matroska,nut,wav,flac,ipod
   --enable-protocol=file,pipe
   # The macOS list, plus showwavespic for a recording's waveform.
   --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,null,anull,scale,aresample,trim,atrim,transpose,hflip,vflip,rotate,crop,setpts,asetpts,testsrc,sine,showwavespic

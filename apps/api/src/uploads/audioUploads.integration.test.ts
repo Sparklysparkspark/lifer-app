@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
@@ -115,14 +116,16 @@ describe.skipIf(!url)("sound recordings", () => {
   });
 
   it("imports WAV, FLAC, MP3 and M4A with a duration and a waveform, filed under Audio", async () => {
+    // The MP3 is a fixture: Lifer's own ffmpeg reads MP3 but has no MP3 encoder.
+    const mp3 = fileURLToPath(new URL("./__fixtures__/owl.mp3", import.meta.url));
     const formats = [
-      ["owl.wav", "audio/wav", []],
-      ["owl.flac", "audio/flac", []],
-      ["owl.mp3", "audio/mpeg", ["-c:a", "libmp3lame"]],
-      ["owl.m4a", "audio/mp4", ["-c:a", "aac"]],
+      ["owl.wav", "audio/wav", clip("owl.wav")],
+      ["owl.flac", "audio/flac", clip("owl.flac")],
+      ["owl.mp3", "audio/mpeg", mp3],
+      ["owl.m4a", "audio/mp4", clip("owl.m4a", ["-c:a", "aac"])],
     ] as const;
-    for (const [name, type, extra] of formats) {
-      const res = await upload(SPECIES, name, clip(name, [...extra]), type);
+    for (const [name, type, file] of formats) {
+      const res = await upload(SPECIES, name, file, type);
       expect(res.statusCode, `${name}: ${res.body}`).toBe(201);
     }
     const rows = await db.query<{ kind: string; duration_seconds: string; display_path: string; ref: string }>(
