@@ -35,11 +35,19 @@ banner.
   read again.
 - The Collection's RAW filter can hide species whose only photos are RAWs, as well as show only them.
 - Photos opened from Stats, Year in Review and the Tree of life have the usual viewer controls.
+- Older and rarer RAW files import: Canon CRW, Olympus ORI, Sony SR2, Leica RWL, Sigma X3F, Minolta
+  MRW and Epson ERF.
 
 ### Changed
 
-- Windows and Linux menus follow their own conventions: Settings, switching library and Exit are in
-  File, and a Help menu links the guide, keyboard shortcuts and support.
+- The menus are laid out like Lightroom Classic's: File, Edit, a new Library menu (Review
+  Identifications, Tags, Places, Archive Health, Library Location, Offline Maps and Regions, Trash),
+  View, Go (now with Trips and iNaturalist), a new Wildlife menu (Targets, Tree of Life, Year in
+  Review, Hidden and Sensitive Species) and Help (the guide, keyboard shortcuts and support). On
+  Windows and Linux, Settings, switching library and Exit are in File.
+- Show or Hide Sidebar is Ctrl+B on Windows and Linux. Ctrl+Alt+S also fired when typing letters
+  with AltGr, such as ś on a Polish keyboard.
+- Linux builds run on older systems too, from Ubuntu 22.04 and Debian 12.
 
 ### Fixed
 
@@ -51,10 +59,23 @@ banner.
   save; first setup no longer brings up a firewall prompt; Show in File Explorer works for folders
   with a comma in their name; and an update can't be blocked by Lifer's matching helper still
   running.
+- Windows: moves and saves wait briefly when antivirus or search indexing is holding a file instead
+  of failing; force-quitting Lifer or updating it also ends the helper programs it started; and an
+  empty card-reader slot no longer brings up a "No disk" message.
 - Linux: camcorder videos (AVCHD) import instead of crashing.
+- Linux: an upper-case `.XMP` sidecar (as Lightroom and some cameras write) is read and updated
+  instead of being missed and getting a second, lower-case copy.
 - Linux: the .deb no longer installs its own Node.js as `/usr/bin/node`, which clashed with the
   system's Node.js package. It's `lifer-node` now.
 - Mac: sound recordings (WAV, FLAC, MP3) import, with their waveform.
+- Videos from phones, GoPro, Sony and Canon cameras get their capture date. Most had none, since
+  Lifer only read the date tag photos use.
+- Pentax and Leica DNGs show their full-size preview instead of a small thumbnail.
+- A clip under two seconds, or a slightly damaged one, gets a cover instead of failing to import.
+- A camera's placeholder lens (such as "1-65535mm") is no longer recorded as the lens.
+- Keyboard shortcuts work by key position on other keyboard layouts (the 1 key rates 1 star on a
+  Czech keyboard), and don't fire while typing with an input method or AltGr.
+- Ctrl+scroll zooms region maps half a step per notch on Windows instead of a whole one.
 - A RAW opens in the viewer at full resolution.
 - Photos on a macOS network share open reliably.
 - Pressing Import while files are still being checked waits for the checks, so an edited copy or RAW
