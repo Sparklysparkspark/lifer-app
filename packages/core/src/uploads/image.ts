@@ -53,6 +53,12 @@ function runFfmpeg(args: string[], timeout: number): Promise<{ stdout: string; s
   );
 }
 
+// A PNG ends with its IEND chunk, a JPEG with its end-of-image marker.
+const PNG_END = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+const JPEG_END = Buffer.from([0xff, 0xd9]);
+export const isWholeImage = (b: Buffer): boolean =>
+  b.length > 0 && (b.subarray(-PNG_END.length).equals(PNG_END) || b.subarray(-JPEG_END.length).equals(JPEG_END));
+
 function runFfmpegToBuffer(args: string[], timeout: number): Promise<{ stdout: Buffer; stderr: Buffer }> {
   return ffmpegLimit(() =>
     execFileAsync(ffmpegPath, args, {
@@ -60,6 +66,12 @@ function runFfmpegToBuffer(args: string[], timeout: number): Promise<{ stdout: B
       maxBuffer: 1024 * 1024 * 64,
       timeout,
       killSignal: "SIGKILL",
+    }).catch((err: { code?: unknown; stdout?: unknown; stderr?: unknown }) => {
+      // ffmpeg 6 exits with an error on a slightly damaged clip after writing a good frame (a
+      // decode_slice_header error in AVCHD). A whole image is still the frame; a timeout isn't.
+      if (typeof err.code === "number" && Buffer.isBuffer(err.stdout) && isWholeImage(err.stdout))
+        return { stdout: err.stdout, stderr: Buffer.isBuffer(err.stderr) ? err.stderr : Buffer.alloc(0) };
+      throw err;
     }),
   );
 }
@@ -331,12 +343,12 @@ export async function extractVideoFrame(
 
 // Poster frame about 1 s in (the first is often still black); an HDR clip's is tone mapped like its
 // suggestion frames (toneMappedFrame).
-async function posterPng(filePath: string): Promise<Buffer> {
+async function posterPng(filePath: string, atSeconds: number): Promise<Buffer> {
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
       "-ss",
-      "1",
+      String(atSeconds),
       ...FFMPEG_INPUT_RESTRICTIONS,
       "-i",
       filePath,
@@ -414,7 +426,9 @@ export async function generateVideoDerivatives(
   // ProRes RAW decodes only with ffmpeg 8 (the Mac app's); elsewhere it's a placeholder too.
   let image: Sharp;
   try {
-    image = tone ? await toneMappedFrame(filePath, 1, tone) : sharp(await posterPng(filePath)).rotate();
+    // A clip under 2 s may have no frame at 1 s (or at its middle), so its first frame instead.
+    const at = durationSeconds != null && durationSeconds < 2 ? 0 : 1;
+    image = tone ? await toneMappedFrame(filePath, at, tone) : sharp(await posterPng(filePath, at)).rotate();
   } catch (err) {
     if (video.codec !== "prores_raw") throw err;
     return placeholderVideoDerivatives(displayDir, thumbDir, photoId, durationSeconds);

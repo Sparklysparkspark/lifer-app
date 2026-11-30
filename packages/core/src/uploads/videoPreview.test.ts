@@ -64,4 +64,27 @@ describe("generateVideoDerivatives", () => {
     expect(preview).toMatch(/h264 \(High\)/);
     expect(preview).toContain("yuv420p(");
   }, 30_000);
+
+  it("gives a clip shorter than a second a cover", async () => {
+    const source = path.join(dir, "short.mp4");
+    execFileSync(ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25", "-t", "0.2", source]);
+    const { generateVideoDerivatives } = await import("./image.js");
+    const result = await generateVideoDerivatives(source, "short");
+    expect(result.displayPath).toBeTruthy();
+  }, 30_000);
+});
+
+describe("isWholeImage", () => {
+  it("tells a finished PNG or JPEG from a cut-off one", async () => {
+    const { isWholeImage } = await import("./image.js");
+    const sharp = (await import("sharp")).default;
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#808080" } })
+      .png()
+      .toBuffer();
+    const jpeg = await sharp(png).jpeg().toBuffer();
+    expect(isWholeImage(png)).toBe(true);
+    expect(isWholeImage(jpeg)).toBe(true);
+    expect(isWholeImage(png.subarray(0, png.length - 4))).toBe(false);
+    expect(isWholeImage(Buffer.alloc(0))).toBe(false);
+  });
 });
