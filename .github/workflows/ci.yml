@@ -518,7 +518,7 @@ jobs:
       - name: Start the bundled database (Windows)
         if: runner.os == 'Windows'
         run: |
-          node ../scripts/stage-postgres.js
+          node --input-type=module -e "import { stagePostgres } from '../scripts/stage-postgres.js'; await stagePostgres('resources-staging', { platform: process.platform, arch: process.arch });"
           cargo test --lib --locked bundled_postgres -- --ignored
 
   full-disk:
