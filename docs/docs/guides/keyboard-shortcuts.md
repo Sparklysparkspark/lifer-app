@@ -23,7 +23,7 @@ Keys that work only in the desktop app are marked (desktop app). Letter keys and
 | Import photos                  | `⇧⌘I` | `Ctrl+Shift+I`    |
 | Keyboard shortcuts             | `?`   | `?`               |
 | Export                         | `⇧⌘E` | `Ctrl+Shift+E`    |
-| Show or hide the sidebar       | `⌃⌘S` | `Ctrl+Alt+S`      |
+| Show or hide the sidebar       | `⌃⌘S` | `Ctrl+B`          |
 | Go to Collection (desktop app) | `⌘1`  | `Ctrl+1`          |
 | Go to Gallery (desktop app)    | `⌘2`  | `Ctrl+2`          |
 | Go to Map (desktop app)        | `⌘3`  | `Ctrl+3`          |

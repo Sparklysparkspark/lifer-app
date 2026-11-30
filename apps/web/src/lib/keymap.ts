@@ -149,7 +149,7 @@ export const KEYMAP: Record<KeyAction, Entry> = {
   rate3Next: { scope: "photo", chords: ["Shift+Digit3"] },
   rate4Next: { scope: "photo", chords: ["Shift+Digit4"] },
   rate5Next: { scope: "photo", chords: ["Shift+Digit5"] },
-  toggleSidebar: { scope: "global", chords: ["Mod+Alt+S"], mac: ["Ctrl+Mod+S"] },
+  toggleSidebar: { scope: "global", chords: ["Mod+B"], mac: ["Ctrl+Mod+S"] },
   // Sidebar order (lib/mainPages.ts); menu.rs binds these.
   page1: { scope: "global", chords: ["Mod+Digit1"], desktopOnly: true },
   page2: { scope: "global", chords: ["Mod+Digit2"], desktopOnly: true },

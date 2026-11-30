@@ -34,7 +34,7 @@ describe("keymap", () => {
     const altGrS = ev({ key: "ś", code: "KeyS", ctrlKey: true, altKey: true });
     Object.defineProperty(altGrS, "getModifierState", { value: (m: string) => m === "AltGraph" });
     expect(matches(altGrS, "toggleSidebar", false)).toBe(false);
-    expect(matches(ev({ key: "s", code: "KeyS", ctrlKey: true, altKey: true }), "toggleSidebar", false)).toBe(true);
+    expect(matches(ev({ key: "b", code: "KeyB", ctrlKey: true }), "toggleSidebar", false)).toBe(true);
   });
   it("matches letters by character", () => {
     expect(matches(ev({ key: "f", code: "KeyU" }), "fullScreen", false)).toBe(true);
@@ -68,7 +68,7 @@ describe("keymap", () => {
   });
   it("labels the sidebar chord with Ctrl on mac", () => {
     expect(shortcutLabel("toggleSidebar", true)).toBe("⌃⌘S");
-    expect(shortcutLabel("toggleSidebar", false)).toBe("Ctrl+Alt+S");
+    expect(shortcutLabel("toggleSidebar", false)).toBe("Ctrl+B");
     expect(matches(ev({ key: "s", ctrlKey: true, metaKey: true }), "toggleSidebar", true)).toBe(true);
   });
 });
@@ -164,6 +164,6 @@ describe("keymap fingerprint", () => {
     expect(
       fingerprint,
       "The keymap changed: update the copies of it that other apps keep, then this fingerprint.",
-    ).toBe("f9b393538c4be3a3");
+    ).toBe("3472251045715b5a");
   });
 });

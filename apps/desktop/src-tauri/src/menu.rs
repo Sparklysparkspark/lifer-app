@@ -95,7 +95,7 @@ const LIFER_ACCELERATORS: [&str; 17] = [
     "CmdOrCtrl+Backspace",
     "CmdOrCtrl+F",
     "Ctrl+Cmd+S",
-    "Ctrl+Alt+S",
+    "Ctrl+B",
     "CmdOrCtrl+Z",
     "CmdOrCtrl+Shift+Z",
     "Ctrl+Y",
@@ -350,7 +350,8 @@ pub(crate) fn build_menu(
         Some(if cfg!(target_os = "macos") {
             "Ctrl+Cmd+S"
         } else {
-            "Ctrl+Alt+S"
+            // Not Ctrl+Alt+S: Windows sends AltGr as Ctrl+Alt, so AltGr+S (Polish "ś") would fire it.
+            "Ctrl+B"
         }),
     )?;
     // Sidebar order, so Cmd or Ctrl plus the position matches (web lib/mainPages.ts).
