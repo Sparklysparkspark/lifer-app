@@ -6,7 +6,8 @@
 // server's metadata, never its files, and only while they have no edit waiting to be pushed:
 // the push settles those (pushServer.ts). A server trash or purge trashes them here. Species
 // map by scientific name; a species this catalog lacks is skipped and counted.
-import { access, mkdir, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import type { Pool, PoolClient } from "pg";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";

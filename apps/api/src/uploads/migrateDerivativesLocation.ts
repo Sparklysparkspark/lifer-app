@@ -1,6 +1,7 @@
 // Startup migration: moves display/thumb caches from DATA_DIR to APP_DATA_DIR and rewrites their
 // rows. Idempotent; the row rewrite always runs, so an interrupted run finishes next start.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { renameSync } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
 import { DATA_DIR, APP_DATA_DIR } from "@lifer/core/config.js";

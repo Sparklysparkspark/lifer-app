@@ -1,4 +1,5 @@
-import { closeSync, fsyncSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { renameSync } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 
 // Temp file + rename, so a crash mid-write leaves the old file intact instead of a truncated one.

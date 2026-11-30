@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { renameSync } from "./lib/retryRename.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { httpFetch } from "./lib/http.js";

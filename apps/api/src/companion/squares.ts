@@ -5,7 +5,8 @@
 // Kept in APP_DATA_DIR/square, one file per photo, crop and size; a new crop replaces the old files.
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readdir, rename, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import sharp from "sharp";

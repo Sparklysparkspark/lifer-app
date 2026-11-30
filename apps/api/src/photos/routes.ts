@@ -2,7 +2,8 @@
 // mount; every request is checked against ownership here.
 import { createReadStream, existsSync, type Stats } from "node:fs";
 import path from "node:path";
-import { readdir, rename, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import sharp from "sharp";
 import { contentDisposition, parseRange } from "../lib/httpFile.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";

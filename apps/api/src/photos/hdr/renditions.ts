@@ -2,7 +2,8 @@
 // the display previews in APP_DATA_DIR/hdr and flagged in photos.hdr_rendition. A background pass
 // looks at each photo once, after imports go quiet and for photos already in the library; a photo
 // whose drive is away is tried again after a restart. Never part of the normal SDR pipeline.
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";

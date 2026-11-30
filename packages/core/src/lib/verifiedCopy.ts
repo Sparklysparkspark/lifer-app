@@ -5,7 +5,8 @@
 // reads a new modification time as an edit.
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { link, open, rename, rm, stat, unlink, utimes, type FileHandle } from "node:fs/promises";
+import { link, open, rm, stat, unlink, utimes, type FileHandle } from "node:fs/promises";
+import { rename } from "./retryRename.js";
 import { DiskFullError, isDiskFull } from "./freeSpace.js";
 
 export const PARTIAL_SUFFIX = ".lifer-partial";

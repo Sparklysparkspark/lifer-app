@@ -2,7 +2,8 @@
 // original is streamed as it is by the route; anything else (HEIC, AVIF, JPEG 2000, JPEG XL, PNG, TIFF, WebP, or a RAW's
 // embedded preview, the largest picture the RAW holds) is rendered here to JPEG and kept for an
 // hour, so scrolling back doesn't render it twice. Never part of the showcase.
-import { readdir, rename, rm, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import sharp from "sharp";
 import { APP_DATA_DIR } from "@lifer/core/config.js";

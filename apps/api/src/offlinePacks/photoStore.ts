@@ -2,7 +2,8 @@
 // not the pack: an install fetches by byte range only the photos it doesn't have yet.
 import { fetchPatient } from "../lib/remoteFetch.js";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { renameSync } from "@lifer/core/lib/retryRename.js";
 import { downloadResumable } from "@lifer/core/lib/resumableDownload.js";
 import path from "node:path";
 import { promisify } from "node:util";

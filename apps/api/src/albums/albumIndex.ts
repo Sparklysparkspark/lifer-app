@@ -4,7 +4,8 @@
 // still carries one file that restores those photos' albums.
 //
 // Rewritten whenever membership changes, and read back by the library reimport (recoverJpeg).
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { renameSync } from "@lifer/core/lib/retryRename.js";
 import { writeFileAtomicSync } from "../lib/atomicWrite.js";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";

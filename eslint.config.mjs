@@ -60,6 +60,7 @@ export default tseslint.config(
       "**/*.test.ts",
       "apps/api/src/lib/originalsWrite.ts",
       "packages/core/src/lib/verifiedCopy.ts",
+      "packages/core/src/lib/retryRename.ts",
       // Still write originals directly. Migrate each to originalsWrite.ts and delete its line;
       // never add to this list.
       "apps/api/src/library/routes.ts",
@@ -127,6 +128,10 @@ export default tseslint.config(
           importNames: ["createWriteStream"],
           message: "Write, move or delete original photos through apps/api/src/lib/originalsWrite.ts.",
         })),
+        {
+          name: "@lifer/core/lib/retryRename.js",
+          message: "Write, move or delete original photos through apps/api/src/lib/originalsWrite.ts.",
+        },
       ],
     },
   },

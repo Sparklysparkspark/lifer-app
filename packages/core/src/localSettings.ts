@@ -1,6 +1,7 @@
 // Desktop mode's storage-folder choice, kept outside DATA_DIR so the setting never lives inside
 // the folder it names. Docker sets DATA_DIR through the environment instead.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { renameSync } from "./lib/retryRename.js";
 import os from "node:os";
 import path from "node:path";
 import { log } from "./lib/log.js";
@@ -27,7 +28,7 @@ interface LocalSettings {
   scanLibraryOnStart?: boolean;
 }
 
-// Windows can briefly lock the file (AV, indexer): EPERM/EBUSY/EACCES are retried a few times.
+// Windows can briefly lock the file (AV, indexer): EPERM/EBUSY/EACCES reads are retried a few times.
 function withRetry<T>(fn: () => T, attempts = 5): T {
   for (let i = 0; ; i++) {
     try {
@@ -57,7 +58,7 @@ export function readLocalSettingsAt(configPath: string): LocalSettings {
   } catch (err) {
     const corruptPath = `${configPath}.corrupt-${Date.now()}`;
     try {
-      withRetry(() => renameSync(configPath, corruptPath));
+      renameSync(configPath, corruptPath);
     } catch (renameErr) {
       log.error(`[settings] Couldn't set aside the unreadable ${configPath}: ${(renameErr as Error).message}`);
     }
@@ -78,5 +79,5 @@ export function writeLocalSettings(patch: LocalSettings): void {
   mkdirSync(CONFIG_DIR, { recursive: true });
   const tmpPath = `${CONFIG_PATH}.tmp`;
   writeFileSync(tmpPath, JSON.stringify({ ...current, ...patch }, null, 2));
-  withRetry(() => renameSync(tmpPath, CONFIG_PATH));
+  renameSync(tmpPath, CONFIG_PATH);
 }

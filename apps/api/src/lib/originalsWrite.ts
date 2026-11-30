@@ -3,7 +3,8 @@
 // source only once the copy is proven identical, and nothing here replaces an existing file.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { link, mkdir, readdir, readlink, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readdir, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";

@@ -3,7 +3,8 @@
 // capture_smart_suggestions. Never reads an original or runs an image model. A photo is evaluated
 // again only when the vocabulary, calibration, engine or text model changes (the plan's version) or
 // its own stored inputs do (vector, scene, frame, time, place or count arriving or changing).
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { EMBEDDING_MODEL_VERSION, MODELS_DIR, SCENE_MODEL_VERSION } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";

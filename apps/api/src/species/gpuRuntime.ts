@@ -5,17 +5,8 @@
 // on the driver: ONNX Runtime 1.27+ needs CUDA 13 (driver 580+); 1.26 is the newest on CUDA 12.
 // Every file is pinned by sha256. Config-free.
 import { execFile } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-  readFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync, readFileSync } from "node:fs";
+import { renameSync } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { promisify } from "node:util";
 import * as tar from "tar";
