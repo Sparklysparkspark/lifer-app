@@ -91,8 +91,10 @@ await check("sharp", async () => {
   if (width !== 8) throw new Error(`round trip gave width ${width}`);
   return `${sharp.versions.sharp}, libvips ${sharp.versions.vips}`;
 });
+// napi-rs names its native packages by C library too: argon2-win32-x64-msvc, argon2-linux-x64-gnu.
+const napiTag = `${nativeTag}${{ win32: "-msvc", linux: "-gnu" }[process.platform] ?? ""}`;
 await check("@node-rs/argon2", async () => {
-  assertBundled(`@node-rs/argon2-${nativeTag}`);
+  assertBundled(`@node-rs/argon2-${napiTag}`);
   const { hash, verify } = apiRequire("@node-rs/argon2");
   if (!(await verify(await hash("lifer"), "lifer"))) throw new Error("hash didn't verify");
 });
@@ -172,12 +174,9 @@ await check("postgres", async () => {
       "SELECT unaccent('Hôtel'), similarity('heron', 'herons'), digest('lifer', 'sha256');",
       "",
     ].join("\n");
-    const single = spawnSync(exe("postgres"), ["--single", "-D", dataDir, "postgres"], {
-      input: sql,
-      encoding: "utf-8",
-    });
-    const output = `${single.stdout}${single.stderr}`;
-    if (single.status !== 0 || /\b(ERROR|FATAL)\b/.test(output) || !output.includes("Hotel")) {
+    const { status, output } =
+      process.platform === "win32" ? runViaPgCtl(exe, dataDir, sql) : runSingleUser(exe, dataDir, sql);
+    if (status !== 0 || /\b(ERROR|FATAL)\b/.test(output) || !output.includes("Hotel")) {
       throw new Error(`the server couldn't load the extensions:\n${output}`);
     }
   } finally {
@@ -185,6 +184,33 @@ await check("postgres", async () => {
   }
   return version;
 });
+function runSingleUser(exe, dataDir, sql) {
+  const single = spawnSync(exe("postgres"), ["--single", "-D", dataDir, "postgres"], { input: sql, encoding: "utf-8" });
+  return { status: single.status, output: `${single.stdout}${single.stderr}` };
+}
+
+// PostgreSQL refuses to run as an administrator, and GitHub's Windows runners are one. pg_ctl starts
+// it with a restricted token, as it does for the app, so the server runs briefly on a local port.
+function runViaPgCtl(exe, dataDir, sql) {
+  const port = String(55000 + (process.pid % 1000));
+  const logFile = path.join(dataDir, "check.log");
+  const start = spawnSync(
+    exe("pg_ctl"),
+    ["-D", dataDir, "-l", logFile, "-o", `-p ${port} -c listen_addresses=localhost`, "-w", "start"],
+    { encoding: "utf-8" },
+  );
+  if (start.status !== 0) return { status: start.status, output: `${start.stdout}${start.stderr}` };
+  try {
+    const run = spawnSync(exe("psql"), ["-h", "localhost", "-p", port, "-U", "postgres", "-d", "postgres", "-f", "-"], {
+      input: sql,
+      encoding: "utf-8",
+    });
+    return { status: run.status, output: `${run.stdout}${run.stderr}` };
+  } finally {
+    spawnSync(exe("pg_ctl"), ["-D", dataDir, "-m", "fast", "-w", "stop"], { encoding: "utf-8" });
+  }
+}
+
 // The previous major's server, in a release that bundles one for upgrading old data
 // (stage-postgres.js's PREVIOUS_POSTGRES_VERSION): the programs pg_upgrade runs from it.
 const previousDir = path.join(root, "postgres-previous");
