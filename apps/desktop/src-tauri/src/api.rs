@@ -77,8 +77,14 @@ trait PathResolverExt {
 impl PathResolverExt for AppHandle {
     fn path_resolver_resource_dir(&self) -> Option<PathBuf> {
         use tauri::Manager;
-        self.path().resource_dir().ok()
+        self.path().resource_dir().ok().map(|dir| plain_path(&dir))
     }
+}
+
+// Tauri canonicalizes the app's path, which on Windows adds a \\?\ prefix that PostgreSQL's
+// initdb can't follow to find postgres.exe. dunce drops it when the path is fine without it.
+fn plain_path(dir: &std::path::Path) -> PathBuf {
+    dunce::simplified(dir).to_path_buf()
 }
 
 // Dev convenience: copies the repo checkout's offline map into the app data dir. Gated on that
@@ -654,6 +660,16 @@ pub async fn test_login(url: &str, email: &str, password: &str) -> Result<Vec<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn the_install_folder_has_no_windows_long_path_prefix() {
+        let dir = PathBuf::from(r"\\?\C:\Users\someone\AppData\Local\Lifer");
+        assert_eq!(
+            plain_path(&dir),
+            PathBuf::from(r"C:\Users\someone\AppData\Local\Lifer")
+        );
+    }
 
     #[test]
     fn child_env_drops_the_keys_that_could_open_the_launch_token_gate() {
