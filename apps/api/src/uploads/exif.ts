@@ -374,7 +374,28 @@ export async function computeExifFingerprint(filePath: string, tags?: ExifTags):
 // one on some), so every tag is read and the biggest picture wins.
 const PREVIEW_TAGS = ["PreviewImage", "JpgFromRaw", "ThumbnailImage"] as const;
 
+// exiftool reads one copy of a tag a file holds twice, which for Pentax DNGs is the maker note's
+// 640 px thumbnail rather than the full-size preview, and for a Leica DNG a 1440 px one. Listing
+// every copy with its group (SubIFD1:PreviewImage and so on) finds the biggest by its byte count.
+async function biggestPreviewTag(filePath: string): Promise<string | null> {
+  const listed = await exiftool.readRaw(filePath, ["-a", "-G1", ...PREVIEW_TAGS.map((t) => `-${t}`)]).catch(() => null);
+  let best: { tag: string; bytes: number } | null = null;
+  for (const [tag, value] of Object.entries(listed ?? {})) {
+    const bytes = Number(/Binary data (\d+) bytes/.exec(String(value))?.[1]);
+    if (bytes > (best?.bytes ?? 0)) best = { tag, bytes };
+  }
+  return best?.tag ?? null;
+}
+
 export async function extractEmbeddedPreview(filePath: string): Promise<Buffer | null> {
+  const biggest = await biggestPreviewTag(filePath);
+  if (biggest) {
+    // extractBinaryTagToBuffer can't take a group, so the one copy comes back base64 in JSON.
+    const read = await exiftool.readRaw(filePath, ["-b", "-a", "-G1", `-${biggest}`]).catch(() => null);
+    const value = read?.[biggest];
+    if (typeof value === "string" && value.startsWith("base64:"))
+      return uprightPreview(Buffer.from(value.slice(7), "base64"), filePath);
+  }
   let best: Buffer | null = null;
   for (const tag of PREVIEW_TAGS) {
     try {
