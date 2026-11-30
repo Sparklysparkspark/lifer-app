@@ -244,6 +244,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/opendata/v1/regions/at",
   "/api/opendata/v1/regions/tree",
   "/api/opendata/v1/species-lists",
+  "/api/opendata/v1/added-species",
   "/api/opendata/v1/regions/:id/checklist",
   "/api/opendata/v1/gallery-vectors",
   "/api/opendata/v1/attribution",
