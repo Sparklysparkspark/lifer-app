@@ -198,6 +198,14 @@ export function captureTimeFromTags(tags: ExifTags | Record<string, unknown>): C
   };
 }
 
+// Some cameras fill the lens tag with a placeholder when no lens reported itself: a 1-65535mm
+// range from an unknown Canon lens, or a bare "----". Those aren't a lens.
+export function lensName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name && !/65535|^[-\s]+$/.test(name) ? name : null;
+}
+
 export async function extractExif(filePath: string, tags?: ExifTags): Promise<ExtractedExif> {
   tags ??= await exiftool.read(filePath);
 
@@ -215,7 +223,7 @@ export async function extractExif(filePath: string, tags?: ExifTags): Promise<Ex
     lat: typeof tags.GPSLatitude === "number" ? tags.GPSLatitude : null,
     lon: typeof tags.GPSLongitude === "number" ? tags.GPSLongitude : null,
     cameraModel: tags.Model ?? null,
-    lens: tags.LensModel ?? tags.Lens ?? null,
+    lens: lensName(tags.LensModel) ?? lensName(tags.Lens),
     focalLengthMm: focalLengthMm != null && Number.isFinite(focalLengthMm) ? focalLengthMm : null,
     aperture: typeof tags.FNumber === "number" ? tags.FNumber : null,
     shutter: tags.ShutterSpeed != null ? String(tags.ShutterSpeed) : null,
@@ -392,7 +400,7 @@ export async function extractEmbeddedPreview(filePath: string): Promise<Buffer |
   if (biggest) {
     // extractBinaryTagToBuffer can't take a group, so the one copy comes back base64 in JSON.
     const read = await exiftool.readRaw(filePath, ["-b", "-a", "-G1", `-${biggest}`]).catch(() => null);
-    const value = read?.[biggest];
+    const value = (read as Record<string, unknown> | null)?.[biggest];
     if (typeof value === "string" && value.startsWith("base64:"))
       return uprightPreview(Buffer.from(value.slice(7), "base64"), filePath);
   }
