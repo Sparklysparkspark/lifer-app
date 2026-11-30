@@ -324,14 +324,14 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          listing=$(dpkg -c "$LIFER_BUNDLE_DIR"/deb/*.deb | awk '$NF ~ /^\.\/usr\/bin\/./ {print $1, $NF}')
+          listing=$(dpkg -c "$LIFER_BUNDLE_DIR"/deb/*.deb | awk '$NF ~ /^(\.\/)?usr\/bin\/./ {print $1, $NF}')
           echo "$listing"
-          extra=$(echo "$listing" | awk '{print $2}' | grep -vxE '\./usr/bin/(lifer-desktop|lifer-node)' || true)
+          extra=$(echo "$listing" | awk '{print $2}' | grep -vxE '(\./)?usr/bin/(lifer-desktop|lifer-node)' || true)
           if [ -n "$extra" ]; then
             echo "::error::The .deb installs into /usr/bin more than Lifer's own binaries: $extra"; exit 1
           fi
           for bin in lifer-desktop lifer-node; do
-            if ! echo "$listing" | grep -qE "^-..x.* \./usr/bin/$bin$"; then
+            if ! echo "$listing" | grep -qE "^-..x.* (\./)?usr/bin/$bin$"; then
               echo "::error::The .deb's /usr/bin/$bin is missing or not executable"; exit 1
             fi
           done
