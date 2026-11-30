@@ -615,6 +615,18 @@ manatus`) with taxon class `actinopterygii` (fish), although its order is Sireni
    Domestic Dog's gallery should span very different dogs (small and large, long and short coats,
    upright and floppy ears) so a husky isn't matched as a Gray Wolf. Rerun `build-captive-species.ts`
    too, so zoo and aquarium animals new to iNaturalist's captive records are offered.
+   9c. **Vertebrates the captive list found under names the catalog lacks** (checked 2026-11-30).
+   The captive list matches the catalog by iNaturalist taxon id, and 26 vertebrates on it have none
+   there. Most are iNaturalist splits or renames, and most are common wild species too, so this
+   matters beyond zoos: Wapiti (_Cervus canadensis_; elk can only match Red Deer), Largemouth Bass
+   (_Micropterus nigricans_; the catalog's _M. salmoides_ is Florida Bass), Western Cattle-Egret
+   (_Ardea ibis_; the catalog has _Bubulcus ibis_ with no iNaturalist id), Green Tree Frog
+   (_Pelodryas caerulea_; catalog _Ranoidea caerulea_, no id), Gray-headed Swamphen, Jaguarundi
+   (_Herpailurus yagouaroundi_), Gray Hawk (_Buteo plagiatus_), African Wildcat (_Felis lybica_),
+   Central American Eyelash-Viper, Sunda King Cobra, Green Parakeet, Gray-cowled Wood-Rail, Chinese
+   Takin, two box turtles, two cichlids, a mud turtle, a starling, a malkoha, Alpine Newt, Beluga
+   sturgeon and a hairy armadillo. Add the missing species, and give catalog rows without an
+   iNaturalist id one, as part of the name-drift work (item 6b). Mammoths and Thylacine stay out.
 10. **Rebuild the packs and the catalog seed.** Check the gate (`src/pipeline/gate.ts`), then **ask the
     maintainer before publishing**.
     - Publish `pack-index-lite.json` (no `scientificNames`, about 3.9 MB) next to the full
