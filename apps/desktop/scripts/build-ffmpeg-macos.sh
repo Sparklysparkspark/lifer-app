@@ -167,22 +167,22 @@ FFMPEG_CONFIGURE_FLAGS=(
   --disable-indevs
   --disable-outdevs
   --disable-devices
-  # image.ts: preview transcode, poster PNG and suggestion JPEG frames. mpeg4 only for the API
-  # tests' synthetic clips.
-  --enable-encoder=libx264,aac,mjpeg,png,mpeg4
-  # FFMPEG_INPUT_RESTRICTIONS allows only the MP4 family, which is all one demuxer. j2k_pipe
-  # reads JPEG 2000 photos (core uploads/jp2.ts), which sharp can't decode; configure knows it as
-  # image_j2k_pipe and silently ignores the listed name.
-  --enable-demuxer=mov,image_j2k_pipe,mpegts,mxf,avi,matroska
-  # mp4 for previews, image2pipe for frames; avi and mov only for the API tests' clips, null
-  # and image2 for debugging by hand.
-  --enable-muxer=mp4,mov,image2pipe,image2,avi,null
+  # image.ts: preview transcode, poster PNG and suggestion JPEG frames. The rest only make the
+  # tests' clips: mpeg4, ffv1 (an HDR clip), mpeg2video (an .mts's default), pcm_s16le and flac.
+  --enable-encoder=libx264,aac,mjpeg,png,mpeg4,ffv1,mpeg2video,pcm_s16le,flac
+  # FFMPEG_INPUT_RESTRICTIONS' video containers and AUDIO_INPUT_RESTRICTIONS' wav, flac and mp3.
+  # j2k_pipe reads JPEG 2000 photos (core uploads/jp2.ts), which sharp can't decode; configure
+  # knows it as image_j2k_pipe and silently ignores the listed name.
+  --enable-demuxer=mov,image_j2k_pipe,mpegts,mxf,avi,matroska,wav,flac,mp3
+  # mp4 for previews, image2pipe for frames; the rest only for the tests' clips and debugging.
+  --enable-muxer=mp4,mov,image2pipe,image2,avi,null,mpegts,matroska,nut,wav,flac,ipod
   --enable-protocol=file,pipe
   # buffer*/format/null and the conversion filters (scale, aresample) are what every ffmpeg run
   # needs. trim/atrim come with -ss, transpose/hflip/vflip/rotate with autorotate (phone video
   # carries a display matrix), crop with container cropping. testsrc/sine and the lavfi input
-  # device generate test clips.
-  --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,null,anull,scale,aresample,trim,atrim,transpose,hflip,vflip,rotate,crop,setpts,asetpts,testsrc,sine
+  # device generate test clips, and setparams labels an HDR one. showwavespic draws a sound
+  # recording's waveform.
+  --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,null,anull,scale,aresample,trim,atrim,transpose,hflip,vflip,rotate,crop,setpts,asetpts,testsrc,sine,showwavespic,setparams
   --enable-indev=lavfi
 )
 (

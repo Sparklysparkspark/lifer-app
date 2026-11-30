@@ -55,6 +55,9 @@ describe("ffmpeg input restrictions", () => {
       "lavfi",
       "-i",
       "testsrc=duration=2:size=64x64:rate=10",
+      // FFmpeg 8 drops the output's colour options unless the frames carry them too.
+      "-vf",
+      "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
       "-c:v",
       "ffv1",
       "-pix_fmt",

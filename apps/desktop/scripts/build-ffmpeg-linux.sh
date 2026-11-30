@@ -168,8 +168,8 @@ FFMPEG_CONFIGURE_FLAGS=(
   # mp4 for previews, image2pipe for frames; the rest only for the tests' clips and debugging.
   --enable-muxer=mp4,mov,image2pipe,image2,avi,null,mpegts,matroska,nut,wav,flac,ipod
   --enable-protocol=file,pipe
-  # The macOS list, plus showwavespic for a recording's waveform.
-  --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,null,anull,scale,aresample,trim,atrim,transpose,hflip,vflip,rotate,crop,setpts,asetpts,testsrc,sine,showwavespic
+  # The same list as the macOS build; showwavespic draws a recording's waveform.
+  --enable-filter=buffer,buffersink,abuffer,abuffersink,format,aformat,null,anull,scale,aresample,trim,atrim,transpose,hflip,vflip,rotate,crop,setpts,asetpts,testsrc,sine,showwavespic,setparams
   --enable-indev=lavfi
 )
 (
