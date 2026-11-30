@@ -29,7 +29,7 @@ export const beats: Beat[] = [
   },
   {
     kicker: "Before import",
-    title: "Culled with Preen, right inside Lifer",
+    title: "Preen culls. Lifer remembers.",
     text: "Preen is a separate culling app that can plug into Lifer. It finds the sharp shots and eyes, flags new lifers, and shows when something is a better photo of a species you've already collected. Lifer stays free and complete without it.",
   },
   {
