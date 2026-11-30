@@ -8,6 +8,8 @@ banner.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-11-30
+
 ### Added
 
 - Pets, zoo and aquarium animals are matched wherever the photo was taken, not only where they live
