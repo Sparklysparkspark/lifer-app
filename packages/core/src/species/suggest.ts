@@ -3,6 +3,7 @@
 // is brute-force cosine similarity in JS, which is fast enough at personal-library scale.
 import { monthlyFromWeekly } from "./seasonality.js";
 import { HUMAN_SCIENTIFIC_NAME } from "./neverListed.js";
+import { PET_SCIENTIFIC_NAMES } from "./pets.js";
 import type { Pool, PoolClient } from "pg";
 import { ID_MODEL_VERSION } from "../config.js";
 import { log } from "../lib/log.js";
@@ -232,6 +233,7 @@ const speciesStores = new Map<string, SpeciesStore>();
 const regionCatalogMemo = promiseMemo<string, CandidateEntry[] | null>(SUGGESTION_CACHE_TTL_MS);
 const regionCatalogCache = regionCatalogMemo.entries;
 const packSpeciesMemo = promiseMemo<"all", string[]>(SUGGESTION_CACHE_TTL_MS);
+const petSpeciesMemo = promiseMemo<"all", string[]>(SUGGESTION_CACHE_TTL_MS);
 // A user's checklist additions change by hand, so they're read again after a minute.
 const userAddedMemo = promiseMemo<string, string[]>(60_000);
 
@@ -239,6 +241,7 @@ export function invalidateSuggestionCache(): void {
   regionCatalogCache.clear();
   speciesStores.clear();
   packSpeciesMemo.entries.clear();
+  petSpeciesMemo.entries.clear();
   userAddedMemo.entries.clear();
 }
 
@@ -559,6 +562,16 @@ function userAddedSpeciesIds(pool: Pool | PoolClient, userId: string, regionIds:
   });
 }
 
+function petSpeciesIds(pool: Pool | PoolClient): Promise<string[]> {
+  return petSpeciesMemo.get("all", () =>
+    pool
+      .query<{ id: string }>(`SELECT id FROM species WHERE scientific_name = ANY($1::text[]) ORDER BY id`, [
+        PET_SCIENTIFIC_NAMES,
+      ])
+      .then((res) => res.rows.map((r) => r.id)),
+  );
+}
+
 async function candidateEntries(
   pool: Pool | PoolClient,
   userId: string,
@@ -573,7 +586,9 @@ async function candidateEntries(
   // Apps outside Lifer get catalog species only: nothing added from iNaturalist.
   if (openOnly) return base.filter((e) => !e.species.is_other_taxa);
   const have = new Set(base.map((e) => e.species.species_id));
-  const added = (await userAddedSpeciesIds(pool, userId, regionIds)).filter((id) => !have.has(id));
+  const added = [
+    ...new Set([...(await userAddedSpeciesIds(pool, userId, regionIds)), ...(await petSpeciesIds(pool))]),
+  ].filter((id) => !have.has(id));
   if (added.length === 0) return base;
   const store = await speciesVectors(pool, space, added);
   const extra: CandidateEntry[] = [];
