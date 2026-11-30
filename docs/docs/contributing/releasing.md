@@ -16,8 +16,8 @@ This page is for maintainers. A release is a git tag; `.github/workflows/release
    npm version X.Y.Z --workspaces --include-workspace-root --no-git-tag-version
    ```
 
-3. **Commit** both, for example `chore: release X.Y.Z`, and push it to `main`.
-4. **Tag and push the tag:**
+3. **Commit** both, for example `chore: release X.Y.Z`, and push it to `main`. Once a release is under way, nothing else goes in: a new commit restarts the checks the tag waits for.
+4. **Tag and push the tag**, best once CI on `main` has passed for that commit, so the release skips straight to building:
 
    ```bash
    git tag vX.Y.Z
@@ -28,21 +28,24 @@ This page is for maintainers. A release is a git tag; `.github/workflows/release
 
 When a `v*` tag is pushed, `release.yml`:
 
-1. Runs the full CI first, and the desktop database upgrade test on Apple Silicon (`desktop-build.yml`'s `pg-upgrade` job, see [Desktop app](./desktop-app.md#pg-upgrade)). Nothing is published if either fails.
+1. Runs the full CI first, unless CI on `main` already passed for the tagged commit, and the desktop database upgrade test on Apple Silicon (`desktop-build.yml`'s `pg-upgrade` job, see [Desktop app](./desktop-app.md#pg-upgrade)). Nothing is published if either fails. The macOS end-to-end tests and the performance baselines only warn: GitHub's Mac runners are often unavailable for hours, and timings on shared runners vary.
 2. Extracts the version's section from `CHANGELOG.md` into the release notes.
 3. Builds the desktop installers:
    - macOS: `Lifer-macos-arm64.zip` (Apple Silicon) and `Lifer-macos-x64.zip` (Intel), both built on an Apple Silicon runner, the Intel one cross-compiled (see [Desktop app](./desktop-app.md#intel-macs)). Each ships FFmpeg built from source by `build-ffmpeg-macos.sh` in place of ffmpeg-static's nonfree binary (see [Desktop app](./desktop-app.md#building-an-installer)), and PostgreSQL built from source by `build-postgres-macos.sh` (see [The bundled PostgreSQL](./desktop-app.md#bundled-postgres)). With the Developer ID settings (see [below](#macos-developer-id)) both are signed with Lifer's Developer ID, notarized by Apple and stapled, so they open after macOS's usual downloaded-app confirmation. Without them, they're signed with Lifer's own self-signed identity and users confirm the first launch once (see the [code signing policy](../code-signing.md)). The Linux packages ship FFmpeg built by `build-ffmpeg-linux.sh`, from the cache CI's test job saves on `main`. The FFmpeg and PostgreSQL builds are each cached until their script changes, but a tag can only reuse a cache saved on the default branch, so after changing either script, run the Desktop build workflow on `main` once for each architecture to save them.
    - Windows (x64): an NSIS `.exe` installer, signed through SignPath once that's set up (see [below](#windows-code-signing))
    - Linux (x64): a `.deb` and an AppImage
-4. Writes the signed Tauri update manifest (`latest.json`) that the desktop app's updater reads, and a `SHA256SUMS` file for every download.
+4. Publishes the release with every platform that built (`scripts/publish-release.sh`): it merges each platform's partial update manifest into the signed `latest.json` the desktop app's updater reads, and writes a `SHA256SUMS` file for every download. A platform that failed is left out (its users keep the previous version until a later release), so one broken or stuck build doesn't hold the others back.
+
+   When a build is stuck rather than failed, say GitHub has no Mac runner, run the **Publish release** workflow (Actions > Publish release > Run workflow, with the tag) to publish the platforms that are done. Run it again once the missing platform's files are on the release to add it.
+
 5. Builds the Docker image for `linux/amd64` and `linux/arm64`, and pushes it to `ghcr.io/sparklysparkspark/lifer-app` with these tags:
 
-| Tag | Example | Points at |
-|---|---|---|
-| `X.Y.Z` | `0.9.1` | Exactly this release |
-| `X.Y` | `0.9` | The newest release in this minor line |
-| `release` | | The newest stable release. The compose file's default. |
-| `latest` | | The same as `release`, for tools that pull `latest` by default |
+| Tag       | Example | Points at                                                      |
+| --------- | ------- | -------------------------------------------------------------- |
+| `X.Y.Z`   | `0.9.1` | Exactly this release                                           |
+| `X.Y`     | `0.9`   | The newest release in this minor line                          |
+| `release` |         | The newest stable release. The compose file's default.         |
+| `latest`  |         | The same as `release`, for tools that pull `latest` by default |
 
 ## Windows code signing {#windows-code-signing}
 
@@ -67,14 +70,14 @@ After approval, in SignPath ([docs](https://docs.signpath.io/trusted-build-syste
 
 In the repository's **Settings > Secrets and variables > Actions**:
 
-| Kind | Name | Value |
-|---|---|---|
-| Secret | `SIGNPATH_API_TOKEN` | The CI user's API token |
-| Variable | `SIGNPATH_ORGANIZATION_ID` | The SignPath organization ID |
-| Variable | `SIGNPATH_PROJECT_SLUG` | The project's slug |
-| Variable | `SIGNPATH_SIGNING_POLICY_SLUG` | The release signing policy's slug |
-| Variable | `SIGNPATH_EXE_ARTIFACT_CONFIGURATION_SLUG` | The artifact configuration for `lifer-desktop.exe` |
-| Variable | `SIGNPATH_INSTALLER_ARTIFACT_CONFIGURATION_SLUG` | The artifact configuration for the installer |
+| Kind     | Name                                             | Value                                              |
+| -------- | ------------------------------------------------ | -------------------------------------------------- |
+| Secret   | `SIGNPATH_API_TOKEN`                             | The CI user's API token                            |
+| Variable | `SIGNPATH_ORGANIZATION_ID`                       | The SignPath organization ID                       |
+| Variable | `SIGNPATH_PROJECT_SLUG`                          | The project's slug                                 |
+| Variable | `SIGNPATH_SIGNING_POLICY_SLUG`                   | The release signing policy's slug                  |
+| Variable | `SIGNPATH_EXE_ARTIFACT_CONFIGURATION_SLUG`       | The artifact configuration for `lifer-desktop.exe` |
+| Variable | `SIGNPATH_INSTALLER_ARTIFACT_CONFIGURATION_SLUG` | The artifact configuration for the installer       |
 
 Signing switches on when `SIGNPATH_API_TOKEN` or `SIGNPATH_ORGANIZATION_ID` is set. If either is set but anything else in the table is missing, the Windows build fails rather than publishing an unsigned installer by mistake.
 
@@ -90,13 +93,13 @@ Notarized, the macOS app opens with no Gatekeeper block. It needs a paid Apple D
 2. In App Store Connect, under **Users and Access > Integrations**, create a team API key with the **Developer** role. Download the `.p8` (it can be downloaded once) and note its key ID and the issuer ID.
 3. Add these in **Settings > Secrets and variables > Actions**:
 
-| Kind | Name | Value |
-|---|---|---|
-| Secret | `APPLE_DEVELOPER_ID_P12_BASE64` | `base64 -i cert.p12` |
-| Secret | `APPLE_DEVELOPER_ID_PASSWORD` | The `.p12`'s password |
-| Secret | `APPLE_NOTARY_KEY_P8_BASE64` | `base64 -i AuthKey_XXXX.p8` |
-| Variable | `APPLE_NOTARY_KEY_ID` | The API key's ID |
-| Variable | `APPLE_NOTARY_ISSUER` | The issuer ID |
+| Kind     | Name                            | Value                       |
+| -------- | ------------------------------- | --------------------------- |
+| Secret   | `APPLE_DEVELOPER_ID_P12_BASE64` | `base64 -i cert.p12`        |
+| Secret   | `APPLE_DEVELOPER_ID_PASSWORD`   | The `.p12`'s password       |
+| Secret   | `APPLE_NOTARY_KEY_P8_BASE64`    | `base64 -i AuthKey_XXXX.p8` |
+| Variable | `APPLE_NOTARY_KEY_ID`           | The API key's ID            |
+| Variable | `APPLE_NOTARY_ISSUER`           | The issuer ID               |
 
 Notarizing switches on when `APPLE_DEVELOPER_ID_P12_BASE64` is set; if anything else in the table is missing, the macOS build fails rather than shipping an unnotarized release. `resign-macos.js` then signs every binary in the app with the hardened runtime (`src-tauri/entitlements.plist` lists its exceptions), submits it with `notarytool`, staples the ticket and checks it with `spctl`. Notarization usually takes a few minutes.
 

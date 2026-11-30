@@ -1,0 +1,28 @@
+name: Publish release
+
+# Publishes a tag's draft release with the platforms built so far, for when one platform's build
+# is stuck (GitHub out of Mac runners, say) and the others shouldn't wait. Run it again once the
+# missing platform's files are attached. release.yml runs the same script when its builds finish.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, such as v0.12.1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish what's built
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/publish-release.sh "$TAG"

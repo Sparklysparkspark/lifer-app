@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Publishes a tag's draft release with every platform built so far: merges the platforms' partial
+# update manifests (latest-<platform>.json, which each release.yml desktop leg attaches beside its
+# installers) into the updater's latest.json, attaches SHA256SUMS and makes the release public.
+# Running it again after another platform is attached adds that platform. release.yml runs it when
+# its builds finish; the Publish release workflow runs it by hand when one platform is stuck.
+#   scripts/publish-release.sh v1.2.3
+set -euo pipefail
+tag="${1:-}"
+if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+  echo "::error::Not a release tag: '$tag'" >&2
+  exit 1
+fi
+work="$(mktemp -d)"
+gh release download "$tag" --pattern 'latest-*.json' --dir "$work/manifests"
+node scripts/extract-changelog-section.mjs "${tag#v}" > "$work/notes.md"
+node apps/desktop/scripts/merge-update-manifests.js "$work/manifests" "$work/latest.json" "$work/notes.md"
+gh release upload "$tag" "$work/latest.json" --clobber
+# Checksums for every file, so a download can be verified against the release.
+mkdir -p "$work/assets"
+gh release download "$tag" --dir "$work/assets" --skip-existing
+(cd "$work/assets" && rm -f SHA256SUMS && sha256sum -- * > "$work/SHA256SUMS")
+gh release upload "$tag" "$work/SHA256SUMS" --clobber
+case "$tag" in
+  *-*) gh release edit "$tag" --draft=false --prerelease --latest=false ;;
+  *) gh release edit "$tag" --draft=false --latest ;;
+esac

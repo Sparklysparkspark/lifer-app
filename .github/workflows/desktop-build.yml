@@ -74,7 +74,7 @@ jobs:
       - name: Install Rosetta 2
         if: inputs.arch == 'x64'
         run: /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       # The FFmpeg and PostgreSQL the macOS app ships (see release.yml), same caches.
       - uses: ./.github/actions/macos-natives
         with:
@@ -125,7 +125,7 @@ jobs:
       - name: Install Rosetta 2
         if: inputs.arch == 'x64'
         run: /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       # The API the script starts on the upgraded database.
       - run: npm run build -w api
       # tauri-build resolves the sidecar and every resource folder; the test needs none of the

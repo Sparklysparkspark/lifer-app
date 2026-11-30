@@ -86,9 +86,10 @@ jobs:
       build: false
 
   desktop:
-    needs: [create-release, pg-upgrade]
+    # Builds start beside the upgrade test rather than after it; publishing waits for both.
+    needs: [create-release]
     # A skipped ci (already passed) would otherwise skip everything after it.
-    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.pg-upgrade.result == 'success' }}
+    if: ${{ !cancelled() && needs.create-release.result == 'success' }}
     # Builds, plus up to an hour per SignPath approval on Windows.
     timeout-minutes: 240
     permissions:
@@ -158,7 +159,7 @@ jobs:
       - name: Install Rosetta 2
         if: matrix.target == 'x86_64-apple-darwin'
         run: /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       # The version comes from the tag (v1.2.3 -> 1.2.3), so the updater always compares against
       # what was actually released. shell: bash, since Windows defaults to PowerShell.
       # LIFER_BUNDLE_DIR is where `tauri build` writes the installers: target/<triple>/release
@@ -434,11 +435,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run build-update-manifest -w desktop
-      - name: Upload partial update manifest
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: update-manifest-${{ matrix.asset }}
-          path: ${{ env.LIFER_BUNDLE_DIR }}/update-manifest/latest-*.json
       # NSIS can't build an installer over 2GB, and anything near that makes every update a huge
       # download. Fail early with a clear message instead of an opaque makensis error.
       - name: Check installer sizes
@@ -464,14 +460,17 @@ jobs:
             windows-*) files=("$B"/nsis/*.exe) ;;
             ubuntu-*) files=("$B"/deb/*.deb "$B"/appimage/*.AppImage) ;;
           esac
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          # The platform's partial update manifest goes with its installers, so scripts/publish-release.sh
+          # can publish whichever platforms are ready, here or from the Publish release workflow.
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$B"/update-manifest/latest-*.json --clobber
 
   # A Flatpak of the Linux .deb the desktop job just uploaded (packaging/flatpak), attached as
   # Lifer-linux-x64.flatpak. Flathub builds its own from the same manifest; a failure here doesn't
   # hold up the release.
   flatpak:
     needs: [create-release, desktop]
-    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.desktop.result == 'success' }}
+    # Needs only the Linux leg's .deb; a failed one fails this step on its own.
+    if: ${{ !cancelled() && needs.create-release.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -504,47 +503,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" Lifer-linux-x64.flatpak --clobber
 
-  # Combines every platform's partial manifest into the release's latest.json (a matrix job only
-  # sees its own platform's output). Runs even when a platform leg failed (one broken OS must not break updates for the others);
-  # merge-update-manifests.js warns about missing platforms instead of failing. Publishing the
-  # draft happens only here, after latest.json is attached.
+  # Publishes the release with every platform that built (scripts/publish-release.sh): one broken or
+  # stuck platform doesn't hold the others back, and it shows as missing in the merge's warning.
+  # The upgrade test must pass first, since every install's database goes through it. When a
+  # platform is stuck, the Publish release workflow runs the same script by hand.
   merge-update-manifest:
     # After flatpak too, so SHA256SUMS lists its bundle; its result isn't checked.
     needs: [create-release, pg-upgrade, desktop, flatpak]
-    # A failed upgrade test skips every desktop leg, so never publish without it.
-    # shortcut: every desktop build must pass for now (twice a partial release went public while
-    # the Mac builds were being fixed); revisit whether one broken OS should hold the others back.
-    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.pg-upgrade.result == 'success' && needs.desktop.result == 'success' }}
+    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.pg-upgrade.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: update-manifest-*
-          path: /tmp/update-manifests
-      - run: node scripts/extract-changelog-section.mjs "${GITHUB_REF_NAME#v}" > /tmp/notes.md
-      - run: node apps/desktop/scripts/merge-update-manifests.js /tmp/update-manifests /tmp/latest.json /tmp/notes.md
-      # Checksums for every installer, so a download can be verified against the release.
-      - name: Attach latest.json and SHA256SUMS
+      - name: Publish the platforms that built
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "$GITHUB_REF_NAME" /tmp/latest.json --clobber
-          mkdir -p /tmp/assets
-          gh release download "$GITHUB_REF_NAME" --dir /tmp/assets --skip-existing
-          (cd /tmp/assets && rm -f SHA256SUMS && sha256sum -- * > /tmp/SHA256SUMS)
-          gh release upload "$GITHUB_REF_NAME" /tmp/SHA256SUMS --clobber
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          case "$GITHUB_REF_NAME" in
-            *-*) gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease --latest=false ;;
-            *) gh release edit "$GITHUB_REF_NAME" --draft=false --latest ;;
-          esac
+        run: bash scripts/publish-release.sh "$GITHUB_REF_NAME"
 
   docker-image:
     # After create-release, whose tag check must pass before anything is published.

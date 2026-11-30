@@ -35,7 +35,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - run: npm run check:em-dashes
       - run: npm run check:migrations
       # Every npm and cargo dependency has an allowed licence; the ledger (scripts/licences-ledger.txt) is current.
@@ -89,7 +89,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       # The FFmpeg the Linux app and Docker image ship, in place of ffmpeg-static's, which crashes
       # on MPEG-TS clips.
       - uses: ./.github/actions/linux-ffmpeg
@@ -127,7 +127,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - run: npm run build
 
   build-windows:
@@ -142,7 +142,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - run: npm run build -w api
 
   e2e:
@@ -173,7 +173,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       # Builds the web app and API, then runs the tests against that production build.
@@ -195,9 +195,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        # No macOS in a release's own CI: a job GitHub can't find a Mac runner for ends cancelled,
+        # which continue-on-error doesn't cover, and that would skip every release job. Main runs it.
+        os: ${{ github.workflow == 'Release' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # Advisory on macOS: GitHub often has no Mac runner for hours, and the Mac app is still checked
+    # by its desktop tests and the release build. Windows gates.
+    continue-on-error: ${{ matrix.os == 'macos-15' }}
     env:
       E2E_DATABASE_URL: postgres://lifer:lifer@localhost:5432/lifer_e2e
     steps:
@@ -213,7 +218,7 @@ jobs:
           password: lifer
           database: lifer_e2e
           postgres-version: "18"
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       # A native crash in the API (exit code 0xC0000409 and the like) leaves a minidump in
@@ -255,7 +260,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # No macOS in a release's own CI: a job GitHub can't find a Mac runner for ends cancelled,
+        # which continue-on-error doesn't cover, and that would skip every release job. Main runs it.
+        os: ${{ github.workflow == 'Release' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     continue-on-error: true
@@ -275,7 +282,7 @@ jobs:
           password: lifer
           database: lifer_e2e
           postgres-version: "18"
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - run: npm run build -w web
@@ -327,7 +334,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium and WebKit
         run: npx playwright install --with-deps chromium webkit
       - name: Promotion date check
@@ -372,7 +379,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Apply migrations
         run: npm run migrate
       - name: Fetch the published seed
@@ -484,7 +491,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        # No macOS in a release's own CI: a job GitHub can't find a Mac runner for ends cancelled,
+        # which continue-on-error doesn't cover, and that would skip every release job. Main runs it.
+        os: ${{ github.workflow == 'Release' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -533,7 +542,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Mount a tiny disk
         run: |
           sudo mkdir -p /mnt/full && sudo mount -t tmpfs -o size=4m tmpfs /mnt/full
@@ -549,7 +558,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # No macOS in a release's own CI: a job GitHub can't find a Mac runner for ends cancelled,
+        # which continue-on-error doesn't cover, and that would skip every release job. Main runs it.
+        os: ${{ github.workflow == 'Release' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -558,7 +569,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - run: npx vitest run src/species/recognitionSmoke.test.ts
         working-directory: packages/core
 

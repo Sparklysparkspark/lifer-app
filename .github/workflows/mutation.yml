@@ -44,7 +44,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: node scripts/npm-ci-retry.mjs
       - name: Apply migrations
         run: npm run migrate
       # Reports the score per file in the job summary; a low score doesn't fail the run.
