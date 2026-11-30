@@ -16,26 +16,26 @@ export interface Beat {
 export const trip = {
   title: "Lifer, step by step",
   intro:
-    "A tour of what Lifer does, told through one real trip: Belize in November 2026, 310 photos from thirteen days. Each step shows a feature at work, in screenshots from the app.",
+    "This is a tour of what Lifer can do, demonstrated through a trip to Belize. 310 photos were taken over the course of thirteen days, and each step shows a time-saving feature at work.",
 };
 
 export const beats: Beat[] = [
   {
     kicker: "The checklist",
-    title: "79 of 2,791 species",
-    text: `Every region's checklist fills in from your photos, with how rare each species still out there is. ${siteStats.species.toLocaleString("en-US")} species come ready, and any of the over ${siteStats.inatSpecies.toLocaleString("en-US")} observed on iNaturalist can join your lists, plants, fungi and insects included.`,
+    title: "94 of 2,798 species",
+    text: `With birds, mammals, fish, lizards and amphibians, Belize's checklist had 2,798 species on it. As you add photos of a species, it's marked as collected. Lifer has ${siteStats.species.toLocaleString("en-US")} species ready to go in different checklists, and any of the over ${siteStats.inatSpecies.toLocaleString("en-US")} observed on iNaturalist can join your lists, including plants, fungi and insects.`,
     image: "collection",
     alt: "Belize's checklist on the Collection page",
   },
   {
     kicker: "Before import",
     title: "Culled with Preen, right inside Lifer",
-    text: "Preen is a culling app that plugs into Lifer: it opens as a page of its own, with its menus in the menu bar and shortcuts that never clash. It finds the sharp shots and the eyes, flags new lifers, and hands the keepers straight to import, leaving out what you rejected. Lifer stays free and complete without it.",
+    text: "Preen is a separate culling app that can plug into Lifer. It finds the sharp shots and eyes, flags new lifers, and shows when something is a better photo of a species you've already collected. Lifer stays free and complete without it.",
   },
   {
     kicker: "Naming them",
-    title: "Your photo beside the species",
-    text: "Lifer suggests the species in each photo, on your own computer. Check it against reference photos side by side, and confirm.",
+    title: "Species matching",
+    text: "Lifer suggests the species in each photo, with all matching happening 100% locally. You can check its suggestion against offline reference photos and confirm what it is. No data leaves your computer.",
     image: "identify",
     alt: "A toucan photo compared with a reference photo of Keel-billed Toucan, a 100% match",
   },
@@ -49,21 +49,21 @@ export const beats: Beat[] = [
   {
     kicker: "Finding them again",
     title: "Search the way you'd describe it",
-    text: "Type “bird flying over water” and Lifer finds them, on your own computer. Species, places, months, trips and tags work too.",
+    text: "Type something like “bird flying over water” and Lifer will find all the photos that match. All context-rich search is done 100% locally, and species, places, months, trips and tags all work too.",
     image: "gallery",
     alt: "The Gallery searching for bird flying over water",
   },
   {
     kicker: "The map",
-    title: "Where each one was",
-    text: "Every photo on the map, even offline.",
+    title: "Where your photos were taken",
+    text: "Explore where you've taken photos, and give photos without a location one by placing a pin in just a few clicks.",
     image: "map",
     alt: "The photo map, zoomed to Belize",
   },
   {
     kicker: "Sharing",
     title: "Sent to iNaturalist in one click",
-    text: "Lifer groups the photos into sightings with the species, date and place filled in. Send one, or all 114.",
+    text: "Lifer groups the photos into sightings with the species, date and place filled in. Just hit send to create an observation on your linked iNaturalist account.",
     image: "inaturalist",
     alt: "The iNaturalist page with sightings ready to send",
   },
@@ -77,7 +77,7 @@ export const beats: Beat[] = [
   {
     kicker: "The numbers",
     title: "How you shoot",
-    text: "Every photo plotted by focal length, aperture, ISO or shutter speed. Click a dot to see the photos behind it.",
+    text: "Explore your shooting style and habits on the Stats page.",
     image: "stats-scatter",
     alt: "A scatter plot of focal length against shutter speed",
   },

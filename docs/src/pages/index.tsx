@@ -1,4 +1,5 @@
 import Layout from "@theme/Layout";
+import Head from "@docusaurus/Head";
 import Link from "@docusaurus/Link";
 import { usePluginData } from "@docusaurus/useGlobalData";
 import {
@@ -44,13 +45,36 @@ function Downloads() {
   );
 }
 
+/** Lets search engines show Lifer as a free app for these systems. */
+function appSchema(version: string | undefined) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Lifer Wildlife Archive",
+    alternateName: "Lifer",
+    description:
+      "A free, open-source photo library and life list for wildlife photographers. Photos are sorted by species on your own computer.",
+    url: "https://liferwildlife.com/",
+    downloadUrl: "https://liferwildlife.com/download",
+    image: "https://liferwildlife.com/img/social-card.jpg",
+    applicationCategory: "MultimediaApplication",
+    operatingSystem: "macOS, Windows, Linux",
+    ...(version ? { softwareVersion: version } : {}),
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  };
+}
+
 export default function Home() {
   const partners = partnerApps as Partner[];
+  const latest = usePluginData("latest-release") as LatestRelease | null;
   return (
     <Layout
-      title="Lifer Wildlife Archive"
-      description="A free photo library and life list for wildlife photographers. Your photos sorted by species, on your computer or your own server."
+      title="Wildlife photo organizer and life list for Mac, Windows and Linux"
+      description="A free, open-source photo library and life list for wildlife and bird photographers. Lifer sorts your photos by species automatically, on your computer or your own server."
     >
+      <Head>
+        <script type="application/ld+json">{JSON.stringify(appSchema(latest?.version))}</script>
+      </Head>
       <Hero
         title="Lifer Wildlife Archive"
         lede="Your wildlife photos, sorted by species: a photo library and life list where every region's checklist fills in from the photos you take."

@@ -59,7 +59,8 @@ const config: Config = {
           editUrl: `${repoUrl}/edit/main/docs/`,
         },
         blog: false,
-        sitemap: { ignorePatterns: ["/site-kit"] },
+        // The search page is empty until someone types, so it has nothing to index.
+        sitemap: { ignorePatterns: ["/site-kit", "/search"] },
         theme: {
           customCss: "./src/css/custom.css",
         },
