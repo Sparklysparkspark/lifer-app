@@ -8,7 +8,7 @@ const organizationName = "Sparklysparkspark";
 const projectName = "lifer-app";
 const repoUrl = `https://github.com/${organizationName}/${projectName}`;
 // The site token from Cloudflare > Analytics & Logs > Web Analytics (public: it's in every page).
-const CF_ANALYTICS_TOKEN = "";
+const CF_ANALYTICS_TOKEN = "1377b0d3c1d242e289a2d5a48a41bf35";
 
 const config: Config = {
   title: "Lifer",

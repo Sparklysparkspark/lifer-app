@@ -77,4 +77,5 @@ Your browser talks only to your own Lifer server, which makes the connections ab
 
 The website is hosted on GitHub Pages, which keeps its own access logs. It sets no cookies and stores nothing on your device, and the Lifer app itself never loads anything below.
 
+- **Page views:** [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) counts visits to each page. It sets no cookies, doesn't fingerprint your browser and keeps no IP address or anything else that identifies you: it sees the page, the site that sent you, your country, your device type and how fast the page loaded.
 - **Downloads:** the download buttons go through `dl.liferwildlife.com`, Lifer's own small counter on Cloudflare, which then sends you to the file on GitHub. It counts downloads per file, version, day and country. To count each person once a day, it scrambles your IP address and browser with a random code that's made fresh every day and deleted the next day, along with everything scrambled with it. Your IP address is never stored.
