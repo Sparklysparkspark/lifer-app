@@ -21,6 +21,7 @@ import { closeExiftool, writeCaptureMetadata, type XmpSidecarData } from "./exif
 import { writeOriginalMetadata } from "./fileWriting.js";
 import {
   DEFAULT_FILE_WRITE,
+  findOnDisk,
   fullSidecar,
   moveSidecars,
   sidecarsToWrite,
@@ -177,5 +178,18 @@ describe("moveSidecars", () => {
       moved.push(`${path.basename(src)}>${path.basename(dest)}`);
     });
     expect(moved).toEqual(["IMG_0001.xmp>Eagle_0001.xmp"]);
+  });
+});
+
+describe("findOnDisk", () => {
+  it("finds an upper-case IMG_0001.XMP, so it's read and updated rather than written twice", async () => {
+    const raw = fakeRaw(folder());
+    const upper = path.join(path.dirname(raw), "IMG_0001.XMP");
+    writeFileSync(upper, "from Lightroom");
+    // macOS and Windows match names in any case on their own; Linux needs the folder listing.
+    const onDisk = process.platform === "linux" ? upper : stemSidecar(raw);
+    expect(await findOnDisk(stemSidecar(raw))).toBe(onDisk);
+    expect(await sidecarsToWrite(raw, false, "stem")).toEqual([onDisk]);
+    expect(await findOnDisk(fullSidecar(raw))).toBeNull();
   });
 });

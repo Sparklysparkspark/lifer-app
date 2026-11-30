@@ -17,7 +17,7 @@ import {
 } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { composeSpeciesName } from "./speciesFolderName.js";
-import { DEFAULT_FILE_WRITE, sidecarsToWrite, type FileWriteSettings } from "./sidecarNames.js";
+import { DEFAULT_FILE_WRITE, findOnDisk, sidecarsToWrite, type FileWriteSettings } from "./sidecarNames.js";
 
 // The library's default caps exiftool processes at a quarter of the cores; an import burst is
 // latency-sensitive, so this instance uses every core.
@@ -277,11 +277,10 @@ export async function findSidecarPath(imagePath: string): Promise<string | null>
   const dir = path.dirname(imagePath);
   const ext = path.extname(imagePath);
   const stem = path.basename(imagePath, ext);
-  const bareStemSidecar = path.join(dir, `${stem}.xmp`);
-  if (await exists(bareStemSidecar)) return bareStemSidecar;
-  const fullNameSidecar = path.join(dir, `${path.basename(imagePath)}.xmp`);
-  if (await exists(fullNameSidecar)) return fullNameSidecar;
-  return null;
+  return (
+    (await findOnDisk(path.join(dir, `${stem}.xmp`))) ??
+    (await findOnDisk(path.join(dir, `${path.basename(imagePath)}.xmp`)))
+  );
 }
 
 const exists = (p: string) =>
@@ -518,7 +517,8 @@ export interface TemplatedWrites {
 // (which may come from Lifer rather than the camera). Not the camera's own EXIF: Lightroom treats a
 // sidecar's capture time as an override, so a copy could shift it. The card crop stays in Lifer.
 export async function writeXmpSidecar(imagePath: string, data: XmpSidecarData): Promise<void> {
-  await writeLiferMetadata(sidecarPathFor(imagePath), data, "sidecar");
+  const sidecar = sidecarPathFor(imagePath);
+  await writeLiferMetadata((await findOnDisk(sidecar)) ?? sidecar, data, "sidecar");
 }
 
 /** Writes Lifer's tags where other tools look for them: inside a JPEG/TIFF/PNG/DNG, in a
@@ -1135,9 +1135,11 @@ export function creditTags(
   return tags;
 }
 
-/** Where a photo file's own metadata lives: in it, or in its sidecar. */
-export const metadataTarget = (imagePath: string) =>
-  metadataGoesInFile(imagePath) ? imagePath : sidecarPathFor(imagePath);
+/** Where a photo file's own metadata lives: in it, or in its sidecar (under its name on disk). */
+export const metadataTarget = async (imagePath: string) =>
+  metadataGoesInFile(imagePath)
+    ? imagePath
+    : ((await findOnDisk(sidecarPathFor(imagePath))) ?? sidecarPathFor(imagePath));
 
 /** What writing `data` would do to this file's credits and templated fields, without writing:
  *  `changes` when anything of theirs would change, `edited` lists fields kept as someone edited them. */
@@ -1162,7 +1164,7 @@ export async function templatedWritePlan(
 
 /** The camera's file name a file was imported with (XMP PreservedFileName), or null. */
 export async function readPreservedFileName(imagePath: string): Promise<string | null> {
-  const target = metadataTarget(imagePath);
+  const target = await metadataTarget(imagePath);
   if (!(await exists(target))) return null;
   try {
     return firstText(
@@ -1199,8 +1201,8 @@ export async function writeVideoFrameMetadata(
 
 /** Records the camera's file name before Lifer renames a file, so {original} still means it
  *  later. A name already recorded is kept. */
-export function preserveFileName(imagePath: string, name: string): Promise<void> {
-  const target = metadataTarget(imagePath);
+export async function preserveFileName(imagePath: string, name: string): Promise<void> {
+  const target = await metadataTarget(imagePath);
   return queuedWrite(target, async () => {
     if (await readPreservedFileName(imagePath)) return;
     const tags: Record<string, unknown> = { "XMP-xmpMM:PreservedFileName": name };
