@@ -273,6 +273,10 @@ export type ToneMap = HdrTransfer | "raw";
 export const toneMapOf = (video: VideoDescription): ToneMap | null =>
   video.codec === "prores_raw" ? "raw" : video.hdr;
 
+// No -ss for the first frame: ffmpeg 8 returns nothing for any seek on some short MXF clips
+// (a Sony XDCAM one), even -ss 0, while reading from the start works.
+const seekTo = (atSeconds: number): string[] => (atSeconds > 0 ? ["-ss", String(atSeconds)] : []);
+
 /** A frame at a timestamp, tone mapped to 8-bit sRGB. ffmpeg's build has no zscale or tonemap, so
  *  it hands over 16-bit RGB (a PNG, which carries the upright size) and hdrToSdr or rawToSdr does
  *  the rest. */
@@ -280,8 +284,7 @@ async function toneMappedFrame(filePath: string, atSeconds: number, tone: ToneMa
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
-      "-ss",
-      String(atSeconds),
+      ...seekTo(atSeconds),
       ...FFMPEG_INPUT_RESTRICTIONS,
       "-i",
       filePath,
@@ -322,8 +325,7 @@ export async function extractVideoFrame(
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
-      "-ss",
-      String(atSeconds),
+      ...seekTo(atSeconds),
       ...FFMPEG_INPUT_RESTRICTIONS,
       "-i",
       filePath,
@@ -347,8 +349,7 @@ async function posterPng(filePath: string, atSeconds: number): Promise<Buffer> {
   const { stdout } = await runFfmpegToBuffer(
     [
       "-y",
-      "-ss",
-      String(atSeconds),
+      ...seekTo(atSeconds),
       ...FFMPEG_INPUT_RESTRICTIONS,
       "-i",
       filePath,

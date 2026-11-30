@@ -6,6 +6,7 @@ describe("lensName", () => {
     expect(lensName("RF100-500mm F4.5-7.1 L IS USM")).toBe("RF100-500mm F4.5-7.1 L IS USM");
     expect(lensName("1-65535mm")).toBeNull();
     expect(lensName("----")).toBeNull();
+    expect(lensName("Unknown (0xffff)")).toBeNull();
     expect(lensName("")).toBeNull();
     expect(lensName(undefined)).toBeNull();
   });

@@ -199,11 +199,11 @@ export function captureTimeFromTags(tags: ExifTags | Record<string, unknown>): C
 }
 
 // Some cameras fill the lens tag with a placeholder when no lens reported itself: a 1-65535mm
-// range from an unknown Canon lens, or a bare "----". Those aren't a lens.
+// range from an unknown Canon lens, a bare "----", or exiftool's "Unknown (0xffff)". Not a lens.
 export function lensName(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const name = value.trim();
-  return name && !/65535|^[-\s]+$/.test(name) ? name : null;
+  return name && !/65535|^[-\s]+$|^Unknown\b/i.test(name) ? name : null;
 }
 
 export async function extractExif(filePath: string, tags?: ExifTags): Promise<ExtractedExif> {
@@ -223,7 +223,11 @@ export async function extractExif(filePath: string, tags?: ExifTags): Promise<Ex
     lat: typeof tags.GPSLatitude === "number" ? tags.GPSLatitude : null,
     lon: typeof tags.GPSLongitude === "number" ? tags.GPSLongitude : null,
     cameraModel: tags.Model ?? null,
-    lens: lensName(tags.LensModel) ?? lensName(tags.Lens),
+    // exiftool's LensID only when the camera named no lens, and not when it's a guess between several.
+    lens:
+      lensName(tags.LensModel) ??
+      lensName(tags.Lens) ??
+      (String(tags.LensID ?? "").includes(" or ") ? null : lensName(tags.LensID)),
     focalLengthMm: focalLengthMm != null && Number.isFinite(focalLengthMm) ? focalLengthMm : null,
     aperture: typeof tags.FNumber === "number" ? tags.FNumber : null,
     shutter: tags.ShutterSpeed != null ? String(tags.ShutterSpeed) : null,
@@ -385,22 +389,26 @@ const PREVIEW_TAGS = ["PreviewImage", "JpgFromRaw", "ThumbnailImage"] as const;
 // exiftool reads one copy of a tag a file holds twice, which for Pentax DNGs is the maker note's
 // 640 px thumbnail rather than the full-size preview, and for a Leica DNG a 1440 px one. Listing
 // every copy with its group (SubIFD1:PreviewImage and so on) finds the biggest by its byte count.
-async function biggestPreviewTag(filePath: string): Promise<string | null> {
+async function biggestPreviewTag(filePath: string): Promise<{ tag: string; bytes: number } | null> {
   const listed = await exiftool.readRaw(filePath, ["-a", "-G1", ...PREVIEW_TAGS.map((t) => `-${t}`)]).catch(() => null);
   let best: { tag: string; bytes: number } | null = null;
   for (const [tag, value] of Object.entries(listed ?? {})) {
     const bytes = Number(/Binary data (\d+) bytes/.exec(String(value))?.[1]);
     if (bytes > (best?.bytes ?? 0)) best = { tag, bytes };
   }
-  return best?.tag ?? null;
+  return best;
 }
 
 export async function extractEmbeddedPreview(filePath: string): Promise<Buffer | null> {
   const biggest = await biggestPreviewTag(filePath);
   if (biggest) {
-    // extractBinaryTagToBuffer can't take a group, so the one copy comes back base64 in JSON.
-    const read = await exiftool.readRaw(filePath, ["-b", "-a", "-G1", `-${biggest}`]).catch(() => null);
-    const value = (read as Record<string, unknown> | null)?.[biggest];
+    // The plain tag is the quick binary read, and usually already the biggest copy.
+    const plain = biggest.tag.split(":").pop() as (typeof PREVIEW_TAGS)[number];
+    const quick = await exiftool.extractBinaryTagToBuffer(plain, filePath).catch(() => null);
+    if (quick?.length === biggest.bytes) return uprightPreview(quick, filePath);
+    // extractBinaryTagToBuffer can't take a group, so that one copy comes back base64 in JSON.
+    const read = await exiftool.readRaw(filePath, ["-b", "-a", "-G1", `-${biggest.tag}`]).catch(() => null);
+    const value = (read as Record<string, unknown> | null)?.[biggest.tag];
     if (typeof value === "string" && value.startsWith("base64:"))
       return uprightPreview(Buffer.from(value.slice(7), "base64"), filePath);
   }
