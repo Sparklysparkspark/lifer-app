@@ -1,5 +1,6 @@
 // The app menu: the standard macOS items plus switching library or server, and the menus of the
-// embedded app whose page is on screen (set_plugin_menu).
+// embedded app whose page is on screen (set_plugin_menu). Windows and Linux get their own
+// conventions: File > Exit, a Help menu with the guides and About, and no menu named after the app.
 use serde::Deserialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
@@ -266,27 +267,6 @@ pub(crate) fn build_menu(
         true,
         Some("CmdOrCtrl+Backspace"),
     )?;
-    let lifer_menu = Submenu::with_items(
-        app,
-        "Lifer",
-        true,
-        &[
-            &PredefinedMenuItem::about(app, None, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &nav_item(app, "nav-settings")?,
-            &PredefinedMenuItem::separator(app)?,
-            &change_server,
-            &use_local,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::services(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
-        ],
-    )?;
     let edit_menu = Submenu::with_items(
         app,
         "Edit",
@@ -303,7 +283,6 @@ pub(crate) fn build_menu(
             &delete_selected,
         ],
     )?;
-    let file_menu = Submenu::with_items(app, "File", true, &[&nav_item(app, "nav-import")?])?;
     let find = MenuItem::with_id(app, "search", "Find…", true, Some("CmdOrCtrl+F"))?;
     // Mail and Finder's shortcut for the sidebar.
     let toggle_sidebar = MenuItem::with_id(
@@ -341,26 +320,79 @@ pub(crate) fn build_menu(
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    let window_menu = Submenu::with_items(
-        app,
-        "Window",
-        true,
-        &[
-            &PredefinedMenuItem::minimize(app, None)?,
-            &PredefinedMenuItem::close_window(app, None)?,
-        ],
-    )?;
-    let bar = Menu::with_items(
-        app,
-        &[
-            &lifer_menu,
-            &file_menu,
-            &edit_menu,
-            &view_menu,
-            &go_menu,
-            &window_menu,
-        ],
-    )?;
+    // Where an embedded app's menus go: before the last menu (Window on a Mac, Help elsewhere).
+    let (bar, plugin_slot) = if cfg!(target_os = "macos") {
+        let lifer_menu = Submenu::with_items(
+            app,
+            "Lifer",
+            true,
+            &[
+                &PredefinedMenuItem::about(app, None, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &nav_item(app, "nav-settings")?,
+                &PredefinedMenuItem::separator(app)?,
+                &change_server,
+                &use_local,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::services(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::hide(app, None)?,
+                &PredefinedMenuItem::hide_others(app, None)?,
+                &PredefinedMenuItem::show_all(app, None)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, None)?,
+            ],
+        )?;
+        let file_menu = Submenu::with_items(app, "File", true, &[&nav_item(app, "nav-import")?])?;
+        let window_menu = Submenu::with_items(
+            app,
+            "Window",
+            true,
+            &[
+                &PredefinedMenuItem::minimize(app, None)?,
+                &PredefinedMenuItem::close_window(app, None)?,
+            ],
+        )?;
+        let bar = Menu::with_items(
+            app,
+            &[
+                &lifer_menu,
+                &file_menu,
+                &edit_menu,
+                &view_menu,
+                &go_menu,
+                &window_menu,
+            ],
+        )?;
+        (bar, 5)
+    } else {
+        let file_menu = Submenu::with_items(
+            app,
+            "File",
+            true,
+            &[
+                &nav_item(app, "nav-import")?,
+                &PredefinedMenuItem::separator(app)?,
+                &nav_item(app, "nav-settings")?,
+                &PredefinedMenuItem::separator(app)?,
+                &change_server,
+                &use_local,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, Some("Exit"))?,
+            ],
+        )?;
+        let help_menu = Submenu::new(app, "Help", true)?;
+        for (id, label, _) in HELP_ITEMS {
+            help_menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
+        }
+        help_menu.append(&PredefinedMenuItem::separator(app)?)?;
+        help_menu.append(&PredefinedMenuItem::about(app, Some("About Lifer"), None)?)?;
+        let bar = Menu::with_items(
+            app,
+            &[&file_menu, &edit_menu, &view_menu, &go_menu, &help_menu],
+        )?;
+        (bar, 4)
+    };
     if let Some(plugin) = plugin {
         let slot = Submenu::new(app, &plugin.title, true)?;
         for top in &plugin.menus {
@@ -368,13 +400,37 @@ pub(crate) fn build_menu(
             append_plugin_entries(app, &sub, &top.items)?;
             slot.append(&sub)?;
         }
-        // Before Window, the last menu.
-        bar.insert(&slot, 5)?;
+        bar.insert(&slot, plugin_slot)?;
     }
     Ok(bar)
 }
 
+// Help menu items (Windows and Linux): pages of the guides on the website.
+const HELP_ITEMS: [(&str, &str, &str); 3] = [
+    (
+        "help-guide",
+        "Lifer Help",
+        "https://liferwildlife.com/getting-started",
+    ),
+    (
+        "help-shortcuts",
+        "Keyboard Shortcuts",
+        "https://liferwildlife.com/guides/keyboard-shortcuts",
+    ),
+    (
+        "help-support",
+        "Report a Problem…",
+        "https://liferwildlife.com/support",
+    ),
+];
+
 pub(crate) fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
+    if let Some((.., link)) = HELP_ITEMS.iter().find(|(id, ..)| event.id() == *id) {
+        if let Ok(url) = link.parse() {
+            crate::security::open_external(app, &url);
+        }
+        return;
+    }
     if event.id() == "change-server" {
         if let Err(e) = store::clear_config(&app_data_dir(app)) {
             eprintln!("[lifer] couldn't clear the saved config: {e}");
