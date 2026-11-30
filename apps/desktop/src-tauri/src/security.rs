@@ -33,8 +33,15 @@ pub(crate) fn bundled_page_url(app: &AppHandle, page: &str) -> String {
             );
         }
     }
-    format!("tauri://localhost/{page}")
+    format!("{BUNDLED_ORIGIN}/{page}")
 }
+
+// Where Tauri serves the bundled pages: WebView2 can't load a custom scheme, so on Windows they're
+// at http://tauri.localhost (useHttpsScheme off), and tauri://localhost elsewhere.
+#[cfg(windows)]
+const BUNDLED_ORIGIN: &str = "http://tauri.localhost";
+#[cfg(not(windows))]
+const BUNDLED_ORIGIN: &str = "tauri://localhost";
 
 pub(crate) fn is_local_api(url: &url::Url) -> bool {
     url.scheme() == "http"
@@ -223,6 +230,19 @@ mod tests {
 
     fn url(s: &str) -> url::Url {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn bundled_pages_are_addressed_where_this_platform_serves_them() {
+        let picker = url(&format!("{BUNDLED_ORIGIN}/picker.html"));
+        if cfg!(windows) {
+            assert_eq!(
+                (picker.scheme(), picker.host_str()),
+                ("http", Some("tauri.localhost"))
+            );
+        } else {
+            assert_eq!(picker.scheme(), "tauri");
+        }
     }
 
     #[test]
