@@ -326,6 +326,7 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
         .args(spec.args.clone())
         .spawn()
         .map_err(|e| format!("Couldn't start the API: {e}"))?;
+    crate::winjob::adopt(child.pid());
 
     let stopping = Arc::new(AtomicBool::new(false));
     *lock(&app.state::<ApiState>().child) = Some(RunningChild {
@@ -470,6 +471,7 @@ async fn run_migrations(
         .args([migrate_entry.to_string_lossy().into_owned()])
         .spawn()
         .map_err(|e| format!("Couldn't run database migrations: {e}"))?;
+    crate::winjob::adopt(child.pid());
     let state = app.state::<ApiState>();
     *lock(&state.migration_child) = Some(child);
 
@@ -551,6 +553,8 @@ impl Drop for StopApiOnDrop {
         // The matching sidecar too: the Windows updater force-exits without RunEvent::Exit, and a
         // node.exe still running keeps the files the installer replaces locked.
         crate::local_inference::stop(&self.0);
+        // Killing Node leaves the ffmpeg or exiftool it started, which lock their files too.
+        crate::winjob::end_all();
     }
 }
 

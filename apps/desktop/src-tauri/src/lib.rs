@@ -25,6 +25,7 @@ mod store;
 mod sync;
 mod tray;
 mod window_state;
+mod winjob;
 
 use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;

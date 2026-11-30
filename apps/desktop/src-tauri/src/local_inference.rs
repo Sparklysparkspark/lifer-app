@@ -63,6 +63,7 @@ async fn spawn(app: &AppHandle, generation: u64) -> Result<Sidecar, String> {
         .args([entry.to_string_lossy().into_owned()])
         .spawn()
         .map_err(|e| format!("Couldn't start local matching: {e}"))?;
+    crate::winjob::adopt(child.pid());
 
     // The entry prints its port once it's listening.
     let port = tokio::time::timeout(START_TIMEOUT, async {
