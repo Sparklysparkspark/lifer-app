@@ -396,14 +396,30 @@ describe("accepted photo types", () => {
   });
 
   // Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus, Adobe DNG, Pentax, Samsung.
-  it.each([".cr2", ".cr3", ".nef", ".nrw", ".arw", ".raf", ".rw2", ".orf", ".dng", ".pef", ".srw"])(
-    "treats %s as a camera RAW by its name",
-    async (ext) => {
-      expect(VENDOR_RAW_EXTENSIONS.has(ext)).toBe(true);
-      expect(isRawExtension(`IMG_1${ext.toUpperCase()}`)).toBe(true);
-      expect(await isRawFile(path.join(dir, "missing"), `IMG_1${ext}`)).toBe(true);
-    },
-  );
+  it.each([
+    ".cr2",
+    ".cr3",
+    ".nef",
+    ".nrw",
+    ".arw",
+    ".raf",
+    ".rw2",
+    ".orf",
+    ".dng",
+    ".pef",
+    ".srw",
+    ".crw",
+    ".ori",
+    ".sr2",
+    ".rwl",
+    ".x3f",
+    ".mrw",
+    ".erf",
+  ])("treats %s as a camera RAW by its name", async (ext) => {
+    expect(VENDOR_RAW_EXTENSIONS.has(ext)).toBe(true);
+    expect(isRawExtension(`IMG_1${ext.toUpperCase()}`)).toBe(true);
+    expect(await isRawFile(path.join(dir, "missing"), `IMG_1${ext}`)).toBe(true);
+  });
 
   it("doesn't treat a name without an extension, or a photo's, as a RAW", async () => {
     expect(isRawExtension("IMG_1")).toBe(false);

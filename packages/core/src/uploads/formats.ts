@@ -90,6 +90,15 @@ export const VENDOR_RAW_EXTENSIONS = new Set([
   ".dng",
   ".pef",
   ".srw",
+  // Older or rarer cameras, checked on real files: Canon CRW, Olympus ORI, Sony SR2, Leica RWL,
+  // Sigma X3F, Minolta MRW and Epson ERF.
+  ".crw",
+  ".ori",
+  ".sr2",
+  ".rwl",
+  ".x3f",
+  ".mrw",
+  ".erf",
 ]);
 const TIFF_EXTENSIONS = new Set(PHOTO_FORMATS.tiff.extensions);
 
