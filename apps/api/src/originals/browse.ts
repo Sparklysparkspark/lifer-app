@@ -11,7 +11,10 @@ export async function revealFile(absolutePath: string): Promise<void> {
     await execFileAsync("/usr/bin/open", ["-R", absolutePath]);
   } else if (process.platform === "win32") {
     // explorer.exe exits with code 1 even when it succeeds, so its exit status is ignored.
-    await execFileAsync("explorer.exe", [`/select,${absolutePath}`]).catch(() => {});
+    // Quoted and passed verbatim, since explorer.exe splits its arguments on commas.
+    await execFileAsync("explorer.exe", [`/select,"${absolutePath}"`], { windowsVerbatimArguments: true }).catch(
+      () => {},
+    );
   } else {
     // No portable "select this file" on Linux; open the containing folder instead.
     await execFileAsync("xdg-open", [path.dirname(absolutePath)]);

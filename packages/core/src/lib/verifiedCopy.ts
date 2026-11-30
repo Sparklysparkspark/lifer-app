@@ -72,7 +72,9 @@ export async function copyVerified(
     if (bytes !== before.size || after.size !== before.size || !sameMtime(after, before))
       throw coded("The file changed while it was being copied", "source_changed");
     // Best effort, as copyFile does: some network and camera-card filesystems refuse modes.
-    await handle.chmod(before.mode & 0o7777).catch(() => {});
+    // Owner-writable, though: a photo protected on the camera is read-only on the card, and on
+    // Windows a read-only library copy then refuses Lifer's keyword and rating writes.
+    await handle.chmod((before.mode & 0o7777) | 0o200).catch(() => {});
     await handle.sync();
     await handle.close();
     handle = null;

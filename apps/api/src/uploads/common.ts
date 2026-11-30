@@ -67,15 +67,20 @@ export async function moveIntoLibrary(source: string, dir: string, filename: str
   await ensureDir(dir);
   for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt++) {
     const candidate = path.join(dir, candidateName(filename, attempt));
+    let linked = false;
     try {
       await link(source, candidate);
-      await unlink(source);
-      return candidate;
+      linked = true;
     } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === "EEXIST") continue;
-      if (code !== "EXDEV" && code !== "EPERM" && code !== "ENOTSUP" && code !== "EOPNOTSUPP" && code !== "EMLINK")
-        throw err;
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
+      // Another drive, or a filesystem without hard links (Windows reports exFAT's as EISDIR):
+      // a verified copy instead, as linkOrCopyOriginal does.
+    }
+    if (linked) {
+      // The file is in the library now. A source an antivirus scan briefly holds stays behind in
+      // the work folder rather than the import failing or trying another name.
+      await unlink(source).catch((err) => log.warn({ err, source }, "Couldn't remove an imported file's upload copy"));
+      return candidate;
     }
     try {
       await copyOriginal(source, candidate);

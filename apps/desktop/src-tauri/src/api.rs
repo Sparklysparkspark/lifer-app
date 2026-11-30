@@ -548,6 +548,9 @@ impl tauri::Resource for StopApiOnDrop {}
 impl Drop for StopApiOnDrop {
     fn drop(&mut self) {
         stop_api(&self.0);
+        // The matching sidecar too: the Windows updater force-exits without RunEvent::Exit, and a
+        // node.exe still running keeps the files the installer replaces locked.
+        crate::local_inference::stop(&self.0);
     }
 }
 

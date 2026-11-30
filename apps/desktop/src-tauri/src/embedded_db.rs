@@ -161,6 +161,13 @@ fn bundled_installation(resources: &Path) -> Option<PathBuf> {
     dir.join("bin").join(pg_ctl).is_file().then_some(dir)
 }
 
+fn free_loopback_port() -> u16 {
+    std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .map(|a| a.port())
+        .unwrap_or(0)
+}
+
 fn settings_for(data_dir: &Path, password: &str, installation: Option<&Path>) -> Settings {
     let mut settings = Settings {
         data_dir: data_dir.to_path_buf(),
@@ -168,8 +175,9 @@ fn settings_for(data_dir: &Path, password: &str, installation: Option<&Path>) ->
         password: password.to_string(),
         // Persist across launches. A temporary instance deletes its data dir on stop().
         temporary: false,
-        // Let the OS pick a free port; start() resolves it into settings().port.
-        port: 0,
+        // A free loopback port. Left at 0, postgresql_embedded probes one on 0.0.0.0, and a listen
+        // on every network makes Windows Firewall ask the user about Lifer on first setup.
+        port: free_loopback_port(),
         ..Settings::default()
     };
     // Run the bundled server in place: setup() then skips its download entirely and only runs

@@ -1,6 +1,7 @@
 // The species page: GET /species/:id and the per-species lists and marks around it.
 import { monthlyFromWeekly } from "@lifer/core/species/seasonality.js";
 import { existsSync } from "node:fs";
+import path from "node:path";
 import { readFile as fsReadFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { Type, type TSchema } from "typebox";
@@ -500,7 +501,8 @@ export async function speciesDetailRoutes(fastify: FastifyInstance): Promise<voi
     return {
       rawFiles: res.rows.map((r) => ({
         id: r.id,
-        filename: r.ref.split("/").pop() ?? r.ref,
+        // Windows refs use backslashes.
+        filename: path.basename(r.ref.replace(/\\/g, "/")),
         fileSize: Number(r.file_size),
         addedAt: r.last_seen_at,
         previewUrl: `/api/originals/${r.id}/preview`,
