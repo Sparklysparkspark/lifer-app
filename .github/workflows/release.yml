@@ -9,15 +9,36 @@ permissions:
   contents: read
 
 jobs:
-  # The full CI suite runs first: nothing is built or published from a tag that fails it.
+  # The full CI suite gates the release: nothing is built or published from a commit that fails it.
+  # When CI on main already passed for this exact commit it isn't run a second time.
+  ci-passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success" --jq '.total_count')
+          if [ "${runs:-0}" -gt 0 ]; then passed=true; else passed=false; fi
+          echo "CI already passed for $GITHUB_SHA: $passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
   ci:
+    needs: ci-passed
+    if: needs.ci-passed.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yml
 
   # Creates the release as a draft, so "latest" never points at a release without latest.json
   # (the updater would 404). merge-update-manifest publishes it. A tag with a hyphen
   # (v1.0.0-rc.1) is a prerelease: never "latest", and no release/latest image tags.
   create-release:
-    needs: ci
+    needs: [ci-passed, ci]
+    if: ${{ !cancelled() && needs.ci-passed.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -56,7 +77,8 @@ jobs:
   # The embedded database's upgrade from the previous PostgreSQL major, end to end, on Apple
   # Silicon. Every install's only database goes through it, so a release waits for it.
   pg-upgrade:
-    needs: ci
+    needs: [ci-passed, ci]
+    if: ${{ !cancelled() && needs.ci-passed.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped') }}
     uses: ./.github/workflows/desktop-build.yml
     with:
       arch: arm64
@@ -65,6 +87,8 @@ jobs:
 
   desktop:
     needs: [create-release, pg-upgrade]
+    # A skipped ci (already passed) would otherwise skip everything after it.
+    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.pg-upgrade.result == 'success' }}
     # Builds, plus up to an hour per SignPath approval on Windows.
     timeout-minutes: 240
     permissions:
@@ -447,6 +471,7 @@ jobs:
   # hold up the release.
   flatpak:
     needs: [create-release, desktop]
+    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.desktop.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -524,6 +549,7 @@ jobs:
   docker-image:
     # After create-release, whose tag check must pass before anything is published.
     needs: [ci, create-release]
+    if: ${{ !cancelled() && needs.create-release.result == 'success' }}
     runs-on: ubuntu-latest
     # The arm64 image builds under emulation.
     timeout-minutes: 90
