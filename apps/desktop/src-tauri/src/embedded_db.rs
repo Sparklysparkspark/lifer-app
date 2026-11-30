@@ -448,9 +448,10 @@ mod tests {
         let resources = crate::api::plain_path(&std::fs::canonicalize(staged).unwrap());
         let installation =
             bundled_installation(&resources).expect("no staged PostgreSQL in resources-staging");
-        let app_data_dir =
-            std::env::temp_dir().join(format!("lifer-embedded-db-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&app_data_dir);
+        // Non-ASCII, like a Windows profile folder named José.
+        let root = std::env::temp_dir().join(format!("lifer-tëst-ü-{}", std::process::id()));
+        let app_data_dir = root.join("José");
+        let _ = std::fs::remove_dir_all(&root);
 
         tauri::async_runtime::block_on(async {
             let (first, url) = start_embedded_postgres(&app_data_dir, &resources)
@@ -469,6 +470,6 @@ mod tests {
             assert!(second.database_exists(DB_NAME).await.unwrap());
             second.stop().await.expect("stop");
         });
-        let _ = std::fs::remove_dir_all(&app_data_dir);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
