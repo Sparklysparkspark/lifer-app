@@ -129,9 +129,33 @@ interface ExifDateLike {
   second?: number;
 }
 
+const asDate = (v: unknown): ExifDateLike | null =>
+  v && typeof v === "object" && "toDate" in v ? (v as ExifDateLike) : null;
+
+// Most video carries no DateTimeOriginal: phones, GoPro, Sony and Canon write QuickTime's
+// CreationDate, CreateDate and MediaCreateDate (MXF its CreateDate). Only video falls back to them,
+// since a photo's EXIF CreateDate means something else (exifWritePlan).
+const VIDEO_DATE_TAGS = ["CreationDate", "CreateDate", "MediaCreateDate"] as const;
+
+function isVideoTags(tags: Record<string, unknown>): boolean {
+  const mime = typeof tags.MIMEType === "string" ? tags.MIMEType : "";
+  return mime.startsWith("video/") || mime === "application/mxf";
+}
+
 function dateTimeOriginal(tags: ExifTags | Record<string, unknown>): ExifDateLike | null {
-  const dt = (tags as Record<string, unknown>).DateTimeOriginal;
-  return dt && typeof dt === "object" && "toDate" in dt ? (dt as ExifDateLike) : null;
+  const record = tags as Record<string, unknown>;
+  const original = asDate(record.DateTimeOriginal);
+  if (original || !isVideoTags(record)) return original;
+  for (const key of VIDEO_DATE_TAGS) {
+    const dt = asDate(record[key]);
+    if (!dt) continue;
+    // QuickTime dates are UTC by the spec, yet many cameras store their own clock there, so a bare
+    // UTC reading is taken as the camera's wall clock with no zone, like an unzoned photo. A real
+    // offset (the phone's CreationDate, or one exiftool works out from GPS) stays.
+    const utcOnly = (dt as { tzoffsetMinutes?: number }).tzoffsetMinutes === 0 && record.GPSLatitude == null;
+    return utcOnly ? { ...dt, toDate: dt.toDate.bind(dt), toDateTime: dt.toDateTime?.bind(dt), hasZone: false } : dt;
+  }
+  return null;
 }
 
 // EXIF DateTimeOriginal is a wall-clock time with no zone. When the file says which zone

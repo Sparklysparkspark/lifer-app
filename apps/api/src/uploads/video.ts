@@ -243,9 +243,9 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
       let exif: ExtractedExif;
       let time: CaptureTime | null = null;
       try {
-        // exiftool reads QuickTime/MP4 metadata too. The capture time is DateTimeOriginal, as for
-        // photos (captureTimeFromTags); QuickTime's CreateDate isn't read. A video without those
-        // tags or GPS just gets null takenAt/lat/lon.
+        // exiftool reads QuickTime/MP4 metadata too. The capture time is DateTimeOriginal, else the
+        // video's own creation dates (captureTimeFromTags). A video without them or GPS just gets
+        // null takenAt/lat/lon.
         const tags = await readExifTags(tmpPath);
         exif = await extractExif(tmpPath, tags);
         time = captureTimeFromTags(tags);
