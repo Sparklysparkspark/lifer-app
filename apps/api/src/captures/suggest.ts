@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { pool } from "@lifer/core/db.js";
+import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import {
   rankSpeciesByEmbeddings,
@@ -130,6 +131,10 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
       );
       const embedding = vectorRes.rows[0]?.embedding;
       if (!embedding) return { suggestions: [] };
+      const sceneRes = await pool.query<{ embedding: number[] }>(
+        `SELECT embedding FROM capture_embeddings WHERE capture_id = $1 AND model_version = $2`,
+        [request.params.id, EMBEDDING_MODEL_VERSION],
+      );
       // Species on an eBird checklist this photo was matched to move up.
       const listed = new Set(
         (
@@ -150,7 +155,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         capture.taken_at,
         model.space,
         null,
-        { pinSpeciesId: capture.species_id },
+        { pinSpeciesId: capture.species_id, scene: sceneRes.rows[0]?.embedding ?? null },
       );
       const current = ranked[0]?.id === capture.species_id ? ranked.shift()! : null;
       const boosted = (s: (typeof ranked)[number]) => s.score + (listed.has(s.scientific_name) ? CHECKLIST_BOOST : 0);

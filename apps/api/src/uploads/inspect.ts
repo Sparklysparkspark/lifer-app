@@ -359,6 +359,8 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
                 5,
                 exif.localTakenAt,
                 suggestionModel.space,
+                null,
+                { scene: embedding },
               );
               if (frames && frames.length > 1)
                 burst = { uploadIds: frames.map((f) => f.uploadId).filter((id) => id !== uploadId), suggestions };

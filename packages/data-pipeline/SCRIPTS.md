@@ -421,6 +421,10 @@ species iNaturalist leaves without open photos are a later step.
   `reference_photo_blocklist` (shipped in the catalog), gallery images are deleted, and a map used
   as a main photo is replaced by the first real gallery photo. Hits above a margin of 0.06 are
   reliably maps or charts; between 0.02 and 0.06, review by eye.
+- `build-captive-species.ts`: writes `core/src/species/captiveSpecies.json`, the animals iNaturalist
+  users most often record as captive (zoos, aquariums, pets; at least 30 captive records). Species
+  matching offers them in every region, weighted by how captive the photo's scene looks. Rerun
+  before a catalog update: `npx tsx packages/data-pipeline/src/scripts/build-captive-species.ts`.
 - `build-portrait-prompt-vectors.ts`: one-time. Embeds the text prompts that tell portraits from
   eggs, nests, specimens, drawings and the like into `core/src/species/portraitPromptVectors.ts`.
   Rerun only when the prompts or the CLIP model change, then clear `portrait_kind` and

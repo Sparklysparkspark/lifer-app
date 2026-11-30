@@ -3,7 +3,7 @@
 // is brute-force cosine similarity in JS, which is fast enough at personal-library scale.
 import { monthlyFromWeekly } from "./seasonality.js";
 import { HUMAN_SCIENTIFIC_NAME } from "./neverListed.js";
-import { PET_SCIENTIFIC_NAMES } from "./pets.js";
+import { captiveScene, captiveWeight, clearKeptSpecies, keptSpecies, type Kept } from "./captive.js";
 import type { Pool, PoolClient } from "pg";
 import { ID_MODEL_VERSION } from "../config.js";
 import { log } from "../lib/log.js";
@@ -216,6 +216,8 @@ export interface CandidateEntry {
   is_vagrant: boolean | null;
   local_tier: string | null;
   seasonality: number[] | null;
+  /** Offered because it's kept as a pet or in zoos and aquariums, not from the region's list. */
+  kept?: Kept;
 }
 
 interface SpeciesStore {
@@ -233,7 +235,6 @@ const speciesStores = new Map<string, SpeciesStore>();
 const regionCatalogMemo = promiseMemo<string, CandidateEntry[] | null>(SUGGESTION_CACHE_TTL_MS);
 const regionCatalogCache = regionCatalogMemo.entries;
 const packSpeciesMemo = promiseMemo<"all", string[]>(SUGGESTION_CACHE_TTL_MS);
-const petSpeciesMemo = promiseMemo<"all", string[]>(SUGGESTION_CACHE_TTL_MS);
 // A user's checklist additions change by hand, so they're read again after a minute.
 const userAddedMemo = promiseMemo<string, string[]>(60_000);
 
@@ -241,7 +242,7 @@ export function invalidateSuggestionCache(): void {
   regionCatalogCache.clear();
   speciesStores.clear();
   packSpeciesMemo.entries.clear();
-  petSpeciesMemo.entries.clear();
+  clearKeptSpecies();
   userAddedMemo.entries.clear();
 }
 
@@ -562,16 +563,6 @@ function userAddedSpeciesIds(pool: Pool | PoolClient, userId: string, regionIds:
   });
 }
 
-function petSpeciesIds(pool: Pool | PoolClient): Promise<string[]> {
-  return petSpeciesMemo.get("all", () =>
-    pool
-      .query<{ id: string }>(`SELECT id FROM species WHERE scientific_name = ANY($1::text[]) ORDER BY id`, [
-        PET_SCIENTIFIC_NAMES,
-      ])
-      .then((res) => res.rows.map((r) => r.id)),
-  );
-}
-
 async function candidateEntries(
   pool: Pool | PoolClient,
   userId: string,
@@ -586,15 +577,22 @@ async function candidateEntries(
   // Apps outside Lifer get catalog species only: nothing added from iNaturalist.
   if (openOnly) return base.filter((e) => !e.species.is_other_taxa);
   const have = new Set(base.map((e) => e.species.species_id));
-  const added = [
-    ...new Set([...(await userAddedSpeciesIds(pool, userId, regionIds)), ...(await petSpeciesIds(pool))]),
-  ].filter((id) => !have.has(id));
+  const userAdded = new Set(await userAddedSpeciesIds(pool, userId, regionIds));
+  const kept = await keptSpecies(pool);
+  const added = [...new Set([...userAdded, ...kept.keys()])].filter((id) => !have.has(id));
   if (added.length === 0) return base;
   const store = await speciesVectors(pool, space, added);
   const extra: CandidateEntry[] = [];
   for (const id of added) {
     const species = store.get(id);
-    if (species) extra.push({ species, is_vagrant: null, local_tier: null, seasonality: null });
+    if (species)
+      extra.push({
+        species,
+        is_vagrant: null,
+        local_tier: null,
+        seasonality: null,
+        kept: userAdded.has(id) ? undefined : kept.get(id),
+      });
   }
   return [...base, ...extra];
 }
@@ -629,13 +627,13 @@ export async function rankSpeciesByEmbeddings(
   takenAt: Date | null = null,
   space: VectorSpace = CLIP_SPACE,
   excludeSpeciesId: string | null = null,
-  opts: { openOnly?: boolean; pinSpeciesId?: string } = {},
+  opts: { openOnly?: boolean; pinSpeciesId?: string; scene?: ArrayLike<number> | null } = {},
 ): Promise<SpeciesSuggestion[]> {
   if (embeddings.length === 0) return [];
   const [ranked] = await rankSpeciesBatch(
     pool,
     userId,
-    [{ embeddings, takenAt }],
+    [{ embeddings, takenAt, scene: opts.scene }],
     regionId,
     limit,
     space,
@@ -650,7 +648,8 @@ export async function rankSpeciesByEmbeddings(
 export async function rankSpeciesBatch(
   pool: Pool | PoolClient,
   userId: string,
-  items: { embeddings: ArrayLike<number>[]; takenAt: Date | null }[],
+  // scene: the whole photo's CLIP vector, which tells a zoo, aquarium or home from the wild.
+  items: { embeddings: ArrayLike<number>[]; takenAt: Date | null; scene?: ArrayLike<number> | null }[],
   regionId: string | null,
   limit = 5,
   space: VectorSpace = CLIP_SPACE,
@@ -664,21 +663,26 @@ export async function rankSpeciesBatch(
     candidateEntries(pool, userId, regionId, space, openOnly),
     yourVectorsBySpecies(pool, userId, space),
   ]);
-  return items.map(({ embeddings, takenAt }) =>
-    embeddings.length === 0
-      ? []
-      : rankCandidates(
-          entries,
-          yours,
-          embeddings,
-          limit,
-          takenAt,
-          space,
-          excludeSpeciesId,
-          openOnly,
-          RANKING_DEFAULTS,
-          opts.pinSpeciesId ?? null,
-        ),
+  const kept = !openOnly && entries.some((e) => e.kept === "captive");
+  return Promise.all(
+    items.map(async ({ embeddings, takenAt, scene }) => {
+      if (embeddings.length === 0) return [];
+      const weight = kept ? captiveWeight(await captiveScene(scene)) : 1;
+      const ranked = rankCandidates(
+        entries,
+        yours,
+        embeddings,
+        limit,
+        takenAt,
+        space,
+        excludeSpeciesId,
+        openOnly,
+        RANKING_DEFAULTS,
+        opts.pinSpeciesId ?? null,
+        weight,
+      );
+      return ranked;
+    }),
   );
 }
 
@@ -694,6 +698,8 @@ export function rankCandidates(
   openOnly: boolean,
   tuning: RankingTuning = RANKING_DEFAULTS,
   pinSpeciesId: string | null = null,
+  /** The weight of captive species from outside the region's list (captive.ts). */
+  captiveFactor = 1,
 ): SpeciesSuggestion[] {
   const scored: SpeciesSuggestion[] = [];
   const bestImageScores: number[] = [];
@@ -723,7 +729,7 @@ export function rankCandidates(
       : occurrenceAdjustment(
           { isVagrant: entry.is_vagrant, localTier: entry.local_tier, seasonality: entry.seasonality },
           takenAt,
-        );
+        ) * (entry.kept === "captive" ? captiveFactor : 1);
     let bestScore = -Infinity;
     let bestFrame = embeddings[0];
     let best = targets[0];
@@ -902,12 +908,16 @@ export async function suggestSpeciesForFrames(
     } catch (err) {
       log.warn({ err }, "The identification model failed on this photo; suggesting with CLIP instead");
     }
+    // No scene vector here: CLIP would be a second model run on the photo. The outing still counts.
     if (embeddings) return rankSpeciesByEmbeddings(pool, userId, embeddings, regionId, limit, takenAt, ID_SPACE);
   }
   const embeddings = (
     await Promise.all(frames.map((frame) => suggestionVectors(frame, "clip-crop", { key, priority })))
   ).flat();
-  return rankSpeciesByEmbeddings(pool, userId, embeddings, regionId, limit, takenAt, CLIP_SPACE);
+  // One frame's vectors are its crop and the whole photo, and the whole photo is the scene.
+  return rankSpeciesByEmbeddings(pool, userId, embeddings, regionId, limit, takenAt, CLIP_SPACE, null, {
+    scene: frames.length === 1 ? (embeddings[1] ?? null) : null,
+  });
 }
 
 // Warm-up is best effort, but a broken model or database should still show when debugging.

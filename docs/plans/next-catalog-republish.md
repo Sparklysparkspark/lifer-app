@@ -612,6 +612,9 @@ manatus`) with taxon class `actinopterygii` (fish), although its order is Sireni
    possible match in every region, but only once the catalog has it with a photo. Add Domestic Dog
    (`Canis familiaris`, iNaturalist taxon 47144), which is missing so dogs can only match Gray Wolf.
    Give Domestic Guinea Pig and Ball Python reference photos; without one they're never offered.
+   Domestic Dog's gallery should span very different dogs (small and large, long and short coats,
+   upright and floppy ears) so a husky isn't matched as a Gray Wolf. Rerun `build-captive-species.ts`
+   too, so zoo and aquarium animals new to iNaturalist's captive records are offered.
 10. **Rebuild the packs and the catalog seed.** Check the gate (`src/pipeline/gate.ts`), then **ask the
     maintainer before publishing**.
     - Publish `pack-index-lite.json` (no `scientificNames`, about 3.9 MB) next to the full
