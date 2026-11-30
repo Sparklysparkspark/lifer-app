@@ -22,11 +22,11 @@ Releases are built only by GitHub Actions ([release.yml](https://github.com/Spar
 
 ## Team and roles
 
-| Role | Who | Responsibility |
-|---|---|---|
-| Author (committer) | [@Sparklysparkspark](https://github.com/Sparklysparkspark), maintainer | Writes and commits Lifer's code. |
-| Reviewer | [@Sparklysparkspark](https://github.com/Sparklysparkspark) | Reviews and approves every outside contribution before it's merged ([review process](./contributing/review-process.md)). |
-| Approver | [@Sparklysparkspark](https://github.com/Sparklysparkspark) | Approves each release's signing request. |
+| Role               | Who                                                                    | Responsibility                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Author (committer) | [@Sparklysparkspark](https://github.com/Sparklysparkspark), maintainer | Writes and commits Lifer's code.                                                                                         |
+| Reviewer           | [@Sparklysparkspark](https://github.com/Sparklysparkspark)             | Reviews and approves every outside contribution before it's merged ([review process](./contributing/review-process.md)). |
+| Approver           | [@Sparklysparkspark](https://github.com/Sparklysparkspark)             | Approves each release's signing request.                                                                                 |
 
 Everyone with these roles uses multi-factor authentication on GitHub and SignPath. Outside contributors can't merge, tag a release or approve signing.
 
