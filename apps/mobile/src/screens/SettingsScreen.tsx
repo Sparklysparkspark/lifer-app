@@ -9,7 +9,7 @@ import { usage } from "../media/cache";
 import type { SmartStatus } from "../search/smartSearch";
 import { photoCount } from "../store/library";
 import { useNav } from "../navigation/types";
-import { THUMB_CAPS, type AppearancePref } from "../store/settings";
+import { NO_CAP, THUMB_CAPS, type AppearancePref } from "../store/settings";
 import { GroupFooter, GroupHeader, InsetGroup, ListRow, Screen, SwitchRow } from "../ui";
 import { NAME_ORDER_LABEL } from "../labels";
 
@@ -63,6 +63,7 @@ export function SettingsScreen() {
     photos: await photoCount(db),
   }));
   const bytes = (n: number) => sizeText(t, n);
+  const capText = (n: number) => (n === NO_CAP ? t("settings.noLimit") : bytes(n));
   const hub = app.paired ? t(hubLabelKey(app.paired.hub.kind)) : "";
   const line = syncLine({
     syncing: app.sync.syncing,
@@ -204,7 +205,7 @@ export function SettingsScreen() {
         <ListRow
           title={t("settings.photoCache")}
           subtitle={t("settings.cacheUsed", { used: bytes(data?.usage.thumb ?? 0) })}
-          value={bytes(app.settings.thumbCapBytes)}
+          value={capText(app.settings.thumbCapBytes)}
           chevron={false}
         />
         <ListRow title={t("settings.clearCache")} destructive onPress={() => confirmClear("thumbs")} chevron={false} />
@@ -220,7 +221,7 @@ export function SettingsScreen() {
         {THUMB_CAPS.map((c) => (
           <ListRow
             key={c}
-            title={bytes(c)}
+            title={capText(c)}
             selected={app.settings.thumbCapBytes === c}
             onPress={() => void app.updateSettings({ thumbCapBytes: c })}
           />

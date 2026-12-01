@@ -300,6 +300,7 @@
     "namesCommon": "Common",
     "namesScientific": "Scientific",
     "photosOnPhone": "Offline data",
+    "noLimit": "No limit",
     "cacheSize": "Keep up to",
     "smartSearch": "Smart search offline",
     "smartReady": "{size} on this phone. Search works with no signal.",

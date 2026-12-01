@@ -25,7 +25,19 @@ export interface Settings {
 }
 
 export const GB = 1024 ** 3;
-export const THUMB_CAPS = [250 * 1024 ** 2, 500 * 1024 ** 2, GB, 2 * GB, 4 * GB] as const;
+/** The person's choice of how much the phone keeps; NO_CAP keeps everything until they clear it. */
+export const NO_CAP = Number.MAX_SAFE_INTEGER;
+export const THUMB_CAPS = [
+  250 * 1024 ** 2,
+  500 * 1024 ** 2,
+  GB,
+  2 * GB,
+  4 * GB,
+  8 * GB,
+  16 * GB,
+  32 * GB,
+  NO_CAP,
+] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   appearance: "system",
