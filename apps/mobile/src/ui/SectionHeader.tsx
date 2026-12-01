@@ -63,7 +63,14 @@ export function SectionHeader({ title, count, group, label, onToggle, collapsed,
     </View>
   );
   return onToggle ? (
-    <Tap label={spoken} hint={hint} role="button" onPress={onToggle} style={{ backgroundColor: colors.canvas }}>
+    <Tap
+      label={spoken}
+      hint={hint}
+      role="button"
+      expanded={!collapsed}
+      onPress={onToggle}
+      style={{ backgroundColor: colors.canvas }}
+    >
       {row}
     </Tap>
   ) : (

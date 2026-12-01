@@ -2,6 +2,7 @@ import { describe, expect, it } from "@jest/globals";
 import "@testing-library/react-native/matchers";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { getMark } from "../store/marks";
+import { loadSettings } from "../store/settings";
 import { barItem, harness, nav, renderApp } from "../testing/harness";
 import { seedLife } from "../testing/seed";
 import { SpeciesScreen } from "./SpeciesScreen";
@@ -62,6 +63,13 @@ describe("SpeciesScreen", () => {
     expect(await screen.findByText("A large white swan.")).toBeOnTheScreen();
     expect(screen.getByText("Wikipedia contributors, CC BY-SA")).toBeOnTheScreen();
     expect(screen.getByLabelText("Observations by week in Norfolk")).toBeOnTheScreen();
+
+    // The header folds the whole section, says so to VoiceOver, and the choice is kept for every species.
+    await fireEvent.press(screen.getByRole("button", { name: "About", expanded: true }));
+    await waitFor(() => expect(screen.queryByText("A large white swan.")).toBeNull());
+    expect(screen.queryByLabelText("Observations by week in Norfolk")).toBeNull();
+    expect(screen.getByRole("button", { name: "About", expanded: false })).toBeOnTheScreen();
+    await waitFor(async () => expect((await loadSettings(h.db)).aboutCollapsed).toBe(true));
   });
 
   it("a sensitive species says its locations are never shown", async () => {

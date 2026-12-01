@@ -28,6 +28,8 @@ export interface Settings {
   hiddenTripBar: string | null;
   /** The Albums tab's last segment. */
   albumsSegment: "albums" | "trips";
+  /** The species page's About folded away, on every species until opened again. */
+  aboutCollapsed: boolean;
 }
 
 export const GB = 1024 ** 3;
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   offlineIdWifiOnly: true,
   hiddenTripBar: null,
   albumsSegment: "albums",
+  aboutCollapsed: false,
 };
 
 export async function loadSettings(db: Db): Promise<Settings> {

@@ -23,6 +23,8 @@ interface Props {
   selected?: boolean;
   /** A switch's state; with role "switch". */
   checked?: boolean;
+  /** A disclosure's state: whether what it folds is showing. */
+  expanded?: boolean;
   disabled?: boolean;
   /** Extra VoiceOver actions (the same choices as the long press menu, MR12). */
   actions?: TapAction[];
@@ -42,6 +44,7 @@ export function Tap({
   role = "button",
   selected,
   checked,
+  expanded,
   disabled,
   actions,
   style,
@@ -58,6 +61,7 @@ export function Tap({
         disabled: !!disabled,
         ...(selected === undefined ? {} : { selected }),
         ...(checked === undefined ? {} : { checked }),
+        ...(expanded === undefined ? {} : { expanded }),
       }}
       accessibilityActions={actions?.map((a) => ({ name: a.name, label: a.label }))}
       onAccessibilityAction={(e: AccessibilityActionEvent) =>

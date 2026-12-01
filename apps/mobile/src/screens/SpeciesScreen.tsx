@@ -15,7 +15,7 @@ import { listRegions } from "../store/regions";
 import { groupOf } from "../theme/groups";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { Button, Icon, Note, SeasonChart, showActions, type IconName } from "../ui";
+import { Button, Icon, Note, SeasonChart, SectionHeader, showActions, type IconName } from "../ui";
 import { dateText } from "../format/dates";
 import { useSpeciesActions } from "./parts/useSpeciesActions";
 import { useSpeciesAbout } from "./parts/useSpeciesAbout";
@@ -140,7 +140,6 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const shaped = all.map((p) => ({ ...p, name }));
   const group = groupOf(species?.taxonClass ?? null);
   const sensitive = !!species && app.isSensitive(scientificName, species.sensitive);
-  const photographed = species?.status === "photographed";
   const region = view.region ? data.regions.find((r) => r.key === view.region)?.name : null;
   // The region's tier named in full ("Uncommon in British Columbia"), then the worldwide one (U2).
   const pills = tierPills(
@@ -177,6 +176,7 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
     ...(mark?.needsBetterPhoto ? [t("species.needsBetter")] : []),
   ];
   const long = (about?.description?.length ?? 0) > 360;
+  const aboutCollapsed = app.settings.aboutCollapsed;
   const chartLabel = about?.regionName ? t("species.byWeekIn", { region: about.regionName }) : t("species.byWeek");
   const openHero = (p: string) => {
     const i = all.findIndex((x) => x.photoId === p);
@@ -281,14 +281,16 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
               </View>
             ) : null}
 
-            {about?.description ? (
-              <View style={{ paddingHorizontal: 20, paddingTop: 24, gap: 6 }}>
-                <Text
-                  accessibilityRole="header"
-                  style={{ color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }}
-                >
-                  {t("species.about")}
-                </Text>
+            {/* The description and the weekly chart fold together under one header; the choice holds for every species. */}
+            {about?.description || about?.weeklyFrequency ? (
+              <SectionHeader
+                title={t("species.about")}
+                collapsed={aboutCollapsed}
+                onToggle={() => void app.updateSettings({ aboutCollapsed: !aboutCollapsed })}
+              />
+            ) : null}
+            {about?.description && !aboutCollapsed ? (
+              <View style={{ paddingHorizontal: 20, gap: 6 }}>
                 <Text
                   numberOfLines={long && !more ? 6 : undefined}
                   style={{ color: colors.ink, fontSize: type.callout.size, lineHeight: 22 }}
@@ -310,8 +312,8 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
                 ) : null}
               </View>
             ) : null}
-            {about?.weeklyFrequency ? (
-              <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 8 }}>
+            {about?.weeklyFrequency && !aboutCollapsed ? (
+              <View style={{ paddingHorizontal: 20, paddingTop: about.description ? 20 : 0, gap: 8 }}>
                 <Text style={{ color: colors.muted, fontSize: type.footnote.size, fontWeight: "600" }}>
                   {chartLabel}
                 </Text>
