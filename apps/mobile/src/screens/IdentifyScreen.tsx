@@ -9,7 +9,6 @@ import { keepMine, loadChecks, rememberCheck, vectorText, type Recent } from "..
 import type { Identification, PhotoMeta } from "../identify/offlineId";
 import { photoMeta } from "../identify/photoMeta";
 import { currentPosition } from "../location/position";
-import { sizeText } from "../format/sizeText";
 import { useHeader } from "../navigation/useHeader";
 import { useTabClearance } from "../navigation/clearance";
 import { useNav } from "../navigation/types";
@@ -35,7 +34,6 @@ import { verdictKey, verdictShort } from "./parts/verdict";
 import {
   DisagreeCard,
   Matching,
-  OfferCard,
   ProbableCard,
   SEARCH_THUMB,
   SpeciesThumb,
@@ -90,16 +88,18 @@ export function IdentifyScreen() {
   const checks = (recent ?? []).filter((r) => bySci.has(r.scientificName));
   const disagree = (recent ?? []).find((r) => r.hubSuggests);
   const ready = app.offlineId.ready;
-  const offer =
-    !!app.paired &&
+  // Set up by pairing alone: while the download runs, a quiet line says so and name search works.
+  const preparing =
+    !ready &&
     app.offlineId.supported &&
-    !app.settings.offlineId &&
-    !app.settings.offlineIdOfferHidden &&
-    id.offerBytes !== 0;
-
-  useEffect(() => {
-    if (offer) void app.offlineId.probe();
-  }, [offer, app.offlineId]);
+    app.settings.offlineId &&
+    (id.phase === "idle" || id.phase === "downloading" || id.phase === "syncing" || id.phase === "waiting");
+  const preparingText =
+    id.phase === "waiting"
+      ? t("identify.preparingWifi")
+      : id.phase === "downloading" && id.total
+        ? t("identify.preparingPercent", { percent: Math.floor((100 * id.done) / id.total) })
+        : t("identify.preparing");
 
   // A pick from the list or a recent check opens the verdict over the photo.
   const check = (scientificName: string, uri: string | null = photo?.uri ?? null) =>
@@ -181,12 +181,6 @@ export function IdentifyScreen() {
       setError(t("identify.cameraFailed"));
     }
   }
-
-  const download = () =>
-    void app
-      .updateSettings({ offlineId: true })
-      .then(() => app.offlineId.refresh())
-      .then(app.bump);
 
   const compare = (selected: string, options: { scientificName: string; percent?: number }[], uri: string | null) =>
     uri ? nav.navigate("Compare", { photo: { uri }, options, selected, confirm: true }) : check(selected, null);
@@ -384,12 +378,10 @@ export function IdentifyScreen() {
           ) : (
             results(match.result)
           )
-        ) : !photo && offer ? (
-          <OfferCard
-            size={id.offerBytes ? sizeText(t, id.offerBytes) : null}
-            onDownload={download}
-            onLater={() => void app.updateSettings({ offlineIdOfferHidden: true })}
-          />
+        ) : photo && preparing ? (
+          <View style={{ paddingHorizontal: 20 }}>
+            <Note text={preparingText} />
+          </View>
         ) : checks.length > 0 ? (
           <>
             <GroupHeader text={t("identify.recent")} />

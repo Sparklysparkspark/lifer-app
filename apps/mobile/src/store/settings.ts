@@ -18,12 +18,12 @@ export interface Settings {
   nameOrder: "common" | "scientific";
   /** Smart search offline: the hub's text encoder and photo vectors kept on the phone. On until the person removes it. */
   smartSearch: boolean;
-  /** Offline identification: on once the person asks for the download, until they remove it. */
+  /** Offline identification: on by default where the phone can run it, so pairing is the only setup. */
   offlineId: boolean;
+  /** The person turned offline identification on or off themselves; until then it follows the default. */
+  offlineIdChosen: boolean;
   /** Its model downloads only on Wi-Fi. */
   offlineIdWifiOnly: boolean;
-  /** The person answered Not now to the download offer on Identify. */
-  offlineIdOfferHidden: boolean;
   /** The trip whose bar above the tab bar the person hid (it returns with the next trip). */
   hiddenTripBar: string | null;
   /** The Albums tab's last segment. */
@@ -52,15 +52,18 @@ export const DEFAULT_SETTINGS: Settings = {
   showcaseFeaturedOnly: false,
   nameOrder: "common",
   smartSearch: true,
-  offlineId: false,
+  offlineId: true,
+  offlineIdChosen: false,
   offlineIdWifiOnly: true,
-  offlineIdOfferHidden: false,
   hiddenTripBar: null,
   albumsSegment: "albums",
 };
 
 export async function loadSettings(db: Db): Promise<Settings> {
-  return { ...DEFAULT_SETTINGS, ...((await getMeta<Partial<Settings>>(db, "settings")) ?? {}) };
+  const saved = (await getMeta<Partial<Settings>>(db, "settings")) ?? {};
+  // Saved before it was on by default, an untouched false was only the old default.
+  if (!saved.offlineIdChosen) delete saved.offlineId;
+  return { ...DEFAULT_SETTINGS, ...saved };
 }
 
 export const saveSettings = (db: Db, s: Settings): Promise<void> => setMeta(db, "settings", s);

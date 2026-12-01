@@ -149,49 +149,6 @@ export function Matching() {
   );
 }
 
-/** The first-use offer of the model download. */
-export function OfferCard({
-  size,
-  onDownload,
-  onLater,
-}: {
-  size: string | null;
-  onDownload: () => void;
-  onLater: () => void;
-}) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  return (
-    <View
-      style={{
-        marginHorizontal: spacing.gutter,
-        padding: spacing.item,
-        borderRadius: radius.group,
-        backgroundColor: colors.fill,
-        gap: 8,
-      }}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Icon name="download" size={24} color={colors.link} />
-        <Text
-          accessibilityRole="header"
-          style={{ color: colors.ink, fontSize: type.headline.size, fontWeight: "700", flexShrink: 1 }}
-        >
-          {t("identify.offerTitle")}
-        </Text>
-      </View>
-      <Text style={{ color: colors.ink, fontSize: type.body.size }}>{t("identify.offerLine")}</Text>
-      <Text style={{ color: colors.muted, fontSize: type.footnote.size }}>
-        {size ? t("identify.offerSize", { size }) : t("identify.offerNoSize")}
-      </Text>
-      <View style={{ flexDirection: "row", gap: 10, paddingTop: 6 }}>
-        <Button label={t("identify.download")} onPress={onDownload} grow={1} />
-        <Button variant="secondary" label={t("regionsSetup.skip")} onPress={onLater} grow={1} />
-      </View>
-    </View>
-  );
-}
-
 /** The computer's confident pick differs from a species the person chose: said once, theirs stays. */
 export function DisagreeCard({
   photoUri,

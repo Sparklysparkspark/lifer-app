@@ -122,7 +122,8 @@ describe("SettingsScreen smart search", () => {
   it("paired and not downloaded yet: says it starts at the next sync", async () => {
     const h = await harness({ paired: true });
     await renderApp(<SettingsScreen />, h);
-    expect(await screen.findByText("Starts at the next sync")).toBeOnTheScreen();
+    // Smart search and offline identification both start on their own.
+    expect((await screen.findAllByText("Starts at the next sync")).length).toBeGreaterThan(0);
   });
 
   it("on its own with photos: says downloads are not set up yet", async () => {
@@ -133,7 +134,7 @@ describe("SettingsScreen smart search", () => {
 });
 
 describe("SettingsScreen offline identification", () => {
-  it("paired: offers the download, and with it on shows the model, the species data and Remove", async () => {
+  it("paired: on by default with the model, the species data and Remove; removed, it offers the download again", async () => {
     jest
       .spyOn(Alert, "alert")
       .mockImplementation((_t, _m, buttons) => void buttons?.find((b) => b.style === "destructive")?.onPress?.());
@@ -145,13 +146,24 @@ describe("SettingsScreen offline identification", () => {
       },
     });
     await renderApp(<SettingsScreen />, h);
-    expect(await screen.findByRole("button", { name: "Download offline identification" })).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole("button", { name: "Download offline identification" }));
     expect(await screen.findByRole("button", { name: "Remove offline identification" })).toBeOnTheScreen();
     expect(screen.getByText("Download on Wi-Fi only")).toBeOnTheScreen();
     expect((await loadSettings(h.db)).offlineId).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Remove offline identification" }));
     expect(await screen.findByRole("button", { name: "Download offline identification" })).toBeOnTheScreen();
+    expect(await loadSettings(h.db)).toMatchObject({ offlineId: false, offlineIdChosen: true });
+    await fireEvent.press(screen.getByRole("button", { name: "Download offline identification" }));
+    expect(await screen.findByRole("button", { name: "Remove offline identification" })).toBeOnTheScreen();
+    expect((await loadSettings(h.db)).offlineId).toBe(true);
+  });
+
+  it("turns on for a phone that saved the old off default, but keeps a person's own off", async () => {
+    const h = await harness({
+      paired: true,
+      seed: async (db) => setMeta(db, "settings", { offlineId: false, offlineIdWifiOnly: true }),
+    });
+    expect((await loadSettings(h.db)).offlineId).toBe(true);
+    await setMeta(h.db, "settings", { offlineId: false, offlineIdChosen: true });
     expect((await loadSettings(h.db)).offlineId).toBe(false);
   });
 

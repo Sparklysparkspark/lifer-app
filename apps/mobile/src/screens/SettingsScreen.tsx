@@ -167,7 +167,7 @@ export function SettingsScreen() {
   const idBusy = idOn && (id.phase === "downloading" || (id.phase === "waiting" && id.modelBytes === 0));
   const stopId = () =>
     void app
-      .updateSettings({ offlineId: false })
+      .updateSettings({ offlineId: false, offlineIdChosen: true })
       .then(() => app.offlineId.remove())
       .then(app.bump);
   const confirmRemoveId = () =>
@@ -177,7 +177,7 @@ export function SettingsScreen() {
     ]);
   const startId = () =>
     void app
-      .updateSettings({ offlineId: true })
+      .updateSettings({ offlineId: true, offlineIdChosen: true })
       .then(() => app.offlineId.refresh())
       .then(app.bump);
 
@@ -271,7 +271,7 @@ export function SettingsScreen() {
         </>
       ) : null}
 
-      {app.paired || idOn || id.modelBytes > 0 ? (
+      {app.paired || id.modelBytes > 0 ? (
         <>
           <GroupHeader text={t("settings.idTitle")} />
           <InsetGroup>

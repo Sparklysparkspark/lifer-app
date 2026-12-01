@@ -60,7 +60,6 @@ export interface IdStatus {
   /** The model and detector on the phone. */
   modelBytes: number;
   /** What the hub's model would take, once known: for the download offer. */
-  offerBytes: number | null;
   species: number;
   refBytes: number;
 }
@@ -101,7 +100,6 @@ export class OfflineId {
     done: 0,
     total: 0,
     modelBytes: 0,
-    offerBytes: null,
     species: 0,
     refBytes: 0,
   };
@@ -153,19 +151,6 @@ export class OfflineId {
       species: stats.species,
       refBytes: stats.bytes,
     });
-  }
-
-  /** Asks the hub what the download would be, for the offer. Quiet when it can't say. */
-  async probe(): Promise<void> {
-    const api = this.d.api();
-    if (!api || this.snapshot.offerBytes !== null || !this.supported) return;
-    try {
-      const m = await api.get<Manifest>(IMAGE_MODEL.manifestPath, 10_000);
-      if (!m.available || m.pipelineVersion !== EMBED_PIPELINE_VERSION) return this.set({ offerBytes: 0 });
-      this.set({ offerBytes: m.files.reduce((n, f) => n + f.size, 0) });
-    } catch {
-      // Offline: the offer shows without a size.
-    }
   }
 
   /** Brings the model and the species up to date. One run at a time; a wait for Wi-Fi is just a wait. */

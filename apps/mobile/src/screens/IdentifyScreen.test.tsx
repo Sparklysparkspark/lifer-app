@@ -106,13 +106,18 @@ describe("IdentifyScreen with offline identification", () => {
     return h;
   }
 
-  it("offers the download once paired; Not now hides it for good", async () => {
+  it("needs no setup beyond pairing: no download offer, and a picked photo says it's getting ready", async () => {
+    jest
+      .mocked(ImagePicker.launchImageLibraryAsync)
+      .mockResolvedValueOnce({ canceled: false, assets: [{ uri: "file:///bird.jpg", exif: null }] } as never);
     const h = await harness({ paired: true, seed: seedLife });
+    expect((await loadSettings(h.db)).offlineId).toBe(true);
+    jest.spyOn(h.boot.offlineId, "ready", "get").mockReturnValue(false);
+    Object.defineProperty(h.boot.offlineId, "supported", { value: true });
     await renderApp(<IdentifyScreen />, h);
-    expect(await screen.findByText("Offline identification")).toBeOnTheScreen();
-    expect(screen.getByText("Downloads on Wi-Fi.")).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
-    expect((await loadSettings(h.db)).offlineIdOfferHidden).toBe(true);
+    expect(screen.queryByText("Download")).toBeNull();
+    await fireEvent.press(await screen.findByRole("button", { name: "Choose photo" }));
+    expect(await screen.findByText(/Offline identification (is getting ready|downloads on Wi-Fi)/)).toBeOnTheScreen();
   });
 
   it("a sure match: the top pick with its lifer verdict, the others below, provisional until the hub checks", async () => {
