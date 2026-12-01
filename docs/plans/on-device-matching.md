@@ -29,8 +29,8 @@ authority when the photo syncs.
 1. **Model from the hub.** `GET /companion/v1/model/image` returns the hub's active suggestion model
    (the same int8 file it runs on CPU) plus the detector, and the pipeline version. Files served with
    Range support over the paired connection; the phone reuses `ensureModel`.
-2. **One deduped reference store** keyed by scientific name: ref, gallery and text vectors as int8 with a
-   per-vector scale, plus genus/family/order. An index endpoint lists the union of installed packs, the
+2. **One deduped reference store** keyed by scientific name: ref, gallery and text vectors as float16
+   (decision 4), plus genus/family/order. An index endpoint lists the union of installed packs, the
    user's species and user-added ones with a hash each; the phone fetches only what changed, after
    `mirrorRegions`, and deletes orphans. A model change wipes and refetches. Seasonality rides on the
    checklist items so priors match.
@@ -64,7 +64,7 @@ prompt before the model is downloaded, the hub-disagrees note.
 ## Sizes and performance (this library)
 
 - Installed checklists: 6,564 distinct species (dedupe saves about 28%). BioCLIP vectors: 5,722 ref,
-  20,192 gallery, 6,564 text: about 25 MB int8 (50 MB float16). The catalog-wide worst case is about
+  20,192 gallery, 6,564 text: about 50 MB float16. The catalog-wide worst case is about
   275 MB, so only the installed union is sent.
 - One-time download: 308 MB model + 13 MB detector, Wi-Fi by default.
 - Target 4 s or less per photo on an iPhone 13 / Pixel 7 (two ViT-L passes plus YOLO); scoring about
@@ -77,7 +77,6 @@ prompt before the model is downloaded, the hub-disagrees note.
 - Memory pressure: gate by RAM, release eagerly, fall back to name search on failure.
 - The hub switching model spaces: manifest version wipes and refetches.
 - Candidate sets differ from the hub's region-scoped set for GPS photos: the hub overrides on sync.
-- If int8 storage flips any fixture's top 5, store float16 (50 MB) instead.
 
 ## Tests
 
@@ -91,3 +90,8 @@ hint), int8 vs float16 storage parity, index diff sync, resumable download, allo
    photo's location when known.
 3. int8 on the CPU first (the desktop's own file); fp16 on the Neural Engine only if the benchmark
    misses 4 s.
+4. Reference vectors are stored as float16. On the stage 1 fixture, int8 with a per-vector scale
+   reordered the top 5 of 2 of 30 photos with BioCLIP (9 with CLIP, 2 of them a different top pick).
+   Even float16 against the desktop's float32 changes 1 of 30 per space, at score ties the ranking
+   can't settle (which frame wins the text blend, the relevance cut), so stage 4's ranking parity
+   compares against the fixture's float16 expectations.

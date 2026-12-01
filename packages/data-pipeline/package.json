@@ -47,6 +47,7 @@
     "top-up-galleries": "tsx src/scripts/top-up-galleries.ts",
     "restore-published-rows": "tsx src/scripts/restore-published-rows.ts",
     "benchmark-matching": "tsx src/scripts/benchmark-matching.ts",
+    "on-device-parity": "tsx src/scripts/on-device-parity.ts",
     "calibrate-smart-tags": "tsx src/scripts/calibrate-smart-tags.ts",
     "label-smart-tags": "tsx src/scripts/label-smart-tags.ts"
   },
