@@ -48,15 +48,18 @@ describe("GalleryScreen", () => {
     expect(await screen.findByText(/September 2026/)).toBeOnTheScreen();
   });
 
-  it("at 16 across the grid is continuous whatever the layout, and the choice returns at fewer columns", async () => {
-    const h = await harness({ mode: "standalone", seed: seedLife });
+  it("at 16 across (set by pinching) the grid is continuous whatever the layout; the View menu has no grid sizes", async () => {
+    const h = await harness({
+      mode: "standalone",
+      seed: async (db) => (await seedLife(db), await setMeta(db, "galleryView", { columns: 16, layout: "date" })),
+    });
     await renderApp(<GalleryScreen />, h);
-    expect(await screen.findByText(/September 2026/)).toBeOnTheScreen();
-    await barItem("16 across").press();
-    await waitFor(() => expect(screen.queryByText(/September 2026/)).not.toBeOnTheScreen());
-    expect(screen.getAllByRole("imagebutton")).toHaveLength(3);
-    await barItem("3 across").press();
-    expect(await screen.findByText(/September 2026/)).toBeOnTheScreen();
+    await waitFor(() => expect(screen.getAllByRole("imagebutton")).toHaveLength(3));
+    expect(screen.queryByText(/September 2026/)).not.toBeOnTheScreen();
+    expect(() => barItem("By date")).not.toThrow();
+    expect(() => barItem("Aspect ratio grid")).not.toThrow();
+    expect(() => barItem("16 across")).toThrow();
+    expect(() => barItem("1 across")).toThrow();
   });
 
   it("searches offline by species name from the plural, and by place", async () => {
@@ -145,8 +148,6 @@ describe("GalleryScreen", () => {
     expect(await screen.findByText("3 photos match")).toBeOnTheScreen();
     await barItem("Filters, 1 on").press();
     expect(nav().navigate).toHaveBeenCalledWith("Filters", { scope: "gallery" });
-    await barItem("1 across").press();
-    await waitFor(() => expect(screen.getAllByRole("imagebutton")).toHaveLength(3));
     await barItem("Aspect ratio grid").press();
     await waitFor(() => expect(screen.getAllByRole("imagebutton")).toHaveLength(3));
   });

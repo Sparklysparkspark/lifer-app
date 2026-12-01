@@ -113,6 +113,7 @@ export interface LibraryFilter {
   /** Taxon classes of the chosen animal groups. */
   taxonClasses?: string[];
   tripId?: string;
+  albumId?: string;
   year?: string;
   /** As the desktop's RAW files filter: hide or show only photos whose only file is a RAW. */
   raw?: "hide" | "only";
@@ -147,6 +148,10 @@ export function libraryShapes(db: Db, filter: LibraryFilter = {}, limit = -1): P
   if (filter.tripId) {
     where.push("c.trip_id = ?");
     params.push(filter.tripId);
+  }
+  if (filter.albumId) {
+    where.push("c.id IN (SELECT capture_id FROM album_captures WHERE album_id = ?)");
+    params.push(filter.albumId);
   }
   if (filter.year) {
     where.push("substr(c.taken_at, 1, 4) = ?");
@@ -256,14 +261,6 @@ export async function listAlbums(db: Db): Promise<AlbumRow[]> {
     }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
-
-export const albumPhotos = (db: Db, albumId: string): Promise<GridPhoto[]> =>
-  db.all<GridPhoto>(
-    `SELECT c.photo_id AS photoId, c.taken_at AS takenAt FROM album_captures ac JOIN captures c ON c.id = ac.capture_id
-     WHERE ac.album_id = ? AND c.photo_id IS NOT NULL AND c.hidden = 0 AND c.kind = 'image'
-     ORDER BY c.taken_at IS NULL, c.taken_at DESC, c.id`,
-    [albumId],
-  );
 
 export interface SpeciesFacts {
   firstPhotographed: string | null;

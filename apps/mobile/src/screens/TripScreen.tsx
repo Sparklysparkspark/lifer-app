@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Alert, FlatList, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal } from "../app/AppContext";
+import { useScopedPhotos } from "../collection/scopedPhotos";
 import { rangeText } from "../format/dates";
 import { useHeader } from "../navigation/useHeader";
 import { useNav, type RootParams } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
 import { nearTargets } from "../store/browse";
-import { endLocalTrip, listTrips, tripPhotos } from "../store/library";
+import { endLocalTrip, listTrips } from "../store/library";
 import { regionKeysByHubId, regionProgress } from "../store/regions";
 import { groupOf } from "../theme/groups";
 import { type } from "../theme/theme";
@@ -32,6 +33,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
   const nav = useNav();
   const app = useApp();
   const [part, setPart] = useState<Part>("targets");
+  const scoped = useScopedPhotos({ tripId: id });
 
   const { data } = useLocal(
     async (db) => {
@@ -41,7 +43,6 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
         trip,
         progress: keys.length ? await regionProgress(db, keys[0]) : null,
         targets: await nearTargets(db, keys.length ? keys : null, 300),
-        photos: await tripPhotos(db, id),
       };
     },
     [id],
@@ -53,6 +54,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
     noAccount: true,
     options: { headerLargeTitleEnabled: false },
     items: [
+      ...(part === "photos" ? scoped.items : []),
       {
         type: "menu",
         key: "more",
@@ -117,6 +119,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
         selected={PARTS.indexOf(part)}
         onChange={(i) => setPart(PARTS[i])}
       />
+      {part === "photos" ? scoped.filterLine : null}
     </View>
   );
 
@@ -124,11 +127,16 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
     return (
       <View style={{ flex: 1, backgroundColor: colors.canvas }}>
         <PhotoGrid
-          photos={data.photos}
+          photos={scoped.photos ?? []}
           byMonth
+          {...scoped.grid}
           header={header}
-          onOpen={(index) => nav.navigate("Viewer", { ids: data.photos.map((p) => p.photoId), index })}
-          empty={<EmptyState icon="gallery" title={t("trips.noPhotos")} />}
+          onOpen={(index) => nav.navigate("Viewer", { ids: (scoped.photos ?? []).map((p) => p.photoId), index })}
+          empty={
+            scoped.photos ? (
+              <EmptyState icon="gallery" title={t(scoped.filtering ? "gallery.nothingHere" : "trips.noPhotos")} />
+            ) : undefined
+          }
         />
       </View>
     );

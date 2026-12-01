@@ -18,25 +18,52 @@ describe("CollectionScreen", () => {
   });
 
   it("shows species cards with a spoken label, the group's progress band, and opens one", async () => {
-    const h = await harness({ mode: "standalone", seed: seedLife });
+    const h = await harness({
+      mode: "standalone",
+      seed: async (db) => (await seedLife(db), await setMeta(db, "collectionView", { group: "broad" })),
+    });
     await renderApp(<CollectionScreen />, h);
     const card = await screen.findByRole("button", { name: "Mute Swan, Cygnus olor. Photographed, 2 photos." });
-    expect(screen.getByRole("button", { name: "Birds, 2 of 5 photographed" })).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Birds, 2 of 5 photographed" })).toBeOnTheScreen();
     expect(screen.getByText(/of 5 photographed/)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: /Eurasian Teal.*Seen/ })).toBeOnTheScreen();
     await fireEvent.press(card);
     expect(nav().navigate).toHaveBeenCalledWith("Species", { scientificName: "Cygnus olor" });
   });
 
-  it("a group header folds its species away and opens them again, keeping the header and its count", async () => {
+  it("opens as one plain list with no group headings", async () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(<CollectionScreen />, h);
     await screen.findByRole("button", { name: /Mute Swan/ });
-    await fireEvent.press(screen.getByRole("button", { name: "Birds, 2 of 5 photographed" }));
-    expect(screen.queryByRole("button", { name: /Mute Swan/ })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Birds, 2 of 5 photographed" })).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole("button", { name: "Birds, 2 of 5 photographed" }));
-    expect(await screen.findByRole("button", { name: /Mute Swan/ })).toBeOnTheScreen();
+    expect(screen.queryByRole("header", { name: /^Birds,/ })).not.toBeOnTheScreen();
+  });
+
+  it("a group header is a plain heading with its count, not a button, and its species stay shown", async () => {
+    const h = await harness({
+      mode: "standalone",
+      seed: async (db) => (
+        await seedLife(db),
+        await setMeta(db, "collectionView", { group: "broad", showGroupProgress: false })
+      ),
+    });
+    await renderApp(<CollectionScreen />, h);
+    await screen.findByRole("button", { name: /Mute Swan/ });
+    expect(screen.getByRole("header", { name: "Birds, 2 of 5 photographed" })).toBeOnTheScreen();
+    expect(screen.getByText("2 of 5")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Birds, 2 of 5 photographed" })).not.toBeOnTheScreen();
+  });
+
+  it("a saved view from when sections folded opens on the plain list", async () => {
+    const h = await harness({
+      mode: "standalone",
+      seed: async (db) => (
+        await seedLife(db),
+        await setMeta(db, "collectionView", { group: "broad", collapsed: ["birds"] })
+      ),
+    });
+    await renderApp(<CollectionScreen />, h);
+    await screen.findByRole("button", { name: /Mute Swan/ });
+    expect(screen.queryByRole("header", { name: /^Birds,/ })).not.toBeOnTheScreen();
   });
 
   it("search is live and finds swans from the plural", async () => {
@@ -171,7 +198,10 @@ describe("CollectionScreen View menu (cards on a 390 pt phone)", () => {
   });
 
   it("Show progress by group off turns bands back into plain headers with the whole region's progress", async () => {
-    const h = await harness({ mode: "standalone", seed: seedLife });
+    const h = await harness({
+      mode: "standalone",
+      seed: async (db) => (await seedLife(db), await setMeta(db, "collectionView", { group: "broad" })),
+    });
     await renderApp(<CollectionScreen />, h);
     await screen.findByText(/of 5 photographed/);
     await barItem("Show progress by group").press();
@@ -184,7 +214,7 @@ describe("CollectionScreen View menu (cards on a 390 pt phone)", () => {
     await renderApp(<CollectionScreen />, h);
     await screen.findByText("Rare here");
     await barItem("Family group").press();
-    const headers = await screen.findAllByRole("button", { name: /photographed$/ });
+    const headers = await screen.findAllByRole("header", { name: /photographed$/ });
     const sections = headers.map((b) => String(b.props.accessibilityLabel).split(",")[0]).filter((n) => !/^\d/.test(n));
     expect(sections).toEqual(["Waterfowl", "Owls"]);
   });

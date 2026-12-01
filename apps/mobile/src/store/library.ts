@@ -156,13 +156,6 @@ export const speciesPhotos = (
     [scientificName, limit],
   );
 
-export const tripPhotos = (db: Db, tripId: string): Promise<GridPhoto[]> =>
-  db.all<{ photoId: string; takenAt: string | null }>(
-    `SELECT photo_id AS photoId, taken_at AS takenAt FROM captures WHERE ${SHOWN} AND trip_id = ?
-     ORDER BY taken_at DESC LIMIT 2000`,
-    [tripId],
-  );
-
 export const photoCount = async (db: Db): Promise<number> =>
   Number((await db.get<{ n: number }>(`SELECT count(*) AS n FROM captures WHERE ${SHOWN}`))?.n ?? 0);
 

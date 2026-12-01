@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  albumPhotos,
   tripCoverCrops,
   libraryShapes,
   listAlbums,
@@ -213,7 +212,8 @@ describe("albums", () => {
     // One the phone does not hold (hidden or not yet synced) falls back to the phone's pick.
     await db.run("UPDATE albums SET hub_cover_photo_id = 'p-gone' WHERE id = 'z'");
     expect((await listAlbums(db))[1].coverPhotoId).toBe("p-2");
-    expect((await albumPhotos(db, "z")).map((p) => p.photoId)).toEqual(["p-2", "p-1"]);
+    expect((await libraryShapes(db, { albumId: "z" })).map((p) => p.photoId)).toEqual(["p-2", "p-1"]);
+    expect((await libraryShapes(db, { albumId: "z", sort: "oldest" })).map((p) => p.photoId)).toEqual(["p-1", "p-2"]);
   });
 });
 

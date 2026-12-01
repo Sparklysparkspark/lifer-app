@@ -1,5 +1,6 @@
+import type { LibraryFilter } from "../store/browse";
 import type { SpeciesFilter } from "../store/marks";
-import type { GroupId } from "../theme/groups";
+import { classesOf, type GroupId } from "../theme/groups";
 
 export type Show = SpeciesFilter;
 export type Arrange =
@@ -138,3 +139,19 @@ export function loadGallery(saved: Partial<GalleryView> & { group?: GroupId | nu
   const { group, ...rest } = saved;
   return rest.groups === undefined && group ? { ...rest, groups: [group] } : rest;
 }
+
+/** The library query for a Gallery view; `videos` while paired, since they play from the hub. */
+export const galleryFilter = (v: GalleryView, videos: boolean): LibraryFilter => ({
+  featured: v.featured || undefined,
+  taxonClasses: v.groups.length ? v.groups.flatMap(classesOf) : undefined,
+  tripId: v.trip ?? undefined,
+  year: v.year ?? undefined,
+  raw: v.raw === "show" ? undefined : v.raw,
+  edited: v.edited === "any" ? undefined : v.edited,
+  sort: v.sort === "newest" ? undefined : v.sort,
+  videos: videos || undefined,
+});
+
+/** 16 across is always one seamless grid, and highest rated first isn't in date order, so neither has month headings. */
+export const gridContinuous = (v: GalleryView): boolean =>
+  v.layout === "continuous" || v.sort === "rating" || (!v.aspect && v.columns >= 16);

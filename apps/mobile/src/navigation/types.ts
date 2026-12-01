@@ -10,7 +10,7 @@ export type RootParams = {
   Viewer: { ids: string[]; index: number };
   Photos: {
     title: string;
-    scope: { kind: "album"; id: string } | { kind: "species"; name: string } | { kind: "trip"; id: string };
+    scope: { kind: "album"; id: string } | { kind: "trip"; id: string };
   };
   Stats: undefined;
   Regions: undefined;
@@ -20,8 +20,8 @@ export type RootParams = {
   // Sheets, presented as native form sheets over whatever is open.
   YourLifer: undefined;
   RegionPicker: { at?: string } | undefined;
-  /** The one Filters sheet, for the Collection or the Gallery. */
-  Filters: { scope: "collection" | "gallery" };
+  /** The one Filters sheet, for the Collection, the Gallery, or photos in an album or trip. */
+  Filters: { scope: "collection" | "gallery" | "photos" };
   StartTrip: undefined;
   PhotoInfo: { photoId: string };
   ShareSensitive: { photoId: string };

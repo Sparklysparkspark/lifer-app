@@ -68,14 +68,17 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
   const nav = useNav();
   const { colors } = useTheme();
   const v = useCollectionView();
-  const gallery = route.params.scope === "gallery";
+  const { scope } = route.params;
+  // Photos in an album or trip take the Gallery's sheet without Featured or Trip, which mean nothing there.
+  const gallery = scope !== "collection";
+  const scoped = scope === "photos";
   const [open, setOpen] = useState<string | null>(null);
   const { data: facets } = useLocal(async (db) => ({
     years: await photoYears(db),
     regions: gallery ? [] : await listRegions(db),
-    trips: gallery ? await listTrips(db, new Date().toISOString().slice(0, 10)) : [],
+    trips: scope === "gallery" ? await listTrips(db, new Date().toISOString().slice(0, 10)) : [],
   }));
-  const count = gallery ? galleryFilterCount(v.gallery) : activeFilterCount(v.view);
+  const count = gallery ? galleryFilterCount(scoped ? v.photos : v.gallery) : activeFilterCount(v.view);
   useHeader({
     noAccount: true,
     items: [
@@ -95,7 +98,7 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
           compact
           label={t("common.clear")}
           disabled={count === 0}
-          onPress={gallery ? v.clearGalleryFilters : v.clearFilters}
+          onPress={scoped ? v.clearPhotosFilters : gallery ? v.clearGalleryFilters : v.clearFilters}
         />
       ),
     },
@@ -135,16 +138,20 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
   ];
 
   if (gallery) {
-    const g = v.gallery;
-    const set = v.updateGallery;
+    const g = scoped ? v.photos : v.gallery;
+    const set = scoped ? v.updatePhotos : v.updateGallery;
     const tripName = (id: string | null) => facets?.trips.find((x) => x.id === id)?.name ?? t("gallery.allTrips");
     return (
       <Screen padded={false}>
-        <GroupHeader text={t("gallery.show")} />
-        <InsetGroup>
-          <ListRow title={t("gallery.allPhotos")} selected={!g.featured} onPress={() => set({ featured: false })} />
-          <ListRow title={t("gallery.featured")} selected={g.featured} onPress={() => set({ featured: true })} />
-        </InsetGroup>
+        {scoped ? null : (
+          <>
+            <GroupHeader text={t("gallery.show")} />
+            <InsetGroup>
+              <ListRow title={t("gallery.allPhotos")} selected={!g.featured} onPress={() => set({ featured: false })} />
+              <ListRow title={t("gallery.featured")} selected={g.featured} onPress={() => set({ featured: true })} />
+            </InsetGroup>
+          </>
+        )}
         <GroupHeader text={t("filters.animals")} />
         <AnimalChips chosen={g.groups} onChange={(groups) => set({ groups })} />
         <GroupHeader text={t("gallery.files")} />
@@ -181,17 +188,21 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
             <ListRow key={x} title={t(SORT_LABEL[x])} selected={g.sort === x} onPress={() => set({ sort: x })} />
           ))}
         </InsetGroup>
-        <View style={{ height: 20 }} />
-        <InsetGroup>
-          {choice<string | null>(
-            "trip",
-            t("gallery.trip"),
-            tripName(g.trip),
-            [null, ...(facets?.trips ?? []).map((x) => x.id)].map((x) => ({ value: x, label: tripName(x) })),
-            (x) => x === g.trip,
-            (trip) => set({ trip }),
-          )}
-        </InsetGroup>
+        {scoped ? null : (
+          <>
+            <View style={{ height: 20 }} />
+            <InsetGroup>
+              {choice<string | null>(
+                "trip",
+                t("gallery.trip"),
+                tripName(g.trip),
+                [null, ...(facets?.trips ?? []).map((x) => x.id)].map((x) => ({ value: x, label: tripName(x) })),
+                (x) => x === g.trip,
+                (trip) => set({ trip }),
+              )}
+            </InsetGroup>
+          </>
+        )}
         <GroupHeader text={t("filters.when")} />
         <InsetGroup>
           {choice(

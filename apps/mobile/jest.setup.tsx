@@ -1,5 +1,9 @@
 // Native modules the screens touch, replaced with plain stand-ins; navigation is a recording stub.
 jest.mock("expo-image", () => ({ Image: "Image" }));
+jest.mock("expo-video", () => ({
+  VideoView: "VideoView",
+  useVideoPlayer: () => ({ play: () => {}, pause: () => {} }),
+}));
 jest.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(async () => undefined),

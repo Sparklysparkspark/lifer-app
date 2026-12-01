@@ -7,7 +7,7 @@ import { harness, nav, renderApp } from "../testing/harness";
 import { NOW, seedLife } from "../testing/seed";
 import { FiltersSheet } from "./FiltersSheet";
 
-const sheet = (scope: "collection" | "gallery") => <FiltersSheet route={{ params: { scope } }} />;
+const sheet = (scope: "collection" | "gallery" | "photos") => <FiltersSheet route={{ params: { scope } }} />;
 const saved = (h: { db: Parameters<typeof getMeta>[0] }, key = "collectionView") =>
   getMeta<Record<string, unknown>>(h.db, key);
 
@@ -72,16 +72,36 @@ describe("FiltersSheet for the Collection", () => {
 });
 
 describe("FiltersSheet for the Gallery", () => {
-  it("Featured, Group and year narrow the Gallery and are remembered", async () => {
+  it("Featured, animal groups, RAW files, sort and year narrow the Gallery and are remembered", async () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(sheet("gallery"), h);
     await fireEvent.press(await screen.findByRole("button", { name: "Featured" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Group, All groups" }));
     await fireEvent.press(screen.getByRole("button", { name: "Birds" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Mammals" }));
+    await fireEvent(screen.getByLabelText("RAW files"), "change", { nativeEvent: { selectedSegmentIndex: 1 } });
+    await fireEvent.press(screen.getByRole("button", { name: "Highest rated first" }));
     await fireEvent.press(screen.getByRole("button", { name: "Year, Any year" }));
     await fireEvent.press(await screen.findByRole("button", { name: "2026" }));
     await waitFor(async () =>
-      expect(await saved(h, "galleryView")).toMatchObject({ featured: true, group: "birds", year: "2026" }),
+      expect(await saved(h, "galleryView")).toMatchObject({
+        featured: true,
+        groups: ["birds", "mammals"],
+        raw: "hide",
+        sort: "rating",
+        year: "2026",
+      }),
     );
+  });
+});
+
+describe("FiltersSheet for photos in an album or trip", () => {
+  it("has no Featured or Trip and keeps its own filters, apart from the Gallery's", async () => {
+    const h = await harness({ mode: "standalone", seed: seedLife });
+    await renderApp(sheet("photos"), h);
+    await fireEvent.press(await screen.findByRole("button", { name: "Oldest first" }));
+    expect(screen.queryByRole("button", { name: "Featured" })).not.toBeOnTheScreen();
+    expect(screen.queryByText("Trip")).not.toBeOnTheScreen();
+    await waitFor(async () => expect(await saved(h, "scopedPhotosView")).toMatchObject({ sort: "oldest" }));
+    expect(await saved(h, "galleryView")).toBeNull();
   });
 });

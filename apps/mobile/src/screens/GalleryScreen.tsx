@@ -1,20 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SearchBarCommands } from "react-native-screens";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
-import { galleryFilterCount, useCollectionView } from "../collection/view";
-import { choices, toggle, viewAndFilters } from "../collection/viewBar";
+import { useGridPinch } from "../collection/scopedPhotos";
+import { galleryFilter, galleryFilterCount, gridContinuous, useCollectionView } from "../collection/view";
+import { photoViewMenu, viewAndFilters } from "../collection/viewBar";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
-import type { Columns } from "../photos/pinch";
 import { removeSearchPart, type SearchPart } from "../search/searchParts";
 import { matchSpecies } from "../search/species";
-import { libraryShapes, monthPlaces, type LibraryFilter, type ShapedPhoto } from "../store/browse";
+import { libraryShapes, monthPlaces, type ShapedPhoto } from "../store/browse";
 import { photoCount, photosForSpecies, type GridPhoto } from "../store/library";
 import { allSpecies } from "../store/marks";
-import { classesOf } from "../theme/groups";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button, Chip, EmptyState } from "../ui";
@@ -47,18 +46,9 @@ export function GalleryScreen() {
     total: await photoCount(db),
   }));
 
-  const filter: LibraryFilter = {
-    featured: view.featured || undefined,
-    taxonClasses: view.groups.length ? view.groups.flatMap(classesOf) : undefined,
-    tripId: view.trip ?? undefined,
-    year: view.year ?? undefined,
-    raw: view.raw === "show" ? undefined : view.raw,
-    edited: view.edited === "any" ? undefined : view.edited,
-    sort: view.sort === "newest" ? undefined : view.sort,
-    videos: app.mode === "paired" || undefined,
-  };
+  const filter = galleryFilter(view, app.mode === "paired");
   const filterKey = JSON.stringify(filter);
-  const filtering = filterKey !== "{}";
+  const filtering = galleryFilterCount(view) > 0;
 
   // First screenful at once, then the rest: a 60,000 photo library paints before it finishes loading.
   useEffect(() => {
@@ -134,36 +124,22 @@ export function GalleryScreen() {
 
   useHeader({
     title: t("tabs.gallery"),
-    search: { placeholder: t("gallery.searchPlaceholder"), onChange: setQuery, ref: searchBar },
-    items: viewAndFilters(
-      t,
-      [
-        {
-          type: "submenu",
-          label: t("gallery.layout"),
-          inline: true,
-          items: choices(
-            ["date", "continuous"] as const,
-            view.layout,
-            (l) => t(l === "date" ? "gallery.layoutDate" : "gallery.layoutContinuous"),
-            (layout) => update({ layout }),
-          ),
-        },
-        toggle(t("gallery.aspect"), view.aspect, (aspect) => update({ aspect })),
-      ],
-      galleryFilterCount(view),
-      () => nav.navigate("Filters", { scope: "gallery" }),
+    // Folds away while scrolling down; a compact title lets photos run under the glass bar, as in Photos.
+    search: {
+      placeholder: t("gallery.searchPlaceholder"),
+      onChange: setQuery,
+      ref: searchBar,
+      hideWhenScrolling: true,
+    },
+    options: { headerLargeTitleEnabled: false },
+    items: viewAndFilters(t, photoViewMenu(t, view, update), galleryFilterCount(view), () =>
+      nav.navigate("Filters", { scope: "gallery" }),
     ),
   });
 
   const shown: (ShapedPhoto | GridPhoto)[] = found ?? photos;
   const open = (index: number) => nav.navigate("Viewer", { ids: shown.map((p) => p.photoId), index });
-  const pinch = useCallback(
-    (next: Columns) => {
-      if (next !== view.columns || view.aspect) update({ columns: next, aspect: false });
-    },
-    [view.columns, view.aspect, update],
-  );
+  const pinch = useGridPinch(view, update);
 
   if (loaded && photos.length === 0 && !query && !filtering) {
     return (
@@ -237,9 +213,7 @@ export function GalleryScreen() {
       <PhotoGrid
         photos={shown}
         byMonth={!found}
-        // 16 across is always one seamless grid; the chosen layout returns at fewer columns.
-        // Highest rated first isn't in date order, so it has no month headings.
-        continuous={view.layout === "continuous" || view.sort === "rating" || (!view.aspect && view.columns >= 16)}
+        continuous={gridContinuous(view)}
         columns={view.columns}
         aspect={view.aspect && !found}
         places={facets?.places}
