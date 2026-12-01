@@ -94,18 +94,34 @@ export interface FilingRule {
   topFolder: string | null;
   /** Ends in Lifer's RAW, Adjusted, Video or Audio folder. */
   subfolder: boolean;
-  /** The drive or library root it's filed on; null for the library or a folder on this computer. */
-  volumeId: string | null;
-  /** Where the tree starts: relative to the drive (volumeId set) or an absolute folder; null for
-   *  the library, or the drive's "Lifer Originals" folder. */
+  /** The drives or library roots it's filed on, in the order they fill; empty for the library or a
+   *  folder on this computer. */
+  volumeIds: string[];
+  /** With two or more drives: fill one, then the next, or copy each file to every drive. */
+  multiDrive: MultiDriveMode;
+  /** "Fill one, then the next" moves on when a drive has less than this many GB free. */
+  keepFreeGb: number;
+  /** Where the tree starts: relative to each drive (volumeIds set) or an absolute folder; null for
+   *  the library, or each drive's "Lifer Originals" folder. */
   folder: string | null;
 }
+
+export type MultiDriveMode = "fill" | "mirror";
+export const DEFAULT_KEEP_FREE_GB = 20;
 
 /** The edits rule plus any kind with its own; a kind left out is filed like edits. */
 export type FilingRules = { edit: FilingRule } & { [K in Exclude<FilingKind, "edit">]?: FilingRule };
 
 export const DEFAULT_FILING_RULES: FilingRules = {
-  edit: { layout: [...DEFAULT_FOLDER_LAYOUT], topFolder: null, subfolder: true, volumeId: null, folder: null },
+  edit: {
+    layout: [...DEFAULT_FOLDER_LAYOUT],
+    topFolder: null,
+    subfolder: true,
+    volumeIds: [],
+    multiDrive: "fill",
+    keepFreeGb: DEFAULT_KEEP_FREE_GB,
+    folder: null,
+  },
 };
 
 export function filingRuleFor(rules: FilingRules, kind: FilingKind): FilingRule {

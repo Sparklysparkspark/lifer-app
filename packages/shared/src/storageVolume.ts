@@ -9,6 +9,8 @@ export interface StorageVolume {
   mountPath: string;
   rootPath: string | null;
   connected: boolean;
+  /** Free space while connected; null when unknown. */
+  freeBytes?: number | null;
   lastSeenAt: string;
   isDefault: boolean;
   // Declared in the server's environment, so not editable from the UI.
