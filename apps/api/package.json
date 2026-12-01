@@ -19,7 +19,7 @@
     "@fastify/helmet": "^13.2.0",
     "@fastify/multipart": "^10.1.9",
     "@fastify/rate-limit": "^11.3.0",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@fastify/type-provider-typebox": "^6.3.0",
     "@huggingface/transformers": "^4.3.2",
     "@lifer/core": "*",
@@ -38,7 +38,7 @@
     "pg-copy-streams": "^7.0.0",
     "pino": "^10.4.0",
     "sharp": "^0.35.5",
-    "tar": "^7.5.23",
+    "tar": "^8.0.1",
     "typebox": "^1.4.7",
     "undici": "^6.29.1"
   },
