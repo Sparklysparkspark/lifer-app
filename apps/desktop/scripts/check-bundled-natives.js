@@ -205,11 +205,15 @@ function runViaPgCtl(exe, dataDir, sql) {
     return { status: start.status ?? 1, output: `pg_ctl start failed (${start.error ?? start.status})\n${log}` };
   }
   try {
-    const run = spawnSync(exe("psql"), ["-h", "localhost", "-p", port, "-U", "postgres", "-d", "postgres", "-w", "-f", "-"], {
-      input: sql,
-      encoding: "utf-8",
-      timeout: 120_000,
-    });
+    const run = spawnSync(
+      exe("psql"),
+      ["-h", "localhost", "-p", port, "-U", "postgres", "-d", "postgres", "-w", "-f", "-"],
+      {
+        input: sql,
+        encoding: "utf-8",
+        timeout: 120_000,
+      },
+    );
     return { status: run.status, output: `${run.stdout}${run.stderr}` };
   } finally {
     spawnSync(exe("pg_ctl"), ["-D", dataDir, "-m", "fast", "-w", "stop"], { stdio: "ignore", timeout: 120_000 });
