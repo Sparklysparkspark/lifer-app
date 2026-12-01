@@ -146,6 +146,7 @@ describe.skipIf(!url)("collection routes", () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(Object.keys(res.json().byTier).sort()).toEqual([
       "common",
+      "epic",
       "legendary",
       "occasional",
       "rare",
