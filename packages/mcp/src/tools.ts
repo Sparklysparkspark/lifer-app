@@ -45,7 +45,7 @@ const filterShape = {
   tags: z.array(z.string()).optional(),
   tripIds: z.array(z.string()).optional(),
   albumIds: z.array(z.string()).optional(),
-  tiers: z.array(z.enum(["legendary", "rare", "uncommon", "occasional", "common"])).optional(),
+  tiers: z.array(z.enum(["legendary", "epic", "rare", "uncommon", "occasional", "common"])).optional(),
   taxa: z.string().optional().describe("Comma-separated taxon classes, e.g. aves,mammalia"),
   ratingMin: z.enum(["1", "2", "3", "4", "5"]).optional(),
   ratingMax: z.enum(["1", "2", "3", "4", "5"]).optional(),

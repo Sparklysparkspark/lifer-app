@@ -185,7 +185,15 @@
                                       "tier": {
                                         "type": "array",
                                         "items": {
-                                          "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                          "enum": [
+                                            "legendary",
+                                            "epic",
+                                            "rare",
+                                            "uncommon",
+                                            "occasional",
+                                            "common",
+                                            "unrated"
+                                          ]
                                         },
                                         "description": "Only species of this rarity tier",
                                         "maxItems": 500
@@ -705,7 +713,7 @@
                                 "tier": {
                                   "type": "array",
                                   "items": {
-                                    "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                    "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"]
                                   },
                                   "description": "Only species of this rarity tier",
                                   "maxItems": 500
@@ -995,7 +1003,7 @@
                                 "tier": {
                                   "type": "array",
                                   "items": {
-                                    "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                    "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"]
                                   },
                                   "description": "Only species of this rarity tier",
                                   "maxItems": 500
@@ -1831,7 +1839,7 @@
                                 "tier": {
                                   "type": "array",
                                   "items": {
-                                    "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                    "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"]
                                   },
                                   "description": "Only species of this rarity tier",
                                   "maxItems": 500
@@ -3043,13 +3051,13 @@
                           },
                           "tier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
                           "localTier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
@@ -3445,7 +3453,15 @@
                                   "tier": {
                                     "type": "array",
                                     "items": {
-                                      "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                      "enum": [
+                                        "legendary",
+                                        "epic",
+                                        "rare",
+                                        "uncommon",
+                                        "occasional",
+                                        "common",
+                                        "unrated"
+                                      ]
                                     },
                                     "description": "Only species of this rarity tier",
                                     "maxItems": 500
@@ -8854,13 +8870,13 @@
                           },
                           "tier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
                           "localTier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
@@ -9537,12 +9553,13 @@
                     "totalCollected": { "type": "integer" },
                     "byTier": {
                       "type": "object",
-                      "required": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"],
+                      "required": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"],
                       "properties": {
                         "common": { "type": "integer" },
                         "occasional": { "type": "integer" },
                         "uncommon": { "type": "integer" },
                         "rare": { "type": "integer" },
+                        "epic": { "type": "integer" },
                         "legendary": { "type": "integer" },
                         "unrated": { "type": "integer" }
                       },
@@ -10616,10 +10633,23 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["credit", "license"],
+                  "required": ["credit", "license", "gallery"],
                   "properties": {
                     "credit": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
-                    "license": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                    "license": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "gallery": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "credit", "focalX", "focalY"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "credit": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "focalX": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "focalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                        }
+                      }
+                    }
                   },
                   "additionalProperties": true
                 }
@@ -11298,7 +11328,7 @@
             "description": "Only species of this rarity tier",
             "schema": {
               "type": "array",
-              "items": { "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"] },
+              "items": { "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"] },
               "maxItems": 500
             }
           },
@@ -12158,7 +12188,7 @@
             "description": "Only species of this rarity tier",
             "schema": {
               "type": "array",
-              "items": { "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"] },
+              "items": { "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"] },
               "maxItems": 500
             }
           },
@@ -12535,7 +12565,7 @@
             "description": "Only species of this rarity tier",
             "schema": {
               "type": "array",
-              "items": { "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"] },
+              "items": { "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"] },
               "maxItems": 500
             }
           },
@@ -13002,7 +13032,7 @@
             "description": "Only species of this rarity tier",
             "schema": {
               "type": "array",
-              "items": { "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"] },
+              "items": { "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"] },
               "maxItems": 500
             }
           },
@@ -13405,7 +13435,7 @@
             "description": "Only species of this rarity tier",
             "schema": {
               "type": "array",
-              "items": { "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"] },
+              "items": { "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"] },
               "maxItems": 500
             }
           },
@@ -13801,7 +13831,7 @@
             "description": "Only species of this rarity tier",
             "schema": {
               "type": "array",
-              "items": { "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"] },
+              "items": { "enum": ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"] },
               "maxItems": 500
             }
           },
@@ -14338,6 +14368,7 @@
                             "enum": [
                               "lifers",
                               "legendary",
+                              "epic",
                               "rare",
                               "uncommon",
                               "occasional",
@@ -22538,7 +22569,15 @@
                                   "tier": {
                                     "type": "array",
                                     "items": {
-                                      "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                      "enum": [
+                                        "legendary",
+                                        "epic",
+                                        "rare",
+                                        "uncommon",
+                                        "occasional",
+                                        "common",
+                                        "unrated"
+                                      ]
                                     },
                                     "description": "Only species of this rarity tier",
                                     "maxItems": 500
@@ -23050,7 +23089,15 @@
                                   "tier": {
                                     "type": "array",
                                     "items": {
-                                      "enum": ["legendary", "rare", "uncommon", "occasional", "common", "unrated"]
+                                      "enum": [
+                                        "legendary",
+                                        "epic",
+                                        "rare",
+                                        "uncommon",
+                                        "occasional",
+                                        "common",
+                                        "unrated"
+                                      ]
                                     },
                                     "description": "Only species of this rarity tier",
                                     "maxItems": 500
@@ -25433,13 +25480,13 @@
                           },
                           "tier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
                           "localTier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
@@ -25906,13 +25953,13 @@
                           },
                           "tier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
                           "localTier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
@@ -33681,7 +33728,10 @@
                 "properties": {
                   "regionId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                   "tier": {
-                    "anyOf": [{ "enum": ["common", "occasional", "uncommon", "rare", "legendary"] }, { "type": "null" }]
+                    "anyOf": [
+                      { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary"] },
+                      { "type": "null" }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -36258,7 +36308,18 @@
                                   "width": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                                   "height": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                                   "kind": { "type": "string", "maxLength": 32 },
-                                  "durationSeconds": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                                  "durationSeconds": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "raw": {
+                                    "anyOf": [
+                                      {
+                                        "anyOf": [
+                                          { "type": "string", "const": "only" },
+                                          { "type": "string", "const": "with" }
+                                        ]
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
                                 }
                               },
                               { "type": "null" }
@@ -37285,7 +37346,20 @@
                                               "width": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                                               "height": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                                               "kind": { "type": "string", "maxLength": 32 },
-                                              "durationSeconds": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                                              "durationSeconds": {
+                                                "anyOf": [{ "type": "number" }, { "type": "null" }]
+                                              },
+                                              "raw": {
+                                                "anyOf": [
+                                                  {
+                                                    "anyOf": [
+                                                      { "type": "string", "const": "only" },
+                                                      { "type": "string", "const": "with" }
+                                                    ]
+                                                  },
+                                                  { "type": "null" }
+                                                ]
+                                              }
                                             }
                                           },
                                           { "type": "null" }
@@ -41688,13 +41762,13 @@
                           },
                           "tier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },
                           "localTier": {
                             "anyOf": [
-                              { "enum": ["common", "occasional", "uncommon", "rare", "legendary", "unrated"] },
+                              { "enum": ["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"] },
                               { "type": "null" }
                             ]
                           },

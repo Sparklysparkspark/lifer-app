@@ -102,7 +102,7 @@ export interface SpeciesTraits {
 
 // "unrated": species with no distinguishing data (no IUCN status, elusiveness, density or
 // nocturnal signal) get this instead of an arbitrary tie-broken difficulty tier.
-export type RarityTier = "common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated";
+export type RarityTier = "common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated";
 
 export interface SpeciesRarity {
   speciesId: string;

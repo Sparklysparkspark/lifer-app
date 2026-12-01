@@ -105,6 +105,13 @@ describe("sortSpecies", () => {
   });
   it("puts the rarest first when arranged by rarity, and photographed or targets first on request", () => {
     expect(sortSpecies(rows, "rarity")[0].tier).toBe("legendary");
+    const epic = sp("Puma concolor", "Cougar", { tier: "epic" });
+    const rare = sp("Lynx canadensis", "Canada Lynx", { tier: "rare" });
+    expect(
+      sortSpecies([rare, ...rows, epic], "rarity")
+        .map((r) => r.tier)
+        .slice(0, 3),
+    ).toEqual(["legendary", "epic", "rare"]);
     expect(sortSpecies(rows, "photographedFirst")[0].status).toBe("photographed");
     expect(sortSpecies(rows, "targetsFirst")[0].isTarget).toBe(true);
     expect(sortSpecies(rows, "seenFirst")[0].status).toBe("seen");

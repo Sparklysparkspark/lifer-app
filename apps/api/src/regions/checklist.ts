@@ -42,7 +42,7 @@ const IncludeLandQuery = Type.Optional(Type.Enum(["0", "1"]));
 const PhotographedInQuery = Type.Optional(Type.Enum(["country", "province"]));
 type PhotographedIn = "country" | "province" | undefined;
 
-const TIER_RANK: Record<string, number> = { legendary: 0, rare: 1, uncommon: 2, occasional: 3, common: 4 };
+const TIER_RANK: Record<string, number> = { legendary: 0, epic: 1, rare: 2, uncommon: 3, occasional: 4, common: 5 };
 
 // Packs are named after countries, so this resolves a region (a country, one of its regional
 // groups or provinces) to the country name downloaded_packs uses: the nearest region up the tree
@@ -487,7 +487,7 @@ export async function regionChecklistRoutes(fastify: FastifyInstance): Promise<v
       else if (filter === "seen") items = items.filter((i) => i.state === "seen");
 
       if (sort === "rarity") {
-        items.sort((a, b) => (TIER_RANK[a.tier ?? "common"] ?? 5) - (TIER_RANK[b.tier ?? "common"] ?? 5));
+        items.sort((a, b) => (TIER_RANK[a.tier ?? "common"] ?? 6) - (TIER_RANK[b.tier ?? "common"] ?? 6));
       } else if (sort === "name") {
         items.sort((a, b) => (a.commonName ?? a.scientificName).localeCompare(b.commonName ?? b.scientificName));
       }

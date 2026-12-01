@@ -150,6 +150,7 @@ const RARITY_TIERS = [
   "guide.faq.rarity.occasional",
   "guide.faq.rarity.uncommon",
   "guide.faq.rarity.rare",
+  "guide.faq.rarity.epic",
   "guide.faq.rarity.legendary",
 ];
 const RARITY_NOTES = ["guide.faq.rarity.tight", "guide.faq.rarity.badges", "guide.faq.rarity.endangered"];

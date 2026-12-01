@@ -446,6 +446,7 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
         occasional: 0,
         uncommon: 0,
         rare: 0,
+        epic: 0,
         legendary: 0,
         unrated: 0,
       };

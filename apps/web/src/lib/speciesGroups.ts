@@ -4,6 +4,7 @@ import i18n from "../i18n";
 // Rarity tier display names, shared by the species card badges and the tier grouping.
 const TIER_LABEL_KEYS: Record<string, string> = {
   legendary: "collection.tiers.legendary",
+  epic: "collection.tiers.epic",
   rare: "collection.tiers.rare",
   uncommon: "collection.tiers.uncommon",
   occasional: "collection.tiers.occasional",
@@ -12,7 +13,7 @@ const TIER_LABEL_KEYS: Record<string, string> = {
 };
 
 // Rarest first, as tiers read everywhere.
-export const TIER_ORDER = ["legendary", "rare", "uncommon", "occasional", "common", "unrated"];
+export const TIER_ORDER = ["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"];
 
 /** A rarity tier's name in the active language; an unknown tier shows as is. */
 export function tierLabel(tier: string): string {

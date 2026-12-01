@@ -4,6 +4,7 @@ export const TIER_LABEL: Record<string, string> = {
   occasional: "tiers.occasional",
   uncommon: "tiers.uncommon",
   rare: "tiers.rare",
+  epic: "tiers.epic",
   legendary: "tiers.legendary",
   unrated: "tiers.unrated",
 };

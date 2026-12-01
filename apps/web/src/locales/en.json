@@ -576,6 +576,7 @@
     },
     "tiers": {
       "common": "Common",
+      "epic": "Epic",
       "legendary": "Legendary",
       "occasional": "Occasional",
       "rare": "Rare",
@@ -928,6 +929,7 @@
         "goldenHour": "golden hour",
         "hidden": "hidden photos",
         "lifers": "first photo of each species",
+        "epic": "epic species",
         "legendary": "legendary species",
         "uncommon": "uncommon species",
         "occasional": "occasional species",
@@ -1199,10 +1201,11 @@
         "badges": "On a region's checklist a species card shows two rarities: how rare it is there (\"Rare here\", hover it for the region's name) and worldwide (\"Common worldwide\": how hard it is where it's easiest to find). \"Rarity here\" in Group, Sort and Filter uses the first. Elsewhere a card shows only the worldwide rarity. Lifer rates each species against the most-reported species of its group in each province or state: eBird and GBIF sightings for birds, iNaturalist photos for mammals, reptiles, amphibians and fish. A country's rarity is its easiest well-surveyed province. Open Rarity in a card's menu to see the numbers behind it.",
         "common": "<term>Common:</term> an everyday species, seen anywhere, anytime (House Sparrows, Mallards, crows).",
         "endangered": "Rarity isn't how endangered a species is: an endangered wader can be on every mudflat, and a species of no conservation concern can be legendary if it lives in one hard-to-reach spot. The IUCN status is shown beside the rarity instead. Where there are too few records or photos to tell, a species shows \"Unrated\" instead of a guess. Marine invertebrates aren't rated yet.",
+        "epic": "<term>Epic:</term> needs a dedicated trip and some luck; a highlight of years in the field.",
         "intro": "Rarity is how hard a species is to find and photograph in that place:",
         "legendary": "<term>Legendary:</term> once in a lifetime; very local or extremely elusive (a Wolverine, a vagrant far from home).",
         "occasional": "<term>Occasional:</term> findable with a little effort in the right habitat (an Osprey over a lake, a Great Blue Heron in a marsh).",
-        "question": "What does the rarity (common, occasional, uncommon, rare, legendary) mean?",
+        "question": "What does the rarity (common, occasional, uncommon, rare, epic, legendary) mean?",
         "rare": "<term>Rare:</term> needs travel and patience; getting a shot is a notable achievement.",
         "tight": "Common is kept tight on purpose, to genuine everyday species, so each rarity means something in the field instead of most species piling up at the easy end. The same species can be Common in one place and Occasional in the next: Great Blue Herons are on every Florida pond, but take a trip to the right marsh in most other states.",
         "uncommon": "<term>Uncommon:</term> needs a dedicated search; it won't turn up on a casual outing."
@@ -4649,7 +4652,7 @@
       "savedTo": "Wildlife saved to:",
       "species": "<n>{count}</n> species",
       "lifers": "{count, plural, one {<n>{count}</n> lifer} other {<n>{count}</n> lifers}}",
-      "rare": "<n>{count}</n> rare/legendary",
+      "rare": "<n>{count}</n> rare or rarer",
       "endemic": "<n>{count}</n> endemic",
       "descriptionPlaceholder": "Add a description…"
     },

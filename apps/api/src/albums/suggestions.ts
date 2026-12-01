@@ -229,7 +229,7 @@ async function candidates(userId: string): Promise<Candidate[]> {
     candidate("lifers", "lifers", "Lifers", { q: "lifers" }),
     year(years[0]),
     trip(trips[0]),
-    candidate("rare-and-legendary", "rareAndLegendary", "Rare and legendary", { q: "rare or legendary" }),
+    candidate("rare-and-legendary", "rareAndLegendary", "Rare and legendary", { q: "rare or epic or legendary" }),
     candidate("flight", "flight", "Flight shots", { action: "flying" }),
     group(groups[0]),
     country(countries[0]),

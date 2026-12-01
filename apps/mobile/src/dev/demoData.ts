@@ -44,7 +44,7 @@ Enhydra lutris|Sea Otter|mammalia|rare
 Orcinus orca|Killer Whale|aquatic_mammalia|rare
 Phoca vitulina|Harbour Seal|aquatic_mammalia|common
 Eumetopias jubatus|Steller Sea Lion|aquatic_mammalia|occasional
-Puma concolor|Cougar|mammalia|legendary
+Puma concolor|Cougar|mammalia|epic
 Thamnophis sirtalis|Common Garter Snake|squamata|common
 Elgaria coerulea|Northern Alligator Lizard|squamata|occasional
 Chrysemys picta|Painted Turtle|testudines|occasional
@@ -195,7 +195,7 @@ export async function seedExtreme(db: Db): Promise<void> {
         ? `Extremely Long Common Name Number ${i} Of The Greater Eastern Highland Variety With Spotted Wings`
         : `Species ${i}`,
     taxonClass: groups[i % groups.length],
-    tier: ["common", "occasional", "uncommon", "rare", "legendary"][i % 5],
+    tier: ["common", "occasional", "uncommon", "rare", "epic", "legendary"][i % 6],
     vagrant: i % 40 === 0,
     sensitive: false,
   }));

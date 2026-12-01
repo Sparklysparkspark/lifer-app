@@ -5,7 +5,7 @@ import { Type } from "typebox";
 import { NullableNumbers, Nullable, Open, Uuid } from "../lib/schema.js";
 
 // RarityTier in @lifer/shared.
-const Tier = Type.Enum(["common", "occasional", "uncommon", "rare", "legendary", "unrated"]);
+const Tier = Type.Enum(["common", "occasional", "uncommon", "rare", "epic", "legendary", "unrated"]);
 const Percent = Nullable(Type.Number());
 
 /** One species card (collectionItem.ts toCollectionItem, plus markNameChanged's flag). */
@@ -90,6 +90,7 @@ export const CollectionStats = Open({
     occasional: Type.Integer(),
     uncommon: Type.Integer(),
     rare: Type.Integer(),
+    epic: Type.Integer(),
     legendary: Type.Integer(),
     unrated: Type.Integer(),
   }),

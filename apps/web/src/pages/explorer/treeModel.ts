@@ -203,7 +203,7 @@ export function onlyTargets(nodes: TreeNode[]): TreeNode[] {
 }
 
 // Commonest first, so a higher step is rarer.
-export const RARITY_STEPS = ["common", "occasional", "uncommon", "rare", "legendary"] as const;
+export const RARITY_STEPS = ["common", "occasional", "uncommon", "rare", "epic", "legendary"] as const;
 // A plum scale in lightness steps, kept apart from the green of "photographed" and readable
 // without telling colours apart (colourBlind.test.ts). Literal for Tailwind.
 export const RARITY_FILL = [
@@ -211,6 +211,7 @@ export const RARITY_FILL = [
   "fill-rarity-occasional",
   "fill-rarity-uncommon",
   "fill-rarity-rare",
+  "fill-rarity-epic",
   "fill-rarity-legendary",
 ];
 export const RARITY_BG = [
@@ -218,6 +219,7 @@ export const RARITY_BG = [
   "bg-rarity-occasional",
   "bg-rarity-uncommon",
   "bg-rarity-rare",
+  "bg-rarity-epic",
   "bg-rarity-legendary",
 ];
 

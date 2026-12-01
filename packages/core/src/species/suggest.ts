@@ -28,6 +28,7 @@ import { CLIP_SPACE, ID_SPACE, type VectorSpace } from "./vectorSpaces.js";
 const VAGRANT_SCORE_FACTOR = 0.88;
 const TIER_SCORE_FACTOR: Partial<Record<string, number>> = {
   legendary: 0.94,
+  epic: 0.95,
   rare: 0.96,
   uncommon: 0.98,
 };

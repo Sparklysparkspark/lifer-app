@@ -167,6 +167,7 @@ export function toggleInSet(prev: Set<string>, value: string): Set<string> {
 const READING_LABELS: Record<NonNullable<SearchInterpretation["readings"]>[number], string> = {
   lifers: "gallery.searchReading.readings.lifers",
   legendary: "gallery.searchReading.readings.legendary",
+  epic: "gallery.searchReading.readings.epic",
   rare: "gallery.searchReading.readings.rare",
   uncommon: "gallery.searchReading.readings.uncommon",
   occasional: "gallery.searchReading.readings.occasional",

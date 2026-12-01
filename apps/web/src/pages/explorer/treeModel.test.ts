@@ -207,9 +207,14 @@ describe("marks", () => {
 
 describe("rarityOf", () => {
   it("averages the rated species' tiers and counts the rare or rarer ones", () => {
-    const family = clade("family", "F", [leaf("a", 0, "common"), leaf("b", 0, "rare"), leaf("c", 0, "legendary")]);
-    // (0 + 3 + 4) / 3 rounds to uncommon.
-    expect(rarityOf(family)).toEqual({ step: 2, rarePlus: 2, rated: 3 });
+    const family = clade("family", "F", [
+      leaf("a", 0, "common"),
+      leaf("b", 0, "rare"),
+      leaf("e", 0, "epic"),
+      leaf("c", 0, "legendary"),
+    ]);
+    // (0 + 3 + 4 + 5) / 4 is rare.
+    expect(rarityOf(family)).toEqual({ step: 3, rarePlus: 3, rated: 4 });
     expect(rarityOf(leaf("u", 0, "unrated"))).toBeNull();
     expect(rarityOf(clade("family", "G", [leaf("a", 0, "common"), leaf("u", 0, "unrated")]))).toEqual({
       step: 0,
@@ -296,8 +301,8 @@ describe("circleArcs", () => {
     );
     expect(more).toMatchObject({ more: 5, total: 5, collected: 2, targetCount: 2 });
     expect(more.tiers).toEqual({ common: 3, rare: 1, legendary: 1 });
-    // (0 * 3 + 3 + 4) / 5 rounds to occasional, as for any group.
-    expect(rarityOf(more)).toEqual({ step: 1, rarePlus: 2, rated: 5 });
+    // (0 * 3 + 3 + 5) / 5 rounds to uncommon, as for any group.
+    expect(rarityOf(more)).toEqual({ step: 2, rarePlus: 2, rated: 5 });
   });
 
   it("gives an all-unrated more arc no rarity, and an all-photographed one a full share", () => {

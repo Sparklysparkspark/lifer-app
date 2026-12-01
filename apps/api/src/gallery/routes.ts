@@ -274,7 +274,7 @@ export const GalleryFilterQuery = Type.Object({
   missingDate: OnOff("1 for photos with no capture date only"),
   missingCoordinates: OnOff("1 for photos with no coordinates only"),
   tier: Many(
-    Type.Enum(["legendary", "rare", "uncommon", "occasional", "common", "unrated"]),
+    Type.Enum(["legendary", "epic", "rare", "uncommon", "occasional", "common", "unrated"]),
     "Only species of this rarity tier",
   ),
   tierRegionId: Type.Optional(Uuid({ description: "With tier: the region whose local tier counts" })),

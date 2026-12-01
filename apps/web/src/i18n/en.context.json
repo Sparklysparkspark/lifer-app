@@ -1671,7 +1671,7 @@
       "savedTo": "Before the path of the folder imported wildlife photos are copied into.",
       "species": "Trip summary; <n> wraps the number (shown bold).",
       "lifers": "Trip summary; <n> wraps the number (shown bold). A lifer is a species photographed for the first time ever.",
-      "rare": "Trip summary: how many species of the rare or legendary rarity tier.",
+      "rare": "Trip summary: how many species of the rare, epic or legendary rarity tiers.",
       "endemic": "Trip summary: how many species found only in one country."
     },
     "info": {

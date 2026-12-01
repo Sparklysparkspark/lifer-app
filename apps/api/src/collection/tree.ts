@@ -257,7 +257,7 @@ export function buildTree(rows: Row[], includeUncollected = false): TreeNode[] {
 }
 
 // Most common first, so a group's picture is one you'd recognise it by.
-const COMMONEST_FIRST = ["common", "occasional", "uncommon", "rare", "legendary"];
+const COMMONEST_FIRST = ["common", "occasional", "uncommon", "rare", "epic", "legendary"];
 const commonness = (tier: string | null | undefined) => {
   const i = COMMONEST_FIRST.indexOf(tier ?? "");
   return i < 0 ? COMMONEST_FIRST.length : i;

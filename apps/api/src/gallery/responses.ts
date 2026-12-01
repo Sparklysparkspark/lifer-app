@@ -168,6 +168,7 @@ export const SearchInterpretation = Open({
       Type.Enum([
         "lifers",
         "legendary",
+        "epic",
         "rare",
         "uncommon",
         "occasional",

@@ -12,6 +12,7 @@ import Panel from "./Panel";
 
 const TIER_ORDER: Array<keyof CollectionStats["byTier"]> = [
   "legendary",
+  "epic",
   "rare",
   "uncommon",
   "occasional",
@@ -21,6 +22,7 @@ const TIER_ORDER: Array<keyof CollectionStats["byTier"]> = [
 
 const TIER_KEYS: Record<keyof CollectionStats["byTier"], string> = {
   legendary: "collection.tiers.legendary",
+  epic: "collection.tiers.epic",
   rare: "collection.tiers.rare",
   uncommon: "collection.tiers.uncommon",
   occasional: "collection.tiers.occasional",

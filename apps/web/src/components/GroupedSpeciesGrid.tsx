@@ -56,7 +56,15 @@ export type SortBy = "taxonomic" | "name" | "scientific" | "rarity" | "localRari
 const COMPACT_CARD_WIDTH = 150;
 
 // "unrated" ranks after "common": it isn't easier, just unknown.
-const TIER_RANK: Record<string, number> = { legendary: 0, rare: 1, uncommon: 2, occasional: 3, common: 4, unrated: 5 };
+const TIER_RANK: Record<string, number> = {
+  legendary: 0,
+  epic: 1,
+  rare: 2,
+  uncommon: 3,
+  occasional: 4,
+  common: 5,
+  unrated: 6,
+};
 const COLLECTED_GROUP_KEY = "__collected__";
 const SEEN_GROUP_KEY = "__seen__";
 const TARGET_GROUP_KEY = "__target__";
@@ -71,12 +79,12 @@ function sortItems(
 ): CollectionItem[] {
   const sorted = [...items];
   if (sortBy === "rarity") {
-    sorted.sort((a, b) => (TIER_RANK[a.tier ?? "common"] ?? 5) - (TIER_RANK[b.tier ?? "common"] ?? 5));
+    sorted.sort((a, b) => (TIER_RANK[a.tier ?? "common"] ?? 6) - (TIER_RANK[b.tier ?? "common"] ?? 6));
   } else if (sortBy === "localRarity") {
     // localTier only exists on region rows; falls back to the global tier.
     sorted.sort(
       (a, b) =>
-        (TIER_RANK[a.localTier ?? a.tier ?? "common"] ?? 5) - (TIER_RANK[b.localTier ?? b.tier ?? "common"] ?? 5),
+        (TIER_RANK[a.localTier ?? a.tier ?? "common"] ?? 6) - (TIER_RANK[b.localTier ?? b.tier ?? "common"] ?? 6),
     );
   } else if (sortBy === "name") {
     // By the name each card shows.

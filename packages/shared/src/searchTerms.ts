@@ -262,6 +262,7 @@ export const READING_PHRASES: Record<string, Reading> = {
   uncommon: "uncommon",
   rare: "rare",
   rarities: "rare",
+  epic: "epic",
   legendary: "legendary",
   rarest: "rarestFirst",
   endemic: "endemic",
@@ -354,10 +355,17 @@ export const READING_PHRASES: Record<string, Reading> = {
 };
 export const MAX_READING_WORDS = 4;
 // Rarity words are the app's own tier names, each meaning just that tier.
-export const TIERS = ["legendary", "rare", "uncommon", "occasional", "common"] as const;
+export const TIERS = ["legendary", "epic", "rare", "uncommon", "occasional", "common"] as const;
 export type Tier = (typeof TIERS)[number];
 // "rarest": highest tier first.
-export const TIER_RANK: Record<string, number> = { legendary: 5, rare: 4, uncommon: 3, occasional: 2, common: 1 };
+export const TIER_RANK: Record<string, number> = {
+  legendary: 6,
+  epic: 5,
+  rare: 4,
+  uncommon: 3,
+  occasional: 2,
+  common: 1,
+};
 
 // The next subject or picture word is left out ("ducks not mallards", "birds without people").
 export const NEGATION_WORDS = new Set(["not", "without", "except", "excluding", "minus", "no"]);

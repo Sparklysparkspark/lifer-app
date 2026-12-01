@@ -585,7 +585,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
             )) AS lifer_count,
          (SELECT COUNT(*) FROM trip_species ts
             JOIN species_rarity r ON r.species_id = ts.species_id
-            WHERE r.tier IN ('rare', 'legendary')) AS rare_count,
+            WHERE r.tier IN ('rare', 'epic', 'legendary')) AS rare_count,
          (SELECT COUNT(*) FROM trip_species ts
             JOIN species_traits t ON t.species_id = ts.species_id
             WHERE t.endemic_country_iso3 IS NOT NULL OR t.endemic_region_label IS NOT NULL) AS endemic_count`,

@@ -490,7 +490,7 @@ describe("groupGalleryItems", () => {
   const owl = { taxonClass: "aves", taxonOrder: "Strigiformes", family: "Strigidae" };
   const duck = { taxonClass: "aves", taxonOrder: "Anseriformes", family: "Anatidae" };
   const items = [
-    item("a", { ...owl, tier: "rare", localTier: "common" }),
+    item("a", { ...owl, tier: "epic", localTier: "common" }),
     item("b", { ...duck, tier: "common", localTier: null }),
     item("c", { ...owl, tier: "legendary", localTier: "rare" }),
     item("d", { tier: "occasional" }),
@@ -528,7 +528,7 @@ describe("groupGalleryItems", () => {
   it("groups by tier rarest first, local tier falling back to the global one", () => {
     expect(shape("tier")).toEqual([
       ["Legendary", "c"],
-      ["Rare", "a"],
+      ["Epic", "a"],
       ["Occasional", "d"],
       ["Common", "be"],
     ]);

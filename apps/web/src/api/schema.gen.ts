@@ -94,7 +94,7 @@ export interface paths {
                      */
                     missingCoordinates?: "0" | "1";
                     /** @description Only species of this rarity tier */
-                    tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                    tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                     /**
                      * Format: uuid
                      * @description With tier: the region whose local tier counts
@@ -494,7 +494,7 @@ export interface paths {
                    */
                   missingCoordinates?: "0" | "1";
                   /** @description Only species of this rarity tier */
-                  tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                  tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                   /**
                    * Format: uuid
                    * @description With tier: the region whose local tier counts
@@ -730,7 +730,7 @@ export interface paths {
                    */
                   missingCoordinates?: "0" | "1";
                   /** @description Only species of this rarity tier */
-                  tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                  tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                   /**
                    * Format: uuid
                    * @description With tier: the region whose local tier counts
@@ -1307,7 +1307,7 @@ export interface paths {
                    */
                   missingCoordinates?: "0" | "1";
                   /** @description Only species of this rarity tier */
-                  tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                  tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                   /**
                    * Format: uuid
                    * @description With tier: the region whose local tier counts
@@ -2495,8 +2495,8 @@ export interface paths {
                 needsBetterPhoto?: boolean;
                 /** @description Collected, and every photo of it is a RAW with no edited version yet */
                 rawOnly?: boolean;
-                tier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
-                localTier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
+                tier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
+                localTier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
                 tierReason?: string | null;
                 localTierReason?: string | null;
                 tierOverridden?: boolean;
@@ -2851,7 +2851,7 @@ export interface paths {
                      */
                     missingCoordinates?: "0" | "1";
                     /** @description Only species of this rarity tier */
-                    tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                    tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                     /**
                      * Format: uuid
                      * @description With tier: the region whose local tier counts
@@ -9461,8 +9461,8 @@ export interface paths {
                 needsBetterPhoto?: boolean;
                 /** @description Collected, and every photo of it is a RAW with no edited version yet */
                 rawOnly?: boolean;
-                tier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
-                localTier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
+                tier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
+                localTier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
                 tierReason?: string | null;
                 localTierReason?: string | null;
                 tierOverridden?: boolean;
@@ -10009,6 +10009,7 @@ export interface paths {
                 occasional: number;
                 uncommon: number;
                 rare: number;
+                epic: number;
                 legendary: number;
                 unrated: number;
               } & {
@@ -11260,6 +11261,12 @@ export interface paths {
             "application/json": {
               credit: string | null;
               license: string | null;
+              gallery: {
+                id: string;
+                credit: string | null;
+                focalX: number | null;
+                focalY: number | null;
+              }[];
             } & {
               [key: string]: unknown;
             };
@@ -12118,7 +12125,7 @@ export interface paths {
           /** @description 1 for photos with no coordinates only */
           missingCoordinates?: "0" | "1";
           /** @description Only species of this rarity tier */
-          tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
           /** @description With tier: the region whose local tier counts */
           tierRegionId?: string;
           /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
@@ -12616,7 +12623,7 @@ export interface paths {
           /** @description 1 for photos with no coordinates only */
           missingCoordinates?: "0" | "1";
           /** @description Only species of this rarity tier */
-          tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
           /** @description With tier: the region whose local tier counts */
           tierRegionId?: string;
           /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
@@ -12783,7 +12790,7 @@ export interface paths {
           /** @description 1 for photos with no coordinates only */
           missingCoordinates?: "0" | "1";
           /** @description Only species of this rarity tier */
-          tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
           /** @description With tier: the region whose local tier counts */
           tierRegionId?: string;
           /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
@@ -12988,7 +12995,7 @@ export interface paths {
           /** @description 1 for photos with no coordinates only */
           missingCoordinates?: "0" | "1";
           /** @description Only species of this rarity tier */
-          tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
           /** @description With tier: the region whose local tier counts */
           tierRegionId?: string;
           /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
@@ -13157,7 +13164,7 @@ export interface paths {
           /** @description 1 for photos with no coordinates only */
           missingCoordinates?: "0" | "1";
           /** @description Only species of this rarity tier */
-          tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
           /** @description With tier: the region whose local tier counts */
           tierRegionId?: string;
           /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
@@ -13376,7 +13383,7 @@ export interface paths {
           /** @description 1 for photos with no coordinates only */
           missingCoordinates?: "0" | "1";
           /** @description Only species of this rarity tier */
-          tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
           /** @description With tier: the region whose local tier counts */
           tierRegionId?: string;
           /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
@@ -13571,6 +13578,7 @@ export interface paths {
                 readings?: (
                   | "lifers"
                   | "legendary"
+                  | "epic"
                   | "rare"
                   | "uncommon"
                   | "occasional"
@@ -24379,7 +24387,7 @@ export interface paths {
                      */
                     missingCoordinates?: "0" | "1";
                     /** @description Only species of this rarity tier */
-                    tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                    tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                     /**
                      * Format: uuid
                      * @description With tier: the region whose local tier counts
@@ -24761,7 +24769,7 @@ export interface paths {
                      */
                     missingCoordinates?: "0" | "1";
                     /** @description Only species of this rarity tier */
-                    tier?: ("legendary" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+                    tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
                     /**
                      * Format: uuid
                      * @description With tier: the region whose local tier counts
@@ -27793,8 +27801,8 @@ export interface paths {
                 needsBetterPhoto?: boolean;
                 /** @description Collected, and every photo of it is a RAW with no edited version yet */
                 rawOnly?: boolean;
-                tier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
-                localTier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
+                tier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
+                localTier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
                 tierReason?: string | null;
                 localTierReason?: string | null;
                 tierOverridden?: boolean;
@@ -28323,8 +28331,8 @@ export interface paths {
                 needsBetterPhoto?: boolean;
                 /** @description Collected, and every photo of it is a RAW with no edited version yet */
                 rawOnly?: boolean;
-                tier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
-                localTier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
+                tier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
+                localTier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
                 tierReason?: string | null;
                 localTierReason?: string | null;
                 tierOverridden?: boolean;
@@ -38064,7 +38072,7 @@ export interface paths {
         content: {
           "application/json": {
             regionId?: string | null;
-            tier?: ("common" | "occasional" | "uncommon" | "rare" | "legendary") | null;
+            tier?: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary") | null;
           };
         };
       };
@@ -41207,6 +41215,7 @@ export interface paths {
                   height: number | null;
                   kind: string;
                   durationSeconds: number | null;
+                  raw?: ("only" | "with") | null;
                 } | null;
               }[];
               purged: {
@@ -41964,6 +41973,7 @@ export interface paths {
                         height: number | null;
                         kind: string;
                         durationSeconds: number | null;
+                        raw?: ("only" | "with") | null;
                       } | null;
                     } | null;
                   }
@@ -46104,8 +46114,8 @@ export interface paths {
                 needsBetterPhoto?: boolean;
                 /** @description Collected, and every photo of it is a RAW with no edited version yet */
                 rawOnly?: boolean;
-                tier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
-                localTier: ("common" | "occasional" | "uncommon" | "rare" | "legendary" | "unrated") | null;
+                tier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
+                localTier: ("common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary" | "unrated") | null;
                 tierReason?: string | null;
                 localTierReason?: string | null;
                 tierOverridden?: boolean;

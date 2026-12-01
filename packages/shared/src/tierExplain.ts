@@ -4,11 +4,11 @@
 // much observing happens there, moved by facts about the species itself. Never a rank against
 // the other species on the same list.
 
-// SuperPicky's five tiers: Common (everyday, anywhere), Occasional (if you go to the right habitat),
-// Uncommon (a dedicated search), Rare (travel and patience), Legendary (once in a lifetime).
-export type TierValue = "common" | "occasional" | "uncommon" | "rare" | "legendary";
+// Common (everyday, anywhere), Occasional (if you go to the right habitat), Uncommon (a dedicated
+// search), Rare (travel and patience), Epic (a dedicated trip and luck), Legendary (once in a lifetime).
+export type TierValue = "common" | "occasional" | "uncommon" | "rare" | "epic" | "legendary";
 
-export const TIER_ORDER: readonly TierValue[] = ["common", "occasional", "uncommon", "rare", "legendary"];
+export const TIER_ORDER: readonly TierValue[] = ["common", "occasional", "uncommon", "rare", "epic", "legendary"];
 
 /** Species groups tiers are computed within: each has its own observer effort and bands. */
 export type TierGroup = "birds" | "mammals" | "herps" | "fish";

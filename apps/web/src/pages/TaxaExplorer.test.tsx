@@ -617,7 +617,9 @@ describe("TaxaExplorer rarity, photos and Random", () => {
     ).toBeTruthy();
     // One colour strip, each tier named for screen readers and on hover, then the range.
     expect(
-      screen.getByRole("img", { name: "Rarity, commonest to rarest: Common, Occasional, Uncommon, Rare, Legendary" }),
+      screen.getByRole("img", {
+        name: "Rarity, commonest to rarest: Common, Occasional, Uncommon, Rare, Epic, Legendary",
+      }),
     ).toBeTruthy();
     expect(screen.getByText("Common to Legendary")).toBeTruthy();
     expect(screen.getByTitle("Legendary")).toBeTruthy();

@@ -8,6 +8,11 @@ banner.
 
 ## [Unreleased]
 
+### Added
+
+- A new rarity, Epic, between Rare and Legendary: hard but findable with a dedicated trip and some
+  luck. Species move into it with the next species list update.
+
 ## [0.12.2] - 2026-11-30
 
 ### Fixed
