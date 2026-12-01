@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { Dimensions } from "react-native";
 import { usePinchGesture } from "react-native-gesture-handler";
 import "@testing-library/react-native/matchers";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
@@ -261,6 +262,21 @@ describe("GalleryScreen", () => {
       await pinchTo(1.3);
       await pinchTo(0.4, true);
       expect(await columns(h)).toBe(5);
+    });
+
+    it("search results are 3 across whatever the library is pinched to, and pinch on their own", async () => {
+      const h = await start(12);
+      const tileWidth = () => {
+        const tile = screen.getAllByRole("imagebutton")[0];
+        return (tile.children[0] as unknown as { props: { style: { width: number } } }).props.style.width;
+      };
+      const { width } = Dimensions.get("window");
+      await typeInSearch("swans");
+      await waitFor(() => expect(screen.getAllByRole("imagebutton")).toHaveLength(2));
+      expect(tileWidth()).toBe(Math.floor(width / 3));
+      await pinchTo(1.5);
+      await waitFor(() => expect(tileWidth()).toBeGreaterThan(Math.floor(width / 3)));
+      expect(await columns(h)).toBe(12);
     });
 
     it("pinching in adds a step; a finger lifting off the pinch does not open a photo", async () => {

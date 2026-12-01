@@ -32,7 +32,16 @@ import {
   type IconName,
 } from "../ui";
 import { verdictKey, verdictShort } from "./parts/verdict";
-import { DisagreeCard, Matching, OfferCard, ProbableCard, SuggestionRows, TopPick } from "./parts/IdentifyParts";
+import {
+  DisagreeCard,
+  Matching,
+  OfferCard,
+  ProbableCard,
+  SEARCH_THUMB,
+  SpeciesThumb,
+  SuggestionRows,
+  TopPick,
+} from "./parts/IdentifyParts";
 
 export { rememberCheck, type Recent };
 
@@ -351,6 +360,8 @@ export function IdentifyScreen() {
                   key={m.scientificName}
                   title={m.commonName ?? m.scientificName}
                   subtitle={`${t(verdictShort(m))}${m.commonName ? `. ${m.scientificName}` : ""}`}
+                  leadingSize={SEARCH_THUMB}
+                  leading={<SpeciesThumb scientificName={m.scientificName} row={m} size={SEARCH_THUMB} />}
                   onPress={() => check(m.scientificName)}
                 />
               ))}

@@ -1,10 +1,17 @@
-// Pinch steps for the Gallery grid. During the gesture the grid only scales (no relayout of thousands of tiles);
-// letting go commits at most one column step, decided by the gesture's total scale, so pinching back undoes it.
-export const COLUMN_STEPS = [1, 3, 5, 7, 9, 12, 16] as const;
+// Pinch steps for the Gallery grid. During the gesture the grid only scales (no relayout of thousands of tiles)
+// while the next grid fades in over it; letting go commits at most one column step, decided by the gesture's
+// total scale, so pinching back undoes it.
+export const COLUMN_STEPS = [1, 2, 3, 5, 7, 9, 12, 16] as const;
 export type Columns = (typeof COLUMN_STEPS)[number];
 
 /** Past this many columns tiles are too small for badges or a touch target of their own. */
 export const DENSE_FROM = 12;
+
+/** At this many columns or fewer photos keep their own shape, as Photos shows its biggest sizes. */
+export const FIT_UPTO = 2;
+
+/** From this many columns the grid is one seamless run, without month headings. */
+export const SEAMLESS_FROM = 16;
 
 /** Scale that moves one full step: the step lands halfway, at about 1.3x out or 0.77x in, inside the range
  *  the grid visibly follows the fingers (up to 1.5x), so a pinch that looks big enough always commits. */
@@ -52,6 +59,41 @@ export function bandScale(scale: number): number {
   return o[o.length - 1];
 }
 
-/** The scale the new grid starts from after a step from `from` to `to` columns, so a tile's size on screen does
- *  not jump: it then springs to 1. */
-export const settleFrom = (visible: number, from: number, to: number): number => (visible * to) / from;
+/** How the next grid fades in over the old one as the fingers spread (`out`, fewer columns) or close (`in`):
+ *  mostly there by the scale that commits a step, so letting go only finishes what is already showing. */
+export const FADE = {
+  out: { inputRange: [1.04, 1.4], outputRange: [0, 1] },
+  in: { inputRange: [0.72, 0.96], outputRange: [1, 0] },
+} as const;
+
+/** FADE evaluated in JS, clamped as the native interpolation is. */
+export function fadeAt(dir: keyof typeof FADE, scale: number): number {
+  const [a, b] = FADE[dir].inputRange;
+  const t = Math.max(0, Math.min(1, (scale - a) / (b - a)));
+  return dir === "out" ? t : 1 - t;
+}
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/** Where the grid draws local point `p` when scaled by `scale` about `focus` and then moved by `shift`. */
+export const onScreen = (p: Pt, focus: Pt, scale: number, shift: Pt): Pt => ({
+  x: shift.x + focus.x + scale * (p.x - focus.x),
+  y: shift.y + focus.y + scale * (p.y - focus.y),
+});
+
+/** The shift that keeps the drawing unchanged when the scale's centre moves from `from` to `to`, so a pinch
+ *  that starts mid settle carries on from what is on screen. */
+export const refocus = (shift: Pt, scale: number, from: Pt, to: Pt): Pt => ({
+  x: shift.x + (1 - scale) * (from.x - to.x),
+  y: shift.y + (1 - scale) * (from.y - to.y),
+});
+
+/** The shift that draws the new grid's photo, at rest at local `natural`, exactly at `at` on screen when the grid
+ *  is scaled by `scale` about `focus`; springing the shift to 0 and the scale to 1 then settles it with no jump. */
+export const handoff = (at: Pt, focus: Pt, scale: number, natural: Pt): Pt => ({
+  x: at.x - focus.x - scale * (natural.x - focus.x),
+  y: at.y - focus.y - scale * (natural.y - focus.y),
+});

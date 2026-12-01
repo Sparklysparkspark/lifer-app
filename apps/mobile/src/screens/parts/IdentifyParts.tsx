@@ -14,6 +14,8 @@ import { Button, Icon, InsetGroup, ListRow, Spinner, Tap } from "../../ui";
 import { verdictShort } from "./verdict";
 
 const THUMB = 52;
+/** A species search result's photo: big enough to tell look-alikes apart, as in Apple's own search lists. */
+export const SEARCH_THUMB = 60;
 
 type Status = Pick<SpeciesRow, "status" | "photos">;
 const NONE: Status = { status: "none", photos: 0 };

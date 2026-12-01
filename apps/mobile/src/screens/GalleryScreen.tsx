@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
 import { useGridPinch } from "../collection/scopedPhotos";
-import { galleryFilter, galleryFilterCount, gridContinuous, useCollectionView } from "../collection/view";
+import { galleryFilter, galleryFilterCount, gridContinuous, seamless, useCollectionView } from "../collection/view";
 import { photoViewMenu } from "../collection/viewBar";
 import { rangeText } from "../format/dates";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
+import type { Columns } from "../photos/pinch";
 import { removeSearchPart, type SearchPart } from "../search/searchParts";
 import { matchSpecies } from "../search/species";
 import { libraryShapes, monthPlaces, type ShapedPhoto } from "../store/browse";
@@ -42,6 +43,8 @@ export function GalleryScreen() {
   // How the phone read the search, shown as tokens from two parts up like the desktop's.
   const [parts, setParts] = useState<SearchPart[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Results have their own size, 3 across as in Photos, whatever the library's grid is pinched to.
+  const [searchColumns, setSearchColumns] = useState<Columns>(3);
   const [chrome, setChrome] = useState({ shown: true, atTop: true });
   const [overlay, setOverlay] = useState(insets.top + 64);
   const headerRef = useRef<GalleryHeaderHandle>(null);
@@ -209,12 +212,12 @@ export function GalleryScreen() {
       <PhotoGrid
         photos={shown}
         byMonth={!found}
-        continuous={gridContinuous(view)}
-        columns={view.columns}
+        continuous={seamless(view)}
+        columns={found ? searchColumns : view.columns}
         aspect={view.aspect && !found}
         places={facets?.places}
         onOpen={open}
-        onPinch={pinch}
+        onPinch={found ? setSearchColumns : pinch}
         header={
           filtering && !found ? (
             <View style={{ paddingHorizontal: 20, paddingVertical: 4, alignItems: "flex-end" }}>

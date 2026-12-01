@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGrid, monthAt, monthOf, rowOfPhoto } from "./layout";
+import { buildGrid, monthAt, monthOf, photoAt, rowOfPhoto } from "./layout";
 
 const photo = (id: string, takenAt: string | null, width: number | null = 100, height: number | null = 100) => ({
   photoId: id,
@@ -84,5 +84,43 @@ describe("continuous grid", () => {
     expect(rowOfPhoto(grid, 4)).toBe(2);
     const dated = buildGrid(photos, L, { columns: 2 });
     expect(dated.rows[rowOfPhoto(dated, 2)]).toMatchObject({ type: "photos", ids: ["c", "d"] });
+  });
+});
+
+describe("buildGrid fit (1 and 2 across)", () => {
+  const W = { width: 400, headingHeight: 40, withHeadings: false };
+  it("puts exactly that many photos a row in their own shape, filling the width", () => {
+    const grid = buildGrid([photo("a", null, 300, 200), photo("b", null, 100, 100), photo("c", null, 300, 200)], W, {
+      columns: 2,
+      fit: true,
+    });
+    expect(grid.rows.map((r) => (r.type === "photos" ? r.ids.join("") : "h"))).toEqual(["ab", "c"]);
+    const first = grid.rows[0];
+    if (first.type !== "photos") throw new Error("photos row");
+    expect(first.widths[0] + first.widths[1]).toBeCloseTo(400, 6);
+    expect(grid.heights[0]).toBe(160);
+    // A lone last photo keeps a full row's size, as if a 3:2 photo sat beside it.
+    expect(grid.heights[1]).toBe(133);
+  });
+  it("keeps a very tall or very wide photo usable", () => {
+    const grid = buildGrid([photo("tall", null, 100, 1000), photo("pano", null, 1000, 100)], W, {
+      columns: 1,
+      fit: true,
+    });
+    expect(grid.heights).toEqual([667, 133]);
+  });
+});
+
+describe("photoAt", () => {
+  it("finds the photo drawn at a point, by the row's own widths", () => {
+    const photos = [photo("a", "2026-05-02", 300, 200), photo("b", "2026-05-01", 100, 100), photo("c", "2026-04-01")];
+    const grid = buildGrid(photos, { width: 250, headingHeight: 40, withHeadings: true }, { columns: 2, fit: true });
+    // Rows: heading 0 to 40, [a b] 40 to 140 (150 + 100 wide), heading 140 to 180, [c].
+    expect(photoAt(grid, 10, 50)).toBe(0);
+    expect(photoAt(grid, 200, 50)).toBe(1);
+    expect(photoAt(grid, 10, 10)).toBe(-1);
+    expect(photoAt(grid, 10, 160)).toBe(-1);
+    expect(photoAt(grid, 10, 200)).toBe(2);
+    expect(photoAt(grid, 10, -5)).toBe(-1);
   });
 });

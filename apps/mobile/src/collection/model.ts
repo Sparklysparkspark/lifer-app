@@ -1,6 +1,7 @@
 import type { LibraryFilter } from "../store/browse";
 import type { SpeciesFilter } from "../store/marks";
 import { classesOf, type GroupId } from "../theme/groups";
+import { SEAMLESS_FROM } from "../photos/pinch";
 
 export type Show = SpeciesFilter;
 export type Arrange =
@@ -152,6 +153,8 @@ export const galleryFilter = (v: GalleryView, videos: boolean): LibraryFilter =>
   videos: videos || undefined,
 });
 
-/** 16 across is always one seamless grid, and highest rated first isn't in date order, so neither has month headings. */
-export const gridContinuous = (v: GalleryView): boolean =>
-  v.layout === "continuous" || v.sort === "rating" || (!v.aspect && v.columns >= 16);
+/** Highest rated first isn't in date order, so it has no month headings, as the continuous layout chooses. */
+export const seamless = (v: GalleryView): boolean => v.layout === "continuous" || v.sort === "rating";
+
+/** 16 across is always one seamless grid too (the grid applies that itself, so a pinch can lay it out ahead). */
+export const gridContinuous = (v: GalleryView): boolean => seamless(v) || (!v.aspect && v.columns >= SEAMLESS_FROM);

@@ -10,7 +10,7 @@ import { libraryShapes, type ShapedPhoto } from "../store/browse";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button } from "../ui";
-import { galleryFilter, galleryFilterCount, gridContinuous, useCollectionView, type GalleryView } from "./view";
+import { galleryFilter, galleryFilterCount, seamless, useCollectionView, type GalleryView } from "./view";
 import { photoViewMenu, viewAndFilters } from "./viewBar";
 
 /** Pinching sets the columns and leaves keep-aspect, as the Gallery does. */
@@ -64,7 +64,7 @@ export function useScopedPhotos(only: { albumId: string } | { tripId: string }) 
     grid: {
       columns: view.columns,
       aspect: view.aspect,
-      continuous: gridContinuous(view),
+      continuous: seamless(view),
       onPinch,
     },
   };

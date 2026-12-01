@@ -18,6 +18,7 @@ import { useNav, type RootParams } from "../navigation/types";
 import { BACKDROP_GLASS, ON_BACKDROP, PHOTO_WASH, radius, spacing, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button, Chip, Icon, InsetGroup, ListRow, Tap } from "../ui";
+import { SEARCH_THUMB, SpeciesThumb } from "./parts/IdentifyParts";
 
 const HINT_KEY = "compare.pinchHint";
 const MAX_ZOOM = 5;
@@ -269,6 +270,8 @@ export function CompareScreen({ route }: { route: { params: RootParams["Compare"
                 key={m.scientificName}
                 title={m.commonName ?? m.scientificName}
                 subtitle={m.commonName ? m.scientificName : undefined}
+                leadingSize={SEARCH_THUMB}
+                leading={<SpeciesThumb scientificName={m.scientificName} row={m} size={SEARCH_THUMB} />}
                 onPress={() => pick(m.scientificName)}
               />
             ))}

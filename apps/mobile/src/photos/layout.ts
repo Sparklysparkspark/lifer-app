@@ -34,11 +34,21 @@ interface Layout {
   withHeadings: boolean;
 }
 
+/** A photo's width over height for laying out, kept between 0.6 and 3 so a tall portrait or a panorama stays usable. */
+const ratioOf = (p: Shaped, clamp = false): number => {
+  const r = p.width && p.height ? p.width / p.height : 1.5;
+  return clamp ? Math.min(3, Math.max(0.6, r)) : r;
+};
+
 /**
- * Squares, `columns` across.
+ * Squares, `columns` across; with `fit`, exactly `columns` photos a row in their own shape, filling the width.
  * Or, with `aspect`, rows of photos that keep their shape: each row is filled to the full width at about `rowHeight`.
  */
-export function buildGrid(photos: Shaped[], layout: Layout, mode: { columns: number } | { aspect: number }): Grid {
+export function buildGrid(
+  photos: Shaped[],
+  layout: Layout,
+  mode: { columns: number; fit?: boolean } | { aspect: number },
+): Grid {
   const rows: GridRow[] = [];
   const heights: number[] = [];
   const months: Grid["months"] = [];
@@ -47,8 +57,11 @@ export function buildGrid(photos: Shaped[], layout: Layout, mode: { columns: num
   let month = "";
   let current: Shaped[] = [];
   let at = 0;
-  const square = "columns" in mode;
-  const cell = square ? Math.floor(layout.width / mode.columns) : 0;
+  const columns = "columns" in mode ? mode.columns : 0;
+  const rowHeight = "aspect" in mode ? mode.aspect : 0;
+  const fit = "columns" in mode && !!mode.fit;
+  const square = columns > 0 && !fit;
+  const cell = square ? Math.floor(layout.width / columns) : 0;
 
   const flush = (last: boolean) => {
     if (!current.length) return;
@@ -57,11 +70,17 @@ export function buildGrid(photos: Shaped[], layout: Layout, mode: { columns: num
     if (square) {
       widths = current.map(() => cell);
       height = cell;
+    } else if (fit) {
+      const ratios = current.map((p) => ratioOf(p, true));
+      // A short row pretends its empty slots hold 3:2 photos, so its photos keep the size of a full row's.
+      const sum = ratios.reduce((a, b) => a + b, 0) + (columns - current.length) * 1.5;
+      height = layout.width / sum;
+      widths = ratios.map((r) => r * height);
     } else {
-      const ratios = current.map((p) => (p.width && p.height ? p.width / p.height : 1.5));
+      const ratios = current.map((p) => ratioOf(p));
       const sum = ratios.reduce((a, b) => a + b, 0);
       // A short last row keeps the target height instead of stretching to fill.
-      height = last && sum * mode.aspect < layout.width ? mode.aspect : layout.width / sum;
+      height = last && sum * rowHeight < layout.width ? rowHeight : layout.width / sum;
       widths = ratios.map((r) => r * height);
     }
     firstIndex[rows.length] = at;
@@ -71,9 +90,9 @@ export function buildGrid(photos: Shaped[], layout: Layout, mode: { columns: num
     current = [];
   };
   const full = () => {
-    if (square) return current.length === mode.columns;
-    const sum = current.reduce((a, p) => a + (p.width && p.height ? p.width / p.height : 1.5), 0);
-    return sum * mode.aspect >= layout.width;
+    if (columns) return current.length === columns;
+    const sum = current.reduce((a, p) => a + ratioOf(p), 0);
+    return sum * rowHeight >= layout.width;
   };
 
   for (const p of photos) {
@@ -114,6 +133,25 @@ export function monthAt(grid: Grid, fraction: number): { monthKey: string; row: 
   let found = grid.months[0];
   for (const m of grid.months) if (grid.offsets[m.row] <= y) found = m;
   return found;
+}
+
+/** The photo drawn at (`x`, `y`) of the list's content (below its header), or -1 for a heading or a gap. */
+export function photoAt(grid: Grid, x: number, y: number): number {
+  let lo = 0;
+  let hi = grid.offsets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (grid.offsets[mid] <= y) lo = mid;
+    else hi = mid - 1;
+  }
+  const r = grid.rows[lo];
+  if (!r || r.type !== "photos" || y < 0) return -1;
+  let left = 0;
+  for (let k = 0; k < r.widths.length; k++) {
+    left += r.widths[k];
+    if (x < left) return grid.firstIndex[lo] + k;
+  }
+  return -1;
 }
 
 /** The row holding the photo at `index`, or -1. */

@@ -19,7 +19,7 @@ const place = (over: Partial<ListPlace> = {}): ListPlace => ({
 const month = (n: number, m = "2026-05-01") => Array.from({ length: n }, (_, i) => photo(`p${i}`, m));
 
 describe("tileFrame squares", () => {
-  for (const columns of [1, 3, 5, 7, 9, 12, 16]) {
+  for (const columns of [1, 2, 3, 5, 7, 9, 12, 16]) {
     it(`places every tile of a ${columns} column grid on its row and column`, () => {
       const grid = buildGrid(
         month(columns * 2 + 1),
@@ -88,6 +88,34 @@ describe("tileFrame kept shape", () => {
     const grid = buildGrid(photos, { width: 450, headingHeight: 40, withHeadings: false }, { aspect: 100 });
     // Ratios 1.5 + 1 + 2 = 4.5, so the row is 100 high and the widths 150, 100, 200.
     expect(tileFrame(grid, 2, place())).toEqual({ x: 250, y: 0, width: 200, height: 100 });
+  });
+});
+
+describe("tileFrame at 1 and 2 across, photos in their own shape", () => {
+  const L = { width: 400, headingHeight: 40, withHeadings: false };
+  const photos = [
+    photo("a", "2026-05-01", 300, 200),
+    photo("b", "2026-05-01", 200, 300),
+    photo("c", "2026-05-01", 400, 100),
+  ];
+  it("one across: each photo the full width at its own height", () => {
+    const grid = buildGrid(photos, L, { columns: 1, fit: true });
+    expect(tileFrame(grid, 0, place())).toEqual({ x: 0, y: 0, width: 400, height: 267 });
+    // Rows round their heights; the second starts below the first's rounded height.
+    expect(tileFrame(grid, 1, place())).toMatchObject({ x: 0, y: 267, width: 400, height: 600 });
+  });
+  it("two across: a pair fills the width, the viewer's photo morphs uncropped", () => {
+    const grid = buildGrid(photos, L, { columns: 2, fit: true });
+    // 1.5 + 0.667 = 2.167, so the row is 400 / 2.167 = 185 high.
+    const a = tileFrame(grid, 0, place())!;
+    const b = tileFrame(grid, 1, place())!;
+    expect(a.x).toBe(0);
+    expect(a.width + b.width).toBeCloseTo(400, 6);
+    expect(b.x).toBeCloseTo(a.width, 6);
+    expect(a.width / a.height).toBeCloseTo(1.5, 1);
+    // The tile has the photo's shape, so the morph's cover scale crops nothing.
+    const m = morph(b, fitRect(200 / 300, { width: 400, height: 800 }));
+    expect(m.scaleX).toBeCloseTo(m.scaleY, 2);
   });
 });
 
