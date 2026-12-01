@@ -1,0 +1,427 @@
+// Photos an import set aside because it couldn't settle their species (none, or several). Kept in
+// set_aside_files so they're tried again, in the background, once the matching rules
+// (MATCHER_VERSION) or the catalog change, and listed in Settings > Library for the user to settle.
+// A file on an unplugged drive waits until the drive is back.
+import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
+import path from "node:path";
+import type { FastifyInstance } from "fastify";
+import { Type, type Static } from "typebox";
+import type { CullMarksOption } from "@lifer/shared";
+import { pool } from "@lifer/core/db.js";
+import { log } from "@lifer/core/lib/log.js";
+import { VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
+import { requireAuth } from "../auth/session.js";
+import { sendFilePreview } from "../lib/filePreview.js";
+import { createJob, runningJobNames } from "../lib/job.js";
+import { Nullable, Uuid, replies, withSchemas } from "../lib/schema.js";
+import { getAppliedCatalogVersion } from "../species/catalogSeedUpdate.js";
+import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
+import { MATCHER_VERSION } from "../species/matchByKeywords.js";
+import { isReadableDir, resolveChosenVolumeDestination, resolveOriginalPath } from "../storageVolumes/resolve.js";
+import { stemOf } from "../trips/rawLink.js";
+import { recoverJpeg, recoverRaw, recoveredVolumeTag, type JpegOutcome, type VolumeContext } from "./reimport.js";
+
+/** How a walk imports, kept with each file it sets aside so a retry or a pick goes the same way. */
+export interface ImportContext {
+  root: string;
+  volumeContext: VolumeContext | null;
+  organize: boolean;
+  foreign: boolean;
+  cullOption: CullMarksOption;
+}
+
+export interface Versions {
+  matcher: number;
+  catalog: number | null;
+}
+
+export async function currentVersions(): Promise<Versions> {
+  return { matcher: MATCHER_VERSION, catalog: await getAppliedCatalogVersion(pool) };
+}
+
+/** Keeps a file the import couldn't settle, or forgets it once it's settled (imported, already
+ *  known, ignored, or left out as a reject). */
+export async function noteOutcome(
+  userId: string,
+  absolutePath: string,
+  outcome: JpegOutcome,
+  ctx: ImportContext,
+  versions: Versions,
+): Promise<void> {
+  if (outcome.status !== "ambiguous" && outcome.status !== "unrecognized") {
+    await pool.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND path = $2`, [userId, absolutePath]);
+    return;
+  }
+  const tag = await recoveredVolumeTag(userId, absolutePath, ctx.volumeContext, false, ctx.foreign);
+  await pool.query(
+    `INSERT INTO set_aside_files (user_id, path, root, volume_id, volume_relative_path, volume_walk, content_hash,
+       status, scientific_names, keywords, organize, foreign_folder, cull_option, matcher_version, catalog_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+     ON CONFLICT (user_id, path) DO UPDATE SET
+       root = EXCLUDED.root, volume_id = EXCLUDED.volume_id, volume_relative_path = EXCLUDED.volume_relative_path,
+       volume_walk = EXCLUDED.volume_walk, status = EXCLUDED.status, scientific_names = EXCLUDED.scientific_names,
+       keywords = EXCLUDED.keywords, organize = EXCLUDED.organize, foreign_folder = EXCLUDED.foreign_folder,
+       cull_option = EXCLUDED.cull_option, matcher_version = EXCLUDED.matcher_version,
+       catalog_version = EXCLUDED.catalog_version, last_tried_at = now(),
+       -- A guess about other bytes (the file was edited since) no longer applies.
+       suggestion = CASE WHEN set_aside_files.content_hash = EXCLUDED.content_hash THEN set_aside_files.suggestion END,
+       content_hash = EXCLUDED.content_hash`,
+    [
+      userId,
+      absolutePath,
+      ctx.root,
+      tag.volumeId,
+      tag.volumeRelativePath,
+      ctx.volumeContext != null,
+      outcome.contentHash,
+      outcome.status,
+      outcome.status === "ambiguous" ? outcome.scientificNames : [],
+      outcome.candidates,
+      ctx.organize,
+      ctx.foreign,
+      ctx.cullOption,
+      versions.matcher,
+      versions.catalog,
+    ],
+  );
+}
+
+/** iNaturalist's guess for a set-aside file, from the import's lookup. */
+export async function saveSuggestion(userId: string, contentHash: string, suggestion: unknown): Promise<void> {
+  await pool.query(`UPDATE set_aside_files SET suggestion = $3 WHERE user_id = $1 AND content_hash = $2`, [
+    userId,
+    contentHash,
+    JSON.stringify(suggestion),
+  ]);
+}
+
+export async function forgetByHash(userId: string, contentHash: string): Promise<void> {
+  await pool.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND content_hash = $2`, [userId, contentHash]);
+}
+
+interface Row {
+  id: string;
+  user_id: string;
+  path: string;
+  root: string;
+  volume_id: string | null;
+  volume_relative_path: string | null;
+  volume_walk: boolean;
+  organize: boolean;
+  foreign_folder: boolean;
+  cull_option: CullMarksOption;
+}
+const ROW_COLUMNS = `id, user_id, path, root, volume_id, volume_relative_path, volume_walk, organize, foreign_folder, cull_option`;
+
+/** Where a row's file is now; null while its drive or folder isn't connected; "gone" when the
+ *  drive is there but the file isn't. */
+async function locate(row: Row): Promise<{ path: string; volumeContext: VolumeContext | null } | null | "gone"> {
+  let file = row.path;
+  if (row.volume_id) {
+    const resolved = await resolveOriginalPath({
+      ref: row.path,
+      volume_id: row.volume_id,
+      volume_relative_path: row.volume_relative_path,
+    });
+    if (!resolved.connected || !resolved.path) return null;
+    file = resolved.path;
+  } else if (!isReadableDir(row.root)) return null;
+  if (!existsSync(file)) return "gone";
+  const volumeContext =
+    row.volume_walk && row.volume_id ? await resolveChosenVolumeDestination(row.user_id, row.volume_id) : null;
+  return { path: file, volumeContext };
+}
+
+// The photo's RAW, which the walk couldn't pair while the photo had no species: in the photo's
+// folder or a RAW folder beside it, as Lifer and most layouts keep them.
+async function attachRawTwin(userId: string, photoPath: string, ctx: ImportContext): Promise<void> {
+  const dir = path.dirname(photoPath);
+  const parent = path.dirname(dir);
+  const stem = stemOf(path.basename(photoPath));
+  const siblings = (await readdir(parent, { withFileTypes: true }).catch(() => []))
+    .filter((d) => d.isDirectory() && /raw/i.test(d.name))
+    .map((d) => path.join(parent, d.name));
+  for (const folder of new Set([dir, ...siblings]))
+    for (const name of await readdir(folder).catch(() => [] as string[])) {
+      if (stemOf(name) !== stem || !VENDOR_RAW_EXTENSIONS.has(path.extname(name).toLowerCase())) continue;
+      await recoverRaw(userId, path.join(folder, name), ctx.volumeContext, ctx.organize, ctx.foreign).catch(
+        (err: unknown) => log.warn({ err, file: name }, "[set-aside] Couldn't add the photo's RAW"),
+      );
+    }
+}
+
+// Files being tried right now, by the retry or a pick, so one file is never imported twice at once.
+const busy = new Set<string>();
+
+/** Tries one set-aside file again, as the species the user picked when given. Returns the outcome,
+ *  "waiting" while its drive isn't connected, or "gone" (and forgets it) when the file is. */
+async function tryAgain(
+  row: Row,
+  versions: Versions,
+  forcedSpeciesId: string | null = null,
+): Promise<JpegOutcome["status"] | "waiting" | "gone" | "busy"> {
+  const where = await locate(row);
+  if (where === null) return "waiting";
+  if (where === "gone") {
+    await pool.query(`DELETE FROM set_aside_files WHERE id = $1`, [row.id]);
+    return "gone";
+  }
+  if (busy.has(where.path)) return "busy";
+  busy.add(where.path);
+  try {
+    const ctx: ImportContext = {
+      root: row.root,
+      volumeContext: where.volumeContext,
+      organize: row.organize,
+      foreign: row.foreign_folder,
+      cullOption: row.cull_option,
+    };
+    const outcome = await recoverJpeg(
+      row.user_id,
+      where.path,
+      ctx.volumeContext,
+      ctx.organize,
+      ctx.foreign,
+      { option: ctx.cullOption },
+      forcedSpeciesId,
+    );
+    // Its drive came back under another name: the row moves to the file's path now.
+    if (where.path !== row.path) await pool.query(`DELETE FROM set_aside_files WHERE id = $1`, [row.id]);
+    await noteOutcome(row.user_id, where.path, outcome, ctx, versions);
+    if (outcome.status === "recovered") await attachRawTwin(row.user_id, where.path, ctx);
+    return outcome.status;
+  } finally {
+    busy.delete(where.path);
+  }
+}
+
+const STALE = `(matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)`;
+const BATCH = 100;
+// Jobs that rewrite paths or the catalog under a retry's feet, or a walk that writes these rows.
+const PAUSE_JOBS = [
+  "library-reimport",
+  "catalog-update",
+  "storage-move",
+  "reorganize-originals",
+  "refile-originals",
+  "pack-removal",
+];
+
+const retryJob = createJob<{ imported: number }>("set-aside-retry", undefined, { silent: true });
+
+// Resumable as it goes: each file tried is stamped with the current versions, so a restart picks
+// up with the rest. Files on unplugged drives keep their old versions and wait.
+async function runRetry(signal: AbortSignal): Promise<{ imported: number }> {
+  const versions = await currentVersions();
+  let imported = 0;
+  let after = "00000000-0000-0000-0000-000000000000";
+  for (;;) {
+    const rows = await pool.query<Row>(
+      `SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE ${STALE} AND id > $3 ORDER BY id LIMIT ${BATCH}`,
+      [versions.matcher, versions.catalog, after],
+    );
+    if (rows.rows.length === 0) break;
+    for (const row of rows.rows) {
+      if (signal.aborted) return { imported };
+      after = row.id;
+      try {
+        if ((await tryAgain(row, versions)) === "recovered") imported++;
+      } catch (err) {
+        log.warn({ err, file: row.path }, "[set-aside] Couldn't try a set-aside photo again");
+        // Not again until the next matcher or catalog change.
+        await pool.query(
+          `UPDATE set_aside_files SET matcher_version = $2, catalog_version = $3, last_tried_at = now() WHERE id = $1`,
+          [row.id, versions.matcher, versions.catalog],
+        );
+      }
+    }
+  }
+  if (imported > 0) {
+    log.info({ imported }, "[set-aside] Imported photos that now match a species");
+    catchUpPhotoBackfills();
+  }
+  return { imported };
+}
+
+/** One retry pass now, waiting for it: for tests. */
+export async function retrySetAside(): Promise<{ imported: number } | null> {
+  retryJob.start((ctx) => runRetry(ctx.signal));
+  await retryJob.settled();
+  return retryJob.status.result;
+}
+
+// Starts a pass when a file tried with older rules or an older catalog can be reached.
+async function tick(): Promise<void> {
+  if (retryJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
+  const versions = await currentVersions();
+  const places = await pool.query<Row>(
+    `SELECT DISTINCT ON (root, volume_id) ${ROW_COLUMNS} FROM set_aside_files WHERE ${STALE}`,
+    [versions.matcher, versions.catalog],
+  );
+  for (const row of places.rows)
+    if ((await locate(row)) !== null) {
+      retryJob.start((ctx) => runRetry(ctx.signal));
+      return;
+    }
+}
+
+const POLL_MS = 60_000;
+
+/** Tries set-aside files again now and whenever the matcher, the catalog (an update applied) or a
+ *  drive (plugged back in) changes. A look a minute is one small query. */
+export function startSetAsideRetries(): void {
+  const look = () => void tick().catch((err: unknown) => log.warn({ err }, "[set-aside] check failed"));
+  setInterval(look, POLL_MS).unref();
+  look();
+}
+
+/** Imports set-aside files as the species the user picked. Returns how many left the list. */
+export async function importAs(userId: string, ids: string[], speciesId: string): Promise<number> {
+  const rows = await pool.query<Row>(`SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE user_id = $1 AND id = ANY($2)`, [
+    userId,
+    ids,
+  ]);
+  const versions = await currentVersions();
+  let settled = 0;
+  for (const row of rows.rows) {
+    const status = await tryAgain(row, versions, speciesId);
+    if (status !== "waiting" && status !== "busy" && status !== "ambiguous" && status !== "unrecognized") settled++;
+  }
+  if (settled > 0) catchUpPhotoBackfills();
+  return settled;
+}
+
+const Suggestion = Type.Object({
+  inatTaxonId: Type.Integer(),
+  scientificName: Type.String(),
+  commonName: Nullable(Type.String()),
+  exact: Type.Boolean(),
+});
+
+const SetAsideFile = Type.Object({
+  id: Uuid(),
+  path: Type.String({ description: "Where the file was when last tried" }),
+  contentHash: Type.String(),
+  status: Type.Union([Type.Literal("ambiguous"), Type.Literal("unrecognized")]),
+  keywords: Type.Array(Type.String(), { description: "The tags it carries" }),
+  matchedTags: Type.Array(Type.String(), { description: "Its tags that name the species it could be" }),
+  candidates: Type.Array(
+    Type.Object({ id: Uuid(), scientificName: Type.String(), commonName: Nullable(Type.String()) }),
+    { description: "The species it could be, when several matched" },
+  ),
+  suggestion: Nullable(Suggestion),
+});
+
+const PAGE = 50;
+
+// Already in Lifer or ignored since (another import, a drop): not worth listing, and the next
+// retry forgets them.
+const STILL_SET_ASIDE = `f.user_id = $1
+  AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash)
+  AND NOT EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
+
+export async function setAsideCount(userId: string): Promise<number> {
+  const res = await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${STILL_SET_ASIDE}`,
+    [userId],
+  );
+  return res.rows[0].n;
+}
+
+export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
+  const app = withSchemas(fastify);
+
+  app.get(
+    "/library/set-aside",
+    {
+      preValidation: requireAuth,
+      schema: {
+        querystring: Type.Object({ offset: Type.Optional(Type.Integer({ minimum: 0 })) }),
+        response: replies(Type.Object({ total: Type.Integer(), files: Type.Array(SetAsideFile) })),
+      },
+    },
+    async (request) => {
+      const userId = request.user!.id;
+      const files = await pool.query<{
+        id: string;
+        path: string;
+        content_hash: string;
+        status: "ambiguous" | "unrecognized";
+        keywords: string[];
+        scientific_names: string[];
+        suggestion: Static<typeof Suggestion> | null;
+      }>(
+        `SELECT id, path, content_hash, status, keywords, scientific_names, suggestion FROM set_aside_files f
+          WHERE ${STILL_SET_ASIDE} ORDER BY path LIMIT ${PAGE} OFFSET $2`,
+        [userId, request.query.offset ?? 0],
+      );
+      const names = [...new Set(files.rows.flatMap((f) => f.scientific_names))];
+      const species = await pool.query<{ id: string; scientific_name: string; common_name: string | null }>(
+        `SELECT id, scientific_name, common_name FROM species WHERE scientific_name = ANY($1) ORDER BY common_name`,
+        [names],
+      );
+      // Which of its tags named those species (a common name, an alias, an old name), for the why.
+      const matched = await pool.query<{ id: string; tag: string }>(
+        `SELECT DISTINCT f.id, k AS tag
+           FROM set_aside_files f, unnest(f.keywords) k, species s
+          WHERE f.id = ANY($1) AND s.scientific_name = ANY(f.scientific_names)
+            AND (lower(s.common_name) = lower(k) OR lower(s.scientific_name) = lower(k)
+              OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE lower(a) = lower(k))
+              OR EXISTS (SELECT 1 FROM species_synonyms syn WHERE syn.species_id = s.id AND lower(syn.synonym_name) = lower(k)))`,
+        [files.rows.map((f) => f.id)],
+      );
+      return {
+        total: await setAsideCount(userId),
+        files: files.rows.map((f) => ({
+          id: f.id,
+          path: f.path,
+          contentHash: f.content_hash,
+          status: f.status,
+          keywords: f.keywords,
+          matchedTags: matched.rows.filter((m) => m.id === f.id).map((m) => m.tag),
+          candidates: species.rows
+            .filter((s) => f.scientific_names.includes(s.scientific_name))
+            .map((s) => ({ id: s.id, scientificName: s.scientific_name, commonName: s.common_name })),
+          suggestion: f.suggestion,
+        })),
+      };
+    },
+  );
+
+  // A small thumbnail for the list, from the row's own path, never a client-supplied one.
+  app.get(
+    "/library/set-aside/:id/preview",
+    { preValidation: requireAuth, schema: { params: Type.Object({ id: Uuid() }) } },
+    async (request, reply) => {
+      const row = await pool.query<Row>(`SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE id = $1 AND user_id = $2`, [
+        request.params.id,
+        request.user!.id,
+      ]);
+      const where = row.rows[0] ? await locate(row.rows[0]) : null;
+      if (!where || where === "gone") return reply.code(404).send({ error: "Not found" });
+      return sendFilePreview(where.path, reply, 300);
+    },
+  );
+
+  app.post(
+    "/library/set-aside/import",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          { ids: Type.Array(Uuid(), { minItems: 1, maxItems: 500 }), speciesId: Uuid() },
+          { additionalProperties: false },
+        ),
+        response: replies(Type.Object({ imported: Type.Integer({ description: "Files that left the list" }) })),
+      },
+    },
+    async (request, reply) => {
+      if (runningJobNames.has("library-reimport"))
+        return reply.code(409).send({ error: "Wait for the import to finish" });
+      const species = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [request.body.speciesId]);
+      if (species.rows.length === 0) return reply.code(404).send({ error: "That species isn't in Lifer" });
+      return { imported: await importAs(request.user!.id, request.body.ids, request.body.speciesId) };
+    },
+  );
+}

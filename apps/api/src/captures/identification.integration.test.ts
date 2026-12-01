@@ -124,7 +124,7 @@ describe.skipIf(!url)("suggested identifications", () => {
   it("groups suggestions into encounters, least sure first, and never lists chosen photos", async () => {
     const res = (await call("GET", "/api/identifications/suggested")).json();
     expect(res).toMatchObject({ suggestedCount: 4, confirmedCount: 2, encounterCount: 3 });
-    expect((await call("GET", "/api/identifications/suggested/count")).json()).toEqual({ count: 4 });
+    expect((await call("GET", "/api/identifications/suggested/count")).json()).toEqual({ count: 4, setAside: 0 });
     // SP_SUGGESTED has no confirmed photo, so its encounters come first as possible lifers.
     expect(
       res.encounters.map((e: { count: number; lowestPercent: number; possibleLifer: boolean }) => [

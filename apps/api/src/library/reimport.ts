@@ -86,7 +86,7 @@ export type JpegOutcome =
   /** Rejected in a culling app, and the reimport was set to skip those. */
   | { status: "rejected" }
   | { status: "unrecognized"; candidates: string[]; contentHash: string }
-  | { status: "ambiguous"; scientificNames: string[]; contentHash: string };
+  | { status: "ambiguous"; scientificNames: string[]; candidates: string[]; contentHash: string };
 
 // "Don't ask about this file again", keyed by content hash so it survives moves and renames.
 async function isIgnoredLibraryFile(userId: string, contentHash: string): Promise<boolean> {
@@ -117,7 +117,7 @@ export interface VolumeContext {
 // library, so they're untagged. A folder picked from someone else's layout (foreign) keeps its
 // files in place, so they get tagged against whatever registered drive or declared root holds
 // them, the same as a link-mode upload, and read as "not connected" if it goes away.
-async function recoveredVolumeTag(
+export async function recoveredVolumeTag(
   userId: string,
   absolutePath: string,
   volumeContext: VolumeContext | null,
@@ -280,13 +280,13 @@ export async function recoverJpeg(
     primaryRows = [...byName.values()][0];
   } else {
     const matched = await findRowMatchingFolder(userId, absolutePath, byName);
-    if (!matched) return { status: "ambiguous", scientificNames: [...byName.keys()], contentHash };
+    if (!matched) return { status: "ambiguous", scientificNames: [...byName.keys()], candidates, contentHash };
     primaryRows = matched;
   }
 
   if (primaryRows.length > 1) {
     // One scientific_name on several species rows: flag it, never pick one.
-    return { status: "ambiguous", scientificNames: [primaryRows[0].scientific_name], contentHash };
+    return { status: "ambiguous", scientificNames: [primaryRows[0].scientific_name], candidates, contentHash };
   }
   const species = primaryRows[0];
 

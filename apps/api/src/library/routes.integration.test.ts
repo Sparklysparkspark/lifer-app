@@ -113,10 +113,8 @@ describe.skipIf(!url)("library routes input", () => {
     expect(rows.rows).toEqual([{ content_hash: "abc" }]);
   });
 
-  it("answers a preview index that isn't a list position with 404, as before", async () => {
-    for (const index of ["x", "-1", "1.5"]) {
-      const res = await call("GET", `/api/library/reimport/unmatched-preview/${index}`);
-      expect([index, res.statusCode, res.json()]).toEqual([index, 404, { error: "Not found" }]);
-    }
+  it("previews only a set-aside file of the user's own", async () => {
+    const res = await call("GET", `/api/library/set-aside/00000000-0000-4000-8000-000000000000/preview`);
+    expect([res.statusCode, res.json()]).toEqual([404, { error: "Not found" }]);
   });
 });

@@ -64,6 +64,7 @@ import { LibraryFolderUnavailableError, watchLibraryFolder } from "@lifer/core/l
 import { startWatchedFolders } from "./library/watchedFolders.js";
 import { startFilingQueue } from "./uploads/filingQueue.js";
 import { pumpInPlace, startLibraryRescan } from "./library/routes.js";
+import { startSetAsideRetries } from "./library/setAside.js";
 import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
 import { startTreeWarming } from "./collection/tree.js";
 import { getOrCreateLocalUser } from "./auth/session.js";
@@ -365,5 +366,8 @@ seedCatalogIfEmpty(pool)
       resumePendingPackHotspots().catch((err) => app.log.warn({ err }, "Couldn't resume pending pack hotspots"));
       // Carries on moving a trip's files when the app quit partway through.
       resumeTripFileMove().catch((err) => app.log.warn({ err }, "Couldn't resume moving a trip's files"));
+      // Photos an import set aside, tried again with newer matching or a newer catalog, now and after
+      // each catalog update or a drive coming back (library/setAside.ts).
+      startSetAsideRetries();
     }, STARTUP_QUIET_MS).unref();
   });

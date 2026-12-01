@@ -237,14 +237,23 @@ export async function identificationRoutes(fastify: FastifyInstance): Promise<vo
     "/identifications/suggested/count",
     {
       preValidation: requireScope("photos.read"),
-      schema: { response: replies(Open({ count: Type.Integer({ description: "Photos waiting for review" }) })) },
+      schema: {
+        response: replies(
+          Open({
+            count: Type.Integer({ description: "Photos waiting for review" }),
+            setAside: Type.Integer({ description: "Photos an import couldn't file, waiting in Settings > Library" }),
+          }),
+        ),
+      },
     },
     async (request) => {
       const res = await pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM captures WHERE user_id = $1 AND identification_state = 'suggested'`,
         [request.user!.id],
       );
-      return { count: res.rows[0].n };
+      // Loaded here: setAside.ts imports the reimport, which imports this file.
+      const { setAsideCount } = await import("../library/setAside.js");
+      return { count: res.rows[0].n, setAside: await setAsideCount(request.user!.id) };
     },
   );
 

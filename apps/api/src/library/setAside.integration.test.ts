@@ -1,0 +1,195 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
+// Photos a folder import can't settle are kept, tried again when matching changes, listed for the
+// user, and imported as the species picked; a deleted file drops off and an unplugged one waits.
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import { ExifTool, type WriteTags } from "exiftool-vendored";
+import pg from "pg";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const USER = "eeeeeeee-0000-4000-8000-000000000214";
+const TOKEN = "lifer_test_set_aside_214";
+const ALPHA = "eeeeeeee-0000-4000-8000-0000000002a1";
+const BETA = "eeeeeeee-0000-4000-8000-0000000002b1";
+const GAMMA = "eeeeeeee-0000-4000-8000-0000000002c1";
+const DELTA = "eeeeeeee-0000-4000-8000-0000000002d1";
+const SPECIES = [ALPHA, BETA, GAMMA, DELTA];
+const SQUIRREL = "Setaside Test Squirrel";
+const FINCH = "Setaside Twin Finch";
+
+describe.skipIf(!url)("set-aside photos", () => {
+  let app: FastifyInstance;
+  let db: pg.Pool;
+  let dataDir: string;
+  let cookieName: string;
+  let exiftool: ExifTool;
+  let routes: typeof import("./routes.js");
+  let setAside: typeof import("./setAside.js");
+  const files: Record<string, string> = {};
+
+  const call = (method: "GET" | "POST", route: string, payload?: unknown) =>
+    app.inject({ method, url: route, payload: payload as object, cookies: { [cookieName]: TOKEN } });
+
+  const rows = async () =>
+    (
+      await db.query<{ path: string; status: string; scientific_names: string[]; matcher_version: number }>(
+        `SELECT path, status, scientific_names, matcher_version FROM set_aside_files WHERE user_id = $1 ORDER BY path`,
+        [USER],
+      )
+    ).rows;
+  const capturesOf = async (speciesId: string) =>
+    (await db.query(`SELECT 1 FROM captures_all WHERE user_id = $1 AND species_id = $2`, [USER, speciesId])).rows
+      .length;
+
+  async function photo(file: string, shade: number, tags: string[]) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    await sharp({ create: { width: 48, height: 32, channels: 3, background: { r: shade, g: 90, b: 60 } } })
+      .jpeg()
+      .toFile(file);
+    if (tags.length)
+      await exiftool.write(file, { "XMP-dc:Subject": tags } as WriteTags, { writeArgs: ["-overwrite_original"] });
+    return file;
+  }
+
+  async function walk(folder: string) {
+    expect(routes.startWatchedFolderScan(USER, folder)).toBe(true);
+    while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
+  }
+
+  // A matcher bump: every row was tried with the version before this one.
+  const bumpMatcher = () => db.query(`UPDATE set_aside_files SET matcher_version = matcher_version - 1`);
+
+  async function cleanup() {
+    await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM species WHERE id = ANY($1)`, [SPECIES]);
+  }
+
+  beforeAll(async () => {
+    dataDir = mkdtempSync(path.join(tmpdir(), "lifer-set-aside-"));
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = path.join(dataDir, "library");
+    process.env.APP_DATA_DIR = path.join(dataDir, "app-data");
+    process.env.SINGLE_USER_MODE = "0";
+    db = new pg.Pool({ connectionString: url });
+    exiftool = new ExifTool();
+    const { hashToken } = await import("../auth/session.js");
+    ({ SESSION_COOKIE_NAME: cookieName } = await import("@lifer/core/config.js"));
+    routes = await import("./routes.js");
+    setAside = await import("./setAside.js");
+    await cleanup();
+    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'set-aside@test', 'x')`, [USER]);
+    await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
+      hashToken(TOKEN),
+      USER,
+    ]);
+    // Two pairs of species sharing a common name: a photo tagged with it could be either.
+    for (const [id, gbif, name, common] of [
+      [ALPHA, 921401, "Testus alphus", SQUIRREL],
+      [BETA, 921402, "Testus betus", SQUIRREL],
+      [GAMMA, 921403, "Testus gammus", FINCH],
+      [DELTA, 921404, "Testus deltus", FINCH],
+    ])
+      await db.query(
+        `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, $2, $3, $4, 'aves')`,
+        [id, gbif, name, common],
+      );
+
+    files.squirrel = await photo(path.join(dataDir, "Trip", "squirrel.jpg"), 10, [SQUIRREL]);
+    files.deleted = await photo(path.join(dataDir, "Trip", "deleted.jpg"), 20, [SQUIRREL]);
+    files.finch = await photo(path.join(dataDir, "Trip", "finch.jpg"), 30, [FINCH]);
+    files.untagged = await photo(path.join(dataDir, "Trip", "untagged.jpg"), 40, []);
+    files.onDrive = await photo(path.join(dataDir, "Drive", "Cards", "drive.jpg"), 50, [SQUIRREL]);
+
+    app = Fastify();
+    await app.register(cookie);
+    await app.register(routes.libraryRoutes, { prefix: "/api" });
+    await app.ready();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+    if (db) {
+      await cleanup();
+      await db.end();
+    }
+    await exiftool?.end();
+    const { closeExiftool } = await import("../uploads/exif.js");
+    await closeExiftool();
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it("keeps the photos an import couldn't settle", async () => {
+    await walk(path.join(dataDir, "Trip"));
+    await walk(path.join(dataDir, "Drive"));
+    expect((await rows()).map((r) => [path.basename(r.path), r.status, r.scientific_names.sort()])).toEqual([
+      ["drive.jpg", "ambiguous", ["Testus alphus", "Testus betus"]],
+      ["deleted.jpg", "ambiguous", ["Testus alphus", "Testus betus"]],
+      ["finch.jpg", "ambiguous", ["Testus deltus", "Testus gammus"]],
+      ["squirrel.jpg", "ambiguous", ["Testus alphus", "Testus betus"]],
+      ["untagged.jpg", "unrecognized", []],
+    ]);
+  }, 60_000);
+
+  it("lists them with the species each could be", async () => {
+    const res = await call("GET", "/api/library/set-aside");
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.total).toBe(5);
+    const finch = body.files.find((f: { path: string }) => f.path === files.finch);
+    expect(finch).toMatchObject({ status: "ambiguous", keywords: [FINCH], matchedTags: [FINCH] });
+    expect(finch.candidates.map((c: { id: string }) => c.id).sort()).toEqual([DELTA, GAMMA].sort());
+    expect(await setAside.setAsideCount(USER)).toBe(5);
+  });
+
+  it("tries them again after a matcher change: imports what settles, drops what's gone, waits for unplugged drives", async () => {
+    rmSync(files.deleted);
+    renameSync(path.join(dataDir, "Drive"), path.join(dataDir, "Drive unplugged"));
+    // Only one squirrel now goes by that name, as a rules change would settle it.
+    await db.query(`UPDATE species SET common_name = 'Setaside Other Squirrel' WHERE id = $1`, [BETA]);
+
+    // Tried with the current rules already: nothing to do.
+    expect(await setAside.retrySetAside()).toEqual({ imported: 0 });
+    expect(await capturesOf(ALPHA)).toBe(0);
+
+    await bumpMatcher();
+    expect(await setAside.retrySetAside()).toEqual({ imported: 1 });
+    expect(await capturesOf(ALPHA)).toBe(1);
+    const { MATCHER_VERSION } = await import("../species/matchByKeywords.js");
+    expect((await rows()).map((r) => [path.basename(r.path), r.matcher_version])).toEqual([
+      ["drive.jpg", MATCHER_VERSION - 1],
+      ["finch.jpg", MATCHER_VERSION],
+      ["untagged.jpg", MATCHER_VERSION],
+    ]);
+
+    // The drive is back: its photo is tried then.
+    renameSync(path.join(dataDir, "Drive unplugged"), path.join(dataDir, "Drive"));
+    expect(await setAside.retrySetAside()).toEqual({ imported: 1 });
+    expect(await capturesOf(ALPHA)).toBe(2);
+    expect((await rows()).map((r) => path.basename(r.path))).toEqual(["finch.jpg", "untagged.jpg"]);
+  }, 60_000);
+
+  it("imports a photo as the species picked, and forgets one ignored", async () => {
+    const list = (await call("GET", "/api/library/set-aside")).json();
+    expect(list.total).toBe(2);
+    const finch = list.files.find((f: { path: string }) => f.path === files.finch);
+    const picked = await call("POST", "/api/library/set-aside/import", { ids: [finch.id], speciesId: GAMMA });
+    expect([picked.statusCode, picked.json()]).toEqual([200, { imported: 1 }]);
+    expect(await capturesOf(GAMMA)).toBe(1);
+
+    const untagged = list.files.find((f: { path: string }) => f.path === files.untagged);
+    const ignored = await call("POST", "/api/library/ignore", { contentHash: untagged.contentHash });
+    expect(ignored.statusCode).toBe(200);
+    expect(await rows()).toEqual([]);
+    expect((await call("GET", "/api/library/set-aside")).json()).toEqual({ total: 0, files: [] });
+  }, 60_000);
+});

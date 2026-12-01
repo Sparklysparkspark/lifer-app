@@ -3,6 +3,11 @@ import { groupByScientificName, type KeywordMatchedSpecies } from "@lifer/shared
 
 export { groupByScientificName, type KeywordMatchedSpecies };
 
+/** Bump whenever the rules for matching a photo to a species change (here, matchByFilename.ts, or
+ *  recoverJpeg's tie-breaks): photos an import set aside are tried again with the new rules
+ *  (library/setAside.ts). */
+export const MATCHER_VERSION = 1;
+
 // Shared by reimport.ts and /uploads/inspect. A keyword matches on the scientific name, the
 // common name, an alias (common_name_aliases) or a superseded name (species_synonyms, migration
 // 053). Exact, case-insensitive lower() equality rather than ILIKE, so a "%" or "_" in a keyword

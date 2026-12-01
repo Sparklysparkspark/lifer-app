@@ -3,9 +3,8 @@
 import { CULL_MARKS_OPTIONS, idleJobStatus, type CullMarksOption } from "@lifer/shared";
 import { cp } from "node:fs/promises";
 import path from "node:path";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
-import { sendFilePreview } from "../lib/filePreview.js";
 import { requireAuth } from "../auth/session.js";
 import { assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
@@ -39,6 +38,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { markImportedByKey } from "../uploads/captureRows.js";
+import { currentVersions, forgetByHash, importAs, noteOutcome, saveSuggestion, setAsideRoutes } from "./setAside.js";
 
 // Each file costs an exiftool round-trip and often a resize, so files run in parallel.
 const CONCURRENCY = 4;
@@ -117,18 +117,9 @@ interface AppImport {
 }
 // The current scan's, when a connected app started it.
 let appImport: AppImport | null = null;
-// Root the current job's relative paths resolve against. Server-side only, for previews.
-let jobWalkDir: string | null = null;
 // Whose scan the shared job belongs to. A server can have several accounts; only the one that
 // started it may see its unmatched files (and their previews), cancel it, or ignore from it.
 let jobUserId: string | null = null;
-// How the current job imports, so a photo the user assigns later goes in the same way.
-let jobImport: {
-  volumeContext: VolumeContext | null;
-  organize: boolean;
-  foreign: boolean;
-  cullOption: CullMarksOption;
-} | null = null;
 
 function isJobOwner(userId: string): boolean {
   return jobUserId == null || jobUserId === userId;
@@ -170,6 +161,7 @@ async function suggestSpecies(
         if (found.exact) break;
       }
     }
+    if (file.suggestion) await saveSuggestion(userId, file.contentHash!, file.suggestion);
     ctx.update({ processed: i + 1 });
   }
 }
@@ -208,6 +200,9 @@ async function runReimportJob(
       log.warn(`[collection-state] couldn't re-add hand-added species: ${(err as Error).message}`),
     );
     const tagsByPath = new Map<string, string[]>();
+    // Files it can't settle are kept, to be tried again when matching improves (setAside.ts).
+    const versions = await currentVersions();
+    const importCtx = { root: walkDir, volumeContext, organize, foreign, cullOption };
 
     // JPEGs first, in full: RAW recovery matches against already committed JPEG captures.
     await mapWithConcurrency(jpegs, CONCURRENCY, async (absolutePath) => {
@@ -219,6 +214,9 @@ async function runReimportJob(
           option: cullOption,
           raws: rawsByStem.get(stemOf(path.basename(absolutePath))),
         });
+        await noteOutcome(userId, absolutePath, outcome, importCtx, versions).catch((err: unknown) =>
+          log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
+        );
         if ("captureId" in outcome) filed(relativePath, outcome.captureId);
         // A failure here only leaves the app unable to tag the photo, never fails its import.
         if (outcome.status === "recovered" && app?.keyId)
@@ -333,9 +331,7 @@ function startScan(
   );
   if (!started) return false;
   appImport = app;
-  jobWalkDir = walkDir;
   jobUserId = userId;
-  jobImport = { volumeContext, organize, foreign, cullOption };
   return true;
 }
 
@@ -422,9 +418,7 @@ export function startFolderImport(userId: string, folder: string, copy: boolean,
   }, freshExtra());
   if (!started) return false;
   appImport = app;
-  jobWalkDir = staged;
   jobUserId = userId;
-  jobImport = { volumeContext: null, organize: true, foreign: true, cullOption: "skip" };
   return true;
 }
 
@@ -509,8 +503,8 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // Imports unmatched photos from the last scan as the species the user confirmed (usually
-  // iNaturalist's suggestion), adding it as a hand-added species when the catalog lacks it.
+  // Imports set-aside photos as the species the user confirmed (usually iNaturalist's suggestion),
+  // adding it as a hand-added species when the catalog lacks it.
   app.post(
     "/library/reimport/assign",
     {
@@ -530,9 +524,12 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       if (reimportJob.status.running) return reply.code(409).send({ error: "Wait for the scan to finish" });
-      if (!isJobOwner(userId) || !jobWalkDir || !jobImport)
-        return reply.code(409).send({ error: "Scan the folder again first" });
       const { contentHashes, inatTaxonId, scientificName } = request.body;
+      const files = await pool.query<{ id: string }>(
+        `SELECT id FROM set_aside_files WHERE user_id = $1 AND content_hash = ANY($2)`,
+        [userId, contentHashes],
+      );
+      if (files.rows.length === 0) return { assigned: 0 };
       const inCatalog = await pool.query<{ id: string }>(
         `SELECT id FROM species WHERE inat_taxon_id = $1 OR lower(scientific_name) = lower($2)
          ORDER BY is_other_taxa ASC LIMIT 1`,
@@ -548,37 +545,13 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           return reply.code(502).send({ error: describeError(err) });
         }
       }
-      const wanted = new Set(contentHashes);
-      const files = reimportJob.status.unmatched.filter((f) => f.contentHash && wanted.has(f.contentHash));
-      // A new scan during the loop replaces both; this request keeps to the scan it was sent for.
-      const walkDir = jobWalkDir;
-      const scan = jobImport;
-      const { volumeContext, organize, foreign, cullOption } = scan;
-      const done = new Set<string>();
-      let recovered = 0;
-      for (const file of files) {
-        const outcome = await recoverJpeg(
+      return {
+        assigned: await importAs(
           userId,
-          path.join(walkDir, file.relativePath),
-          volumeContext,
-          organize,
-          foreign,
-          { option: cullOption },
+          files.rows.map((f) => f.id),
           speciesId,
-        ).catch(() => null);
-        if (outcome && outcome.status !== "unrecognized" && outcome.status !== "ambiguous") {
-          done.add(file.contentHash!);
-          if (outcome.status === "recovered") recovered++;
-        }
-      }
-      if (jobImport === scan) {
-        reimportJob.status.jpegsRecovered += recovered;
-        reimportJob.status.unmatched = reimportJob.status.unmatched.filter(
-          (f) => !f.contentHash || !done.has(f.contentHash),
-        );
-      }
-      if (done.size > 0) catchUpPhotoBackfills();
-      return { assigned: done.size };
+        ),
+      };
     },
   );
 
@@ -731,6 +704,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const { contentHash } = request.body;
       await ignoreLibraryFile(request.user!.id, contentHash);
+      await forgetByHash(request.user!.id, contentHash);
       if (isJobOwner(request.user!.id)) {
         reimportJob.status.unmatched = reimportJob.status.unmatched.filter((f) => f.contentHash !== contentHash);
       }
@@ -738,38 +712,5 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // A small thumbnail of one unmatched file for the review UI. The file is picked from the last
-  // scan's own list (by position or content hash), never from a client-supplied path.
-  async function sendUnmatchedPreview(entry: { relativePath: string } | undefined, reply: FastifyReply) {
-    if (!entry || !jobWalkDir) return reply.code(404).send({ error: "Not found" });
-    return sendFilePreview(path.join(jobWalkDir, entry.relativePath), reply, 300);
-  }
-
-  app.get(
-    "/library/reimport/unmatched-preview/:index",
-    {
-      preValidation: requireAuth,
-      // A bad index is a file that isn't in the list, as before.
-      config: { invalidInput: { params: { status: 404, error: "Not found" } } },
-      schema: { params: Type.Object({ index: Type.Integer({ minimum: 0 }) }) },
-    },
-    async (request, reply) => {
-      if (!isJobOwner(request.user!.id)) return reply.code(404).send({ error: "Not found" });
-      return sendUnmatchedPreview(reimportJob.status.unmatched[request.params.index], reply);
-    },
-  );
-
-  // Keyed by content hash, so a preview stays right when the list changes (a file ignored or
-  // assigned shifts every index after it).
-  app.get(
-    "/library/reimport/unmatched-preview-by-hash/:hash",
-    { preValidation: requireAuth, schema: { params: Type.Object({ hash: Type.String({ minLength: 1 }) }) } },
-    async (request, reply) => {
-      if (!isJobOwner(request.user!.id)) return reply.code(404).send({ error: "Not found" });
-      return sendUnmatchedPreview(
-        reimportJob.status.unmatched.find((f) => f.contentHash === request.params.hash),
-        reply,
-      );
-    },
-  );
+  await setAsideRoutes(fastify);
 }

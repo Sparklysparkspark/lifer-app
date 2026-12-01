@@ -15492,8 +15492,14 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["count"],
-                  "properties": { "count": { "type": "integer", "description": "Photos waiting for review" } },
+                  "required": ["count", "setAside"],
+                  "properties": {
+                    "count": { "type": "integer", "description": "Photos waiting for review" },
+                    "setAside": {
+                      "type": "integer",
+                      "description": "Photos an import couldn't file, waiting in Settings > Library"
+                    }
+                  },
                   "additionalProperties": true
                 }
               }
@@ -18338,12 +18344,114 @@
         }
       }
     },
-    "/library/reimport/unmatched-preview-by-hash/{hash}": {
+    "/library/set-aside": {
       "get": {
-        "summary": "GET /library/reimport/unmatched-preview-by-hash/{hash}",
+        "summary": "GET /library/set-aside",
         "tags": ["library"],
         "parameters": [
-          { "name": "hash", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1 } }
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["total", "files"],
+                  "properties": {
+                    "total": { "type": "integer" },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "path",
+                          "contentHash",
+                          "status",
+                          "keywords",
+                          "matchedTags",
+                          "candidates",
+                          "suggestion"
+                        ],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "path": { "type": "string", "description": "Where the file was when last tried" },
+                          "contentHash": { "type": "string" },
+                          "status": {
+                            "anyOf": [
+                              { "type": "string", "const": "ambiguous" },
+                              { "type": "string", "const": "unrecognized" }
+                            ]
+                          },
+                          "keywords": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "The tags it carries"
+                          },
+                          "matchedTags": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Its tags that name the species it could be"
+                          },
+                          "candidates": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["id", "scientificName", "commonName"],
+                              "properties": {
+                                "id": { "type": "string", "format": "uuid" },
+                                "scientificName": { "type": "string" },
+                                "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                              }
+                            },
+                            "description": "The species it could be, when several matched"
+                          },
+                          "suggestion": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["inatTaxonId", "scientificName", "commonName", "exact"],
+                                "properties": {
+                                  "inatTaxonId": { "type": "integer" },
+                                  "scientificName": { "type": "string" },
+                                  "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "exact": { "type": "boolean" }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/{id}/preview": {
+      "get": {
+        "summary": "GET /library/set-aside/{id}/preview",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": {
           "200": { "description": "Not described yet" },
@@ -18362,15 +18470,45 @@
         }
       }
     },
-    "/library/reimport/unmatched-preview/{index}": {
-      "get": {
-        "summary": "GET /library/reimport/unmatched-preview/{index}",
+    "/library/set-aside/import": {
+      "post": {
+        "summary": "POST /library/set-aside/import",
         "tags": ["library"],
-        "parameters": [
-          { "name": "index", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } }
-        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ids", "speciesId"],
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "speciesId": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
-          "200": { "description": "Not described yet" },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["imported"],
+                  "properties": { "imported": { "type": "integer", "description": "Files that left the list" } }
+                }
+              }
+            }
+          },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }

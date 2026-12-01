@@ -14831,6 +14831,8 @@ export interface paths {
             "application/json": {
               /** @description Photos waiting for review */
               count: number;
+              /** @description Photos an import couldn't file, waiting in Settings > Library */
+              setAside: number;
             } & {
               [key: string]: unknown;
             };
@@ -18585,20 +18587,112 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/library/reimport/unmatched-preview-by-hash/{hash}": {
+  "/library/set-aside": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** GET /library/reimport/unmatched-preview-by-hash/{hash} */
+    /** GET /library/set-aside */
+    get: {
+      parameters: {
+        query?: {
+          offset?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              total: number;
+              files: {
+                /** Format: uuid */
+                id: string;
+                /** @description Where the file was when last tried */
+                path: string;
+                contentHash: string;
+                status: "ambiguous" | "unrecognized";
+                /** @description The tags it carries */
+                keywords: string[];
+                /** @description Its tags that name the species it could be */
+                matchedTags: string[];
+                /** @description The species it could be, when several matched */
+                candidates: {
+                  /** Format: uuid */
+                  id: string;
+                  scientificName: string;
+                  commonName: string | null;
+                }[];
+                suggestion: {
+                  inatTaxonId: number;
+                  scientificName: string;
+                  commonName: string | null;
+                  exact: boolean;
+                } | null;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/set-aside/{id}/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /library/set-aside/{id}/preview */
     get: {
       parameters: {
         query?: never;
         header?: never;
         path: {
-          hash: string;
+          id: string;
         };
         cookie?: never;
       };
@@ -18648,31 +18742,44 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/library/reimport/unmatched-preview/{index}": {
+  "/library/set-aside/import": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** GET /library/reimport/unmatched-preview/{index} */
-    get: {
+    get?: never;
+    put?: never;
+    /** POST /library/set-aside/import */
+    post: {
       parameters: {
         query?: never;
         header?: never;
-        path: {
-          index: number;
-        };
+        path?: never;
         cookie?: never;
       };
-      requestBody?: never;
+      requestBody: {
+        content: {
+          "application/json": {
+            ids: string[];
+            /** Format: uuid */
+            speciesId: string;
+          };
+        };
+      };
       responses: {
-        /** @description Not described yet */
+        /** @description OK */
         200: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": {
+              /** @description Files that left the list */
+              imported: number;
+            };
+          };
         };
         /** @description The request doesn't match this operation's parameters or body */
         400: {
@@ -18703,8 +18810,6 @@ export interface paths {
         };
       };
     };
-    put?: never;
-    post?: never;
     delete?: never;
     options?: never;
     head?: never;

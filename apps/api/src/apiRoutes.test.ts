@@ -69,8 +69,7 @@ const SESSION_ROUTES_WITHOUT_SUCCESS_SCHEMA = [
   "GET /api/library/folder-status",
   "POST /api/library/reimport",
   "GET /api/library/reimport/status",
-  "GET /api/library/reimport/unmatched-preview/:index",
-  "GET /api/library/reimport/unmatched-preview-by-hash/:hash",
+  "GET /api/library/set-aside/:id/preview",
   // A WebP of a file a moved photo may now be, not JSON.
   "GET /api/moved-photos/reviews/:id/candidates/:index/preview",
   "GET /api/share/:token",
