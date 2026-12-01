@@ -301,6 +301,30 @@ describe.skipIf(!url)("phone sync routes", () => {
     expect((await post("/sync/user-species", { items: [noBase] })).statusCode).toBe(400);
   });
 
+  it("takes photographed from the phone only when the hub has a photo, else seen", async () => {
+    const base = (await get("/sync/user-species"))
+      .json()
+      .items.find((m: { scientificName: string }) => m.scientificName === "Zzphone beta").updatedAt;
+    const res = await post("/sync/user-species", {
+      items: [
+        {
+          scientificName: "Zzphone beta",
+          state: "collected",
+          coverPhotoId: null,
+          firstCollected: "2026-06-01",
+          bestQuality: null,
+          cardCropX: null,
+          cardCropY: null,
+          cardCropSize: null,
+          isTarget: false,
+          baseUpdatedAt: base,
+        },
+      ],
+    });
+    expect(res.json().conflicts).toEqual([]);
+    const held = (await get("/sync/user-species")).json().items;
+    expect(held).toMatchObject([{ scientificName: "Zzphone beta", state: "seen", firstCollected: null }]);
+  });
   it("gives the naming preference, sensitive list, geoprivacy default and chosen regions", async () => {
     await db.query(`INSERT INTO install_settings (key, value) VALUES ($1, $2::jsonb), ($3, $4::jsonb)`, [
       `species_name_display:${USER}`,

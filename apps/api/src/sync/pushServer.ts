@@ -209,9 +209,10 @@ export async function applyPushedUserSpecies(
   userId: string,
   rows: PushedUserSpecies[],
   deleted: string[] = [],
+  { photoRequired = false }: { photoRequired?: boolean } = {},
 ): Promise<{ count: number; stamps: Record<string, string>; conflicts: UserSpeciesRow[] }> {
   await deleteUserSpecies(db, userId, deleted, { keep: false, mirrored: false });
-  const { written, conflicts } = await upsertUserSpeciesDetailed(db, userId, rows, { mirrored: false });
+  const { written, conflicts } = await upsertUserSpeciesDetailed(db, userId, rows, { mirrored: false, photoRequired });
   return {
     count: written.length,
     stamps: Object.fromEntries(written.map((w) => [w.name, w.updatedAt])),

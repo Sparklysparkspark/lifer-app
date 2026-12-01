@@ -310,7 +310,10 @@ export async function phoneSyncRoutes(fastify: FastifyInstance): Promise<void> {
         const held = new Set((await listUserSpeciesByName(client, userId, unseen)).map((m) => m.scientificName));
         const fresh = items.filter((i) => !held.has(i.scientificName) || i.baseUpdatedAt);
         const blocked = items.filter((i) => !fresh.includes(i)).map((i) => i.scientificName);
-        const out = await applyPushedUserSpecies(client, userId, fresh as PushedUserSpecies[]);
+        // The phone's copy can be stale (photos the hub no longer has), so photographed needs a photo here.
+        const out = await applyPushedUserSpecies(client, userId, fresh as PushedUserSpecies[], [], {
+          photoRequired: true,
+        });
         const conflicts = [...out.conflicts, ...(await listUserSpeciesByName(client, userId, blocked))];
         return { applied: out.stamps, conflicts };
       });

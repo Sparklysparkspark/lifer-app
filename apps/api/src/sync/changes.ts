@@ -307,6 +307,10 @@ const HAS_LIVE_CAPTURE = `EXISTS (SELECT 1 FROM captures_all lc WHERE lc.user_id
     AND (lc.species_id = us.species_id
       OR EXISTS (SELECT 1 FROM capture_species cs WHERE cs.capture_id = lc.id AND cs.species_id = us.species_id)))`;
 
+/** The user ($1) has a photo of species `s` that isn't deleted. */
+const LIVE_CAPTURE_OF_S = `EXISTS (SELECT 1 FROM captures_all lc WHERE lc.user_id = $1 AND lc.deleted_at IS NULL
+    AND (lc.species_id = s.id OR EXISTS (SELECT 1 FROM capture_species cs WHERE cs.capture_id = lc.id AND cs.species_id = s.id)))`;
+
 /** A mark as pushed: the version of the server's copy the desktop last had, null if it never had one. */
 export type PushedUserSpecies = UserSpeciesRow & { baseUpdatedAt?: string | null };
 
@@ -319,7 +323,7 @@ export async function upsertUserSpeciesDetailed(
   db: Db,
   userId: string,
   rows: PushedUserSpecies[],
-  { mirrored, force = false }: { mirrored: boolean; force?: boolean },
+  { mirrored, force = false, photoRequired = false }: { mirrored: boolean; force?: boolean; photoRequired?: boolean },
 ): Promise<{ written: { name: string; updatedAt: string }[]; conflicts: string[] }> {
   let unique = [...new Map(rows.map((r) => [r.scientificName, r])).values()];
   let conflicts: string[] = [];
@@ -338,11 +342,15 @@ export async function upsertUserSpeciesDetailed(
   const res = await db.query(
     `INSERT INTO user_species (user_id, species_id, state, cover_photo_id, cover_chosen_photo_id, first_collected, best_quality,
        card_crop_x, card_crop_y, card_crop_size, is_target, needs_better_photo, pushed_at, remote_updated_at)
-     SELECT $1, s.id, v.state,
+     SELECT $1, s.id,
+       -- Photographed follows from a photo here: a sender without one (the phone's stale copy) can
+       -- only say the species was seen.
+       CASE WHEN $13::bool AND v.state = 'collected' AND NOT ${LIVE_CAPTURE_OF_S} THEN 'seen' ELSE v.state END,
        (SELECT p.id FROM photos p JOIN captures_all c ON c.id = p.capture_id WHERE p.id = v.cover AND c.user_id = $1),
        -- A synced cover may be the user's pick on the other side, so it never moves on its own here.
        (SELECT p.id FROM photos p JOIN captures_all c ON c.id = p.capture_id WHERE p.id = v.cover AND c.user_id = $1),
-       v.first_collected, v.best_quality, v.x, v.y, v.size, v.is_target,
+       CASE WHEN $13::bool AND v.state = 'collected' AND NOT ${LIVE_CAPTURE_OF_S} THEN NULL ELSE v.first_collected END,
+       v.best_quality, v.x, v.y, v.size, v.is_target,
        -- Left out by the sender: keep this side's mark.
        COALESCE(v.needs_better, (SELECT x.needs_better_photo FROM user_species x WHERE x.user_id = $1 AND x.species_id = s.id), false),
        ${mirrored ? "now()" : "NULL::timestamptz"},
@@ -376,6 +384,7 @@ export async function upsertUserSpeciesDetailed(
       col("isTarget"),
       col("updatedAt"),
       col("needsBetterPhoto"),
+      photoRequired,
     ],
   );
   return { written: res.rows.map((r) => ({ name: r.name, updatedAt: r.stamp })), conflicts };
