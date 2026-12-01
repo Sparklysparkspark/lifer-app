@@ -1,6 +1,17 @@
-# Filing rules: where each kind of file goes
+# Your folders, your way: filing rules
 
 Planned 2026-12-01. Not yet built.
+
+## Headline
+
+**Lifer fits the way you already file your photos.** Point it at your existing photos and it leaves
+every file where it is, reads how you've organized them (by date, species, trip, place, drive) and
+files new photos the same way. Nothing to reorganize, nothing to learn. If you'd rather start fresh,
+pick a layout and Lifer keeps it tidy. Either way it's set up during first launch, while the species
+lists download.
+
+This leads the website's import section and the setup screen, ahead of "Lifer can organize your
+library for you".
 
 ## The ask
 
@@ -27,6 +38,34 @@ library drive, filed by species. When a file's drive isn't connected, Lifer asks
   XMP derivation and editor software.
 
 ## Proposal
+
+### Learning an existing structure
+
+When the user points Lifer at their photos (setup, Import > Folder, a watched folder), Lifer first
+reads only the folder and file names, which takes seconds even for a large drive, then:
+
+- **Recognizes each folder level** from its names: years (`2024`), months, dates (`2024-05-12`,
+  `20240512`, `2024_05_12 Kruger`), species (common or scientific names in the catalog, any naming
+  style), groups (`Birds`), taxonomy (orders, families), countries and provinces (the regions table),
+  trips (a folder name plus dates, or a known trip), RAW and edit subfolders (`RAW`, `Edited`,
+  `Exports`, `JPG`), and fixed folders that repeat (`Wildlife`, `Photos`).
+- **Per kind of file**: RAWs and edits are read separately, so "RAWs by date on the T7, edits by
+  species in Pictures/Wildlife" is found as two rules, including which drive each lives on.
+- **Mixed or changing habits**: when the structure changed over the years, the newest one wins and
+  the summary says so ("since 2021 you file by species"). Levels it can't name become fixed text or
+  are left out, and it says which.
+- **Shows what it found in plain words**, with two real example paths and a confidence note:
+  "Looks like you file RAWs by date on **Samsung T7**, and edits by group and species in
+  **Pictures › Wildlife**." Buttons: **Keep my structure** (default), **Adjust**, **Use a Lifer
+  layout instead**.
+
+Keeping it means: existing files never move, and new imports follow the learned rules. Lifer's
+folder level list gains **fixed text** (`Wildlife`) and **date with a label** (`2024-05-12 Kruger`, the
+trip or place name after the date) so real-world layouts can be expressed.
+
+Detection is a pure function over a sample of paths (`packages/shared/src/folderLayoutDetect.ts`,
+tested on real-world layouts, including Lightroom's default `2024/2024-05-12`, Photo Mechanic's
+ingest names, and messy hand-made trees), with the catalog and regions name lists passed in.
 
 ### Filing rules
 
@@ -55,6 +94,22 @@ example path, for example `Samsung T7 › Lifer Originals › RAW › 2026 › 2
 
 Stored as `users.filing_rules` (JSON: kind to `{ volumes: uuid[] | "library", layout, topFolder }`),
 replacing `folder_layout` with a migration that writes today's layout as the edits rule.
+
+### During setup
+
+The last setup step today is a waiting screen while species lists download, with empty space around
+it. It becomes **Your photos**, filled in while the download runs (the download progress stays at the
+top):
+
+1. **Do you already have wildlife photos?**
+   - **Yes, show me where**: pick one or more folders or drives. Lifer reads their structure (above)
+     and shows what it found with Keep my structure / Adjust / Use a Lifer layout. Importing then
+     starts as soon as the species lists finish, leaving files where they are.
+   - **No, I'm starting fresh**: pick a layout from the presets with an example path, and optionally
+     a drive for RAWs.
+2. **Adjust** opens the same Where files go editor as Settings, inline.
+3. Everything is changeable later in Settings > Library > Where files go, and skipping the step keeps
+   today's default.
 
 ### Filing
 
@@ -123,5 +178,9 @@ queues moves for disconnected drives. Changing a rule back plus Reorganize puts 
 - Tests: each kind finds its rule; edited vs camera DNG; species change leaves a date-filed RAW in
   place; the missing-drive prompt and automatic continue; held files move on reconnect; Reorganize
   round trip puts every file back.
+- Detection is wrong or half right: the summary always shows real example paths, Adjust is one click,
+  and nothing moves either way. Only folder names are read, never file contents, for speed.
+- Huge trees: sample (newest first, capped per drive) rather than walking every folder before showing
+  a result; keep reading in the background and update the summary if it changes.
 - UI: plan plus screenshots of the Where files go page and the connect prompt before building, with a
   HIG review.
