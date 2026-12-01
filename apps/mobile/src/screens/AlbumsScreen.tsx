@@ -1,50 +1,18 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, Text, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal } from "../app/AppContext";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
-import { useFeatured } from "../photos/CachedTile";
-import { listAlbums, type AlbumRow } from "../store/browse";
-import { radius, type } from "../theme/theme";
+import { listAlbums } from "../store/browse";
 import { useTheme } from "../theme/useTheme";
-import { CroppedImage, EmptyState, Icon, Segmented, Tap } from "../ui";
+import { CoverCard, EmptyState, Segmented } from "../ui";
 import { CARD_MIN } from "../ui/sizeClass";
 import { useSizeClass } from "../ui/useSizeClass";
 import { TripsScreen } from "./TripsScreen";
 import { ALBUM_ARRANGE_LABEL } from "../labels";
 
 type Arrange = "name" | "count";
-
-function Cover({ album, onPress }: { album: AlbumRow; onPress: () => void }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const { uri, crop } = useFeatured("album", album.id, album.coverPhotoId, album.coverCrop);
-  return (
-    <Tap label={t("albums.cardLabel", { name: album.name, n: album.count })} onPress={onPress} style={{ flex: 1 }}>
-      <View
-        style={{
-          aspectRatio: 1,
-          borderRadius: radius.cover,
-          overflow: "hidden",
-          backgroundColor: colors.placeholder,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        {uri ? (
-          <CroppedImage uri={uri} crop={crop} />
-        ) : (
-          <Icon name="albums" size={40} color={colors.muted} weight="regular" />
-        )}
-      </View>
-      <Text style={{ color: colors.ink, fontSize: type.subheadline.size, fontWeight: "600", marginTop: 6 }}>
-        {album.name}
-      </Text>
-      <Text style={{ color: colors.muted, fontSize: type.subheadline.size }}>{album.count.toLocaleString("en")}</Text>
-    </Tap>
-  );
-}
 
 function AlbumsList({ header }: { header: ReactNode }) {
   const { t } = useTranslation();
@@ -105,8 +73,15 @@ function AlbumsList({ header }: { header: ReactNode }) {
         refreshing={app.sync.syncing}
         renderItem={({ item }) =>
           item ? (
-            <Cover
-              album={item}
+            <CoverCard
+              kind="album"
+              id={item.id}
+              name={item.name}
+              detail={item.count.toLocaleString("en")}
+              coverPhotoId={item.coverPhotoId}
+              crop={item.coverCrop}
+              icon="albums"
+              label={t("albums.cardLabel", { name: item.name, n: item.count })}
               onPress={() => nav.navigate("Photos", { title: item.name, scope: { kind: "album", id: item.id } })}
             />
           ) : (

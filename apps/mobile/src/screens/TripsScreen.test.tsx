@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { barItem, harness, nav, renderApp } from "../testing/harness";
 import { seedLife } from "../testing/seed";
 import { StartTripSheet } from "./StartTripSheet";
+import { TargetsSheet } from "./TargetsSheet";
 import { TripScreen } from "./TripScreen";
 import { TripsScreen } from "./TripsScreen";
 
@@ -55,6 +56,12 @@ describe("TripsScreen", () => {
       },
     });
     await renderApp(<TripsScreen />, h);
+    // Behind a bar button, not on the page.
+    await screen.findByText("No trips yet");
+    expect(screen.queryByText("Coati")).toBeNull();
+    await barItem("Your targets").press();
+    expect(nav().navigate).toHaveBeenCalledWith("Targets");
+    await renderApp(<TargetsSheet />, h);
     expect(await screen.findByText("Coati")).toBeOnTheScreen();
     const names = screen.getAllByText(/^(Aardvark|Badger|Coati)$/).map((n) => n.props.children);
     expect(names).toEqual(["Coati", "Badger", "Aardvark"]);

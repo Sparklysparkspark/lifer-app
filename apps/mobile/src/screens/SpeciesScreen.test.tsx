@@ -29,16 +29,39 @@ describe("SpeciesScreen", () => {
     await waitFor(async () => expect((await getMark(h.db, "Cygnus columbianus"))?.isTarget).toBe(true));
   });
 
-  it("a photographed species shows a status, its photos and facts, and no Seen toggle", async () => {
+  it("a photographed species sums its photos in one line, and has no Seen toggle", async () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(page("Cygnus olor"), h);
     expect(await screen.findByText("Mute Swan")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Photographed")).toBeOnTheScreen();
     expect(screen.queryByRole("switch", { name: "Seen" })).not.toBeOnTheScreen();
-    expect(screen.getByText("2 September 2026")).toBeOnTheScreen();
+    expect(screen.getByText("2 photos  ·  First 2 August 2026  ·  Latest 2 September 2026")).toBeOnTheScreen();
+    // No description or weeks on the phone: neither section shows, not even empty.
+    expect(screen.queryByText("About")).toBeNull();
+    expect(screen.queryByText(/Observations by week/)).toBeNull();
     await waitFor(() => expect(screen.getAllByRole("imagebutton", { name: /^Mute Swan/ })).toHaveLength(2));
     // The hero's own photos open in the viewer too.
     expect(screen.getAllByRole("imagebutton", { name: "Photo" })).toHaveLength(2);
+  });
+
+  it("shows the desktop's description and weekly chart, in the region you browse", async () => {
+    const weeks = Array.from({ length: 52 }, (_, i) => (i === 10 ? 4 : 0));
+    const h = await harness({
+      mode: "paired",
+      paired: true,
+      seed: seedLife,
+      replies: {
+        "/companion/v1/species/Cygnus_olor/about": {
+          description: "A large white swan.",
+          descriptionCredit: "Wikipedia contributors, CC BY-SA",
+          weeklyFrequency: weeks,
+          regionName: "Norfolk",
+        },
+      },
+    });
+    await renderApp(page("Cygnus olor"), h);
+    expect(await screen.findByText("A large white swan.")).toBeOnTheScreen();
+    expect(screen.getByText("Wikipedia contributors, CC BY-SA")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Observations by week in Norfolk")).toBeOnTheScreen();
   });
 
   it("a sensitive species says its locations are never shown", async () => {

@@ -3,30 +3,19 @@ import { FlatList, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { useLocal } from "../app/AppContext";
-import { useCollectionView } from "../collection/view";
 import { rangeText } from "../format/dates";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
-import { CachedTile, useFeatured } from "../photos/CachedTile";
+import { useFeatured } from "../photos/CachedTile";
 import type { Crop } from "../photos/crop";
-import { nearTargets, regionTargets, tripCoverCrops, tripCovers } from "../store/browse";
+import { nearTargets, tripCoverCrops, tripCovers } from "../store/browse";
 import { listTrips, type TripRow } from "../store/library";
 import { listRegions, regionKeysByHubId, regionProgress } from "../store/regions";
-import { groupOf } from "../theme/groups";
 import { ON_BACKDROP, PHOTO_WASH, radius, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import {
-  Button,
-  EmptyState,
-  GroupHeader,
-  Icon,
-  InsetGroup,
-  ListRow,
-  Note,
-  ProgressBar,
-  Tap,
-  type IconName,
-} from "../ui";
+import { CoverCard, EmptyState, ProgressBar, Tap } from "../ui";
+import { CARD_MIN } from "../ui/sizeClass";
+import { useSizeClass } from "../ui/useSizeClass";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -38,6 +27,25 @@ function dayOf(trip: TripRow): { day: number; of: number | null } | null {
     day: Math.max(1, day),
     of: trip.endDate ? Math.floor((ms(trip.endDate) - ms(trip.startDate)) / 86_400_000) + 1 : null,
   };
+}
+
+function SectionTitle({ text }: { text: string }) {
+  const { colors } = useTheme();
+  return (
+    <Text
+      accessibilityRole="header"
+      style={{
+        color: colors.ink,
+        fontSize: type["title-3"].size,
+        fontWeight: "700",
+        paddingHorizontal: 20,
+        paddingTop: 24,
+        paddingBottom: 10,
+      }}
+    >
+      {text}
+    </Text>
+  );
 }
 
 function NowCard({
@@ -139,90 +147,89 @@ function NowCard({
   );
 }
 
-function TripListRow({
-  trip,
-  cover,
-  crop,
-  onPress,
+/** Trips side by side as covers, the same grid as Albums. */
+function TripGrid({
+  trips,
+  covers,
+  crops,
 }: {
-  trip: TripRow;
-  cover: string | undefined;
-  crop?: Crop | null;
-  onPress: () => void;
+  trips: TripRow[];
+  covers: Record<string, string>;
+  crops: Record<string, Crop>;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
-  const subtitle = [rangeText(t, trip.startDate, trip.endDate), t("trips.speciesCount", { n: trip.species })]
-    .filter(Boolean)
-    .join(", ");
+  const nav = useNav();
+  const columns = useSizeClass().columns(CARD_MIN.large);
+  const rows: (TripRow | null)[][] = [];
+  for (let i = 0; i < trips.length; i += columns)
+    rows.push(Array.from({ length: columns }, (_, k) => trips[i + k] ?? null));
   return (
-    <ListRow
-      title={trip.name}
-      subtitle={subtitle}
-      leadingSize={52}
-      leading={
-        cover ? (
-          <CachedTile photoId={cover} size={52} width={52} rounded crop={crop} label={t("photos.tile")} />
-        ) : (
-          <View
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 10,
-              backgroundColor: colors.placeholder,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Icon name="trips" size={22} color={colors.muted} weight="regular" />
-          </View>
-        )
-      }
-      onPress={onPress}
-    />
+    <View style={{ paddingHorizontal: 16, gap: 16 }}>
+      {rows.map((row) => (
+        <View key={row.map((x) => x?.id ?? "").join()} style={{ flexDirection: "row", gap: 12 }}>
+          {row.map((x, k) =>
+            x ? (
+              <CoverCard
+                key={x.id}
+                kind="trip"
+                id={x.id}
+                name={x.name}
+                detail={rangeText(t, x.startDate, x.endDate) || t("trips.speciesCount", { n: x.species })}
+                coverPhotoId={covers[x.id]}
+                crop={crops[x.id]}
+                icon="trips"
+                label={[x.name, rangeText(t, x.startDate, x.endDate), t("trips.speciesCount", { n: x.species })]
+                  .filter(Boolean)
+                  .join(", ")}
+                onPress={() => nav.navigate("Trip", { id: x.id })}
+              />
+            ) : (
+              <View key={`pad${k}`} style={{ flex: 1 }} />
+            ),
+          )}
+        </View>
+      ))}
+    </View>
   );
 }
 
-/** Trips: the active trip leads, your targets in a region, then upcoming and past trips. */
+/** Trips: the active trip leads, then upcoming and past trips as covers; your targets open from the bar. */
 export function TripsScreen({ header }: { header?: ReactNode } = {}) {
   const { t } = useTranslation();
   const nav = useNav();
   const { colors } = useTheme();
-  const { view, update } = useCollectionView();
   const [query, setQuery] = useState("");
 
   useHeader({
     title: t("tabs.albums"),
     search: { placeholder: t("trips.searchPlaceholder"), onChange: setQuery },
     items: [
+      {
+        type: "button",
+        key: "targets",
+        label: t("trips.yourTargets"),
+        icon: "target",
+        onPress: () => nav.navigate("Targets"),
+      },
       { type: "button", key: "start", label: t("trips.start"), icon: "add", onPress: () => nav.navigate("StartTrip") },
     ],
   });
 
-  const { data } = useLocal(
-    async (db) => {
-      const trips = await listTrips(db, today());
-      const active = trips.find((x) => x.active) ?? null;
-      const regions = await listRegions(db);
-      const keysFor = async (regionId: string | null) => (regionId ? await regionKeysByHubId(db, regionId) : []);
-      const tripKeys = await keysFor(active?.regionId ?? null);
-      const progress = tripKeys.length ? await regionProgress(db, tripKeys[0]) : null;
-      const yours = view.region ? regions.find((r) => r.key === view.region) : null;
-      return {
-        trips,
-        active,
-        progress,
-        targetsLeft: tripKeys.length ? (await nearTargets(db, tripKeys, 500)).length : 0,
-        covers: await tripCovers(db),
-        coverCrops: await tripCoverCrops(db),
-        regionName: tripKeys.length ? (regions.find((r) => r.key === tripKeys[0])?.name ?? null) : null,
-        yours: await regionTargets(db, view.region ? [view.region] : null, 6),
-        yoursName: yours?.name ?? null,
-        regions: regions.length,
-      };
-    },
-    [view.region],
-  );
+  const { data } = useLocal(async (db) => {
+    const trips = await listTrips(db, today());
+    const active = trips.find((x) => x.active) ?? null;
+    const regions = await listRegions(db);
+    const tripKeys = active?.regionId ? await regionKeysByHubId(db, active.regionId) : [];
+    return {
+      trips,
+      active,
+      progress: tripKeys.length ? await regionProgress(db, tripKeys[0]) : null,
+      targetsLeft: tripKeys.length ? (await nearTargets(db, tripKeys, 500)).length : 0,
+      covers: await tripCovers(db),
+      coverCrops: await tripCoverCrops(db),
+      regionName: tripKeys.length ? (regions.find((r) => r.key === tripKeys[0])?.name ?? null) : null,
+    };
+  });
 
   const q = query.trim().toLowerCase();
   const rest = useMemo(
@@ -259,111 +266,16 @@ export function TripsScreen({ header }: { header?: ReactNode } = {}) {
               />
             ) : null}
 
-            {data && !q ? (
-              <>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    paddingHorizontal: 20,
-                    paddingTop: 24,
-                    paddingBottom: 10,
-                  }}
-                >
-                  <Icon name="regions" size={18} color={colors.link} weight="semibold" />
-                  <Text
-                    accessibilityRole="header"
-                    style={{ flex: 1, color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }}
-                  >
-                    {data.yoursName ? t("trips.yourTargetsIn", { region: data.yoursName }) : t("trips.yourTargets")}
-                  </Text>
-                  {data.yours.length > 0 ? (
-                    <Button
-                      variant="plain"
-                      compact
-                      label={t("trips.seeAll")}
-                      onPress={() => {
-                        update({ show: "targets" });
-                        nav.navigate("Tabs", { screen: "Collection" });
-                      }}
-                    />
-                  ) : null}
-                </View>
-                {data.yours.length === 0 ? (
-                  <View style={{ paddingHorizontal: 20 }}>
-                    <Note text={t(data.regions === 0 ? "trips.nearNoRegions" : "trips.nearNone")} />
-                  </View>
-                ) : (
-                  <InsetGroup>
-                    {data.yours.map((s) => {
-                      const g = groupOf(s.taxonClass);
-                      return (
-                        <ListRow
-                          key={s.scientificName}
-                          title={s.commonName ?? s.scientificName}
-                          subtitle={t(s.seen ? "trips.targetSeen" : "species.target")}
-                          leadingSize={52}
-                          leading={
-                            <View
-                              style={{
-                                width: 52,
-                                height: 52,
-                                borderRadius: 10,
-                                backgroundColor: colors.placeholder,
-                                alignItems: "center",
-                                justifyContent: "center",
-                              }}
-                            >
-                              <Icon name={g.id as IconName} size={26} color={colors[g.color]} weight="regular" />
-                            </View>
-                          }
-                          onPress={() => nav.navigate("Species", { scientificName: s.scientificName })}
-                        />
-                      );
-                    })}
-                  </InsetGroup>
-                )}
-              </>
-            ) : null}
-
             {data && upcoming.length > 0 ? (
               <>
-                <GroupHeader text={t("trips.upcoming")} />
-                <InsetGroup>
-                  {upcoming.map((x) => (
-                    <TripListRow
-                      key={x.id}
-                      trip={x}
-                      cover={data.covers[x.id]}
-                      crop={data.coverCrops[x.id]}
-                      onPress={() => nav.navigate("Trip", { id: x.id })}
-                    />
-                  ))}
-                </InsetGroup>
+                <SectionTitle text={t("trips.upcoming")} />
+                <TripGrid trips={upcoming} covers={data.covers} crops={data.coverCrops} />
               </>
             ) : null}
             {data && past.length > 0 ? (
               <>
-                <View style={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 10 }}>
-                  <Text
-                    accessibilityRole="header"
-                    style={{ color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }}
-                  >
-                    {t("trips.past")}
-                  </Text>
-                </View>
-                <InsetGroup>
-                  {past.map((x) => (
-                    <TripListRow
-                      key={x.id}
-                      trip={x}
-                      cover={data.covers[x.id]}
-                      crop={data.coverCrops[x.id]}
-                      onPress={() => nav.navigate("Trip", { id: x.id })}
-                    />
-                  ))}
-                </InsetGroup>
+                <SectionTitle text={t("trips.past")} />
+                <TripGrid trips={past} covers={data.covers} crops={data.coverCrops} />
               </>
             ) : null}
             {nothing ? (

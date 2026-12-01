@@ -118,7 +118,13 @@ export function RoundCapsule({
   return (
     <Glass onPhoto={onPhoto} style={{ height: size, borderRadius: size / 2, overflow: "hidden", flexDirection: "row" }}>
       {items.map((i) => (
-        <Tap key={i.label} label={i.label} onPress={i.onPress}>
+        <Tap
+          key={i.label}
+          label={i.label}
+          onPress={i.onPress}
+          role={i.active === undefined ? "button" : "switch"}
+          checked={i.active}
+        >
           <View style={{ width: size + 2, height: size, alignItems: "center", justifyContent: "center" }}>
             <Icon
               name={i.icon}

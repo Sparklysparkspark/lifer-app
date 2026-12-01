@@ -23,6 +23,7 @@ export type RootParams = {
   /** The one Filters sheet, for the Collection, the Gallery, or photos in an album or trip. */
   Filters: { scope: "collection" | "gallery" | "photos" };
   StartTrip: undefined;
+  Targets: undefined;
   PhotoInfo: { photoId: string };
   ShareSensitive: { photoId: string };
   IdentifyResult: { photoUri: string | null; scientificName?: string };

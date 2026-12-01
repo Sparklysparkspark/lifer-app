@@ -125,12 +125,16 @@
     "tierIn": "{tier} in {region}",
     "tierWorldwide": "{tier} worldwide",
     "openInCollection": "Show in Collection",
-    "firstPhotographed": "First photographed",
-    "latestPhoto": "Latest photo",
-    "photosLabel": "Photos",
-    "none": "None yet",
     "needsBetter": "Needs a better photo",
-    "tierHere": "{tier} here"
+    "tierHere": "{tier} here",
+    "photoCountShort": "{n, plural, one {# photo} other {# photos}}",
+    "firstOn": "First {date}",
+    "latestOn": "Latest {date}",
+    "about": "About",
+    "more": "More",
+    "less": "Less",
+    "byWeek": "Observations by week",
+    "byWeekIn": "Observations by week in {region}"
   },
   "identify": {
     "lead": "Is this a lifer? Check a photo or a name against your list.",

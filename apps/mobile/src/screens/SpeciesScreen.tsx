@@ -13,22 +13,12 @@ import { speciesPhotos, type PhotoSort } from "../store/library";
 import { getMark, getSpecies } from "../store/marks";
 import { listRegions } from "../store/regions";
 import { groupOf } from "../theme/groups";
-import { radius, type } from "../theme/theme";
+import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import {
-  Button,
-  FloatingToolbar,
-  Icon,
-  InsetGroup,
-  ListRow,
-  Note,
-  RoundButton,
-  Tap,
-  showActions,
-  type IconName,
-} from "../ui";
+import { Button, FloatingToolbar, Icon, Note, RoundCapsule, SeasonChart, showActions, type IconName } from "../ui";
 import { dateText } from "../format/dates";
 import { useSpeciesActions } from "./parts/useSpeciesActions";
+import { useSpeciesAbout } from "./parts/useSpeciesAbout";
 import { tierPills } from "../collection/tiers";
 import { TierLabel } from "../ui/TierLabel";
 
@@ -40,57 +30,7 @@ const SORT_LABEL: Record<PhotoSort, string> = {
   oldest: "species.sortOldest",
 };
 
-/** A status toggle: Seen or Target. Two equal buttons, never a sentence. */
-function Toggle({
-  label,
-  icon,
-  on,
-  onPress,
-  status,
-}: {
-  label: string;
-  icon: IconName;
-  on: boolean;
-  onPress?: () => void;
-  status?: boolean;
-}) {
-  const { colors } = useTheme();
-  const body = (
-    <View
-      style={{
-        minHeight: 46,
-        borderRadius: radius.control,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 8,
-        backgroundColor: on ? colors.accentTint : colors.fill,
-      }}
-    >
-      <Icon name={icon} size={20} color={on ? colors.link : colors.ink} weight="semibold" />
-      <Text
-        style={{ color: on ? colors.link : colors.ink, fontSize: type.headline.size, fontWeight: "600", flexShrink: 1 }}
-      >
-        {label}
-      </Text>
-    </View>
-  );
-  if (status)
-    return (
-      <View accessible accessibilityLabel={label} style={{ flex: 1 }}>
-        {body}
-      </View>
-    );
-  return (
-    <Tap label={label} role="switch" checked={on} onPress={onPress} style={{ flex: 1 }}>
-      {body}
-    </Tap>
-  );
-}
-
-/** A species: its photos, status as two toggles, facts, and and Share. */
+/** A species: its photos, a one line summary, the desktop's description and weekly chart; status in the toolbar. */
 export function SpeciesScreen({ route }: { route: { params: RootParams["Species"] } }) {
   const { scientificName } = route.params;
   const { t } = useTranslation();
@@ -99,6 +39,7 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const app = useApp();
   const { view } = useCollectionView();
   const [sort, setSort] = useState<PhotoSort>("best");
+  const [more, setMore] = useState(false);
   const actions = useSpeciesActions();
   const { data } = useLocal(
     async (db) => ({
@@ -123,6 +64,8 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const name = species?.commonName ?? scientificName;
   const noOwnPhotos = !!data && data.all.length === 0;
   const credit = useReferenceCredit(scientificName, noOwnPhotos);
+  const hubRegion = (view.region && data?.regions.find((r) => r.key === view.region)?.hubRegionId) || null;
+  const about = useSpeciesAbout(scientificName, hubRegion);
   const references = useReferenceGallery(scientificName, noOwnPhotos);
 
   useHeader({
@@ -185,7 +128,6 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const group = groupOf(species?.taxonClass ?? null);
   const sensitive = !!species && app.isSensitive(scientificName, species.sensitive);
   const photographed = species?.status === "photographed";
-  const seenOn = species?.status === "seen" || photographed;
   const region = view.region ? data.regions.find((r) => r.key === view.region)?.name : null;
   // The region's tier named in full ("Uncommon in British Columbia"), then the worldwide one (U2).
   const pills = tierPills(
@@ -204,6 +146,25 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const heroIds = photos.length
     ? [...new Set([...(cover ? [cover] : []), ...photos.map((p) => p.photoId)])].slice(0, 5)
     : [referenceId(scientificName), ...references.ids];
+  // One quiet line for what the photos say; the dates collapse to one for a single day.
+  const [first, last] = [facts.firstPhotographed, facts.lastSeen].map((d) => (d ? dateText(t, d) : null));
+  const summary = facts.photos
+    ? [
+        t("species.photoCountShort", { n: facts.photos }),
+        ...(first && first === last
+          ? [first]
+          : [first && t("species.firstOn", { date: first }), last && t("species.latestOn", { date: last })]),
+      ]
+        .filter(Boolean)
+        .join("  ·  ")
+    : null;
+  const status = [
+    ...(species?.status === "seen" ? [t("species.statusSeen")] : []),
+    ...(mark?.isTarget ? [t("species.target")] : []),
+    ...(mark?.needsBetterPhoto ? [t("species.needsBetter")] : []),
+  ];
+  const long = (about?.description?.length ?? 0) > 360;
+  const chartLabel = about?.regionName ? t("species.byWeekIn", { region: about.regionName }) : t("species.byWeek");
   const openHero = (p: string) => {
     const i = all.findIndex((x) => x.photoId === p);
     nav.navigate(
@@ -275,47 +236,76 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
                 {pills.map((p) => (
                   <TierLabel key={p.text} pill={p} />
                 ))}
+                {status.map((label) => (
+                  <View
+                    key={label}
+                    style={{
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 6,
+                      backgroundColor: colors.accentTint,
+                    }}
+                  >
+                    <Text
+                      style={{ color: colors.link, fontSize: type.micro.size, fontWeight: "600", letterSpacing: 0.2 }}
+                    >
+                      {label.toUpperCase()}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </View>
 
-            <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 16 }}>
-              {photographed ? (
-                <Toggle label={t("species.statusPhotographed")} icon="checkFilled" on status />
-              ) : (
-                <Toggle
-                  label={t("species.seenToggle")}
-                  icon="seen"
-                  on={seenOn}
-                  onPress={() => void actions.toggleSeen(target)}
-                />
-              )}
-              <Toggle
-                label={t("species.target")}
-                icon="target"
-                on={!!mark?.isTarget}
-                onPress={() => void actions.toggleTarget(target)}
-              />
-            </View>
+            {summary ? (
+              <Text
+                style={{ color: colors.muted, fontSize: type.subheadline.size, paddingHorizontal: 20, paddingTop: 12 }}
+              >
+                {summary}
+              </Text>
+            ) : null}
             {sensitive ? (
               <View style={{ paddingHorizontal: 20, paddingTop: 10 }}>
                 <Note text={t("species.locationHidden")} />
               </View>
             ) : null}
 
-            <View style={{ paddingTop: 16 }}>
-              <InsetGroup>
-                <ListRow
-                  title={t("species.firstPhotographed")}
-                  value={facts.firstPhotographed ? dateText(t, facts.firstPhotographed) : t("species.none")}
-                />
-                <ListRow
-                  title={t("species.latestPhoto")}
-                  value={facts.lastSeen ? dateText(t, facts.lastSeen) : t("species.none")}
-                />
-                <ListRow title={t("species.photosLabel")} value={String(facts.photos)} />
-                {mark?.needsBetterPhoto ? <ListRow title={t("species.needsBetter")} /> : null}
-              </InsetGroup>
-            </View>
+            {about?.description ? (
+              <View style={{ paddingHorizontal: 20, paddingTop: 24, gap: 6 }}>
+                <Text
+                  accessibilityRole="header"
+                  style={{ color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }}
+                >
+                  {t("species.about")}
+                </Text>
+                <Text
+                  numberOfLines={long && !more ? 6 : undefined}
+                  style={{ color: colors.ink, fontSize: type.callout.size, lineHeight: 22 }}
+                >
+                  {about.description}
+                </Text>
+                {long ? (
+                  <View style={{ alignItems: "flex-start", marginLeft: -12 }}>
+                    <Button
+                      variant="plain"
+                      compact
+                      label={t(more ? "species.less" : "species.more")}
+                      onPress={() => setMore((m) => !m)}
+                    />
+                  </View>
+                ) : null}
+                {about.descriptionCredit ? (
+                  <Text style={{ color: colors.muted, fontSize: type.footnote.size }}>{about.descriptionCredit}</Text>
+                ) : null}
+              </View>
+            ) : null}
+            {about?.weeklyFrequency ? (
+              <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 8 }}>
+                <Text style={{ color: colors.muted, fontSize: type.footnote.size, fontWeight: "600" }}>
+                  {chartLabel}
+                </Text>
+                <SeasonChart weeks={about.weeklyFrequency} label={chartLabel} />
+              </View>
+            ) : null}
 
             <View
               style={{
@@ -356,11 +346,27 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
         }
       />
       <FloatingToolbar>
-        <RoundButton
-          icon="share"
-          label={t("common.share")}
+        <RoundCapsule
           size={52}
-          onPress={() => void Share.share({ message: name })}
+          items={[
+            ...(photographed
+              ? []
+              : [
+                  {
+                    icon: "seen" as const,
+                    label: t("species.seenToggle"),
+                    active: species?.status === "seen",
+                    onPress: () => void actions.toggleSeen(target),
+                  },
+                ]),
+            {
+              icon: "target",
+              label: t("species.target"),
+              active: !!mark?.isTarget,
+              onPress: () => void actions.toggleTarget(target),
+            },
+            { icon: "share", label: t("common.share"), onPress: () => void Share.share({ message: name }) },
+          ]}
         />
       </FloatingToolbar>
     </View>

@@ -14,6 +14,7 @@ import { SettingsScreen } from "../screens/SettingsScreen";
 import { SpeciesScreen } from "../screens/SpeciesScreen";
 import { ShareSensitiveSheet } from "../screens/ShareSensitiveSheet";
 import { StartTripSheet } from "../screens/StartTripSheet";
+import { TargetsSheet } from "../screens/TargetsSheet";
 import { StatsScreen } from "../screens/StatsScreen";
 import { TripScreen } from "../screens/TripScreen";
 import { ViewerScreen } from "../screens/ViewerScreen";
@@ -125,6 +126,11 @@ export function Main() {
         name="StartTrip"
         component={StartTripSheet}
         options={sheet([0.7, 1], { title: t("trips.start") })}
+      />
+      <Stack.Screen
+        name="Targets"
+        component={TargetsSheet}
+        options={sheet([0.6, 1], { title: t("trips.yourTargets") })}
       />
       <Stack.Screen
         name="PhotoInfo"
