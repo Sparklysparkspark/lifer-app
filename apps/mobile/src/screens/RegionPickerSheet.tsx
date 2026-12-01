@@ -81,7 +81,7 @@ export function RegionPickerSheet({ route }: { route?: { params?: { at?: string 
         const list = await app.api.get<HubChecklist>(`/sync/regions/${node.id}/checklist`, 60_000);
         await saveRegion(
           app.db,
-          { key, name: list.name, source: "hub", hubRegionId: node.id },
+          { key, name: list.name, source: "hub", hubRegionId: node.id, boxes: list.boxes },
           hubChecklistSpecies(list),
           new Date(),
         );

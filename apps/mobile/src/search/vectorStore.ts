@@ -57,7 +57,7 @@ export function fromBase64(text: string): Uint8Array {
 
 /** Every float16 bit pattern as a float32, built once. */
 let HALF: Float32Array | null = null;
-function halfTable(): Float32Array {
+export function halfTable(): Float32Array {
   if (HALF) return HALF;
   const t = new Float32Array(65536);
   for (let h = 0; h < 65536; h++) {

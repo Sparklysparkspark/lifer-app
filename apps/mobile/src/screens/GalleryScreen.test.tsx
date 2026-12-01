@@ -121,7 +121,7 @@ describe("GalleryScreen", () => {
       replies: { "/sync/changes": { items: [], purged: [], last: null, next: null } },
       seed: async (db) => {
         await seedLife(db);
-        await setMeta(db, "smart.model", { textModelVersion: "v1", files: { encoder: "x" }, complete: true });
+        await setMeta(db, "smart.model", { version: "v1", files: { encoder: "x" }, complete: true });
         await setMeta(db, "smart.vectors", { imageModelVersion: "i1", cursor: null, complete: true });
         await applyVectorPage(db, {
           imageModelVersion: "i1",
@@ -150,7 +150,7 @@ describe("GalleryScreen", () => {
       replies: { "/sync/changes": { items: [], purged: [], last: null, next: null } },
       seed: async (db) => {
         await seedLife(db);
-        await setMeta(db, "smart.model", { textModelVersion: "v1", files: { encoder: "x" }, complete: true });
+        await setMeta(db, "smart.model", { version: "v1", files: { encoder: "x" }, complete: true });
         await setMeta(db, "smart.vectors", { imageModelVersion: "i1", cursor: null, complete: true });
       },
     });

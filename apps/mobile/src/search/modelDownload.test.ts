@@ -74,7 +74,7 @@ describe("model download", () => {
     ]);
     expect(w.files.get("encoder")!.equals(ENCODER)).toBe(true);
     expect(w.files.has("encoder.part")).toBe(false);
-    expect(await loadModelState(db)).toMatchObject({ textModelVersion: "v1", complete: true });
+    expect(await loadModelState(db)).toMatchObject({ version: "v1", complete: true });
     expect(progress.at(-1)).toBe(ENCODER.length + TOKENIZER.length);
     expect(await modelBytes(db, w.fs)).toBe(ENCODER.length + TOKENIZER.length);
   });
@@ -121,7 +121,7 @@ describe("model download", () => {
     expect(await ensureModel({ db, fs: next.fs, api: next.api, allowed: async () => true })).toBe("ready");
     expect(next.ranges.map(([p]) => p)).toEqual(["/companion/v1/model/text/encoder"]);
     expect(next.files.get("encoder")!.equals(newer)).toBe(true);
-    expect((await loadModelState(db))?.textModelVersion).toBe("v2");
+    expect((await loadModelState(db))?.version).toBe("v2");
   });
 
   it("removing the model clears the files and the record", async () => {

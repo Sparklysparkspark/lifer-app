@@ -1,4 +1,5 @@
-// Downloads the hub's text encoder for offline search. Files come in 2 MB ranges appended to a
+// Downloads a model from the hub: the text encoder for offline search, or the image model and detector for
+// offline identification (ModelSpec). Files come in 2 MB ranges appended to a
 // ".part" file, so a dropped connection or a closed app resumes where it stopped; each finished
 // file is checked against the hub's SHA-256 before it is used. The files and the network are
 // injected (modelFs.ts) so the rules run in plain tests.
@@ -8,7 +9,18 @@ import { deleteMeta, getMeta, setMeta } from "../store/meta";
 import { settled } from "../sync/yield";
 
 export const CHUNK_BYTES = 2 * 1024 * 1024;
-const KEY = "smart.model";
+
+/** Which model: the hub manifest it follows, where its state is kept, and its version in that manifest. */
+export interface ModelSpec {
+  manifestPath: string;
+  key: string;
+  version: (m: Manifest) => string;
+}
+export const TEXT_MODEL: ModelSpec = {
+  manifestPath: "/companion/v1/model/text",
+  key: "smart.model",
+  version: (m) => String(m.textModelVersion),
+};
 
 export interface ManifestFile {
   name: string;
@@ -18,15 +30,13 @@ export interface ManifestFile {
 }
 export interface Manifest {
   available: boolean;
-  textModelVersion: string;
-  imageModelVersion: string;
-  dimension: number;
   files: ManifestFile[];
+  [field: string]: unknown;
 }
 
-/** What is on the phone: the hub's text model version and the SHA-256 of each file verified so far. */
+/** What is on the phone: the hub's model version and the SHA-256 of each file verified so far. */
 export interface ModelState {
-  textModelVersion: string;
+  version: string;
   files: Record<string, string>;
   complete: boolean;
 }
@@ -56,16 +66,17 @@ export interface ModelDeps {
 
 export type ModelResult = "ready" | "unavailable" | "waiting" | "stopped";
 
-export const loadModelState = (db: Db): Promise<ModelState | null> => getMeta<ModelState>(db, KEY);
+export const loadModelState = (db: Db, spec = TEXT_MODEL): Promise<ModelState | null> =>
+  getMeta<ModelState>(db, spec.key);
 
-export async function removeModel(db: Db, fs: ModelFs): Promise<void> {
+export async function removeModel(db: Db, fs: ModelFs, spec = TEXT_MODEL): Promise<void> {
   await fs.clear();
-  await deleteMeta(db, KEY);
+  await deleteMeta(db, spec.key);
 }
 
 /** Bytes the downloaded model takes on the phone. */
-export async function modelBytes(db: Db, fs: ModelFs): Promise<number> {
-  const state = await loadModelState(db);
+export async function modelBytes(db: Db, fs: ModelFs, spec = TEXT_MODEL): Promise<number> {
+  const state = await loadModelState(db, spec);
   let total = 0;
   for (const name of Object.keys(state?.files ?? {})) total += (await fs.size(name)) ?? 0;
   return total;
@@ -74,13 +85,13 @@ export async function modelBytes(db: Db, fs: ModelFs): Promise<number> {
 /** The hub's file paths come as "/api/...", and the target adds "/api" itself. */
 const hubPath = (url: string): string => url.replace(/^\/api(?=\/)/, "");
 
-/** Brings the text encoder up to date with the hub's manifest, downloading only what is missing or changed. */
-export async function ensureModel(d: ModelDeps): Promise<ModelResult> {
-  const manifest = await d.api.get<Manifest>("/companion/v1/model/text");
+/** Brings a model up to date with the hub's manifest, downloading only what is missing or changed. */
+export async function ensureModel(d: ModelDeps, spec = TEXT_MODEL, fetched?: Manifest): Promise<ModelResult> {
+  const manifest = fetched ?? (await d.api.get<Manifest>(spec.manifestPath));
   if (!manifest.available || manifest.files.length === 0) return "unavailable";
-  const saved = await loadModelState(d.db);
+  const saved = await loadModelState(d.db, spec);
   const state: ModelState = {
-    textModelVersion: manifest.textModelVersion,
+    version: spec.version(manifest),
     files: { ...saved?.files },
     complete: false,
   };
@@ -96,7 +107,7 @@ export async function ensureModel(d: ModelDeps): Promise<ModelResult> {
   }
   const todo = manifest.files.filter((f) => !state.files[f.name]);
   if (todo.length === 0) {
-    await setMeta(d.db, KEY, { ...state, complete: true });
+    await setMeta(d.db, spec.key, { ...state, complete: true });
     return "ready";
   }
   if (!(await d.allowed())) return "waiting";
@@ -135,8 +146,8 @@ export async function ensureModel(d: ModelDeps): Promise<ModelResult> {
     await d.fs.remove(file.name);
     await d.fs.rename(part, file.name);
     state.files[file.name] = file.sha256;
-    await setMeta(d.db, KEY, state);
+    await setMeta(d.db, spec.key, state);
   }
-  await setMeta(d.db, KEY, { ...state, complete: true });
+  await setMeta(d.db, spec.key, { ...state, complete: true });
   return "ready";
 }

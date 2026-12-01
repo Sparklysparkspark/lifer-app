@@ -29,11 +29,15 @@ export interface RegionSpecies {
   taxonOrder?: string | null;
   family?: string | null;
   sortOrder?: number | null;
+  /** Monthly shares of sightings in this region, for the off-season prior; absent from an older hub. */
+  seasonality?: number[] | null;
 }
 
 /** A region's checklist as GET /sync/regions/:id/checklist sends it. */
 export interface HubChecklist {
   name: string;
+  /** The region outline's boxes, [minLon, minLat, maxLon, maxLat], for finding the region a photo is in. */
+  boxes?: number[][];
   items: {
     scientificName: string;
     commonName: string | null;
@@ -48,6 +52,7 @@ export interface HubChecklist {
     taxonOrder?: string | null;
     family?: string | null;
     sortOrder?: number | null;
+    seasonality?: number[] | null;
   }[];
 }
 
@@ -69,12 +74,13 @@ export const hubChecklistSpecies = (list: HubChecklist): RegionSpecies[] =>
     taxonOrder: i.taxonOrder,
     family: i.family,
     sortOrder: i.sortOrder,
+    seasonality: i.seasonality,
   }));
 
 /** Keeps a region's checklist offline (replacing any earlier copy) and teaches the species table its names. */
 export async function saveRegion(
   db: Db,
-  region: Omit<RegionRow, "speciesCount" | "bytes">,
+  region: Omit<RegionRow, "speciesCount" | "bytes"> & { boxes?: number[][] },
   items: RegionSpecies[],
   now: Date,
 ): Promise<void> {
@@ -112,15 +118,23 @@ export async function saveRegion(
           ],
         );
         await db.run(
-          "INSERT OR REPLACE INTO region_species (region_key, scientific_name, vagrant, tier, tier_reason) VALUES (?, ?, ?, ?, ?)",
-          [region.key, s.scientificName, s.vagrant ? 1 : 0, s.localTier ?? null, s.localTierReason ?? null],
+          "INSERT OR REPLACE INTO region_species (region_key, scientific_name, vagrant, tier, tier_reason, seasonality) VALUES (?, ?, ?, ?, ?, ?)",
+          [
+            region.key,
+            s.scientificName,
+            s.vagrant ? 1 : 0,
+            s.localTier ?? null,
+            s.localTierReason ?? null,
+            s.seasonality ? JSON.stringify(s.seasonality) : null,
+          ],
         );
       }
     }),
   );
   await db.run(
-    `INSERT INTO regions (key, name, source, hub_region_id, species_count, bytes, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (key) DO UPDATE SET name = excluded.name, species_count = excluded.species_count, bytes = excluded.bytes`,
+    `INSERT INTO regions (key, name, source, hub_region_id, species_count, bytes, added_at, boxes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (key) DO UPDATE SET name = excluded.name, species_count = excluded.species_count, bytes = excluded.bytes,
+       boxes = excluded.boxes`,
     [
       region.key,
       region.name,
@@ -129,6 +143,7 @@ export async function saveRegion(
       items.length,
       items.length * BYTES_PER_SPECIES,
       now.toISOString(),
+      region.boxes?.length ? JSON.stringify(region.boxes) : null,
     ],
   );
 }

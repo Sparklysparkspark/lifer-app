@@ -55,7 +55,7 @@ export async function smartFake(app: App): Promise<void> {
       ]);
     }
   });
-  await setMeta(app.db, "smart.model", { textModelVersion: "dev", files: { encoder: "x" }, complete: true });
+  await setMeta(app.db, "smart.model", { version: "dev", files: { encoder: "x" }, complete: true });
   await setMeta(app.db, "smart.vectors", { imageModelVersion: "dev", cursor: null, complete: true });
   await setMeta(app.db, "smart.frames", { imageModelVersion: "dev", cursor: null, complete: true });
   await app.smart.load();

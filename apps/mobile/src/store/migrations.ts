@@ -197,6 +197,29 @@ export const MIGRATIONS: string[] = [
   `
   DELETE FROM meta WHERE key = 'cursor.captures';
   `,
+  // Offline identification: each candidate species' reference, gallery and text vectors (float16, one
+  // blob per species) from the hub's active model, and what priors need from the checklists (each
+  // region's outline boxes, each species' monthly shares). Checklists are fetched again to fill them.
+  `
+  CREATE TABLE ref_species (
+    name TEXT PRIMARY KEY,
+    hash TEXT NOT NULL,
+    common_name TEXT,
+    genus TEXT,
+    family TEXT,
+    taxon_order TEXT,
+    taxon_class TEXT,
+    ref_license TEXT,
+    gallery_licenses TEXT NOT NULL,
+    has_ref INTEGER NOT NULL,
+    gallery INTEGER NOT NULL,
+    has_text INTEGER NOT NULL,
+    vecs BLOB NOT NULL
+  ) WITHOUT ROWID;
+  ALTER TABLE region_species ADD COLUMN seasonality TEXT;
+  ALTER TABLE regions ADD COLUMN boxes TEXT;
+  DELETE FROM meta WHERE key LIKE 'regionSig.%';
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

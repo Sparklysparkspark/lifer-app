@@ -55,7 +55,7 @@ export async function mirrorRegions(
       const list = await d.api.get<HubChecklist>(`/sync/regions/${r.regionId}/checklist`, 60_000);
       await saveRegion(
         d.db,
-        { key, name: list.name, source: "hub", hubRegionId: r.regionId },
+        { key, name: list.name, source: "hub", hubRegionId: r.regionId, boxes: list.boxes },
         hubChecklistSpecies(list),
         d.now(),
       );
