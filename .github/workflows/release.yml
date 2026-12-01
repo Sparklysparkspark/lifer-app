@@ -350,6 +350,7 @@ jobs:
       # The same on Windows (ci.yml's desktop-check also starts the database through the app's code).
       - name: Check the Windows app's native modules
         if: runner.os == 'Windows'
+        timeout-minutes: 10
         shell: bash
         run: |
           NODE=$(ls apps/desktop/src-tauri/binaries/lifer-node-*.exe | head -1)

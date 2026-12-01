@@ -197,17 +197,22 @@ function runViaPgCtl(exe, dataDir, sql) {
   const start = spawnSync(
     exe("pg_ctl"),
     ["-D", dataDir, "-l", logFile, "-o", `-p ${port} -c listen_addresses=localhost`, "-w", "start"],
-    { encoding: "utf-8" },
+    // The server pg_ctl leaves running inherits piped output and holds it open, so spawnSync would never return.
+    { stdio: "ignore", timeout: 120_000 },
   );
-  if (start.status !== 0) return { status: start.status, output: `${start.stdout}${start.stderr}` };
+  if (start.status !== 0) {
+    const log = existsSync(logFile) ? readFileSync(logFile, "utf-8") : "";
+    return { status: start.status ?? 1, output: `pg_ctl start failed (${start.error ?? start.status})\n${log}` };
+  }
   try {
-    const run = spawnSync(exe("psql"), ["-h", "localhost", "-p", port, "-U", "postgres", "-d", "postgres", "-f", "-"], {
+    const run = spawnSync(exe("psql"), ["-h", "localhost", "-p", port, "-U", "postgres", "-d", "postgres", "-w", "-f", "-"], {
       input: sql,
       encoding: "utf-8",
+      timeout: 120_000,
     });
     return { status: run.status, output: `${run.stdout}${run.stderr}` };
   } finally {
-    spawnSync(exe("pg_ctl"), ["-D", dataDir, "-m", "fast", "-w", "stop"], { encoding: "utf-8" });
+    spawnSync(exe("pg_ctl"), ["-D", dataDir, "-m", "fast", "-w", "stop"], { stdio: "ignore", timeout: 120_000 });
   }
 }
 
