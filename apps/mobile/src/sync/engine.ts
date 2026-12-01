@@ -245,6 +245,15 @@ async function pullSmartAlbums(d: SyncDeps): Promise<number> {
         await d.db.run("UPDATE albums SET hub_cover_photo_id = ? WHERE id = ?", [c.coverPhotoId, c.id]);
     }),
   );
+  // `covers` names every album the desktop has, so any other album here is one it deleted. Tombstones alone
+  // miss some: the desktop forgets them once it has passed them on to a linked server.
+  if (res.covers) {
+    const live = new Set(res.covers.map((c) => c.id));
+    const stale = (await d.db.all<{ id: string }>("SELECT id FROM albums"))
+      .map((r) => r.id)
+      .filter((id) => !live.has(id));
+    await inBatches(stale, 200, (b) => d.db.tx(() => applyAlbums(d.db, [], b)));
+  }
   const albums = res.albums ?? [];
   await inBatches(albums, 1, ([a]) =>
     d.db.tx(async () => {

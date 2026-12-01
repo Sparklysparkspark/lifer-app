@@ -333,6 +333,25 @@ describe("album covers", () => {
     await runSync(deps(db, fakeHub({ covers: [{ id: "a1", coverPhotoId: "p1" }] }).api));
     expect((await listAlbums(db))[0].coverPhotoId).toBe("p1");
   });
+
+  it("drops albums the desktop no longer has, even with no tombstone for them", async () => {
+    const db = await migratedDb();
+    await applyAlbums(
+      db,
+      [
+        { id: "a1", name: "Swans", coverPhotoId: null },
+        { id: "gone", name: "Birds in flight", coverPhotoId: null },
+      ],
+      [],
+    );
+    await db.run("INSERT INTO album_captures (album_id, capture_id) VALUES ('gone', 'c1'), ('a1', 'c1')");
+    // An older hub without covers can't say, so nothing goes.
+    await runSync(deps(db, fakeHub().api));
+    expect((await listAlbums(db)).map((a) => a.id).sort()).toEqual(["a1", "gone"]);
+    await runSync(deps(db, fakeHub({ covers: [{ id: "a1", coverPhotoId: null }] }).api));
+    expect((await listAlbums(db)).map((a) => a.id)).toEqual(["a1"]);
+    expect(await db.all("SELECT album_id FROM album_captures WHERE album_id = 'gone'")).toEqual([]);
+  });
 });
 
 describe("needs a better photo", () => {
