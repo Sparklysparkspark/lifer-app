@@ -1,0 +1,12 @@
+#!/bin/sh
+# Format, lint and typecheck before a push, so a style slip fails here in seconds instead of in CI.
+# Skip once with: git push --no-verify
+base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD~1)
+files=$( (git diff --name-only --diff-filter=d "$base" HEAD; git diff --name-only --diff-filter=d HEAD) | sort -u)
+fmt=$(printf '%s\n' $files | grep -E '\.(ts|tsx|js|mjs|cjs|json|css|ya?ml)$')
+[ -z "$fmt" ] && exit 0
+npx prettier --check $fmt || exit 1
+code=$(printf '%s\n' $fmt | grep -E '\.(ts|tsx|js|mjs|cjs)$' | grep -vE '^(docs|apps/mobile)/')
+if [ -n "$code" ]; then npx eslint --no-warn-ignored $code || exit 1; fi
+if printf '%s\n' $fmt | grep -qE '\.(ts|tsx)$'; then npm run -s typecheck || exit 1; fi
+exit 0
