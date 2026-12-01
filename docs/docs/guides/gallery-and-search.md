@@ -38,7 +38,7 @@ Collective nouns work too, as a small easter egg: `murder of crows`, `parliament
 ### More ways to search {#more-search}
 
 - **Firsts and lifers**: `my first bald eagle` finds the first photo you took of it, `lifers` the first photo of each species. Add a place or date: `lifers in costa rica`, `new species this year`.
-- **Rarity**: the rarity tier names find species of that tier (`common`, `occasional`, `uncommon`, `rare`, `legendary`, as in `rare owls` or `rare or legendary`), `endemics` keeps species found in only one country or region, and `rarest` puts the rarest first.
+- **Rarity**: the rarity tier names find species of that tier (`common`, `occasional`, `uncommon`, `rare`, `epic`, `legendary`, as in `rare owls` or `rare or legendary`), `endemics` keeps species found in only one country or region, and `rarest` puts the rarest first.
 - **Filters as words**: `5 stars`, `4+ stars`, `unrated`, `videos`, `raw`, `edited`, `hidden`, `no location` and `no date` work like the matching filters, and only narrow what the **Filters** menu already shows.
 - **Leaving things out**: `ducks not mallards`, `birds except owls`, or `birds without people` to drop photos that clearly show people. `owls or hawks` finds either.
 - **Newest and oldest**: `latest owl`, `my last bald eagle` or `oldest photo of a moose` puts that one photo first, with the rest below.

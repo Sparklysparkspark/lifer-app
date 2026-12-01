@@ -15,7 +15,7 @@ No. A species is **photographed** only when you've attached your own photo of it
 
 ## What do the rarity levels mean? Is "Legendary" endangered? {#what-do-the-rarity-tiers-mean-is-legendary-endangered}
 
-No. Rarity levels (Common, Occasional, Uncommon, Rare, Legendary) are about **how hard a species is to find and photograph** in a place: Common is seen anywhere, anytime; Occasional in the right habitat; Uncommon needs a dedicated search; Rare needs travel and patience; Legendary is once in a lifetime. A species' IUCN conservation status is shown separately. Where there's too little data, it shows **Unrated**. Marine invertebrates and species added from iNaturalist aren't rated yet. See [Rarity tiers](./guides/collection-and-checklists.md#rarity-tiers).
+No. Rarity levels (Common, Occasional, Uncommon, Rare, Epic, Legendary) are about **how hard a species is to find and photograph** in a place: Common is seen anywhere, anytime; Occasional in the right habitat; Uncommon needs a dedicated search; Rare needs travel and patience; Epic needs a dedicated trip and some luck; Legendary is once in a lifetime. A species' IUCN conservation status is shown separately. Where there's too little data, it shows **Unrated**. Marine invertebrates and species added from iNaturalist aren't rated yet. See [Rarity tiers](./guides/collection-and-checklists.md#rarity-tiers).
 
 ## Which animals are covered?
 

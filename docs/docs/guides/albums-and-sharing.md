@@ -53,7 +53,7 @@ Suggestions can include:
 
 - **Best of** a year, and a trip's **highlights**: your 4 and 5 star photos from it.
 - **Lifers**: photos from the day you first photographed each species.
-- **Rare and legendary**: species in those [rarity tiers](./collection-and-checklists.md#rarity-tiers).
+- **Rare and legendary**: species that are Rare, Epic or Legendary [in rarity](./collection-and-checklists.md#rarity-tiers).
 - **Flight shots**, **Behaviour** and **Environmental**, from each photo's shot type.
 - A group you photograph a lot, like **Owls**, and the country most of your photos come from, when you've photographed in more than one.
 - **Groups of animals** (two or more in the frame) and **Golden hour**.

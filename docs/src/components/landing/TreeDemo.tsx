@@ -23,6 +23,7 @@ const TIER_LABEL: Record<Tier, string> = {
   occasional: "Occasional",
   uncommon: "Uncommon",
   rare: "Rare",
+  epic: "Epic",
   legendary: "Legendary",
 };
 

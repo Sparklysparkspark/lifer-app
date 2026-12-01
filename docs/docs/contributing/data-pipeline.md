@@ -53,7 +53,7 @@ Each stage's start and end is recorded in the `pipeline_runs` table, which is ho
 The build scripts report success whether or not the data is right, so `src/pipeline/gate.ts` checks the result and refuses to publish on any failure. It catches, among others:
 
 - a known species missing from its region, or tiered differently from what's expected (the anchors in `data/reference/checklist-anchors.json`; add a species there when you spot a gap);
-- a rare or legendary listing with no records behind it;
+- a rare, epic or legendary listing with no records behind it;
 - species on iNaturalist or eBird lists that the catalog still lacks;
 - a country with species in a group but no pack for it, or a pack depending on a sea zone pack that isn't in the index;
 - a user's own Other Taxa species inside a pack;

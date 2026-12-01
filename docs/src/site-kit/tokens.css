@@ -23,6 +23,7 @@
   --color-rarity-occasional: #e7a574;
   --color-rarity-uncommon: #d7803d;
   --color-rarity-rare: #b8581f;
+  --color-rarity-epic: #9a4517;
   --color-rarity-legendary: #7d3410;
 
   --spacing-page: 1.5rem;
@@ -93,7 +94,8 @@
   --color-rarity-occasional: #8a4a24;
   --color-rarity-uncommon: #bd6a34;
   --color-rarity-rare: #e8914f;
-  --color-rarity-legendary: #ffc79a;
+  --color-rarity-epic: #ffb478;
+  --color-rarity-legendary: #ffdcc0;
 
   --ifm-footer-background-color: var(--color-canvas);
 }

@@ -51,6 +51,7 @@ A species' rarity is **how hard it is to find and photograph** in the place you'
 - **Occasional:** findable with a little effort in the right habitat.
 - **Uncommon:** needs a dedicated search.
 - **Rare:** needs travel and patience.
+- **Epic:** needs a dedicated trip and some luck.
 - **Legendary:** once in a lifetime.
 
 A card shows its rarity as a quiet pill. On a region's checklist it shows two: the rarity there ("Rare here") and worldwide ("Common worldwide", where the species is easiest to find); elsewhere only the worldwide one.

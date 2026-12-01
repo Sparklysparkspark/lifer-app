@@ -2,7 +2,7 @@
 // scripts/tree-snapshot.mjs. Photos are the collector's own.
 import snapshot from "../../data/treeSnapshot.json";
 
-export const TIERS = ["common", "occasional", "uncommon", "rare", "legendary"] as const;
+export const TIERS = ["common", "occasional", "uncommon", "rare", "epic", "legendary"] as const;
 export type Tier = (typeof TIERS)[number];
 
 export interface TreeNode {

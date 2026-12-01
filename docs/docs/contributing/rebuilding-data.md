@@ -304,7 +304,7 @@ Gate FAILED: 2 failure(s), 1 warning(s), 1 pack(s) with a big species-count chan
 and writes the full report to `packages/data-pipeline/data/build/gate-<date>.json`: `ok`, then `failures` and `warnings` (each a `check` and a `detail`), and `drift` (every pack whose species count moved more than 25%, accepted or not). The checks, by the name the report uses:
 
 - `anchor_missing`, `anchor_tier`: a known species missing from its region, or tiered differently from `packages/data-pipeline/data/reference/checklist-anchors.json` (add species there when you spot a gap);
-- `rare_without_records`: a rare or legendary row with no records behind it;
+- `rare_without_records`: a rare, epic or legendary row with no records behind it;
 - `catalog_gaps`: species on iNaturalist or eBird lists the catalog still lacks;
 - `pack_missing`: a country with species in a group but no pack for it; `index`: a pack depending on a sea zone pack that isn't in the index;
 - `other_taxa_in_pack`: a user's own Other Taxa species inside a pack;

@@ -137,7 +137,7 @@ Lifer also keeps a small recovery file, `.lifer/index.json`, inside the trip's `
 ## The trip page
 
 - Edit the title and **Add a description…** by clicking them.
-- A stats line shows species, lifers, rare and legendary species, and endemics from the trip.
+- A stats line shows species, lifers, species that are rare or rarer, and endemics from the trip.
 - The toolbar has **View**, **Filters**, **Select** and **⋯** (**Add more photos**, **Move trip files to**, **Point to where I moved them**, **Look for moved photos**, **Set wildlife folder** and **Delete trip**), as on an album page.
 - **View** > **Show** switches between **Species** and **Photos**. A trip with photos opens on **Species**, each card showing the trip's own best photo of that species. The search box works in both.
 - The Species view has the Collection's toolbar: the same **View** (group, sort, card size, **Photographed first**, **Hide names** and the rest) and **Filters** (**Animals**, **Show**, **Rarity**, **Endemic**), applied to the trip's species. See [Filters, sorting and grouping](./collection-and-checklists.md#filters).

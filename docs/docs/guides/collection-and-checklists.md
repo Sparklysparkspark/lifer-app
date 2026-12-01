@@ -187,7 +187,7 @@ For marine groups, a coastal region can include nearby ocean areas: the named se
 
 ## Rarity {#rarity-tiers}
 
-Rarity is **how hard a species is to find and photograph** in a place. There are five levels:
+Rarity is **how hard a species is to find and photograph** in a place. There are six levels:
 
 | Rarity         | What it means                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -195,6 +195,7 @@ Rarity is **how hard a species is to find and photograph** in a place. There are
 | **Occasional** | Findable with a little effort in the right habitat (an Osprey over a lake, a Great Blue Heron in a marsh). |
 | **Uncommon**   | Needs a dedicated search. It won't turn up on a casual outing.                                             |
 | **Rare**       | Needs travel and patience. Getting a shot is a notable achievement.                                        |
+| **Epic**       | Needs a dedicated trip and some luck. A highlight of years in the field.                                   |
 | **Legendary**  | Once in a lifetime: very local or extremely elusive (a Wolverine, a vagrant far from home).                |
 
 **Common** is kept to genuine everyday species, so most species don't pile up at the easy end and each level means something in the field.

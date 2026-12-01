@@ -16,7 +16,7 @@ const CLASSES = {
   testudines: "Turtles",
   amphibia: "Amphibians",
 };
-const TIERS = ["common", "occasional", "uncommon", "rare", "legendary"];
+const TIERS = ["common", "occasional", "uncommon", "rare", "epic", "legendary"];
 const IMG = fileURLToPath(new URL("../static/img/tree/", import.meta.url));
 
 let pid = "";
