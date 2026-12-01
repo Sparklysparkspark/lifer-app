@@ -44,7 +44,7 @@ describe.skipIf(!url)("trip import year folder", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     await db.query(
-      `INSERT INTO users (id, email, password_hash, folder_layout) VALUES ($1, 'trip-year@test', 'x', '{wildlifeYear,group,species}')`,
+      `INSERT INTO users (id, email, password_hash, filing_rules) VALUES ($1, 'trip-year@test', 'x', '{"edit":{"layout":["wildlifeYear","group","species"]}}')`,
       [USER],
     );
     await db.query(

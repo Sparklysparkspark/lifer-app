@@ -8,7 +8,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from "fastify
 import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
-import { ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { trashSourceGroup, type TrashOutcome } from "./sourceTrash.js";
 import { assertImportRoom } from "../lib/importSpace.js";
 import { generateDerivatives } from "@lifer/core/uploads/image.js";
@@ -62,7 +62,13 @@ import {
   sanitizeUploadName,
   type ChosenVolume,
 } from "./common.js";
-import { moveManagedOriginalToSpeciesFolder, speciesFolder, type Subfolder } from "./managedFolders.js";
+import {
+  filingKindFor,
+  filingTarget,
+  moveManagedOriginalToSpeciesFolder,
+  speciesFolder,
+  type Subfolder,
+} from "./managedFolders.js";
 import { insertCapture, insertOriginal, markImportedByKey } from "./captureRows.js";
 import { findEditedVersionTarget, linkImportedVersionTx, type EditedVersionTarget } from "./versionGrouping.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
@@ -214,7 +220,13 @@ interface PreparedFiles {
   originalRef: string;
   managed: boolean;
   volumeTag: { volumeId: string | null; volumeRelativePath: string | null };
-  raw: { dest: string; hash: string; size: number; volumeRelativePath: string | null } | null;
+  raw: {
+    dest: string;
+    hash: string;
+    size: number;
+    volumeId: string | null;
+    volumeRelativePath: string | null;
+  } | null;
   working: WorkingImage;
   /** The card crop the import screen already found for this photo, if it did. */
   cardCrop: PreparedAhead["cardCrop"];
@@ -546,11 +558,29 @@ async function prepareFiles(
     let originalRef = source.path;
     let managed = false;
     let rawFiled: PreparedFiles["raw"] = null;
+    let filedVolume: ChosenVolume | null = null;
     if (target.mode === "store") {
-      const base = target.tripBaseDir ?? chosenVolume?.baseDir ?? ORIGINALS_DIR;
       const settings = await getUserFileSettings(target.userId);
-      const folderFor = (subfolder: Subfolder) =>
-        speciesFolder(target.userId, target.species.id, base, folderOptions(subfolder, target, meta), settings);
+      // shortcut: a JPEG sent with its RAW counts as the camera's own JPEG, without reading its XMP.
+      const cameraJpeg = !!raw && source.format === "jpeg";
+      // Both destinations first, so a missing drive fails before any file is moved.
+      const photoTarget = await filingTarget(
+        target.userId,
+        filingKindFor("Adjusted", cameraJpeg),
+        { tripBaseDir: target.tripBaseDir, chosenVolume },
+        settings,
+      );
+      const rawTarget = raw
+        ? await filingTarget(target.userId, "raw", { tripBaseDir: target.tripBaseDir, chosenVolume }, settings)
+        : null;
+      const folderFor = (subfolder: Subfolder, base: string) =>
+        speciesFolder(
+          target.userId,
+          target.species.id,
+          base,
+          { ...folderOptions(subfolder, target, meta), cameraJpeg },
+          settings,
+        );
       const photoExtension = storedPhotoExtension(source.format, source.fileName);
       const facts = {
         speciesId: target.species.id,
@@ -566,7 +596,7 @@ async function prepareFiles(
       originalRef = await moveIntoLibraryNamed(
         target.userId,
         source.path,
-        await folderFor("Adjusted"),
+        await folderFor("Adjusted", photoTarget.base),
         { facts, uploadedName: source.fileName, time: meta.time },
         photoExtension,
       );
@@ -574,14 +604,15 @@ async function prepareFiles(
       // Keywords, title and rating are written into the file after the import is saved
       // (syncCaptureXmpSidecars in afterCommit), so the upload doesn't wait on exiftool.
       managed = true;
+      filedVolume = photoTarget.volume;
 
       // A RAW sent with the photo is linked directly, in the same base folder as the photo.
-      if (raw) {
+      if (raw && rawTarget) {
         const rawExt = path.extname(raw.name).toLowerCase();
         const rawDest = await moveIntoLibraryNamed(
           target.userId,
           raw.file.path,
-          await folderFor("RAW"),
+          await folderFor("RAW", rawTarget.base),
           { facts, uploadedName: raw.name, time: meta.time },
           rawExt,
           originalRef,
@@ -591,7 +622,8 @@ async function prepareFiles(
           dest: rawDest,
           hash: raw.file.sha256,
           size: raw.file.size,
-          volumeRelativePath: chosenVolume ? rawDest.slice(chosenVolume.mountPath.length) : null,
+          volumeId: rawTarget.volume?.volumeId ?? null,
+          volumeRelativePath: rawTarget.volume ? rawDest.slice(rawTarget.volume.mountPath.length) : null,
         };
       }
     }
@@ -600,8 +632,8 @@ async function prepareFiles(
     const volumeTag =
       target.mode === "link"
         ? await tagWithRegisteredVolume(target.userId, originalRef)
-        : chosenVolume
-          ? { volumeId: chosenVolume.volumeId, volumeRelativePath: originalRef.slice(chosenVolume.mountPath.length) }
+        : filedVolume
+          ? { volumeId: filedVolume.volumeId, volumeRelativePath: originalRef.slice(filedVolume.mountPath.length) }
           : { volumeId: null, volumeRelativePath: null };
     return {
       photoId,
@@ -737,7 +769,7 @@ async function insertCaptureTx(
         contentHash: files.raw.hash,
         fileSize: files.raw.size,
         exifFingerprint: meta.exifFingerprint,
-        volumeId: target.chosenVolume?.volumeId ?? null,
+        volumeId: files.raw.volumeId,
         volumeRelativePath: files.raw.volumeRelativePath,
       });
     }

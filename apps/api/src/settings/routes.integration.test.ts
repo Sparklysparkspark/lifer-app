@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Settings routes on a server install: each one checks its input against its schema before the
 // handler runs, and valid input still saves.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -134,21 +134,92 @@ describe.skipIf(!url)("settings routes", () => {
     expect((await userRow()).species_naming_styles).toEqual(["common"]);
   });
 
-  it("saves a folder layout in order, without repeats, and reads it back", async () => {
-    const res = await call("PUT", "/api/settings/folder-layout", { layout: ["trip", "group", "species", "trip"] });
-    expect([res.statusCode, res.json()]).toEqual([200, { folderLayout: ["trip", "group", "species"] }]);
-    expect((await call("GET", "/api/settings")).json().folderLayout).toEqual(["trip", "group", "species"]);
-    await call("PUT", "/api/settings/folder-layout", { layout: ["group", "species"] });
+  const rule = (layout: string[], more: object = {}) => ({
+    layout,
+    topFolder: null,
+    subfolder: true,
+    volumeId: null,
+    folder: null,
+    ...more,
+  });
+
+  it("saves filing rules, each layout in order without repeats, and reads them back", async () => {
+    const res = await call("PUT", "/api/settings/filing-rules", {
+      edit: rule(["trip", "group", "species", "trip"]),
+      raw: rule(["fixed:Wildlife", "year", "date:YYYYMMDD"], { topFolder: "RAW", subfolder: false }),
+    });
+    const saved = {
+      edit: rule(["trip", "group", "species"]),
+      raw: rule(["fixed:Wildlife", "year", "date:YYYYMMDD"], { topFolder: "RAW", subfolder: false }),
+    };
+    expect([res.statusCode, res.json()]).toEqual([200, { filingRules: saved }]);
+    expect((await call("GET", "/api/settings")).json().filingRules).toEqual(saved);
+    await call("PUT", "/api/settings/filing-rules", { edit: rule(["group", "species"]) });
   });
 
   it.each([
-    ["an unknown level", { layout: ["group", "camera"] }, /^Invalid body: layout\.1 must be one of /],
-    ["no levels", { layout: [] }, /^Invalid body: layout must /],
-    ["no layout", {}, /^Invalid body: layout is required$/],
-  ])("refuses %s as a folder layout", async (_name, payload, error) => {
-    const res = await call("PUT", "/api/settings/folder-layout", payload);
+    ["an unknown level", { edit: rule(["group", "camera"]) }, "Unknown folder level"],
+    ["a date with no date in it", { edit: rule(["date:--"]) }, "Unknown folder level"],
+    ["a fixed folder that climbs out", { edit: rule(["fixed:.."]) }, "Unknown folder level"],
+    ["a drive that isn't the user's", { edit: rule(["species"], { volumeId: USER }) }, "Unknown drive"],
+    [
+      "a folder outside the library",
+      { edit: rule(["species"], { folder: "/etc" }) },
+      /access to that folder|Forbidden/,
+    ],
+  ])("refuses %s in a filing rule", async (_name, payload, error) => {
+    const res = await call("PUT", "/api/settings/filing-rules", payload);
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.json().error).toMatch(error);
+    expect((await call("GET", "/api/settings")).json().filingRules).toEqual({ edit: rule(["group", "species"]) });
+  });
+
+  it.each([
+    ["no levels", { edit: rule([]) }, /^Invalid body: edit\.layout must /],
+    ["no edits rule", {}, /^Invalid body: edit is required$/],
+  ])("refuses %s as filing rules", async (_name, payload, error) => {
+    const res = await call("PUT", "/api/settings/filing-rules", payload);
     expect([res.statusCode, res.json()]).toEqual([400, invalid(error)]);
-    expect((await call("GET", "/api/settings")).json().folderLayout).toEqual(["group", "species"]);
+  });
+
+  it("reads how picked folders are filed: RAWs by date under RAW, edits by group and species", async () => {
+    const names = ["Filing Warbler", "Filing Lark", "Filing Owl", "Filing Wren"];
+    const ids = names.map((_, i) => `eeeeeeee-0000-4000-8000-0000000007${40 + i}`);
+    await db.query(`DELETE FROM species WHERE id = ANY($1::uuid[])`, [ids]);
+    for (const [i, name] of names.entries())
+      await db.query(
+        `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, $2, $3, $4, 'aves')`,
+        [ids[i], 973140 + i, `Filingus ${i}`, name],
+      );
+    const root = path.join(dataDir, "Wildlife");
+    const files = [
+      ...["2024-05-12", "2024-05-13", "2024-06-01", "2024-07-04"].flatMap((d) =>
+        [1, 2, 3].map((i) => path.join(root, "RAW", "2024", d, `IMG_${d}_${i}.CR3`)),
+      ),
+      ...names.flatMap((sp) => [1, 2, 3].map((i) => path.join(root, "Edits", "Birds", sp, `IMG_${sp}_${i}.jpg`))),
+    ];
+    for (const f of files) {
+      mkdirSync(path.dirname(f), { recursive: true });
+      writeFileSync(f, "");
+    }
+    const res = await call("POST", "/api/settings/filing-rules/detect", { folders: [root] });
+    // A server hands back the folder's real path.
+    const real = realpathSync(root);
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({ scanned: files.length, complete: true });
+    const kind = (k: string) => body.kinds.find((x: { kind: string }) => x.kind === k);
+    expect(kind("raw")).toMatchObject({
+      verdict: "organized",
+      rule: { layout: ["year", "date"], topFolder: "RAW", subfolder: false, volumeId: null, folder: real },
+    });
+    expect(kind("raw").examples[0].startsWith(path.join(real, "RAW", "2024"))).toBe(true);
+    expect(kind("edit")).toMatchObject({
+      verdict: "organized",
+      rule: { layout: ["group", "species"], topFolder: "Edits", folder: real },
+    });
+    expect((await call("POST", "/api/settings/filing-rules/detect", { folders: ["/etc"] })).statusCode).toBe(403);
+    await db.query(`DELETE FROM species WHERE id = ANY($1::uuid[])`, [ids]);
   });
 
   it("shows a layout's example on a sample photo before there are any, and refuses unknown levels", async () => {

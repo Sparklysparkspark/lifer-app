@@ -112,4 +112,22 @@ describe("originalsFolder", () => {
     expect(originalsFolder(base, { ...opts, layout: year })).toBe(lib("Wildlife 2024", "Birds", "Osprey", "RAW"));
     expect(originalsFolder(base, { ...opts, layout: date })).toBe(lib("2024", "2024-06-01", "RAW"));
   });
+
+  it("writes the user's own date formats, fixed folders, dated labels and a top folder", () => {
+    expect(
+      originalsFolder(base, {
+        ...full,
+        layout: ["fixed:Wildlife", "year", "date:MM", "date:DD MMM", "species"],
+        topFolder: "RAW",
+        subfolder: null,
+      }),
+    ).toBe(lib("RAW", "Wildlife", "2024", "06", "01 Jun", "Osprey"));
+    expect(originalsFolder(base, { ...full, layout: ["dateLabel:YYYYMMDD"], subfolder: "RAW" })).toBe(
+      lib("20240601 Alberta 2024", "RAW"),
+    );
+    // Undated: the date part goes, the label stays; nothing at all drops the folder.
+    expect(
+      originalsFolder(base, { ...full, takenAtWallClock: null, layout: ["dateLabel:YYYY", "date:YYYY_MM", "species"] }),
+    ).toBe(lib("Alberta 2024", "Osprey", "RAW"));
+  });
 });

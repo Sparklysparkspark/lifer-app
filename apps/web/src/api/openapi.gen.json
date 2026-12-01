@@ -27318,7 +27318,7 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "folderLayout",
+                    "filingRules",
                     "hideObscureSpecies",
                     "speciesSuggestEnabled",
                     "anyTaxaSearchEnabled",
@@ -27336,26 +27336,202 @@
                     "libraryRoots"
                   ],
                   "properties": {
-                    "folderLayout": {
-                      "type": "array",
-                      "items": {
-                        "enum": [
-                          "wildlifeYear",
-                          "year",
-                          "month",
-                          "date",
-                          "trip",
-                          "country",
-                          "province",
-                          "place",
-                          "group",
-                          "order",
-                          "family",
-                          "species"
-                        ]
+                    "filingRules": {
+                      "type": "object",
+                      "required": ["edit"],
+                      "properties": {
+                        "edit": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "raw": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "cameraJpeg": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "video": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "audio": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
                       },
-                      "minItems": 1,
-                      "maxItems": 12
+                      "additionalProperties": false
                     },
                     "hideObscureSpecies": { "type": "boolean" },
                     "speciesSuggestEnabled": { "type": "boolean" },
@@ -28327,9 +28503,9 @@
         }
       }
     },
-    "/settings/folder-layout": {
+    "/settings/filing-rules": {
       "put": {
-        "summary": "PUT /settings/folder-layout",
+        "summary": "PUT /settings/filing-rules",
         "tags": ["settings"],
         "parameters": [],
         "requestBody": {
@@ -28338,28 +28514,197 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["layout"],
+                "required": ["edit"],
                 "properties": {
-                  "layout": {
-                    "type": "array",
-                    "items": {
-                      "enum": [
-                        "wildlifeYear",
-                        "year",
-                        "month",
-                        "date",
-                        "trip",
-                        "country",
-                        "province",
-                        "place",
-                        "group",
-                        "order",
-                        "family",
-                        "species"
-                      ]
+                  "edit": {
+                    "type": "object",
+                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "properties": {
+                      "layout": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                        "minItems": 1,
+                        "maxItems": 24
+                      },
+                      "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                      "subfolder": {
+                        "type": "boolean",
+                        "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                      },
+                      "volumeId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The drive or library root; null for this computer or the library"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "folder": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
                     },
-                    "minItems": 1,
-                    "maxItems": 12
+                    "additionalProperties": false
+                  },
+                  "raw": {
+                    "type": "object",
+                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "properties": {
+                      "layout": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                        "minItems": 1,
+                        "maxItems": 24
+                      },
+                      "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                      "subfolder": {
+                        "type": "boolean",
+                        "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                      },
+                      "volumeId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The drive or library root; null for this computer or the library"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "folder": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "cameraJpeg": {
+                    "type": "object",
+                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "properties": {
+                      "layout": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                        "minItems": 1,
+                        "maxItems": 24
+                      },
+                      "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                      "subfolder": {
+                        "type": "boolean",
+                        "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                      },
+                      "volumeId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The drive or library root; null for this computer or the library"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "folder": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "video": {
+                    "type": "object",
+                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "properties": {
+                      "layout": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                        "minItems": 1,
+                        "maxItems": 24
+                      },
+                      "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                      "subfolder": {
+                        "type": "boolean",
+                        "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                      },
+                      "volumeId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The drive or library root; null for this computer or the library"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "folder": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "audio": {
+                    "type": "object",
+                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "properties": {
+                      "layout": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                        "minItems": 1,
+                        "maxItems": 24
+                      },
+                      "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                      "subfolder": {
+                        "type": "boolean",
+                        "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                      },
+                      "volumeId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The drive or library root; null for this computer or the library"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "folder": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2000,
+                            "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -28374,28 +28719,339 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["folderLayout"],
+                  "required": ["filingRules"],
                   "properties": {
-                    "folderLayout": {
+                    "filingRules": {
+                      "type": "object",
+                      "required": ["edit"],
+                      "properties": {
+                        "edit": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "raw": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "cameraJpeg": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "video": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "audio": {
+                          "type": "object",
+                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "properties": {
+                            "layout": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                              "minItems": 1,
+                              "maxItems": 24
+                            },
+                            "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                            "subfolder": {
+                              "type": "boolean",
+                              "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                            },
+                            "volumeId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The drive or library root; null for this computer or the library"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "folder": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2000,
+                                  "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/settings/filing-rules/detect": {
+      "post": {
+        "summary": "POST /settings/filing-rules/detect",
+        "tags": ["settings"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["folders"],
+                "properties": {
+                  "folders": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["kinds", "scanned", "complete"],
+                  "properties": {
+                    "kinds": {
                       "type": "array",
                       "items": {
-                        "enum": [
-                          "wildlifeYear",
-                          "year",
-                          "month",
-                          "date",
-                          "trip",
-                          "country",
-                          "province",
-                          "place",
-                          "group",
-                          "order",
-                          "family",
-                          "species"
-                        ]
-                      },
-                      "minItems": 1,
-                      "maxItems": 12
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "files",
+                          "verdict",
+                          "levels",
+                          "topFolder",
+                          "subfolder",
+                          "coverage",
+                          "since",
+                          "examples",
+                          "root",
+                          "driveLabel",
+                          "rule"
+                        ],
+                        "properties": {
+                          "kind": { "enum": ["raw", "edit", "video"] },
+                          "files": { "type": "integer" },
+                          "verdict": { "enum": ["organized", "partly", "unorganized"] },
+                          "levels": { "type": "array", "items": { "type": "string" } },
+                          "topFolder": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "subfolder": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "coverage": { "type": "number" },
+                          "since": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+                          "examples": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Absolute paths of files that follow it"
+                          },
+                          "root": { "type": "string", "description": "The picked folder it was read from" },
+                          "driveLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "rule": {
+                            "type": "object",
+                            "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                            "properties": {
+                              "layout": {
+                                "type": "array",
+                                "items": { "type": "string", "minLength": 1, "maxLength": 130 },
+                                "minItems": 1,
+                                "maxItems": 24
+                              },
+                              "topFolder": { "anyOf": [{ "type": "string", "maxLength": 120 }, { "type": "null" }] },
+                              "subfolder": {
+                                "type": "boolean",
+                                "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
+                              },
+                              "volumeId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "description": "The drive or library root; null for this computer or the library"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folder": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2000,
+                                    "description": "Where the tree starts: relative to the drive, or absolute; null for the default"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    },
+                    "scanned": { "type": "integer" },
+                    "complete": {
+                      "type": "boolean",
+                      "description": "False when the file cap or time budget cut the read short"
                     }
                   }
                 }
@@ -28427,8 +29083,16 @@
             "in": "query",
             "required": true,
             "description": "Levels, comma-separated, outermost first",
-            "schema": { "type": "string", "maxLength": 500 }
-          }
+            "schema": { "type": "string", "maxLength": 2000 }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": { "enum": ["edit", "raw", "cameraJpeg", "video", "audio"] }
+          },
+          { "name": "topFolder", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 120 } },
+          { "name": "subfolder", "in": "query", "required": false, "schema": { "enum": ["true", "false"] } }
         ],
         "responses": {
           "200": {

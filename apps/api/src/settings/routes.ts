@@ -28,13 +28,37 @@ import { Flag, Nullable, replies, withSchemas } from "../lib/schema.js";
 import { assetRoutes } from "./assets.js";
 import { deleteLocalLibraryRoutes } from "./deleteLocalLibrary.js";
 import { storageMoveRoutes } from "./storageMove.js";
-import { AnyJobStatus, FolderLayout, ReorganizeOutcome, Settings } from "./responses.js";
-import { FOLDER_LEVELS, type FolderLevel } from "@lifer/shared";
-import { getUserFileSettings } from "../lib/userFileSettings.js";
+import { AnyJobStatus, DetectedFiling, FilingRules, ReorganizeOutcome, Settings } from "./responses.js";
+import { FILING_KINDS, isLayoutLevel, type FilingKind, type FilingRules as Rules } from "@lifer/shared";
+import { getUserFileSettings, parseFilingRule } from "../lib/userFileSettings.js";
 import { folderLayoutExample } from "../uploads/managedFolders.js";
+import { detectFiling } from "../uploads/filingDetect.js";
 import { SpeciesNameDisplay, getSpeciesNameDisplay, setSpeciesNameDisplay } from "./speciesNameDisplay.js";
 
 export { recoverInterruptedStorageMigration } from "./storageMove.js";
+
+/** Why a filing rule can't be saved, or null. A drive must be one of the user's (or a library
+ *  root); a folder on it is relative, and one without a drive is absolute and, on a server, inside
+ *  the allowed roots. */
+async function invalidRule(
+  userId: string,
+  rule: { layout: string[]; topFolder: string | null; volumeId: string | null; folder: string | null },
+): Promise<string | null> {
+  if (!rule.layout.every(isLayoutLevel)) return "Unknown folder level";
+  if (rule.topFolder?.trim() && !isLayoutLevel(`fixed:${rule.topFolder.trim()}`)) return "Bad top folder";
+  if (rule.volumeId) {
+    const known = await pool.query(
+      `SELECT 1 FROM storage_volumes WHERE id = $1 AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
+      [rule.volumeId, userId],
+    );
+    if (known.rows.length === 0) return "Unknown drive";
+    if (rule.folder && (path.isAbsolute(rule.folder) || rule.folder.split(/[\\/]/).includes(".."))) return "Bad folder";
+  } else if (rule.folder) {
+    if (!path.isAbsolute(rule.folder)) return "Bad folder";
+    assertAllowedPath(rule.folder);
+  }
+  return null;
+}
 
 // Lifer's own subfolders, hidden when picking a library folder (uploads: lib/uploadWorkDir.ts).
 const LIFER_INTERNAL_DIR_NAMES = new Set([
@@ -102,7 +126,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       [request.user!.id],
     );
     return {
-      folderLayout: (await getUserFileSettings(request.user!.id)).layout,
+      filingRules: (await getUserFileSettings(request.user!.id)).rules,
       hideObscureSpecies: res.rows[0]?.hide_obscure_species ?? true,
       speciesSuggestEnabled: res.rows[0]?.species_suggest_enabled ?? true,
       anyTaxaSearchEnabled: res.rows[0]?.any_taxa_search_enabled ?? true,
@@ -127,41 +151,89 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     };
   });
 
+  // Where each kind of file is filed. Only new imports follow it; existing files move only via the
+  // explicit "Reorganize".
   app.put(
-    "/settings/folder-layout",
+    "/settings/filing-rules",
     {
       preValidation: requireAuth,
-      schema: {
-        body: Type.Object({ layout: FolderLayout }, { additionalProperties: false }),
-        response: replies(Type.Object({ folderLayout: FolderLayout })),
-      },
+      schema: { body: FilingRules, response: replies(Type.Object({ filingRules: FilingRules })) },
     },
-    async (request) => {
-      // Each level once, in the order given, like the naming styles.
-      const layout = [...new Set(request.body.layout)];
-      await pool.query(`UPDATE users SET folder_layout = $1 WHERE id = $2`, [layout, request.user!.id]);
-      return { folderLayout: layout };
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const rules: Partial<Rules> = {};
+      for (const kind of FILING_KINDS) {
+        const given = request.body[kind];
+        if (!given) continue;
+        const bad = await invalidRule(userId, given);
+        if (bad) return reply.code(400).send({ error: bad });
+        rules[kind] = parseFilingRule(given)!;
+      }
+      await pool.query(`UPDATE users SET filing_rules = $1 WHERE id = $2`, [JSON.stringify(rules), userId]);
+      return { filingRules: rules as Rules };
     },
   );
 
-  // Where a layout would file one of the user's recent photos (one with a place, trip and date when
-  // there is one, so most levels show), or a sample photo before there are any.
+  // Where a rule would file one of the user's recent files of that kind (one with a place, trip and
+  // date when there is one, so most levels show), or a sample before there are any.
   app.get(
     "/settings/folder-layout/example",
     {
       preValidation: requireAuth,
       schema: {
         querystring: Type.Object({
-          layout: Type.String({ maxLength: 500, description: "Levels, comma-separated, outermost first" }),
+          layout: Type.String({ maxLength: 2000, description: "Levels, comma-separated, outermost first" }),
+          kind: Type.Optional(Type.Enum([...FILING_KINDS])),
+          topFolder: Type.Optional(Type.String({ maxLength: 120 })),
+          subfolder: Type.Optional(Type.Enum(["true", "false"])),
         }),
         response: replies(Type.Object({ path: Type.String(), sample: Type.Boolean() })),
       },
     },
     async (request, reply) => {
-      const layout = request.query.layout.split(",").filter(Boolean);
-      if (!layout.every((l): l is FolderLevel => (FOLDER_LEVELS as readonly string[]).includes(l)))
+      const { query } = request;
+      const layout = query.layout.split(",").filter(Boolean);
+      if (layout.length === 0 || !layout.every(isLayoutLevel))
         return reply.code(400).send({ error: "Unknown folder level" });
-      return folderLayoutExample(request.user!.id, layout);
+      const topFolder = query.topFolder?.trim() || null;
+      if (topFolder && !isLayoutLevel(`fixed:${topFolder}`)) return reply.code(400).send({ error: "Bad top folder" });
+      return folderLayoutExample(
+        request.user!.id,
+        { layout, topFolder, subfolder: query.subfolder !== "false" },
+        (query.kind ?? "edit") as FilingKind,
+      );
+    },
+  );
+
+  // How the picked folders are already filed, per kind of file, with the rule that keeps filing
+  // new files the same way. Reads names only, within a time budget, so it answers in seconds.
+  app.post(
+    "/settings/filing-rules/detect",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          { folders: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 20 }) },
+          { additionalProperties: false },
+        ),
+        response: replies(DetectedFiling),
+      },
+    },
+    async (request, reply) => {
+      const folders: string[] = [];
+      for (const folder of request.body.folders) {
+        if (!path.isAbsolute(folder)) return reply.code(400).send({ error: "Pick a folder" });
+        const allowed = assertAllowedPath(folder);
+        if (
+          !(await stat(allowed).then(
+            (s) => s.isDirectory(),
+            () => false,
+          ))
+        )
+          return reply.code(400).send({ error: "That folder isn't there any more" });
+        folders.push(allowed);
+      }
+      return detectFiling(request.user!.id, [...new Set(folders)]);
     },
   );
 

@@ -85,7 +85,7 @@ describe.skipIf(!url)("place name folders", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     await db.query(
-      `INSERT INTO users (id, email, password_hash, folder_layout) VALUES ($1, 'place-folders@test', 'x', '{country,province,place,group,species}')`,
+      `INSERT INTO users (id, email, password_hash, filing_rules) VALUES ($1, 'place-folders@test', 'x', '{"edit":{"layout":["country","province","place","group","species"]}}')`,
       [USER],
     );
     await db.query(
@@ -171,7 +171,13 @@ describe.skipIf(!url)("place name folders", () => {
   it("shows a layout's example on one of the user's own recent photos", async () => {
     await photo(path.join(folder(region.country, region.province, "Pigeon Lake"), "IMG_1.jpg"), "Pigeon Lake");
     const { folderLayoutExample } = await import("../uploads/managedFolders.js");
-    expect(await folderLayoutExample(USER, ["country", "place", "year", "species"])).toEqual({
+    expect(
+      await folderLayoutExample(USER, {
+        layout: ["country", "place", "year", "species"],
+        topFolder: null,
+        subfolder: true,
+      }),
+    ).toEqual({
       path: path.join(region.country, "Pigeon Lake", "2024", "Pf Plover", "Adjusted", "IMG_1.jpg"),
       sample: false,
     });

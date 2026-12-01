@@ -392,7 +392,10 @@ describe.skipIf(!url)("capture routes", () => {
     });
 
     it("files by the photo's own capture year when organizing by year", async () => {
-      await db.query(`UPDATE users SET folder_layout = '{wildlifeYear,group,species}' WHERE id = $1`, [OWNER]);
+      await db.query(
+        `UPDATE users SET filing_rules = '{"edit":{"layout":["wildlifeYear","group","species"]}}' WHERE id = $1`,
+        [OWNER],
+      );
       try {
         // The database says 2021; the camera says 2019, and the folder goes by the camera.
         const { captureId } = await makeCapture(OWNER, SPECIES_A, 1);
@@ -416,7 +419,9 @@ describe.skipIf(!url)("capture routes", () => {
           { ref: path.join(dataDir, "Wildlife 2019", "Birds", "Routes Bird B", "Adjusted", "IMG_0003.jpg") },
         ]);
       } finally {
-        await db.query(`UPDATE users SET folder_layout = '{group,species}' WHERE id = $1`, [OWNER]);
+        await db.query(`UPDATE users SET filing_rules = '{"edit":{"layout":["group","species"]}}' WHERE id = $1`, [
+          OWNER,
+        ]);
       }
     });
 

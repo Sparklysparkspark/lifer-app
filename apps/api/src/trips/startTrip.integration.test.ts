@@ -80,7 +80,7 @@ describe.skipIf(!url)("starting a trip", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     await db.query(
-      `INSERT INTO users (id, email, password_hash, folder_layout) VALUES ($1, 'start-trip@test', 'x', '{group,species}')`,
+      `INSERT INTO users (id, email, password_hash, filing_rules) VALUES ($1, 'start-trip@test', 'x', '{"edit":{"layout":["group","species"]}}')`,
       [USER],
     );
     await db.query(

@@ -9,6 +9,39 @@ import { pool } from "@lifer/core/db.js";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { listMountedVolumes, mountPathFor, getVolumeId, type MountedVolume } from "./volumeIdentity.js";
+
+/** Adds the drive holding `folderPath` to the user's Library locations (or renames it when it's
+ *  there already), and re-adopts their untagged files on it. Null when the drive can't be
+ *  identified. */
+export async function registerDrive(
+  userId: string,
+  folderPath: string,
+  label: string,
+): Promise<{ id: string; mountPath: string; readopted: number } | null> {
+  const mountPath = await mountPathFor(folderPath);
+  const platformVolumeId = await getVolumeId(mountPath);
+  if (!platformVolumeId) return null;
+  const res = await pool.query<{ id: string }>(
+    `INSERT INTO storage_volumes (user_id, label, platform_volume_id, last_known_mount_path)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, platform_volume_id) WHERE kind = 'drive' DO UPDATE SET
+       label = EXCLUDED.label, last_known_mount_path = EXCLUDED.last_known_mount_path, last_seen_at = now()
+     RETURNING id`,
+    [userId, label, platformVolumeId, mountPath],
+  );
+  const id = res.rows[0].id;
+  // A removed drive added back: its files whose ref is under this mount path are its again. Files
+  // that moved elsewhere need a library reimport.
+  const readopted = await pool.query(
+    `UPDATE originals o
+     SET volume_id = $1, volume_relative_path = substring(o.ref from length($2::text) + 1)
+     WHERE o.volume_id IS NULL
+       AND left(o.ref, length($2::text) + 1) = $2::text || '/'
+       AND o.user_id = $3`,
+    [id, mountPath, userId],
+  );
+  return { id, mountPath, readopted: readopted.rowCount ?? 0 };
+}
 import { remapToMountedShare } from "./networkShares.js";
 
 export const VOLUME_ORIGINALS_SUBDIR = "Lifer Originals";

@@ -1,23 +1,47 @@
-import { DEFAULT_FOLDER_LAYOUT, FOLDER_LEVELS, type FolderLevel } from "@lifer/shared";
+import { DEFAULT_FILING_RULES, FILING_KINDS, isLayoutLevel, type FilingRule, type FilingRules } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 
 export interface UserFileSettings {
-  /** The folder layout, outermost level first (packages/shared/src/folderLayout.ts). */
-  layout: FolderLevel[];
+  /** Where each kind of file is filed (packages/shared/src/folderLayout.ts). */
+  rules: FilingRules;
   namingStyles: string[];
 }
 
-const KNOWN_LEVELS = new Set<string>(FOLDER_LEVELS);
+const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+
+/** A stored rule with anything unknown dropped, or null when it has no usable layout. */
+export function parseFilingRule(v: unknown): FilingRule | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const layout = Array.isArray(r.layout) ? r.layout.filter((l): l is string => typeof l === "string") : [];
+  const levels = [...new Set(layout.filter(isLayoutLevel))];
+  if (levels.length === 0) return null;
+  return {
+    layout: levels,
+    topFolder: text(r.topFolder),
+    subfolder: r.subfolder !== false,
+    volumeId: text(r.volumeId),
+    folder: text(r.folder),
+  };
+}
+
+export function parseFilingRules(v: unknown): FilingRules {
+  const stored = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const rules: FilingRules = { edit: parseFilingRule(stored.edit) ?? DEFAULT_FILING_RULES.edit };
+  for (const kind of FILING_KINDS) {
+    if (kind === "edit") continue;
+    const rule = parseFilingRule(stored[kind]);
+    if (rule) rules[kind] = rule;
+  }
+  return rules;
+}
 
 // The per-user settings that decide where an original is filed and how its folder is named.
 export async function getUserFileSettings(userId: string): Promise<UserFileSettings> {
-  const res = await pool.query<{ folder_layout: string[] | null; species_naming_styles: string[] | null }>(
-    `SELECT folder_layout, species_naming_styles FROM users WHERE id = $1`,
+  const res = await pool.query<{ filing_rules: unknown; species_naming_styles: string[] | null }>(
+    `SELECT filing_rules, species_naming_styles FROM users WHERE id = $1`,
     [userId],
   );
   const row = res.rows[0];
-  return {
-    layout: (row?.folder_layout ?? [...DEFAULT_FOLDER_LAYOUT]).filter((l): l is FolderLevel => KNOWN_LEVELS.has(l)),
-    namingStyles: row?.species_naming_styles ?? [],
-  };
+  return { rules: parseFilingRules(row?.filing_rules), namingStyles: row?.species_naming_styles ?? [] };
 }

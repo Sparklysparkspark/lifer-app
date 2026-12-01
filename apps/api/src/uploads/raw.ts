@@ -8,7 +8,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
-import { ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { Type } from "typebox";
 import { moveToSystemTrash, removeOriginal } from "../lib/originalsWrite.js";
 import { generateDerivatives } from "@lifer/core/uploads/image.js";
@@ -24,7 +24,7 @@ import {
 } from "./exif.js";
 import { syncCaptureXmpSidecars } from "./xmpSidecarSync.js";
 import { isRawExtension, isRawFile } from "@lifer/core/uploads/formats.js";
-import { speciesFolder } from "./managedFolders.js";
+import { filingTarget, speciesFolder } from "./managedFolders.js";
 import { insertCapture, insertOriginal } from "./captureRows.js";
 import { resolveChosenVolumeDestination, resolveOriginalPath } from "../storageVolumes/resolve.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
@@ -83,20 +83,16 @@ async function fileRawWithCapture(
   fingerprint: ExifFingerprint,
   chosenVolume: ChosenVolume | null,
 ): Promise<string> {
-  const folder = await speciesFolder(
-    userId,
-    match.species_id,
-    match.trip_folder ?? chosenVolume?.baseDir ?? ORIGINALS_DIR,
-    {
-      subfolder: "RAW",
-      takenAt: exif.takenAt,
-      wallClock: time?.wallClock,
-      locationLabel: match.location_label,
-      regionId: match.region_id,
-      tripId: match.trip_id,
-      allowLocation: !match.trip_folder,
-    },
-  );
+  const target = await filingTarget(userId, "raw", { tripBaseDir: match.trip_folder, chosenVolume });
+  const folder = await speciesFolder(userId, match.species_id, target.base, {
+    subfolder: "RAW",
+    takenAt: exif.takenAt,
+    wallClock: time?.wallClock,
+    locationLabel: match.location_label,
+    regionId: match.region_id,
+    tripId: match.trip_id,
+    allowLocation: !match.trip_folder,
+  });
   // Named after the capture's own file when the user names files by template.
   const companion = await pool.query<{ ref: string }>(
     `SELECT ref FROM originals WHERE capture_id = $1 AND kind <> 'raw' AND managed = true LIMIT 1`,
@@ -124,7 +120,7 @@ async function fileRawWithCapture(
     path.extname(rawFileName).toLowerCase(),
     companion.rows[0]?.ref ?? null,
   );
-  const volumeRelativePath = chosenVolume ? dest.slice(chosenVolume.mountPath.length) : null;
+  const volumeRelativePath = target.volume ? dest.slice(target.volume.mountPath.length) : null;
   try {
     return await insertOriginal(pool, {
       userId,
@@ -135,7 +131,7 @@ async function fileRawWithCapture(
       contentHash: file.sha256,
       fileSize: file.size,
       exifFingerprint: fingerprint,
-      volumeId: chosenVolume?.volumeId ?? null,
+      volumeId: target.volume?.volumeId ?? null,
       volumeRelativePath,
     });
   } catch (err) {
@@ -204,7 +200,8 @@ async function processOneRawUpload(
         return { filename: rawFileName, linked: false, collision: false, duplicate: true };
       }
 
-      const folder = await speciesFolder(userId, speciesId, chosenVolume?.baseDir ?? ORIGINALS_DIR, {
+      const target = await filingTarget(userId, "raw", { chosenVolume });
+      const folder = await speciesFolder(userId, speciesId, target.base, {
         subfolder: "RAW",
         takenAt: exif.takenAt,
         wallClock: time?.wallClock,
@@ -216,7 +213,7 @@ async function processOneRawUpload(
         folder,
         originalFilename(rawFileName, time, path.extname(rawFileName).toLowerCase()),
       );
-      const volumeRelativePath = chosenVolume ? dest.slice(chosenVolume.mountPath.length) : null;
+      const volumeRelativePath = target.volume ? dest.slice(target.volume.mountPath.length) : null;
       try {
         await insertOriginal(pool, {
           userId,
@@ -228,7 +225,7 @@ async function processOneRawUpload(
           contentHash,
           fileSize,
           exifFingerprint: fingerprint,
-          volumeId: chosenVolume?.volumeId ?? null,
+          volumeId: target.volume?.volumeId ?? null,
           volumeRelativePath,
         });
       } catch (err) {
@@ -299,6 +296,8 @@ export async function handleRawPrimaryUpload(
 
   // No match (or an ambiguous one, left for manual review): a new capture under the species being
   // imported into. Files are written before the transaction and removed again on failure.
+  // First, so a missing drive fails before any file work.
+  const target = await filingTarget(userId, "raw", { tripBaseDir, chosenVolume });
   const written: string[] = [];
   let photo: {
     id: string;
@@ -323,7 +322,7 @@ export async function handleRawPrimaryUpload(
       if (d) photo = { id: photoId, ...d };
       else previewBuffer = null;
     }
-    const folder = await speciesFolder(userId, species.id, tripBaseDir ?? chosenVolume?.baseDir ?? ORIGINALS_DIR, {
+    const folder = await speciesFolder(userId, species.id, target.base, {
       subfolder: "RAW",
       takenAt: exif.takenAt,
       wallClock: time?.wallClock,
@@ -359,7 +358,7 @@ export async function handleRawPrimaryUpload(
     throw err;
   }
   const filedRaw = dest!;
-  const volumeRelativePath = chosenVolume ? filedRaw.slice(chosenVolume.mountPath.length) : null;
+  const volumeRelativePath = target.volume ? filedRaw.slice(target.volume.mountPath.length) : null;
   const photoId = photo?.id ?? null;
 
   // Connected inside the try, so a failed connect still moves the file back.
@@ -400,7 +399,7 @@ export async function handleRawPrimaryUpload(
       contentHash: rawHash,
       fileSize: file.size,
       exifFingerprint: fingerprint,
-      volumeId: chosenVolume?.volumeId ?? null,
+      volumeId: target.volume?.volumeId ?? null,
       volumeRelativePath,
     });
 

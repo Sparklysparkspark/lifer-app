@@ -1,5 +1,11 @@
 import path from "node:path";
-import { TAXON_CLASS_LABEL, otherTaxaGroupLabel, type FolderLevel, type TaxonClass } from "@lifer/shared";
+import {
+  TAXON_CLASS_LABEL,
+  formatDatePattern,
+  otherTaxaGroupLabel,
+  type FolderLevel,
+  type TaxonClass,
+} from "@lifer/shared";
 import { sanitizeForFilesystem } from "./speciesFolderName.js";
 
 // Other Taxa species store iNat's lowercased iconic taxon ("insecta") in taxon_class, which
@@ -15,15 +21,16 @@ function taxonLabel(taxonClass: string | null, inatIconicTaxon: string | null, n
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-// One folder per level of the user's layout (packages/shared/src/folderLayout.ts), outermost
-// first, then the RAW/Adjusted/Video folder. A level the photo has no value for is skipped,
+// One folder per level of the kind's filing rule (packages/shared/src/folderLayout.ts), outermost
+// first, under its top folder, then the RAW/Adjusted/Video folder unless the rule leaves it out. A level the photo has no value for is skipped,
 // except "Wildlife <year>", which keeps its "Wildlife Undated" folder so existing paths stay put.
 // Only managedFolders.ts calls this: everything else files through its speciesFolder, which
 // fills the taxon, place and naming options consistently.
 export function originalsFolder(
   baseDir: string,
   opts: {
-    layout: readonly FolderLevel[];
+    layout: readonly string[];
+    topFolder?: string | null;
     speciesFolderName: string;
     taxonClass: string | null;
     taxonOrder?: string | null;
@@ -40,7 +47,7 @@ export function originalsFolder(
     /** The camera's wall-clock capture time (exif.ts's CaptureTime.wallClock), when known: the
      *  date folders go by it, so they're the same whatever zone the server runs in. */
     takenAtWallClock?: string | null;
-    subfolder: "RAW" | "Adjusted" | "Video" | "Audio";
+    subfolder: "RAW" | "Adjusted" | "Video" | "Audio" | null;
   },
 ): string {
   const t = opts.takenAt;
@@ -63,6 +70,17 @@ export function originalsFolder(
     family: name(opts.family),
     species: opts.speciesFolderName,
   };
-  const parts = opts.layout.map((level) => folders[level]).filter((f): f is string => !!f);
-  return path.join(baseDir, ...parts, opts.subfolder);
+  const label = name(opts.tripName) ?? name(opts.locationLabel);
+  const folderFor = (level: string): string | null => {
+    if (level.startsWith("fixed:")) return name(level.slice(6));
+    if (level.startsWith("date:")) return day ? name(formatDatePattern(level.slice(5), day)) : null;
+    if (level.startsWith("dateLabel:")) {
+      const date = day ? formatDatePattern(level.slice(10), day) : null;
+      return name([date, label].filter(Boolean).join(" "));
+    }
+    return folders[level as FolderLevel];
+  };
+  const parts = opts.layout.map(folderFor).filter((f): f is string => !!f);
+  const top = name(opts.topFolder);
+  return path.join(baseDir, ...(top ? [top] : []), ...parts, ...(opts.subfolder ? [opts.subfolder] : []));
 }

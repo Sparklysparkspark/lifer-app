@@ -14,8 +14,9 @@ import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
 import { moveOriginal, renameOriginal } from "../lib/originalsWrite.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
-import { PLACE_FOLDER_LEVELS, keepsOriginalName } from "@lifer/shared";
-import { extractExif, metadataGoesInFile, preserveFileName, readPreservedFileName } from "./exif.js";
+import { PLACE_FOLDER_LEVELS, keepsOriginalName, type FolderLevel } from "@lifer/shared";
+import { extractExif, metadataGoesInFile, preserveFileName, readExifTags, readPreservedFileName } from "./exif.js";
+import { classifyFile } from "./versionGrouping.js";
 import { moveSidecars } from "./sidecarNames.js";
 import { locateManagedOriginal, organizedFolderFor, type ManagedFileLocation } from "./managedFolders.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
@@ -131,9 +132,11 @@ export async function runReorganize(
     volume_id: string | null;
     volume_relative_path: string | null;
     trip_destination: string | null;
+    has_raw: boolean;
   }>(
     // captures_all without trashed ones: a hidden photo's files are organized like any other.
     `SELECT o.id, o.ref, o.kind, o.capture_id, o.volume_id, o.volume_relative_path,
+            EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw,
             COALESCE(c.species_id, o.species_id) AS species_id,
             COALESCE(s1.scientific_name, s2.scientific_name) AS scientific_name,
             c.taken_at, c.location_label, c.region_id, c.trip_id, t.destination_folder AS trip_destination
@@ -196,6 +199,13 @@ export async function runReorganize(
         locationLabel: original.location_label,
         regionId: original.region_id,
         tripId: original.trip_id,
+        // Only read when camera JPEGs have their own rule: a JPEG beside a RAW that no editor made.
+        cameraJpeg:
+          !!settings.rules.cameraJpeg &&
+          original.kind === "jpeg" &&
+          original.has_raw &&
+          classifyFile(current, (await readExifTags(current).catch(() => ({}))) as Record<string, unknown>).role ===
+            "original",
       },
       settings,
     );
@@ -321,7 +331,9 @@ export async function followPlaceChange(
   sync: ReorganizeOnly["sync"],
 ): Promise<boolean> {
   if (captureIds.length === 0) return false;
-  if ((await getUserFileSettings(userId)).layout.some((l) => PLACE_FOLDER_LEVELS.has(l))) {
+  const { rules } = await getUserFileSettings(userId);
+  const placeLevel = (l: string) => PLACE_FOLDER_LEVELS.has(l as FolderLevel) || l.startsWith("dateLabel:");
+  if (Object.values(rules).some((r) => r?.layout.some(placeLevel))) {
     refileCaptures(userId, { captureIds, sync });
     return true;
   }

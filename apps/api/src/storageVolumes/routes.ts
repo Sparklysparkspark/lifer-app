@@ -8,7 +8,7 @@ import { IdParams, Ok, notFoundOnInvalidId, replies, withSchemas } from "../lib/
 import { requireAuth } from "../auth/session.js";
 import { desktopOnly } from "../settings/requireDesktopMode.js";
 import { listMountedVolumes, mountPathFor, getVolumeId, isSameVolumeAsDataDir } from "./volumeIdentity.js";
-import { isReadableDir } from "./resolve.js";
+import { isReadableDir, registerDrive } from "./resolve.js";
 import { DATA_DIR } from "@lifer/core/config.js";
 import path from "node:path";
 import { AddedStorageVolume, LibraryLocation, LibraryLocationList, StorageVolumeList } from "./responses.js";
@@ -150,45 +150,26 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
       }
 
       const mountPath = await mountPathFor(folderPath);
-      const platformVolumeId = await getVolumeId(mountPath);
-      if (!platformVolumeId) {
-        return reply.code(400).send({
+      const unidentified = () =>
+        reply.code(400).send({
           error: ["darwin", "linux", "win32"].includes(process.platform)
             ? "Couldn't identify that drive. Is it a real external volume?"
             : "Multi-drive support isn't available on this operating system yet",
         });
-      }
+      if (!(await getVolumeId(mountPath))) return unidentified();
       if (await isSameVolumeAsDataDir(mountPath, DATA_DIR)) {
         return reply.code(400).send({
           error:
             "That folder is on the same drive as your main Lifer storage, so there's no need to register it separately",
         });
       }
-
-      const res = await pool.query<{ id: string }>(
-        `INSERT INTO storage_volumes (user_id, label, platform_volume_id, last_known_mount_path)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (user_id, platform_volume_id) WHERE kind = 'drive' DO UPDATE SET
-         label = EXCLUDED.label, last_known_mount_path = EXCLUDED.last_known_mount_path, last_seen_at = now()
-       RETURNING id`,
-        [request.user!.id, label.trim(), platformVolumeId, mountPath],
-      );
-      const volumeId = res.rows[0].id;
-
-      // Re-adopts this user's untagged originals whose ref is under this mount path (a removed drive
-      // added back). Files that moved elsewhere need a library reimport.
-      const readopted = await pool.query(
-        `UPDATE originals o
-       SET volume_id = $1, volume_relative_path = substring(o.ref from length($2::text) + 1)
-       WHERE o.volume_id IS NULL
-         AND left(o.ref, length($2::text) + 1) = $2::text || '/'
-         AND o.user_id = $3`,
-        [volumeId, mountPath, request.user!.id],
-      );
+      const added = await registerDrive(request.user!.id, folderPath, label.trim());
+      if (!added) return unidentified();
+      const { id: volumeId, readopted } = added;
 
       return reply
         .code(201)
-        .send({ id: volumeId, label: label.trim(), mountPath, connected: true, readopted: readopted.rowCount ?? 0 });
+        .send({ id: volumeId, label: label.trim(), mountPath: added.mountPath, connected: true, readopted });
     },
   );
 

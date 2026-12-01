@@ -30114,20 +30114,48 @@ export interface paths {
           };
           content: {
             "application/json": {
-              folderLayout: (
-                | "wildlifeYear"
-                | "year"
-                | "month"
-                | "date"
-                | "trip"
-                | "country"
-                | "province"
-                | "place"
-                | "group"
-                | "order"
-                | "family"
-                | "species"
-              )[];
+              filingRules: {
+                edit: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                raw?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                cameraJpeg?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                video?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                audio?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+              };
               hideObscureSpecies: boolean;
               speciesSuggestEnabled: boolean;
               anyTaxaSearchEnabled: boolean;
@@ -31611,7 +31639,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/settings/folder-layout": {
+  "/settings/filing-rules": {
     parameters: {
       query?: never;
       header?: never;
@@ -31619,7 +31647,7 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    /** PUT /settings/folder-layout */
+    /** PUT /settings/filing-rules */
     put: {
       parameters: {
         query?: never;
@@ -31630,20 +31658,46 @@ export interface paths {
       requestBody: {
         content: {
           "application/json": {
-            layout: (
-              | "wildlifeYear"
-              | "year"
-              | "month"
-              | "date"
-              | "trip"
-              | "country"
-              | "province"
-              | "place"
-              | "group"
-              | "order"
-              | "family"
-              | "species"
-            )[];
+            edit: {
+              layout: string[];
+              topFolder: string | null;
+              /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+              subfolder: boolean;
+              volumeId: string | null;
+              folder: string | null;
+            };
+            raw?: {
+              layout: string[];
+              topFolder: string | null;
+              /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+              subfolder: boolean;
+              volumeId: string | null;
+              folder: string | null;
+            };
+            cameraJpeg?: {
+              layout: string[];
+              topFolder: string | null;
+              /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+              subfolder: boolean;
+              volumeId: string | null;
+              folder: string | null;
+            };
+            video?: {
+              layout: string[];
+              topFolder: string | null;
+              /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+              subfolder: boolean;
+              volumeId: string | null;
+              folder: string | null;
+            };
+            audio?: {
+              layout: string[];
+              topFolder: string | null;
+              /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+              subfolder: boolean;
+              volumeId: string | null;
+              folder: string | null;
+            };
           };
         };
       };
@@ -31655,20 +31709,48 @@ export interface paths {
           };
           content: {
             "application/json": {
-              folderLayout: (
-                | "wildlifeYear"
-                | "year"
-                | "month"
-                | "date"
-                | "trip"
-                | "country"
-                | "province"
-                | "place"
-                | "group"
-                | "order"
-                | "family"
-                | "species"
-              )[];
+              filingRules: {
+                edit: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                raw?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                cameraJpeg?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                video?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+                audio?: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+              };
             };
           };
         };
@@ -31708,6 +31790,106 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/settings/filing-rules/detect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /settings/filing-rules/detect */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            folders: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              kinds: ({
+                /** @enum {unknown} */
+                kind: "raw" | "edit" | "video";
+                files: number;
+                /** @enum {unknown} */
+                verdict: "organized" | "partly" | "unorganized";
+                levels: string[];
+                topFolder: string | null;
+                subfolder: string | null;
+                coverage: number;
+                since: number | null;
+                /** @description Absolute paths of files that follow it */
+                examples: string[];
+                /** @description The picked folder it was read from */
+                root: string;
+                driveLabel: string | null;
+                rule: {
+                  layout: string[];
+                  topFolder: string | null;
+                  /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                  subfolder: boolean;
+                  volumeId: string | null;
+                  folder: string | null;
+                };
+              } & {
+                [key: string]: unknown;
+              })[];
+              scanned: number;
+              /** @description False when the file cap or time budget cut the read short */
+              complete: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/settings/folder-layout/example": {
     parameters: {
       query?: never;
@@ -31721,6 +31903,9 @@ export interface paths {
         query: {
           /** @description Levels, comma-separated, outermost first */
           layout: string;
+          kind?: "edit" | "raw" | "cameraJpeg" | "video" | "audio";
+          topFolder?: string;
+          subfolder?: "true" | "false";
         };
         header?: never;
         path?: never;

@@ -10,10 +10,10 @@ import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
-import { APP_DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { generateAudioDerivatives, generateVideoDerivatives } from "@lifer/core/uploads/image.js";
 import { captureTimeFromTags, extractExif, readExifTags, type CaptureTime, type ExtractedExif } from "./exif.js";
-import { speciesFolder } from "./managedFolders.js";
+import { filingTarget, speciesFolder } from "./managedFolders.js";
 import { insertCapture, insertOriginal } from "./captureRows.js";
 import { resolveChosenVolumeDestination } from "../storageVolumes/resolve.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
@@ -283,12 +283,14 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
         if (finalRef && existsSync(finalRef))
           await moveFile(finalRef, tmpPath!).catch(() => rmSync(finalRef!, { force: true }));
       };
+      // Before the derivatives, so a missing drive fails before any file work.
+      const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume });
       try {
         derivatives =
           spec.kind === "video"
             ? await generateVideoDerivatives(tmpPath, photoId, proxy?.path ?? null)
             : { ...(await generateAudioDerivatives(tmpPath, photoId)), previewPath: null };
-        const folder = await speciesFolder(userId, species.id, tripBaseDir ?? chosenVolume?.baseDir ?? ORIGINALS_DIR, {
+        const folder = await speciesFolder(userId, species.id, target.base, {
           subfolder: spec.subfolder,
           takenAt: exif.takenAt,
           wallClock: time?.wallClock,
@@ -325,8 +327,8 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
       }
       const filedRef = finalRef;
       const { displayPath, thumbPath, width, height, durationSeconds, previewPath } = derivatives;
-      const volumeTag = chosenVolume
-        ? { volumeId: chosenVolume.volumeId, volumeRelativePath: filedRef.slice(chosenVolume.mountPath.length) }
+      const volumeTag = target.volume
+        ? { volumeId: target.volume.volumeId, volumeRelativePath: filedRef.slice(target.volume.mountPath.length) }
         : { volumeId: null, volumeRelativePath: null };
 
       // Connected inside the try, so a failed connect still moves the file back.

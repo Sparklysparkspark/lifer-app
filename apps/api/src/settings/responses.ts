@@ -1,16 +1,65 @@
 // Response schemas for the settings routes. They document the answer in the OpenAPI document and
 // type the web app's calls; fields not listed still pass through.
 import { Type } from "typebox";
-import { LoadProgress, Nullable, Open, jobStatusFields } from "../lib/schema.js";
-import { FOLDER_LEVELS } from "@lifer/shared";
+import { LoadProgress, Nullable, Open, Uuid, jobStatusFields } from "../lib/schema.js";
 import { SpeciesNameDisplay } from "./speciesNameDisplay.js";
 
-/** Folder levels, outermost first (packages/shared/src/folderLayout.ts). */
-export const FolderLayout = Type.Array(Type.Enum([...FOLDER_LEVELS]), { minItems: 1, maxItems: FOLDER_LEVELS.length });
+/** Folder levels, outermost first (packages/shared/src/folderLayout.ts LayoutLevel). */
+export const FolderLayout = Type.Array(Type.String({ minLength: 1, maxLength: 130 }), { minItems: 1, maxItems: 24 });
+
+/** packages/shared/src/folderLayout.ts FilingRule. */
+export const FilingRule = Type.Object(
+  {
+    layout: FolderLayout,
+    topFolder: Nullable(Type.String({ maxLength: 120 })),
+    subfolder: Type.Boolean({ description: "Ends in Lifer's RAW, Adjusted, Video or Audio folder" }),
+    volumeId: Nullable(Uuid({ description: "The drive or library root; null for this computer or the library" })),
+    folder: Nullable(
+      Type.String({
+        maxLength: 2000,
+        description: "Where the tree starts: relative to the drive, or absolute; null for the default",
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+/** The edits rule plus any kind with its own; a kind left out is filed like edits. */
+export const FilingRules = Type.Object(
+  {
+    edit: FilingRule,
+    raw: Type.Optional(FilingRule),
+    cameraJpeg: Type.Optional(FilingRule),
+    video: Type.Optional(FilingRule),
+    audio: Type.Optional(FilingRule),
+  },
+  { additionalProperties: false },
+);
+
+export const DetectedFiling = Type.Object({
+  kinds: Type.Array(
+    Open({
+      kind: Type.Enum(["raw", "edit", "video"]),
+      files: Type.Integer(),
+      verdict: Type.Enum(["organized", "partly", "unorganized"]),
+      levels: Type.Array(Type.String()),
+      topFolder: Nullable(Type.String()),
+      subfolder: Nullable(Type.String()),
+      coverage: Type.Number(),
+      since: Nullable(Type.Integer()),
+      examples: Type.Array(Type.String(), { description: "Absolute paths of files that follow it" }),
+      root: Type.String({ description: "The picked folder it was read from" }),
+      driveLabel: Nullable(Type.String()),
+      rule: FilingRule,
+    }),
+  ),
+  scanned: Type.Integer(),
+  complete: Type.Boolean({ description: "False when the file cap or time budget cut the read short" }),
+});
 
 // SettingsResponse in @lifer/shared settings.ts.
 export const Settings = Open({
-  folderLayout: FolderLayout,
+  filingRules: FilingRules,
   hideObscureSpecies: Type.Boolean(),
   speciesSuggestEnabled: Type.Boolean(),
   anyTaxaSearchEnabled: Type.Boolean(),

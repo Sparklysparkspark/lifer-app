@@ -97,8 +97,8 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     await db.query(
-      `INSERT INTO users (id, email, password_hash, folder_layout)
-       VALUES ($1, 'species-move@test', 'x', '{country,province,place,wildlifeYear,group,species}')`,
+      `INSERT INTO users (id, email, password_hash, filing_rules)
+       VALUES ($1, 'species-move@test', 'x', '{"edit":{"layout":["country","province","place","wildlifeYear","group","species"]}}')`,
       [USER],
     );
     const { hashToken } = await import("../auth/session.js");
@@ -176,7 +176,10 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
   }, 60_000);
 
   it("Reorganize re-files each file under its own folder, keeping drive and location", async () => {
-    await db.query(`UPDATE users SET folder_layout = '{country,province,place,group,species}' WHERE id = $1`, [USER]);
+    await db.query(
+      `UPDATE users SET filing_rules = '{"edit":{"layout":["country","province","place","group","species"]}}' WHERE id = $1`,
+      [USER],
+    );
     const res = await app.inject({
       method: "POST",
       url: "/api/settings/reorganize-originals",
@@ -203,5 +206,55 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
       const { ref } = await originalOf(id);
       expect([ref, existsSync(ref)]).toEqual([ref, true]);
     }
+  }, 60_000);
+
+  it("files each kind by its own rule, and a RAW filed by date stays put when its species changes", async () => {
+    const { filingTarget, FilingDriveMissingError } = await import("./managedFolders.js");
+    const { getUserFileSettings } = await import("../lib/userFileSettings.js");
+    await db.query(`UPDATE users SET filing_rules = $2 WHERE id = $1`, [
+      USER,
+      JSON.stringify({
+        edit: { layout: ["group", "species"], subfolder: true },
+        raw: { layout: ["year", "date"], topFolder: "RAW", subfolder: false, volumeId: ROOT_VOLUME, folder: "Photos" },
+        video: { layout: ["species"], folder: path.join(dir, "unplugged") },
+      }),
+    ]);
+    const settings = await getUserFileSettings(USER);
+    const raw = await filingTarget(USER, "raw", {}, settings);
+    expect(raw).toMatchObject({ base: path.join(rootDir, "Photos"), volume: { volumeId: ROOT_VOLUME } });
+    expect(await filingTarget(USER, "edit", {}, settings)).toEqual({ base: lib, volume: null });
+    // A trip's folder still wins.
+    expect((await filingTarget(USER, "raw", { tripBaseDir: tripDest }, settings)).base).toBe(tripDest);
+    await expect(filingTarget(USER, "video", {}, settings)).rejects.toBeInstanceOf(FilingDriveMissingError);
+    await expect(filingTarget(USER, "video", {}, settings)).rejects.toThrow(/^Connect unplugged to import videos/);
+
+    const { speciesFolder } = await import("./managedFolders.js");
+    const rawDir = await speciesFolder(
+      USER,
+      FOX,
+      raw.base,
+      { subfolder: "RAW", takenAt: null, wallClock: "2024-06-01T09:00:00" },
+      settings,
+    );
+    expect(rawDir).toBe(path.join(rootDir, "Photos", "RAW", "2024", "2024-06-01"));
+    const rawFile = path.join(rawDir, "IMG_1.CR3");
+    await photoAt(rawFile);
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size, user_id, volume_id, volume_relative_path)
+       VALUES ($1, 'raw', 'path', $2, true, 'h-raw-by-date', 1, $3, $4, $5)`,
+      [captures.main, rawFile, USER, ROOT_VOLUME, rawFile.slice(rootDir.length)],
+    );
+    const { reassignCaptureSpecies } = await import("../captures/routes.js");
+    expect(await reassignCaptureSpecies(USER, captures.main, MALLARD, { error: () => {} })).toEqual({ ok: true });
+    const stayed = await db.query<{ ref: string }>(`SELECT ref FROM originals WHERE capture_id = $1 AND kind = 'raw'`, [
+      captures.main,
+    ]);
+    expect(stayed.rows[0].ref).toBe(rawFile);
+    expect(existsSync(rawFile)).toBe(true);
+    // The edit still follows its species.
+    expect(
+      (await db.query(`SELECT ref FROM originals WHERE capture_id = $1 AND kind = 'jpeg'`, [captures.main])).rows[0]
+        .ref,
+    ).toContain(path.join("Birds", "Moving Mallard"));
   }, 60_000);
 });
