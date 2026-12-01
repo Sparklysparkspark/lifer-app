@@ -1,4 +1,4 @@
-import type { FolderLevel } from "./folderLayout.js";
+import type { FilingRules } from "./folderLayout.js";
 import type { LibraryRoot } from "./storageVolume.js";
 import type { LoadProgress } from "./job.js";
 
@@ -11,8 +11,8 @@ export interface SpeciesNameDisplay {
 }
 
 export interface SettingsResponse {
-  // Where originals are filed, outermost folder level first.
-  folderLayout: FolderLevel[];
+  // Where each kind of original is filed.
+  filingRules: FilingRules;
   hideObscureSpecies: boolean;
   speciesSuggestEnabled: boolean;
   anyTaxaSearchEnabled: boolean;

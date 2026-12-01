@@ -19,6 +19,7 @@ export * from "./appearance.js";
 export * from "./settings.js";
 export * from "./taxonomicOrder.js";
 export * from "./folderLayout.js";
+export * from "./folderLayoutDetect.js";
 export * from "./metadataTemplate.js";
 export * from "./shotTypes.js";
 export * from "./pluginManifest.js";

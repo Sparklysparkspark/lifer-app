@@ -40,3 +40,78 @@ export function folderLayoutPreset(layout: readonly string[]): FolderLayoutPrese
   const hit = Object.entries(FOLDER_LAYOUT_PRESETS).find(([, levels]) => levels.join("/") === key);
   return hit ? (hit[0] as FolderLayoutPreset) : "custom";
 }
+
+/** A level in a filing rule: one of FOLDER_LEVELS, "fixed:<name>" (the same folder every time),
+ *  "date:<pattern>" (the capture date written the user's way) or "dateLabel:<pattern>" (that date,
+ *  then the trip or place name). Patterns use YYYY, MM, DD, MMM and MMMM between - _ . or spaces. */
+export type LayoutLevel = FolderLevel | `fixed:${string}` | `date:${string}` | `dateLabel:${string}`;
+
+const DATE_PATTERN = /^(?:YYYY|MMMM|MMM|MM|DD|[-_. ])+$/;
+const KNOWN_LEVELS = new Set<string>(FOLDER_LEVELS);
+
+export function isLayoutLevel(level: string): level is LayoutLevel {
+  if (KNOWN_LEVELS.has(level)) return true;
+  if (level.startsWith("fixed:")) {
+    const name = level.slice(6);
+    return name.trim().length > 0 && name.length <= 120 && !/[/\\]|^\.\.?$/.test(name);
+  }
+  const m = /^(date|dateLabel):(.{1,24})$/.exec(level);
+  return !!m && DATE_PATTERN.test(m[2]) && /YYYY|MM|DD/.test(m[2]);
+}
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A "YYYY-MM-DD" day written in `pattern`'s format. */
+export function formatDatePattern(pattern: string, day: string): string {
+  const [y, m, d] = day.split("-");
+  const month = MONTH_NAMES[Number(m) - 1] ?? m;
+  return pattern.replace(/YYYY|MMMM|MMM|MM|DD/g, (t) =>
+    t === "YYYY" ? y : t === "MMMM" ? month : t === "MMM" ? month.slice(0, 3) : t === "MM" ? m : d,
+  );
+}
+
+/** The kinds of file that each get their own filing rule. */
+export const FILING_KINDS = ["edit", "raw", "cameraJpeg", "video", "audio"] as const;
+export type FilingKind = (typeof FILING_KINDS)[number];
+
+export interface FilingRule {
+  /** Folder levels (LayoutLevel), outermost first. */
+  layout: string[];
+  /** A folder the tree starts in, such as "RAW". */
+  topFolder: string | null;
+  /** Ends in Lifer's RAW, Adjusted, Video or Audio folder. */
+  subfolder: boolean;
+  /** The drive or library root it's filed on; null for the library or a folder on this computer. */
+  volumeId: string | null;
+  /** Where the tree starts: relative to the drive (volumeId set) or an absolute folder; null for
+   *  the library, or the drive's "Lifer Originals" folder. */
+  folder: string | null;
+}
+
+/** The edits rule plus any kind with its own; a kind left out is filed like edits. */
+export type FilingRules = { edit: FilingRule } & { [K in Exclude<FilingKind, "edit">]?: FilingRule };
+
+export const DEFAULT_FILING_RULES: FilingRules = {
+  edit: { layout: [...DEFAULT_FOLDER_LAYOUT], topFolder: null, subfolder: true, volumeId: null, folder: null },
+};
+
+export function filingRuleFor(rules: FilingRules, kind: FilingKind): FilingRule {
+  return rules[kind] ?? rules.edit;
+}
+
+export function isFolderLevel(level: string): level is FolderLevel {
+  return KNOWN_LEVELS.has(level);
+}

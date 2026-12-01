@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  datePatternOf,
   detectFolderLayout,
   normaliseName,
+  ruleLayoutFrom,
   type DetectInput,
   type KindLayout,
   type NameKind,
@@ -328,5 +330,76 @@ describe("detectFolderLayout on messy libraries", () => {
     const edit = layout(detectFolderLayout(files, lookup), "edit");
     expect(edit.verdict).toBe("partly");
     expect(edit.since).toBeNull();
+  });
+});
+
+describe("ruleLayoutFrom", () => {
+  it("writes dates the way the folders already are", () => {
+    expect(datePatternOf("2024-05-12")).toBe("YYYY-MM-DD");
+    expect(datePatternOf("20240512")).toBe("YYYYMMDD");
+    expect(datePatternOf("12.05.2024")).toBe("DD.MM.YYYY");
+    expect(datePatternOf("05-13-2024")).toBe("MM-DD-YYYY");
+    expect(datePatternOf("12 May 2024")).toBe("DD MMM YYYY");
+    expect(datePatternOf("May")).toBe("MMM");
+    expect(datePatternOf("September 2024")).toBe("MMMM YYYY");
+    expect(datePatternOf("Kruger")).toBeNull();
+  });
+
+  it("turns a detected layout into filing levels", () => {
+    const base: KindLayout = {
+      kind: "raw",
+      files: 10,
+      verdict: "organized",
+      levels: ["fixed:Wildlife", "year", "month", "day", "named", "species"],
+      levelNames: ["Wildlife", "2024", "05", "12", "Kruger", "Lion"],
+      topFolder: "RAW",
+      subfolder: "Selects",
+      coverage: 1,
+      since: null,
+      examples: [],
+      notes: [],
+    };
+    expect(ruleLayoutFrom(base)).toEqual({
+      layout: ["fixed:Wildlife", "year", "date:MM", "date:DD", "place", "species", "fixed:Selects"],
+      topFolder: "RAW",
+    });
+    expect(
+      ruleLayoutFrom({ ...base, levels: ["year", "date"], levelNames: ["2024", "2024-05-12 Kruger"], subfolder: null })
+        .layout,
+    ).toEqual(["year", "dateLabel:YYYY-MM-DD"]);
+    expect(
+      ruleLayoutFrom({ ...base, levels: ["trip", "month"], levelNames: ["2023 Kenya", "2023-08"], subfolder: null })
+        .layout,
+    ).toEqual(["dateLabel:YYYY", "month"]);
+  });
+
+  it("files a place folder that is also a species name with its sibling places", () => {
+    const files: DetectInput[] = [];
+    for (const place of ["Kenya", "Tanzania", "Botswana", "Lion", "South Africa"])
+      for (let i = 0; i < 4; i++) files.push({ path: `${place}/Mammals/Leopard/${img("jpg")}` });
+    const edit = layout(detectFolderLayout(files, lookup), "edit");
+    expect(edit.levels).toEqual(["country", "group", "species"]);
+    expect(edit.coverage).toBe(1);
+  });
+
+  it("reads one place named like an animal among other places as a place", () => {
+    const files: DetectInput[] = [];
+    for (const place of ["Churchill", "Kruger", "Yellowstone", "Cape May", "Leopard"])
+      for (let i = 0; i < 4; i++) files.push({ path: `Trips/${place}/${img("jpg")}` });
+    const edit = layout(detectFolderLayout(files, lookup), "edit");
+    expect(edit.levels).toEqual(["fixed:Trips", "named"]);
+    expect(edit.coverage).toBe(1);
+  });
+
+  it("reads a 20,000-file library quickly", () => {
+    const r = rng(7);
+    const files: DetectInput[] = [];
+    for (let i = 0; i < 20000; i++) {
+      const [group, common] = pick(r, SPECIES);
+      files.push({ path: `${group}/${common}/${img(pick(r, ["jpg", "cr3"]))}` });
+    }
+    const started = performance.now();
+    detectFolderLayout(files, lookup);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 });
