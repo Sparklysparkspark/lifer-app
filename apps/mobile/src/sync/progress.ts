@@ -17,3 +17,16 @@ export const useSyncProgress = (): number | null =>
     (fn) => (listeners.add(fn), () => void listeners.delete(fn)),
     () => value,
   );
+
+// The checklist being fetched ("Getting Canada's list"), or null.
+let region: string | null = null;
+const regionListeners = new Set<() => void>();
+export const setSyncRegion = (name: string | null): void => {
+  region = name;
+  regionListeners.forEach((l) => l());
+};
+export const useSyncRegion = (): string | null =>
+  useSyncExternalStore(
+    (fn) => (regionListeners.add(fn), () => void regionListeners.delete(fn)),
+    () => region,
+  );

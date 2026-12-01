@@ -14,7 +14,7 @@ import {
 import { AppState } from "react-native";
 import type { PairedHub } from "../connection/pair";
 import { runSync } from "../sync/engine";
-import { setSyncProgress } from "../sync/progress";
+import { setSyncProgress, setSyncRegion } from "../sync/progress";
 import { createHubApi, type HubApi } from "../sync/hubApi";
 import { MediaService } from "../media/service";
 import type { SmartSearch, SmartStatus } from "../search/smartSearch";
@@ -127,6 +127,10 @@ export interface Boot {
 }
 
 const FOREGROUND_GAP_MS = 30_000;
+/** While the app is open and paired, how often it asks the hub whether its lists changed. */
+const WATCH_MS = 60_000;
+const regionsSig = (p: Preferences | null | undefined) =>
+  JSON.stringify((p?.regions ?? []).map((r) => [r.regionId, r.packIds, r.speciesCount]));
 
 export function AppProvider({ boot, children }: { boot: Boot; children: ReactNode }) {
   const { db, media, smart } = boot;
@@ -142,6 +146,8 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
     reachable: true,
     keyRefused: false,
   });
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const api = useMemo(() => (paired ? createHubApi(paired, boot.transport) : null), [paired, boot.transport]);
   const apiRef = useRef(api);
@@ -193,6 +199,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
           now: () => new Date(),
           sleep: boot.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
           onProgress: setSyncProgress,
+          onRegion: setSyncRegion,
         });
         setSync((s) => ({ ...s, reachable: res.reached, keyRefused: res.unauthorized }));
         await refreshMeta();
@@ -219,6 +226,25 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
     });
     return () => sub.remove();
   }, [api, run, boot.autoSync]);
+
+  // While open: a light check each minute, so a list installed (or removed) on the hub, or the hub
+  // coming back after being unreachable, shows here without reopening the app.
+  useEffect(() => {
+    if (!api || boot.autoSync === false) return;
+    const timer = setInterval(() => {
+      if (AppState.currentState !== "active" || running.current) return;
+      void (async () => {
+        try {
+          const fresh = await api.get<Preferences>("/sync/preferences", 10_000);
+          const kept = await getMeta<Preferences>(db, "prefs");
+          if (!syncRef.current.reachable || regionsSig(fresh) !== regionsSig(kept)) void run();
+        } catch {
+          // Unreachable: the next tick tries again.
+        }
+      })();
+    }, WATCH_MS);
+    return () => clearInterval(timer);
+  }, [api, run, db, boot.autoSync]);
 
   const value = useMemo<App | null>(() => {
     if (mode === undefined) return null;

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Platform, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../app/AppContext";
@@ -30,8 +30,10 @@ export function ConnectScreen({ done }: { done?: () => void }) {
     await app.connected(paired);
   };
   // Back to wherever pairing was started from once it worked (Settings), when there is somewhere to go.
+  // Only a pairing made here counts: opened while already paired, it's for connecting again.
+  const pairedAtOpen = useRef(app.paired);
   useEffect(() => {
-    if (app.paired && nav.canGoBack()) nav.goBack();
+    if (app.paired && app.paired !== pairedAtOpen.current && nav.canGoBack()) nav.goBack();
   }, [app.paired, nav]);
   return (
     <View style={{ flex: 1 }}>

@@ -5,7 +5,9 @@ import { hubLabelKey } from "../connection/pair";
 import { syncLine } from "../format/format";
 import { sizeText } from "../format/sizeText";
 import { usage } from "../media/cache";
-import { useSyncProgress } from "../sync/progress";
+import { useSyncProgress, useSyncRegion } from "../sync/progress";
+import { FAILED_REGIONS_KEY } from "../sync/regionMirror";
+import { getMeta } from "../store/meta";
 import { listRegions } from "../store/regions";
 import { useSheetHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
@@ -36,11 +38,13 @@ export function YourLiferSheet() {
   const { colors } = useTheme();
   const app = useApp();
   const progress = useSyncProgress();
+  const fetching = useSyncRegion();
   const nav = useNav();
   useSheetHeader();
   const { data } = useLocal(async (db) => ({
     used: (await usage(db)).thumb + (await usage(db)).phone,
     regions: (await listRegions(db)).length,
+    failed: (await getMeta<string[]>(db, FAILED_REGIONS_KEY)) ?? [],
   }));
 
   const hub = app.paired ? t(hubLabelKey(app.paired.hub.kind)) : "";
@@ -73,7 +77,11 @@ export function YourLiferSheet() {
     action = { label: t("account.connectAgain"), onPress: go(() => nav.navigate("Connect")) };
   } else if (app.sync.syncing) {
     title = t("sync.syncing");
-    subtitle = progress ? t("account.progress", { n: progress }) : t("account.syncingLine");
+    subtitle = fetching
+      ? t("account.gettingRegion", { name: fetching })
+      : progress
+        ? t("account.progress", { n: progress })
+        : t("account.syncingLine");
   } else if (!app.sync.reachable) {
     title = t("account.offlineTitle");
     subtitle = app.sync.waiting > 0 ? ago : t("account.offlineLine", { hub });
@@ -113,6 +121,13 @@ export function YourLiferSheet() {
               </View>
             }
           />
+          {app.mode === "paired" && !app.sync.syncing && data?.failed.length ? (
+            <ListRow
+              title={t("account.regionsFailed", { count: data.failed.length, names: data.failed.join(", ") })}
+              subtitle={t("account.regionsRetry")}
+              chevron={false}
+            />
+          ) : null}
           {action ? <ListRow title={action.label} link chevron={false} onPress={action.onPress} /> : null}
         </InsetGroup>
       </View>

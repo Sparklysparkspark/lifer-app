@@ -126,6 +126,11 @@ export function SettingsScreen() {
               chevron={false}
               hint={app.sync.syncing ? t("sync.syncing") : undefined}
             />
+            <ListRow
+              title={t("account.connectAgain")}
+              subtitle={t("settings.connectAgainHint")}
+              onPress={() => nav.navigate("Connect")}
+            />
             <ListRow title={t("pair.disconnect")} destructive onPress={confirmDisconnect} chevron={false} />
           </>
         ) : (

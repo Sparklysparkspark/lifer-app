@@ -269,6 +269,7 @@
   "settings": {
     "title": "Settings",
     "connection": "Connection",
+    "connectAgainHint": "Pair with this computer again, or with a different one, without disconnecting first.",
     "notConnected": "Not connected. Your life list is kept on this phone only.",
     "syncNow": "Sync now",
     "photoCache": "Photo cache",
@@ -347,6 +348,9 @@
     "offlineLine": "{hub} isn't reachable. Everything on this phone still works.",
     "syncingLine": "Talking to your Lifer",
     "progress": "{n} photos so far",
+    "gettingRegion": "Getting the {name} list",
+    "regionsFailed": "{count, plural, one {Couldn't get the {names} list} other {Couldn't get these lists: {names}}}",
+    "regionsRetry": "Lifer tries again at the next sync.",
     "standaloneTitle": "Lifer on this phone only",
     "standaloneLine": "Nothing to sync. Connect to a Lifer to see your photos here.",
     "connect": "Connect to a Lifer",

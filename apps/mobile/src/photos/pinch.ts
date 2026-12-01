@@ -6,11 +6,12 @@ export type Columns = (typeof COLUMN_STEPS)[number];
 /** Past this many columns tiles are too small for badges or a touch target of their own. */
 export const DENSE_FROM = 12;
 
-/** Scale change that commits a step: pinching out (bigger tiles) at 1.3, pinching in (more columns) at 0.7. */
+/** Scale change that commits a step: pinching out (bigger tiles) at 1.3, pinching in (more columns) at 0.6,
+ *  since a squeeze changes scale faster than a spread and zooming out felt twitchy at 0.7. */
 export const PINCH_OUT = 1.3;
-export const PINCH_IN = 0.7;
+export const PINCH_IN = 0.6;
 /** A pause after each step within one gesture, so a quick pinch cannot race through the ladder. */
-export const PINCH_SETTLE_MS = 150;
+export const PINCH_SETTLE_MS = 250;
 
 /** Steps committed by a gesture at `scale` since `baseline` (positive: pinch out, bigger tiles), and the new baseline. */
 export function pinchSteps(scale: number, baseline: number): { steps: number; baseline: number } {
@@ -20,7 +21,8 @@ export function pinchSteps(scale: number, baseline: number): { steps: number; ba
   return { steps: turns, baseline: baseline * (turns > 0 ? PINCH_OUT ** turns : PINCH_IN ** -turns) };
 }
 
-/** One gesture's stepping: `pinchSteps` with a settle pause after each commit (updates in the pause wait, nothing is lost). */
+/** One gesture's stepping: one step at a time with a settle pause after each (a long pinch still walks the ladder,
+ *  a step per pause, instead of jumping several columns at once). */
 export function pinchGate(now: () => number = Date.now): { begin(): void; update(scale: number): number } {
   let baseline = 1;
   let lastAt = -Infinity;
@@ -31,11 +33,11 @@ export function pinchGate(now: () => number = Date.now): { begin(): void; update
     },
     update(scale) {
       if (now() - lastAt < PINCH_SETTLE_MS) return 0;
-      const out = pinchSteps(scale, baseline);
-      if (!out.steps) return 0;
-      baseline = out.baseline;
+      const { steps } = pinchSteps(scale, baseline);
+      if (!steps) return 0;
+      baseline *= steps > 0 ? PINCH_OUT : PINCH_IN;
       lastAt = now();
-      return out.steps;
+      return Math.sign(steps);
     },
   };
 }

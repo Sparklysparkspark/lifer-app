@@ -15,9 +15,11 @@ import type { Preferences, SyncApi } from "./engine";
 import type { TreeNode } from "./regionTree";
 
 const sigKey = (key: string) => `regionSig.${key}`;
+/** Names of the hub's checklists the last sync couldn't fetch, to say so instead of failing quietly. */
+export const FAILED_REGIONS_KEY = "regionFailures";
 
 export async function mirrorRegions(
-  d: { db: Db; api: SyncApi; now: () => Date },
+  d: { db: Db; api: SyncApi; now: () => Date; onRegion?: (name: string | null) => void },
   prefs: Preferences,
   tree: TreeNode[] = [],
 ): Promise<void> {
@@ -39,14 +41,16 @@ export async function mirrorRegions(
     }
   }
   const wanted = [
-    ...want.map((r) => ({ regionId: r.regionId, sig: `${r.packIds.join(",")}:${r.speciesCount}` })),
-    ...picked.map((id) => ({ regionId: id, sig: `tree:${listed.get(id)!.speciesCount}` })),
+    ...want.map((r) => ({ regionId: r.regionId, name: r.name, sig: `${r.packIds.join(",")}:${r.speciesCount}` })),
+    ...picked.map((id) => ({ regionId: id, name: listed.get(id)!.name, sig: `tree:${listed.get(id)!.speciesCount}` })),
   ];
+  const failed: string[] = [];
   for (const r of wanted) {
     const key = regionKeyForHub(r.regionId);
     const sig = r.sig;
     const have = (await listRegions(d.db)).some((x) => x.key === key);
     if (have && (await getMeta<string>(d.db, sigKey(key))) === sig) continue;
+    d.onRegion?.(r.name);
     try {
       const list = await d.api.get<HubChecklist>(`/sync/regions/${r.regionId}/checklist`, 60_000);
       await saveRegion(
@@ -58,6 +62,9 @@ export async function mirrorRegions(
       await setMeta(d.db, sigKey(key), sig);
     } catch {
       // Tried again at the next sync; the rest of this one carries on.
+      failed.push(r.name);
     }
   }
+  d.onRegion?.(null);
+  await setMeta(d.db, FAILED_REGIONS_KEY, failed);
 }

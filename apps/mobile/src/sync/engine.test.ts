@@ -48,6 +48,7 @@ function fakeHub(
     smart?: { id: string; captureIds: string[] }[];
     covers?: { id: string; coverPhotoId: string | null }[];
     checklists?: Record<string, object[]>;
+    failChecklists?: string[];
     tree?: { id: string; name: string; parentId: string | null; depth: number; speciesCount: number }[];
   } = {},
 ) {
@@ -78,6 +79,8 @@ function fakeHub(
         } as never;
       if (url.pathname === "/companion/v1/albums/smart")
         return { albums: opts.smart ?? [], ...(opts.covers ? { covers: opts.covers } : {}) } as never;
+      if (url.pathname.endsWith("/checklist") && opts.failChecklists?.includes(url.pathname.split("/")[3]))
+        throw new HubUnreachable();
       if (url.pathname.endsWith("/checklist"))
         return {
           regionId: url.pathname.split("/")[3],
@@ -193,6 +196,22 @@ describe("preconfigured regions and smart albums", () => {
     expect(await getMeta(db, "regionSig.hub:r1")).toBe("a:2");
     await runSync(deps(db, fakeHub({ regions: [] }).api));
     expect(await listRegions(db)).toEqual([]);
+  });
+
+  it("names the region it's fetching and remembers the lists it couldn't get until a sync gets them", async () => {
+    const db = await migratedDb();
+    const second = { regionId: "r2", name: "Canada", packIds: ["b"], speciesCount: 1 };
+    const fetching: (string | null)[] = [];
+    await runSync({
+      ...deps(db, fakeHub({ regions: [region, second], failChecklists: ["r2"] }).api),
+      onRegion: (n) => fetching.push(n),
+    });
+    expect(fetching).toEqual(["Norfolk", "Canada", null]);
+    expect(await getMeta(db, "regionFailures")).toEqual(["Canada"]);
+    const hub = fakeHub({ regions: [region, second] });
+    await runSync(deps(db, hub.api));
+    expect(hub.calls.filter((c) => c.endsWith("/checklist"))).toEqual(["/sync/regions/r2/checklist"]);
+    expect(await getMeta(db, "regionFailures")).toEqual([]);
   });
 
   it("keeps a province picked from the hub's tree while the hub lists it, and drops it when the hub does not", async () => {

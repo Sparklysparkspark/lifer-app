@@ -66,6 +66,8 @@ export interface SyncDeps {
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
   onProgress?: (pulledSoFar: number) => void;
+  /** The checklist being fetched, then null. */
+  onRegion?: (name: string | null) => void;
 }
 
 /** Wait before an edit that failed to send is tried again: 5 s doubling to 15 min. */
