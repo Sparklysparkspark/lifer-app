@@ -39,7 +39,7 @@ interface PackManifestCore {
 function readManifest(archivePath: string): PackManifestCore {
   const extractDir = mkdtempSync(path.join(os.tmpdir(), "lifer-pack-index-"));
   try {
-    tar.extract({ file: archivePath, cwd: extractDir, sync: true, filter: (p) => p === "manifest.json" });
+    tar.extractSync({ file: archivePath, cwd: extractDir, filter: (p) => p === "manifest.json" });
     const manifestPath = path.join(extractDir, "manifest.json");
     return JSON.parse(readFileSync(manifestPath, "utf8")) as PackManifestCore;
   } finally {

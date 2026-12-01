@@ -47,7 +47,7 @@ function writeArchive(outDir: string, id: string) {
   const stage = mkdtempSync(path.join(os.tmpdir(), "lifer-packs-stage-"));
   try {
     writeFileSync(path.join(stage, "manifest.json"), JSON.stringify({ contentVersion: v ?? "new" }));
-    tar.create({ gzip: true, file: path.join(outDir, `${id}.pack.tar.gz`), cwd: stage, sync: true }, ["manifest.json"]);
+    tar.createSync({ gzip: true, file: path.join(outDir, `${id}.pack.tar.gz`), cwd: stage }, ["manifest.json"]);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

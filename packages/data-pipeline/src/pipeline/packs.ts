@@ -67,7 +67,7 @@ export { fetchPublishedIndex } from "./packIndex.js";
 function manifestContentVersion(archivePath: string): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "lifer-pack-version-"));
   try {
-    tar.extract({ file: archivePath, cwd: dir, sync: true, filter: (p) => p === "manifest.json" });
+    tar.extractSync({ file: archivePath, cwd: dir, filter: (p) => p === "manifest.json" });
     return (JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")) as { contentVersion: string })
       .contentVersion;
   } finally {

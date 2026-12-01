@@ -18,7 +18,7 @@ function archive(fileName: string, manifest: object) {
   const stage = mkdtempSync(path.join(os.tmpdir(), "lifer-pack-stage-"));
   try {
     writeFileSync(path.join(stage, "manifest.json"), JSON.stringify(manifest));
-    tar.create({ gzip: true, file: path.join(dir, fileName), cwd: stage, sync: true }, ["manifest.json"]);
+    tar.createSync({ gzip: true, file: path.join(dir, fileName), cwd: stage }, ["manifest.json"]);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
