@@ -220,6 +220,11 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE regions ADD COLUMN boxes TEXT;
   DELETE FROM meta WHERE key LIKE 'regionSig.%';
   `,
+  // Phones that read the library again before the hub sent RAW state kept raw empty on every photo,
+  // so the RAW filters matched nothing; read it once more now that hubs send it.
+  `
+  DELETE FROM meta WHERE key = 'cursor.captures';
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {
