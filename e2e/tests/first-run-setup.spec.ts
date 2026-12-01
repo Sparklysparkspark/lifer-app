@@ -1,6 +1,6 @@
 // The first-run setup screen's moving parts, with the server's progress scripted in the browser
 // (the real packs apply too fast to watch): the species list load says "Loading…" and then a
-// measured time left, the two progress rows, "Continue in the background", "You're all set" after
+// measured time left, the two progress rows, "Continue in the background", "Your photos" after
 // the first pack, and the cancel and error paths. Nothing here changes the server's state.
 import type { Page } from "@playwright/test";
 import { COUNTRY, SPECIES } from "../support/fixtureCatalog.js";
@@ -177,7 +177,7 @@ test("shows one progress bar, lets the user go on after the first pack, with Go 
   // Each tip links to its guide.
   await expect(page.getByRole("button", { name: "Read more in the guide" })).toBeVisible();
 
-  await expect(page.getByRole("heading", { name: "You're all set" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "Your photos" })).toBeVisible({ timeout: 10_000 });
   const collection = page.getByRole("button", { name: "Go to my collection" });
   const importFirst = page.getByRole("button", { name: "Import your first photos" });
   await expect(collection).toHaveAttribute("data-primary", "true");

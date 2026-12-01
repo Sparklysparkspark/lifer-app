@@ -47,6 +47,8 @@ import {
   useLocalInferenceReady,
 } from "../lib/localInference";
 import { useSettings } from "../hooks/useSettings";
+import { FilingOffer } from "./FilingSummary";
+import { isDefaultFiling } from "../lib/filingRules";
 import { useRegions } from "../hooks/useRegions";
 import { downloadedTaxaByCountry, usePackIndex } from "../lib/packIndex";
 import Button from "./Button";
@@ -344,7 +346,10 @@ export default function PhotoImportRows({
   }
 
   // Suggestions are skipped entirely (not just hidden) unless the setting is on.
-  const suggestEnabled = useSettings().settings?.speciesSuggestEnabled ?? false;
+  const { settings } = useSettings();
+  const suggestEnabled = settings?.speciesSuggestEnabled ?? false;
+  // A folder picked while filing is still the default: offer to keep the way it's organized.
+  const [filingOffer, setFilingOffer] = useState<string | null>(null);
 
   // Region narrows the suggestion candidates. The batch's is the fallback: a row's place, camera
   // GPS or group goes first (rowRegions below).
@@ -474,6 +479,7 @@ export default function PhotoImportRows({
   const moving = desktop && moveOriginals;
   const [readingFolder, setReadingFolder] = useState<string | null>(null);
   async function importFolder(path: string) {
+    if (settings?.filingRules && isDefaultFiling(settings.filingRules)) setFilingOffer(path);
     setReadingFolder(path);
     try {
       const { files } = await api.post("/uploads/source-folders/scan", { path });
@@ -1458,6 +1464,7 @@ export default function PhotoImportRows({
           </div>
         </div>
       )}
+      {filingOffer && <FilingOffer key={filingOffer} folder={filingOffer} onDone={() => setFilingOffer(null)} />}
       <RecentImportFolders onImport={(path) => void importFolder(path)} busyPath={readingFolder} />
       <KnownFiles
         known={known}

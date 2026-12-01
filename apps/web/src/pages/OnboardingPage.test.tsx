@@ -62,7 +62,20 @@ function serve({
     ["/regions", { regions }],
     ["/settings/embedding-model/status", { running: false }],
     ["/settings/map/status", { running: false }],
-    ["/settings", { deploymentMode: "server", dataDir: "/library", libraryRoots: [], speciesNamingStyles: [] }],
+    ["/settings/folder-layout/example", { path: "Birds/American Robin/Adjusted/IMG_4411.jpg", sample: true }],
+    ["/storage-volumes", { volumes: [] }],
+    [
+      "/settings",
+      {
+        deploymentMode: "server",
+        dataDir: "/library",
+        libraryRoots: [],
+        speciesNamingStyles: [],
+        filingRules: {
+          edit: { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null },
+        },
+      },
+    ],
   ];
   get.mockImplementation((path: string) => {
     // The map outlines never answer: setup works from the list alone.
@@ -184,6 +197,14 @@ describe("OnboardingPage", () => {
     expect(screen.getByText(i18n.t("packProgress.settingUp"))).toBeTruthy();
     // A server can't read a Lightroom catalogue on this computer, so it isn't offered.
     expect(screen.queryByRole("button", { name: i18n.t("onboarding.done.lightroom") })).toBeNull();
+
+    // While it downloads: how should new photos be filed? Starting fresh shows the layout picker.
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("onboarding.photos.no") }));
+    expect(((await screen.findByRole("combobox", { name: i18n.t("filing.layout") })) as HTMLSelectElement).value).toBe(
+      "species",
+    );
+    expect(await screen.findByText(/Library › Birds › American Robin › Adjusted › IMG_4411\.jpg/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: i18n.t("onboarding.done.collection") })).toBeTruthy();
   });
 
   it("offers an earlier library's countries back, already chosen", async () => {

@@ -28,7 +28,7 @@ test("creates the account, finishes onboarding and lands on the collection", asy
   await page.getByRole("button", { name: "Add all" }).click();
   await page.getByRole("button", { name: "Download 1 country" }).click();
 
-  await expect(page.getByRole("heading", { name: "You're all set" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Your photos" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Import your first photos" })).toBeVisible();
   await page.getByRole("button", { name: "Go to my collection" }).click();
 

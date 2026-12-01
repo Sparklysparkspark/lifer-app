@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { SPECIES_DOWNLOADS_PATH } from "../lib/speciesDownloads";
-import type { LoadProgress, RegionSummary, TaxonClass } from "@lifer/shared";
+import type { FilingKind, LoadProgress, RegionSummary, TaxonClass } from "@lifer/shared";
 import { taxonDisplayLabel, TAXON_GROUPS, GROUPED_TAXON_CLASSES } from "@lifer/shared";
 import { api } from "../api/client";
 import { Logo } from "../components/Logo";
@@ -36,6 +36,9 @@ import { countryBoundariesResource } from "../lib/countryBoundaries";
 import { ignore } from "../lib/ignore";
 import Panel from "../components/Panel";
 import { TOUR_STATE } from "../components/Tour";
+import { ReadMyFolders } from "../components/FilingSummary";
+import { chooseFolder } from "../lib/filingRules";
+import WhereFilesGo from "./settings/WhereFilesGo";
 
 // Pre-selected animal groups: what most people photograph. Anything else is one click away.
 
@@ -295,10 +298,7 @@ export default function OnboardingPage() {
 
   return (
     <div className="page-top flex min-h-screen flex-col bg-canvas px-page pb-16">
-      {/* The last step is short, so it sits in the middle of a large or full-screen window. */}
-      <div
-        className={`mx-auto w-full ${step === "regions" ? "max-w-4xl" : "max-w-2xl"} ${step === "done" ? "my-auto" : ""}`}
-      >
+      <div className={`mx-auto w-full ${step === "groups" ? "max-w-2xl" : "max-w-4xl"}`}>
         <div className="flex min-h-10 items-center justify-between py-2">
           {back ? (
             <Button variant="ghost" onClick={back} disabled={downloading} className="-ml-3">
@@ -597,7 +597,11 @@ export default function OnboardingPage() {
                 {t("onboarding.done.title")}
               </h1>
               <p className="mt-2 text-title-3 text-muted">
-                {existing?.found ? t("onboarding.done.existingDescription") : t("onboarding.done.description")}
+                {existing?.found
+                  ? t("onboarding.done.existingDescription")
+                  : status?.running
+                    ? t("onboarding.done.descriptionDownloading")
+                    : t("onboarding.done.description")}
               </p>
             </div>
             {status?.running ? (
@@ -645,6 +649,7 @@ export default function OnboardingPage() {
                 </Button>
               </div>
             )}
+            <YourPhotos />
             <div className="flex flex-wrap items-center gap-3">
               <Button size="lg" onClick={() => navigate(firstCountry, { replace: true })}>
                 {t("onboarding.done.collection")}
@@ -674,5 +679,70 @@ export default function OnboardingPage() {
         )}
       </div>
     </div>
+  );
+}
+
+type PhotosStep = "ask" | "reading" | "kept" | "adjust" | "fresh";
+const FRESH_KINDS: FilingKind[] = ["edit", "raw"];
+
+/** "Do you already have wildlife photos?", answered while the species lists download: Lifer reads
+ *  how the user already files them and keeps it, or they pick a layout. Skippable: the next steps
+ *  sit below it either way. */
+function YourPhotos() {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<PhotosStep>("ask");
+  const [first, setFirst] = useState<string | null>(null);
+  async function showMeWhere() {
+    const picked = await chooseFolder();
+    if (!picked) return;
+    setFirst(picked);
+    setStep("reading");
+  }
+  const title =
+    step === "fresh"
+      ? t("onboarding.photos.freshTitle")
+      : step === "kept" || step === "adjust"
+        ? t("filing.title")
+        : t("onboarding.photos.title");
+  return (
+    <section aria-labelledby="your-photos-title" className="space-y-3">
+      <h2 id="your-photos-title" className="text-title-3 font-semibold text-ink">
+        {title}
+      </h2>
+      {step === "ask" && (
+        <div className="flex flex-wrap gap-3">
+          <Button variant="secondary" onClick={() => void showMeWhere()}>
+            {t("onboarding.photos.yes")}
+          </Button>
+          <Button variant="secondary" onClick={() => setStep("fresh")}>
+            {t("onboarding.photos.no")}
+          </Button>
+        </div>
+      )}
+      {step === "reading" && first && (
+        <Panel>
+          <ReadMyFolders
+            first={first}
+            onChoose={(choice) => setStep(choice === null ? "ask" : choice === "layout" ? "fresh" : choice)}
+          />
+        </Panel>
+      )}
+      {step === "kept" && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <FormMessage success={t("onboarding.photos.kept")} />
+          <Button variant="link" onClick={() => setStep("adjust")}>
+            {t("filing.adjust")}
+          </Button>
+        </div>
+      )}
+      {(step === "adjust" || step === "fresh") && (
+        <>
+          <Panel grouped>
+            <WhereFilesGo kinds={step === "fresh" ? FRESH_KINDS : undefined} />
+          </Panel>
+          <p className="text-callout text-muted">{t("onboarding.photos.later")}</p>
+        </>
+      )}
+    </section>
   );
 }

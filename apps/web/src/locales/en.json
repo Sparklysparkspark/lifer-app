@@ -1231,7 +1231,7 @@
       "matchingRaw": "matching RAW file",
       "speciesName": "species name",
       "title": "Your library structure",
-      "folderLayout": "A different <libraryLink>Folder layout</libraryLink> files photos by year instead, under <code>{folder}</code> (each photo's own capture year, not the year you imported it), or by date, trip or place.",
+      "folderLayout": "Change <libraryLink>Where files go</libraryLink> to file photos by year instead, under <code>{folder}</code> (each photo's own capture year, not the year you imported it), or by date, trip or place.",
       "yearTaken": "year taken"
     },
     "steps": {
@@ -2236,13 +2236,14 @@
       "bringBackFailed": "Lifer couldn't bring back every photo in this folder.",
       "broughtBack": "Your photos are back.",
       "collection": "Go to my collection",
-      "description": "Import some of your photos and Lifer will suggest the species in each one, then tick them off your list.",
+      "description": "Show Lifer where your photos are, or start fresh. Then import some and Lifer suggests the species in each one.",
       "downloadMore": "You can download more any time in <a>Settings > Species and import > Species downloads</a>.",
       "existingDescription": "Your regions are ready, and Lifer is bringing back the photos already in this folder, with your seen and target species, card covers and crops. You can carry on while it does.",
       "import": "Import your first photos",
       "importMore": "Import more photos",
       "lightroom": "Use a Lightroom Classic catalogue",
-      "title": "You're all set"
+      "title": "Your photos",
+      "descriptionDownloading": "While your species lists download, show Lifer where your photos are."
     },
     "existing": {
       "noRegions": "Choose the countries you photograph in, then continue. Your photos come back by themselves at the end.",
@@ -2283,7 +2284,15 @@
       "description": "Your collection opens as soon as {country} is ready. The rest carries on in the background.",
       "title": "Setting up your collection"
     },
-    "stepOf": "Step {step} of {total}"
+    "stepOf": "Step {step} of {total}",
+    "photos": {
+      "title": "Do you already have wildlife photos?",
+      "yes": "Yes, show me where",
+      "no": "No, I'm starting fresh",
+      "freshTitle": "How should Lifer file new photos?",
+      "kept": "New photos will be filed the same way. Nothing moves.",
+      "later": "You can change this any time in Settings > Library > Where files go."
+    }
   },
   "speciesLists": {
     "add": {
@@ -3017,9 +3026,6 @@
       "reorganizeResult": "Moved {moved, number} of {total, plural, one {# file} other {# files}} ({skipped, number} already in place, {failed, number} failed).",
       "reorganizeFailed": "Couldn't reorganize your photos",
       "folderLayout": {
-        "label": "Folder layout",
-        "description": "Where new imports are filed in your library.",
-        "details": "A folder level with nothing to fill it, like a trip or a place name a photo doesn't have, is left out. With place folders, changing a photo's region or place name moves its files too.",
         "detailsMoving": "To move the photos you already have, use Reorganize existing photos. If Lightroom or another app catalogues the same files, it will need to find them again after they move.",
         "example": "A recent photo would go in:",
         "sampleExample": "On a sample photo:",
@@ -3048,7 +3054,7 @@
         }
       },
       "reorganizeLabel": "Reorganize existing photos",
-      "reorganizeDescription": "Folder layout and file names apply to new photos; this moves and renames files already on disk to match."
+      "reorganizeDescription": "Where files go and file names apply to new photos; this moves and renames files already on disk to match."
     },
     "loadFailed": "Couldn't load your settings. Some options are hidden until they load.",
     "matchingHardware": {
@@ -5586,5 +5592,79 @@
     "tabSearch": "Search for a species",
     "tabGroup": "A group from iNaturalist",
     "tabPaste": "Paste a list of names"
+  },
+  "filing": {
+    "title": "Where files go",
+    "kinds": {
+      "edit": "Edits",
+      "raw": "Camera RAWs",
+      "cameraJpeg": "Camera JPEGs",
+      "video": "Videos",
+      "audio": "Sound recordings"
+    },
+    "kindHints": {
+      "edit": "JPEGs, edited DNGs, TIFFs and PSDs",
+      "raw": "Camera DNGs too",
+      "cameraJpeg": "Shot beside a RAW",
+      "video": "Clips from any camera",
+      "audio": "Bird song and other recordings"
+    },
+    "whereLabel": "Where {kind} go",
+    "sameAsEdits": "Same as edits",
+    "layout": "Layout",
+    "topFolder": "Top folder",
+    "topFolderNone": "None",
+    "details": "A folder level with nothing to fill it, like a trip or a place name a photo doesn't have, is left out. With place folders, changing a photo's region or place name moves its files too.",
+    "driveRemoved": "That drive is no longer in Library locations, so these go to the library.",
+    "where": {
+      "library": "Library",
+      "liferOriginals": "Lifer Originals",
+      "unknownDrive": "Removed drive"
+    },
+    "levels": {
+      "year": "year",
+      "month": "month",
+      "day": "day",
+      "date": "date",
+      "trip": "trip",
+      "species": "species",
+      "group": "group",
+      "order": "order",
+      "family": "family",
+      "country": "country",
+      "province": "province or state",
+      "place": "place",
+      "fixed": "Folder “{name}”",
+      "datePattern": "Date ({example})",
+      "dateLabelPattern": "Date and trip or place ({example} Kruger)"
+    },
+    "detectedKinds": {
+      "raw": "RAWs",
+      "edit": "edits",
+      "video": "videos"
+    },
+    "piece": "{kind} by {levels}",
+    "on": "on",
+    "in": "in",
+    "since": "since {year}",
+    "found": "Looks like you file",
+    "examples": "Example files",
+    "partly": "About {percent}% of these files follow it. The rest stay where they are.",
+    "none": "Lifer couldn't find a pattern to follow in these folders.",
+    "pickLayout": "Pick a layout",
+    "reading": "Reading your folders",
+    "readFailed": "Couldn't read these folders.",
+    "keep": "Keep my structure",
+    "adjust": "Adjust",
+    "useLayout": "Use a Lifer layout instead",
+    "folders": "Folders to read",
+    "addFolder": "Add another folder",
+    "readExisting": {
+      "label": "Read my existing folders",
+      "description": "Lifer files new photos the way your folders already are. Nothing moves.",
+      "choose": "Choose folders"
+    },
+    "offerTitle": "Keep how this folder is organized?",
+    "notNow": "Not now"
   }
 }

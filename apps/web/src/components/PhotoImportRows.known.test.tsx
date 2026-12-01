@@ -192,6 +192,55 @@ describe("PhotoImportRows, picking a folder again", () => {
     vi.unstubAllGlobals();
   });
 
+  it("offers to keep how a picked folder is organized while filing is still the default", async () => {
+    const { folder } = desktopFolder((path) =>
+      path === "/settings/filing-rules/detect"
+        ? Promise.resolve({
+            scanned: 40,
+            complete: true,
+            kinds: [
+              {
+                kind: "edit",
+                verdict: "organized",
+                files: 40,
+                coverage: 1,
+                since: null,
+                levels: ["group", "species"],
+                examples: [`${folder}/Birds/Osprey/IMG_1.jpg`],
+                root: folder,
+                driveLabel: null,
+                rule: { layout: ["group", "species"], topFolder: null, subfolder: false, volumeId: null, folder },
+              },
+            ],
+          })
+        : undefined,
+    );
+    const answered = get.getMockImplementation()!;
+    get.mockImplementation((path: string) =>
+      path === "/settings"
+        ? Promise.resolve({
+            deploymentMode: "desktop",
+            dataDir: "/data",
+            libraryRoots: [],
+            filingRules: {
+              edit: { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null },
+            },
+          })
+        : answered(path),
+    );
+    renderRows();
+    fireEvent.click(await screen.findByRole("button", { name: "Import new photos from Tofino" }));
+    expect(await screen.findByRole("region", { name: "Keep how this folder is organized?" })).toBeTruthy();
+    expect(screen.getByText(/Looks like you file/).textContent).toBe(
+      "Looks like you file edits by group and species in Pictures \u203a Tofino.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Keep how this folder is organized?" })).toBeNull(),
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("offers Move photos only on the desktop, off by default", async () => {
     renderRows();
     expect(screen.queryByRole("switch", { name: "Move photos into my library" })).toBeNull();

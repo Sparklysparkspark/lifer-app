@@ -484,7 +484,7 @@
   },
   "guide": {
     "library": {
-      "folderLayout": "<libraryLink> links to Settings > Library, where \"Folder layout\" is the setting's name. {folder} is a folder path like \"Wildlife <year taken>/\".",
+      "folderLayout": "<libraryLink> links to Settings > Library, where \"Where files go\" is the setting's name. {folder} is a folder path like \"Wildlife <year taken>/\".",
       "editedJpeg": "Placeholder inside a folder path diagram: Birds/<species name>/Adjusted/<your edited JPEG>. Folder names stay in English because Lifer writes them on disk.",
       "matchingRaw": "Placeholder inside a folder path diagram: Birds/<species name>/RAW/<matching RAW file>.",
       "speciesName": "Placeholder inside a folder path diagram: Birds/<species name>/Adjusted/...",
@@ -2123,5 +2123,20 @@
     "tabSearch": "Tab: find one species by name and put it on the region's checklist.",
     "tabGroup": "Tab: add every species of a group (spiders, butterflies) seen in a place, from iNaturalist. Hidden when the iNaturalist search setting is off.",
     "tabPaste": "Tab: paste species names, one per line, to import them. Hidden when the iNaturalist search setting is off."
+  },
+  "filing": {
+    "whereLabel": "Accessible name of the menu choosing where one kind of file is filed. {kind} is a kind like Camera RAWs.",
+    "levels": {
+      "fixed": "In the custom folder list: a folder with the same name every time. {name} is that folder name, kept as on disk.",
+      "datePattern": "In the custom folder list: a date folder written the user's way. {example} is a sample date in that format, like 20250614.",
+      "dateLabelPattern": "In the custom folder list: a date folder followed by the trip or place name. {example} is a sample date in the user's format; Kruger is a sample place."
+    },
+    "piece": "Part of the sentence after \"Looks like you file\": {kind} is RAWs, edits or videos, {levels} a list like \"group and species\". Followed by \"on <drive>\" or \"in <folder>\".",
+    "on": "Before a drive name, as in \"RAWs by date on Samsung T7\".",
+    "in": "Before a folder name, as in \"edits by species in Pictures > Wildlife\".",
+    "since": "After a filing habit: it started in {year}, a four-digit year.",
+    "found": "Starts the sentence summarising how the user files photos; a list of habits and a full stop follow.",
+    "partly": "{percent} is a whole number between 30 and 60.",
+    "keep": "Primary button: keep filing new photos the way the user's folders already are. Nothing moves."
   }
 }

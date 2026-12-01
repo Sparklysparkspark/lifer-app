@@ -27,8 +27,9 @@ const { ToastProvider } = await import("../components/ToastProvider");
 const { resetAccountCaches } = await import("../lib/resource");
 const { resetSpeciesNamePrefsCache } = await import("../lib/speciesName");
 
+const EDIT_RULE = { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null };
 const settings: SettingsResponse = {
-  folderLayout: ["group", "species"],
+  filingRules: { edit: EDIT_RULE },
   hideObscureSpecies: false,
   speciesSuggestEnabled: false,
   anyTaxaSearchEnabled: false,
@@ -158,7 +159,7 @@ describe("SettingsPage", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("picks a folder layout preset and shows where a real photo would go", async () => {
+  it("picks a layout preset for edits and shows where a real photo would go", async () => {
     get.mockImplementation((path: string) =>
       path === "/settings"
         ? Promise.resolve(settings)
@@ -171,57 +172,90 @@ describe("SettingsPage", () => {
             })
           : new Promise(() => {}),
     );
-    put.mockImplementation((_path: string, body: { layout: string[] }) =>
-      Promise.resolve({ folderLayout: body.layout }),
-    );
+    put.mockImplementation((_path: string, body: unknown) => Promise.resolve({ filingRules: body }));
     renderAt("/settings/library");
-    const menu = await screen.findByRole("combobox", { name: "Folder layout" });
-    expect((menu as HTMLSelectElement).value).toBe("species");
-    expect(await screen.findByText("Birds/American Robin/Adjusted/IMG_4411.jpg")).toBeTruthy();
-    // The two old switches are gone.
-    expect(screen.queryByRole("switch", { name: "Folders by year" })).toBeNull();
+    // Only edits have their own rule until another kind gets one.
+    const menus = await screen.findAllByRole("combobox", { name: "Layout" });
+    expect(menus).toHaveLength(1);
+    expect((menus[0] as HTMLSelectElement).value).toBe("species");
+    expect(
+      await screen.findByText("Library \u203a Birds \u203a American Robin \u203a Adjusted \u203a IMG_4411.jpg"),
+    ).toBeTruthy();
 
-    fireEvent.change(menu, { target: { value: "location" } });
-    expect(put).toHaveBeenCalledWith("/settings/folder-layout", {
-      layout: ["country", "province", "place", "group", "species"],
+    fireEvent.change(menus[0], { target: { value: "location" } });
+    expect(put).toHaveBeenCalledWith("/settings/filing-rules", {
+      edit: { ...EDIT_RULE, layout: ["country", "province", "place", "group", "species"] },
     });
     expect(
-      await screen.findByText("Canada/Alberta/Pigeon Lake/Birds/American Robin/Adjusted/IMG_4411.jpg"),
+      await screen.findByText(
+        "Library \u203a Canada \u203a Alberta \u203a Pigeon Lake \u203a Birds \u203a American Robin \u203a Adjusted \u203a IMG_4411.jpg",
+      ),
     ).toBeTruthy();
+  });
+
+  it("sends RAWs to a drive of their own, and back to the same place as edits", async () => {
+    get.mockImplementation((path: string) =>
+      path === "/settings"
+        ? Promise.resolve(settings)
+        : path === "/storage-volumes"
+          ? Promise.resolve({ volumes: [{ id: "vol-1", label: "Samsung T7", kind: "drive", connected: true }] })
+          : path.startsWith("/settings/folder-layout/example")
+            ? Promise.resolve({ path: "Birds/Robin/RAW/IMG_1.CR3", sample: true })
+            : new Promise(() => {}),
+    );
+    put.mockImplementation((_path: string, body: unknown) => Promise.resolve({ filingRules: body }));
+    renderAt("/settings/library");
+    const raws = await screen.findByRole("combobox", { name: "Where Camera RAWs go" });
+    await waitFor(() => expect(within(raws).getByRole("option", { name: "Samsung T7" })).toBeTruthy());
+    expect((raws as HTMLSelectElement).value).toBe("same");
+
+    fireEvent.change(raws, { target: { value: "vol:vol-1" } });
+    expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", {
+      edit: EDIT_RULE,
+      raw: { ...EDIT_RULE, volumeId: "vol-1" },
+    });
+    expect(
+      await screen.findByText(
+        "Samsung T7 \u203a Lifer Originals \u203a Birds \u203a Robin \u203a RAW \u203a IMG_1.CR3",
+      ),
+    ).toBeTruthy();
+    fireEvent.change(raws, { target: { value: "same" } });
+    expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", { edit: EDIT_RULE });
   });
 
   it("edits a custom layout: adds, reorders and removes levels, never the last one", async () => {
     let current = ["group", "species"];
     get.mockImplementation((path: string) =>
       path === "/settings"
-        ? Promise.resolve({ ...settings, folderLayout: current })
+        ? Promise.resolve({ ...settings, filingRules: { edit: { ...EDIT_RULE, layout: current } } })
         : path.startsWith("/settings/folder-layout/example")
           ? Promise.resolve({ path: "2025/Birds/Robin/Adjusted/IMG_4411.jpg", sample: true })
           : new Promise(() => {}),
     );
-    put.mockImplementation((_path: string, body: { layout: string[] }) => {
-      current = body.layout;
-      return Promise.resolve({ folderLayout: body.layout });
+    const layoutPut = (layout: string[]) => ["/settings/filing-rules", { edit: { ...EDIT_RULE, layout } }];
+    put.mockImplementation((_path: string, body: { edit: { layout: string[] } }) => {
+      current = body.edit.layout;
+      return Promise.resolve({ filingRules: body });
     });
     renderAt("/settings/library");
-    fireEvent.change(await screen.findByRole("combobox", { name: "Folder layout" }), { target: { value: "custom" } });
+    fireEvent.change(await screen.findByRole("combobox", { name: "Layout" }), { target: { value: "custom" } });
     expect(await screen.findByText(/On a sample photo:/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("checkbox", { name: /Year \(2025\)/ }));
-    expect(put).toHaveBeenLastCalledWith("/settings/folder-layout", { layout: ["group", "species", "year"] });
+    expect(put).toHaveBeenLastCalledWith(...layoutPut(["group", "species", "year"]));
     await waitFor(() => expect(screen.getByRole("button", { name: "Move Year (2025) up" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Move Year (2025) up" }));
-    expect(put).toHaveBeenLastCalledWith("/settings/folder-layout", { layout: ["group", "year", "species"] });
+    expect(put).toHaveBeenLastCalledWith(...layoutPut(["group", "year", "species"]));
     await waitFor(() =>
       expect((screen.getByRole("checkbox", { name: /^Group/ }) as HTMLInputElement).checked).toBe(true),
     );
     fireEvent.click(screen.getByRole("checkbox", { name: /^Group/ }));
-    expect(put).toHaveBeenLastCalledWith("/settings/folder-layout", { layout: ["year", "species"] });
+    expect(put).toHaveBeenLastCalledWith(...layoutPut(["year", "species"]));
     await waitFor(() =>
       expect((screen.getByRole("checkbox", { name: /^Group/ }) as HTMLInputElement).checked).toBe(false),
     );
     fireEvent.click(screen.getByRole("checkbox", { name: /^Species/ }));
-    await waitFor(() => expect(put).toHaveBeenLastCalledWith("/settings/folder-layout", { layout: ["year"] }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith(...layoutPut(["year"])));
     expect((screen.getByRole("checkbox", { name: /Year \(2025\)/ }) as HTMLInputElement).disabled).toBe(true);
   });
 });
