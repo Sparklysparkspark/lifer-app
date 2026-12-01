@@ -113,11 +113,12 @@ describe("relay page", () => {
     }
   });
 
-  it("returns a declined sign-in straight away, since it carries no code", () => {
+  it("asks before returning a declined sign-in too, so the page is never a silent redirect", () => {
     const denied = `?error=access_denied&error_description=no&state=${encodeRelayState("r", "http://127.0.0.1:4310")}`;
     const page = runPage(denied);
-    expect(page.replaced).toBe(`http://127.0.0.1:4310/api/inaturalist/callback${denied}`);
-    expect(page.confirm).toBeNull();
+    expect(page.replaced).toBeNull();
+    expect(page.message).toBe("Go back to your Lifer at 127.0.0.1:4310?");
+    expect(page.confirm!()).toBe(`http://127.0.0.1:4310/api/inaturalist/callback${denied}`);
   });
 
   it("shows a message instead of redirecting for a missing or bad state", () => {
