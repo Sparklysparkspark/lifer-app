@@ -2,7 +2,7 @@
 // ("endemic to X") of two small candidate sets:
 //   1. Species with no reference photo anywhere (globally obscure, so a region entry might be a
 //      data error).
-//   2. Rows with a rare/legendary local_tier and local_frequency <= 2: a near-single-record
+//   2. Rows with a rare/epic/legendary local_tier and local_frequency <= 2: a near-single-record
 //      outlier outside the real range. Real vagrants usually have several records.
 //
 // Never auto-excludes: matching free-text place names to geography isn't reliable enough.
@@ -43,7 +43,7 @@ async function main() {
   }>(
     `SELECT s.id, s.scientific_name, s.common_name,
        array_agg(DISTINCT r.name) AS regions,
-       array_agg(DISTINCT r.name) FILTER (WHERE rs.local_tier IN ('rare', 'legendary') AND rs.local_frequency <= 2) AS flagged_regions
+       array_agg(DISTINCT r.name) FILTER (WHERE rs.local_tier IN ('rare', 'epic', 'legendary') AND rs.local_frequency <= 2) AS flagged_regions
      FROM species s
      JOIN region_species rs ON rs.species_id = s.id
      JOIN regions r ON r.id = rs.region_id
@@ -56,7 +56,7 @@ async function main() {
      }
      GROUP BY s.id, s.scientific_name, s.common_name
      HAVING bool_or(s.reference_photo IS NULL AND s.enriched_at IS NOT NULL)
-        OR bool_or(rs.local_tier IN ('rare', 'legendary') AND rs.local_frequency <= 2)
+        OR bool_or(rs.local_tier IN ('rare', 'epic', 'legendary') AND rs.local_frequency <= 2)
      ORDER BY s.scientific_name`,
     regionNames ? [regionNames] : [],
   );

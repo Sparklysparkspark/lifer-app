@@ -267,7 +267,7 @@ async function main() {
   // The same rule as ensureSeaZoneComputed's highTierNoPhotoGbifKeys.
   const highTierRes = await pool.query<{ id: string }>(
     `SELECT s.id FROM species s LEFT JOIN species_rarity r ON r.species_id = s.id
-     WHERE s.reference_photo IS NULL AND r.tier IN ('rare', 'legendary', 'unrated')`,
+     WHERE s.reference_photo IS NULL AND r.tier IN ('rare', 'epic', 'legendary', 'unrated')`,
   );
   const globalRes = await pool.query<{ species_id: string; occurrence_count: string }>(
     `SELECT species_id, occurrence_count FROM species_traits WHERE occurrence_count IS NOT NULL`,

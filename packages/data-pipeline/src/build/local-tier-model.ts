@@ -71,21 +71,23 @@ export function tierGroupForGbifClass(gbifClass: string, gbifOrder?: string | nu
 }
 const MARINE_MAMMAL_ORDERS = new Set(["Cetacea", "Sirenia"]);
 
-/** Records per 1,000 group records at each tier's lower edge: common, occasional, uncommon, rare.
- *  Below the rare edge is legendary. */
-export const TIER_RATE_BANDS: Record<TierGroup, readonly [number, number, number, number]> = {
-  birds: [2, 0.5, 0.1, 0.015],
-  mammals: [10, 3, 0.8, 0.2],
-  herps: [8, 2, 0.5, 0.1],
-  fish: [8, 2, 0.5, 0.1],
+/** Records per 1,000 group records at each tier's lower edge: common, occasional, uncommon, rare,
+ *  epic. Below the epic edge is legendary. Rare and epic are spaced as in RELATIVE_BANDS. */
+export const TIER_RATE_BANDS: Record<TierGroup, readonly [number, number, number, number, number]> = {
+  birds: [2, 0.5, 0.1, 0.025, 0.005],
+  mammals: [10, 3, 0.8, 0.3, 0.07],
+  herps: [8, 2, 0.5, 0.15, 0.03],
+  fish: [8, 2, 0.5, 0.15, 0.03],
 };
 
 /** Birds are rated on eBird records as a share of the place's most-reported birds (the top five's
- *  average), so a species-rich place doesn't dilute every bird. Tiers follow SuperPicky's:
- *  Common is an everyday bird; Occasional turns up in the right habitat; Uncommon needs a
- *  dedicated search; Rare needs travel and patience; Legendary is once in a lifetime.
- *  Lower edges of common, occasional, uncommon and rare; below the last is legendary. */
-export const RELATIVE_BANDS = [0.5, 0.08, 0.02, 0.003] as const;
+ *  average), so a species-rich place doesn't dilute every bird. Common is an everyday bird;
+ *  Occasional turns up in the right habitat; Uncommon needs a dedicated search; Rare needs travel
+ *  and patience; Epic needs a dedicated trip and luck; Legendary is once in a lifetime.
+ *  Lower edges of common, occasional, uncommon, rare and epic; below the last is legendary.
+ *  Each edge is 4 to 6 times below the one before. Legendary, under 1 in 1,000, is a species with
+ *  a handful of recent records in the whole place; Epic is the hard but findable stretch above it. */
+export const RELATIVE_BANDS = [0.5, 0.08, 0.02, 0.005, 0.001] as const;
 /** At this share of the most-recorded species it stays Common whatever else applies. */
 export const RELATIVE_GUARD = 0.8;
 /** Mammals, reptiles, amphibians and fish are rated the same way on iNaturalist photos, with one
@@ -230,20 +232,22 @@ function photoRelative(photos: number, referencePhotos: number, referenceInteres
 }
 
 function relativeTier(relative: number): TierValue {
-  const [common, occasional, uncommon, rare] = RELATIVE_BANDS;
+  const [common, occasional, uncommon, rare, epic] = RELATIVE_BANDS;
   if (relative >= common) return "common";
   if (relative >= occasional) return "occasional";
   if (relative >= uncommon) return "uncommon";
   if (relative >= rare) return "rare";
+  if (relative >= epic) return "epic";
   return "legendary";
 }
 
 function baseTier(group: TierGroup, rate: number): TierValue {
-  const [common, occasional, uncommon, rare] = TIER_RATE_BANDS[group];
+  const [common, occasional, uncommon, rare, epic] = TIER_RATE_BANDS[group];
   if (rate >= common) return "common";
   if (rate >= occasional) return "occasional";
   if (rate >= uncommon) return "uncommon";
   if (rate >= rare) return "rare";
+  if (rate >= epic) return "epic";
   return "legendary";
 }
 

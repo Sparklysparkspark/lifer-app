@@ -58,7 +58,7 @@ export async function ensureSeaZoneComputed(zoneId: string, wkt: string, already
   const gbifKeys = counts.map((c) => c.gbifKey);
   const scrutinyRes = await pool.query<{ gbif_key: string }>(
     `SELECT s.gbif_key FROM species s LEFT JOIN species_rarity r ON r.species_id = s.id
-     WHERE s.gbif_key = ANY($1) AND s.reference_photo IS NULL AND r.tier IN ('rare', 'legendary', 'unrated')`,
+     WHERE s.gbif_key = ANY($1) AND s.reference_photo IS NULL AND r.tier IN ('rare', 'epic', 'legendary', 'unrated')`,
     [gbifKeys],
   );
   const highTierNoPhotoGbifKeys = new Set(scrutinyRes.rows.map((r) => Number(r.gbif_key)));

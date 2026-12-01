@@ -737,7 +737,7 @@ export async function writeTiers(tiers: ComputedTier[]) {
 interface Anchor {
   name: string;
   region: string;
-  /** Expected tier, or "rare/legendary" when either is right. */
+  /** Expected tier, or "rare/epic/legendary" when any is right. */
   tier?: string;
 }
 

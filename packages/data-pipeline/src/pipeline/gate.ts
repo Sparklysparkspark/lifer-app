@@ -5,7 +5,7 @@
 // Failures (publishing stops):
 // - a known species missing from a region it must be on (data/reference/checklist-anchors.json),
 //   or tiered differently from what the anchor says;
-// - a rare or legendary row with no records behind it;
+// - a rare, epic or legendary row with no records behind it;
 // - catalog species still missing that the catalog stage should have added (vertebrates, or
 //   anything with 100+ iNaturalist observations);
 // - a country with species in a taxon but no pack for it;
@@ -63,7 +63,7 @@ async function checkAnchors(report: GateReport) {
     const row = res.rows[0];
     if (!row.on_list)
       report.failures.push({ check: "anchor_missing", detail: `${a.name} is not on ${a.region}'s list` });
-    // "rare/legendary" accepts either.
+    // "rare/epic/legendary" accepts any of them.
     else if (a.tier && !a.tier.split("/").includes(row.tier ?? ""))
       report.failures.push({
         check: "anchor_tier",
@@ -76,7 +76,7 @@ async function checkFakeRare(report: GateReport) {
   const res = await pool.query<{ n: string; sample: string[] }>(
     `SELECT count(*) AS n, (array_agg(r.name || ': ' || s.scientific_name))[1:5] AS sample
      FROM region_species rs JOIN species s ON s.id = rs.species_id JOIN regions r ON r.id = rs.region_id
-     WHERE rs.local_tier IN ('rare', 'legendary') AND COALESCE(rs.live_recent_records, 0) = 0 AND COALESCE(rs.inat_rg_count, 0) = 0
+     WHERE rs.local_tier IN ('rare', 'epic', 'legendary') AND COALESCE(rs.live_recent_records, 0) = 0 AND COALESCE(rs.inat_rg_count, 0) = 0
        AND COALESCE(rs.local_frequency, 0) = 0
        AND COALESCE(rs.tier_reason, 'rated') NOT IN ('vagrant', 'inherited')`,
   );
@@ -84,7 +84,7 @@ async function checkFakeRare(report: GateReport) {
   if (n > 0)
     report.failures.push({
       check: "rare_without_records",
-      detail: `${n} rare/legendary rows have no records of any age and no photos behind them (e.g. ${res.rows[0].sample.join("; ")})`,
+      detail: `${n} rare/epic/legendary rows have no records of any age and no photos behind them (e.g. ${res.rows[0].sample.join("; ")})`,
     });
 }
 

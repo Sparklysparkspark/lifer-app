@@ -10,7 +10,7 @@
 import { writeFileSync } from "node:fs";
 import { pool } from "../db.js";
 
-// Species people see easily in these places. A missing one, or one tiered rare/legendary with
+// Species people see easily in these places. A missing one, or one tiered rare/epic/legendary with
 // thousands of local records, is a data problem. Catalog names (the older GBIF ones where renamed).
 const MUST_HAVE: Record<string, string[]> = {
   "Costa Rica": [

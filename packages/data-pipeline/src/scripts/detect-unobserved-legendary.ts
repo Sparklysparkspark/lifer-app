@@ -1,4 +1,4 @@
-// Marks rare/legendary birds with no observation-type GBIF records at all (only fossil or museum
+// Marks rare/epic/legendary birds with no observation-type GBIF records at all (only fossil or museum
 // specimens) as fully_extinct, catching extinct species GBIF's own extinct flags miss. Limited
 // to the top tiers, where a false entry hurts most. Prints the flagged species for review.
 import { pool } from "@lifer/core/db.js";
@@ -32,10 +32,10 @@ async function main() {
   }>(
     `SELECT s.id, s.scientific_name, s.common_name, s.gbif_key, r.tier
      FROM species s JOIN species_rarity r ON r.species_id = s.id
-     WHERE s.taxon_class = 'aves' AND r.tier IN ('rare', 'legendary')
+     WHERE s.taxon_class = 'aves' AND r.tier IN ('rare', 'epic', 'legendary')
      ORDER BY s.scientific_name`,
   );
-  console.log(`[detect-unobserved] ${res.rows.length} epic/legendary birds to check`);
+  console.log(`[detect-unobserved] ${res.rows.length} rare/epic/legendary birds to check`);
 
   let done = 0;
   const flagged: string[] = [];

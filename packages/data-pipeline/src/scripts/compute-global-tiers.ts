@@ -40,7 +40,7 @@ export async function computeGlobalTiers(): Promise<GlobalTier[]> {
        FROM region_species rs JOIN countries c ON c.id = rs.region_id
        WHERE rs.local_tier IS NOT NULL AND NOT rs.is_vagrant AND COALESCE(rs.tier_reason, 'rated') IN ('rated', 'inherited')
        ORDER BY rs.species_id,
-                array_position(ARRAY['common','occasional','uncommon','rare','legendary'], rs.local_tier),
+                array_position(ARRAY['common','occasional','uncommon','rare','epic','legendary'], rs.local_tier),
                 rs.live_recent_records DESC NULLS LAST
      )
      SELECT s.id AS species_id, s.taxon_class, t.domestic, t.range_size_km2,

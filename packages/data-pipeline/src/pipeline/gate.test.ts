@@ -40,7 +40,7 @@ vi.mock("../db.js", () => ({
         const [region, name] = params as [string, string];
         return { rows: [db.anchors.get(`${region}|${name}`) ?? { on_list: false, tier: null }] };
       }
-      if (sql.includes("'rare', 'legendary'")) return { rows: [db.fakeRare] };
+      if (sql.includes("'rare', 'epic', 'legendary'")) return { rows: [db.fakeRare] };
       if (sql.includes("tier_reason IS NULL")) return { rows: [db.untraced] };
       if (sql.includes("reference_photo IS NULL")) return { rows: [db.noPhoto] };
       if (sql.includes("GROUP BY inat_taxon_id")) return { rows: [db.sharedInat] };
@@ -164,7 +164,7 @@ describe("runGate", () => {
     it("fails when the tier differs from the anchor's, and accepts either of a/b tiers", async () => {
       files.anchors = [
         { region: "Kenya", name: "A a", tier: "common" },
-        { region: "Kenya", name: "B b", tier: "rare/legendary" },
+        { region: "Kenya", name: "B b", tier: "rare/epic/legendary" },
         { region: "Kenya", name: "C c", tier: "rare" },
         { region: "Kenya", name: "D d" },
       ];
@@ -177,10 +177,10 @@ describe("runGate", () => {
     });
 
     it("reports the tier it found when it's the wrong one", async () => {
-      files.anchors = [{ region: "Kenya", name: "A a", tier: "rare/legendary" }];
+      files.anchors = [{ region: "Kenya", name: "A a", tier: "rare/epic/legendary" }];
       db.anchors.set("Kenya|A a", { on_list: true, tier: "common" });
       const report = await runGate({ index: null, out: OUT });
-      expect(report.failures[0].detail).toBe("A a in Kenya is common, expected rare/legendary");
+      expect(report.failures[0].detail).toBe("A a in Kenya is common, expected rare/epic/legendary");
     });
   });
 
@@ -191,7 +191,7 @@ describe("runGate", () => {
       {
         check: "rare_without_records",
         detail:
-          "2 rare/legendary rows have no records of any age and no photos behind them (e.g. Kenya: A a; Peru: B b)",
+          "2 rare/epic/legendary rows have no records of any age and no photos behind them (e.g. Kenya: A a; Peru: B b)",
       },
     ]);
   });

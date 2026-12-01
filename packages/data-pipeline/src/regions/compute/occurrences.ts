@@ -97,7 +97,7 @@ export async function computeRegionOccurrences(region: {
   const fishCandidateGbifKeys = fishCountsRaw.map((c) => c.gbifKey);
   const fishScrutinyRes = await pool.query<{ gbif_key: string }>(
     `SELECT s.gbif_key FROM species s LEFT JOIN species_rarity r ON r.species_id = s.id
-     WHERE s.gbif_key = ANY($1) AND s.reference_photo IS NULL AND r.tier IN ('rare', 'legendary', 'unrated')`,
+     WHERE s.gbif_key = ANY($1) AND s.reference_photo IS NULL AND r.tier IN ('rare', 'epic', 'legendary', 'unrated')`,
     [fishCandidateGbifKeys],
   );
   const fishHighTierNoPhotoGbifKeys = new Set(fishScrutinyRes.rows.map((r) => Number(r.gbif_key)));

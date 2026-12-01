@@ -38,7 +38,7 @@ describe("tierFromInputs anchors", () => {
     expect(r.explain?.guard).toBe(true);
   });
 
-  it("a rarely recorded, concentrated, endangered bird is legendary (Whooping Crane across the whole US)", () => {
+  it("a rarely recorded, concentrated, endangered bird is epic (Whooping Crane across the whole US)", () => {
     const r = tierFromInputs({
       taxonClass: "aves",
       records: 3_000,
@@ -47,7 +47,8 @@ describe("tierFromInputs anchors", () => {
       recentDistinctYears: 15,
       traits: { iucnStatus: "EN" },
     });
-    expect(r.tier).toBe("legendary");
+    expect(r.explain?.base).toBe("rare");
+    expect(r.tier).toBe("epic");
   });
 
   it("discounts photos of a sought-after mammal: a Wolverine in British Columbia is Legendary", () => {
@@ -176,6 +177,34 @@ describe("tierFromInputs rules", () => {
     expect(tierGroupForTaxonClass("actinopterygii")).toBe("fish");
     expect(tierGroupForGbifClass("Mammalia", "Cetacea")).toBe("fish");
     expect(tierGroupForGbifClass("Mammalia", "Carnivora")).toBe("mammals");
+  });
+});
+
+describe("epic band", () => {
+  // Birds against a top-five average of 10,000 records in a well-watched place.
+  const bird = (records: number) =>
+    tierFromInputs({ taxonClass: "aves", records, effort: CR_BIRD_EFFORT, referenceRecords: 10_000, recentDistinctYears: 15 }).tier;
+
+  it("puts birds between 1 and 5 in 1,000 of the top species' records in epic", () => {
+    expect(bird(50)).toBe("rare");
+    expect(bird(49)).toBe("epic");
+    expect(bird(10)).toBe("epic");
+    expect(bird(9)).toBe("legendary");
+  });
+
+  it("does the same on the rate bands for a group rated without a reference", () => {
+    const mammal = (records: number) =>
+      tierFromInputs({ taxonClass: "mammalia", records, effort: 100_000, recentDistinctYears: 15 }).tier;
+    expect(mammal(30)).toBe("rare");
+    expect(mammal(20)).toBe("epic");
+    expect(mammal(7)).toBe("epic");
+    expect(mammal(6)).toBe("legendary");
+  });
+
+  it("steps a rare species up to epic before legendary", () => {
+    const r = tierFromInputs({ taxonClass: "aves", records: 100, effort: CR_BIRD_EFFORT, referenceRecords: 10_000, recentDistinctYears: 15, concentrationRatio: 0.05 });
+    expect(r.explain?.base).toBe("rare");
+    expect(r.tier).toBe("epic");
   });
 });
 

@@ -590,6 +590,11 @@ this order, so the republish carries it all. Ask the maintainer before running a
    introduced. This stage then gives them no local tier and clears their vagrant flag there (the
    chicken in Belize shows "Vagrant" and "Legendary here" until it runs). In the native range the
    wild bird is unchanged. Check one in the preview: Gallus gallus in Belize should be unrated.
+   Epic tier (added 2026-12-01, migration 210): the tier sits between Rare and Legendary with new
+   bands in `local-tier-model.ts`, but no stored tier is Epic until this stage re-runs. A read-only
+   simulation on the current rows moves about 52,000 Rare and 102,000 Legendary regional rows to
+   Epic. In the preview, Cougar in Canada and Ocelot in Costa Rica should be Epic; Wolverine in
+   Canada and Jaguar in Costa Rica stay Legendary.
 8. **Reference photo kinds (migration 189).** The `vectors` stage of the refresh command scores every
    reference photo as a portrait or not (eggs, nests, specimens, drawings, maps...) and swaps a main
    photo that isn't a portrait for the species' best portrait. It only scores rows that have no
