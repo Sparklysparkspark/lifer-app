@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals
 import "@testing-library/react-native/matchers";
 import { AccessibilityInfo, ActionSheetIOS, Dimensions, FlatList } from "react-native";
 import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react-native";
+import { MediaService } from "../media/service";
 import { applyCaptureChanges } from "../store/library";
 import { filmstripSide, useReduceMotion } from "../photos/viewerChrome";
 import { registerZoomOrigin, zoomOpening, type ZoomTile } from "../photos/zoomOrigin";
@@ -156,6 +157,34 @@ describe("ViewerScreen zoom from a grid", () => {
   };
   const flying = () => screen.queryByTestId("viewer-flight") !== null;
   const landed = () => waitFor(() => expect(flying()).toBe(false), { timeout: 3000 });
+
+  it("draws its first frame from the pictures the grid already decoded, the sharp copy at full size", async () => {
+    jest.spyOn(MediaService.prototype, "thumb").mockImplementation((id) => `file:///t/${id}.jpg`);
+    jest.spyOn(MediaService.prototype, "displayNow").mockImplementation((id) => `file:///p/${id}.jpg`);
+    jest.spyOn(MediaService.prototype, "display").mockImplementation(async (id) => `file:///p/${id}.jpg`);
+    grid();
+    await open();
+    type Node = { type?: string; props?: Record<string, never>; children?: unknown[] };
+    const images: Node[] = [];
+    const walk = (n: unknown) => {
+      const x = n as Node | string | null;
+      if (!x || typeof x === "string") return;
+      if (x.type === "Image") images.push(x);
+      x.children?.forEach(walk);
+    };
+    walk(screen.toJSON());
+    const of = (uri: string) =>
+      images.flatMap((n) => ((n.props?.source as { uri?: string } | undefined)?.uri === uri ? [n.props ?? {}] : []));
+    // The page (and the flight while it lasts), each with the thumbnail and the sharp copy.
+    expect(of("file:///t/p-1.jpg").length).toBeGreaterThanOrEqual(1);
+    for (const n of of("file:///t/p-1.jpg")) expect(n.cachePolicy).toBe("memory-disk");
+    for (const n of of("file:///p/p-1.jpg")) {
+      expect(n.cachePolicy).toBe("memory-disk");
+      expect(n.allowDownscaling).toBe(false);
+    }
+    expect(of("file:///p/p-1.jpg").length).toBeGreaterThanOrEqual(1);
+    jest.restoreAllMocks();
+  });
 
   it("grows out of the tile it hides, then hands over to the pager", async () => {
     const o = grid();

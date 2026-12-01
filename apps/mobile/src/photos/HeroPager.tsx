@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
+import { useApp } from "../app/AppContext";
 import { useTheme } from "../theme/useTheme";
 import { Icon, type IconName } from "../ui/Icon";
 import { Tap } from "../ui/Tap";
@@ -56,6 +57,8 @@ function Page({
                 : "center"
           }
           transition={0}
+          // In memory, so the viewer it opens draws this same copy on its first frame.
+          cachePolicy="memory-disk"
           accessibilityIgnoresInvertColors
         />
       ) : (
@@ -90,6 +93,14 @@ export function HeroPager({
   const { width } = useWindowDimensions();
   const { colors } = useTheme();
   const [page, setPage] = useState(0);
+  const { media } = useApp();
+  // The viewer opens on each photo's thumbnail: decoded ahead, it is there on the first frame.
+  const key = ids.join("|");
+  useEffect(() => {
+    const uris = ids.flatMap((id) => media.thumbSaved(id) ?? []);
+    if (uris.length) void Image.prefetch(uris, "memory-disk").catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the ids' values
+  }, [media, key]);
   if (!ids.length)
     return (
       <View

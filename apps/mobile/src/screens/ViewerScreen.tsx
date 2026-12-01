@@ -90,6 +90,7 @@ function VideoPage({
           source={{ uri: thumb }}
           contentFit="contain"
           style={StyleSheet.absoluteFill}
+          {...IN_MEMORY}
           accessibilityLabel={label}
           accessibilityIgnoresInvertColors
         />
@@ -178,6 +179,7 @@ function ViewerPage({
           contentFit="contain"
           style={StyleSheet.absoluteFill}
           transition={0}
+          {...IN_MEMORY}
           accessibilityIgnoresInvertColors
         />
       ) : null}
@@ -188,6 +190,7 @@ function ViewerPage({
           contentFit="contain"
           style={StyleSheet.absoluteFill}
           transition={SHARPEN_MS}
+          {...SHARP}
           onError={drawFailed}
           accessibilityIgnoresInvertColors
         />
@@ -326,7 +329,9 @@ function FlightLayer({
                 source={{ uri }}
                 contentFit="cover"
                 style={StyleSheet.absoluteFill}
-                transition={0}
+                // The sharp copy fades in over the thumbnail when it is not decoded yet.
+                transition={k ? SHARPEN_MS : 0}
+                {...(k ? SHARP : IN_MEMORY)}
                 accessibilityIgnoresInvertColors
               />
             ) : null,
@@ -337,6 +342,11 @@ function FlightLayer({
   );
 }
 
+// The grid and hero keep their pictures decoded in memory: reading that copy draws the first frame at once, where
+// expo-image's default ("disk") decodes the file again in the background and the page shows nothing until it lands.
+const IN_MEMORY = { cachePolicy: "memory-disk" } as const;
+// Kept at full size: a pinch zooms into its pixels, and downscaling would cost the main thread a resize.
+const SHARP = { ...IN_MEMORY, allowDownscaling: false } as const;
 const FILMSTRIP = 3;
 const TOGGLE_ACTION = "toggleControls";
 const THUMB_GAP = 4;
