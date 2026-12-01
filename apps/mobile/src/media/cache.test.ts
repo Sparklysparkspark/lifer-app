@@ -223,6 +223,37 @@ describe("hub connections", () => {
     expect(most).toBe(MEDIA_SLOTS);
     expect((await Promise.all(jobs)).every(Boolean)).toBe(true);
   });
+
+  it("the person's own photos go before reference pictures of species not photographed yet", async () => {
+    const order: string[] = [];
+    const release: (() => void)[] = [];
+    const { deps } = await setup(
+      {},
+      {
+        download: (t: { url: string }) =>
+          new Promise((res) => {
+            order.push(t.url.includes("reference") ? "ref" : "own");
+            release.push(() => res(100));
+          }),
+      },
+    );
+    const service = new MediaService(deps, () => true);
+    const own = (n: number) => `0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f${n}`;
+    // Slots full of own photos, then a reference picture queues before two more own photos.
+    const first = [0, 1, 2, 3].map((n) => service.display(own(n)));
+    await new Promise((r) => setTimeout(r, 5));
+    const later = [
+      service.display(referenceId("Turdus migratorius")),
+      service.display(own(4)),
+      service.display(own(5)),
+    ];
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      release.splice(0).forEach((done) => done());
+    }
+    await Promise.all([...first, ...later]);
+    expect(order).toEqual(["own", "own", "own", "own", "own", "own", "ref"]);
+  });
 });
 
 describe("reference photos", () => {

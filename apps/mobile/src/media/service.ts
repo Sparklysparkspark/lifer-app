@@ -42,6 +42,8 @@ export class MediaService {
   private squares = new Map<string, Promise<string | null>>();
   private free = MEDIA_SLOTS;
   private waiting: Array<() => void> = [];
+  /** Reference pictures (species not photographed yet) and background saving wait behind the person's own photos. */
+  private waitingLow: Array<() => void> = [];
 
   constructor(
     private readonly d: MediaDeps,
@@ -60,16 +62,17 @@ export class MediaService {
     for (const r of rows) this.known.set(`thumb:${r.photo_id}`, r.path);
   }
 
-  /** Runs one hub download within MEDIA_SLOTS. */
-  private async slot<T>(job: () => Promise<T>): Promise<T> {
+  /** Runs one hub download within MEDIA_SLOTS; `low` ones go only when no own photo is waiting. */
+  private async slot<T>(job: () => Promise<T>, low = false): Promise<T> {
     // A woken waiter checks again: a new download may have taken the slot first.
-    while (this.free === 0) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    while (this.free === 0 || (low && this.waiting.length > 0))
+      await new Promise<void>((resolve) => (low ? this.waitingLow : this.waiting).push(resolve));
     this.free--;
     try {
       return await job();
     } finally {
       this.free++;
-      this.waiting.shift()?.();
+      (this.waiting.shift() ?? this.waitingLow.shift())?.();
     }
   }
 
@@ -88,7 +91,7 @@ export class MediaService {
 
   private async fetchThumb(id: string): Promise<string> {
     if (!this.hasHub() || !(await this.allowed())) throw new Error("not now");
-    const path = await this.slot(() => fetchMedia(this.d, "thumb", id));
+    const path = await this.slot(() => fetchMedia(this.d, "thumb", id), id.startsWith("ref~"));
     if (++this.done % 100 === 0) void enforceThumbCap(this.d).catch(() => undefined);
     return path;
   }
@@ -125,7 +128,7 @@ export class MediaService {
     }
     if (!this.hasHub() || !(await this.allowed())) return null;
     try {
-      return await this.slot(() => fetchMedia(this.d, "view", id));
+      return await this.slot(() => fetchMedia(this.d, "view", id), id.startsWith("ref~"));
     } catch {
       return null;
     }
@@ -177,7 +180,7 @@ export class MediaService {
         if (!this.hasHub() || !(await this.allowed())) break;
         onProgress?.(ids.length - i);
         await settled();
-        await this.slot(() => fetchMedia(this.d, "phone", ids[i])).catch(() => undefined);
+        await this.slot(() => fetchMedia(this.d, "phone", ids[i]), true).catch(() => undefined);
       }
       // The card squares of photographed species, so the Collection stays sharp offline.
       const cards = await this.d.db.all<{
