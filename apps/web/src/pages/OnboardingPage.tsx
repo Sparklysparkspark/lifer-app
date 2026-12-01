@@ -294,8 +294,11 @@ export default function OnboardingPage() {
     step === "groups" ? () => setStep("regions") : step === "regions" && desktop && tauriInvoke() ? backToSetup : null;
 
   return (
-    <div className="page-top min-h-screen bg-canvas px-page pb-16">
-      <div className={`mx-auto w-full ${step === "regions" ? "max-w-4xl" : "max-w-2xl"}`}>
+    <div className="page-top flex min-h-screen flex-col bg-canvas px-page pb-16">
+      {/* The last step is short, so it sits in the middle of a large or full-screen window. */}
+      <div
+        className={`mx-auto w-full ${step === "regions" ? "max-w-4xl" : "max-w-2xl"} ${step === "done" ? "my-auto" : ""}`}
+      >
         <div className="flex min-h-10 items-center justify-between py-2">
           {back ? (
             <Button variant="ghost" onClick={back} disabled={downloading} className="-ml-3">
