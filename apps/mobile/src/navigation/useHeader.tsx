@@ -32,6 +32,8 @@ export type BarItem =
       icon?: IconName;
       onPress: () => void;
       badge?: string;
+      /** A badge that asks for action (red); others, like the filter count, are informational. */
+      badgeAlert?: boolean;
       separate?: boolean;
       prominent?: boolean;
       tint?: string;
@@ -101,6 +103,7 @@ export function useHeader(opts: HeaderOpts): void {
             icon: "account",
             onPress: () => nav.navigate("YourLifer"),
             badge: account.badge,
+            badgeAlert: true,
           } as BarItem,
         ]),
   ];
@@ -125,7 +128,13 @@ export function useHeader(opts: HeaderOpts): void {
           onPress: register(`${n}`),
           variant: i.prominent ? "prominent" : "plain",
           tintColor: i.tint,
-          badge: i.badge ? { value: i.badge } : undefined,
+          badge: i.badge
+            ? {
+                value: i.badge,
+                // Red reads as "something needs you"; a count of filters on is just information.
+                ...(i.badgeAlert ? {} : { style: { backgroundColor: colors.accent, color: colors["accent-fg"] } }),
+              }
+            : undefined,
           accessibilityLabel: i.label,
           ...share,
         };
