@@ -54,12 +54,12 @@ export class MediaService {
     this.queue.subscribe((id, path) => this.set("thumb", id, path));
   }
 
-  /** Remembers every saved thumbnail, so the first screen paints with no waiting. */
+  /** Remembers every saved thumbnail and display copy, so the first screen and the viewer paint with no waiting. */
   async load(): Promise<void> {
-    const rows = await this.d.db.all<{ photo_id: string; path: string }>(
-      "SELECT photo_id, path FROM media WHERE kind = 'thumb'",
+    const rows = await this.d.db.all<{ photo_id: string; kind: MediaKind; path: string }>(
+      "SELECT photo_id, kind, path FROM media WHERE kind IN ('thumb', 'view', 'phone')",
     );
-    for (const r of rows) this.known.set(`thumb:${r.photo_id}`, r.path);
+    for (const r of rows) this.known.set(`${r.kind}:${r.photo_id}`, r.path);
   }
 
   /** Runs one hub download within MEDIA_SLOTS; `low` ones go only when no own photo is waiting. */
@@ -118,20 +118,33 @@ export class MediaService {
   /** The 2048 px copy for the viewer: the showcase's, a recent one, or a fresh one. Null when not reachable.
    *  `fresh` drops the saved copy first, for one the system purged or that will not draw. */
   async display(id: string, fresh = false): Promise<string | null> {
-    if (fresh) for (const kind of ["phone", "view"] as const) await forgetMedia(this.d, kind, id);
+    if (fresh)
+      for (const kind of ["phone", "view"] as const) {
+        this.known.delete(`${kind}:${id}`);
+        await forgetMedia(this.d, kind, id);
+      }
     for (const kind of ["phone", "view"] as const) {
       const have = await cached(this.d, kind, id);
       if (have) {
         void touch(this.d, kind, id);
+        this.known.set(`${kind}:${id}`, have);
         return have;
       }
     }
     if (!this.hasHub() || !(await this.allowed())) return null;
     try {
-      return await this.slot(() => fetchMedia(this.d, "view", id), id.startsWith("ref~"));
+      const path = await this.slot(() => fetchMedia(this.d, "view", id), id.startsWith("ref~"));
+      this.known.set(`view:${id}`, path);
+      return path;
     } catch {
       return null;
     }
+  }
+
+  /** The display copy's path if it is known to be saved, with no waiting, so a page opens sharp from its first frame.
+   *  An evicted file can still be listed here: the viewer's draw failure asks display(id, true) again. */
+  displayNow(id: string): string | null {
+    return this.known.get(`phone:${id}`) ?? this.known.get(`view:${id}`) ?? null;
   }
 
   /**
@@ -213,8 +226,9 @@ export class MediaService {
     else {
       await clearKind(this.d, "thumb");
       await clearKind(this.d, "view");
-      for (const k of [...this.known.keys()]) if (k.startsWith("thumb:")) this.known.delete(k);
     }
+    const gone = kind === "showcase" ? ["phone:"] : ["thumb:", "view:"];
+    for (const k of [...this.known.keys()]) if (gone.some((g) => k.startsWith(g))) this.known.delete(k);
   }
 
   /** How many showcase photos are still to be saved, and how many it holds in all. */

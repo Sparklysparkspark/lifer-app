@@ -20,6 +20,7 @@ import { ViewerScreen } from "../screens/ViewerScreen";
 import { WelcomeScreen } from "../screens/WelcomeScreen";
 import { YourLiferSheet } from "../screens/YourLiferSheet";
 import { useApp } from "../app/AppContext";
+import { zoomOriginFor } from "../photos/zoomOrigin";
 import type { RootParams } from "./types";
 import { Tabs, useStackOptions } from "./TabNavigator";
 
@@ -97,12 +98,13 @@ export function Main() {
       <Stack.Screen
         name="Viewer"
         component={ViewerScreen}
-        options={{
+        options={({ route }) => ({
           headerShown: false,
           presentation: "transparentModal",
-          animation: "fade",
+          // Opened from a photo grid, the viewer animates itself out of the tile and back.
+          animation: zoomOriginFor(route.params.ids[route.params.index] ?? "") ? "none" : "fade",
           contentStyle: { backgroundColor: "transparent" },
-        }}
+        })}
       />
       <Stack.Screen
         name="YourLifer"

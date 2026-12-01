@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import {
   Pressable,
+  type View,
   type AccessibilityActionEvent,
   type AccessibilityRole,
   type StyleProp,
@@ -26,6 +27,8 @@ interface Props {
   /** Extra VoiceOver actions (the same choices as the long press menu, MR12). */
   actions?: TapAction[];
   style?: StyleProp<ViewStyle>;
+  /** The pressable itself, to move the screen reader onto it. */
+  ref?: Ref<ComponentRef<typeof View>>;
   /** Fades the content on press (default) or leaves it to the caller. */
   children: ReactNode | ((pressed: boolean) => ReactNode);
 }
@@ -42,10 +45,12 @@ export function Tap({
   disabled,
   actions,
   style,
+  ref,
   children,
 }: Props) {
   return (
     <Pressable
+      ref={ref}
       accessibilityRole={role}
       accessibilityLabel={label}
       accessibilityHint={hint}

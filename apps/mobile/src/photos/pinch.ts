@@ -41,3 +41,12 @@ export function stepColumns(columns: number, steps: number): Columns {
   );
   return COLUMN_STEPS[Math.max(0, Math.min(COLUMN_STEPS.length - 1, nearest - steps))];
 }
+
+/** How much the grid visibly scales mid-pinch: the gesture's scale since the last step, eased past `lo` and `hi`. */
+export function liveScale(scale: number, base: number, lo = 0.7, hi = 1.5): number {
+  const s = scale / base;
+  return s > hi ? hi * (s / hi) ** 0.3 : s < lo ? lo * (s / lo) ** 0.3 : s;
+}
+
+/** At a step from `from` to `to` columns the tiles redraw from/to times bigger, so the live scale's base grows by as much and the tiles stay put. */
+export const rebase = (base: number, from: number, to: number): number => (base * from) / to;

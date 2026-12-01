@@ -1,13 +1,26 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 
+// Read at start-up, so a screen's first frame (the viewer's open flight) already knows the setting.
+let last = false;
+void AccessibilityInfo.isReduceMotionEnabled?.()
+  .then((v) => (last = v))
+  .catch(() => undefined);
+
+/** The last known Reduce Motion setting, with no waiting. */
+export const reduceMotionNow = (): boolean => last;
+
 /** The system Reduce Motion setting, kept current while mounted. */
 export function useReduceMotion(): boolean {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(last);
   useEffect(() => {
     let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => alive && setOn(v));
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setOn);
+    const keep = (v: boolean) => {
+      last = v;
+      if (alive) setOn(v);
+    };
+    void AccessibilityInfo.isReduceMotionEnabled().then(keep);
+    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", keep);
     return () => {
       alive = false;
       sub.remove();

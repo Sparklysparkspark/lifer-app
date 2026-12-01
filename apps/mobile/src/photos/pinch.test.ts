@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLUMN_STEPS, pinchGate, pinchTarget, stepColumns } from "./pinch";
+import { COLUMN_STEPS, liveScale, pinchGate, pinchTarget, rebase, stepColumns } from "./pinch";
 
 describe("pinchTarget", () => {
   it("does nothing until the scale clearly changes", () => {
@@ -47,5 +47,30 @@ describe("stepColumns", () => {
   });
   it("snaps an old saved count onto the ladder", () => {
     expect(stepColumns(4, 0)).toBe(3);
+  });
+});
+
+describe("live pinch scale", () => {
+  it("follows the fingers inside the band and eases past it, never turning back", () => {
+    expect(liveScale(1.2, 1)).toBe(1.2);
+    expect(liveScale(0.8, 1)).toBe(0.8);
+    const out = [1.6, 2, 3].map((s) => liveScale(s, 1));
+    expect(out[0]).toBeGreaterThan(1.5);
+    expect(out[0]).toBeLessThan(1.6);
+    expect(out[1]).toBeGreaterThan(out[0]);
+    expect(out[2]).toBeGreaterThan(out[1]);
+    expect(liveScale(0.5, 1)).toBeLessThan(0.7);
+    expect(liveScale(0.5, 1)).toBeGreaterThan(0.5);
+  });
+
+  it("rebases at a column step so a tile keeps its size on screen", () => {
+    const W = 390;
+    // Pinching in from 5 to 7 columns at a total scale of 0.8.
+    const before = (W / 5) * liveScale(0.8, 1);
+    const after = (W / 7) * liveScale(0.8, rebase(1, 5, 7));
+    expect(after).toBeCloseTo(before, 6);
+    // Two steps stack: 5 to 7 to 9.
+    const base = rebase(rebase(1, 5, 7), 7, 9);
+    expect((W / 9) * liveScale(0.75, base)).toBeCloseTo((W / 5) * liveScale(0.75, 1), 6);
   });
 });

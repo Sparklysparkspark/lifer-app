@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, FlatList, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import {
+  Animated,
+  BackHandler,
+  FlatList,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { StatusBar } from "expo-status-bar";
 import { useIsFocused } from "@react-navigation/native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp } from "../app/AppContext";
@@ -20,7 +30,9 @@ import { MediaHttpError } from "../media/cache";
 import { useLocal } from "../app/AppContext";
 import { getSpecies } from "../store/marks";
 import { BACKDROP, ON_BACKDROP, type } from "../theme/theme";
-import { filmstripSide, useReduceMotion } from "../photos/viewerChrome";
+import { filmstripSide, reduceMotionNow, useReduceMotion } from "../photos/viewerChrome";
+import { fitRect, morph } from "../photos/zoomFrame";
+import { endZoom, zoomOriginFor, zoomOriginLive, type ZoomTile } from "../photos/zoomOrigin";
 import { MIN_TOUCH } from "../theme/theme";
 import { Button, RoundButton, Spinner, Tap, showActions } from "../ui";
 
@@ -120,7 +132,8 @@ function ViewerPage({
 }) {
   const { media } = useApp();
   const { t } = useTranslation();
-  const [uri, setUri] = useState<string | null>(null);
+  // A saved display copy is known at once, so the page is sharp from its first frame.
+  const [uri, setUri] = useState<string | null>(() => media.displayNow(id));
   const [thumb, setThumb] = useState(() => media.thumb(id));
   const [failed, setFailed] = useState(false);
   // A purged or undrawable saved copy is dropped and fetched once on its own; after that the person decides.
@@ -138,8 +151,9 @@ function ViewerPage({
       alive = false;
     };
   }, [media, id, tries]);
-  // The thumbnail, blurred, holds the frame until the display copy arrives, so the frame never jumps (L9).
-  const shown = fullUri ?? uri ?? thumb;
+  // The thumbnail holds the frame at its final size and the sharp copy fades in over it, so nothing jumps (L9).
+  const top = fullUri ?? uri;
+  const shown = top ?? thumb;
   const drawFailed = () => {
     if (fullUri) return;
     setUri(null);
@@ -148,19 +162,37 @@ function ViewerPage({
   };
   const toggle = { name: TOGGLE_ACTION, label: tapLabel };
   const image = shown ? (
-    <Image
+    <View
+      accessible
+      accessibilityRole="image"
       accessibilityLabel={label}
       // iPhone puts the action on the Tap below; Android has no Tap, so the image carries it.
       accessibilityActions={Platform.OS === "ios" ? undefined : [toggle]}
       onAccessibilityAction={Platform.OS === "ios" ? undefined : onTap}
-      source={{ uri: shown }}
-      contentFit="contain"
       style={{ width, height }}
-      transition={0}
-      blurRadius={fullUri || uri ? 0 : 12}
-      onError={drawFailed}
-      accessibilityIgnoresInvertColors
-    />
+    >
+      {thumb ? (
+        <Image
+          accessible={false}
+          source={{ uri: thumb }}
+          contentFit="contain"
+          style={StyleSheet.absoluteFill}
+          transition={0}
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
+      {top ? (
+        <Image
+          accessible={false}
+          source={{ uri: top }}
+          contentFit="contain"
+          style={StyleSheet.absoluteFill}
+          transition={SHARPEN_MS}
+          onError={drawFailed}
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
+    </View>
   ) : null;
   return (
     <View style={{ width, height, justifyContent: "center" }}>
@@ -228,10 +260,94 @@ function AndroidZoom({
   );
 }
 
+/**
+ * The photo in flight between its grid tile and its full-screen frame: a clip laid out at the full-screen frame and
+ * transformed onto the tile, the picture inside counter-scaled so it keeps its shape while the crop opens out.
+ * It carries the drag's transform too, so it takes over from a dragged page without a jump.
+ */
+function FlightLayer({
+  flight,
+  width,
+  height,
+  progress,
+  drag,
+}: {
+  flight: Flight;
+  width: number;
+  height: number;
+  progress: Animated.Value;
+  /** The drag's transform, shared with the pager. */
+  drag: React.ComponentProps<typeof Animated.View>["style"];
+}) {
+  const { media } = useApp();
+  const fit = fitRect(flight.aspect, { width, height });
+  const m = morph(flight, fit);
+  const tween = (from: number, to: number) => progress.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
+  const clipX = tween(m.scaleX, 1);
+  const clipY = tween(m.scaleY, 1);
+  const picture = tween(m.image, 1);
+  const thumb = media.thumb(flight.id);
+  const sharp = media.displayNow(flight.id);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill, drag]}
+    >
+      <Animated.View
+        testID="viewer-flight"
+        style={{
+          position: "absolute",
+          left: fit.x,
+          top: fit.y,
+          width: fit.width,
+          height: fit.height,
+          overflow: "hidden",
+          transform: [
+            { translateX: tween(m.translateX, 0) },
+            { translateY: tween(m.translateY, 0) },
+            { scaleX: clipX },
+            { scaleY: clipY },
+          ],
+        }}
+      >
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { transform: [{ scaleX: Animated.divide(picture, clipX) }, { scaleY: Animated.divide(picture, clipY) }] },
+          ]}
+        >
+          {[thumb, sharp].map((uri, k) =>
+            uri ? (
+              <Image
+                key={k}
+                accessible={false}
+                source={{ uri }}
+                contentFit="cover"
+                style={StyleSheet.absoluteFill}
+                transition={0}
+                accessibilityIgnoresInvertColors
+              />
+            ) : null,
+          )}
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 const FILMSTRIP = 3;
 const TOGGLE_ACTION = "toggleControls";
 const THUMB_GAP = 4;
 const FADE_MS = 150;
+const SHARPEN_MS = 120;
+/** Black space between photos while paging, as in Photos. */
+const PAGE_GAP = 16;
+/** About 0.4 s with no visible bounce (damping ratio about 1): the open and close flights. */
+const FLIGHT = { stiffness: 260, damping: 32, mass: 1, useNativeDriver: true } as const;
+
+type Flight = ZoomTile & { id: string };
 
 /** Full screen, black in every appearance: swipe between photos, pinch to zoom, glass controls, a filmstrip, the toolbar. */
 export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] } }) {
@@ -242,13 +358,40 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const focused = useIsFocused();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [index, setIndex] = useState(Math.min(start, ids.length - 1));
+  const first = Math.min(start, ids.length - 1);
+  const [index, setIndex] = useState(first);
   const indexRef = useRef(index);
   indexRef.current = index;
   // Per viewer, not remembered: a new viewer opens with the controls shown.
   const [chrome, setChrome] = useState(true);
   const reduceMotion = useReduceMotion();
   const shown = chrome && focused;
+  // Opened from a photo grid, the photo grows out of its tile and flies back into it on close; from anywhere
+  // else the navigator's fade plays (Root.tsx picks "none" only when a grid is opening).
+  const [origin] = useState(() => zoomOriginFor(ids[first]));
+  const liveOrigin = () => (origin && zoomOriginLive(origin) ? origin : null);
+  const flightTo = (photoId: string): Flight | null => {
+    const tile = liveOrigin()?.frameOf(photoId);
+    return tile ? { ...tile, id: photoId } : null;
+  };
+  const [flight, setFlight] = useState<Flight | null>(() => (reduceMotionNow() ? null : flightTo(ids[first])));
+  /** 0 on the tile, 1 at the full-screen frame; also fades the backdrop and the controls. */
+  const progress = useRef(new Animated.Value(flight ? 0 : 1)).current;
+  // Reduce Motion, or a tile out of view: the whole viewer crossfades instead.
+  const appear = useRef(new Animated.Value(origin && !flight ? 0 : 1)).current;
+  useEffect(() => {
+    const o = origin;
+    if (!o) return;
+    if (flight)
+      Animated.spring(progress, { ...FLIGHT, toValue: 1 }).start(({ finished }) => finished && setFlight(null));
+    else Animated.timing(appear, { toValue: 1, duration: FADE_MS, useNativeDriver: true }).start();
+    return () => {
+      if (zoomOriginLive(o)) o.hide(null);
+      endZoom(o);
+    };
+    // Mount only: the open plays once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const chromeFade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (reduceMotion) chromeFade.setValue(shown ? 1 : 0);
@@ -272,6 +415,12 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const [fullUris, setFullUris] = useState<Record<string, string>>({});
   const list = useRef<FlatList<string>>(null);
   const id = ids[index] ?? ids[0];
+  // The grid underneath follows the paging, its tile for this photo hidden, so a close lands on a scrolled-in tile.
+  useEffect(() => {
+    const o = origin && zoomOriginLive(origin) ? origin : null;
+    o?.hide(id);
+    o?.reveal(id);
+  }, [origin, id]);
   // A species' reference photo (not the person's): nothing of theirs to show under Info.
   const isReference = id.startsWith("ref~");
   const { data: videos } = useLocal((db) => videoIdsAmong(db, ids), [ids]);
@@ -362,29 +511,71 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
     }
   }, [zoomed]);
   const drag = useRef(new Animated.ValueXY()).current;
+  // The finger drives these natively (Animated.event below), so the drag never waits on JS.
   const fade = drag.y.interpolate({ inputRange: [0, height / 2], outputRange: [1, 0], extrapolate: "clamp" });
   const shrink = drag.y.interpolate({ inputRange: [0, height / 2], outputRange: [1, MIN_SCALE], extrapolate: "clamp" });
-  const close = () => nav.goBack();
-  const pan = Gesture.Pan()
-    .runOnJS(true)
-    .enabled(zoomedId !== id)
-    .maxPointers(1)
-    .activeOffsetY([-24, 24])
-    .failOffsetX([-16, 16])
-    // Upward drags only nudge the photo, with resistance.
-    .onUpdate((e) => drag.setValue({ x: e.translationX, y: e.translationY > 0 ? e.translationY : e.translationY / 3 }))
-    .onEnd((e) => {
-      if (shouldDismiss(e.translationY, e.velocityY, height)) {
+  // Upward drags only nudge the photo, with resistance.
+  const dragY = drag.y.interpolate({ inputRange: [-3, 0, 1], outputRange: [-1, 0, 1] });
+  const dragTransform = [{ translateX: drag.x }, { translateY: dragY }, { scale: shrink }];
+  const closing = useRef(false);
+  /** The close button, the screen reader's escape, Android's back and a drag down all land here. */
+  const close = (vx = 0, vy = 0) => {
+    if (closing.current) return;
+    closing.current = true;
+    const o = liveOrigin();
+    if (!o) return nav.goBack();
+    const done = () => {
+      o.hide(null);
+      nav.goBack();
+      o.focus?.(id);
+    };
+    if (!reduceMotion) {
+      o.reveal(id);
+      const to = flightTo(id);
+      if (to) {
+        setFlight(to);
+        // The release velocity carries into the flight, as Photos does.
+        Animated.spring(drag, { ...FLIGHT, toValue: { x: 0, y: 0 }, velocity: { x: vx, y: vy } }).start();
+        Animated.spring(progress, { ...FLIGHT, toValue: 0 }).start(done);
+        return;
+      }
+    }
+    Animated.timing(appear, { toValue: 0, duration: FADE_MS, useNativeDriver: true }).start(done);
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    if (!focused || !origin) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => (closeRef.current(), true));
+    return () => sub.remove();
+  }, [focused, origin]);
+  const onDrag = useRef(
+    Animated.event([{ nativeEvent: { handlerData: { translationX: drag.x, translationY: drag.y } } }], {
+      useNativeDriver: true,
+    }),
+  ).current;
+  const pan = usePanGesture({
+    enabled: zoomedId !== id,
+    maxPointers: 1,
+    activeOffsetY: [-24, 24],
+    failOffsetX: [-16, 16],
+    useAnimated: true,
+    onUpdate: onDrag,
+    onDeactivate: (e) => {
+      if (!e.canceled && shouldDismiss(e.translationY, e.velocityY, height)) {
+        if (liveOrigin()) return close(e.velocityX, e.velocityY);
+        closing.current = true;
         Animated.timing(drag, {
           toValue: { x: e.translationX, y: height },
           duration: 180,
           useNativeDriver: true,
-        }).start(close);
+        }).start(() => nav.goBack());
         return;
       }
       Animated.spring(drag, { toValue: { x: 0, y: 0 }, useNativeDriver: true, bounciness: 4 }).start();
-      if (e.translationY < -INFO_DISTANCE && !isReference) nav.navigate("PhotoInfo", { photoId: id });
-    });
+      if (!e.canceled && e.translationY < -INFO_DISTANCE && !isReference) nav.navigate("PhotoInfo", { photoId: id });
+    },
+  });
 
   // Every thumbnail is a full touch target, so narrow windows show fewer neighbours instead of squeezing them.
   const thumb = MIN_TOUCH[Platform.OS === "ios" ? "ios" : "android"];
@@ -392,13 +583,15 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const near = ids
     .slice(Math.max(0, index - side), index + side + 1)
     .map((p, k) => ({ id: p, at: Math.max(0, index - side) + k }));
+  const page = width + PAGE_GAP;
+
   const label = (n: string | null) =>
     [info?.name, info?.date, t("viewer.position", { n: index + 1, total: ids.length })].filter(Boolean).join(". ") ||
     (n ?? t("viewer.photoLabel"));
 
   return (
     // A transparent modal, so the page underneath shows through as the backdrop fades.
-    <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={close}>
+    <Animated.View style={{ flex: 1, opacity: appear }} accessibilityViewIsModal onAccessibilityEscape={() => close()}>
       <StatusBar
         style="light"
         hidden={!shown}
@@ -407,54 +600,68 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
       />
       <Animated.View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, { backgroundColor: BACKDROP, opacity: fade }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: BACKDROP, opacity: Animated.multiply(fade, progress) }]}
       />
       <GestureDetector gesture={pan}>
         <Animated.View style={{ flex: 1, transform: [{ translateY: lift }] }}>
-          <Animated.View
-            style={{ flex: 1, transform: [{ translateX: drag.x }, { translateY: drag.y }, { scale: shrink }] }}
-          >
+          {/* Hidden, not unmounted, while a flight shows the photo, so the page is decoded when it lands. */}
+          <Animated.View style={{ flex: 1, opacity: flight ? 0 : 1, transform: dragTransform }}>
             <FlatList
               ref={list}
               testID="viewer-pager"
               data={ids}
               horizontal
-              pagingEnabled
-              initialScrollIndex={Math.min(start, ids.length - 1)}
+              // Pages are a gap wider than the window, so paging shows a black seam between photos.
+              snapToInterval={page}
+              snapToAlignment="start"
+              decelerationRate="fast"
+              disableIntervalMomentum
+              initialScrollIndex={first}
               keyExtractor={(p) => p}
-              getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+              getItemLayout={(_, i) => ({ length: page, offset: page * i, index: i })}
               onViewableItemsChanged={onViewable}
               viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
               windowSize={3}
               initialNumToRender={1}
               maxToRenderPerBatch={2}
               showsHorizontalScrollIndicator={false}
-              renderItem={({ item }) =>
-                videos?.has(item) ? (
-                  <VideoPage id={item} width={width} height={height} label={label(null)} active={item === id} />
-                ) : (
-                  <ViewerPage
-                    id={item}
-                    width={width}
-                    height={height}
-                    fullUri={fullUris[item]}
-                    label={label(null)}
-                    onTap={toggleChrome}
-                    tapLabel={t(chrome ? "viewer.hideControls" : "viewer.showControls")}
-                    onZoom={onZoom}
-                  />
-                )
-              }
+              renderItem={({ item }) => (
+                <View style={{ width: page, height }}>
+                  {videos?.has(item) ? (
+                    <VideoPage id={item} width={width} height={height} label={label(null)} active={item === id} />
+                  ) : (
+                    <ViewerPage
+                      id={item}
+                      width={width}
+                      height={height}
+                      fullUri={fullUris[item]}
+                      label={label(null)}
+                      onTap={toggleChrome}
+                      tapLabel={t(chrome ? "viewer.hideControls" : "viewer.showControls")}
+                      onZoom={onZoom}
+                    />
+                  )}
+                </View>
+              )}
             />
           </Animated.View>
         </Animated.View>
       </GestureDetector>
+      {flight ? (
+        <FlightLayer
+          flight={flight}
+          width={width}
+          height={height}
+          progress={progress}
+          drag={{ transform: dragTransform }}
+        />
+      ) : null}
 
       <Animated.View
         pointerEvents={shown ? "box-none" : "none"}
         accessibilityElementsHidden={!shown}
         importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
-        style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(fade, chromeFade) }]}
+        style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(Animated.multiply(fade, chromeFade), progress) }]}
       >
         <View
           pointerEvents="box-none"
@@ -468,7 +675,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
             gap: 10,
           }}
         >
-          <RoundButton icon="close" label={t("common.close")} onPress={close} onPhoto />
+          <RoundButton icon="close" label={t("common.close")} onPress={() => close()} onPhoto />
           <View style={{ flex: 1, alignItems: "center" }} accessible accessibilityRole="header">
             {info ? (
               <>
@@ -541,7 +748,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
           )}
         </View>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 

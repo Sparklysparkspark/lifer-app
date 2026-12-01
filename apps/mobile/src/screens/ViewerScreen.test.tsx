@@ -1,9 +1,10 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import "@testing-library/react-native/matchers";
 import { AccessibilityInfo, ActionSheetIOS, Dimensions, FlatList } from "react-native";
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { applyCaptureChanges } from "../store/library";
-import { filmstripSide } from "../photos/viewerChrome";
+import { filmstripSide, useReduceMotion } from "../photos/viewerChrome";
+import { registerZoomOrigin, zoomOpening, type ZoomTile } from "../photos/zoomOrigin";
 import { harness, nav, renderApp } from "../testing/harness";
 import { capture } from "../testing/seed";
 import { ViewerScreen } from "./ViewerScreen";
@@ -133,5 +134,84 @@ describe("filmstripSide", () => {
     expect(filmstripSide(393, 44, 4, 3)).toBe(3);
     expect(filmstripSide(320, 44, 4, 3)).toBe(2);
     expect(filmstripSide(90, 44, 4, 3)).toBe(0);
+  });
+});
+
+describe("ViewerScreen zoom from a grid", () => {
+  let off = () => undefined as void;
+  afterEach(() => off());
+  // An earlier Reduce Motion test leaves the remembered setting on.
+  beforeEach(async () => {
+    jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+    const hook = await renderHook(() => useReduceMotion());
+    await act(async () => undefined);
+    await hook.unmount();
+    (nav().goBack as jest.Mock).mockClear();
+  });
+  const grid = (tile: ZoomTile | null = { x: 10, y: 100, width: 100, height: 100, aspect: 1.5 }, photoId = "p-1") => {
+    const o = { frameOf: jest.fn((_id: string) => tile), reveal: jest.fn(), hide: jest.fn(), focus: jest.fn() };
+    off = registerZoomOrigin(o);
+    zoomOpening(o, photoId);
+    return o;
+  };
+  const flying = () => screen.queryByTestId("viewer-flight") !== null;
+  const landed = () => waitFor(() => expect(flying()).toBe(false), { timeout: 3000 });
+
+  it("grows out of the tile it hides, then hands over to the pager", async () => {
+    const o = grid();
+    await open();
+    expect(o.frameOf).toHaveBeenCalledWith("p-1");
+    expect(o.hide).toHaveBeenCalledWith("p-1");
+    await landed();
+  });
+
+  it("the close button flies back into the scrolled-in tile, then shows the tile and closes", async () => {
+    const o = grid();
+    await open();
+    await landed();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(o.reveal).toHaveBeenLastCalledWith("p-1");
+    // The landing frame is asked for after the reveal scrolled the grid.
+    expect(o.frameOf).toHaveBeenCalledTimes(2);
+    expect(o.reveal.mock.invocationCallOrder.at(-1)!).toBeLessThan(o.frameOf.mock.invocationCallOrder[1]!);
+    await waitFor(() => expect(nav().goBack).toHaveBeenCalled(), { timeout: 3000 });
+    expect(o.hide).toHaveBeenLastCalledWith(null);
+    expect(o.focus).toHaveBeenCalledWith("p-1");
+  });
+
+  it("paging keeps the grid on the photo in view, its tile hidden", async () => {
+    const o = grid();
+    await open();
+    await swipeTo(1);
+    expect(o.reveal).toHaveBeenLastCalledWith("p-2");
+    expect(o.hide).toHaveBeenLastCalledWith("p-2");
+  });
+
+  it("with the tile out of view it crossfades instead of flying", async () => {
+    grid(null);
+    await open();
+    expect(flying()).toBe(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(flying()).toBe(false);
+    await waitFor(() => expect(nav().goBack).toHaveBeenCalled(), { timeout: 3000 });
+  });
+
+  it("opened from elsewhere on a photo the grid did not open, it leaves the grid alone", async () => {
+    const o = grid(undefined, "p-9");
+    await open();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(nav().goBack).toHaveBeenCalled();
+    expect(o.hide).not.toHaveBeenCalled();
+    expect(o.frameOf).not.toHaveBeenCalled();
+  });
+});
+
+describe("ViewerScreen paging", () => {
+  it("pages by the window width plus a gap", async () => {
+    await open();
+    const pager = screen.getByTestId("viewer-pager");
+    const { width } = Dimensions.get("window");
+    expect(pager.props.snapToInterval).toBe(width + 16);
+    expect(pager.props.pagingEnabled).toBeFalsy();
   });
 });

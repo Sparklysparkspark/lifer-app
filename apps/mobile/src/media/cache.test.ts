@@ -315,3 +315,31 @@ describe("featured squares", () => {
     expect(await new MediaService(refused.deps, () => true).square("album", "a1", photo, null)).toBeNull();
   });
 });
+
+describe("displayNow", () => {
+  it("knows a display copy at once after load or a first display, and forgets it when cleared or refetched", async () => {
+    const { deps } = await setup();
+    await fetchMedia(deps, "phone", "kept");
+    const media = new MediaService(deps, () => true);
+    expect(media.displayNow("kept")).toBeNull();
+    await media.load();
+    expect(media.displayNow("kept")).toBe("/d/showcase/kept.webp");
+    expect(media.displayNow("fresh")).toBeNull();
+    expect(await media.display("fresh")).toBe("/c/view/fresh.webp");
+    expect(media.displayNow("fresh")).toBe("/c/view/fresh.webp");
+    await media.clear("thumbs");
+    expect(media.displayNow("fresh")).toBeNull();
+    expect(media.displayNow("kept")).toBe("/d/showcase/kept.webp");
+    await media.clear("showcase");
+    expect(media.displayNow("kept")).toBeNull();
+  });
+
+  it("drops the remembered path before a fresh fetch, so a purged file is not offered again", async () => {
+    const { deps } = await setup();
+    const media = new MediaService(deps, () => false);
+    await fetchMedia(deps, "view", "x");
+    expect(await media.display("x")).toBe("/c/view/x.webp");
+    expect(await media.display("x", true)).toBeNull();
+    expect(media.displayNow("x")).toBeNull();
+  });
+});

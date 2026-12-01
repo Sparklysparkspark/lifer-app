@@ -1,4 +1,5 @@
-import { Platform, View } from "react-native";
+import { useEffect, useRef, type ComponentRef } from "react";
+import { AccessibilityInfo, Platform, View } from "react-native";
 import { MIN_TOUCH } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { CroppedImage } from "./CroppedImage";
@@ -22,21 +23,50 @@ interface Props {
   dense?: boolean;
   /** A video: a play glyph in the corner. */
   video?: boolean;
+  /** An empty slot: the viewer's photo is drawn over it, flying out of or into it. */
+  hidden?: boolean;
+  /** Corner glyphs, off while the grid is pinched. */
+  badges?: boolean;
+  /** Changes to a new non-zero number to move the screen reader here (back from the viewer). */
+  focus?: number;
 }
 
 /** A photo tile. The whole tile is the target, never smaller than the minimum (MR1). */
-export function PhotoTile({ uri, size, width, label, onPress, rounded, crop, dense, video }: Props) {
+export function PhotoTile({
+  uri,
+  size,
+  width,
+  label,
+  onPress,
+  rounded,
+  crop,
+  dense,
+  video,
+  hidden,
+  badges = true,
+  focus,
+}: Props) {
   const { colors } = useTheme();
+  const tap = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (focus && tap.current) AccessibilityInfo.sendAccessibilityEvent(tap.current, "focus");
+  }, [focus]);
   const min = MIN_TOUCH[Platform.OS === "ios" ? "ios" : "android"];
   const w = dense ? (width ?? size) : Math.max(width ?? size, min);
   const h = dense ? size : Math.max(size, min);
   const body = (
     <View style={{ width: w, height: h, padding: dense ? 0.5 : 1 }}>
       <View
-        style={{ flex: 1, backgroundColor: colors.placeholder, borderRadius: rounded ? 10 : 0, overflow: "hidden" }}
+        style={{
+          flex: 1,
+          backgroundColor: colors.placeholder,
+          borderRadius: rounded ? 10 : 0,
+          overflow: "hidden",
+          opacity: hidden ? 0 : 1,
+        }}
       >
         {uri ? <CroppedImage uri={uri} crop={w === h ? crop : null} /> : null}
-        {video && !dense ? (
+        {video && !dense && badges ? (
           <View
             style={{
               position: "absolute",
@@ -61,7 +91,7 @@ export function PhotoTile({ uri, size, width, label, onPress, rounded, crop, den
       </View>
     );
   return (
-    <Tap label={label} role="imagebutton" onPress={onPress}>
+    <Tap ref={tap} label={label} role="imagebutton" onPress={onPress}>
       {body}
     </Tap>
   );

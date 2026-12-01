@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@jest/globals";
 import "@testing-library/react-native/matchers";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { zoomOriginFor } from "../photos/zoomOrigin";
 import { applyVectorPage } from "../search/vectorStore";
 import { encodeVectorForTest } from "../search/vectorTestUtil";
 import { applyCaptureChanges } from "../store/library";
@@ -45,6 +46,31 @@ describe("GalleryScreen", () => {
     expect(screen.getByLabelText("Mute Swan, 2 September 2026")).toBeOnTheScreen();
     await fireEvent.press(tiles[1]);
     expect(nav().navigate).toHaveBeenCalledWith("Viewer", { ids: ["p-1", "p-2", "p-3"], index: 1 });
+  });
+
+  it("the tapped tile is where the viewer grows from: the grid gives its frame and empties that tile", async () => {
+    const h = await harness({ mode: "standalone", seed: seedLife });
+    await renderApp(<GalleryScreen />, h);
+    const tiles = await screen.findAllByRole("imagebutton");
+    // The grid's list: the tile's nearest ancestor holding the rows.
+    let list = tiles[1].parent;
+    while (list && !(list.props.data && list.props.onLayout)) list = list.parent;
+    await fireEvent(list!, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 800 } },
+    });
+    await fireEvent.press(tiles[1]);
+    const origin = zoomOriginFor("p-2");
+    expect(origin).not.toBeNull();
+    expect(zoomOriginFor("p-1")).toBeNull();
+    const frame = origin!.frameOf("p-2");
+    expect(frame).toMatchObject({ width: expect.any(Number), aspect: expect.any(Number) });
+    expect(frame!.width).toBeGreaterThan(0);
+    const emptied = () => JSON.stringify(screen.getAllByRole("imagebutton")[1].children).includes('"opacity":0');
+    expect(emptied()).toBe(false);
+    await act(async () => origin!.hide("p-2"));
+    expect(emptied()).toBe(true);
+    await act(async () => origin!.hide(null));
+    expect(emptied()).toBe(false);
   });
 
   it("Continuous layout drops the month headings and keeps every photo; the View menu also offers 16 across", async () => {

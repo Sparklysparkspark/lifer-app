@@ -319,20 +319,34 @@ describe("ViewerScreen", () => {
 
   const open = (h: Awaited<ReturnType<typeof harness>>) =>
     renderApp(<ViewerScreen route={{ params: { ids: ["p-1"], index: 0 } }} />, h);
-  const img = () => screen.getAllByLabelText(/1 of 1/).find((n) => n.props.source)!;
+  // The page's picture layers, bottom first: the thumbnail, then the sharp copy over it.
+  const layers = () =>
+    screen
+      .getAllByLabelText(/1 of 1/)
+      .find((n) => n.props.accessibilityRole === "image")!
+      .children.flatMap((c) => (typeof c !== "string" && c.props.source?.uri ? [c] : []));
+  const img = () => layers().at(-1)!;
   const shownUri = () => img().props.source.uri as string;
 
-  it("shows the blurred thumbnail first, then the preview copy sharp", async () => {
+  it("shows the thumbnail at its final size first, never blurred, then fades the preview in over it", async () => {
     const h = await harness({ paired: true, seed });
     jest.spyOn(h.boot.media, "thumb").mockReturnValue("/t/p-1.img");
     let ready!: (p: string) => void;
     jest.spyOn(h.boot.media, "display").mockReturnValue(new Promise((r) => (ready = r)));
     await open(h);
-    expect(shownUri()).toBe("/t/p-1.img");
-    expect(img().props.blurRadius).toBeGreaterThan(0);
+    expect(layers().map((n) => n.props.source.uri)).toEqual(["/t/p-1.img"]);
+    expect(img().props.blurRadius).toBeUndefined();
     await act(async () => ready("/v/p-1.webp"));
+    expect(layers().map((n) => n.props.source.uri)).toEqual(["/t/p-1.img", "/v/p-1.webp"]);
+    expect(img().props.transition).toBeGreaterThan(0);
+  });
+
+  it("a saved preview is on screen from the first frame", async () => {
+    const h = await harness({ paired: true, seed });
+    jest.spyOn(h.boot.media, "displayNow").mockReturnValue("/v/p-1.webp");
+    jest.spyOn(h.boot.media, "display").mockReturnValue(new Promise(() => undefined));
+    await open(h);
     expect(shownUri()).toBe("/v/p-1.webp");
-    expect(img().props.blurRadius).toBe(0);
   });
 
   it("a preview that cannot be fetched keeps the thumbnail with a note and Try again, never a blank", async () => {

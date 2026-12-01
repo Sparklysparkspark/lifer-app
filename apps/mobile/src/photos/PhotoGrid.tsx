@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactElement } from "react";
 import { AccessibilityInfo, Animated, Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -9,9 +9,11 @@ import { useTheme } from "../theme/useTheme";
 import { CachedTile } from "./CachedTile";
 import { haptics } from "../ui/haptics";
 import { buildGrid, monthAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
-import { DENSE_FROM, pinchGate, type Columns } from "./pinch";
+import { DENSE_FROM, liveScale, pinchGate, rebase, type Columns } from "./pinch";
 import { Scrubber, type ScrubberHandle } from "./Scrubber";
 import { scrollChrome } from "./scrollChrome";
+import { tileFrame } from "./zoomFrame";
+import { registerZoomOrigin, zoomOpening, type ZoomOrigin } from "./zoomOrigin";
 import { usePullRefresh } from "../ui/usePullRefresh";
 import { sizeClassOf } from "../ui/sizeClass";
 
@@ -116,8 +118,66 @@ export function PhotoGrid({
     const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", (v) => (reduceMotion.current = v));
     return () => sub.remove();
   }, []);
-  const latest = useRef({ grid, columns, width, photos, onVisible });
-  latest.current = { grid, columns, width, photos, onVisible };
+  const latest = useRef({ grid, columns, width, photos, onVisible, topInset });
+  latest.current = { grid, columns, width, photos, onVisible, topInset };
+
+  // The viewer grows out of a tile and flies back into it (zoomOrigin.ts): frames are the layout's own math
+  // plus where the list sits in the window, so nothing is measured per tile.
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const place = useRef({ x: 0, y: 0 });
+  const measure = () => box.current?.measureInWindow((x, y) => (place.current = { x, y }));
+  const [hidden, setHidden] = useState<string | null>(null);
+  const [focusAsk, setFocusAsk] = useState({ id: "", n: 0 });
+  const zoom = useMemo<ZoomOrigin>(() => {
+    const indexOf = (id: string) => latest.current.photos.findIndex((p) => p.photoId === id);
+    return {
+      frameOf(id) {
+        const { grid: g, photos: ps } = latest.current;
+        const i = indexOf(id);
+        const tile =
+          i < 0
+            ? null
+            : tileFrame(g, i, {
+                ...place.current,
+                height: viewport.current,
+                scrollY: offsetY.current,
+                headerHeight: headerHeight.current,
+              });
+        if (!tile) return null;
+        const p = ps[i];
+        return { ...tile, aspect: p.width && p.height ? p.width / p.height : tile.width / tile.height };
+      },
+      reveal(id) {
+        const { grid: g, topInset: inset = 0 } = latest.current;
+        const i = indexOf(id);
+        const row = i < 0 ? -1 : rowOfPhoto(g, i);
+        if (row < 0) return;
+        const top = headerHeight.current + g.offsets[row];
+        const bottom = top + g.heights[row];
+        // A row under the title laid over the grid counts as out of view.
+        const to =
+          top < offsetY.current + inset
+            ? top - inset
+            : bottom > offsetY.current + viewport.current
+              ? bottom - viewport.current
+              : null;
+        if (to === null) return;
+        // Set now, not on the scroll event, so a frameOf straight after sees the new offset.
+        offsetY.current = Math.max(0, to);
+        list.current?.scrollToOffset({ offset: offsetY.current, animated: false });
+      },
+      hide: setHidden,
+      focus: (id) => setFocusAsk((f) => ({ id, n: f.n + 1 })),
+    };
+  }, []);
+  useEffect(() => registerZoomOrigin(zoom), [zoom]);
+  const openAt = (index: number) => {
+    if (pinchingNow.current) return;
+    measure();
+    const id = photos[index]?.photoId;
+    if (id) zoomOpening(zoom, id);
+    onOpen(index);
+  };
   const chrome = useRef({ step: scrollChrome(), shown: true, atTop: true }).current;
   // Stable for the list's lifetime: a viewability callback cannot change on the fly.
   const viewable = useRef(({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
@@ -137,15 +197,39 @@ export function PhotoGrid({
 
   // Outlives gesture rebuilds: a column change re-renders mid-pinch, and a fresh gate would count the scale again.
   const gate = useRef(pinchGate()).current;
+  // The grid scales live around the fingers between steps (Reduce Motion keeps the instant step). Set from JS
+  // with setValue, which renders nothing; React renders only at a column step.
+  const live = useRef(new Animated.Value(1)).current;
+  const focusX = useRef(new Animated.Value(0)).current;
+  const focusY = useRef(new Animated.Value(0)).current;
+  const base = useRef(1);
+  // The columns this gesture last stepped to, ahead of the re-render that applies them.
+  const stepped = useRef(3);
+  // Taps are ignored while pinching (a lifted finger is not a tap); badges hide.
+  const [pinching, setPinching] = useState(false);
+  const pinchingNow = useRef(false);
   const pinch = useMemo(() => {
     return Gesture.Pinch()
       .runOnJS(true)
       .onBegin(() => {
         gate.begin(latest.current.columns);
         anchor.current = null;
+        base.current = 1;
+        stepped.current = latest.current.columns;
+        pinchingNow.current = true;
+      })
+      .onStart((e) => {
+        setPinching(true);
+        focusX.setValue(e.focalX - latest.current.width / 2);
+        focusY.setValue(e.focalY - viewport.current / 2);
       })
       .onUpdate((e) => {
         const next = gate.update(e.scale);
+        if (next !== null) {
+          base.current = rebase(base.current, stepped.current, next);
+          stepped.current = next;
+        }
+        if (!reduceMotion.current) live.setValue(liveScale(e.scale, base.current));
         if (next === null) return;
         const { grid: g, columns: c, width: w } = latest.current;
         const y = offsetY.current + e.focalY - headerHeight.current;
@@ -163,8 +247,14 @@ export function PhotoGrid({
             Animated.timing(fade, { toValue: 1, duration: 140, useNativeDriver: true }),
           ]).start();
         onPinch?.(next);
+      })
+      .onFinalize(() => {
+        Animated.spring(live, { toValue: 1, useNativeDriver: true, bounciness: 0, speed: 16 }).start();
+        setPinching(false);
+        // The fingers lifting land just after the gesture ends.
+        setTimeout(() => (pinchingNow.current = false), 250);
       });
-  }, [onPinch, fade, gate]);
+  }, [onPinch, fade, gate, live, focusX, focusY]);
 
   // F-4: a change of columns or width that is not a pinch (the View menu, a rotation, a fold opening) keeps the
   // photo at the top of the view there, by photo, not by row number.
@@ -196,6 +286,7 @@ export function PhotoGrid({
       ref={list}
       data={grid.rows}
       keyExtractor={(r) => r.key}
+      extraData={`${hidden}:${pinching}:${focusAsk.n}`}
       getItemType={(r) => r.type}
       contentInsetAdjustmentBehavior={underBar || topInset !== undefined ? "never" : "automatic"}
       keyboardDismissMode="on-drag"
@@ -266,8 +357,11 @@ export function PhotoGrid({
                   width={item.widths[k]}
                   dense={dense}
                   video={p?.kind === "video"}
+                  hidden={id === hidden}
+                  badges={!pinching}
+                  focus={focusAsk.id === id ? focusAsk.n : 0}
                   label={label}
-                  onPress={() => onOpen(grid.firstIndex[index] + k)}
+                  onPress={() => openAt(grid.firstIndex[index] + k)}
                 />
               );
             })}
@@ -278,10 +372,25 @@ export function PhotoGrid({
   );
 
   return (
-    <View style={{ flex: 1 }}>
+    <View ref={box} style={{ flex: 1 }} onLayout={measure}>
       {onPinch ? (
         <GestureDetector gesture={pinch}>
-          <Animated.View style={{ flex: 1, opacity: fade }}>{body}</Animated.View>
+          <Animated.View
+            style={{
+              flex: 1,
+              opacity: fade,
+              // Scaled about the pinch point: move it to the centre, scale, move back.
+              transform: [
+                { translateX: focusX },
+                { translateY: focusY },
+                { scale: live },
+                { translateX: Animated.multiply(focusX, -1) },
+                { translateY: Animated.multiply(focusY, -1) },
+              ],
+            }}
+          >
+            {body}
+          </Animated.View>
         </GestureDetector>
       ) : (
         body
