@@ -57,7 +57,12 @@ const STACKS: Record<TabName, () => React.JSX.Element> = {
   Collection: () => <TabStack name="Collection" component={CollectionScreen} />,
   Gallery: () => <TabStack name="Gallery" component={GalleryScreen} />,
   Albums: () => <TabStack name="Albums" component={AlbumsScreen} />,
-  Identify: () => <TabStack name="Identify" component={IdentifyScreen} />,
+  // The camera has the screen to itself: no trip bar, so only the tab bar to clear.
+  Identify: () => (
+    <TabClearanceContext.Provider value={Platform.OS === "ios" ? TAB_BAR : 0}>
+      <TabStack name="Identify" component={IdentifyScreen} />
+    </TabClearanceContext.Provider>
+  ),
 };
 
 /** The active trip, with how far through its region's list the person is, for the bar above the tabs. */
@@ -144,7 +149,7 @@ export function Tabs() {
                     ? { type: "image", source: androidIcons[tab.name] as never }
                     : undefined,
               tabBarMinimizeBehavior: tab.name === "Gallery" || tab.name === "Albums" ? "onScrollDown" : "none",
-              bottomAccessory: accessory,
+              bottomAccessory: tab.name === "Identify" ? undefined : accessory,
             }}
           />
         ))}
