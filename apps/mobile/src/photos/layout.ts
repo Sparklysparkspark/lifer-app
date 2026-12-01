@@ -17,7 +17,12 @@ export interface Grid {
   firstIndex: number[];
 }
 
-export type Shaped = GridPhoto & { width?: number | null; height?: number | null; name?: string | null };
+export type Shaped = GridPhoto & {
+  width?: number | null;
+  height?: number | null;
+  name?: string | null;
+  kind?: string;
+};
 
 export const monthOf = (takenAt: string | null): string =>
   takenAt && /^\d{4}-\d{2}/.test(takenAt) ? takenAt.slice(0, 7) : "undated";

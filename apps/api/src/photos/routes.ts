@@ -647,7 +647,7 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
   app.get(
     "/photos/:id/video",
     {
-      preValidation: requireScope("photos.read"),
+      preValidation: requireScope("photos.read", ["companion"]),
       config: notFoundOnInvalidId("No video for this photo"),
       schema: { params: IdParams },
     },

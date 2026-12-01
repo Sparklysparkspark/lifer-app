@@ -41,7 +41,8 @@
       "./plugins/withOnnxRuntimeBridgeless",
       "./plugins/withOnnxRuntimePod",
       "expo-image",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-video"
     ],
     "icon": "./assets/icon.png"
   }

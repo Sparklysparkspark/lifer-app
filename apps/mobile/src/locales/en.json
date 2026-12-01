@@ -211,6 +211,11 @@
     "progress": "{seen, number} of {total, number} species seen"
   },
   "viewer": {
+    "playVideo": "Play video",
+    "videoLoading": "Getting the video",
+    "videoOffline": "Videos play while your Lifer is reachable.",
+    "videoUnplayable": "Lifer can't play this video on a phone.",
+    "videoFailed": "Couldn't get this video. Try again.",
     "photoLabel": "Photo",
     "position": "{n} of {total}",
     "fullSize": "View full size",

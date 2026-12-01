@@ -210,6 +210,8 @@ const RULES: &[Rule] = &[
     rule("GET", "/api/photos/:id/display", 0),
     rule("GET", "/api/photos/:id/phone", 0),
     rule("GET", "/api/photos/:id/full", 0),
+    // Video playback, with Range so the player can seek.
+    rule("GET", "/api/photos/:id/video", 0),
     rule("POST", "/api/uploads/tus", 64 * KB),
     rule("OPTIONS", "/api/uploads/tus", 0),
     rule("PATCH", "/api/uploads/tus/:id", 16 * KB * KB),

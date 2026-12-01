@@ -101,6 +101,8 @@ export async function speciesPhotographedIn(db: Db, year: string): Promise<Set<s
 export interface ShapedPhoto extends GridPhoto {
   width: number | null;
   height: number | null;
+  /** "video" plays (paired only); otherwise a still. */
+  kind?: string;
   /** The species name, for the tile's spoken label. */
   name: string | null;
 }
@@ -117,6 +119,8 @@ export interface LibraryFilter {
   /** As the desktop's Edited photos filter: only those with a RAW behind them, or none of those. */
   edited?: "with" | "without";
   sort?: "oldest" | "rating";
+  /** Videos too: they play from the hub, so only while paired. */
+  videos?: boolean;
 }
 
 const ORDER = {
@@ -127,7 +131,11 @@ const ORDER = {
 
 /** The library newest first with each photo's shape and species, narrowed by the Gallery's filters. */
 export function libraryShapes(db: Db, filter: LibraryFilter = {}, limit = -1): Promise<ShapedPhoto[]> {
-  const where: string[] = ["c.photo_id IS NOT NULL", "c.hidden = 0", "c.kind = 'image'"];
+  const where: string[] = [
+    "c.photo_id IS NOT NULL",
+    "c.hidden = 0",
+    filter.videos ? "c.kind IN ('image', 'video')" : "c.kind = 'image'",
+  ];
   const params: Param[] = [];
   if (filter.featured) where.push(`c.photo_id IN (${FEATURED_SQL})`);
   if (filter.taxonClasses) {
@@ -149,7 +157,7 @@ export function libraryShapes(db: Db, filter: LibraryFilter = {}, limit = -1): P
   if (filter.edited === "with") where.push("c.raw IS NOT NULL");
   if (filter.edited === "without") where.push("c.raw IS NOT 'with'");
   return db.all<ShapedPhoto>(
-    `SELECT c.photo_id AS photoId, c.taken_at AS takenAt, c.width, c.height, COALESCE(sp.common_name, c.scientific_name) AS name
+    `SELECT c.photo_id AS photoId, c.taken_at AS takenAt, c.width, c.height, c.kind, COALESCE(sp.common_name, c.scientific_name) AS name
      FROM captures c LEFT JOIN species sp ON sp.scientific_name = c.scientific_name
      WHERE ${where.join(" AND ")} ORDER BY ${ORDER[filter.sort ?? "newest"]} LIMIT ?`,
     [...params, limit],
@@ -414,4 +422,14 @@ export async function regionTargets(
     )
     .slice(0, limit)
     .map(({ tier: _t, seen, ...r }) => ({ ...r, seen: !!seen }));
+}
+
+/** Which of these photos are videos. */
+export async function videoIdsAmong(db: Db, photoIds: string[]): Promise<Set<string>> {
+  if (photoIds.length === 0) return new Set();
+  const rows = await db.all<{ photo_id: string }>(
+    `SELECT photo_id FROM captures WHERE kind = 'video' AND photo_id IN (${photoIds.map(() => "?").join(",")})`,
+    photoIds,
+  );
+  return new Set(rows.map((r) => r.photo_id));
 }

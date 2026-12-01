@@ -98,6 +98,7 @@ export const CachedTile = memo(function CachedTile({
   label,
   crop,
   dense,
+  video,
 }: {
   photoId: string;
   size: number;
@@ -107,6 +108,7 @@ export const CachedTile = memo(function CachedTile({
   label?: string;
   crop?: Crop | null;
   dense?: boolean;
+  video?: boolean;
 }) {
   const { t } = useTranslation();
   const uri = useThumb(photoId);
@@ -119,6 +121,7 @@ export const CachedTile = memo(function CachedTile({
       rounded={rounded}
       crop={crop}
       dense={dense}
+      video={video}
       label={label ?? t("photos.tile")}
     />
   );

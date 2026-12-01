@@ -55,6 +55,7 @@ export function GalleryScreen() {
     raw: view.raw === "show" ? undefined : view.raw,
     edited: view.edited === "any" ? undefined : view.edited,
     sort: view.sort === "newest" ? undefined : view.sort,
+    videos: app.mode === "paired" || undefined,
   };
   const filterKey = JSON.stringify(filter);
   const filtering = filterKey !== "{}";

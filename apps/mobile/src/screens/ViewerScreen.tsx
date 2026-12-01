@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, FlatList, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
+import { VideoView, useVideoPlayer } from "expo-video";
 import { StatusBar } from "expo-status-bar";
 import { useIsFocused } from "@react-navigation/native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -13,13 +14,89 @@ import { useNav, type RootParams } from "../navigation/types";
 import { CachedTile } from "../photos/CachedTile";
 import { INFO_DISTANCE, MIN_SCALE, shouldDismiss } from "../photos/dismiss";
 import { captureByPhoto } from "../store/library";
+import { videoIdsAmong } from "../store/browse";
+import { videoFile } from "../media/video";
+import { MediaHttpError } from "../media/cache";
+import { useLocal } from "../app/AppContext";
 import { getSpecies } from "../store/marks";
 import { BACKDROP, ON_BACKDROP, type } from "../theme/theme";
 import { filmstripSide, useReduceMotion } from "../photos/viewerChrome";
 import { MIN_TOUCH } from "../theme/theme";
-import { Button, RoundButton, Tap, showActions } from "../ui";
+import { Button, RoundButton, Spinner, Tap, showActions } from "../ui";
 
 type FullState = "idle" | "loading" | "offline" | "unavailable" | "done";
+
+function Player({ uri, width, height, active }: { uri: string; width: number; height: number; active: boolean }) {
+  const player = useVideoPlayer(uri, (p) => p.play());
+  // Swiped away, it pauses; it never plays off screen.
+  useEffect(() => {
+    if (!active) player.pause();
+  }, [active, player]);
+  return <VideoView player={player} style={{ width, height }} contentFit="contain" nativeControls />;
+}
+
+/** A video: its thumbnail and a play button, then the video, fetched from the hub when asked for. */
+function VideoPage({
+  id,
+  width,
+  height,
+  label,
+  active,
+}: {
+  id: string;
+  width: number;
+  height: number;
+  label: string;
+  active: boolean;
+}) {
+  const { api, media } = useApp();
+  const { t } = useTranslation();
+  const [thumb, setThumb] = useState(() => media.thumb(id));
+  useEffect(() => media.watch(id, setThumb), [media, id]);
+  const [uri, setUri] = useState<string | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "offline" | "unplayable" | "failed">("idle");
+  const play = () => {
+    if (!api) return setState("offline");
+    setState("loading");
+    videoFile(api, id).then(setUri, (e) =>
+      setState(e instanceof MediaHttpError ? (e.status === 415 ? "unplayable" : "failed") : "offline"),
+    );
+  };
+  if (uri) return <Player uri={uri} width={width} height={height} active={active} />;
+  const note =
+    state === "offline"
+      ? t("viewer.videoOffline")
+      : state === "unplayable"
+        ? t("viewer.videoUnplayable")
+        : state === "failed"
+          ? t("viewer.videoFailed")
+          : null;
+  return (
+    <View style={{ width, height, justifyContent: "center", alignItems: "center" }}>
+      {thumb ? (
+        <Image
+          source={{ uri: thumb }}
+          contentFit="contain"
+          style={StyleSheet.absoluteFill}
+          accessibilityLabel={label}
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
+      {state === "loading" ? (
+        <Spinner label={t("viewer.videoLoading")} />
+      ) : (
+        <RoundButton icon="play" label={t("viewer.playVideo")} size={64} onPhoto onPress={play} />
+      )}
+      {note ? (
+        <Text
+          style={{ position: "absolute", bottom: 150, left: 24, right: 24, textAlign: "center", color: ON_BACKDROP }}
+        >
+          {note}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 
 function ViewerPage({
   id,
@@ -195,6 +272,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const [fullUris, setFullUris] = useState<Record<string, string>>({});
   const list = useRef<FlatList<string>>(null);
   const id = ids[index] ?? ids[0];
+  const { data: videos } = useLocal((db) => videoIdsAmong(db, ids), [ids]);
   // A fold, unfold or rotation changes the window width: keep the same photo in view (F-3).
   // shortcut: reads the window width directly; swap for useSizeClass when the Wave 2 hook lands.
   const lastWidth = useRef(width);
@@ -349,18 +427,22 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
               initialNumToRender={1}
               maxToRenderPerBatch={2}
               showsHorizontalScrollIndicator={false}
-              renderItem={({ item }) => (
-                <ViewerPage
-                  id={item}
-                  width={width}
-                  height={height}
-                  fullUri={fullUris[item]}
-                  label={label(null)}
-                  onTap={toggleChrome}
-                  tapLabel={t(chrome ? "viewer.hideControls" : "viewer.showControls")}
-                  onZoom={onZoom}
-                />
-              )}
+              renderItem={({ item }) =>
+                videos?.has(item) ? (
+                  <VideoPage id={item} width={width} height={height} label={label(null)} active={item === id} />
+                ) : (
+                  <ViewerPage
+                    id={item}
+                    width={width}
+                    height={height}
+                    fullUri={fullUris[item]}
+                    label={label(null)}
+                    onTap={toggleChrome}
+                    tapLabel={t(chrome ? "viewer.hideControls" : "viewer.showControls")}
+                    onZoom={onZoom}
+                  />
+                )
+              }
             />
           </Animated.View>
         </Animated.View>

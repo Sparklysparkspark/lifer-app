@@ -220,6 +220,7 @@ export function PhotoGrid({
                   size={grid.heights[index]}
                   width={item.widths[k]}
                   dense={dense}
+                  video={p?.kind === "video"}
                   label={label}
                   onPress={() => onOpen(grid.firstIndex[index] + k)}
                 />
