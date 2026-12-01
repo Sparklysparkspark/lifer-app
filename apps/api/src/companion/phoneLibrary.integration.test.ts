@@ -135,6 +135,7 @@ describe.skipIf(!url)("phone albums and reference photos", () => {
     expect((await get("/companion/v1/reference/Zzlib_alpha")).json()).toEqual({
       credit: "Jane Doe",
       license: "CC BY 4.0",
+      gallery: [],
     });
     for (const kind of ["thumb", "display"]) {
       const res = await get(`/companion/v1/reference/Zzlib_alpha/${kind}`);
