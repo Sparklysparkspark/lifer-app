@@ -9,6 +9,8 @@ jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(async () => undefined),
   selectionAsync: jest.fn(async () => undefined),
   NotificationFeedbackType: { Success: "success" },
+  impactAsync: jest.fn(async () => undefined),
+  ImpactFeedbackStyle: { Light: "light" },
 }));
 jest.mock("expo-symbols", () => ({
   SymbolView: "SymbolView",
@@ -57,6 +59,7 @@ jest.mock("react-native-gesture-handler", () => {
     },
     GestureDetector: ({ children }: { children: unknown }) => children,
     usePanGesture: () => ({}),
+    usePinchGesture: jest.fn(() => ({})),
     GestureHandlerRootView: ({ children }: { children: unknown }) => children,
   };
 });

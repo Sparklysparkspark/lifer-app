@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactElement } from "react";
-import { AccessibilityInfo, Animated, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactElement } from "react";
+import { Animated, Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
 import { MONTH_KEYS } from "../labels";
 import { spacing, type } from "../theme/theme";
@@ -9,9 +9,10 @@ import { useTheme } from "../theme/useTheme";
 import { CachedTile } from "./CachedTile";
 import { haptics } from "../ui/haptics";
 import { buildGrid, monthAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
-import { DENSE_FROM, liveScale, pinchGate, rebase, type Columns } from "./pinch";
+import { BAND, DENSE_FROM, bandScale, pinchTarget, settleFrom, type Columns } from "./pinch";
 import { Scrubber, type ScrubberHandle } from "./Scrubber";
 import { scrollChrome } from "./scrollChrome";
+import { useReduceMotion } from "./viewerChrome";
 import { tileFrame } from "./zoomFrame";
 import { registerZoomOrigin, zoomOpening, type ZoomOrigin } from "./zoomOrigin";
 import { usePullRefresh } from "../ui/usePullRefresh";
@@ -56,6 +57,9 @@ interface Props {
   /** The first and last photo in view. */
   onVisible?: (first: Shaped, last: Shaped) => void;
 }
+
+/** The pinch's settle: about 0.35 s, no visible bounce. */
+const SETTLE = { stiffness: 320, damping: 36, mass: 1, useNativeDriver: true } as const;
 
 /** A virtualized grid with fixed row heights, so 60,000 photos scroll without measuring. */
 export function PhotoGrid({
@@ -111,15 +115,9 @@ export function PhotoGrid({
   // The photo under the fingers stays there: remember it when a step commits, then scroll it back once the new grid is laid out.
   const headerHeight = useRef(0);
   const anchor = useRef<{ index: number; y: number } | null>(null);
-  const fade = useRef(new Animated.Value(1)).current;
-  const reduceMotion = useRef(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => (reduceMotion.current = v));
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", (v) => (reduceMotion.current = v));
-    return () => sub.remove();
-  }, []);
-  const latest = useRef({ grid, columns, width, photos, onVisible, topInset });
-  latest.current = { grid, columns, width, photos, onVisible, topInset };
+  const reduceMotion = useReduceMotion();
+  const latest = useRef({ grid, columns, width, photos, onVisible, topInset, reduceMotion });
+  latest.current = { grid, columns, width, photos, onVisible, topInset, reduceMotion };
 
   // The viewer grows out of a tile and flies back into it (zoomOrigin.ts): frames are the layout's own math
   // plus where the list sits in the window, so nothing is measured per tile.
@@ -195,74 +193,86 @@ export function PhotoGrid({
     if (a && b) report(a, b);
   }).current;
 
-  // Outlives gesture rebuilds: a column change re-renders mid-pinch, and a fresh gate would count the scale again.
-  const gate = useRef(pinchGate()).current;
-  // The grid scales live around the fingers between steps (Reduce Motion keeps the instant step). Set from JS
-  // with setValue, which renders nothing; React renders only at a column step.
-  const live = useRef(new Animated.Value(1)).current;
+  // Pinch: during the gesture the grid only scales, on the UI thread (the scale arrives through a native
+  // Animated.event), about where the fingers met; relaying out thousands of tiles mid-gesture is what made it
+  // rough. Letting go commits at most one column step and the new grid springs to rest from the size the old
+  // one was drawn at. Reduce Motion: no scaling, the step lands at once.
+  const fingers = useRef(new Animated.Value(1)).current;
+  const settle = useRef(new Animated.Value(1)).current;
   const focusX = useRef(new Animated.Value(0)).current;
   const focusY = useRef(new Animated.Value(0)).current;
-  const base = useRef(1);
-  // The columns this gesture last stepped to, ahead of the re-render that applies them.
-  const stepped = useRef(3);
-  // Taps are ignored while pinching (a lifted finger is not a tap); badges hide.
-  const [pinching, setPinching] = useState(false);
+  const focal = useRef({ x: 0, y: 0 });
+  const settleAt = useRef(1);
+  /** The scale the next grid starts from, applied as it is laid out. */
+  const settling = useRef<number | null>(null);
+  // Taps are ignored while pinching (a lifted finger is not a tap).
   const pinchingNow = useRef(false);
-  const pinch = useMemo(() => {
-    return Gesture.Pinch()
-      .runOnJS(true)
-      .onBegin(() => {
-        gate.begin(latest.current.columns);
-        anchor.current = null;
-        base.current = 1;
-        stepped.current = latest.current.columns;
-        pinchingNow.current = true;
-      })
-      .onStart((e) => {
-        setPinching(true);
-        focusX.setValue(e.focalX - latest.current.width / 2);
-        focusY.setValue(e.focalY - viewport.current / 2);
-      })
-      .onUpdate((e) => {
-        const next = gate.update(e.scale);
-        if (next !== null) {
-          base.current = rebase(base.current, stepped.current, next);
-          stepped.current = next;
-        }
-        if (!reduceMotion.current) live.setValue(liveScale(e.scale, base.current));
-        if (next === null) return;
-        const { grid: g, columns: c, width: w } = latest.current;
-        const y = offsetY.current + e.focalY - headerHeight.current;
-        let row = 0;
-        while (row + 1 < g.offsets.length && g.offsets[row + 1] <= y) row++;
-        const r = g.rows[row];
-        if (r?.type === "photos") {
-          const at = Math.min(r.ids.length - 1, Math.floor(e.focalX / (w / c)));
-          anchor.current = { index: g.firstIndex[row] + at, y: e.focalY };
-        }
-        haptics.step();
-        if (!reduceMotion.current)
-          Animated.sequence([
-            Animated.timing(fade, { toValue: 0.6, duration: 60, useNativeDriver: true }),
-            Animated.timing(fade, { toValue: 1, duration: 140, useNativeDriver: true }),
-          ]).start();
-        onPinch?.(next);
-      })
-      .onFinalize(() => {
-        Animated.spring(live, { toValue: 1, useNativeDriver: true, bounciness: 0, speed: 16 }).start();
-        setPinching(false);
-        // The fingers lifting land just after the gesture ends.
-        setTimeout(() => (pinchingNow.current = false), 250);
-      });
-  }, [onPinch, fade, gate, live, focusX, focusY]);
+  const onScale = useRef(
+    Animated.event([{ nativeEvent: { handlerData: { scale: fingers } } }], { useNativeDriver: true }),
+  ).current;
+  const rest = () => {
+    Animated.spring(fingers, { toValue: 1, ...SETTLE }).start();
+    Animated.spring(settle, { toValue: 1, ...SETTLE }).start();
+  };
+  const pinch = usePinchGesture({
+    enabled: !!onPinch,
+    useAnimated: true,
+    onUpdate: onScale,
+    onBegin: () => {
+      pinchingNow.current = true;
+    },
+    onActivate: (e) => {
+      // A pinch during the settle carries on from where it is.
+      settle.stopAnimation((v) => (settleAt.current = v));
+      focal.current = { x: e.focalX, y: e.focalY };
+      focusX.setValue(e.focalX - latest.current.width / 2);
+      focusY.setValue(e.focalY - viewport.current / 2);
+    },
+    onDeactivate: (e) => {
+      const { grid: g, columns: c, width: w, reduceMotion: still } = latest.current;
+      const next = pinchTarget(c, e.scale);
+      if (e.canceled || next === c) return rest();
+      // The photo under the fingers stays there once the new grid is laid out.
+      const y = offsetY.current + focal.current.y - headerHeight.current;
+      let row = 0;
+      while (row + 1 < g.offsets.length && g.offsets[row + 1] <= y) row++;
+      const r = g.rows[row];
+      if (r?.type === "photos") {
+        const at = Math.min(r.ids.length - 1, Math.floor(focal.current.x / (w / c)));
+        anchor.current = { index: g.firstIndex[row] + at, y: focal.current.y };
+      }
+      settling.current = still ? 1 : settleFrom(bandScale(e.scale) * settleAt.current, c, next);
+      haptics.step();
+      onPinch?.(next);
+      // A parent that keeps its columns leaves no new grid to settle: rest anyway.
+      setTimeout(() => {
+        if (settling.current === null) return;
+        settling.current = null;
+        rest();
+      }, 1000);
+    },
+    onFinalize: () => {
+      // The fingers lifting land just after the gesture ends.
+      setTimeout(() => (pinchingNow.current = false), 250);
+    },
+  });
 
   // F-4: a change of columns or width that is not a pinch (the View menu, a rotation, a fold opening) keeps the
   // photo at the top of the view there, by photo, not by row number.
   const shape = `${columns}:${width}:${!!aspect}`;
   const before = useRef({ grid, shape });
-  useEffect(() => {
+  // Before paint, so the new grid's first frame is already at the old grid's size and scroll.
+  useLayoutEffect(() => {
     const was = before.current;
     before.current = { grid, shape };
+    const from = settling.current;
+    if (from !== null) {
+      settling.current = null;
+      fingers.setValue(1);
+      settle.setValue(from);
+      settleAt.current = 1;
+      Animated.spring(settle, { toValue: 1, ...SETTLE }).start();
+    }
     let a = anchor.current;
     anchor.current = null;
     if (!a && was.shape !== shape) {
@@ -275,10 +285,11 @@ export function PhotoGrid({
     const row = rowOfPhoto(grid, a.index);
     if (row < 0) return;
     const top = headerHeight.current + grid.offsets[row];
-    list.current?.scrollToOffset({
-      offset: Math.max(0, a.y < 0 ? top : top + grid.heights[row] / 2 - a.y),
-      animated: false,
-    });
+    const offset = Math.max(0, a.y < 0 ? top : top + grid.heights[row] / 2 - a.y);
+    list.current?.scrollToOffset({ offset, animated: false });
+    // Again once the list has its new content size, which may have capped the first scroll.
+    requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grid, shape]);
 
   const body = (
@@ -286,7 +297,7 @@ export function PhotoGrid({
       ref={list}
       data={grid.rows}
       keyExtractor={(r) => r.key}
-      extraData={`${hidden}:${pinching}:${focusAsk.n}`}
+      extraData={`${hidden}:${focusAsk.n}`}
       getItemType={(r) => r.type}
       contentInsetAdjustmentBehavior={underBar || topInset !== undefined ? "never" : "automatic"}
       keyboardDismissMode="on-drag"
@@ -301,7 +312,8 @@ export function PhotoGrid({
       }
       ListEmptyComponent={empty}
       stickyHeaderIndices={grid.headings}
-      stickyHeaderConfig={stickyTop !== undefined ? { offset: stickyTop } : undefined}
+      // The list's own copy of the stuck heading hides, or it scrolls on up behind a title laid over the grid.
+      stickyHeaderConfig={stickyTop !== undefined ? { offset: stickyTop, hideRelatedCell: true } : undefined}
       onViewableItemsChanged={onVisible ? viewable : undefined}
       progressViewOffset={topInset}
       drawDistance={dense ? 600 : 400}
@@ -358,7 +370,6 @@ export function PhotoGrid({
                   dense={dense}
                   video={p?.kind === "video"}
                   hidden={id === hidden}
-                  badges={!pinching}
                   focus={focusAsk.id === id ? focusAsk.n : 0}
                   label={label}
                   onPress={() => openAt(grid.firstIndex[index] + k)}
@@ -378,15 +389,21 @@ export function PhotoGrid({
           <Animated.View
             style={{
               flex: 1,
-              opacity: fade,
               // Scaled about the pinch point: move it to the centre, scale, move back.
-              transform: [
-                { translateX: focusX },
-                { translateY: focusY },
-                { scale: live },
-                { translateX: Animated.multiply(focusX, -1) },
-                { translateY: Animated.multiply(focusY, -1) },
-              ],
+              transform: reduceMotion
+                ? []
+                : [
+                    { translateX: focusX },
+                    { translateY: focusY },
+                    {
+                      scale: Animated.multiply(
+                        fingers.interpolate({ inputRange: BAND.input, outputRange: BAND.output, extrapolate: "clamp" }),
+                        settle,
+                      ),
+                    },
+                    { translateX: Animated.multiply(focusX, -1) },
+                    { translateY: Animated.multiply(focusY, -1) },
+                  ],
             }}
           >
             {body}

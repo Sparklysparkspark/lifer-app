@@ -1,36 +1,20 @@
-// Pinch steps for the Gallery grid, as Immich's timeline does them: the grid follows the gesture's total scale from
-// where it began, so re-renders mid-pinch cannot add steps and pinching back undoes them.
+// Pinch steps for the Gallery grid. During the gesture the grid only scales (no relayout of thousands of tiles);
+// letting go commits at most one column step, decided by the gesture's total scale, so pinching back undoes it.
 export const COLUMN_STEPS = [1, 3, 5, 7, 9, 12, 16] as const;
 export type Columns = (typeof COLUMN_STEPS)[number];
 
 /** Past this many columns tiles are too small for badges or a touch target of their own. */
 export const DENSE_FROM = 12;
 
-/** Scale that moves one full step (a 2x pinch covers 0.65 of a step), so the first step lands at about 1.7x out
- *  or 0.59x in and a typical pinch changes the grid by one. */
-export const STOP_SCALE = 2 ** (1 / 0.65);
+/** Scale that moves one full step: the step lands halfway, at about 1.3x out or 0.77x in, inside the range
+ *  the grid visibly follows the fingers (up to 1.5x), so a pinch that looks big enough always commits. */
+export const STOP_SCALE = 1.3 ** 2;
 
-/** The grid a gesture that began at `start` columns asks for at total `scale` (above 1: pinch out, fewer columns). */
+/** The grid a pinch that began at `start` columns settles on when let go at total `scale` (above 1: pinch out,
+ *  fewer columns). At most one step, however far the fingers went. */
 export function pinchTarget(start: number, scale: number): Columns {
-  return stepColumns(start, Math.round(Math.log(scale) / Math.log(STOP_SCALE)));
-}
-
-/** One gesture: `update` returns the new column count when the target changes, else null. */
-export function pinchGate(): { begin(columns: number): void; update(scale: number): Columns | null } {
-  let start = 3;
-  let last: number = start;
-  return {
-    begin(columns) {
-      start = columns;
-      last = columns;
-    },
-    update(scale) {
-      const next = pinchTarget(start, scale);
-      if (next === last) return null;
-      last = next;
-      return next;
-    },
-  };
+  const steps = Math.round(Math.log(scale) / Math.log(STOP_SCALE));
+  return stepColumns(start, Math.max(-1, Math.min(1, steps)));
 }
 
 /** The column count `steps` steps away (positive: fewer columns), kept inside the ladder. A count off the ladder snaps to the nearest. */
@@ -42,11 +26,19 @@ export function stepColumns(columns: number, steps: number): Columns {
   return COLUMN_STEPS[Math.max(0, Math.min(COLUMN_STEPS.length - 1, nearest - steps))];
 }
 
-/** How much the grid visibly scales mid-pinch: the gesture's scale since the last step, eased past `lo` and `hi`. */
-export function liveScale(scale: number, base: number, lo = 0.7, hi = 1.5): number {
-  const s = scale / base;
-  return s > hi ? hi * (s / hi) ** 0.3 : s < lo ? lo * (s / lo) ** 0.3 : s;
+/** The grid's visible scale for the gesture's scale: 1:1 from 0.7 to 1.5, eased beyond. Points of a linear
+ *  interpolation, so the native driver draws exactly what bandScale computes. */
+export const BAND = { input: [0.25, 0.7, 1.5, 4], output: [0.55, 0.7, 1.5, 1.85] };
+
+/** BAND evaluated in JS, clamped at its ends as the native interpolation is. */
+export function bandScale(scale: number): number {
+  const { input: i, output: o } = BAND;
+  if (scale <= i[0]) return o[0];
+  for (let k = 1; k < i.length; k++)
+    if (scale <= i[k]) return o[k - 1] + ((scale - i[k - 1]) / (i[k] - i[k - 1])) * (o[k] - o[k - 1]);
+  return o[o.length - 1];
 }
 
-/** At a step from `from` to `to` columns the tiles redraw from/to times bigger, so the live scale's base grows by as much and the tiles stay put. */
-export const rebase = (base: number, from: number, to: number): number => (base * from) / to;
+/** The scale the new grid starts from after a step from `from` to `to` columns, so a tile's size on screen does
+ *  not jump: it then springs to 1. */
+export const settleFrom = (visible: number, from: number, to: number): number => (visible * to) / from;

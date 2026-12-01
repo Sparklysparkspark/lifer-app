@@ -100,7 +100,6 @@ export const CachedTile = memo(function CachedTile({
   dense,
   video,
   hidden,
-  badges,
   focus,
 }: {
   photoId: string;
@@ -113,7 +112,6 @@ export const CachedTile = memo(function CachedTile({
   dense?: boolean;
   video?: boolean;
   hidden?: boolean;
-  badges?: boolean;
   focus?: number;
 }) {
   const { t } = useTranslation();
@@ -129,7 +127,6 @@ export const CachedTile = memo(function CachedTile({
       dense={dense}
       video={video}
       hidden={hidden}
-      badges={badges}
       focus={focus}
       label={label ?? t("photos.tile")}
     />

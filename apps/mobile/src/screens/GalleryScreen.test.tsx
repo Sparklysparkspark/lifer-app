@@ -1,11 +1,12 @@
-import { describe, expect, it } from "@jest/globals";
+import { describe, expect, it, jest } from "@jest/globals";
+import { usePinchGesture } from "react-native-gesture-handler";
 import "@testing-library/react-native/matchers";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { zoomOriginFor } from "../photos/zoomOrigin";
 import { applyVectorPage } from "../search/vectorStore";
 import { encodeVectorForTest } from "../search/vectorTestUtil";
 import { applyCaptureChanges } from "../store/library";
-import { setMeta } from "../store/meta";
+import { getMeta, setMeta } from "../store/meta";
 import { harness, nav, renderApp } from "../testing/harness";
 import { capture, seedLife } from "../testing/seed";
 import { GalleryScreen } from "./GalleryScreen";
@@ -218,5 +219,66 @@ describe("GalleryScreen", () => {
     const tiles = await screen.findAllByRole("imagebutton");
     expect(tiles.length).toBeGreaterThan(0);
     expect(tiles.length).toBeLessThan(500);
+  });
+
+  describe("pinch", () => {
+    type Pinch = {
+      onBegin: () => void;
+      onActivate: (e: { focalX: number; focalY: number }) => void;
+      onDeactivate: (e: { scale: number; canceled: boolean }) => void;
+      onFinalize: () => void;
+    };
+    /** Plays one pinch through the grid's gesture config, ending at `scale`. */
+    const pinchTo = async (scale: number, canceled = false) => {
+      const g = (usePinchGesture as unknown as jest.Mock).mock.calls.at(-1)![0] as Pinch;
+      await act(async () => {
+        g.onBegin();
+        g.onActivate({ focalX: 50, focalY: 300 });
+        g.onDeactivate({ scale, canceled });
+        g.onFinalize();
+      });
+    };
+    const columns = async (h: Awaited<ReturnType<typeof harness>>) =>
+      (await getMeta<{ columns: number }>(h.db, "galleryView"))?.columns;
+    const start = async (cols: number) => {
+      const h = await harness({
+        mode: "standalone",
+        seed: async (db) => (await seedLife(db), await setMeta(db, "galleryView", { columns: cols, layout: "date" })),
+      });
+      await renderApp(<GalleryScreen />, h);
+      await screen.findAllByRole("imagebutton");
+      return h;
+    };
+
+    it("changes the grid only when let go, one step however far the fingers went", async () => {
+      const h = await start(5);
+      await pinchTo(6);
+      await waitFor(async () => expect(await columns(h)).toBe(3));
+    });
+
+    it("a small or cancelled pinch leaves the grid as it was", async () => {
+      const h = await start(5);
+      await pinchTo(1.3);
+      await pinchTo(0.4, true);
+      expect(await columns(h)).toBe(5);
+    });
+
+    it("pinching in adds a step; a finger lifting off the pinch does not open a photo", async () => {
+      const h = await start(5);
+      (nav().navigate as jest.Mock).mockClear();
+      await pinchTo(0.5);
+      await fireEvent.press(screen.getAllByRole("imagebutton")[0]);
+      expect(nav().navigate).not.toHaveBeenCalledWith("Viewer", expect.anything());
+      await waitFor(async () => expect(await columns(h)).toBe(7));
+    });
+  });
+
+  it("keeps the stuck month heading's own copy out of the list, so none scrolls up behind the title", async () => {
+    const h = await harness({ mode: "standalone", seed: seedLife });
+    await renderApp(<GalleryScreen />, h);
+    const tiles = await screen.findAllByRole("imagebutton");
+    let list = tiles[0].parent;
+    while (list && !(list.props.data && list.props.onLayout)) list = list.parent;
+    expect(list!.props.stickyHeaderConfig).toMatchObject({ offset: expect.any(Number), hideRelatedCell: true });
   });
 });

@@ -25,27 +25,12 @@ interface Props {
   video?: boolean;
   /** An empty slot: the viewer's photo is drawn over it, flying out of or into it. */
   hidden?: boolean;
-  /** Corner glyphs, off while the grid is pinched. */
-  badges?: boolean;
   /** Changes to a new non-zero number to move the screen reader here (back from the viewer). */
   focus?: number;
 }
 
 /** A photo tile. The whole tile is the target, never smaller than the minimum (MR1). */
-export function PhotoTile({
-  uri,
-  size,
-  width,
-  label,
-  onPress,
-  rounded,
-  crop,
-  dense,
-  video,
-  hidden,
-  badges = true,
-  focus,
-}: Props) {
+export function PhotoTile({ uri, size, width, label, onPress, rounded, crop, dense, video, hidden, focus }: Props) {
   const { colors } = useTheme();
   const tap = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -66,7 +51,7 @@ export function PhotoTile({
         }}
       >
         {uri ? <CroppedImage uri={uri} crop={w === h ? crop : null} /> : null}
-        {video && !dense && badges ? (
+        {video && !dense ? (
           <View
             style={{
               position: "absolute",
