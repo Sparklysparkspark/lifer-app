@@ -4,18 +4,32 @@ import { useTheme } from "../theme/useTheme";
 import { Icon } from "./Icon";
 import { Tap } from "./Tap";
 
-interface Props {
-  label: string;
-  /** Spoken name of the remove action ("Remove filter: golden ratio"). */
-  removeLabel: string;
-  onRemove: () => void;
-}
+type Props =
+  | {
+      label: string;
+      /** Spoken name of the remove action ("Remove filter: golden ratio"). */
+      removeLabel: string;
+      onRemove: () => void;
+    }
+  | {
+      label: string;
+      /** A toggle, like the desktop's filter pills: filled while on. */
+      selected: boolean;
+      onPress: () => void;
+    };
 
-/** A removable token. Long text wraps onto more lines instead of being cut off. */
-export function Chip({ label, removeLabel, onRemove }: Props) {
+/** A removable token, or a toggle pill. Long text wraps onto more lines instead of being cut off. */
+export function Chip(props: Props) {
   const { colors } = useTheme();
+  const toggle = "selected" in props;
+  const on = toggle && props.selected;
   return (
-    <Tap label={removeLabel} onPress={onRemove} style={{ flexShrink: 1 }}>
+    <Tap
+      label={toggle ? props.label : props.removeLabel}
+      onPress={toggle ? props.onPress : props.onRemove}
+      selected={toggle ? props.selected : undefined}
+      style={{ flexShrink: 1 }}
+    >
       <View
         style={{
           minHeight: MIN_TOUCH[Platform.OS === "ios" ? "ios" : "android"],
@@ -23,14 +37,23 @@ export function Chip({ label, removeLabel, onRemove }: Props) {
           alignItems: "center",
           gap: 8,
           paddingLeft: 14,
-          paddingRight: 12,
+          paddingRight: toggle ? 14 : 12,
           paddingVertical: 6,
           borderRadius: radius.control,
-          backgroundColor: colors.fill,
+          backgroundColor: on ? colors.accent : colors.fill,
         }}
       >
-        <Text style={{ flexShrink: 1, color: colors.ink, fontSize: type.subheadline.size }}>{label}</Text>
-        <Icon name="close" size={13} color={colors.muted} weight="semibold" />
+        <Text
+          style={{
+            flexShrink: 1,
+            color: on ? colors["accent-fg"] : colors.ink,
+            fontSize: type.subheadline.size,
+            fontWeight: on ? "600" : "400",
+          }}
+        >
+          {props.label}
+        </Text>
+        {toggle ? null : <Icon name="close" size={13} color={colors.muted} weight="semibold" />}
       </View>
     </Tap>
   );

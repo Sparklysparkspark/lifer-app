@@ -108,11 +108,22 @@ export interface ShapedPhoto extends GridPhoto {
 export interface LibraryFilter {
   /** Featured photos: each species' cover, as the desktop's Featured filter. */
   featured?: boolean;
-  /** Taxon classes of one broad group. */
+  /** Taxon classes of the chosen animal groups. */
   taxonClasses?: string[];
   tripId?: string;
   year?: string;
+  /** As the desktop's RAW files filter: hide or show only photos whose only file is a RAW. */
+  raw?: "hide" | "only";
+  /** As the desktop's Edited photos filter: only those with a RAW behind them, or none of those. */
+  edited?: "with" | "without";
+  sort?: "oldest" | "rating";
 }
+
+const ORDER = {
+  newest: "c.taken_at IS NULL, c.taken_at DESC, c.id",
+  oldest: "c.taken_at IS NULL, c.taken_at, c.id",
+  rating: "c.rating IS NULL, c.rating DESC, c.taken_at DESC, c.id",
+};
 
 /** The library newest first with each photo's shape and species, narrowed by the Gallery's filters. */
 export function libraryShapes(db: Db, filter: LibraryFilter = {}, limit = -1): Promise<ShapedPhoto[]> {
@@ -133,10 +144,14 @@ export function libraryShapes(db: Db, filter: LibraryFilter = {}, limit = -1): P
     where.push("substr(c.taken_at, 1, 4) = ?");
     params.push(filter.year);
   }
+  if (filter.raw === "hide") where.push("c.raw IS NOT 'only'");
+  if (filter.raw === "only") where.push("c.raw = 'only'");
+  if (filter.edited === "with") where.push("c.raw IS NOT NULL");
+  if (filter.edited === "without") where.push("c.raw IS NOT 'with'");
   return db.all<ShapedPhoto>(
     `SELECT c.photo_id AS photoId, c.taken_at AS takenAt, c.width, c.height, COALESCE(sp.common_name, c.scientific_name) AS name
      FROM captures c LEFT JOIN species sp ON sp.scientific_name = c.scientific_name
-     WHERE ${where.join(" AND ")} ORDER BY c.taken_at IS NULL, c.taken_at DESC, c.id LIMIT ?`,
+     WHERE ${where.join(" AND ")} ORDER BY ${ORDER[filter.sort ?? "newest"]} LIMIT ?`,
     [...params, limit],
   );
 }

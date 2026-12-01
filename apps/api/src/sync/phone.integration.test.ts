@@ -210,6 +210,34 @@ describe.skipIf(!url)("phone sync routes", () => {
     expect((await get("/sync/album-captures")).json().items).toMatchObject([{ albumId: ALBUM, captureId: CAPTURE }]);
   });
 
+  it("says whether a photo is RAW only, RAW with an edited file, or has no RAW", async () => {
+    const photo = (
+      await db.query(
+        `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nowhere/d.webp', '/nowhere/t.webp') RETURNING id`,
+        [CAPTURE],
+      )
+    ).rows[0].id;
+    await db.query(`UPDATE captures_all SET current_photo_id = $2 WHERE id = $1`, [CAPTURE, photo]);
+    const original = (kind: string) =>
+      db.query(
+        `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+         VALUES ($1, $2, $3, 'path', $4, false, $3, 1)`,
+        [USER, CAPTURE, kind, `/nowhere/x.${kind}`],
+      );
+    const raw = async () => (await get("/sync/changes")).json().items[0].photo.raw;
+    try {
+      expect(await raw()).toBeNull();
+      await original("raw");
+      expect(await raw()).toBe("only");
+      await original("jpeg");
+      expect(await raw()).toBe("with");
+    } finally {
+      await db.query(`DELETE FROM originals WHERE capture_id = $1`, [CAPTURE]);
+      await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE id = $1`, [CAPTURE]);
+      await db.query(`DELETE FROM photos WHERE id = $1`, [photo]);
+    }
+  });
+
   it("reports an edit and a deletion after the cursor, and never another user's rows", async () => {
     const { since, after } = (await get("/sync/changes")).json().last;
     const q = `?since=${encodeURIComponent(since)}&after=${after}`;

@@ -21,8 +21,9 @@ interface Props {
   photoIds: string[];
   /** One spoken label: "Birds, 212 of 480 photographed". */
   label: string;
-  hint: string;
-  onToggle: () => void;
+  /** Makes the band a button (a hint says what it does); without it the band is a heading. */
+  hint?: string;
+  onToggle?: () => void;
 }
 
 function Thumb({ id }: { id: string }) {
@@ -62,7 +63,7 @@ export function GroupBand({
   // At large text the photos give way so the name and the number keep the width.
   const large = useWindowDimensions().fontScale > 1.3;
   return (
-    <Tap label={label} hint={hint} role="button" onPress={onToggle}>
+    <Tap label={label} hint={hint} role={onToggle ? "button" : "header"} onPress={onToggle}>
       <View
         style={{
           marginHorizontal: spacing.gutter,

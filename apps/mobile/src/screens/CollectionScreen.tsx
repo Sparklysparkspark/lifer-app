@@ -3,6 +3,7 @@ import { Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-list";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal } from "../app/AppContext";
+import { groupById } from "../theme/groups";
 import { activeFilterCount, useCollectionView, type Arrange, type CardSize, type GroupBy } from "../collection/view";
 import {
   countsAsPhotographed,
@@ -30,7 +31,7 @@ import { SHOW_LABEL } from "./FiltersSheet";
 import { ARRANGE_LABEL, GROUP_BY_LABEL, SIZE_LABEL, TIER_LABEL } from "../labels";
 
 type Item =
-  | { kind: "header"; key: string; section: Section; title: string; label: string; folded: boolean; band: boolean }
+  | { kind: "header"; key: string; section: Section; title: string; label: string; band: boolean }
   | { kind: "cards"; key: string; rows: CollectionSpecies[] }
   | { kind: "row"; key: string; row: CollectionSpecies };
 
@@ -114,14 +115,12 @@ export function CollectionScreen() {
     [shown, searching, view.group, all, counts],
   );
   const bands = view.showGroupProgress && view.group === "broad";
-  const folded = useMemo(() => new Set(view.collapsed), [view.collapsed]);
   const items = useMemo<Item[]>(() => {
     const cards = (rows: CollectionSpecies[], key: string): Item[] =>
       size === "list"
         ? rows.map((row) => ({ kind: "row", key: `${key}${row.scientificName}`, row }))
         : chunk(rows, columns).map((r, i) => ({ kind: "cards", key: `${key}${i}`, rows: r }));
     if (searching || view.group === "none") return cards(shown, "s");
-    // A folded section keeps its header and drops its cards, so a 5,000 species list scrolls as a handful of rows.
     return sections.flatMap((s) => {
       const title = "key" in s.title ? t(s.title.key) : s.title.name;
       return [
@@ -131,22 +130,16 @@ export function CollectionScreen() {
           section: s,
           title,
           label: t("collection.groupLabel", { name: title, done: s.photographed, total: s.total }),
-          folded: folded.has(s.key),
           band: bands,
         },
-        ...(folded.has(s.key) ? [] : cards(s.rows, s.key)),
+        ...cards(s.rows, s.key),
       ];
     });
-  }, [shown, searching, view.group, sections, folded, size, columns, bands, t]);
-  const setFolded = (keys: string[]) => update({ collapsed: keys });
-  const toggleFold = (k: string) =>
-    setFolded(folded.has(k) ? view.collapsed.filter((x) => x !== k) : [...view.collapsed, k]);
-  // Jumping to a folded section opens it first, then scrolls once its rows exist.
+  }, [shown, searching, view.group, sections, size, columns, bands, t]);
   const jump = useRef<string | null>(null);
   const goTo = (k: string) => {
     jump.current = k;
-    if (folded.has(k)) setFolded(view.collapsed.filter((x) => x !== k));
-    else scrollToSection();
+    scrollToSection();
   };
   const scrollToSection = () => {
     const at = items.findIndex((it) => it.kind === "header" && it.section.key === jump.current);
@@ -161,7 +154,7 @@ export function CollectionScreen() {
   }).current;
   const layout = useRef(`${size}:${columns}`);
   useEffect(() => {
-    if (jump.current && !folded.has(jump.current)) return scrollToSection();
+    if (jump.current) return scrollToSection();
     if (layout.current === `${size}:${columns}`) return;
     layout.current = `${size}:${columns}`;
     const at = indexOfSpecies(items, firstVisible.current);
@@ -189,7 +182,7 @@ export function CollectionScreen() {
         GROUPS,
         view.group,
         (v) => t(GROUP_BY_LABEL[v]),
-        (group) => update({ group, collapsed: [] }),
+        (group) => update({ group }),
       ),
     },
     {
@@ -227,21 +220,11 @@ export function CollectionScreen() {
             {
               type: "action",
               label: t("collection.groupMenuItem", { name: it.title, n: it.section.rows.length }),
-              checked: !it.folded,
               onPress: () => goTo(it.section.key),
             },
           ]
         : [],
     ),
-    {
-      type: "submenu",
-      label: t("collection.foldAll"),
-      inline: true,
-      items: [
-        { type: "action", label: t("collection.collapseAll"), onPress: () => setFolded(sections.map((s) => s.key)) },
-        { type: "action", label: t("collection.expandAll"), onPress: () => setFolded([]) },
-      ],
-    },
   ];
 
   useHeader({
@@ -289,6 +272,7 @@ export function CollectionScreen() {
   const shownRegion = regionName ?? t("collection.everywhere");
   const summary = [
     view.show !== "all" ? t(SHOW_LABEL[view.show]) : null,
+    view.animals.length ? view.animals.map((g) => t(groupById(g).label)).join(", ") : null,
     taken === "here" && regionName ? t("filters.inRegion", { region: regionName }) : null,
     taken === "elsewhere" && regionName ? t("filters.outside", { region: regionName }) : null,
     view.tiers.length ? view.tiers.map((x) => t(TIER_LABEL[x])).join(", ") : null,
@@ -407,8 +391,6 @@ export function CollectionScreen() {
                 ofTotal={t("collection.ofTotal", { total: item.section.total })}
                 photoIds={bandPhotos(item.section)}
                 label={item.label}
-                hint={t(item.folded ? "collection.expandHint" : "collection.collapseHint")}
-                onToggle={() => toggleFold(item.section.key)}
               />
             ) : (
               <SectionHeader
@@ -416,9 +398,6 @@ export function CollectionScreen() {
                 count={t("collection.groupCount", { done: item.section.photographed, total: item.section.total })}
                 group={item.section.group}
                 label={item.label}
-                collapsed={item.folded}
-                onToggle={() => toggleFold(item.section.key)}
-                hint={t(item.folded ? "collection.expandHint" : "collection.collapseHint")}
               />
             )
           ) : item.kind === "row" ? (

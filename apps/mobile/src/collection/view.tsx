@@ -7,6 +7,7 @@ import {
   CLEARED_FILTERS,
   CLEARED_GALLERY,
   DEFAULT_GALLERY,
+  loadGallery,
   DEFAULT_VIEW,
   loadView,
   type CollectionView,
@@ -38,7 +39,7 @@ export function CollectionViewProvider({ children }: { children: ReactNode }) {
       (saved) => saved && setView((v) => loadView({ ...v, ...saved })),
     );
     void getMeta<Partial<GalleryView>>(db, GALLERY_KEY).then(
-      (saved) => saved && setGallery((v) => ({ ...v, ...saved })),
+      (saved) => saved && setGallery((v) => ({ ...v, ...loadGallery(saved) })),
     );
   }, [db]);
   const update = useCallback(

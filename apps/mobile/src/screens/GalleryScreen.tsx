@@ -8,7 +8,7 @@ import { choices, toggle, viewAndFilters } from "../collection/viewBar";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
-import { COLUMN_STEPS, stepColumns } from "../photos/pinch";
+import { stepColumns } from "../photos/pinch";
 import { removeSearchPart, type SearchPart } from "../search/searchParts";
 import { matchSpecies } from "../search/species";
 import { libraryShapes, monthPlaces, type LibraryFilter, type ShapedPhoto } from "../store/browse";
@@ -49,9 +49,12 @@ export function GalleryScreen() {
 
   const filter: LibraryFilter = {
     featured: view.featured || undefined,
-    taxonClasses: view.group ? classesOf(view.group) : undefined,
+    taxonClasses: view.groups.length ? view.groups.flatMap(classesOf) : undefined,
     tripId: view.trip ?? undefined,
     year: view.year ?? undefined,
+    raw: view.raw === "show" ? undefined : view.raw,
+    edited: view.edited === "any" ? undefined : view.edited,
+    sort: view.sort === "newest" ? undefined : view.sort,
   };
   const filterKey = JSON.stringify(filter);
   const filtering = filterKey !== "{}";
@@ -134,17 +137,6 @@ export function GalleryScreen() {
     items: viewAndFilters(
       t,
       [
-        {
-          type: "submenu",
-          label: t("gallery.gridSize"),
-          inline: true,
-          items: COLUMN_STEPS.map((c) => ({
-            type: "action",
-            label: t("gallery.across", { n: c }),
-            checked: !view.aspect && view.columns === c,
-            onPress: () => update({ columns: c, aspect: false }),
-          })),
-        },
         {
           type: "submenu",
           label: t("gallery.layout"),
@@ -246,7 +238,8 @@ export function GalleryScreen() {
         photos={shown}
         byMonth={!found}
         // 16 across is always one seamless grid; the chosen layout returns at fewer columns.
-        continuous={view.layout === "continuous" || (!view.aspect && view.columns >= 16)}
+        // Highest rated first isn't in date order, so it has no month headings.
+        continuous={view.layout === "continuous" || view.sort === "rating" || (!view.aspect && view.columns >= 16)}
         columns={view.columns}
         aspect={view.aspect && !found}
         places={facets?.places}

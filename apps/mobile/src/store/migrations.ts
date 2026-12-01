@@ -187,6 +187,12 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE search_regions ADD COLUMN home_country_id TEXT;
   DELETE FROM meta WHERE key LIKE 'regionSig.%';
   `,
+  // Whether a photo is RAW only, or has a RAW behind an edited file (null: no RAW, or a hub too old
+  // to say), for the Gallery's RAW filters. The capture feed is read again from the start to fill it.
+  `
+  ALTER TABLE captures ADD COLUMN raw TEXT;
+  DELETE FROM meta WHERE key = 'cursor.captures';
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

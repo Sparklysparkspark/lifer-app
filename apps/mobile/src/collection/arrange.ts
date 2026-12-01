@@ -55,6 +55,7 @@ export function filterSpecies(
     if (v.vagrant === "hide" && r.vagrant) return false;
     if (v.needsBetter && !r.needsBetterPhoto) return false;
     if (v.year && !inYear?.has(r.scientificName)) return false;
+    if (v.animals.length && !v.animals.includes(groupOf(r.taxonClass).id)) return false;
     return true;
   });
 }
@@ -63,7 +64,7 @@ export const sortSpecies = (rows: CollectionSpecies[], arrange: Arrange): Collec
   [...rows].sort(ORDER[arrange]);
 
 export interface Section {
-  /** Stable id for folding: the broad group id, or "f:" and the family group. */
+  /** Stable id: the broad group id, or "f:" and the family group. */
   key: string;
   /** A locale key ("groups.birds", "familyGroups.owls") or, for a family with no friendly name, the family itself. */
   title: { key: string } | { name: string };

@@ -73,6 +73,9 @@ export const CaptureChangeSchema = Type.Object({
       height: Nullable(Type.Integer()),
       kind: Type.String({ maxLength: 32 }),
       durationSeconds: Num,
+      /** "only" when the capture's only original is a RAW, "with" when a RAW sits beside an edited
+       *  file, null with no RAW: what the phone's RAW filters need. */
+      raw: Type.Optional(Nullable(Type.Union([Type.Literal("only"), Type.Literal("with")]))),
     }),
   ),
 });
@@ -106,7 +109,10 @@ export const CAPTURE_COLUMNS = `c.deleted_at, c.hidden_at, s.scientific_name,
   c.fingerprint, c.taken_at, c.lat, c.lon, c.camera_model, c.lens, c.focal_length_mm, c.aperture, c.shutter, c.iso,
   c.quality_rating, c.tags, c.location_label, c.location_source, c.location_accuracy_m, c.region_id, c.cull_verdict, c.cull_label, c.trip_id,
   c.life_stage, c.sex, c.plumage, c.morph, c.smart_tags_accepted, c.smart_tags_rejected,
-  p.id AS photo_id, p.width, p.height, p.kind AS photo_kind, p.duration_seconds`;
+  p.id AS photo_id, p.width, p.height, p.kind AS photo_kind, p.duration_seconds,
+  CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind = 'raw')
+    THEN CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind <> 'raw') THEN 'with' ELSE 'only' END
+  END AS raw_state`;
 
 const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
 const num = (v: string | number | null) => (v == null ? null : Number(v));
@@ -150,6 +156,7 @@ export function captureFromRow(r: QueryResultRow): CaptureChange {
           height: r.height,
           kind: r.photo_kind,
           durationSeconds: num(r.duration_seconds),
+          raw: r.raw_state ?? null,
         }
       : null,
   };

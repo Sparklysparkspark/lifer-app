@@ -117,6 +117,31 @@ describe("listCollection", () => {
 });
 
 describe("gallery reads", () => {
+  it("filters by RAW as the desktop does and sorts oldest or highest rated first", async () => {
+    const db = await life();
+    await applyCaptureChanges(
+      db,
+      [
+        cap("1", "A a", "2026-05-02T10:00:00Z", {
+          photo: { id: "p-1", width: 1, height: 1, kind: "image", raw: "only" },
+        }),
+        cap("2", "A a", "2026-05-03T10:00:00Z", {
+          photo: { id: "p-2", width: 1, height: 1, kind: "image", raw: "with" },
+        }),
+      ],
+      [],
+    );
+    const ids = async (f: Parameters<typeof libraryShapes>[1]) => (await libraryShapes(db, f)).map((p) => p.photoId);
+    expect(await ids({ raw: "hide" })).toEqual(["p-2", "p-3"]);
+    expect(await ids({ raw: "only" })).toEqual(["p-1"]);
+    // RAW-only photos stay with both edited filters.
+    expect(await ids({ edited: "with" })).toEqual(["p-2", "p-1"]);
+    expect(await ids({ edited: "without" })).toEqual(["p-1", "p-3"]);
+    expect(await ids({ sort: "oldest" })).toEqual(["p-3", "p-1", "p-2"]);
+    expect((await ids({ sort: "rating" }))[0]).toBe("p-3");
+    expect(await ids({ taxonClasses: ["aves", "mammalia"] })).toEqual(["p-2", "p-1", "p-3"]);
+  });
+
   it("shapes the library, narrows it by year, and names each month's place", async () => {
     const db = await life();
     const all = await libraryShapes(db);

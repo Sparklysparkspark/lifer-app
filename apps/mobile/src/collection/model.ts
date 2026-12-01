@@ -26,8 +26,8 @@ export interface CollectionView {
   photosTaken: PhotosTaken;
   needsBetter: boolean;
   year: string | null;
-  /** Sections folded to their header, remembered like the rest of the view. */
-  collapsed: string[];
+  /** Animal groups shown, any combination; empty shows all. */
+  animals: GroupId[];
   showRarityTags: boolean;
   showGroupProgress: boolean;
   uncollectedColour: boolean;
@@ -39,14 +39,14 @@ export const DEFAULT_VIEW: CollectionView = {
   recent: [],
   show: "all",
   arrange: "photographedFirst",
-  group: "broad",
+  group: "none",
   size: "large",
   tiers: [],
   vagrant: "any",
   photosTaken: "anywhere",
   needsBetter: false,
   year: null,
-  collapsed: [],
+  animals: [],
   showRarityTags: true,
   showGroupProgress: true,
   uncollectedColour: false,
@@ -60,12 +60,21 @@ export const CLEARED_FILTERS: Partial<CollectionView> = {
   photosTaken: "anywhere",
   needsBetter: false,
   year: null,
+  animals: [],
 };
 
-/** A saved view from any version: the old vagrants switch becomes the three-way filter. */
-export function loadView(saved: Partial<CollectionView> & { vagrants?: boolean }): CollectionView {
-  const { vagrants, ...rest } = saved;
-  return { ...DEFAULT_VIEW, ...(vagrants === false ? { vagrant: "hide" as const } : {}), ...rest };
+/** A saved view from any version: the old vagrants switch becomes the three-way filter, and a view
+ *  from when sections folded (it has `collapsed`) starts on the plain list the folding gave way to. */
+export function loadView(
+  saved: Partial<CollectionView> & { vagrants?: boolean; collapsed?: string[] },
+): CollectionView {
+  const { vagrants, collapsed, ...rest } = saved;
+  return {
+    ...DEFAULT_VIEW,
+    ...(vagrants === false ? { vagrant: "hide" as const } : {}),
+    ...rest,
+    ...(collapsed ? { group: "none" as const } : {}),
+  };
 }
 
 export const activeFilterCount = (v: CollectionView): number =>
@@ -74,6 +83,7 @@ export const activeFilterCount = (v: CollectionView): number =>
   (v.vagrant !== "any" ? 1 : 0) +
   (v.photosTaken !== "anywhere" ? 1 : 0) +
   (v.needsBetter ? 1 : 0) +
+  (v.animals.length ? 1 : 0) +
   (v.year ? 1 : 0);
 
 export interface GalleryView {
@@ -82,7 +92,13 @@ export interface GalleryView {
   layout: "date" | "continuous";
   aspect: boolean;
   featured: boolean;
-  group: GroupId | null;
+  /** Animal groups shown, any combination; empty shows all. */
+  groups: GroupId[];
+  /** Photos whose only file is a RAW: shown, left out, or the only ones shown. */
+  raw: "show" | "hide" | "only";
+  /** Edited photos by whether a RAW sits behind them (RAW-only photos are never left out by this). */
+  edited: "any" | "with" | "without";
+  sort: "newest" | "oldest" | "rating";
   trip: string | null;
   year: string | null;
 }
@@ -92,12 +108,33 @@ export const DEFAULT_GALLERY: GalleryView = {
   layout: "date",
   aspect: false,
   featured: false,
-  group: null,
+  groups: [],
+  raw: "show",
+  edited: "any",
+  sort: "newest",
   trip: null,
   year: null,
 };
 
-export const CLEARED_GALLERY: Partial<GalleryView> = { featured: false, group: null, trip: null, year: null };
+export const CLEARED_GALLERY: Partial<GalleryView> = {
+  featured: false,
+  groups: [],
+  raw: "show",
+  edited: "any",
+  trip: null,
+  year: null,
+};
 
 export const galleryFilterCount = (v: GalleryView): number =>
-  (v.featured ? 1 : 0) + (v.group ? 1 : 0) + (v.trip ? 1 : 0) + (v.year ? 1 : 0);
+  (v.featured ? 1 : 0) +
+  (v.groups.length ? 1 : 0) +
+  (v.raw !== "show" ? 1 : 0) +
+  (v.edited !== "any" ? 1 : 0) +
+  (v.trip ? 1 : 0) +
+  (v.year ? 1 : 0);
+
+/** A saved gallery view from before groups could be combined keeps its one group. */
+export function loadGallery(saved: Partial<GalleryView> & { group?: GroupId | null }): Partial<GalleryView> {
+  const { group, ...rest } = saved;
+  return rest.groups === undefined && group ? { ...rest, groups: [group] } : rest;
+}

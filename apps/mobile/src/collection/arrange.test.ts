@@ -85,6 +85,11 @@ describe("the saved view", () => {
     expect(loadView({ vagrants: true } as never).vagrant).toBe("any");
     expect(activeFilterCount({ ...DEFAULT_VIEW, vagrant: "only", photosTaken: "here", needsBetter: true })).toBe(3);
     expect(loadView({}).showRarityTags).toBe(true);
+    // A view saved when sections folded starts on the plain list; one saved since keeps its grouping.
+    expect(loadView({ group: "broad", collapsed: [] } as never).group).toBe("none");
+    expect(loadView({ group: "broad" }).group).toBe("broad");
+    expect(names(filterSpecies(rows, { ...DEFAULT_VIEW, animals: ["mammals"] }, null))).toEqual(["Ursus americanus"]);
+    expect(activeFilterCount({ ...DEFAULT_VIEW, animals: ["birds", "mammals"] })).toBe(1);
     expect(loadView({}).uncollectedColour).toBe(false);
   });
 });

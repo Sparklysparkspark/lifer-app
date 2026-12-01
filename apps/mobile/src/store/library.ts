@@ -33,7 +33,13 @@ export interface CaptureChange {
   lon?: number | null;
   cameraModel?: string | null;
   focalLengthMm?: number | null;
-  photo: { id: string; width: number | null; height: number | null; kind: string } | null;
+  photo: {
+    id: string;
+    width: number | null;
+    height: number | null;
+    kind: string;
+    raw?: "only" | "with" | null;
+  } | null;
 }
 
 /** Trashed captures leave the phone like purged ones; hidden ones stay but out of every list. */
@@ -46,14 +52,14 @@ export async function applyCaptureChanges(db: Db, items: CaptureChange[], purged
     await db.run("INSERT OR IGNORE INTO species (scientific_name) VALUES (?)", [c.scientificName]);
     await db.run(
       `INSERT INTO captures (id, photo_id, scientific_name, taken_at, location_label, tags, rating, region_id, trip_id,
-         hidden, kind, width, height, lat, lon, camera_model, focal_length_mm)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         hidden, kind, width, height, lat, lon, camera_model, focal_length_mm, raw)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET photo_id = excluded.photo_id, scientific_name = excluded.scientific_name,
          taken_at = excluded.taken_at, location_label = excluded.location_label, tags = excluded.tags,
          rating = excluded.rating, region_id = excluded.region_id, trip_id = excluded.trip_id,
          hidden = excluded.hidden, kind = excluded.kind, width = excluded.width, height = excluded.height,
          lat = excluded.lat, lon = excluded.lon, camera_model = excluded.camera_model,
-         focal_length_mm = excluded.focal_length_mm`,
+         focal_length_mm = excluded.focal_length_mm, raw = excluded.raw`,
       [
         c.id,
         c.photo?.id ?? null,
@@ -72,6 +78,7 @@ export async function applyCaptureChanges(db: Db, items: CaptureChange[], purged
         c.lon ?? null,
         c.cameraModel ?? null,
         c.focalLengthMm ?? null,
+        c.photo?.raw ?? null,
       ],
     );
   }

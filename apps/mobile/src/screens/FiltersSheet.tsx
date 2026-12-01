@@ -11,7 +11,8 @@ import { listTrips } from "../store/library";
 import { listRegions } from "../store/regions";
 import { GROUP_ORDER, groupById, type GroupId } from "../theme/groups";
 import { useTheme } from "../theme/useTheme";
-import { Button, GroupFooter, GroupHeader, InsetGroup, ListRow, Screen, Segmented, SwitchRow } from "../ui";
+import { Button, Chip, GroupFooter, GroupHeader, InsetGroup, ListRow, Screen, Segmented, SwitchRow } from "../ui";
+import { spacing } from "../theme/theme";
 import { TIER_LABEL } from "../labels";
 
 const SHOWS: Show[] = ["all", "photographed", "seen", "targets", "unseen"];
@@ -26,6 +27,37 @@ const TRAITS: Trait[] = ["any", "only", "hide"];
 const TRAIT_LABEL = { any: "filters.any", only: "filters.only", hide: "filters.hide" } as const;
 const TIERS = [...TIER_ORDER, "unrated"];
 const NAMED_GROUPS = GROUP_ORDER.filter((g) => g !== "other");
+const RAWS = ["show", "hide", "only"] as const;
+const RAW_LABEL = { show: "gallery.raw.show", hide: "gallery.raw.hide", only: "gallery.raw.only" } as const;
+const EDITS = ["any", "with", "without"] as const;
+const EDIT_LABEL = {
+  any: "gallery.editedRaw.any",
+  with: "gallery.editedRaw.with",
+  without: "gallery.editedRaw.without",
+} as const;
+const SORTS = ["newest", "oldest", "rating"] as const;
+const SORT_LABEL = {
+  newest: "gallery.sortBy.newest",
+  oldest: "gallery.sortBy.oldest",
+  rating: "gallery.sortBy.rating",
+} as const;
+
+/** The desktop's animal pills: any combination, none chosen shows every group. */
+export function AnimalChips({ chosen, onChange }: { chosen: GroupId[]; onChange: (g: GroupId[]) => void }) {
+  const { t } = useTranslation();
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: spacing.gutter }}>
+      {NAMED_GROUPS.map((g) => (
+        <Chip
+          key={g}
+          label={t(groupById(g).label)}
+          selected={chosen.includes(g)}
+          onPress={() => onChange(chosen.includes(g) ? chosen.filter((x) => x !== g) : [...chosen, g])}
+        />
+      ))}
+    </View>
+  );
+}
 
 /**
  * The one Filters sheet, for the Collection or the Gallery: what to show, as the desktop's Filters. Choices
@@ -105,7 +137,6 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
   if (gallery) {
     const g = v.gallery;
     const set = v.updateGallery;
-    const groupName = (id: GroupId | null) => (id ? t(groupById(id).label) : t("gallery.allGroups"));
     const tripName = (id: string | null) => facets?.trips.find((x) => x.id === id)?.name ?? t("gallery.allTrips");
     return (
       <Screen padded={false}>
@@ -114,16 +145,44 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
           <ListRow title={t("gallery.allPhotos")} selected={!g.featured} onPress={() => set({ featured: false })} />
           <ListRow title={t("gallery.featured")} selected={g.featured} onPress={() => set({ featured: true })} />
         </InsetGroup>
+        <GroupHeader text={t("filters.animals")} />
+        <AnimalChips chosen={g.groups} onChange={(groups) => set({ groups })} />
+        <GroupHeader text={t("gallery.files")} />
+        <InsetGroup>
+          <ListRow
+            title={t("gallery.rawFiles")}
+            accessory={
+              <Segmented
+                inline
+                label={t("gallery.rawFiles")}
+                values={RAWS.map((x) => t(RAW_LABEL[x]))}
+                selected={RAWS.indexOf(g.raw)}
+                onChange={(i) => set({ raw: RAWS[i] })}
+              />
+            }
+          />
+          <ListRow
+            title={t("gallery.edited")}
+            accessory={
+              <Segmented
+                inline
+                label={t("gallery.edited")}
+                values={EDITS.map((x) => t(EDIT_LABEL[x]))}
+                selected={EDITS.indexOf(g.edited)}
+                onChange={(i) => set({ edited: EDITS[i] })}
+              />
+            }
+          />
+        </InsetGroup>
+        <GroupFooter text={t("gallery.rawNote")} />
+        <GroupHeader text={t("gallery.sort")} />
+        <InsetGroup>
+          {SORTS.map((x) => (
+            <ListRow key={x} title={t(SORT_LABEL[x])} selected={g.sort === x} onPress={() => set({ sort: x })} />
+          ))}
+        </InsetGroup>
         <View style={{ height: 20 }} />
         <InsetGroup>
-          {choice<GroupId | null>(
-            "group",
-            t("gallery.group"),
-            groupName(g.group),
-            [null, ...NAMED_GROUPS].map((x) => ({ value: x, label: groupName(x) })),
-            (x) => x === g.group,
-            (group) => set({ group }),
-          )}
           {choice<string | null>(
             "trip",
             t("gallery.trip"),
@@ -161,6 +220,8 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
           <ListRow key={s} title={t(SHOW_LABEL[s])} selected={c.show === s} onPress={() => set({ show: s })} />
         ))}
       </InsetGroup>
+      <GroupHeader text={t("filters.animals")} />
+      <AnimalChips chosen={c.animals} onChange={(animals) => set({ animals })} />
       {region?.hubRegionId ? (
         <>
           <GroupHeader text={t("filters.photosTaken")} />
