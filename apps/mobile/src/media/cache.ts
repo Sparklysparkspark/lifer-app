@@ -84,9 +84,11 @@ interface MediaRow {
   last_used: number;
 }
 
+// A stored path is never used: iOS moves the app's folders when the app is updated, so every path is
+// rebuilt from today's folders (the file name comes from the kind and photo id alone).
 export async function cached(d: MediaDeps, kind: MediaKind, photoId: string): Promise<string | null> {
   const row = await d.db.get<MediaRow>("SELECT * FROM media WHERE photo_id = ? AND kind = ?", [photoId, kind]);
-  return row?.path ?? null;
+  return row ? mediaPath(d, kind, photoId) : null;
 }
 
 export const touch = (d: MediaDeps, kind: MediaKind, photoId: string): Promise<void> =>
@@ -105,7 +107,7 @@ export function planEviction(rows: Pick<MediaRow, "photo_id" | "kind" | "bytes" 
 }
 
 async function drop(d: MediaDeps, row: MediaRow): Promise<void> {
-  await d.fs.remove(row.path).catch(() => undefined);
+  await d.fs.remove(mediaPath(d, row.kind, row.photo_id)).catch(() => undefined);
   await d.db.run("DELETE FROM media WHERE photo_id = ? AND kind = ?", [row.photo_id, row.kind]);
 }
 

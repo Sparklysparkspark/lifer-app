@@ -5,6 +5,7 @@ import { applyCaptureChanges } from "../store/library";
 import {
   FULL_LIFETIME_MS,
   MediaHttpError,
+  cached,
   clearKind,
   downloadsAllowed,
   enforceThumbCap,
@@ -73,6 +74,16 @@ describe("eviction", () => {
 });
 
 describe("downloads", () => {
+  it("finds a saved copy in today's folders after iOS moved the app's container", async () => {
+    const { deps } = await setup();
+    await fetchMedia(deps, "thumb", "a");
+    const moved = { ...deps, dirs: { ...deps.dirs, thumb: "/new-container/thumb" } };
+    expect(await cached(moved, "thumb", "a")).toBe("/new-container/thumb/a.img");
+    const service = new MediaService(moved, () => true);
+    await service.load();
+    expect(service.thumb("a")).toBe("/new-container/thumb/a.img");
+  });
+
   it("is MR14: Wi-Fi only refuses a metered connection", async () => {
     const { deps } = await setup({ wifiOnly: true });
     expect(await downloadsAllowed({ ...deps, metered: async () => true })).toBe(false);

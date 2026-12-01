@@ -13,6 +13,7 @@ import {
   fetchFull,
   fetchMedia,
   forgetMedia,
+  mediaPath,
   referenceId,
   showcaseMissing,
   squareId,
@@ -59,7 +60,7 @@ export class MediaService {
     const rows = await this.d.db.all<{ photo_id: string; kind: MediaKind; path: string }>(
       "SELECT photo_id, kind, path FROM media WHERE kind IN ('thumb', 'view', 'phone')",
     );
-    for (const r of rows) this.known.set(`${r.kind}:${r.photo_id}`, r.path);
+    for (const r of rows) this.known.set(`${r.kind}:${r.photo_id}`, mediaPath(this.d, r.kind, r.photo_id));
   }
 
   /** Runs one hub download within MEDIA_SLOTS; `low` ones go only when no own photo is waiting. */
