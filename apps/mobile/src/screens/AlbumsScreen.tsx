@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal } from "../app/AppContext";
+import { useTripBarInset } from "../navigation/clearance";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { listAlbums } from "../store/browse";
@@ -20,6 +21,7 @@ function AlbumsList({ header }: { header: ReactNode }) {
   const nav = useNav();
   const { colors } = useTheme();
   const sizes = useSizeClass();
+  const tripBar = useTripBarInset();
   const [arrange, setArrange] = useState<Arrange>("name");
   const [query, setQuery] = useState("");
   const { data } = useLocal(listAlbums);
@@ -67,7 +69,7 @@ function AlbumsList({ header }: { header: ReactNode }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ListHeaderComponent={<View style={{ marginHorizontal: -16 }}>{header}</View>}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 0, paddingBottom: 24, gap: 16 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 0, paddingBottom: 24 + tripBar, gap: 16 }}
         columnWrapperStyle={{ gap: 12 }}
         onRefresh={app.mode === "paired" ? () => void app.sync.run() : undefined}
         refreshing={app.sync.syncing}

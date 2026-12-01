@@ -15,7 +15,7 @@ import { listRegions } from "../store/regions";
 import { groupOf } from "../theme/groups";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { Button, FloatingToolbar, Icon, Note, RoundCapsule, SeasonChart, showActions, type IconName } from "../ui";
+import { Button, Icon, Note, SeasonChart, showActions, type IconName } from "../ui";
 import { dateText } from "../format/dates";
 import { useSpeciesActions } from "./parts/useSpeciesActions";
 import { useSpeciesAbout } from "./parts/useSpeciesAbout";
@@ -77,7 +77,36 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
       headerLargeStyle: { backgroundColor: "transparent" },
       scrollEdgeEffects: { top: "hidden" },
     },
+    // Status and Share sit in the bar, grouped into one glass capsule by iOS, so nothing floats over the page.
+    // Each names what it will do; the accent tint shows the state.
     items: [
+      ...(target.status === "photographed"
+        ? []
+        : [
+            {
+              type: "button",
+              key: "seen",
+              label: t(target.status === "seen" ? "species.unmarkSeen" : "species.markSeen"),
+              icon: "seen",
+              tint: target.status === "seen" ? colors.link : undefined,
+              onPress: () => void actions.toggleSeen(target),
+            } as const,
+          ]),
+      {
+        type: "button",
+        key: "target",
+        label: t(target.isTarget ? "species.unmarkTarget" : "species.markTarget"),
+        icon: "target",
+        tint: target.isTarget ? colors.link : undefined,
+        onPress: () => void actions.toggleTarget(target),
+      },
+      {
+        type: "button",
+        key: "share",
+        label: t("common.share"),
+        icon: "share",
+        onPress: () => void Share.share({ message: name }),
+      },
       {
         type: "menu",
         key: "more",
@@ -89,22 +118,6 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
             label: t("species.openInCollection"),
             icon: "collection",
             onPress: () => nav.navigate("Tabs", { screen: "Collection" }),
-          },
-          ...(target.status === "photographed"
-            ? []
-            : [
-                {
-                  type: "action",
-                  label: t(target.status === "seen" ? "species.unmarkSeen" : "species.markSeen"),
-                  icon: "seen",
-                  onPress: () => void actions.toggleSeen(target),
-                } as const,
-              ]),
-          {
-            type: "action",
-            label: t(target.isTarget ? "species.unmarkTarget" : "species.markTarget"),
-            icon: "target",
-            onPress: () => void actions.toggleTarget(target),
           },
           {
             type: "submenu",
@@ -179,7 +192,6 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
         photos={shaped}
         underBar
         onOpen={(index) => nav.navigate("Viewer", { ids: all.map((x) => x.photoId), index })}
-        footer={<View style={{ height: 96 }} />}
         header={
           <View>
             <HeroPager
@@ -345,30 +357,6 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
           </View>
         }
       />
-      <FloatingToolbar>
-        <RoundCapsule
-          size={52}
-          items={[
-            ...(photographed
-              ? []
-              : [
-                  {
-                    icon: "seen" as const,
-                    label: t("species.seenToggle"),
-                    active: species?.status === "seen",
-                    onPress: () => void actions.toggleSeen(target),
-                  },
-                ]),
-            {
-              icon: "target",
-              label: t("species.target"),
-              active: !!mark?.isTarget,
-              onPress: () => void actions.toggleTarget(target),
-            },
-            { icon: "share", label: t("common.share"), onPress: () => void Share.share({ message: name }) },
-          ]}
-        />
-      </FloatingToolbar>
     </View>
   );
 }

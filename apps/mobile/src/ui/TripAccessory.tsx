@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useThumb } from "../photos/CachedTile";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { Icon } from "./Icon";
 import { Tap } from "./Tap";
 import { Image } from "expo-image";
 
@@ -48,17 +49,21 @@ export function TripAccessory({ trip, placement, onOpen, onMenu }: Props) {
                 borderRadius: 19,
                 overflow: "hidden",
                 backgroundColor: colors["surface-muted"],
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
               {uri ? (
                 <Image
                   source={{ uri }}
-                  style={{ flex: 1 }}
+                  style={{ width: 38, height: 38 }}
                   contentFit="cover"
                   transition={0}
                   accessibilityIgnoresInvertColors
                 />
-              ) : null}
+              ) : (
+                <Icon name="trips" size={18} color={colors.muted} />
+              )}
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>

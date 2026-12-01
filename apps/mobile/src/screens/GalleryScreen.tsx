@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { StatusBar } from "expo-status-bar";
-import { useIsFocused } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
@@ -33,7 +31,6 @@ export function GalleryScreen() {
   const nav = useNav();
   const { colors, appearance } = useTheme();
   const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
   const { gallery: view, updateGallery: update, clearGalleryFilters } = useCollectionView();
   const [photos, setPhotos] = useState<ShapedPhoto[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -132,7 +129,14 @@ export function GalleryScreen() {
 
   const empty = loaded && photos.length === 0 && !query && !filtering;
   // With photos, the title and buttons are drawn over them (GalleryHeader), not in the native bar.
-  useHeader({ title: t("tabs.gallery"), noAccount: !empty, options: { headerShown: empty } });
+  // Photos behind the title: white status text, as in Photos.
+  const continuousNow = !found && !searchOpen && gridContinuous(view);
+  const lightBar = (continuousNow || !chrome.atTop) && !empty;
+  useHeader({
+    title: t("tabs.gallery"),
+    noAccount: !empty,
+    options: { headerShown: empty, statusBarStyle: lightBar || appearance === "dark" ? "light" : "dark" },
+  });
 
   const shown: (ShapedPhoto | GridPhoto)[] = found ?? photos;
   const open = (index: number) => nav.navigate("Viewer", { ids: shown.map((p) => p.photoId), index });
@@ -195,7 +199,6 @@ export function GalleryScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
-      {focused ? <StatusBar style={onPhotos || appearance === "dark" ? "light" : "dark"} /> : null}
       <PhotoGrid
         photos={shown}
         byMonth={!found}

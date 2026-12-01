@@ -120,7 +120,6 @@
     "noPhotos": "No photos of this species yet.",
     "referenceCredit": "Reference photo: {credit}",
     "locationHidden": "Where this species was seen is never shown.",
-    "seenToggle": "Seen",
     "photographedCount": "Photographed, {n, plural, one {# photo} other {# photos}}",
     "tierIn": "{tier} in {region}",
     "tierWorldwide": "{tier} worldwide",

@@ -12,9 +12,8 @@ describe("SpeciesScreen", () => {
   it("a species you have not met: Seen is a toggle with Undo, and the facts say none yet", async () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(page("Cygnus columbianus"), h);
-    const seen = await screen.findByRole("switch", { name: "Seen" });
-    expect(seen.props.accessibilityState.checked).toBe(false);
-    await fireEvent.press(seen);
+    await screen.findByText("Tundra Swan");
+    await barItem("Mark as seen").press();
     await waitFor(async () => expect((await getMark(h.db, "Cygnus columbianus"))?.state).toBe("seen"));
     expect(await screen.findByText("Marked Tundra Swan as seen")).toBeOnTheScreen();
     expect(screen.getByText("No photos of this species yet.")).toBeOnTheScreen();
@@ -25,7 +24,8 @@ describe("SpeciesScreen", () => {
   it("toggles the target", async () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(page("Cygnus columbianus"), h);
-    await fireEvent.press(await screen.findByRole("switch", { name: "Target" }));
+    await screen.findByText("Tundra Swan");
+    await barItem("Add to targets").press();
     await waitFor(async () => expect((await getMark(h.db, "Cygnus columbianus"))?.isTarget).toBe(true));
   });
 
@@ -33,7 +33,7 @@ describe("SpeciesScreen", () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(page("Cygnus olor"), h);
     expect(await screen.findByText("Mute Swan")).toBeOnTheScreen();
-    expect(screen.queryByRole("switch", { name: "Seen" })).not.toBeOnTheScreen();
+    expect(() => barItem("Mark as seen")).toThrow();
     expect(screen.getByText("2 photos  ·  First 2 August 2026  ·  Latest 2 September 2026")).toBeOnTheScreen();
     // No description or weeks on the phone: neither section shows, not even empty.
     expect(screen.queryByText("About")).toBeNull();

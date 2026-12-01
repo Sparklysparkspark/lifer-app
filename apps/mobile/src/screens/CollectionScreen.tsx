@@ -15,6 +15,7 @@ import {
   type Section,
 } from "../collection/arrange";
 import { choices, toggle, viewAndFilters } from "../collection/viewBar";
+import { useTripBarInset } from "../navigation/clearance";
 import { useHeader, type MenuEntry } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { Scrubber, type ScrubberHandle } from "../photos/Scrubber";
@@ -55,6 +56,7 @@ const chunk = <T,>(rows: T[], n: number): T[][] => {
 
 /** The Collection: the desktop's species cards for a region, grouped, searched, with View and Filters. */
 export function CollectionScreen() {
+  const tripBar = useTripBarInset();
   const { t } = useTranslation();
   const app = useApp();
   const nav = useNav();
@@ -378,7 +380,7 @@ export function CollectionScreen() {
         ListEmptyComponent={empty}
         onRefresh={app.mode === "paired" ? () => void app.sync.run() : undefined}
         refreshing={app.sync.syncing}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24 + tripBar }}
         renderItem={({ item }) =>
           item.kind === "header" ? (
             item.band ? (

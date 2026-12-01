@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { useLocal } from "../app/AppContext";
 import { rangeText } from "../format/dates";
+import { useTripBarInset } from "../navigation/clearance";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { useFeatured } from "../photos/CachedTile";
@@ -85,7 +86,14 @@ function NowCard({
       }}
     >
       <Tap label={t("trips.nowLabel", { name: trip.name, line })} onPress={onOpen}>
-        <View style={{ minHeight: 150, backgroundColor: colors.placeholder, justifyContent: "flex-end" }}>
+        {/* A trip with no photos yet (tripCovers already falls back to its best photo) has no picture area at all. */}
+        <View
+          style={{
+            minHeight: cover ? 150 : 0,
+            backgroundColor: cover ? colors.placeholder : undefined,
+            justifyContent: "flex-end",
+          }}
+        >
           {uri ? (
             <Image
               source={{ uri }}
@@ -95,10 +103,10 @@ function NowCard({
               accessibilityIgnoresInvertColors
             />
           ) : null}
-          <View style={{ backgroundColor: PHOTO_WASH, paddingHorizontal: 16, paddingVertical: 12 }}>
+          <View style={{ backgroundColor: cover ? PHOTO_WASH : undefined, paddingHorizontal: 16, paddingVertical: 12 }}>
             <Text
               style={{
-                color: ON_BACKDROP,
+                color: cover ? ON_BACKDROP : colors.muted,
                 opacity: 0.9,
                 fontSize: type.footnote.size,
                 fontWeight: "600",
@@ -108,9 +116,17 @@ function NowCard({
             >
               {t("trips.now")}
             </Text>
-            <Text style={{ color: ON_BACKDROP, fontSize: type["title-2"].size, fontWeight: "700" }}>{trip.name}</Text>
+            <Text
+              style={{ color: cover ? ON_BACKDROP : colors.ink, fontSize: type["title-2"].size, fontWeight: "700" }}
+            >
+              {trip.name}
+            </Text>
             {line ? (
-              <Text style={{ color: ON_BACKDROP, opacity: 0.9, fontSize: type.subheadline.size }}>{line}</Text>
+              <Text
+                style={{ color: cover ? ON_BACKDROP : colors.muted, opacity: 0.9, fontSize: type.subheadline.size }}
+              >
+                {line}
+              </Text>
             ) : null}
           </View>
         </View>
@@ -199,6 +215,7 @@ export function TripsScreen({ header }: { header?: ReactNode } = {}) {
   const nav = useNav();
   const { colors } = useTheme();
   const [query, setQuery] = useState("");
+  const tripBar = useTripBarInset();
 
   useHeader({
     title: t("tabs.albums"),
@@ -248,7 +265,7 @@ export function TripsScreen({ header }: { header?: ReactNode } = {}) {
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: 32 + tripBar }}
         data={[0]}
         keyExtractor={() => "trips"}
         renderItem={() => (

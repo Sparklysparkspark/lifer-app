@@ -26,8 +26,11 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 /** Options every tab's stack shares: a large title that collapses, the canvas colour, the sage tint. */
 export function useStackOptions(): NativeStackNavigationOptions {
-  const { colors } = useTheme();
+  const { colors, appearance } = useTheme();
   return {
+    // Each screen sets the status bar (UIViewControllerBasedStatusBarAppearance): it follows Lifer's own
+    // appearance, not the phone's, so a light page never gets white status text.
+    statusBarStyle: appearance === "dark" ? "light" : "dark",
     headerLargeTitleEnabled: true,
     headerTransparent: Platform.OS === "ios",
     headerLargeStyle: { backgroundColor: colors.canvas },

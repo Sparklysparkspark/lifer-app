@@ -18,6 +18,8 @@ import { useReduceMotion } from "./viewerChrome";
 import { tileFrame } from "./zoomFrame";
 import { registerZoomOrigin, zoomOpening, type ZoomOrigin } from "./zoomOrigin";
 import { usePullRefresh } from "../ui/usePullRefresh";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TAB_BAR, useTabClearance } from "../navigation/clearance";
 import { sizeClassOf } from "../ui/sizeClass";
 
 /** Day and month in words for a tile's spoken label, "12 May 2026". */
@@ -88,6 +90,12 @@ export function PhotoGrid({
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { media } = useApp();
+  // Room under the last row: a grid laid out by hand (no automatic inset) clears the home indicator, tab bar and
+  // trip bar itself; one with the automatic inset only needs the trip bar, which that inset leaves out.
+  const clearance = useTabClearance();
+  const safeBottom = Math.max(useSafeAreaInsets().bottom, clearance);
+  const manualInset = !!underBar || topInset !== undefined;
+  const bottomRoom = manualInset ? safeBottom : Math.max(0, clearance - TAB_BAR);
   const pull = usePullRefresh(onRefresh, refreshing ?? false);
   // The heading grows with Dynamic Type and wraps to two lines; its row height is fixed so the list can skip measuring.
   const lines = scale > 1.3 ? 3 : 1;
@@ -119,8 +127,10 @@ export function PhotoGrid({
   const headerHeight = useRef(0);
   const anchor = useRef<{ index: number; y: number } | null>(null);
   const reduceMotion = useReduceMotion();
-  const latest = useRef({ grid, columns, width, photos, onVisible, topInset, reduceMotion });
-  latest.current = { grid, columns, width, photos, onVisible, topInset, reduceMotion };
+  // The bars laid over the bottom of a grid that sets its own insets: a row behind them is out of view.
+  const bottomCover = manualInset ? safeBottom : 0;
+  const latest = useRef({ grid, columns, width, photos, onVisible, topInset, reduceMotion, bottomCover });
+  latest.current = { grid, columns, width, photos, onVisible, topInset, reduceMotion, bottomCover };
 
   // The viewer grows out of a tile and flies back into it (zoomOrigin.ts): frames are the layout's own math
   // plus where the list sits in the window, so nothing is measured per tile.
@@ -149,7 +159,7 @@ export function PhotoGrid({
         return { ...tile, aspect: p.width && p.height ? p.width / p.height : tile.width / tile.height };
       },
       reveal(id) {
-        const { grid: g, topInset: inset = 0 } = latest.current;
+        const { grid: g, topInset: inset = 0, bottomCover: below } = latest.current;
         const i = indexOf(id);
         const row = i < 0 ? -1 : rowOfPhoto(g, i);
         if (row < 0) return;
@@ -159,8 +169,8 @@ export function PhotoGrid({
         const to =
           top < offsetY.current + inset
             ? top - inset
-            : bottom > offsetY.current + viewport.current
-              ? bottom - viewport.current
+            : bottom > offsetY.current + viewport.current - below
+              ? bottom - viewport.current + below
               : null;
         if (to === null) return;
         // Set now, not on the scroll event, so a frameOf straight after sees the new offset.
@@ -329,7 +339,12 @@ export function PhotoGrid({
       getItemType={(r) => r.type}
       contentInsetAdjustmentBehavior={underBar || topInset !== undefined ? "never" : "automatic"}
       keyboardDismissMode="on-drag"
-      ListFooterComponent={footer}
+      ListFooterComponent={
+        <View>
+          {footer}
+          <View style={{ height: bottomRoom }} />
+        </View>
+      }
       ListHeaderComponent={
         header || topInset ? (
           <View onLayout={(e) => (headerHeight.current = e.nativeEvent.layout.height)}>
@@ -446,7 +461,7 @@ export function PhotoGrid({
         // The track starts below a title laid over the grid.
         <View
           pointerEvents="box-none"
-          style={{ position: "absolute", top: topInset ?? 0, bottom: 0, left: 0, right: 0 }}
+          style={{ position: "absolute", top: topInset ?? 0, bottom: safeBottom, left: 0, right: 0 }}
         >
           <Scrubber
             ref={scrubber}

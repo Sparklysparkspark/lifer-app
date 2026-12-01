@@ -5,6 +5,7 @@ import { File } from "expo-file-system";
 import type { App } from "../app/AppContext";
 import { mediaPath, referenceId } from "../media/cache";
 import { mediaDirs } from "../media/expoMedia";
+import { liveZoomOrigins } from "../photos/zoomOrigin";
 import { setMeta } from "../store/meta";
 import { PAIRED_DEMO } from "./pairedDemo";
 import { navigationRef } from "../navigation/ref";
@@ -101,7 +102,7 @@ async function run(app: App, c: Command, get: () => App): Promise<void> {
       (globalThis as unknown as { __liferView?: { update(p: unknown): void } }).__liferView?.update(c.patch);
       break;
     case "reveal":
-      for (const o of (await import("../photos/zoomOrigin")).liveZoomOrigins()) o.reveal(c.photo as string);
+      for (const o of liveZoomOrigins()) o.reveal(c.photo as string);
       break;
     case "meta":
       await setMeta(app.db, c.key as string, c.value);

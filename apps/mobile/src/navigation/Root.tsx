@@ -71,7 +71,7 @@ export function FirstRun() {
 
 export function Main() {
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, appearance } = useTheme();
   const stack = useStackOptions();
   const sheet = useSheet();
   // Pushed pages keep the transparent bar; the species and viewer pages draw their own chrome over a photo.
@@ -82,7 +82,11 @@ export function Main() {
   };
   return (
     <Stack.Navigator
-      screenOptions={{ headerBackButtonDisplayMode: "minimal", contentStyle: { backgroundColor: colors.canvas } }}
+      screenOptions={{
+        headerBackButtonDisplayMode: "minimal",
+        contentStyle: { backgroundColor: colors.canvas },
+        statusBarStyle: appearance === "dark" ? "light" : "dark",
+      }}
     >
       <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
       <Stack.Screen
@@ -105,6 +109,7 @@ export function Main() {
           // Opened from a photo grid, the viewer animates itself out of the tile and back.
           animation: zoomOriginFor(route.params.ids[route.params.index] ?? "") ? "none" : "fade",
           contentStyle: { backgroundColor: "transparent" },
+          statusBarStyle: "light",
         })}
       />
       <Stack.Screen
