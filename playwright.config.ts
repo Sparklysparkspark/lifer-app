@@ -26,6 +26,8 @@ export default defineConfig({
     locale: "en-US",
     timezoneId: "UTC",
   },
+  // CI runs these in three groups on separate machines (package.json's test:e2e:<group> scripts):
+  // a new project goes in one of them.
   projects: [
     // Creates the account through the UI on an empty server and completes onboarding. It can't
     // be retried: a retry would find the account already made.

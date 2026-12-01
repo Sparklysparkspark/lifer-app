@@ -145,10 +145,17 @@ jobs:
       - run: node scripts/npm-ci-retry.mjs
       - run: npm run build -w api
 
-  e2e:
-    name: End-to-end tests
+  # The suite in three groups on three machines. The extreme, sparse, empty and search-golden
+  # projects seed their own library and account, so they run apart from the main chain.
+  e2e-shard:
+    name: End-to-end tests (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # package.json's test:e2e:<group> scripts; together they run every Playwright project.
+        group: [main, extreme, sparse-empty]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     # A database just for this job: the tests wipe it (its name must contain "e2e").
     services:
       postgres:
@@ -177,29 +184,45 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       # Builds the web app and API, then runs the tests against that production build.
-      - run: npm run test:e2e
+      - run: npm run test:e2e:${{ matrix.group }}
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.group }}
           path: |
             playwright-report/
             test-results/
           retention-days: 14
 
+  # The required check's name, passing only when every group above passed.
+  e2e:
+    name: End-to-end tests
+    needs: e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.e2e-shard.result }}" = success
+
   e2e-os:
     # Windows- and macOS-only failures (paths, process handling) otherwise first show at release.
-    # Pull requests run a smoke subset; main runs everything. Linux runs the full suite above.
-    name: End-to-end tests (${{ matrix.os }})
+    # Windows runs every group; macOS, whose runners are scarce, runs the main group only.
+    name: End-to-end tests (${{ matrix.os }}, ${{ matrix.group }})
     strategy:
       fail-fast: false
       matrix:
         # No macOS in a release's own CI: a job GitHub can't find a Mac runner for ends cancelled,
         # which continue-on-error doesn't cover, and that would skip every release job. Main runs it.
         os: ${{ github.workflow == 'Release' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-15"]') }}
+        group: [main, extreme, sparse-empty]
+        exclude:
+          - os: macos-15
+            group: extreme
+          - os: macos-15
+            group: sparse-empty
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     # Advisory on macOS: GitHub often has no Mac runner for hours, and the Mac app is still checked
     # by its desktop tests and the release build. Windows gates.
     continue-on-error: ${{ matrix.os == 'macos-15' }}
@@ -231,12 +254,7 @@ jobs:
           New-Item -Path $key -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value "$env:GITHUB_WORKSPACE\test-results\crash-dumps" -Force | Out-Null
           New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
-      - name: Smoke subset (pull requests)
-        if: github.event_name == 'pull_request'
-        run: npm run test:e2e -- first-run.spec.ts navigation.spec.ts
-      - name: Full suite
-        if: github.event_name != 'pull_request'
-        run: npm run test:e2e
+      - run: npm run test:e2e:${{ matrix.group }}
       # Names the faulting module (libvips, onnxruntime, node) of any native crash during the run.
       - name: Show native crashes (Windows)
         if: failure() && runner.os == 'Windows'
@@ -246,7 +264,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.os }}
+          name: playwright-report-${{ matrix.os }}-${{ matrix.group }}
           path: |
             playwright-report/
             test-results/

@@ -68,7 +68,7 @@ You need Docker. Each run starts a throwaway Postgres container (`lifer-e2e-post
 
 A run is offline. The database gets a small fixture catalog (`e2e/support/fixtureCatalog.ts`) instead of the downloaded one, and a local mirror (`e2e/support/mirror.ts`) serves the region packs onboarding downloads. Any other request the server makes to the internet is refused and logged in `test-results/e2e-server.log`, along with the server's own log.
 
-The tests share one server and one database, so they run one at a time, in order. `first-run.spec.ts` creates the account and saves the signed-in session, which the other specs reuse. Every test fails on an uncaught page error, a `console.error` or an error toast (`e2e/support/test.ts`).
+The tests share one server and one database, so they run one at a time, in order. `first-run.spec.ts` creates the account and saves the signed-in session, which the other specs reuse. CI splits them into three groups on separate machines, `npm run test:e2e:main`, `test:e2e:extreme` and `test:e2e:sparse-empty`, which also run one group locally; a new Playwright project goes in one of them. Every test fails on an uncaught page error, a `console.error` or an error toast (`e2e/support/test.ts`).
 
 CI runs them on every pull request. When they fail there, the run's Artifacts include the HTML report, with a trace of the retried test.
 
