@@ -1,6 +1,6 @@
 # Species matching on the phone
 
-Planned 2026-12-01. Not yet built.
+Planned 2026-12-01. Stages 2 to 5 and Compare with a species built 2026-12-01 (see Status).
 
 ## Goal
 
@@ -102,3 +102,19 @@ hint), int8 vs float16 storage parity, index diff sync, resumable download, allo
    Even float16 against the desktop's float32 changes 1 of 30 per space, at score ties the ranking
    can't settle (which frame wins the text blend, the relevance cut), so stage 4's ranking parity
    compares against the fixture's float16 expectations.
+
+## Status (2026-12-01)
+
+- Built: hub routes (`/companion/v1/model/image`, `/model/references` index and batch, `/suggest`, checklist
+  boxes and seasonality), allowlist, the `image-pixels` native module (iOS verified; Android unbuilt here),
+  phone download and Settings card, reference store, on-phone matching, Identify states, Compare with a
+  species, and the hub's check of phone suggestions at sync.
+- Parity on the iOS simulator (BioCLIP 2 int8, 30 fixture photos): whole-photo cosine median 0.989, min
+  0.969; same top pick 27 of 30, identical top 5 14 of 30. The phone's 224 px pixels alone cost little (the
+  desktop runtime on the phone's pixels gives 0.994 to 0.998); the rest is the int8 runtime on iOS, which
+  doesn't match the Mac's int8 kernels (not the onnxruntime version, not the optimisation level, not a
+  pre-optimised graph). Crops differ when the detector falls back to tiles: the desktop re-encodes each tile
+  as JPEG first. The hub's check at sync covers both. Device numbers are unverified.
+- Timing in the simulator (debug JS): 0.65 s per photo (1.9 s when tiling), model load 0.5 s; ranking a
+  6,564 species store 1.9 s in Hermes. Next: run the dot products in onnxruntime (a MatMul graph) to reach
+  the 0.5 s scoring target.
