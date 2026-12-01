@@ -2,7 +2,8 @@
 # Format, lint and typecheck before a push, so a style slip fails here in seconds instead of in CI.
 # Skip once with: git push --no-verify
 base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD~1)
-files=$( (git diff --name-only --diff-filter=d "$base" HEAD; git diff --name-only --diff-filter=d HEAD) | sort -u)
+# Only what is being pushed: uncommitted work in progress is not checked.
+files=$(git diff --name-only --diff-filter=d "$base" HEAD)
 fmt=$(printf '%s\n' $files | grep -E '\.(ts|tsx|js|mjs|cjs|json|css|ya?ml)$')
 [ -z "$fmt" ] && exit 0
 npx prettier --check $fmt || exit 1
