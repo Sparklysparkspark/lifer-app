@@ -7,6 +7,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.lifer.mobile",
+      "appleTeamId": "6NW668B62U",
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Lifer looks for your computer on this Wi-Fi so your life list can sync.",
