@@ -8,7 +8,7 @@ import { choices, toggle, viewAndFilters } from "../collection/viewBar";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
-import { stepColumns } from "../photos/pinch";
+import type { Columns } from "../photos/pinch";
 import { removeSearchPart, type SearchPart } from "../search/searchParts";
 import { matchSpecies } from "../search/species";
 import { libraryShapes, monthPlaces, type LibraryFilter, type ShapedPhoto } from "../store/browse";
@@ -159,8 +159,7 @@ export function GalleryScreen() {
   const shown: (ShapedPhoto | GridPhoto)[] = found ?? photos;
   const open = (index: number) => nav.navigate("Viewer", { ids: shown.map((p) => p.photoId), index });
   const pinch = useCallback(
-    (steps: number) => {
-      const next = stepColumns(view.columns, steps);
+    (next: Columns) => {
       if (next !== view.columns || view.aspect) update({ columns: next, aspect: false });
     },
     [view.columns, view.aspect, update],

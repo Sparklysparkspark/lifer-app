@@ -9,7 +9,7 @@ import { useTheme } from "../theme/useTheme";
 import { CachedTile } from "./CachedTile";
 import { haptics } from "../ui/haptics";
 import { buildGrid, monthAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
-import { DENSE_FROM, pinchGate } from "./pinch";
+import { DENSE_FROM, pinchGate, type Columns } from "./pinch";
 import { Scrubber, type ScrubberHandle } from "./Scrubber";
 import { usePullRefresh } from "../ui/usePullRefresh";
 import { sizeClassOf } from "../ui/sizeClass";
@@ -31,8 +31,8 @@ interface Props {
   aspect?: boolean;
   places?: Record<string, string>;
   onOpen: (index: number) => void;
-  /** Pinch out for bigger tiles (fewer columns), pinch in for smaller: called with the steps committed so far (positive: bigger). */
-  onPinch?: (steps: number) => void;
+  /** Pinch out for bigger tiles (fewer columns), pinch in for smaller: called with the column count the pinch asks for. */
+  onPinch?: (columns: Columns) => void;
   header?: ReactElement;
   /** Below the last row (clearance for a floating toolbar). */
   footer?: ReactElement;
@@ -103,17 +103,18 @@ export function PhotoGrid({
   const latest = useRef({ grid, columns, width });
   latest.current = { grid, columns, width };
 
+  // Outlives gesture rebuilds: a column change re-renders mid-pinch, and a fresh gate would count the scale again.
+  const gate = useRef(pinchGate()).current;
   const pinch = useMemo(() => {
-    const gate = pinchGate();
     return Gesture.Pinch()
       .runOnJS(true)
       .onBegin(() => {
-        gate.begin();
+        gate.begin(latest.current.columns);
         anchor.current = null;
       })
       .onUpdate((e) => {
-        const steps = gate.update(e.scale);
-        if (!steps) return;
+        const next = gate.update(e.scale);
+        if (next === null) return;
         const { grid: g, columns: c, width: w } = latest.current;
         const y = offsetY.current + e.focalY - headerHeight.current;
         let row = 0;
@@ -129,9 +130,9 @@ export function PhotoGrid({
             Animated.timing(fade, { toValue: 0.6, duration: 60, useNativeDriver: true }),
             Animated.timing(fade, { toValue: 1, duration: 140, useNativeDriver: true }),
           ]).start();
-        onPinch?.(steps);
+        onPinch?.(next);
       });
-  }, [onPinch, fade]);
+  }, [onPinch, fade, gate]);
 
   // F-4: a change of columns or width that is not a pinch (the View menu, a rotation, a fold opening) keeps the
   // photo at the top of the view there, by photo, not by row number.

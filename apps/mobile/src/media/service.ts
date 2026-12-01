@@ -27,6 +27,10 @@ import { MediaQueue } from "./queue";
 
 type Listener = (path: string) => void;
 
+/** Downloads from the hub at once, all kinds together: its phone listener refuses a phone's ninth connection
+ *  (429), and sync needs room too. */
+export const MEDIA_SLOTS = 4;
+
 export class MediaService {
   private known = new Map<string, string>();
   private watchers = new Map<string, Set<Listener>>();
@@ -36,8 +40,8 @@ export class MediaService {
   private meteredNow = false;
   private running = false;
   private squares = new Map<string, Promise<string | null>>();
-  private squareSlots = 4;
-  private squareWaiting: Array<() => void> = [];
+  private free = MEDIA_SLOTS;
+  private waiting: Array<() => void> = [];
 
   constructor(
     private readonly d: MediaDeps,
@@ -56,6 +60,19 @@ export class MediaService {
     for (const r of rows) this.known.set(`thumb:${r.photo_id}`, r.path);
   }
 
+  /** Runs one hub download within MEDIA_SLOTS. */
+  private async slot<T>(job: () => Promise<T>): Promise<T> {
+    // A woken waiter checks again: a new download may have taken the slot first.
+    while (this.free === 0) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    this.free--;
+    try {
+      return await job();
+    } finally {
+      this.free++;
+      this.waiting.shift()?.();
+    }
+  }
+
   private set(kind: MediaKind, id: string, path: string): void {
     this.known.set(`${kind}:${id}`, path);
     this.watchers.get(`${kind}:${id}`)?.forEach((l) => l(path));
@@ -71,7 +88,7 @@ export class MediaService {
 
   private async fetchThumb(id: string): Promise<string> {
     if (!this.hasHub() || !(await this.allowed())) throw new Error("not now");
-    const path = await fetchMedia(this.d, "thumb", id);
+    const path = await this.slot(() => fetchMedia(this.d, "thumb", id));
     if (++this.done % 100 === 0) void enforceThumbCap(this.d).catch(() => undefined);
     return path;
   }
@@ -108,7 +125,7 @@ export class MediaService {
     }
     if (!this.hasHub() || !(await this.allowed())) return null;
     try {
-      return await fetchMedia(this.d, "view", id);
+      return await this.slot(() => fetchMedia(this.d, "view", id));
     } catch {
       return null;
     }
@@ -117,7 +134,7 @@ export class MediaService {
   /**
    * The hub's square cut of a featured photo (1024 px, the user's crop), kept in the showcase.
    * Null when it is not saved and cannot be fetched now: the caller shows the cropped thumbnail.
-   * Four at a time, so a fast scroll through a long list does not flood the hub.
+   * Shares MEDIA_SLOTS, so a fast scroll through a long list does not flood the hub.
    */
   async square(kind: SquareKind, owner: string, photoId: string, crop: Crop | null): Promise<string | null> {
     const id = squareId(kind, owner, photoId, crop);
@@ -128,17 +145,12 @@ export class MediaService {
     if (pending) return pending;
     const job = (async () => {
       if (!(await this.allowed())) return null;
-      if (this.squareSlots === 0) await new Promise<void>((resolve) => this.squareWaiting.push(resolve));
-      this.squareSlots--;
       try {
-        const path = await fetchMedia(this.d, "phone", id);
+        const path = await this.slot(() => fetchMedia(this.d, "phone", id));
         await dropStaleSquares(this.d, kind, owner, id);
         return path;
       } catch {
         return null;
-      } finally {
-        this.squareSlots++;
-        this.squareWaiting.shift()?.();
       }
     })().finally(() => this.squares.delete(id));
     this.squares.set(id, job);
@@ -165,7 +177,7 @@ export class MediaService {
         if (!this.hasHub() || !(await this.allowed())) break;
         onProgress?.(ids.length - i);
         await settled();
-        await fetchMedia(this.d, "phone", ids[i]).catch(() => undefined);
+        await this.slot(() => fetchMedia(this.d, "phone", ids[i])).catch(() => undefined);
       }
       // The card squares of photographed species, so the Collection stays sharp offline.
       const cards = await this.d.db.all<{

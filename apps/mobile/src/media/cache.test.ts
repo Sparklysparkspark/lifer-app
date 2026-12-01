@@ -21,7 +21,7 @@ import {
   type MediaFs,
 } from "./cache";
 import { MediaQueue } from "./queue";
-import { MediaService } from "./service";
+import { MEDIA_SLOTS, MediaService } from "./service";
 
 async function setup(over: Partial<Settings> = {}, fsOver: Partial<MediaFs> = {}) {
   const db = await migratedDb();
@@ -178,6 +178,50 @@ describe("MediaQueue", () => {
     q.request("a");
     await new Promise((r) => setTimeout(r, 0));
     expect(n).toBe(2);
+  });
+});
+
+describe("hub connections", () => {
+  it("a failed photo still on screen is tried again after the wait; one that left is not", async () => {
+    const tries: string[] = [];
+    const q = new MediaQueue(async (id) => (tries.push(id), Promise.reject(new Error("429"))), 4, Date.now, 5);
+    q.request("shown");
+    q.request("gone");
+    await new Promise((r) => setTimeout(r, 0));
+    q.cancel("gone");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(tries.filter((id) => id === "shown").length).toBeGreaterThan(1);
+    expect(tries.filter((id) => id === "gone")).toEqual(["gone"]);
+    q.cancel("shown");
+  });
+
+  it("thumbnails, squares and display copies together stay within MEDIA_SLOTS downloads", async () => {
+    let open = 0;
+    let most = 0;
+    const release: (() => void)[] = [];
+    const { deps } = await setup(
+      {},
+      {
+        download: (_t, _path) =>
+          new Promise((res) => {
+            most = Math.max(most, ++open);
+            release.push(() => (open--, res(100)));
+          }),
+      },
+    );
+    const service = new MediaService(deps, () => true);
+    const photo = (n: number) => `0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f${n}`;
+    for (let n = 0; n < 4; n++) service.thumb(`t${n}`);
+    const jobs = [
+      ...[0, 1, 2, 3].map((n) => service.square("species", `S${n}`, photo(n), null)),
+      ...[0, 1, 2, 3].map((n) => service.display(`d${n}`)),
+    ];
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      release.splice(0).forEach((done) => done());
+    }
+    expect(most).toBe(MEDIA_SLOTS);
+    expect((await Promise.all(jobs)).every(Boolean)).toBe(true);
   });
 });
 

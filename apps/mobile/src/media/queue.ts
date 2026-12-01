@@ -5,6 +5,8 @@ export class MediaQueue {
   private running = 0;
   private listeners = new Set<(id: string, path: string) => void>();
   private failed = new Map<string, number>();
+  /** Requested and not cancelled: a failure is tried again while the photo is still on screen. */
+  private wanted = new Set<string>();
 
   constructor(
     private readonly work: (id: string) => Promise<string>,
@@ -14,6 +16,7 @@ export class MediaQueue {
   ) {}
 
   request(id: string): void {
+    this.wanted.add(id);
     const at = this.failed.get(id);
     if (at !== undefined && this.now() - at < this.retryAfterMs) return;
     if (this.waiting.includes(id)) return;
@@ -23,6 +26,7 @@ export class MediaQueue {
 
   /** Photos that left the screen before their turn are dropped. */
   cancel(id: string): void {
+    this.wanted.delete(id);
     this.waiting = this.waiting.filter((x) => x !== id);
   }
 
@@ -36,8 +40,16 @@ export class MediaQueue {
       const id = this.waiting.pop()!;
       this.running++;
       void this.work(id)
-        .then((path) => this.listeners.forEach((l) => l(id, path)))
-        .catch(() => this.failed.set(id, this.now()))
+        .then((path) => {
+          this.wanted.delete(id);
+          this.failed.delete(id);
+          this.listeners.forEach((l) => l(id, path));
+        })
+        .catch(() => {
+          this.failed.set(id, this.now());
+          // Nothing else asks again while a tile stays on screen, so a busy hub would leave it grey.
+          setTimeout(() => this.wanted.has(id) && this.request(id), this.retryAfterMs);
+        })
         .finally(() => {
           this.running--;
           this.pump();
