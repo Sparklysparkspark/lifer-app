@@ -41,6 +41,7 @@ import { libraryRoutes } from "./library/routes.js";
 import { watchedFoldersRoutes } from "./library/watchedFoldersRoutes.js";
 import { knownFilesRoutes } from "./uploads/knownFilesRoutes.js";
 import { storageVolumesRoutes } from "./storageVolumes/routes.js";
+import { filingQueueRoutes } from "./uploads/filingQueue.js";
 import { movedPhotosRoutes } from "./movedPhotos/routes.js";
 import { statsRoutes } from "./stats/routes.js";
 import { locateRoutes } from "./places/locate.js";
@@ -108,6 +109,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(watchedFoldersRoutes);
   await api.register(knownFilesRoutes);
   await api.register(storageVolumesRoutes);
+  await api.register(filingQueueRoutes);
   await api.register(movedPhotosRoutes);
   await api.register(statsRoutes);
   await api.register(savedSpotRoutes);

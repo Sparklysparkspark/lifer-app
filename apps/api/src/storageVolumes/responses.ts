@@ -13,6 +13,7 @@ export const StorageVolumeList = Open({
       mountPath: Type.String(),
       rootPath: Nullable(Type.String()),
       connected: Type.Boolean(),
+      freeBytes: Type.Optional(Nullable(Type.Number({ description: "Free space while connected" }))),
       lastSeenAt: DateTime(),
       isDefault: Type.Boolean(),
       managedByEnv: Type.Boolean({ description: "Declared in the server's environment, not editable here" }),

@@ -138,7 +138,9 @@ describe.skipIf(!url)("settings routes", () => {
     layout,
     topFolder: null,
     subfolder: true,
-    volumeId: null,
+    volumeIds: [],
+    multiDrive: "fill",
+    keepFreeGb: 20,
     folder: null,
     ...more,
   });
@@ -161,7 +163,7 @@ describe.skipIf(!url)("settings routes", () => {
     ["an unknown level", { edit: rule(["group", "camera"]) }, "Unknown folder level"],
     ["a date with no date in it", { edit: rule(["date:--"]) }, "Unknown folder level"],
     ["a fixed folder that climbs out", { edit: rule(["fixed:.."]) }, "Unknown folder level"],
-    ["a drive that isn't the user's", { edit: rule(["species"], { volumeId: USER }) }, "Unknown drive"],
+    ["a drive that isn't the user's", { edit: rule(["species"], { volumeIds: [USER] }) }, "Unknown drive"],
     [
       "a folder outside the library",
       { edit: rule(["species"], { folder: "/etc" }) },
@@ -211,7 +213,15 @@ describe.skipIf(!url)("settings routes", () => {
     const kind = (k: string) => body.kinds.find((x: { kind: string }) => x.kind === k);
     expect(kind("raw")).toMatchObject({
       verdict: "organized",
-      rule: { layout: ["year", "date"], topFolder: "RAW", subfolder: false, volumeId: null, folder: real },
+      rule: {
+        layout: ["year", "date"],
+        topFolder: "RAW",
+        subfolder: false,
+        volumeIds: [],
+        multiDrive: "fill",
+        keepFreeGb: 20,
+        folder: real,
+      },
     });
     expect(kind("raw").examples[0].startsWith(path.join(real, "RAW", "2024"))).toBe(true);
     expect(kind("edit")).toMatchObject({

@@ -1,13 +1,14 @@
 // Where a Lifer-managed original was filed, and where it goes when its species changes or the
-// library is reorganized. Each kind of file follows its own filing rule (users.filing_rules). A
-// managed file always stays under the folder it was filed under (its root): the main library
-// (ORIGINALS_DIR), a chosen drive's or library root's "Lifer Originals" folder, a filing rule's own
-// folder, or a trip's destination folder. It never moves to another drive or out of a trip, unless
-// its photo's trip changed (reorganizeOriginals.ts's followTrip).
+// library is reorganized. Each kind of file follows its own filing rule (users.filing_rules): the
+// library, a folder, or one or more drives (filled in turn, or each file copied to every one). A
+// file whose drive isn't connected is held in the library drive's holding folder and moved on by
+// filingQueue.ts once it is. A species change keeps a file under the folder it was filed under (its
+// root); Reorganize also moves files between drives to follow their rule.
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
-import { ORIGINALS_DIR } from "@lifer/core/config.js";
+import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { formatBytes, freeSpace, ROOM_MARGIN } from "@lifer/core/lib/freeSpace.js";
 import { isWithin, isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
@@ -38,7 +39,7 @@ export function filingKindFor(subfolder: Subfolder, cameraJpeg = false): FilingK
   return cameraJpeg ? "cameraJpeg" : "edit";
 }
 
-const KIND_WORD: Record<FilingKind, string> = {
+export const KIND_WORD: Record<FilingKind, string> = {
   raw: "RAWs",
   cameraJpeg: "camera JPEGs",
   edit: "photos",
@@ -46,65 +47,196 @@ const KIND_WORD: Record<FilingKind, string> = {
   audio: "sound recordings",
 };
 
-/** A filing rule's drive or folder isn't there, so nothing of that kind is filed. */
-export class FilingDriveMissingError extends Error {
+/** Files waiting for their drive, on the library's drive. Never a filing root, so nothing else
+ *  refiles them while they wait. */
+export const HOLD_DIR = path.join(DATA_DIR, ".lifer-held");
+export const isHeld = (file: string) => isWithinResolved(HOLD_DIR, file);
+
+/** Neither the rule's drive nor the library's drive has room for the file. */
+export class FilingNoRoomError extends Error {
   statusCode = 409;
-  code = "drive_not_connected";
-  constructor(label: string, kind: FilingKind) {
-    super(`Connect ${label} to import ${KIND_WORD[kind]}, or change where they go in Settings > Library.`);
-  }
+  code = "no_room";
 }
 
-/** Where the kind's rule files new files, on which drive. A drive removed from Library locations
- *  falls back to the library; one that's only unplugged throws FilingDriveMissingError. */
+/** A move or copy owed to a drive (or a folder) that isn't connected, or a copy for "copy to
+ *  every drive": queued with the file's row (captureRows.ts insertOriginal). */
+export interface PendingTransfer {
+  action: "move" | "copy";
+  volumeId: string | null;
+  folder: string | null;
+  kind: FilingKind;
+}
+
+export interface FilingTarget {
+  base: string;
+  volume: ChosenVolume | null;
+  transfers: PendingTransfer[];
+}
+
+// "Use another drive this time": per user, another drive stands in for a missing one while it's
+// missing, for an hour after it was last used.
+// shortcut: held in memory, so a restart forgets it and files wait for the rule's own drive again.
+const SUBSTITUTE_MS = 60 * 60 * 1000;
+const substitutes = new Map<string, { to: string; at: number }>();
+export function substituteDrive(userId: string, from: string, to: string | null): void {
+  if (to) substitutes.set(`${userId}:${from}`, { to, at: Date.now() });
+  else substitutes.delete(`${userId}:${from}`);
+}
+function substituted(userId: string, id: string): string {
+  const s = substitutes.get(`${userId}:${id}`);
+  if (!s || Date.now() - s.at > SUBSTITUTE_MS) return id;
+  s.at = Date.now();
+  return s.to;
+}
+
+/** Where a file goes on a drive: the rule's folder there, or its "Lifer Originals" folder. */
+export const ruleBaseOn = (rule: Pick<FilingRule, "folder">, dest: ChosenVolume): ChosenVolume => {
+  const base = rule.folder ? path.join(dest.mountPath, rule.folder) : dest.baseDir;
+  return { ...dest, baseDir: base };
+};
+
+/** Files a held file in the holding folder, after checking the library's drive has room. */
+async function hold(
+  label: string,
+  kind: FilingKind,
+  bytes: number,
+  transfers: PendingTransfer[],
+): Promise<FilingTarget> {
+  const free = bytes > 0 ? await freeSpace(DATA_DIR) : null;
+  if (free != null && free < bytes * ROOM_MARGIN)
+    throw new FilingNoRoomError(
+      `${label} isn't connected and there's no room to keep its ${KIND_WORD[kind]} until it is: ` +
+        `they need ${formatBytes(bytes)} and ${formatBytes(free)} is free. Connect ${label}, or free up space.`,
+    );
+  return { base: path.join(HOLD_DIR, kind), volume: null, transfers };
+}
+
+/** Where the kind's rule files a new file of `bytes`, on which drive, and what's owed to drives
+ *  that aren't connected. A drive removed from Library locations is left out (none left: the
+ *  library); a missing one gets the file later. `holdBytes` is checked against the library's
+ *  drive when the file has to wait there. */
 async function ruleTarget(
   userId: string,
   rule: FilingRule,
   kind: FilingKind,
-): Promise<{ base: string; volume: ChosenVolume | null }> {
-  if (rule.volumeId) {
-    const dest = await resolveChosenVolumeDestination(userId, rule.volumeId);
-    if (dest) {
-      const base = rule.folder ? path.join(dest.mountPath, rule.folder) : dest.baseDir;
-      return { base, volume: { ...dest, baseDir: base } };
-    }
-    const known = await pool.query<{ label: string }>(
-      `SELECT label FROM storage_volumes WHERE id = $1 AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
-      [rule.volumeId, userId],
+  bytes: number,
+  holdBytes = bytes,
+): Promise<FilingTarget> {
+  if (rule.volumeIds.length > 0) {
+    const subs = rule.volumeIds.map((id) => substituted(userId, id));
+    const known = await pool.query<{ id: string; label: string }>(
+      `SELECT id, label FROM storage_volumes WHERE id = ANY($1::uuid[]) AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
+      [[...rule.volumeIds, ...subs], userId],
     );
-    if (known.rows[0]) throw new FilingDriveMissingError(known.rows[0].label, kind);
-    return { base: ORIGINALS_DIR, volume: null };
+    const labelOf = (id: string) => known.rows.find((r) => r.id === id)?.label;
+    const drives: Array<{ id: string; label: string; dest: ChosenVolume | null }> = [];
+    for (const [i, ruleId] of rule.volumeIds.entries()) {
+      // A drive picked to stand in for this one ("Use another drive this time") only while it's missing.
+      let id = ruleId;
+      let dest = labelOf(id) ? await resolveChosenVolumeDestination(userId, id) : null;
+      if (!dest && subs[i] !== ruleId && labelOf(subs[i])) {
+        const stand = await resolveChosenVolumeDestination(userId, subs[i]);
+        if (stand) [id, dest] = [subs[i], stand];
+      }
+      const label = labelOf(id);
+      if (!label || drives.some((d) => d.id === id)) continue;
+      drives.push({ id, label, dest: dest && ruleBaseOn(rule, dest) });
+    }
+    if (drives.length === 0) return { base: ORIGINALS_DIR, volume: null, transfers: [] };
+    const owed = (action: "move" | "copy", id: string): PendingTransfer => ({
+      action,
+      volumeId: id,
+      folder: null,
+      kind,
+    });
+    if (rule.multiDrive === "mirror" && drives.length > 1) {
+      const primary = drives.find((d) => d.dest);
+      if (!primary)
+        return hold(
+          drives[0].label,
+          kind,
+          holdBytes,
+          drives.map((d, i) => owed(i === 0 ? "move" : "copy", d.id)),
+        );
+      const copies = drives.filter((d) => d !== primary).map((d) => owed("copy", d.id));
+      return { base: primary.dest!.baseDir, volume: primary.dest, transfers: copies };
+    }
+    // Fill one, then the next: the first connected drive that keeps its margin free after this file.
+    const keep = rule.keepFreeGb * 1e9;
+    for (const d of drives) {
+      if (!d.dest) continue;
+      const free = await freeSpace(d.dest.mountPath);
+      if (free == null || free - bytes * ROOM_MARGIN >= keep)
+        return { base: d.dest.baseDir, volume: d.dest, transfers: [] };
+    }
+    const missing = drives.find((d) => !d.dest);
+    if (missing) return hold(missing.label, kind, holdBytes, [owed("move", missing.id)]);
+    throw new FilingNoRoomError(
+      `${drives.map((d) => d.label).join(", ")} ${drives.length > 1 ? "are" : "is"} full for ${KIND_WORD[kind]}. ` +
+        "Add a drive in Settings > Library > Where files go, or free up space.",
+    );
   }
   // A folder on this computer, or on a drive that isn't registered: writing into a missing mount
   // would make a plain folder on the main drive.
   if (rule.folder) {
-    if (!isReadableDir(rule.folder)) throw new FilingDriveMissingError(path.basename(rule.folder), kind);
-    return { base: rule.folder, volume: null };
+    if (!isReadableDir(rule.folder))
+      return hold(path.basename(rule.folder), kind, holdBytes, [
+        { action: "move", volumeId: null, folder: rule.folder, kind },
+      ]);
+    return { base: rule.folder, volume: null, transfers: [] };
   }
-  return { base: ORIGINALS_DIR, volume: null };
+  return { base: ORIGINALS_DIR, volume: null, transfers: [] };
 }
 
-/** The folder a new file of this kind is filed under and the drive it's on: a trip's own folder
- *  or the drive picked for this import win, then the kind's filing rule, then the library. With
- *  speciesFolder, the one place that decides where a file goes. */
+/** The folder a new file of this kind is filed under, the drive it's on, and any moves or copies
+ *  owed to drives that aren't connected: a trip's own folder or the drive picked for this import
+ *  win, then the kind's filing rule, then the library. `bytes` is the file's size, for the free
+ *  space checks. With speciesFolder, the one place that decides where a file goes. */
 export async function filingTarget(
   userId: string,
   kind: FilingKind,
-  picked: { tripBaseDir?: string | null; chosenVolume?: ChosenVolume | null },
+  picked: { tripBaseDir?: string | null; chosenVolume?: ChosenVolume | null; bytes?: number },
   settings?: UserFileSettings,
-): Promise<{ base: string; volume: ChosenVolume | null }> {
-  if (picked.tripBaseDir) return { base: picked.tripBaseDir, volume: picked.chosenVolume ?? null };
-  if (picked.chosenVolume) return { base: picked.chosenVolume.baseDir, volume: picked.chosenVolume };
-  // shortcut: one drive per rule and a missing drive fails the import; phase 2 of
-  // docs/plans/split-folder-layouts.md adds several drives, spill or mirror, and holding files until connected.
+): Promise<FilingTarget> {
+  if (picked.tripBaseDir) return { base: picked.tripBaseDir, volume: picked.chosenVolume ?? null, transfers: [] };
+  if (picked.chosenVolume) return { base: picked.chosenVolume.baseDir, volume: picked.chosenVolume, transfers: [] };
   const s = settings ?? (await getUserFileSettings(userId));
-  return ruleTarget(userId, filingRuleFor(s.rules, kind), kind);
+  return ruleTarget(userId, filingRuleFor(s.rules, kind), kind, picked.bytes ?? 0);
+}
+
+/** Where Reorganize puts a managed original of `kind` now on `volumeId`: its own drive when the
+ *  rule lists it and it's connected, else where a new file would go. A target that isn't connected
+ *  comes back under HOLD_DIR with the move in `transfers`; the file itself stays where it is. */
+export async function reorganizeTarget(
+  userId: string,
+  settings: UserFileSettings,
+  kind: FilingKind,
+  volumeId: string | null,
+  bytes: number,
+): Promise<FilingTarget> {
+  const rule = filingRuleFor(settings.rules, kind);
+  if (volumeId && rule.volumeIds.includes(volumeId)) {
+    const dest = await resolveChosenVolumeDestination(userId, volumeId);
+    if (dest) {
+      const volume = ruleBaseOn(rule, dest);
+      const copies: PendingTransfer[] =
+        rule.multiDrive === "mirror"
+          ? rule.volumeIds
+              .filter((id) => id !== volumeId)
+              .map((id) => ({ action: "copy", volumeId: id, folder: null, kind }))
+          : [];
+      return { base: volume.baseDir, volume, transfers: copies };
+    }
+  }
+  return ruleTarget(userId, rule, kind, bytes, 0);
 }
 
 /** The folders filing rules file into on a drive mounted at `mountPath` (null: this computer). */
 function ruleRoots(settings: UserFileSettings, volumeId: string | null, mountPath: string | null): string[] {
   return Object.values(settings.rules)
-    .filter((r): r is FilingRule => !!r?.folder && r.volumeId === volumeId)
+    .filter(
+      (r): r is FilingRule => !!r?.folder && (volumeId ? r.volumeIds.includes(volumeId) : r.volumeIds.length === 0),
+    )
     .map((r) => (mountPath ? path.join(mountPath, r.folder!) : r.folder!));
 }
 
@@ -151,7 +283,8 @@ export async function locateManagedOriginal(
   roots.push({ dir: mountPath ? path.join(mountPath, VOLUME_ORIGINALS_SUBDIR) : ORIGINALS_DIR, trip: false });
   for (const dir of ruleRoots(await getUserFileSettings(userId), row.volume_id, mountPath))
     roots.push({ dir, trip: false });
-  const root = roots.find((r) => isWithinResolved(r.dir, filePath)) ?? null;
+  // A held file waits for its drive (filingQueue.ts); nothing else refiles it.
+  const root = isHeld(filePath) ? null : (roots.find((r) => isWithinResolved(r.dir, filePath)) ?? null);
   return { path: filePath, mountPath, root: root?.dir ?? null, tripRoot: root?.trip ?? false };
 }
 
@@ -239,9 +372,7 @@ export async function speciesFolder(
   });
 }
 
-// shortcut: Reorganize applies each kind's layout within the file's own root and never moves it to
-// another drive or rule folder; phase 2 of docs/plans/split-folder-layouts.md queues those moves.
-/** The folder the kind's filing rule files a managed original in, under its own root: what
+/** The folder the kind's filing rule files a managed original in, under `location.root`: what
  *  Reorganize applies. A trip's own folder never gets the trip or location levels, as trip
  *  imports file it. Null for a file outside every root Lifer knows. */
 export async function organizedFolderFor(
@@ -318,7 +449,8 @@ export async function moveManagedOriginalToSpeciesFolder(
   const row = res.rows[0];
   if (!row || !row.managed) return null;
   const location = await locateManagedOriginal(userId, row);
-  if (!location || !existsSync(location.path)) return null;
+  // A held file is filed in its species' folder when it reaches its drive.
+  if (!location || !existsSync(location.path) || isHeld(location.path)) return null;
 
   const sourceDir = path.dirname(location.path);
   const settings = await getUserFileSettings(userId);
@@ -400,7 +532,7 @@ export async function folderLayoutExample(
   kind: FilingKind = "edit",
 ): Promise<{ path: string; sample: boolean }> {
   const current = await getUserFileSettings(userId);
-  const full: FilingRule = { ...rule, volumeId: null, folder: null };
+  const full: FilingRule = { ...rule, volumeIds: [], multiDrive: "fill", keepFreeGb: 0, folder: null };
   const settings = { ...current, rules: { ...current.rules, edit: full, [kind]: full } };
   const subfolder: Subfolder =
     kind === "raw" ? "RAW" : kind === "video" ? "Video" : kind === "audio" ? "Audio" : "Adjusted";

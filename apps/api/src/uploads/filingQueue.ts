@@ -1,0 +1,403 @@
+// Files waiting for a drive: held in the library drive's holding folder because their rule's drive
+// wasn't connected, or a copy owed to a "copy to every drive" drive. A poll notices a waiting
+// drive appear and moves or copies its files onto it, one at a time: each is copied and verified
+// (size and hash), recorded, and only then removed from where it waited, so an unplugged drive or
+// a crash leaves every file either moved and recorded or still waiting.
+import { existsSync } from "node:fs";
+import { mkdir, stat } from "node:fs/promises";
+import path from "node:path";
+import type { FastifyInstance } from "fastify";
+import type { PoolClient } from "pg";
+import { Type } from "typebox";
+import { filingRuleFor, FILING_KINDS, type FilingKind } from "@lifer/shared";
+import { pool, withTransaction } from "@lifer/core/db.js";
+import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
+import { log } from "@lifer/core/lib/log.js";
+import { uniqueDestination } from "@lifer/core/lib/safeFs.js";
+import { copyVerified, hashFile } from "@lifer/core/lib/verifiedCopy.js";
+import { requireAuth } from "../auth/session.js";
+import { createJob, describeError, runningJobNames, type JobContext } from "../lib/job.js";
+import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
+import { linkOrCopyOriginal, moveOriginal, removeOriginal } from "../lib/originalsWrite.js";
+import { Nullable, Ok, Uuid, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
+import { getUserFileSettings } from "../lib/userFileSettings.js";
+import {
+  isReadableDir,
+  resolveChosenVolumeDestination,
+  resolveOriginalPath,
+  type ChosenVolumeDestination,
+} from "../storageVolumes/resolve.js";
+import { captureTimeFromTags, metadataGoesInFile, readExifTags } from "./exif.js";
+import { HOLD_DIR, isHeld, ruleBaseOn, speciesFolder, subfolderFor, substituteDrive } from "./managedFolders.js";
+import type { PendingTransfer } from "./managedFolders.js";
+import { moveSidecars } from "./sidecarNames.js";
+
+type Queryable = Pick<PoolClient, "query">;
+
+/** Queues what a file's rule still owes drives that weren't connected (managedFolders.ts
+ *  filingTarget), in the transaction that saves the file's row. A copy already made isn't owed. */
+export async function queueTransfers(
+  db: Queryable,
+  userId: string,
+  originalId: string,
+  transfers: PendingTransfer[],
+): Promise<void> {
+  for (const t of transfers)
+    await db.query(
+      `INSERT INTO filing_queue (user_id, original_id, volume_id, folder, action, filing_kind)
+       SELECT $1, $2, $3, $4, $5, $6
+        WHERE NOT EXISTS (SELECT 1 FROM original_copies WHERE original_id = $2 AND volume_id = $3)
+       ON CONFLICT (original_id, COALESCE(volume_id::text, folder)) DO NOTHING`,
+      [userId, originalId, t.volumeId, t.folder, t.action, t.kind],
+    );
+  if (transfers.length > 0) nudgeFilingQueue();
+}
+
+interface QueueRow {
+  id: string;
+  user_id: string;
+  original_id: string;
+  volume_id: string | null;
+  folder: string | null;
+  action: "move" | "copy";
+  filing_kind: FilingKind;
+}
+
+interface Target {
+  /** A connected drive, or null for a folder on this computer. */
+  volume: ChosenVolumeDestination | null;
+  label: string;
+  base: string;
+}
+
+/** Where a waiting row's files go now, or null while its drive or folder isn't there. */
+async function targetFor(row: QueueRow): Promise<Target | null> {
+  if (row.folder)
+    return isReadableDir(row.folder) ? { volume: null, label: path.basename(row.folder), base: row.folder } : null;
+  const dest = await resolveChosenVolumeDestination(row.user_id, row.volume_id!);
+  if (!dest) return null;
+  const label = await pool.query<{ label: string }>(`SELECT label FROM storage_volumes WHERE id = $1`, [row.volume_id]);
+  // The rule's folder on that drive while the rule still lists it; else its "Lifer Originals".
+  const rule = filingRuleFor((await getUserFileSettings(row.user_id)).rules, row.filing_kind);
+  const volume = rule.volumeIds.includes(row.volume_id!) ? ruleBaseOn(rule, dest) : dest;
+  return { volume, label: label.rows[0]?.label ?? "", base: volume.baseDir };
+}
+
+const sameFile = async (a: string, b: string) =>
+  (await stat(a)).size === (await stat(b)).size && (await hashFile(a)) === (await hashFile(b));
+
+/** Moves or copies one waiting file onto its drive. Throws to leave it waiting. */
+async function transferOne(row: QueueRow, target: Target): Promise<void> {
+  const res = await pool.query<{
+    ref: string;
+    kind: string;
+    volume_id: string | null;
+    volume_relative_path: string | null;
+    species_id: string | null;
+    taken_at: Date | null;
+    location_label: string | null;
+    region_id: string | null;
+    trip_id: string | null;
+  }>(
+    `SELECT o.ref, o.kind, o.volume_id, o.volume_relative_path, COALESCE(c.species_id, o.species_id) AS species_id,
+            c.taken_at, c.location_label, c.region_id, c.trip_id
+       FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id
+      WHERE o.id = $1`,
+    [row.original_id],
+  );
+  const o = res.rows[0];
+  if (!o) return; // deleted meanwhile; its row went with it
+  const resolved = await resolveOriginalPath(o);
+  if (!resolved.path) throw new Error(`Its file is on ${resolved.volumeLabel ?? "a drive"}, which isn't connected`);
+  const from = resolved.path;
+  if (!existsSync(from)) throw new Error("The file isn't where Lifer saved it");
+  if (!o.species_id) throw new Error("The file has no species to file it under");
+  const settings = await getUserFileSettings(row.user_id);
+  const layout = filingRuleFor(settings.rules, row.filing_kind).layout;
+  const dated = layout.some((l) => /^(year|month|date|wildlifeYear)$|^date/.test(l));
+  const folder = await speciesFolder(
+    row.user_id,
+    o.species_id,
+    target.base,
+    {
+      subfolder: subfolderFor(o.kind),
+      takenAt: o.taken_at,
+      wallClock: dated ? (captureTimeFromTags(await readExifTags(from).catch(() => ({})))?.wallClock ?? null) : null,
+      locationLabel: o.location_label,
+      regionId: o.region_id,
+      tripId: o.trip_id,
+      cameraJpeg: row.filing_kind === "cameraJpeg",
+    },
+    settings,
+  );
+  await mkdir(folder, { recursive: true });
+  const name = path.basename(from);
+  // A run cut short after copying but before recording leaves the very same file there: adopt it.
+  const planned = path.join(folder, name);
+  const adopt = existsSync(planned) && (await sameFile(from, planned));
+  const dest = adopt ? planned : await uniqueDestination(folder, name);
+  const where = (file: string) =>
+    target.volume
+      ? { volumeId: target.volume.volumeId, rel: file.slice(target.volume.mountPath.length) }
+      : { volumeId: null, rel: null };
+  const { volumeId, rel } = where(dest);
+
+  if (row.action === "copy") {
+    if (!target.volume) throw new Error("A copy needs a drive");
+    const hash = adopt ? await hashFile(dest) : (await copyVerified(from, dest)).sha256;
+    try {
+      await withTransaction(async (client) => {
+        await client.query(
+          `INSERT INTO original_copies (original_id, volume_id, volume_relative_path, content_hash)
+           VALUES ($1, $2, $3, $4) ON CONFLICT (original_id, volume_id) DO NOTHING`,
+          [row.original_id, volumeId, rel, hash],
+        );
+        await client.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
+      });
+    } catch (err) {
+      if (!adopt) await removeOriginal(dest).catch(() => {});
+      throw err;
+    }
+    return;
+  }
+
+  const commit = async () => {
+    await withTransaction(async (client) => {
+      // Only while the row still points where this run read it: a concurrent move wins.
+      const moved = await client.query(
+        `UPDATE originals SET ref = $1, volume_id = $2, volume_relative_path = $3
+          WHERE id = $4 AND ref = $5`,
+        [dest, volumeId, rel, row.original_id, o.ref],
+      );
+      if (moved.rowCount === 0) throw new Error("The file moved while it was being copied");
+      await client.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
+    });
+  };
+  if (adopt) {
+    await commit();
+    await removeOriginal(from).catch((err: unknown) => log.warn({ err, ref: from }, "[filing-queue] Old copy left"));
+  } else await moveOriginal(from, dest, commit);
+  await moveSidecars(from, dest, metadataGoesInFile(from), async (sidecar, to) => {
+    await linkOrCopyOriginal(sidecar, to);
+    await removeOriginal(sidecar);
+  }).catch((err: unknown) => log.warn({ err, ref: from }, "[filing-queue] Couldn't move a sidecar"));
+  if (isHeld(from)) await removeEmptyDirsUpward(path.dirname(from), HOLD_DIR).catch(() => {});
+}
+
+interface QueueExtra {
+  /** The drive files are going to now. */
+  label: string | null;
+  moved: number;
+  failed: number;
+}
+
+export const filingQueueJob = createJob<QueueExtra, QueueExtra>("filing-queue", { label: null, moved: 0, failed: 0 });
+
+/** One pass: every waiting file whose drive is connected now, drive by drive. */
+async function runQueue(ctx: JobContext<QueueExtra, QueueExtra>): Promise<QueueExtra> {
+  const rows = (
+    await pool.query<QueueRow>(
+      `SELECT id, user_id, original_id, volume_id, folder, action, filing_kind FROM filing_queue ORDER BY created_at, id`,
+    )
+  ).rows;
+  const groups = new Map<string, QueueRow[]>();
+  for (const r of rows) {
+    const key = `${r.user_id}:${r.volume_id ?? r.folder}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const totals = { label: null as string | null, moved: 0, failed: 0 };
+  let processed = 0;
+  const ready: Array<{ rows: QueueRow[]; target: Target }> = [];
+  for (const g of groups.values()) {
+    const target = await targetFor(g[0]);
+    if (target) ready.push({ rows: g, target });
+  }
+  ctx.update({ phase: "moving", total: ready.reduce((n, g) => n + g.rows.length, 0), processed: 0 });
+  for (const { rows: group, target } of ready) {
+    totals.label = target.label;
+    for (const row of group) {
+      ctx.throwIfCancelled();
+      ctx.update({ label: target.label, currentItem: null });
+      try {
+        await transferOne(row, target);
+        totals.moved++;
+        await pool.query(`UPDATE filing_queue SET last_error = NULL WHERE id = $1`, [row.id]);
+      } catch (err) {
+        totals.failed++;
+        const message = err instanceof DiskFullError ? `${target.label} is full` : describeError(err);
+        log.warn({ err, original: row.original_id }, "[filing-queue] A file couldn't reach its drive");
+        await pool.query(`UPDATE filing_queue SET last_error = $1 WHERE id = $2`, [message, row.id]);
+        // A full or unplugged drive fails every file after this one the same way.
+        if (err instanceof DiskFullError || !(await targetFor(row))) break;
+      }
+      ctx.update({ processed: ++processed, moved: totals.moved, failed: totals.failed });
+    }
+  }
+  return totals;
+}
+
+// A library move or reorganize rewrites paths under the queue's feet, so it waits for them.
+const PAUSE_JOBS = ["storage-move", "reorganize-originals", "refile-originals"];
+const POLL_MS = 15_000;
+
+/** Starts a pass when a waiting file's drive is connected. */
+async function tick(): Promise<void> {
+  if (filingQueueJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
+  const targets = await pool.query<QueueRow>(
+    `SELECT DISTINCT ON (user_id, COALESCE(volume_id::text, folder)) id, user_id, original_id, volume_id, folder, action, filing_kind
+       FROM filing_queue`,
+  );
+  for (const row of targets.rows) {
+    if (await targetFor(row)) {
+      filingQueueJob.start(runQueue);
+      return;
+    }
+  }
+}
+
+let nudge: NodeJS.Timeout | null = null;
+/** Looks again shortly: new files were queued, or a drive may have just been connected. */
+export function nudgeFilingQueue(): void {
+  if (nudge) return;
+  nudge = setTimeout(() => {
+    nudge = null;
+    tick().catch((err: unknown) => log.warn({ err }, "[filing-queue] check failed"));
+  }, 1500);
+  nudge.unref?.();
+}
+
+/** One pass now, waiting for it: for tests and callers that need the files placed. */
+export async function processFilingQueue(): Promise<void> {
+  filingQueueJob.start(runQueue);
+  await filingQueueJob.settled();
+}
+
+export function startFilingQueue(): void {
+  setInterval(
+    () => void tick().catch((err: unknown) => log.warn({ err }, "[filing-queue] check failed")),
+    POLL_MS,
+  ).unref();
+  nudgeFilingQueue();
+}
+
+/** What waits for each drive or folder, for the Activity tray. */
+export async function waitingFiles(userId: string) {
+  const res = await pool.query<{
+    volume_id: string | null;
+    folder: string | null;
+    label: string | null;
+    kinds: FilingKind[];
+    moves: number;
+    copies: number;
+    failed: number;
+    last_error: string | null;
+    newest: Date;
+  }>(
+    `SELECT q.volume_id, q.folder, sv.label, array_agg(DISTINCT q.filing_kind) AS kinds,
+            count(*) FILTER (WHERE q.action = 'move')::int AS moves,
+            count(*) FILTER (WHERE q.action = 'copy')::int AS copies,
+            count(*) FILTER (WHERE q.last_error IS NOT NULL)::int AS failed,
+            (array_agg(q.last_error) FILTER (WHERE q.last_error IS NOT NULL))[1] AS last_error,
+            max(q.created_at) AS newest
+       FROM filing_queue q LEFT JOIN storage_volumes sv ON sv.id = q.volume_id
+      WHERE q.user_id = $1
+      GROUP BY q.volume_id, q.folder, sv.label
+      ORDER BY sv.label NULLS LAST, q.folder`,
+    [userId],
+  );
+  const out = [];
+  for (const r of res.rows) {
+    const connected = r.folder
+      ? isReadableDir(r.folder)
+      : !!(await resolveChosenVolumeDestination(userId, r.volume_id!));
+    out.push({
+      volumeId: r.volume_id,
+      folder: r.folder,
+      label: r.label ?? path.basename(r.folder ?? ""),
+      connected,
+      kinds: r.kinds,
+      moves: r.moves,
+      copies: r.copies,
+      failed: r.failed,
+      lastError: r.last_error,
+      newest: r.newest.toISOString(),
+      // Queued this recently: part of the import going on now.
+      recent: Date.now() - r.newest.getTime() < 15 * 60 * 1000,
+    });
+  }
+  return out;
+}
+
+const Waiting = Type.Object({
+  volumeId: Nullable(Uuid()),
+  folder: Nullable(Type.String()),
+  label: Type.String(),
+  connected: Type.Boolean(),
+  kinds: Type.Array(Type.Enum([...FILING_KINDS])),
+  moves: Type.Integer({ description: "Files held in the library until the drive is connected" }),
+  copies: Type.Integer({ description: "Copies owed to a copy-to-every-drive drive" }),
+  failed: Type.Integer(),
+  lastError: Nullable(Type.String()),
+  newest: Type.String({ format: "date-time", description: "When the latest of them was queued" }),
+  recent: Type.Boolean({ description: "Some were queued in the last 15 minutes, by the import going on now" }),
+});
+
+export async function filingQueueRoutes(fastify: FastifyInstance): Promise<void> {
+  const app = withSchemas(fastify);
+
+  app.get(
+    "/filing/queue",
+    {
+      preValidation: requireAuth,
+      schema: {
+        response: replies(
+          Type.Object({
+            ...jobStatusFields(
+              Type.Object({ label: Nullable(Type.String()), moved: Type.Integer(), failed: Type.Integer() }),
+            ),
+            label: Nullable(Type.String()),
+            moved: Type.Integer(),
+            failed: Type.Integer(),
+            waiting: Type.Array(Waiting),
+          }),
+        ),
+      },
+    },
+    async (request) => {
+      // A look at the drives on every poll, so a drive plugged in is noticed within seconds.
+      nudgeFilingQueue();
+      return { ...filingQueueJob.status, waiting: await waitingFiles(request.user!.id) };
+    },
+  );
+
+  // "Use another drive this time": files waiting for `from` go to `to` now, and so do this
+  // import's next ones while `from` is missing.
+  app.post(
+    "/filing/queue/redirect",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object({ from: Uuid(), to: Uuid() }, { additionalProperties: false }),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { from, to } = request.body;
+      const known = await pool.query(
+        `SELECT 1 FROM storage_volumes WHERE id = $1 AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
+        [to, userId],
+      );
+      if (known.rows.length === 0) return reply.code(400).send({ error: "Unknown drive" });
+      substituteDrive(userId, from, to);
+      await pool.query(
+        `UPDATE filing_queue q SET volume_id = $3, last_error = NULL
+          WHERE q.user_id = $1 AND q.volume_id = $2 AND q.action = 'move'
+            AND NOT EXISTS (SELECT 1 FROM filing_queue o WHERE o.original_id = q.original_id AND o.volume_id = $3)`,
+        [userId, from, to],
+      );
+      nudgeFilingQueue();
+      return { ok: true };
+    },
+  );
+}

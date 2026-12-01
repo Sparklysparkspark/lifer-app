@@ -11161,6 +11161,180 @@
         }
       }
     },
+    "/filing/queue": {
+      "get": {
+        "summary": "GET /filing/queue",
+        "tags": ["filing"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result",
+                    "label",
+                    "moved",
+                    "failed",
+                    "waiting"
+                  ],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["label", "moved", "failed"],
+                          "properties": {
+                            "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "moved": { "type": "integer" },
+                            "failed": { "type": "integer" }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "label": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "moved": { "type": "integer" },
+                    "failed": { "type": "integer" },
+                    "waiting": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "volumeId",
+                          "folder",
+                          "label",
+                          "connected",
+                          "kinds",
+                          "moves",
+                          "copies",
+                          "failed",
+                          "lastError",
+                          "newest",
+                          "recent"
+                        ],
+                        "properties": {
+                          "volumeId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                          "folder": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "label": { "type": "string" },
+                          "connected": { "type": "boolean" },
+                          "kinds": {
+                            "type": "array",
+                            "items": { "enum": ["edit", "raw", "cameraJpeg", "video", "audio"] }
+                          },
+                          "moves": {
+                            "type": "integer",
+                            "description": "Files held in the library until the drive is connected"
+                          },
+                          "copies": { "type": "integer", "description": "Copies owed to a copy-to-every-drive drive" },
+                          "failed": { "type": "integer" },
+                          "lastError": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "newest": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "When the latest of them was queued"
+                          },
+                          "recent": {
+                            "type": "boolean",
+                            "description": "Some were queued in the last 15 minutes, by the import going on now"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/filing/queue/redirect": {
+      "post": {
+        "summary": "POST /filing/queue/redirect",
+        "tags": ["filing"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["from", "to"],
+                "properties": {
+                  "from": { "type": "string", "format": "uuid" },
+                  "to": { "type": "string", "format": "uuid" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/gallery": {
       "get": {
         "summary": "Photos with filters, a page at a time (up to 500); prefer GET /captures for syncing",
@@ -17460,6 +17634,92 @@
             "content": {
               "application/json": {
                 "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/import-in-place": {
+      "post": {
+        "summary": "POST /library/import-in-place",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["folders"],
+                "properties": {
+                  "folders": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 1,
+                    "maxItems": 20
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/import-in-place/status": {
+      "get": {
+        "summary": "GET /library/import-in-place/status",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["queued", "waitingForSpecies", "scanning"],
+                  "properties": {
+                    "queued": { "type": "integer", "description": "Folders still to import" },
+                    "waitingForSpecies": { "type": "boolean" },
+                    "scanning": { "type": "boolean", "description": "One of them is being imported now" }
+                  }
+                }
               }
             }
           },
@@ -27342,7 +27602,15 @@
                       "properties": {
                         "edit": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -27355,15 +27623,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -27380,7 +27654,15 @@
                         },
                         "raw": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -27393,15 +27675,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -27418,7 +27706,15 @@
                         },
                         "cameraJpeg": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -27431,15 +27727,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -27456,7 +27758,15 @@
                         },
                         "video": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -27469,15 +27779,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -27494,7 +27810,15 @@
                         },
                         "audio": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -27507,15 +27831,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -28518,7 +28848,7 @@
                 "properties": {
                   "edit": {
                     "type": "object",
-                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "required": ["layout", "topFolder", "subfolder", "volumeIds", "multiDrive", "keepFreeGb", "folder"],
                     "properties": {
                       "layout": {
                         "type": "array",
@@ -28531,15 +28861,21 @@
                         "type": "boolean",
                         "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                       },
-                      "volumeId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": "The drive or library root; null for this computer or the library"
-                          },
-                          { "type": "null" }
-                        ]
+                      "volumeIds": {
+                        "type": "array",
+                        "items": { "type": "string", "format": "uuid" },
+                        "maxItems": 20,
+                        "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                      },
+                      "multiDrive": {
+                        "enum": ["fill", "mirror"],
+                        "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                      },
+                      "keepFreeGb": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000,
+                        "description": "Fill mode moves on below this free space"
                       },
                       "folder": {
                         "anyOf": [
@@ -28556,7 +28892,7 @@
                   },
                   "raw": {
                     "type": "object",
-                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "required": ["layout", "topFolder", "subfolder", "volumeIds", "multiDrive", "keepFreeGb", "folder"],
                     "properties": {
                       "layout": {
                         "type": "array",
@@ -28569,15 +28905,21 @@
                         "type": "boolean",
                         "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                       },
-                      "volumeId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": "The drive or library root; null for this computer or the library"
-                          },
-                          { "type": "null" }
-                        ]
+                      "volumeIds": {
+                        "type": "array",
+                        "items": { "type": "string", "format": "uuid" },
+                        "maxItems": 20,
+                        "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                      },
+                      "multiDrive": {
+                        "enum": ["fill", "mirror"],
+                        "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                      },
+                      "keepFreeGb": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000,
+                        "description": "Fill mode moves on below this free space"
                       },
                       "folder": {
                         "anyOf": [
@@ -28594,7 +28936,7 @@
                   },
                   "cameraJpeg": {
                     "type": "object",
-                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "required": ["layout", "topFolder", "subfolder", "volumeIds", "multiDrive", "keepFreeGb", "folder"],
                     "properties": {
                       "layout": {
                         "type": "array",
@@ -28607,15 +28949,21 @@
                         "type": "boolean",
                         "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                       },
-                      "volumeId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": "The drive or library root; null for this computer or the library"
-                          },
-                          { "type": "null" }
-                        ]
+                      "volumeIds": {
+                        "type": "array",
+                        "items": { "type": "string", "format": "uuid" },
+                        "maxItems": 20,
+                        "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                      },
+                      "multiDrive": {
+                        "enum": ["fill", "mirror"],
+                        "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                      },
+                      "keepFreeGb": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000,
+                        "description": "Fill mode moves on below this free space"
                       },
                       "folder": {
                         "anyOf": [
@@ -28632,7 +28980,7 @@
                   },
                   "video": {
                     "type": "object",
-                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "required": ["layout", "topFolder", "subfolder", "volumeIds", "multiDrive", "keepFreeGb", "folder"],
                     "properties": {
                       "layout": {
                         "type": "array",
@@ -28645,15 +28993,21 @@
                         "type": "boolean",
                         "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                       },
-                      "volumeId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": "The drive or library root; null for this computer or the library"
-                          },
-                          { "type": "null" }
-                        ]
+                      "volumeIds": {
+                        "type": "array",
+                        "items": { "type": "string", "format": "uuid" },
+                        "maxItems": 20,
+                        "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                      },
+                      "multiDrive": {
+                        "enum": ["fill", "mirror"],
+                        "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                      },
+                      "keepFreeGb": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000,
+                        "description": "Fill mode moves on below this free space"
                       },
                       "folder": {
                         "anyOf": [
@@ -28670,7 +29024,7 @@
                   },
                   "audio": {
                     "type": "object",
-                    "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                    "required": ["layout", "topFolder", "subfolder", "volumeIds", "multiDrive", "keepFreeGb", "folder"],
                     "properties": {
                       "layout": {
                         "type": "array",
@@ -28683,15 +29037,21 @@
                         "type": "boolean",
                         "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                       },
-                      "volumeId": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": "The drive or library root; null for this computer or the library"
-                          },
-                          { "type": "null" }
-                        ]
+                      "volumeIds": {
+                        "type": "array",
+                        "items": { "type": "string", "format": "uuid" },
+                        "maxItems": 20,
+                        "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                      },
+                      "multiDrive": {
+                        "enum": ["fill", "mirror"],
+                        "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                      },
+                      "keepFreeGb": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000,
+                        "description": "Fill mode moves on below this free space"
                       },
                       "folder": {
                         "anyOf": [
@@ -28727,7 +29087,15 @@
                       "properties": {
                         "edit": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -28740,15 +29108,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -28765,7 +29139,15 @@
                         },
                         "raw": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -28778,15 +29160,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -28803,7 +29191,15 @@
                         },
                         "cameraJpeg": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -28816,15 +29212,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -28841,7 +29243,15 @@
                         },
                         "video": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -28854,15 +29264,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -28879,7 +29295,15 @@
                         },
                         "audio": {
                           "type": "object",
-                          "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                          "required": [
+                            "layout",
+                            "topFolder",
+                            "subfolder",
+                            "volumeIds",
+                            "multiDrive",
+                            "keepFreeGb",
+                            "folder"
+                          ],
                           "properties": {
                             "layout": {
                               "type": "array",
@@ -28892,15 +29316,21 @@
                               "type": "boolean",
                               "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                             },
-                            "volumeId": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "format": "uuid",
-                                  "description": "The drive or library root; null for this computer or the library"
-                                },
-                                { "type": "null" }
-                              ]
+                            "volumeIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "maxItems": 20,
+                              "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                            },
+                            "multiDrive": {
+                              "enum": ["fill", "mirror"],
+                              "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                            },
+                            "keepFreeGb": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100000,
+                              "description": "Fill mode moves on below this free space"
                             },
                             "folder": {
                               "anyOf": [
@@ -29008,7 +29438,15 @@
                           "driveLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "rule": {
                             "type": "object",
-                            "required": ["layout", "topFolder", "subfolder", "volumeId", "folder"],
+                            "required": [
+                              "layout",
+                              "topFolder",
+                              "subfolder",
+                              "volumeIds",
+                              "multiDrive",
+                              "keepFreeGb",
+                              "folder"
+                            ],
                             "properties": {
                               "layout": {
                                 "type": "array",
@@ -29021,15 +29459,21 @@
                                 "type": "boolean",
                                 "description": "Ends in Lifer's RAW, Adjusted, Video or Audio folder"
                               },
-                              "volumeId": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "format": "uuid",
-                                    "description": "The drive or library root; null for this computer or the library"
-                                  },
-                                  { "type": "null" }
-                                ]
+                              "volumeIds": {
+                                "type": "array",
+                                "items": { "type": "string", "format": "uuid" },
+                                "maxItems": 20,
+                                "description": "The drives or library roots, in the order they fill; empty for this computer or the library"
+                              },
+                              "multiDrive": {
+                                "enum": ["fill", "mirror"],
+                                "description": "With two or more drives: fill one then the next, or copy each file to every drive"
+                              },
+                              "keepFreeGb": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100000,
+                                "description": "Fill mode moves on below this free space"
                               },
                               "folder": {
                                 "anyOf": [
@@ -30096,6 +30540,7 @@
                     "skipped": { "type": "integer" },
                     "failed": { "type": "integer" },
                     "total": { "type": "integer" },
+                    "waiting": { "type": "integer", "description": "Queued for a drive that isn't connected" },
                     "lastError": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                   },
                   "additionalProperties": true
@@ -30132,6 +30577,61 @@
                   "type": "object",
                   "required": ["cancelled"],
                   "properties": { "cancelled": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/settings/reorganize-originals/preview": {
+      "get": {
+        "summary": "GET /settings/reorganize-originals/preview",
+        "tags": ["settings"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["moves"],
+                  "properties": {
+                    "moves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind", "to", "count", "waiting"],
+                        "properties": {
+                          "kind": { "enum": ["edit", "raw", "cameraJpeg", "video", "audio"] },
+                          "to": {
+                            "anyOf": [
+                              { "type": "string", "description": "The drive or folder; null for the library" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "count": { "type": "integer" },
+                          "waiting": {
+                            "type": "boolean",
+                            "description": "That drive isn't connected, so the files wait for it"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -36111,6 +36611,12 @@
                           "mountPath": { "type": "string" },
                           "rootPath": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "connected": { "type": "boolean" },
+                          "freeBytes": {
+                            "anyOf": [
+                              { "type": "number", "description": "Free space while connected" },
+                              { "type": "null" }
+                            ]
+                          },
                           "lastSeenAt": { "type": "string", "format": "date-time" },
                           "isDefault": { "type": "boolean" },
                           "managedByEnv": {

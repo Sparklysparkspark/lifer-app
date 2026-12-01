@@ -6,6 +6,8 @@ import { pool } from "@lifer/core/db.js";
 import type { CullMarks } from "@lifer/shared";
 import type { ExtractedExif } from "./exif.js";
 import { regionForPhotoPlace } from "../regions/photoPlace.js";
+import { queueTransfers } from "./filingQueue.js";
+import type { PendingTransfer } from "./managedFolders.js";
 
 type Queryable = Pick<PoolClient, "query">;
 
@@ -101,6 +103,8 @@ export interface OriginalInsert {
   exifFingerprint?: FingerprintPair | null;
   volumeId?: string | null;
   volumeRelativePath?: string | null;
+  /** Moves or copies its filing rule still owes drives that weren't connected (filingQueue.ts). */
+  transfers?: PendingTransfer[];
 }
 
 // When an import last added a file, so background file checks can wait for imports to finish.
@@ -142,5 +146,7 @@ export async function insertOriginal(db: Queryable, o: OriginalInsert): Promise<
       fp?.fileId ?? null,
     ],
   );
-  return res.rows[0].id;
+  const id = res.rows[0].id;
+  if (o.transfers?.length) await queueTransfers(db, o.userId, id, o.transfers);
+  return id;
 }

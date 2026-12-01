@@ -10,6 +10,8 @@ import { desktopOnly } from "../settings/requireDesktopMode.js";
 import { listMountedVolumes, mountPathFor, getVolumeId, isSameVolumeAsDataDir } from "./volumeIdentity.js";
 import { isReadableDir, registerDrive } from "./resolve.js";
 import { DATA_DIR } from "@lifer/core/config.js";
+import { freeSpace } from "@lifer/core/lib/freeSpace.js";
+import { nudgeFilingQueue } from "../uploads/filingQueue.js";
 import path from "node:path";
 import { AddedStorageVolume, LibraryLocation, LibraryLocationList, StorageVolumeList } from "./responses.js";
 import { connectShare, libraryLocations } from "./networkShares.js";
@@ -55,6 +57,7 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
             mountPath: row.root_path!,
             rootPath: row.root_path,
             connected: isReadableDir(row.root_path!),
+            freeBytes: await freeSpace(row.root_path!),
             lastSeenAt: row.last_seen_at,
             isDefault: false,
             managedByEnv: true,
@@ -80,11 +83,14 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
           mountPath: connected ? match!.mountPath : row.last_known_mount_path,
           rootPath: null,
           connected,
+          freeBytes: connected ? await freeSpace(match!.mountPath) : null,
           lastSeenAt: connected ? new Date().toISOString() : row.last_seen_at,
           isDefault: row.is_default,
           managedByEnv: false,
         });
       }
+      // A drive just connected may have files waiting for it.
+      if (results.some((v) => v.connected)) nudgeFilingQueue();
       return { volumes: results };
     },
   );

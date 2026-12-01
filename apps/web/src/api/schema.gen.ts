@@ -12073,6 +12073,183 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/filing/queue": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /filing/queue */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              running: boolean;
+              phase: string | null;
+              downloadedBytes: number | null;
+              totalBytes: number | null;
+              processed: number | null;
+              total: number | null;
+              currentItem: string | null;
+              error: string | null;
+              finishedAt: number | null;
+              cancelRequested: boolean;
+              cancelled: boolean;
+              result: {
+                label: string | null;
+                moved: number;
+                failed: number;
+              } | null;
+              label: string | null;
+              moved: number;
+              failed: number;
+              waiting: {
+                volumeId: string | null;
+                folder: string | null;
+                label: string;
+                connected: boolean;
+                kinds: ("edit" | "raw" | "cameraJpeg" | "video" | "audio")[];
+                /** @description Files held in the library until the drive is connected */
+                moves: number;
+                /** @description Copies owed to a copy-to-every-drive drive */
+                copies: number;
+                failed: number;
+                lastError: string | null;
+                /**
+                 * Format: date-time
+                 * @description When the latest of them was queued
+                 */
+                newest: string;
+                /** @description Some were queued in the last 15 minutes, by the import going on now */
+                recent: boolean;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/filing/queue/redirect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /filing/queue/redirect */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            from: string;
+            /** Format: uuid */
+            to: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/gallery": {
     parameters: {
       query?: never;
@@ -17451,6 +17628,146 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/import-in-place": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/import-in-place */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            folders: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/import-in-place/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /library/import-in-place/status */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Folders still to import */
+              queued: number;
+              waitingForSpecies: boolean;
+              /** @description One of them is being imported now */
+              scanning: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -30120,7 +30437,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 raw?: {
@@ -30128,7 +30453,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 cameraJpeg?: {
@@ -30136,7 +30469,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 video?: {
@@ -30144,7 +30485,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 audio?: {
@@ -30152,7 +30501,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
               };
@@ -31663,7 +32020,15 @@ export interface paths {
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
-              volumeId: string | null;
+              /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+              volumeIds: string[];
+              /**
+               * @description With two or more drives: fill one then the next, or copy each file to every drive
+               * @enum {unknown}
+               */
+              multiDrive: "fill" | "mirror";
+              /** @description Fill mode moves on below this free space */
+              keepFreeGb: number;
               folder: string | null;
             };
             raw?: {
@@ -31671,7 +32036,15 @@ export interface paths {
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
-              volumeId: string | null;
+              /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+              volumeIds: string[];
+              /**
+               * @description With two or more drives: fill one then the next, or copy each file to every drive
+               * @enum {unknown}
+               */
+              multiDrive: "fill" | "mirror";
+              /** @description Fill mode moves on below this free space */
+              keepFreeGb: number;
               folder: string | null;
             };
             cameraJpeg?: {
@@ -31679,7 +32052,15 @@ export interface paths {
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
-              volumeId: string | null;
+              /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+              volumeIds: string[];
+              /**
+               * @description With two or more drives: fill one then the next, or copy each file to every drive
+               * @enum {unknown}
+               */
+              multiDrive: "fill" | "mirror";
+              /** @description Fill mode moves on below this free space */
+              keepFreeGb: number;
               folder: string | null;
             };
             video?: {
@@ -31687,7 +32068,15 @@ export interface paths {
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
-              volumeId: string | null;
+              /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+              volumeIds: string[];
+              /**
+               * @description With two or more drives: fill one then the next, or copy each file to every drive
+               * @enum {unknown}
+               */
+              multiDrive: "fill" | "mirror";
+              /** @description Fill mode moves on below this free space */
+              keepFreeGb: number;
               folder: string | null;
             };
             audio?: {
@@ -31695,7 +32084,15 @@ export interface paths {
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
-              volumeId: string | null;
+              /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+              volumeIds: string[];
+              /**
+               * @description With two or more drives: fill one then the next, or copy each file to every drive
+               * @enum {unknown}
+               */
+              multiDrive: "fill" | "mirror";
+              /** @description Fill mode moves on below this free space */
+              keepFreeGb: number;
               folder: string | null;
             };
           };
@@ -31715,7 +32112,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 raw?: {
@@ -31723,7 +32128,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 cameraJpeg?: {
@@ -31731,7 +32144,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 video?: {
@@ -31739,7 +32160,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
                 audio?: {
@@ -31747,7 +32176,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
               };
@@ -31843,7 +32280,15 @@ export interface paths {
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
-                  volumeId: string | null;
+                  /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                  volumeIds: string[];
+                  /**
+                   * @description With two or more drives: fill one then the next, or copy each file to every drive
+                   * @enum {unknown}
+                   */
+                  multiDrive: "fill" | "mirror";
+                  /** @description Fill mode moves on below this free space */
+                  keepFreeGb: number;
                   folder: string | null;
                 };
               } & {
@@ -33175,6 +33620,8 @@ export interface paths {
               skipped?: number;
               failed?: number;
               total?: number;
+              /** @description Queued for a drive that isn't connected */
+              waiting?: number;
               lastError?: string | null;
             } & {
               [key: string]: unknown;
@@ -33275,6 +33722,78 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/settings/reorganize-originals/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /settings/reorganize-originals/preview */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              moves: {
+                /** @enum {unknown} */
+                kind: "edit" | "raw" | "cameraJpeg" | "video" | "audio";
+                to: string | null;
+                count: number;
+                /** @description That drive isn't connected, so the files wait for it */
+                waiting: boolean;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -40444,6 +40963,7 @@ export interface paths {
                 mountPath: string;
                 rootPath: string | null;
                 connected: boolean;
+                freeBytes?: number | null;
                 /** Format: date-time */
                 lastSeenAt: string;
                 isDefault: boolean;

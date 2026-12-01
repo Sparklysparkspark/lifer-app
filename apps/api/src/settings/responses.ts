@@ -2,6 +2,7 @@
 // type the web app's calls; fields not listed still pass through.
 import { Type } from "typebox";
 import { LoadProgress, Nullable, Open, Uuid, jobStatusFields } from "../lib/schema.js";
+import { FILING_KINDS } from "@lifer/shared";
 import { SpeciesNameDisplay } from "./speciesNameDisplay.js";
 
 /** Folder levels, outermost first (packages/shared/src/folderLayout.ts LayoutLevel). */
@@ -13,7 +14,14 @@ export const FilingRule = Type.Object(
     layout: FolderLayout,
     topFolder: Nullable(Type.String({ maxLength: 120 })),
     subfolder: Type.Boolean({ description: "Ends in Lifer's RAW, Adjusted, Video or Audio folder" }),
-    volumeId: Nullable(Uuid({ description: "The drive or library root; null for this computer or the library" })),
+    volumeIds: Type.Array(Uuid(), {
+      maxItems: 20,
+      description: "The drives or library roots, in the order they fill; empty for this computer or the library",
+    }),
+    multiDrive: Type.Enum(["fill", "mirror"], {
+      description: "With two or more drives: fill one then the next, or copy each file to every drive",
+    }),
+    keepFreeGb: Type.Number({ minimum: 0, maximum: 100000, description: "Fill mode moves on below this free space" }),
     folder: Nullable(
       Type.String({
         maxLength: 2000,
@@ -115,7 +123,19 @@ export const ReorganizeOutcome = Open({
   skipped: Type.Optional(Type.Integer()),
   failed: Type.Optional(Type.Integer()),
   total: Type.Optional(Type.Integer()),
+  waiting: Type.Optional(Type.Integer({ description: "Queued for a drive that isn't connected" })),
   lastError: Type.Optional(Nullable(Type.String())),
+});
+
+export const ReorganizePreview = Type.Object({
+  moves: Type.Array(
+    Type.Object({
+      kind: Type.Enum([...FILING_KINDS]),
+      to: Nullable(Type.String({ description: "The drive or folder; null for the library" })),
+      count: Type.Integer(),
+      waiting: Type.Boolean({ description: "That drive isn't connected, so the files wait for it" }),
+    }),
+  ),
 });
 
 /** The move's outcome, or `started` with ?background=1 (then poll the status route). */

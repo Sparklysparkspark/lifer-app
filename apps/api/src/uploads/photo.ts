@@ -67,10 +67,16 @@ import {
   filingTarget,
   moveManagedOriginalToSpeciesFolder,
   speciesFolder,
+  type PendingTransfer,
   type Subfolder,
 } from "./managedFolders.js";
 import { insertCapture, insertOriginal, markImportedByKey } from "./captureRows.js";
-import { findEditedVersionTarget, linkImportedVersionTx, type EditedVersionTarget } from "./versionGrouping.js";
+import {
+  classifyFile,
+  findEditedVersionTarget,
+  linkImportedVersionTx,
+  type EditedVersionTarget,
+} from "./versionGrouping.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
 
 type UploadMode = "store" | "link";
@@ -208,6 +214,8 @@ interface PhotoMetadata {
   exifFingerprint: ExifFingerprint;
   marks: CullMarks;
   hidden: boolean;
+  /** Straight from the camera: no editor's software or derivation in its XMP. */
+  cameraOriginal: boolean;
 }
 
 type RawRef = { id: string; ref: string; managed: boolean };
@@ -220,12 +228,15 @@ interface PreparedFiles {
   originalRef: string;
   managed: boolean;
   volumeTag: { volumeId: string | null; volumeRelativePath: string | null };
+  /** Moves or copies still owed to drives that weren't connected. */
+  transfers: PendingTransfer[];
   raw: {
     dest: string;
     hash: string;
     size: number;
     volumeId: string | null;
     volumeRelativePath: string | null;
+    transfers: PendingTransfer[];
   } | null;
   working: WorkingImage;
   /** The card crop the import screen already found for this photo, if it did. */
@@ -427,6 +438,7 @@ export async function importPhoto(
     exifFingerprint: await computeExifFingerprint(source.path, tags),
     marks,
     hidden: decision === "hide",
+    cameraOriginal: classifyFile(source.fileName ?? source.path, tags as Record<string, unknown>).role === "original",
   };
 
   // An edited copy of a RAW already imported joins that photo as a version, under its species,
@@ -559,19 +571,21 @@ async function prepareFiles(
     let managed = false;
     let rawFiled: PreparedFiles["raw"] = null;
     let filedVolume: ChosenVolume | null = null;
+    let transfers: PendingTransfer[] = [];
     if (target.mode === "store") {
       const settings = await getUserFileSettings(target.userId);
-      // shortcut: a JPEG sent with its RAW counts as the camera's own JPEG, without reading its XMP.
-      const cameraJpeg = !!raw && source.format === "jpeg";
-      // Both destinations first, so a missing drive fails before any file is moved.
+      // A JPEG sent with its RAW is the camera's own only when no editor made it.
+      const cameraJpeg = !!raw && source.format === "jpeg" && meta.cameraOriginal;
+      // Both destinations first, so a drive with no room fails before any file is moved.
+      const picked = { tripBaseDir: target.tripBaseDir, chosenVolume };
       const photoTarget = await filingTarget(
         target.userId,
         filingKindFor("Adjusted", cameraJpeg),
-        { tripBaseDir: target.tripBaseDir, chosenVolume },
+        { ...picked, bytes: source.fileSize },
         settings,
       );
       const rawTarget = raw
-        ? await filingTarget(target.userId, "raw", { tripBaseDir: target.tripBaseDir, chosenVolume }, settings)
+        ? await filingTarget(target.userId, "raw", { ...picked, bytes: raw.file.size }, settings)
         : null;
       const folderFor = (subfolder: Subfolder, base: string) =>
         speciesFolder(
@@ -605,6 +619,7 @@ async function prepareFiles(
       // (syncCaptureXmpSidecars in afterCommit), so the upload doesn't wait on exiftool.
       managed = true;
       filedVolume = photoTarget.volume;
+      transfers = photoTarget.transfers;
 
       // A RAW sent with the photo is linked directly, in the same base folder as the photo.
       if (raw && rawTarget) {
@@ -624,6 +639,7 @@ async function prepareFiles(
           size: raw.file.size,
           volumeId: rawTarget.volume?.volumeId ?? null,
           volumeRelativePath: rawTarget.volume ? rawDest.slice(rawTarget.volume.mountPath.length) : null,
+          transfers: rawTarget.transfers,
         };
       }
     }
@@ -642,6 +658,7 @@ async function prepareFiles(
       originalRef,
       managed,
       volumeTag,
+      transfers,
       raw: rawFiled,
       working,
       ...undo,
@@ -757,6 +774,7 @@ async function insertCaptureTx(
       fileSize: source.fileSize,
       exifFingerprint: meta.exifFingerprint,
       ...files.volumeTag,
+      transfers: files.transfers,
     });
 
     if (files.raw) {
@@ -771,6 +789,7 @@ async function insertCaptureTx(
         exifFingerprint: meta.exifFingerprint,
         volumeId: files.raw.volumeId,
         volumeRelativePath: files.raw.volumeRelativePath,
+        transfers: files.raw.transfers,
       });
     }
 

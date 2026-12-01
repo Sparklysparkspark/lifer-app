@@ -83,7 +83,11 @@ async function fileRawWithCapture(
   fingerprint: ExifFingerprint,
   chosenVolume: ChosenVolume | null,
 ): Promise<string> {
-  const target = await filingTarget(userId, "raw", { tripBaseDir: match.trip_folder, chosenVolume });
+  const target = await filingTarget(userId, "raw", {
+    tripBaseDir: match.trip_folder,
+    chosenVolume,
+    bytes: file.size,
+  });
   const folder = await speciesFolder(userId, match.species_id, target.base, {
     subfolder: "RAW",
     takenAt: exif.takenAt,
@@ -132,6 +136,7 @@ async function fileRawWithCapture(
       fileSize: file.size,
       exifFingerprint: fingerprint,
       volumeId: target.volume?.volumeId ?? null,
+      transfers: target.transfers,
       volumeRelativePath,
     });
   } catch (err) {
@@ -200,7 +205,7 @@ async function processOneRawUpload(
         return { filename: rawFileName, linked: false, collision: false, duplicate: true };
       }
 
-      const target = await filingTarget(userId, "raw", { chosenVolume });
+      const target = await filingTarget(userId, "raw", { chosenVolume, bytes: fileSize });
       const folder = await speciesFolder(userId, speciesId, target.base, {
         subfolder: "RAW",
         takenAt: exif.takenAt,
@@ -226,6 +231,7 @@ async function processOneRawUpload(
           fileSize,
           exifFingerprint: fingerprint,
           volumeId: target.volume?.volumeId ?? null,
+          transfers: target.transfers,
           volumeRelativePath,
         });
       } catch (err) {
@@ -297,7 +303,7 @@ export async function handleRawPrimaryUpload(
   // No match (or an ambiguous one, left for manual review): a new capture under the species being
   // imported into. Files are written before the transaction and removed again on failure.
   // First, so a missing drive fails before any file work.
-  const target = await filingTarget(userId, "raw", { tripBaseDir, chosenVolume });
+  const target = await filingTarget(userId, "raw", { tripBaseDir, chosenVolume, bytes: file.size });
   const written: string[] = [];
   let photo: {
     id: string;
@@ -400,6 +406,7 @@ export async function handleRawPrimaryUpload(
       fileSize: file.size,
       exifFingerprint: fingerprint,
       volumeId: target.volume?.volumeId ?? null,
+      transfers: target.transfers,
       volumeRelativePath,
     });
 

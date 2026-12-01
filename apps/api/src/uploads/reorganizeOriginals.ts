@@ -1,9 +1,9 @@
-// Settings' "Reorganize": re-files every managed original under the folder layout the user's
-// current settings ask for (managedFolders.ts decides where), then rewrites the moved captures'
-// metadata. Each file stays under the folder it was filed under, never moved to another, except
-// when its photo's trip changed (ReorganizeOnly.followTrip).
+// Settings' "Reorganize": re-files every managed original where its kind's filing rule asks
+// (managedFolders.ts decides where), onto another drive too, then rewrites the moved captures'
+// metadata. A file in a trip's folder stays under it unless its photo's trip changed
+// (ReorganizeOnly.followTrip). A file whose drive isn't connected waits in the filing queue.
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
 import { ORIGINALS_DIR } from "@lifer/core/config.js";
@@ -11,14 +11,24 @@ import { log } from "@lifer/core/lib/log.js";
 import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
 import { createJob, describeError, type JobContext } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
-import { moveOriginal, renameOriginal } from "../lib/originalsWrite.js";
+import { moveOriginal } from "../lib/originalsWrite.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
-import { PLACE_FOLDER_LEVELS, keepsOriginalName, type FolderLevel } from "@lifer/shared";
+import { PLACE_FOLDER_LEVELS, keepsOriginalName, type FilingKind, type FolderLevel } from "@lifer/shared";
 import { extractExif, metadataGoesInFile, preserveFileName, readExifTags, readPreservedFileName } from "./exif.js";
 import { classifyFile } from "./versionGrouping.js";
 import { moveSidecars } from "./sidecarNames.js";
-import { locateManagedOriginal, organizedFolderFor, type ManagedFileLocation } from "./managedFolders.js";
+import {
+  KIND_WORD,
+  filingKindFor,
+  isHeld,
+  locateManagedOriginal,
+  organizedFolderFor,
+  reorganizeTarget,
+  subfolderFor,
+  type ManagedFileLocation,
+} from "./managedFolders.js";
+import { queueTransfers } from "./filingQueue.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { syncCaptureXmpSidecarsLogged } from "./xmpSidecarSync.js";
 import { getFileNameTemplate } from "../settings/metadataSettings.js";
@@ -64,6 +74,8 @@ export interface ReorganizeCounts {
   moved: number;
   skipped: number;
   failed: number;
+  /** Queued for a drive that isn't connected; moved when it is. */
+  waiting: number;
   /** Why the latest failed file couldn't be moved, so "3 failed" can be looked into. */
   lastError: string | null;
 }
@@ -72,7 +84,13 @@ export interface ReorganizeResult extends ReorganizeCounts {
   total: number;
 }
 
-export const REORGANIZE_IDLE_COUNTS: ReorganizeCounts = { moved: 0, skipped: 0, failed: 0, lastError: null };
+export const REORGANIZE_IDLE_COUNTS: ReorganizeCounts = {
+  moved: 0,
+  skipped: 0,
+  failed: 0,
+  waiting: 0,
+  lastError: null,
+};
 
 /** Moves `current` to `dest` (a rename, or a copy across drives) and then runs `saveRef`. If
  *  saving fails the file is put back, so the stored path still points at it. */
@@ -83,7 +101,7 @@ export async function moveOriginalFile(current: string, dest: string, saveRef: (
 /** A file's sidecars follow it under the same naming, so other apps' edits stay with the file. */
 async function moveSidecar(from: string, to: string): Promise<void> {
   await moveSidecars(from, to, metadataGoesInFile(from), (sidecar, target) =>
-    renameOriginal(sidecar, target).catch((err: unknown) =>
+    moveOriginal(sidecar, target).catch((err: unknown) =>
       log.warn({ err, ref: sidecar }, "[reorganize] Couldn't move a sidecar with its file"),
     ),
   );
@@ -164,7 +182,7 @@ export async function runReorganize(
       ).rows.map((r) => r.destination_folder)
     : [];
   ctx.update({ phase: "moving", total, processed: 0 });
-  const bump = () => ctx.update({ processed: counts.moved + counts.skipped + counts.failed });
+  const bump = () => ctx.update({ processed: counts.moved + counts.skipped + counts.failed + counts.waiting });
 
   // A file moves exactly when its species label changed, which also makes its embedded EXIF/XMP
   // label stale. Collect those captures and resync their metadata after the move loop.
@@ -173,18 +191,47 @@ export async function runReorganize(
     // Stops between files; the files already moved stay moved and get their metadata resynced.
     if (ctx.signal.aborted) break;
     ctx.update({ currentItem: path.basename(original.ref) });
-    // One on a drive that isn't connected, or outside every folder Lifer files into, is left alone.
+    // One on a drive that isn't connected, or held for one, is left alone.
     const found =
       original.species_id && original.scientific_name
         ? await locateManagedOriginal(userId, original, tripFolders)
         : null;
-    const location = found?.root && only?.followTrip ? tripChangeRoot(found, original.trip_destination) : found;
-    if (!found?.root || !location?.root || !existsSync(found.path)) {
+    if (!found || !existsSync(found.path) || isHeld(found.path)) {
       counts.skipped++;
       bump();
       continue;
     }
     const current = found.path;
+    // Only read when camera JPEGs have their own rule: a JPEG beside a RAW that no editor made.
+    const cameraJpeg =
+      !!settings.rules.cameraJpeg &&
+      original.kind === "jpeg" &&
+      original.has_raw &&
+      classifyFile(current, (await readExifTags(current).catch(() => ({}))) as Record<string, unknown>).role ===
+        "original";
+    let location: ManagedFileLocation | null = found;
+    let volume: { volumeId: string; mountPath: string } | null | undefined;
+    if (only?.followTrip && found.root) location = tripChangeRoot(found, original.trip_destination);
+    else if (!found.tripRoot) {
+      // The kind's rule decides the drive and the folder the tree starts in; a file already on one
+      // of its drives stays on that drive.
+      const kind = filingKindFor(subfolderFor(original.kind), cameraJpeg);
+      const target = await reorganizeTarget(userId, settings, kind, original.volume_id, (await stat(current)).size);
+      if (isHeld(target.base)) {
+        await queueTransfers(pool, userId, original.id, target.transfers);
+        counts.waiting++;
+        bump();
+        continue;
+      }
+      await queueTransfers(pool, userId, original.id, target.transfers);
+      location = { path: current, mountPath: target.volume?.mountPath ?? null, root: target.base, tripRoot: false };
+      volume = target.volume;
+    }
+    if (!location?.root) {
+      counts.skipped++;
+      bump();
+      continue;
+    }
     // Unmatched RAWs (capture_id NULL, filed straight into a species' own folder) have no
     // captures.taken_at to read a year from; the file's own EXIF is the only place left to look.
     const takenAt = original.capture_id ? original.taken_at : (await extractExif(current)).takenAt;
@@ -199,13 +246,7 @@ export async function runReorganize(
         locationLabel: original.location_label,
         regionId: original.region_id,
         tripId: original.trip_id,
-        // Only read when camera JPEGs have their own rule: a JPEG beside a RAW that no editor made.
-        cameraJpeg:
-          !!settings.rules.cameraJpeg &&
-          original.kind === "jpeg" &&
-          original.has_raw &&
-          classifyFile(current, (await readExifTags(current).catch(() => ({}))) as Record<string, unknown>).role ===
-            "original",
+        cameraJpeg,
       },
       settings,
     );
@@ -230,29 +271,31 @@ export async function runReorganize(
       // Before the first rename, so {original} still means the camera's name later.
       if (path.basename(dest) !== path.basename(current)) await preserveFileName(current, path.basename(current));
       const oldFolder = path.dirname(current);
-      // A file on a drive or library root stays on it: its volume path follows the move.
-      const volumeRelativePath = location.mountPath ? dest.slice(location.mountPath.length) : null;
-      const newVolume = location === found ? null : await tagWithRegisteredVolume(userId, dest);
+      // The rule's drive when it named one, else whichever registered volume the new path is on
+      // (none for the library).
+      const newVolume = volume
+        ? { volumeId: volume.volumeId, volumeRelativePath: dest.slice(volume.mountPath.length) }
+        : location === found
+          ? {
+              volumeId: original.volume_id,
+              volumeRelativePath: found.mountPath ? dest.slice(found.mountPath.length) : null,
+            }
+          : await tagWithRegisteredVolume(userId, dest);
       await moveOriginalFile(current, dest, async () => {
-        if (newVolume)
-          await pool.query(`UPDATE originals SET ref = $1, volume_id = $2, volume_relative_path = $3 WHERE id = $4`, [
-            dest,
-            newVolume.volumeId,
-            newVolume.volumeRelativePath,
-            original.id,
-          ]);
-        else
-          await pool.query(
-            `UPDATE originals SET ref = $1, volume_relative_path = COALESCE($2, volume_relative_path) WHERE id = $3`,
-            [dest, volumeRelativePath, original.id],
-          );
+        await pool.query(`UPDATE originals SET ref = $1, volume_id = $2, volume_relative_path = $3 WHERE id = $4`, [
+          dest,
+          newVolume.volumeId,
+          newVolume.volumeRelativePath,
+          original.id,
+        ]);
       });
       counts.moved++;
       if (original.capture_id) captureIdsToResync.add(original.capture_id);
       await moveSidecar(current, dest);
       // Tidying the now-empty old folder is cosmetic, not part of the move.
       try {
-        await removeEmptyDirsUpward(oldFolder, found.root);
+        const stop = found.root ?? found.mountPath;
+        if (stop) await removeEmptyDirsUpward(oldFolder, stop);
       } catch (err) {
         log.warn(`[reorganize] Couldn't clean up ${oldFolder}: ${(err as Error).message}`);
       }
@@ -290,7 +333,14 @@ export async function runReorganize(
     scheduleTripRecordsSave(userId);
   }
 
-  return { moved: counts.moved, skipped: counts.skipped, failed: counts.failed, lastError: counts.lastError, total };
+  return {
+    moved: counts.moved,
+    skipped: counts.skipped,
+    failed: counts.failed,
+    waiting: counts.waiting,
+    lastError: counts.lastError,
+    total,
+  };
 }
 
 // With place folders in the layout, a photo whose place changed (a new region, a renamed, merged or
@@ -313,8 +363,8 @@ function startRefiling(): void {
       for (let next = refileQueue.shift(); next; next = refileQueue.shift()) {
         total += (await runReorganize(ctx, next.userId, refileJob.status, next.only)).total;
       }
-      const { moved, skipped, failed, lastError } = refileJob.status;
-      return { moved, skipped, failed, lastError, total };
+      const { moved, skipped, failed, waiting, lastError } = refileJob.status;
+      return { moved, skipped, failed, waiting, lastError, total };
     },
     { phase: "preparing" },
   );
@@ -340,4 +390,61 @@ export async function followPlaceChange(
   const limit = createLimiter(4);
   for (const id of captureIds) void limit(() => syncCaptureXmpSidecarsLogged(userId, id, sync));
   return false;
+}
+
+export interface ReorganizePreviewMove {
+  kind: FilingKind;
+  /** The drive or folder the files go to; null for the library. */
+  to: string | null;
+  count: number;
+  /** That drive isn't connected: the files wait for it. */
+  waiting: boolean;
+}
+
+/** What Reorganize would move between drives, per kind and destination ("2,140 RAWs to External
+ *  SSD"). Refiling within a drive isn't counted, nor files in a trip's folder.
+ *  shortcut: a JPEG beside a RAW counts as a camera JPEG without reading its XMP, and a move between
+ *  two folders on this computer isn't counted; read per file if the preview needs to be exact. */
+export async function reorganizePreview(userId: string): Promise<ReorganizePreviewMove[]> {
+  const settings = await getUserFileSettings(userId);
+  const groups = await pool.query<{ kind: string; volume_id: string | null; count: number }>(
+    `SELECT CASE WHEN o.kind = 'jpeg' AND $2 AND EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw')
+                 THEN 'cameraJpeg' WHEN o.kind = 'jpeg' THEN 'edit' ELSE o.kind END AS kind,
+            o.volume_id, count(*)::int AS count
+       FROM originals o
+       LEFT JOIN captures_all c ON c.id = o.capture_id
+       LEFT JOIN trips t ON t.id = c.trip_id
+      WHERE o.managed AND o.user_id = $1 AND t.destination_folder IS NULL
+        AND NOT EXISTS (SELECT 1 FROM filing_queue q WHERE q.original_id = o.id AND q.action = 'move')
+      GROUP BY 1, 2`,
+    [userId, !!settings.rules.cameraJpeg],
+  );
+  const labels = new Map(
+    (
+      await pool.query<{ id: string; label: string }>(
+        `SELECT id, label FROM storage_volumes WHERE user_id = $1 OR kind = 'root'`,
+        [userId],
+      )
+    ).rows.map((r) => [r.id, r.label]),
+  );
+  const out = new Map<string, ReorganizePreviewMove>();
+  for (const g of groups.rows) {
+    const kind = g.kind as FilingKind;
+    if (!(kind in KIND_WORD)) continue;
+    const target = await reorganizeTarget(userId, settings, kind, g.volume_id, 0);
+    const waiting = isHeld(target.base);
+    const toId = waiting ? target.transfers[0]?.volumeId : (target.volume?.volumeId ?? null);
+    if (!waiting && toId === g.volume_id) continue;
+    const to = toId
+      ? (labels.get(toId) ?? "")
+      : waiting
+        ? path.basename(target.transfers[0]?.folder ?? "")
+        : target.base === ORIGINALS_DIR
+          ? null
+          : path.basename(target.base);
+    const key = `${kind}:${to}:${waiting}`;
+    const prev = out.get(key);
+    out.set(key, { kind, to, waiting, count: (prev?.count ?? 0) + g.count });
+  }
+  return [...out.values()].sort((a, b) => b.count - a.count);
 }

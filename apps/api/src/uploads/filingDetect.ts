@@ -5,6 +5,7 @@ import type { Dirent } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import {
+  DEFAULT_KEEP_FREE_GB,
   INAT_ICONIC_TAXON_LABEL,
   TAXON_CLASS_LABEL,
   detectFolderLayout,
@@ -142,7 +143,7 @@ export interface DetectedKind extends KindLayout {
 async function whereFor(
   userId: string,
   root: string,
-): Promise<Pick<FilingRule, "volumeId" | "folder"> & { label: string | null }> {
+): Promise<{ volumeId: string | null; folder: string } & { label: string | null }> {
   let tag = await tagWithRegisteredVolume(userId, root);
   if (!tag.volumeId && SINGLE_USER_MODE) {
     const mount = await mountPathFor(root);
@@ -193,7 +194,9 @@ export async function detectFiling(
       rule: {
         ...ruleLayoutFrom(layout),
         subfolder: false,
-        volumeId: where?.volumeId ?? null,
+        volumeIds: where?.volumeId ? [where.volumeId] : [],
+        multiDrive: "fill",
+        keepFreeGb: DEFAULT_KEEP_FREE_GB,
         folder: where?.folder ?? root,
       },
     });

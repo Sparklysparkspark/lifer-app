@@ -284,7 +284,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           await moveFile(finalRef, tmpPath!).catch(() => rmSync(finalRef!, { force: true }));
       };
       // Before the derivatives, so a missing drive fails before any file work.
-      const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume });
+      const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume, bytes: fileSize });
       try {
         derivatives =
           spec.kind === "video"
@@ -369,6 +369,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           contentHash: fingerprint,
           fileSize,
           ...volumeTag,
+          transfers: target.transfers,
         });
 
         if (albumId) {

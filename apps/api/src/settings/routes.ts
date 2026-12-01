@@ -10,6 +10,7 @@ import { allowedRootFor, allowedRoots, assertAllowedPath } from "@lifer/core/lib
 import { LIBRARY_UPLOAD_DIR_NAME } from "../lib/uploadWorkDir.js";
 import {
   REORGANIZE_IDLE_COUNTS,
+  reorganizePreview,
   runReorganize,
   type ReorganizeCounts,
   type ReorganizeResult,
@@ -28,7 +29,14 @@ import { Flag, Nullable, replies, withSchemas } from "../lib/schema.js";
 import { assetRoutes } from "./assets.js";
 import { deleteLocalLibraryRoutes } from "./deleteLocalLibrary.js";
 import { storageMoveRoutes } from "./storageMove.js";
-import { AnyJobStatus, DetectedFiling, FilingRules, ReorganizeOutcome, Settings } from "./responses.js";
+import {
+  AnyJobStatus,
+  DetectedFiling,
+  FilingRules,
+  ReorganizeOutcome,
+  ReorganizePreview,
+  Settings,
+} from "./responses.js";
 import { FILING_KINDS, isLayoutLevel, type FilingKind, type FilingRules as Rules } from "@lifer/shared";
 import { getUserFileSettings, parseFilingRule } from "../lib/userFileSettings.js";
 import { folderLayoutExample } from "../uploads/managedFolders.js";
@@ -42,16 +50,16 @@ export { recoverInterruptedStorageMigration } from "./storageMove.js";
  *  the allowed roots. */
 async function invalidRule(
   userId: string,
-  rule: { layout: string[]; topFolder: string | null; volumeId: string | null; folder: string | null },
+  rule: { layout: string[]; topFolder: string | null; volumeIds: string[]; folder: string | null },
 ): Promise<string | null> {
   if (!rule.layout.every(isLayoutLevel)) return "Unknown folder level";
   if (rule.topFolder?.trim() && !isLayoutLevel(`fixed:${rule.topFolder.trim()}`)) return "Bad top folder";
-  if (rule.volumeId) {
+  if (rule.volumeIds.length > 0) {
     const known = await pool.query(
-      `SELECT 1 FROM storage_volumes WHERE id = $1 AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
-      [rule.volumeId, userId],
+      `SELECT 1 FROM storage_volumes WHERE id = ANY($1::uuid[]) AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
+      [rule.volumeIds, userId],
     );
-    if (known.rows.length === 0) return "Unknown drive";
+    if (known.rows.length !== new Set(rule.volumeIds).size) return "Unknown drive";
     if (rule.folder && (path.isAbsolute(rule.folder) || rule.folder.split(/[\\/]/).includes(".."))) return "Bad folder";
   } else if (rule.folder) {
     if (!path.isAbsolute(rule.folder)) return "Bad folder";
@@ -447,6 +455,13 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       const { moved, skipped, failed } = status;
       return { moved, skipped, failed, total: status.total ?? moved + skipped + failed };
     },
+  );
+
+  // The moves between drives Reorganize would make, per kind, for its confirmation.
+  app.get(
+    "/settings/reorganize-originals/preview",
+    { preValidation: requireAuth, schema: { response: replies(ReorganizePreview) } },
+    async (request) => ({ moves: await reorganizePreview(request.user!.id) }),
   );
 
   app.get(

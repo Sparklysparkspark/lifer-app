@@ -62,6 +62,7 @@ import { startEventLoopWatchdog } from "./lib/eventLoopWatchdog.js";
 import { startParentWatchdog } from "./lib/parentWatchdog.js";
 import { LibraryFolderUnavailableError, watchLibraryFolder } from "@lifer/core/lib/libraryFolder.js";
 import { startWatchedFolders } from "./library/watchedFolders.js";
+import { startFilingQueue } from "./uploads/filingQueue.js";
 import { startLibraryRescan } from "./library/routes.js";
 import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
 import { startTreeWarming } from "./collection/tree.js";
@@ -292,6 +293,8 @@ startMaintenance(app.log);
 // Logs when the library folder goes missing under a running server.
 watchLibraryFolder();
 if (SINGLE_USER_MODE) startWatchedFolders();
+// Files waiting for a drive move onto it once it is connected.
+startFilingQueue();
 // The first start after merging the library into another library's folder imports that one's photos.
 if (SINGLE_USER_MODE && readLocalSettings().scanLibraryOnStart) {
   void getOrCreateLocalUser()

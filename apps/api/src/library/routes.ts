@@ -34,7 +34,7 @@ import { pool } from "@lifer/core/db.js";
 import { candidateNames, lookUpName, type SpeciesSuggestion } from "./unmatchedSuggestions.js";
 import { fetchPackIndex } from "../offlinePacks/index.js";
 import { restoreLibraryRecords } from "../lib/libraryRecords.js";
-import { createJob, describeError, type JobContext } from "../lib/job.js";
+import { createJob, describeError, runningJobNames, type JobContext } from "../lib/job.js";
 import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
@@ -346,6 +346,31 @@ export function startLibraryRescan(userId: string): boolean {
   return startScan(userId, DATA_DIR, null, false, false, "hide", null, true);
 }
 
+// Folders kept as they are in setup ("Keep my structure"), imported in place one after another once
+// the species lists have downloaded, so matching knows every species.
+const inPlaceQueue: Array<{ userId: string; folder: string }> = [];
+let inPlaceTimer: NodeJS.Timeout | null = null;
+let inPlaceScanning: string | null = null;
+
+function pumpInPlace(): void {
+  if (inPlaceTimer) return;
+  const next = () => {
+    inPlaceTimer = null;
+    if (!reimportJob.status.running) inPlaceScanning = null;
+    if (inPlaceQueue.length === 0) return;
+    if (!runningJobNames.has("pack-download") && !reimportJob.status.running) {
+      const item = inPlaceQueue[0];
+      if (startScan(item.userId, item.folder, null, false, true, "skip")) {
+        inPlaceQueue.shift();
+        inPlaceScanning = item.userId;
+      }
+    }
+    inPlaceTimer = setTimeout(next, 2000);
+    inPlaceTimer.unref?.();
+  };
+  next();
+}
+
 /** The scan a watched folder triggers: in place, culling rejects left out, like a folder import. */
 export function startWatchedFolderScan(userId: string, folder: string): boolean {
   return startScan(userId, folder, null, false, true, "skip");
@@ -581,6 +606,61 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(409).send({ error: "A reimport is already running" });
 
       return { started: true };
+    },
+  );
+
+  // Setup's "Keep my structure": imports these folders where they are, in the background, as soon
+  // as the species lists finish downloading.
+  app.post(
+    "/library/import-in-place",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          { folders: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 20 }) },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const folders: string[] = [];
+      for (const folder of request.body.folders) {
+        if (!path.isAbsolute(folder)) return reply.code(400).send({ error: "Pick a folder" });
+        const allowed = assertAllowedPath(folder);
+        if (!(await isDirectory(allowed))) return reply.code(400).send({ error: "That folder isn't there any more" });
+        folders.push(allowed);
+      }
+      for (const folder of new Set(folders))
+        if (!inPlaceQueue.some((q) => q.userId === userId && q.folder === folder))
+          inPlaceQueue.push({ userId, folder });
+      pumpInPlace();
+      return { ok: true };
+    },
+  );
+
+  app.get(
+    "/library/import-in-place/status",
+    {
+      preValidation: requireAuth,
+      schema: {
+        response: replies(
+          Type.Object({
+            queued: Type.Integer({ description: "Folders still to import" }),
+            waitingForSpecies: Type.Boolean(),
+            scanning: Type.Boolean({ description: "One of them is being imported now" }),
+          }),
+        ),
+      },
+    },
+    async (request) => {
+      const userId = request.user!.id;
+      return {
+        queued: inPlaceQueue.filter((q) => q.userId === userId).length,
+        waitingForSpecies: runningJobNames.has("pack-download"),
+        scanning: inPlaceScanning === userId && reimportJob.status.running,
+      };
     },
   );
 

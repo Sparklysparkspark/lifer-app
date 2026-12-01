@@ -1,4 +1,11 @@
-import { DEFAULT_FILING_RULES, FILING_KINDS, isLayoutLevel, type FilingRule, type FilingRules } from "@lifer/shared";
+import {
+  DEFAULT_FILING_RULES,
+  DEFAULT_KEEP_FREE_GB,
+  FILING_KINDS,
+  isLayoutLevel,
+  type FilingRule,
+  type FilingRules,
+} from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 
 export interface UserFileSettings {
@@ -20,7 +27,14 @@ export function parseFilingRule(v: unknown): FilingRule | null {
     layout: levels,
     topFolder: text(r.topFolder),
     subfolder: r.subfolder !== false,
-    volumeId: text(r.volumeId),
+    volumeIds: Array.isArray(r.volumeIds)
+      ? [...new Set(r.volumeIds.filter((id): id is string => typeof id === "string" && !!id))]
+      : [],
+    multiDrive: r.multiDrive === "mirror" ? "mirror" : "fill",
+    keepFreeGb:
+      typeof r.keepFreeGb === "number" && r.keepFreeGb >= 0 && r.keepFreeGb <= 100_000
+        ? r.keepFreeGb
+        : DEFAULT_KEEP_FREE_GB,
     folder: text(r.folder),
   };
 }

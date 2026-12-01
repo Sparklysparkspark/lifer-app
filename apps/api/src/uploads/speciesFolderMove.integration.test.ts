@@ -1,9 +1,9 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database:
 //   TEST_DATABASE_URL=postgres://lifer:lifer@127.0.0.1:55473/lifer npx vitest run speciesFolderMove
-// A managed file moves within the folder it was filed under: the main library, a drive's or
-// library root's "Lifer Originals" folder, or a trip's destination folder. Changing a photo's
-// species and Reorganize never carry it off to the main library, and a file on a volume keeps
-// its volume, with its stored relative path following the move.
+// A species change moves a managed file within the folder it was filed under: the main library,
+// a drive's or library root's "Lifer Originals" folder, or a trip's destination folder, and a file
+// on a volume keeps its volume, with its stored relative path following the move. Reorganize
+// follows each kind's rule, onto or off a drive.
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -175,7 +175,7 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
     expect(existsSync(path.join(rootDir, "Lifer Originals", "Wildlife 2024", "Birds", "Moving Mallard"))).toBe(false);
   }, 60_000);
 
-  it("Reorganize re-files each file under its own folder, keeping drive and location", async () => {
+  it("Reorganize re-files each file where its rule asks, keeping a trip's folder and location", async () => {
     await db.query(
       `UPDATE users SET filing_rules = '{"edit":{"layout":["country","province","place","group","species"]}}' WHERE id = $1`,
       [USER],
@@ -192,11 +192,11 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
     expect((await originalOf(captures.main)).ref).toBe(
       path.join(lib, "Point Reyes", "Mammals", "Moving Fox", "Adjusted", "main.jpg"),
     );
-    const rootRel = path.join("/Lifer Originals", "Mammals", "Moving Fox", "Adjusted", "root.jpg");
+    // Imported onto a drive while edits go to the library: the rule brings it back.
     expect(await originalOf(captures.root)).toEqual({
-      ref: path.join(rootDir, rootRel),
-      volume_id: ROOT_VOLUME,
-      volume_relative_path: rootRel,
+      ref: path.join(lib, "Mammals", "Moving Fox", "Adjusted", "root.jpg"),
+      volume_id: null,
+      volume_relative_path: null,
     });
     // A trip folder gets the year layer but never a location one, as trip imports file it.
     expect((await originalOf(captures.trip)).ref).toBe(
@@ -209,24 +209,36 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
   }, 60_000);
 
   it("files each kind by its own rule, and a RAW filed by date stays put when its species changes", async () => {
-    const { filingTarget, FilingDriveMissingError } = await import("./managedFolders.js");
+    const { filingTarget, HOLD_DIR } = await import("./managedFolders.js");
     const { getUserFileSettings } = await import("../lib/userFileSettings.js");
     await db.query(`UPDATE users SET filing_rules = $2 WHERE id = $1`, [
       USER,
       JSON.stringify({
         edit: { layout: ["group", "species"], subfolder: true },
-        raw: { layout: ["year", "date"], topFolder: "RAW", subfolder: false, volumeId: ROOT_VOLUME, folder: "Photos" },
+        raw: {
+          layout: ["year", "date"],
+          topFolder: "RAW",
+          subfolder: false,
+          volumeIds: [ROOT_VOLUME],
+          multiDrive: "fill",
+          keepFreeGb: 20,
+          folder: "Photos",
+        },
         video: { layout: ["species"], folder: path.join(dir, "unplugged") },
       }),
     ]);
     const settings = await getUserFileSettings(USER);
     const raw = await filingTarget(USER, "raw", {}, settings);
     expect(raw).toMatchObject({ base: path.join(rootDir, "Photos"), volume: { volumeId: ROOT_VOLUME } });
-    expect(await filingTarget(USER, "edit", {}, settings)).toEqual({ base: lib, volume: null });
+    expect(await filingTarget(USER, "edit", {}, settings)).toEqual({ base: lib, volume: null, transfers: [] });
     // A trip's folder still wins.
     expect((await filingTarget(USER, "raw", { tripBaseDir: tripDest }, settings)).base).toBe(tripDest);
-    await expect(filingTarget(USER, "video", {}, settings)).rejects.toBeInstanceOf(FilingDriveMissingError);
-    await expect(filingTarget(USER, "video", {}, settings)).rejects.toThrow(/^Connect unplugged to import videos/);
+    // A folder that isn't there: the video waits in the library drive's holding folder.
+    expect(await filingTarget(USER, "video", {}, settings)).toEqual({
+      base: path.join(HOLD_DIR, "video"),
+      volume: null,
+      transfers: [{ action: "move", volumeId: null, folder: path.join(dir, "unplugged"), kind: "video" }],
+    });
 
     const { speciesFolder } = await import("./managedFolders.js");
     const rawDir = await speciesFolder(
