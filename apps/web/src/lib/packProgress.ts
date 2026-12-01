@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { PackDownloadStatus, PackLane } from "@lifer/shared";
-import { formatBytes } from "./format";
+import { formatBytes, formatNumber } from "./format";
 
 export interface PackProgressRow {
   /** "download" while anything uses the internet, "setup" while only this computer works. */
@@ -35,7 +35,7 @@ const bytes = (lane: PackLane, t: TFunction) =>
     : { amount: null, fraction: null };
 
 const count = (done: number, total: number, t: TFunction) =>
-  t("ui.job.ofTotal", { done: String(done), total: String(total) });
+  t("ui.job.ofTotal", { done: formatNumber(done), total: formatNumber(total) });
 
 /** A running pack download as one row: what it downloads (pack files, then photos), with a pack
  *  set up meanwhile as a note; once nothing downloads, the set-up itself. Before any pack starts,

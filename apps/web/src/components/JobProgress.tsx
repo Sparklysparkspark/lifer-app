@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { JobStatus } from "@lifer/shared";
 import FormMessage from "./FormMessage";
 import ProgressBar from "./ProgressBar";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatNumber } from "../lib/format";
 import Button from "./Button";
 
 export interface PhaseConfig {
@@ -55,8 +55,7 @@ function describe(status: JobProgressStatus, phases: PhaseLabels | undefined, fa
       : formatBytes(status.downloadedBytes!);
     if (status.totalBytes) fraction = status.downloadedBytes! / status.totalBytes;
   } else if (useCount && hasCount) {
-    // Strings, so ICU doesn't add digit grouping the count never had.
-    const of = t("ui.job.ofTotal", { done: String(status.processed), total: String(status.total) });
+    const of = t("ui.job.ofTotal", { done: formatNumber(status.processed!), total: formatNumber(status.total!) });
     amount = `(${of}${config.countNoun ? ` ${config.countNoun}` : ""})`;
     if (status.total! > 0) fraction = status.processed! / status.total!;
   }
