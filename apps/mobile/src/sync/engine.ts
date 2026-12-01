@@ -323,9 +323,20 @@ export async function runSync(d: SyncDeps): Promise<SyncResult> {
       if (!(e instanceof HubError) || e.status === 401 || e.status === 403) throw e;
     });
     await mirrorRegions(d, prefs, await getRegionTree(d.db));
-    result.pulled = await pullFeed<CaptureChange>(d, "captures", "/sync/changes", (i, p) =>
-      applyCaptureChanges(d.db, i, p),
-    );
+    // A pass from the start is a full copy of the hub's library: whatever it didn't send is gone there
+    // (a hub can lose photos without telling the phone), so it goes here too.
+    const full = !(await getMeta(d.db, "cursor.captures"));
+    const seen = new Set<string>();
+    result.pulled = await pullFeed<CaptureChange>(d, "captures", "/sync/changes", (i, p) => {
+      for (const c of i) seen.add(c.id);
+      return applyCaptureChanges(d.db, i, p);
+    });
+    if (full) {
+      const stale = (await d.db.all<{ id: string }>("SELECT id FROM captures"))
+        .map((r) => r.id)
+        .filter((id) => !seen.has(id));
+      await inBatches(stale, 200, (b) => d.db.tx(() => applyCaptureChanges(d.db, [], b)));
+    }
     // A hub too old for one of these feeds still syncs the rest.
     const soft = (p: Promise<number>) =>
       p.catch((e) => {

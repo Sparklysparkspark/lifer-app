@@ -193,6 +193,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE captures ADD COLUMN raw TEXT;
   DELETE FROM meta WHERE key = 'cursor.captures';
   `,
+  // One more pass from the start, now that a full pass drops photos the hub no longer has.
+  `
+  DELETE FROM meta WHERE key = 'cursor.captures';
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

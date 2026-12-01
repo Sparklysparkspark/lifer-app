@@ -4,7 +4,7 @@ import { MIGRATIONS, migrate } from "../store/migrations";
 import { editMark, getMark } from "../store/marks";
 import { applyAlbums, libraryPhotos } from "../store/library";
 import { listAlbums, listCollection } from "../store/browse";
-import { getMeta } from "../store/meta";
+import { deleteMeta, getMeta } from "../store/meta";
 import { listRegions, saveRegion } from "../store/regions";
 import { getRegionTree } from "./regionTree";
 import { backoffMs, resolveConflict, runSync, type HubMark, type SyncApi } from "./engine";
@@ -151,6 +151,19 @@ describe("pull", () => {
     expect(await getMeta(db, "cursor.captures")).toBeTruthy();
     const again = await runSync(deps(db, hub.api));
     expect(again.pulled).toBe(0);
+  });
+
+  it("a pass from the start drops photos the hub no longer has; a later pass leaves the rest alone", async () => {
+    const db = await migratedDb();
+    await runSync(deps(db, fakeHub({ captures: [capture(1), capture(2), capture(3)] }).api));
+    expect((await libraryPhotos(db)).length).toBe(3);
+    // The hub lost capture 2 without a tombstone; an ordinary pass can't see that.
+    const hub = fakeHub({ captures: [capture(1), capture(3)] });
+    await runSync(deps(db, hub.api));
+    expect((await libraryPhotos(db)).length).toBe(3);
+    await deleteMeta(db, "cursor.captures");
+    await runSync(deps(db, hub.api));
+    expect((await libraryPhotos(db)).length).toBe(2);
   });
 
   it("takes the hub's marks but not over an edit still queued", async () => {
