@@ -8,6 +8,13 @@ banner.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-11-30
+
+### Fixed
+
+- Windows gets 0.12.1's fixes, including the blank window and the database that wouldn't start; 0.12.1's
+  Windows installer didn't build.
+
 ## [0.12.1] - 2026-11-30
 
 ### Added
