@@ -84,11 +84,11 @@ export default function CrashReportSheet() {
           {payload}
         </pre>
       </details>
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" size="sm" onClick={dismiss}>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={dismiss} className="shrink-0">
           {t("status.crashReport.dontSend")}
         </Button>
-        <Button size="sm" onClick={send}>
+        <Button size="sm" onClick={send} className="shrink-0">
           {t("status.crashReport.send")}
         </Button>
       </div>

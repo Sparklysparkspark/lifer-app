@@ -4784,6 +4784,7 @@
     }
   },
   "ui": {
+    "activity": "Activity",
     "backToCollection": "← Back to collection",
     "clearSearch": "Clear search",
     "cropEditor": {

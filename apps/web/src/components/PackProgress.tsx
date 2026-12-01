@@ -71,9 +71,9 @@ export default function PackProgress({
   const { download } = status.lanes;
   const downloading = download.total > 0 && download.processed < download.total;
   return (
-    <div className="flex items-start gap-3">
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-baseline justify-between gap-3">
+    <div className="flex flex-wrap items-start gap-3">
+      <div className="min-w-0 flex-1 basis-40 space-y-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
           <p className="min-w-0 text-callout font-medium text-ink">{stopping ? t("ui.job.cancelling") : row.title}</p>
           {row.amount && <span className="shrink-0 text-footnote text-muted tabular-nums">{row.amount}</span>}
         </div>
@@ -93,7 +93,7 @@ export default function PackProgress({
             open={menu.openKey === true}
             onToggle={() => menu.setOpenKey(menu.openKey ? null : true)}
             menuRef={menu.ref}
-            className="relative shrink-0"
+            className="relative ml-auto shrink-0"
             trigger={(props) => (
               <Button variant="secondary" size="sm" disabled={stopping} {...props}>
                 {t("common.cancel")}
@@ -115,7 +115,7 @@ export default function PackProgress({
             size="sm"
             disabled={stopping}
             onClick={() => onCancel(false)}
-            className="shrink-0"
+            className="ml-auto shrink-0"
           >
             {t("common.cancel")}
           </Button>

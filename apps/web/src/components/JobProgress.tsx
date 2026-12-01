@@ -100,7 +100,7 @@ export default function JobProgress({
     const { head, amount, text, fraction } = describe(status, phases, fallbackLabel ?? t("ui.job.working"), t);
     const stopping = cancelling || status.cancelRequested;
     const cancelButton = onCancel && (
-      <Button variant="secondary" size="sm" onClick={onCancel} disabled={stopping} className="shrink-0">
+      <Button variant="secondary" size="sm" onClick={onCancel} disabled={stopping} className="ml-auto shrink-0">
         {t("common.cancel")}
       </Button>
     );
@@ -116,8 +116,9 @@ export default function JobProgress({
     if (compact)
       return (
         <div className="space-y-1.5">
-          <div className="flex items-center gap-3 text-callout text-muted">
-            <p className="min-w-0 flex-1 truncate">{stopping ? t("ui.job.cancelling") : head}</p>
+          {/* Wraps the amount and Cancel under the label in a narrow column, like the sidebar's. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-callout text-muted">
+            <p className="min-w-0 flex-1 basis-24 truncate">{stopping ? t("ui.job.cancelling") : head}</p>
             {!stopping && amount && <span className="shrink-0 tabular-nums">{amount}</span>}
             {detail && <span className="shrink-0 text-footnote">{detail}</span>}
             {cancelButton}

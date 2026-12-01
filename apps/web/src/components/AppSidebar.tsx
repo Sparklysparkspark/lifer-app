@@ -24,6 +24,7 @@ import { appNavLabel, appTitle as appName } from "../lib/appName";
 import { isTauri } from "../lib/tauri";
 import { buttonClasses } from "../lib/buttonClasses";
 import AccountMenu from "./AccountMenu";
+import { StatusTrayDock } from "./StatusTray";
 import { Logo } from "./Logo";
 import { IconButton } from "./Button";
 import Menu, { MenuItem, MenuPanel } from "./Menu";
@@ -364,6 +365,7 @@ export function AppSidebar() {
           <SuggestedLinks />
         </div>
       </nav>
+      <StatusTrayDock />
       <div className="flex items-center gap-2 border-t border-line px-2 py-2">
         <div className="flex-1">
           <SidebarLink
