@@ -18,13 +18,31 @@ vi.mock("../api/client", async (importOriginal) => ({
 const { default: FilingSummary } = await import("./FilingSummary");
 const { resetAccountCaches } = await import("../lib/resource");
 
-const EDIT = { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null };
-const RAW_RULE = { layout: ["year", "date"], topFolder: "RAW", subfolder: false, volumeId: "t7", folder: "Photos" };
+const EDIT = {
+  layout: ["group", "species"],
+  topFolder: null,
+  subfolder: true,
+  volumeIds: [],
+  multiDrive: "fill",
+  keepFreeGb: 20,
+  folder: null,
+};
+const RAW_RULE = {
+  layout: ["year", "date"],
+  topFolder: "RAW",
+  subfolder: false,
+  volumeIds: ["t7"],
+  multiDrive: "fill",
+  keepFreeGb: 20,
+  folder: "Photos",
+};
 const EDIT_RULE = {
   layout: ["group", "species"],
   topFolder: null,
   subfolder: false,
-  volumeId: null,
+  volumeIds: [],
+  multiDrive: "fill",
+  keepFreeGb: 20,
   folder: "/Users/me/Pictures/Wildlife",
 };
 

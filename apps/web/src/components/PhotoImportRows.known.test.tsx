@@ -209,7 +209,15 @@ describe("PhotoImportRows, picking a folder again", () => {
                 examples: [`${folder}/Birds/Osprey/IMG_1.jpg`],
                 root: folder,
                 driveLabel: null,
-                rule: { layout: ["group", "species"], topFolder: null, subfolder: false, volumeId: null, folder },
+                rule: {
+                  layout: ["group", "species"],
+                  topFolder: null,
+                  subfolder: false,
+                  volumeIds: [],
+                  multiDrive: "fill",
+                  keepFreeGb: 20,
+                  folder,
+                },
               },
             ],
           })
@@ -223,7 +231,15 @@ describe("PhotoImportRows, picking a folder again", () => {
             dataDir: "/data",
             libraryRoots: [],
             filingRules: {
-              edit: { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null },
+              edit: {
+                layout: ["group", "species"],
+                topFolder: null,
+                subfolder: true,
+                volumeIds: [],
+                multiDrive: "fill",
+                keepFreeGb: 20,
+                folder: null,
+              },
             },
           })
         : answered(path),

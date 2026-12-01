@@ -27,7 +27,15 @@ const { ToastProvider } = await import("../components/ToastProvider");
 const { resetAccountCaches } = await import("../lib/resource");
 const { resetSpeciesNamePrefsCache } = await import("../lib/speciesName");
 
-const EDIT_RULE = { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null };
+const EDIT_RULE = {
+  layout: ["group", "species"],
+  topFolder: null,
+  subfolder: true,
+  volumeIds: [],
+  multiDrive: "fill" as const,
+  keepFreeGb: 20,
+  folder: null,
+};
 const settings: SettingsResponse = {
   filingRules: { edit: EDIT_RULE },
   hideObscureSpecies: false,
@@ -212,7 +220,7 @@ describe("SettingsPage", () => {
     fireEvent.change(raws, { target: { value: "vol:vol-1" } });
     expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", {
       edit: EDIT_RULE,
-      raw: { ...EDIT_RULE, volumeId: "vol-1" },
+      raw: { ...EDIT_RULE, volumeIds: ["vol-1"] },
     });
     expect(
       await screen.findByText(
@@ -221,6 +229,54 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
     fireEvent.change(raws, { target: { value: "same" } });
     expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", { edit: EDIT_RULE });
+  });
+
+  it("files RAWs on several drives, filled in turn or copied to each, with each drive's free space", async () => {
+    let rules: Record<string, unknown> = { edit: EDIT_RULE, raw: { ...EDIT_RULE, volumeIds: ["vol-1"] } };
+    get.mockImplementation((path: string) =>
+      path === "/settings"
+        ? Promise.resolve({ ...settings, filingRules: rules })
+        : path === "/storage-volumes"
+          ? Promise.resolve({
+              volumes: [
+                { id: "vol-1", label: "External SSD", kind: "drive", connected: true, freeBytes: 1.2e12 },
+                { id: "vol-2", label: "Backup", kind: "drive", connected: false, freeBytes: null },
+              ],
+            })
+          : path.startsWith("/settings/folder-layout/example")
+            ? Promise.resolve({ path: "Birds/Robin/RAW/IMG_1.CR3", sample: true })
+            : new Promise(() => {}),
+    );
+    put.mockImplementation((_path: string, body: Record<string, unknown>) => {
+      rules = body;
+      return Promise.resolve({ filingRules: body });
+    });
+    renderAt("/settings/library");
+    const external = await screen.findByRole("checkbox", { name: /External SSD/ });
+    expect(external.closest("li")?.textContent).toContain("1.2 TB free");
+    expect(screen.getByRole("checkbox", { name: /Backup/ }).closest("li")?.textContent).toContain("Not connected");
+    // One drive: no choice of how to use several.
+    expect(screen.queryByRole("group", { name: "When there's more than one drive" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Backup/ }));
+    expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", {
+      edit: EDIT_RULE,
+      raw: { ...EDIT_RULE, volumeIds: ["vol-1", "vol-2"] },
+    });
+    const mode = await screen.findByRole("group", { name: "When there's more than one drive" });
+    expect(screen.getByRole("spinbutton")).toBeTruthy();
+    fireEvent.click(within(mode).getByRole("button", { name: "Copy to every drive" }));
+    expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", {
+      edit: EDIT_RULE,
+      raw: { ...EDIT_RULE, volumeIds: ["vol-1", "vol-2"], multiDrive: "mirror" },
+    });
+    expect(
+      await screen.findByText(
+        "External SSD and Backup \u203a Lifer Originals \u203a Birds \u203a Robin \u203a RAW \u203a IMG_1.CR3",
+      ),
+    ).toBeTruthy();
+    // Copying to every drive keeps nothing free on purpose: the field is for filling in turn.
+    expect(screen.queryByRole("spinbutton")).toBeNull();
   });
 
   it("edits a custom layout: adds, reorders and removes levels, never the last one", async () => {

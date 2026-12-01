@@ -53,4 +53,26 @@ describe("ReorganizeRow", () => {
       await screen.findByText("Moved 1 of 1 file (0 already in place, 0 failed).", {}, { timeout: 3000 }),
     ).toBeTruthy();
   });
+
+  it("lists the moves between drives before asking, and the files that will wait", async () => {
+    get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith("/preview")
+          ? {
+              moves: [
+                { kind: "raw", to: "External SSD", count: 2140, waiting: false },
+                { kind: "video", to: "Backup", count: 1, waiting: true },
+                { kind: "edit", to: null, count: 3, waiting: false },
+              ],
+            }
+          : idleJobStatus(),
+      ),
+    );
+    renderRow();
+    fireEvent.click(await screen.findByRole("button", { name: "Reorganize" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("2,140 RAWs to External SSD")).toBeTruthy();
+    expect(within(dialog).getByText("1 video when Backup is connected")).toBeTruthy();
+    expect(within(dialog).getByText("3 edits to Library")).toBeTruthy();
+  });
 });

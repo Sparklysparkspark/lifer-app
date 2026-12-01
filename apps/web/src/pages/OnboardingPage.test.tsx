@@ -72,7 +72,15 @@ function serve({
         libraryRoots: [],
         speciesNamingStyles: [],
         filingRules: {
-          edit: { layout: ["group", "species"], topFolder: null, subfolder: true, volumeId: null, folder: null },
+          edit: {
+            layout: ["group", "species"],
+            topFolder: null,
+            subfolder: true,
+            volumeIds: [],
+            multiDrive: "fill",
+            keepFreeGb: 20,
+            folder: null,
+          },
         },
       },
     ],

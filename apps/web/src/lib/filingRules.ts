@@ -21,7 +21,7 @@ export function isDefaultFiling(rules: FilingRules): boolean {
     e.layout.join("/") === d.layout.join("/") &&
     !e.topFolder &&
     e.subfolder &&
-    !e.volumeId &&
+    e.volumeIds.length === 0 &&
     !e.folder
   );
 }
@@ -55,12 +55,18 @@ export function levelWords(levels: string[], t: TFunction): string[] {
 
 const segments = (p: string) => p.split(/[\\/]+/).filter((s) => s && s !== ".");
 
-/** Where a rule files, as path segments the user recognises: "Library", a drive's name and
+/** Where a rule files, as path segments the user recognises: "Library", its drives' names
+ *  ("External SSD or Backup" filled in turn, "External SSD and Backup" for a copy on each) and
  *  folders, or the end of a folder on this computer. */
-export function whereSegments(rule: FilingRule, volumes: StorageVolume[], t: TFunction): string[] {
-  if (rule.volumeId) {
-    const label = volumes.find((v) => v.id === rule.volumeId)?.label ?? t("filing.where.unknownDrive");
-    return [label, ...(rule.folder ? segments(rule.folder) : [t("filing.where.liferOriginals")])];
+export function whereSegments(rule: FilingRule, volumes: StorageVolume[], t: TFunction, locale = "en"): string[] {
+  if (rule.volumeIds.length > 0) {
+    const labels = rule.volumeIds.map(
+      (id) => volumes.find((v) => v.id === id)?.label ?? t("filing.where.unknownDrive"),
+    );
+    const drives = new Intl.ListFormat(locale, {
+      type: rule.multiDrive === "mirror" ? "conjunction" : "disjunction",
+    }).format(labels);
+    return [drives, ...(rule.folder ? segments(rule.folder) : [t("filing.where.liferOriginals")])];
   }
   if (rule.folder) return segments(rule.folder).slice(-2);
   return [t("filing.where.library")];

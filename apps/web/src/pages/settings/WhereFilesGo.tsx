@@ -13,11 +13,13 @@ import {
 import { api, apiPath } from "../../api/client";
 import FormMessage from "../../components/FormMessage";
 import InfoTip from "../../components/InfoTip";
+import SegmentedControl from "../../components/SegmentedControl";
 import Select from "../../components/Select";
 import TextField from "../../components/TextField";
 import { useSettings } from "../../hooks/useSettings";
 import { useStorageVolumes, type StorageVolume } from "../../hooks/useStorageVolumes";
 import { errorMessage } from "../../lib/errorMessage";
+import { formatBytes } from "../../lib/format";
 import { matches } from "../../lib/keymap";
 import { FILING_KIND_ORDER, levelLabel, whereSegments } from "../../lib/filingRules";
 import OrderedChecklist from "./OrderedChecklist";
@@ -26,8 +28,8 @@ import { SettingRow } from "./shared";
 const PRESETS = [...(Object.keys(FOLDER_LAYOUT_PRESETS) as FolderLayoutPreset[]), "custom"] as const;
 const PATH_SEP = " › ";
 
-/** One row per kind of file: where it goes (the library, a drive, or the folder it's already
- *  filed in), its layout, top folder and a live example. Only new imports follow it; existing
+/** One row per kind of file: where it goes (the library, one or more drives, or the folder it's
+ *  already filed in), its layout, top folder and a live example. Only new imports follow it; existing
  *  files move only with Reorganize. Rows of a list, for a SettingsGroup or a grouped Panel. */
 export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: FilingKind[] }) {
   const { t } = useTranslation();
@@ -94,21 +96,32 @@ function KindRow({
   /** null: back to "Same as edits". */
   onChange: (rule: FilingRule | null) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const own = kind === "edit" || !!rules[kind];
   const rule = filingRuleFor(rules, kind);
   // Custom picked from the menu while the layout is still a preset: shows the list to edit it.
   const [editing, setEditing] = useState(false);
   const example = useExample(own ? rule : null, kind);
 
-  const where = !own ? "same" : rule.folder ? "rule" : rule.volumeId ? `vol:${rule.volumeId}` : "library";
-  const goneDrive = own && volumesLoaded && !!rule.volumeId && !volumes.some((v) => v.id === rule.volumeId);
+  const drives = rule.volumeIds;
+  const where = !own
+    ? "same"
+    : drives.length > 1
+      ? "drives"
+      : drives.length === 1
+        ? `vol:${drives[0]}`
+        : rule.folder
+          ? "rule"
+          : "library";
+  const known = (id: string) => volumes.some((v) => v.id === id);
+  // Every chosen drive was removed from Library locations, so files go to the library.
+  const goneDrive = own && volumesLoaded && drives.length > 0 && !drives.some(known);
 
   function chooseWhere(value: string) {
     if (value === "same") return onChange(null);
-    if (value === "rule") return;
-    const volumeId = value.startsWith("vol:") ? value.slice(4) : null;
-    onChange({ ...rule, volumeId, folder: null });
+    if (value === "rule" || value === "drives") return;
+    const volumeIds = value.startsWith("vol:") ? [value.slice(4)] : [];
+    onChange({ ...rule, volumeIds, folder: null });
   }
 
   const preset = folderLayoutPreset(rule.layout);
@@ -129,7 +142,13 @@ function KindRow({
           className="max-w-56 truncate"
         >
           {kind !== "edit" && <option value="same">{t("filing.sameAsEdits")}</option>}
-          {rule.folder && <option value="rule">{whereSegments(rule, volumes, t).join(PATH_SEP)}</option>}
+          {drives.length > 1 && <option value="drives">{t("filing.where.drives", { count: drives.length })}</option>}
+          {drives.length === 1 && !known(drives[0]) && (
+            <option value={`vol:${drives[0]}`}>{t("filing.where.unknownDrive")}</option>
+          )}
+          {rule.folder && drives.length === 0 && (
+            <option value="rule">{whereSegments(rule, volumes, t, i18n.language).join(PATH_SEP)}</option>
+          )}
           <option value="library">{t("filing.where.library")}</option>
           {volumes.map((v) => (
             <option key={v.id} value={`vol:${v.id}`}>
@@ -169,6 +188,9 @@ function KindRow({
               paragraphs={[t("filing.details"), t("settings.library.folderLayout.detailsMoving")]}
             />
           </div>
+          {drives.length > 0 && (volumes.length > 1 || drives.length > 1) && (
+            <DrivesPicker rule={rule} kind={kind} volumes={volumes} disabled={saving} onChange={onChange} />
+          )}
           {custom && (
             <OrderedChecklist
               id={`folder-level-${kind}`}
@@ -188,7 +210,10 @@ function KindRow({
                   : "settings.library.folderLayout.example",
               )}{" "}
               <span className="font-medium break-words text-ink">
-                {[...whereSegments(rule, volumes, t), ...example.path.split(/[\\/]+/).filter(Boolean)].join(PATH_SEP)}
+                {[
+                  ...whereSegments(rule, volumes, t, i18n.language),
+                  ...example.path.split(/[\\/]+/).filter(Boolean),
+                ].join(PATH_SEP)}
               </span>
             </p>
           )}
@@ -196,6 +221,109 @@ function KindRow({
         </>
       )}
     </SettingRow>
+  );
+}
+
+/** The drives a rule files on, in the order they fill, each with its free space; with two or
+ *  more, whether to fill one then the next (and how much to keep free) or copy to every one. */
+function DrivesPicker({
+  rule,
+  kind,
+  volumes,
+  disabled,
+  onChange,
+}: {
+  rule: FilingRule;
+  kind: FilingKind;
+  volumes: StorageVolume[];
+  disabled: boolean;
+  onChange: (rule: FilingRule) => void;
+}) {
+  const { t } = useTranslation();
+  // A drive removed from Library locations stays listed while the rule names it, to untick.
+  const options = [...volumes.map((v) => v.id), ...rule.volumeIds.filter((id) => !volumes.some((v) => v.id === id))];
+  const byId = new Map(volumes.map((v) => [v.id, v]));
+  return (
+    <div className="space-y-2">
+      <OrderedChecklist
+        id={`filing-drives-${kind}`}
+        options={options}
+        selected={rule.volumeIds}
+        disabled={disabled}
+        minSelected={1}
+        onChange={(volumeIds) => onChange({ ...rule, volumeIds })}
+        label={(id) => byId.get(id)?.label ?? t("filing.where.unknownDrive")}
+        hint={(id) => {
+          const v = byId.get(id);
+          if (!v) return null;
+          if (!v.connected) return t("filing.drives.notConnected");
+          return v.freeBytes != null ? t("filing.drives.free", { size: formatBytes(v.freeBytes) }) : null;
+        }}
+      />
+      {rule.volumeIds.length > 1 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <SegmentedControl
+            label={t("filing.drives.modeLabel")}
+            value={rule.multiDrive}
+            options={[
+              { value: "fill", label: t("filing.drives.fill") },
+              { value: "mirror", label: t("filing.drives.mirror") },
+            ]}
+            onChange={(multiDrive) => !disabled && onChange({ ...rule, multiDrive })}
+          />
+          {rule.multiDrive === "fill" && (
+            <KeepFreeField
+              key={rule.keepFreeGb}
+              value={rule.keepFreeGb}
+              disabled={disabled}
+              onSave={(keepFreeGb) => onChange({ ...rule, keepFreeGb })}
+            />
+          )}
+        </div>
+      )}
+      {rule.volumeIds.length > 1 && (
+        <p className="text-footnote text-muted">
+          {t(rule.multiDrive === "fill" ? "filing.drives.fillHint" : "filing.drives.mirrorHint")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** How many GB "Fill one, then the next" leaves free on each drive, saved when left. */
+function KeepFreeField({
+  value,
+  disabled,
+  onSave,
+}: {
+  value: number;
+  disabled: boolean;
+  onSave: (gb: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(String(value));
+  function save() {
+    const gb = Number(text);
+    if (Number.isFinite(gb) && gb >= 0 && gb <= 100_000 && gb !== value) onSave(gb);
+    else setText(String(value));
+  }
+  return (
+    <label className="flex items-center gap-1.5 text-footnote whitespace-nowrap text-muted">
+      {t("filing.drives.keepFree")}
+      <TextField
+        size="sm"
+        className="max-w-20"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        value={text}
+        disabled={disabled}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => matches(e, "confirm") && e.currentTarget.blur()}
+      />
+      {t("filing.drives.gb")}
+    </label>
   );
 }
 

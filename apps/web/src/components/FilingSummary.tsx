@@ -158,8 +158,14 @@ export default function FilingSummary({
 }
 
 /** The folders picked so far (`first` from chooseFolder) and what they say about how the user
- *  files. `onChoose` gets null once every folder is removed. */
-export function ReadMyFolders({ first, onChoose }: { first: string; onChoose: (choice: FilingChoice | null) => void }) {
+ *  files. `onChoose` gets null once every folder is removed, else the choice and the folders. */
+export function ReadMyFolders({
+  first,
+  onChoose,
+}: {
+  first: string;
+  onChoose: (choice: FilingChoice | null, folders: string[]) => void;
+}) {
   const { t } = useTranslation();
   const [folders, setFolders] = useState<string[]>(first === BROWSE ? [] : [first]);
   const [browsing, setBrowsing] = useState(first === BROWSE);
@@ -180,7 +186,7 @@ export function ReadMyFolders({ first, onChoose }: { first: string; onChoose: (c
           onRemove={(path) => {
             const next = folders.filter((f) => f !== path);
             setFolders(next);
-            if (next.length === 0) onChoose(null);
+            if (next.length === 0) onChoose(null, []);
           }}
         />
       )}
@@ -192,7 +198,7 @@ export function ReadMyFolders({ first, onChoose }: { first: string; onChoose: (c
           }}
           onCancel={() => {
             setBrowsing(false);
-            if (folders.length === 0) onChoose(null);
+            if (folders.length === 0) onChoose(null, []);
           }}
         />
       )}
@@ -201,7 +207,7 @@ export function ReadMyFolders({ first, onChoose }: { first: string; onChoose: (c
           <Button variant="link" size="sm" onClick={() => void more()}>
             {t("filing.addFolder")}
           </Button>
-          <FilingSummary key={folders.join("\n")} folders={folders} onChoose={onChoose} />
+          <FilingSummary key={folders.join("\n")} folders={folders} onChoose={(c) => onChoose(c, folders)} />
         </>
       )}
     </div>

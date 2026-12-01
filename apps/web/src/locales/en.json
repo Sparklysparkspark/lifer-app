@@ -2291,7 +2291,11 @@
       "no": "No, I'm starting fresh",
       "freshTitle": "How should Lifer file new photos?",
       "kept": "New photos will be filed the same way. Nothing moves.",
-      "later": "You can change this any time in Settings > Library > Where files go."
+      "later": "You can change this any time in Settings > Library > Where files go.",
+      "importWaiting": "Your photos import where they are once the species lists finish.",
+      "importing": "Importing your photos where they are",
+      "importStarted": "Importing your photos where they are. You can keep going meanwhile.",
+      "importFailed": "Couldn't start importing your photos."
     }
   },
   "speciesLists": {
@@ -3019,7 +3023,7 @@
       "saveFailed": "Couldn't update this setting",
       "reorganizeConfirm": {
         "title": "Reorganize existing photos?",
-        "message": "This moves and renames photo files in your library to match the folder layout and file names. Photos imported where they are, and ones on drives that aren't connected, stay put."
+        "message": "This moves and renames photo files to match where files go and their file names. Photos imported where they are stay put. Files for a drive that isn't connected move once it is."
       },
       "reorganize": "Reorganize",
       "reorganizing": "Reorganizing…",
@@ -3054,7 +3058,12 @@
         }
       },
       "reorganizeLabel": "Reorganize existing photos",
-      "reorganizeDescription": "Where files go and file names apply to new photos; this moves and renames files already on disk to match."
+      "reorganizeDescription": "Where files go and file names apply to new photos; this moves and renames files already on disk to match.",
+      "reorganizeWaiting": "{count, plural, one {# file waits} other {# files wait}} for a drive that isn't connected.",
+      "reorganizePreview": {
+        "move": "{files} to {to}",
+        "wait": "{files} when {to} is connected"
+      }
     },
     "loadFailed": "Couldn't load your settings. Some options are hidden until they load.",
     "matchingHardware": {
@@ -5619,7 +5628,8 @@
     "where": {
       "library": "Library",
       "liferOriginals": "Lifer Originals",
-      "unknownDrive": "Removed drive"
+      "unknownDrive": "Removed drive",
+      "drives": "{count, plural, other {# drives}}"
     },
     "levels": {
       "year": "year",
@@ -5665,6 +5675,52 @@
       "choose": "Choose folders"
     },
     "offerTitle": "Keep how this folder is organized?",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "drives": {
+      "notConnected": "Not connected",
+      "free": "{size} free",
+      "modeLabel": "When there's more than one drive",
+      "fill": "Fill one, then the next",
+      "mirror": "Copy to every drive",
+      "keepFree": "Keep",
+      "gb": "GB free",
+      "fillHint": "Files go to the first drive in the list until it's down to that much free space, then to the next.",
+      "mirrorHint": "Each file is copied to every drive. A drive that isn't connected gets its copies when it is."
+    },
+    "queue": {
+      "trayLabel": "Files waiting for drives",
+      "moving": "Moving files to {drive}",
+      "waiting": {
+        "raw": "{count, plural, one {# RAW waits} other {# RAWs wait}} for {drive}",
+        "cameraJpeg": "{count, plural, one {# camera JPEG waits} other {# camera JPEGs wait}} for {drive}",
+        "edit": "{count, plural, one {# edit waits} other {# edits wait}} for {drive}",
+        "video": "{count, plural, one {# video waits} other {# videos wait}} for {drive}",
+        "audio": "{count, plural, one {# sound recording waits} other {# sound recordings wait}} for {drive}",
+        "mixed": "{count, plural, one {# file waits} other {# files wait}} for {drive}"
+      },
+      "copies": "{count, plural, one {# copy waits} other {# copies wait}} for {drive}",
+      "kindWords": {
+        "raw": "RAWs",
+        "cameraJpeg": "camera JPEGs",
+        "edit": "edits",
+        "video": "videos",
+        "audio": "sound recordings",
+        "mixed": "files"
+      },
+      "connect": "Connect {drive} for this import's {kind}",
+      "connectHint": "They're kept on the library's drive meanwhile and move by themselves once it's connected.",
+      "useAnother": "Use another drive this time",
+      "failed": "{count, plural, one {# file couldn't move} other {# files couldn't move}}: {reason}",
+      "failedFallback": "Lifer will try again.",
+      "moved": "{count, plural, one {Moved # file} other {Moved # files}} to {drive}",
+      "redirectFailed": "Couldn't switch drives."
+    },
+    "counts": {
+      "raw": "{count, plural, one {# RAW} other {# RAWs}}",
+      "cameraJpeg": "{count, plural, one {# camera JPEG} other {# camera JPEGs}}",
+      "edit": "{count, plural, one {# edit} other {# edits}}",
+      "video": "{count, plural, one {# video} other {# videos}}",
+      "audio": "{count, plural, one {# sound recording} other {# sound recordings}}"
+    }
   }
 }

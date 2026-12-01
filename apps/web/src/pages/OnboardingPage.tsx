@@ -37,6 +37,7 @@ import { ignore } from "../lib/ignore";
 import Panel from "../components/Panel";
 import { TOUR_STATE } from "../components/Tour";
 import { ReadMyFolders } from "../components/FilingSummary";
+import { startSetupImport } from "../lib/setupImport";
 import { chooseFolder } from "../lib/filingRules";
 import WhereFilesGo from "./settings/WhereFilesGo";
 
@@ -692,6 +693,8 @@ function YourPhotos() {
   const { t } = useTranslation();
   const [step, setStep] = useState<PhotosStep>("ask");
   const [first, setFirst] = useState<string | null>(null);
+  // The kept folders started importing, or why they couldn't.
+  const [importing, setImporting] = useState<{ started: boolean; error: string | null } | null>(null);
   async function showMeWhere() {
     const picked = await chooseFolder();
     if (!picked) return;
@@ -723,13 +726,29 @@ function YourPhotos() {
         <Panel>
           <ReadMyFolders
             first={first}
-            onChoose={(choice) => setStep(choice === null ? "ask" : choice === "layout" ? "fresh" : choice)}
+            onChoose={(choice, folders) => {
+              setStep(choice === null ? "ask" : choice === "layout" ? "fresh" : choice);
+              // Kept as they are: the folders import where they are once the species lists are in.
+              if (choice === "kept" || choice === "adjust")
+                startSetupImport(folders).then(
+                  () => setImporting({ started: true, error: null }),
+                  (err: unknown) =>
+                    setImporting({ started: false, error: errorMessage(err, t("onboarding.photos.importFailed")) }),
+                );
+            }}
           />
         </Panel>
       )}
+      {importing?.error && <FormMessage error={importing.error} />}
       {step === "kept" && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <FormMessage success={t("onboarding.photos.kept")} />
+          <FormMessage
+            success={
+              importing?.started
+                ? `${t("onboarding.photos.kept")} ${t("onboarding.photos.importStarted")}`
+                : t("onboarding.photos.kept")
+            }
+          />
           <Button variant="link" onClick={() => setStep("adjust")}>
             {t("filing.adjust")}
           </Button>
