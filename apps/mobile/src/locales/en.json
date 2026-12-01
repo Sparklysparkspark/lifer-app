@@ -459,6 +459,7 @@
   },
   "gallery": {
     "searchPlaceholder": "Search, e.g. “heron in water”",
+    "search": "Search",
     "show": "Show",
     "allPhotos": "All photos",
     "featured": "Featured",

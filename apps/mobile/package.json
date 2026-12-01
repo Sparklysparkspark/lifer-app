@@ -14,6 +14,7 @@
     "check:android": "node scripts/check-android-deps.mjs"
   },
   "dependencies": {
+    "@expo/ui": "~58.0.30",
     "@lifer/shared": "*",
     "@noble/hashes": "^2.4.0",
     "@react-native-segmented-control/segmented-control": "2.5.7",

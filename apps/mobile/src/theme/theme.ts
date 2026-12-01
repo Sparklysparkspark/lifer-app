@@ -117,3 +117,7 @@ export const ON_BACKDROP = "#ffffff";
 export const BACKDROP_GLASS = "rgba(40,40,40,0.72)";
 /** A dark wash under text laid over a photo. */
 export const PHOTO_WASH = "rgba(0,0,0,0.38)";
+/** Secondary text and placeholders over a photo. */
+export const ON_BACKDROP_MUTED = "rgba(255,255,255,0.75)";
+/** Behind a title laid over photos (the Gallery's): dark at the top edge, gone by its foot. */
+export const TITLE_SCRIM = "linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0))";

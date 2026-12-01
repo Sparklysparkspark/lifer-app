@@ -5,9 +5,19 @@ import { applyVectorPage } from "../search/vectorStore";
 import { encodeVectorForTest } from "../search/vectorTestUtil";
 import { applyCaptureChanges } from "../store/library";
 import { setMeta } from "../store/meta";
-import { barItem, harness, nav, renderApp, typeInSearch } from "../testing/harness";
+import { harness, nav, renderApp } from "../testing/harness";
 import { capture, seedLife } from "../testing/seed";
 import { GalleryScreen } from "./GalleryScreen";
+
+/** An entry of the View menu (the native menu, flattened by the jest stand-in). */
+const viewMenu = (name: string) => ({ press: () => fireEvent.press(screen.getByRole("menuitem", { name })) });
+
+/** Opens the search field from the round Search button the first time, then types into it. */
+async function typeInSearch(text: string) {
+  const open = screen.queryByRole("button", { name: "Search" });
+  if (open) await fireEvent.press(open);
+  await fireEvent.changeText(screen.getByLabelText("Search"), text);
+}
 
 describe("GalleryScreen", () => {
   it("not connected: says where photos come from and offers to connect", async () => {
@@ -41,10 +51,10 @@ describe("GalleryScreen", () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(<GalleryScreen />, h);
     expect(await screen.findByText(/September 2026/)).toBeOnTheScreen();
-    await barItem("Continuous").press();
+    await viewMenu("Continuous").press();
     await waitFor(() => expect(screen.queryByText(/September 2026/)).not.toBeOnTheScreen());
     expect(screen.getAllByRole("imagebutton")).toHaveLength(3);
-    await barItem("By date").press();
+    await viewMenu("By date").press();
     expect(await screen.findByText(/September 2026/)).toBeOnTheScreen();
   });
 
@@ -56,10 +66,10 @@ describe("GalleryScreen", () => {
     await renderApp(<GalleryScreen />, h);
     await waitFor(() => expect(screen.getAllByRole("imagebutton")).toHaveLength(3));
     expect(screen.queryByText(/September 2026/)).not.toBeOnTheScreen();
-    expect(() => barItem("By date")).not.toThrow();
-    expect(() => barItem("Aspect ratio grid")).not.toThrow();
-    expect(() => barItem("16 across")).toThrow();
-    expect(() => barItem("1 across")).toThrow();
+    expect(screen.getByRole("menuitem", { name: "By date" })).toBeOnTheScreen();
+    expect(screen.getByRole("menuitem", { name: "Aspect ratio grid" })).toBeOnTheScreen();
+    expect(screen.queryByRole("menuitem", { name: "16 across" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("menuitem", { name: "1 across" })).not.toBeOnTheScreen();
   });
 
   it("searches offline by species name from the plural, and by place", async () => {
@@ -146,9 +156,9 @@ describe("GalleryScreen", () => {
     });
     await renderApp(<GalleryScreen />, h);
     expect(await screen.findByText("3 photos match")).toBeOnTheScreen();
-    await barItem("Filters, 1 on").press();
+    await fireEvent.press(screen.getByRole("button", { name: "Filters, 1 on" }));
     expect(nav().navigate).toHaveBeenCalledWith("Filters", { scope: "gallery" });
-    await barItem("Aspect ratio grid").press();
+    await viewMenu("Aspect ratio grid").press();
     await waitFor(() => expect(screen.getAllByRole("imagebutton")).toHaveLength(3));
   });
 

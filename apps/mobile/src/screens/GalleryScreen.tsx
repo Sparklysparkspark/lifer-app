@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import type { SearchBarCommands } from "react-native-screens";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { useIsFocused } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
 import { useGridPinch } from "../collection/scopedPhotos";
 import { galleryFilter, galleryFilterCount, gridContinuous, useCollectionView } from "../collection/view";
-import { photoViewMenu, viewAndFilters } from "../collection/viewBar";
+import { photoViewMenu } from "../collection/viewBar";
+import { rangeText } from "../format/dates";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
@@ -14,21 +17,23 @@ import { matchSpecies } from "../search/species";
 import { libraryShapes, monthPlaces, type ShapedPhoto } from "../store/browse";
 import { photoCount, photosForSpecies, type GridPhoto } from "../store/library";
 import { allSpecies } from "../store/marks";
-import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button, Chip, EmptyState } from "../ui";
+import { GalleryHeader, type GalleryHeaderHandle } from "./GalleryHeader";
 
 const SEARCH_DELAY_MS = 250;
 
 /**
- * Gallery: the whole library by date from the saved thumbnails, and search in the bar. Search works
- * offline over species names and synonyms; when the hub answers, its richer search joins in.
+ * Gallery: the whole library by date from the saved thumbnails, under a title laid over the photos as in
+ * Photos. Search works offline over species names and synonyms; when the hub answers, its richer search joins in.
  */
 export function GalleryScreen() {
   const { t } = useTranslation();
   const app = useApp();
   const nav = useNav();
-  const { colors } = useTheme();
+  const { colors, appearance } = useTheme();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const { gallery: view, updateGallery: update, clearGalleryFilters } = useCollectionView();
   const [photos, setPhotos] = useState<ShapedPhoto[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -38,7 +43,10 @@ export function GalleryScreen() {
   const [onPhone, setOnPhone] = useState(false);
   // How the phone read the search, shown as tokens from two parts up like the desktop's.
   const [parts, setParts] = useState<SearchPart[]>([]);
-  const searchBar = useRef<SearchBarCommands>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [chrome, setChrome] = useState({ shown: true, atTop: true });
+  const [overlay, setOverlay] = useState(insets.top + 64);
+  const headerRef = useRef<GalleryHeaderHandle>(null);
   const smartStatus = useSmartStatus();
   const seq = useRef(0);
   const { data: facets } = useLocal(async (db) => ({
@@ -122,26 +130,15 @@ export function GalleryScreen() {
     return () => clearTimeout(timer);
   }, [query, app.db, app.api, app.version, app.smart]);
 
-  useHeader({
-    title: t("tabs.gallery"),
-    // Folds away while scrolling down; a compact title lets photos run under the glass bar, as in Photos.
-    search: {
-      placeholder: t("gallery.searchPlaceholder"),
-      onChange: setQuery,
-      ref: searchBar,
-      hideWhenScrolling: true,
-    },
-    options: { headerLargeTitleEnabled: false },
-    items: viewAndFilters(t, photoViewMenu(t, view, update), galleryFilterCount(view), () =>
-      nav.navigate("Filters", { scope: "gallery" }),
-    ),
-  });
+  const empty = loaded && photos.length === 0 && !query && !filtering;
+  // With photos, the title and buttons are drawn over them (GalleryHeader), not in the native bar.
+  useHeader({ title: t("tabs.gallery"), noAccount: !empty, options: { headerShown: empty } });
 
   const shown: (ShapedPhoto | GridPhoto)[] = found ?? photos;
   const open = (index: number) => nav.navigate("Viewer", { ids: shown.map((p) => p.photoId), index });
   const pinch = useGridPinch(view, update);
 
-  if (loaded && photos.length === 0 && !query && !filtering) {
+  if (empty) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.canvas, justifyContent: "center" }}>
         <EmptyState
@@ -176,40 +173,29 @@ export function GalleryScreen() {
     const label = p.kind === "background" ? t("gallery.searchPart.background", { label: p.label }) : p.label;
     return p.exact ? label : t("gallery.searchPart.probably", { label });
   };
-  const dropPart = (p: SearchPart) => {
-    const next = removeSearchPart(query, p);
-    searchBar.current?.setText(next);
-    setQuery(next);
-  };
-  const header = (
-    <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 4, gap: 8 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {meta ? (
-          <Text style={{ flex: 1, color: colors.muted, fontSize: type.footnote.size }}>{meta}</Text>
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
-        {filtering && !found ? (
-          <Button variant="plain" compact label={t("collection.clearFilters")} onPress={clearGalleryFilters} />
-        ) : null}
+  const chips =
+    found && onPhone && parts.length >= 2 ? (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {parts.map((p, i) => (
+          <Chip
+            key={`${i}:${p.text}`}
+            label={partLabel(p)}
+            removeLabel={t("gallery.searchPart.remove", { label: partLabel(p) })}
+            onRemove={() => setQuery(removeSearchPart(query, p))}
+          />
+        ))}
       </View>
-      {found && onPhone && parts.length >= 2 ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {parts.map((p, i) => (
-            <Chip
-              key={`${i}:${p.text}`}
-              label={partLabel(p)}
-              removeLabel={t("gallery.searchPart.remove", { label: partLabel(p) })}
-              onRemove={() => dropPart(p)}
-            />
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
+    ) : null;
+
+  // Photos run up behind the title, as in Photos, unless the grid opens on a month heading or a search
+  // message, which would sit under it; those start below the title and scroll up behind it.
+  const continuous = !found && !searchOpen && gridContinuous(view);
+  const onPhotos = continuous || !chrome.atTop;
+  const headerShown = chrome.shown || searchOpen;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
+      {focused ? <StatusBar style={onPhotos || appearance === "dark" ? "light" : "dark"} /> : null}
       <PhotoGrid
         photos={shown}
         byMonth={!found}
@@ -219,7 +205,20 @@ export function GalleryScreen() {
         places={facets?.places}
         onOpen={open}
         onPinch={pinch}
-        header={header}
+        header={
+          filtering && !found ? (
+            <View style={{ paddingHorizontal: 20, paddingVertical: 4, alignItems: "flex-end" }}>
+              <Button variant="plain" compact label={t("collection.clearFilters")} onPress={clearGalleryFilters} />
+            </View>
+          ) : undefined
+        }
+        topInset={continuous ? insets.top : overlay}
+        stickyTop={headerShown ? overlay : insets.top}
+        onChrome={(shown, atTop) => setChrome({ shown, atTop })}
+        onVisible={(a, b) => {
+          const [from, to] = [a.takenAt, b.takenAt].sort();
+          headerRef.current?.setRange(from || to ? rangeText(t, from ?? to, to ?? from) : null);
+        }}
         onRefresh={app.mode === "paired" ? () => void app.sync.run() : undefined}
         refreshing={app.sync.syncing}
         empty={
@@ -229,6 +228,23 @@ export function GalleryScreen() {
             <EmptyState icon="gallery" title={t("gallery.nothingHere")} />
           ) : undefined
         }
+      />
+      <GalleryHeader
+        ref={headerRef}
+        title={t("tabs.gallery")}
+        subtitle={meta}
+        showRange={!found && !chrome.atTop}
+        shown={chrome.shown}
+        onPhotos={onPhotos}
+        searching={searchOpen}
+        query={query}
+        onQuery={setQuery}
+        onSearch={setSearchOpen}
+        below={chips}
+        filtersOn={galleryFilterCount(view)}
+        onFilters={() => nav.navigate("Filters", { scope: "gallery" })}
+        viewMenu={photoViewMenu(t, view, update)}
+        onHeight={setOverlay}
       />
     </View>
   );

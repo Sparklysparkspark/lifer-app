@@ -11,6 +11,7 @@ import { haptics } from "../ui/haptics";
 import { buildGrid, monthAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
 import { DENSE_FROM, pinchGate, type Columns } from "./pinch";
 import { Scrubber, type ScrubberHandle } from "./Scrubber";
+import { scrollChrome } from "./scrollChrome";
 import { usePullRefresh } from "../ui/usePullRefresh";
 import { sizeClassOf } from "../ui/sizeClass";
 
@@ -41,6 +42,17 @@ interface Props {
   empty?: ReactElement;
   onRefresh?: () => void;
   refreshing?: boolean;
+  /** Content starts this far down, under a title laid over the grid; photos still scroll up behind it. */
+  topInset?: number;
+  /** Where month headings stick, below that title while it shows. */
+  stickyTop?: number;
+  /**
+   * The title over the grid hides on a scroll down and returns on a scroll up; `atTop` says nothing has
+   * scrolled under it yet. Called only when either flips.
+   */
+  onChrome?: (shown: boolean, atTop: boolean) => void;
+  /** The first and last photo in view. */
+  onVisible?: (first: Shaped, last: Shaped) => void;
 }
 
 /** A virtualized grid with fixed row heights, so 60,000 photos scroll without measuring. */
@@ -59,6 +71,10 @@ export function PhotoGrid({
   empty,
   onRefresh,
   refreshing,
+  topInset,
+  stickyTop,
+  onChrome,
+  onVisible,
 }: Props) {
   const { width, fontScale: scale } = useWindowDimensions();
   const { t } = useTranslation();
@@ -100,8 +116,24 @@ export function PhotoGrid({
     const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", (v) => (reduceMotion.current = v));
     return () => sub.remove();
   }, []);
-  const latest = useRef({ grid, columns, width });
-  latest.current = { grid, columns, width };
+  const latest = useRef({ grid, columns, width, photos, onVisible });
+  latest.current = { grid, columns, width, photos, onVisible };
+  const chrome = useRef({ step: scrollChrome(), shown: true, atTop: true }).current;
+  // Stable for the list's lifetime: a viewability callback cannot change on the fly.
+  const viewable = useRef(({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
+    const { grid: g, photos: ps, onVisible: report } = latest.current;
+    const rows = viewableItems.flatMap((v) =>
+      v.index !== null && g.rows[v.index]?.type === "photos" ? [v.index] : [],
+    );
+    if (!report) return;
+    if (!rows.length) return;
+    const lo = Math.min(...rows);
+    const hi = Math.max(...rows);
+    const last = g.rows[hi];
+    const a = ps[g.firstIndex[lo]];
+    const b = ps[g.firstIndex[hi] + (last.type === "photos" ? last.ids.length - 1 : 0)];
+    if (a && b) report(a, b);
+  }).current;
 
   // Outlives gesture rebuilds: a column change re-renders mid-pinch, and a fresh gate would count the scale again.
   const gate = useRef(pinchGate()).current;
@@ -165,16 +197,22 @@ export function PhotoGrid({
       data={grid.rows}
       keyExtractor={(r) => r.key}
       getItemType={(r) => r.type}
-      contentInsetAdjustmentBehavior={underBar ? "never" : "automatic"}
+      contentInsetAdjustmentBehavior={underBar || topInset !== undefined ? "never" : "automatic"}
       keyboardDismissMode="on-drag"
       ListFooterComponent={footer}
       ListHeaderComponent={
-        header ? (
-          <View onLayout={(e) => (headerHeight.current = e.nativeEvent.layout.height)}>{header}</View>
+        header || topInset ? (
+          <View onLayout={(e) => (headerHeight.current = e.nativeEvent.layout.height)}>
+            {topInset ? <View style={{ height: topInset }} /> : null}
+            {header}
+          </View>
         ) : undefined
       }
       ListEmptyComponent={empty}
       stickyHeaderIndices={grid.headings}
+      stickyHeaderConfig={stickyTop !== undefined ? { offset: stickyTop } : undefined}
+      onViewableItemsChanged={onVisible ? viewable : undefined}
+      progressViewOffset={topInset}
       drawDistance={dense ? 600 : 400}
       onRefresh={pull.onRefresh}
       refreshing={pull.refreshing}
@@ -182,6 +220,12 @@ export function PhotoGrid({
       onScroll={(e) => {
         offsetY.current = e.nativeEvent.contentOffset.y;
         scrubber.current?.follow(offsetY.current / Math.max(1, total - viewport.current));
+        if (onChrome) {
+          const shown = chrome.step.update(offsetY.current) ?? chrome.shown;
+          const atTop = offsetY.current <= 4;
+          if (shown !== chrome.shown || atTop !== chrome.atTop)
+            onChrome((chrome.shown = shown), (chrome.atTop = atTop));
+        }
       }}
       scrollEventThrottle={32}
       renderItem={({ item, index }) =>
@@ -243,18 +287,24 @@ export function PhotoGrid({
         body
       )}
       {byMonth && grid.months.length > 1 ? (
-        <Scrubber
-          ref={scrubber}
-          label={t("photos.scrubber")}
-          bubble={(f) => monthLabel(monthAt(grid, f)?.monthKey ?? "undated")}
-          onScrub={scrubTo}
-          onStep={(dir) => {
-            let cur = 0;
-            grid.months.forEach((m, i) => (grid.offsets[m.row] <= offsetY.current + 1 ? (cur = i) : 0));
-            const next = grid.months[Math.max(0, Math.min(grid.months.length - 1, cur + dir))];
-            list.current?.scrollToIndex({ index: next.row, animated: true });
-          }}
-        />
+        // The track starts below a title laid over the grid.
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", top: topInset ?? 0, bottom: 0, left: 0, right: 0 }}
+        >
+          <Scrubber
+            ref={scrubber}
+            label={t("photos.scrubber")}
+            bubble={(f) => monthLabel(monthAt(grid, f)?.monthKey ?? "undated")}
+            onScrub={scrubTo}
+            onStep={(dir) => {
+              let cur = 0;
+              grid.months.forEach((m, i) => (grid.offsets[m.row] <= offsetY.current + 1 ? (cur = i) : 0));
+              const next = grid.months[Math.max(0, Math.min(grid.months.length - 1, cur + dir))];
+              list.current?.scrollToIndex({ index: next.row, animated: true });
+            }}
+          />
+        </View>
       ) : null}
     </View>
   );

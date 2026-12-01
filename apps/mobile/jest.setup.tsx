@@ -14,6 +14,32 @@ jest.mock("expo-symbols", () => ({
   SymbolView: "SymbolView",
   unstable_getMaterialSymbolSourceAsync: jest.fn(async () => null),
 }));
+type MockAction = { id: string; title: string; subactions?: MockAction[] };
+// The native menu as plain buttons, one per action, so tests press entries by name.
+jest.mock("@expo/ui/community/menu", () => {
+  const { Text, View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const flat = (as: MockAction[]): MockAction[] => as.flatMap((a) => (a.subactions ? flat(a.subactions) : [a]));
+  return {
+    MenuView: ({
+      actions,
+      onPressAction,
+      children,
+    }: {
+      actions: MockAction[];
+      onPressAction: (e: { nativeEvent: { event: string } }) => void;
+      children: import("react").ReactNode;
+    }) => (
+      <View>
+        {children}
+        {flat(actions).map((a) => (
+          <Text key={a.id} accessibilityRole="menuitem" onPress={() => onPressAction({ nativeEvent: { event: a.id } })}>
+            {a.title}
+          </Text>
+        ))}
+      </View>
+    ),
+  };
+});
 jest.mock("expo-glass-effect", () => ({ GlassView: "GlassView", isLiquidGlassAvailable: () => false }));
 jest.mock("@react-native-segmented-control/segmented-control", () => ({
   __esModule: true,
@@ -30,6 +56,7 @@ jest.mock("react-native-gesture-handler", () => {
       Exclusive: () => chain,
     },
     GestureDetector: ({ children }: { children: unknown }) => children,
+    usePanGesture: () => ({}),
     GestureHandlerRootView: ({ children }: { children: unknown }) => children,
   };
 });
