@@ -38,6 +38,8 @@ export * from "./sun.js";
 export * from "./photoFrame.js";
 export * from "./photoSearch.js";
 export * from "./searchRank.js";
+export * from "./speciesRank.js";
+export * from "./imagePrep.js";
 export * from "./inatGrouping.js";
 export * from "./sessions.js";
 export * from "./dateOnly.js";

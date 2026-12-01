@@ -6,10 +6,10 @@
 const COMMERCIAL_SAFE_LICENSES = new Set(["cc0", "cc-by", "cc-by-sa"]);
 const RESTRICTED_LICENSES = new Set(["cc-by-nc", "cc-by-nc-sa", "cc-by-nd", "cc-by-nc-nd"]);
 
-/** Strips version suffixes like "cc-by-sa-3.0" -> "cc-by-sa" for a stable comparison key. */
-export function normalizeLicense(code: string): string {
-  return code.toLowerCase().replace(/-\d+(\.\d+)*$/, "");
-}
+import { normalizeLicense } from "@lifer/shared";
+
+// Shared with the phone's ranking.
+export { isOpenVectorLicense, normalizeLicense, OPEN_VECTOR_LICENSES } from "@lifer/shared";
 
 export function isLicenseAllowed(code: string): boolean {
   const normalized = normalizeLicense(code);
@@ -51,12 +51,4 @@ export const INAT_PUBLISHABLE_LICENSE_CODES = [...PUBLISHABLE_LICENSES].filter((
 
 export function isPublishableLicense(code: string | null | undefined): boolean {
   return code != null && PUBLISHABLE_LICENSES.has(normalizeLicense(code));
-}
-
-/** Licenses of photos whose vectors count as open: CC0, the Public Domain Mark and CC BY. Share-alike
- *  and non-commercial ones are left out so the open subset can be reused without conditions beyond credit. */
-export const OPEN_VECTOR_LICENSES = new Set(["cc0", "pd", "cc-by"]);
-
-export function isOpenVectorLicense(code: string | null | undefined): boolean {
-  return code != null && OPEN_VECTOR_LICENSES.has(normalizeLicense(code));
 }

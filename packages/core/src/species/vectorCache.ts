@@ -203,9 +203,4 @@ export async function computeEmbedding(buffer: Buffer): Promise<number[]> {
   return Array.from(await photoVector("clip", buffer, { priority: "background" }));
 }
 
-export function cosineSimilarity(a: ArrayLike<number>, b: ArrayLike<number>): number {
-  let dot = 0;
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i++) dot += a[i] * b[i];
-  return dot; // both vectors are L2-normalized, so the dot product is the cosine similarity
-}
+export { cosineSimilarity } from "@lifer/shared";

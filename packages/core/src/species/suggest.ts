@@ -1,8 +1,8 @@
 // Species auto-suggest: local nearest-neighbor search over image embeddings, nothing leaves the
 // device. The embedded Postgres has no pgvector, so vectors are plain real[] columns and ranking
 // is brute-force cosine similarity in JS, which is fast enough at personal-library scale.
+import { rankCandidates, RANKING_DEFAULTS, type CandidateEntry as RankEntry } from "@lifer/shared";
 import { monthlyFromWeekly } from "./seasonality.js";
-import { HUMAN_SCIENTIFIC_NAME } from "./neverListed.js";
 import { captiveScene, captiveWeight, clearKeptSpecies, keptSpecies, type Kept } from "./captive.js";
 import type { Pool, PoolClient } from "pg";
 import { ID_MODEL_VERSION } from "../config.js";
@@ -19,173 +19,21 @@ import {
   userSpeciesIds,
   yourVectorsBySpecies,
 } from "./userIndex.js";
-import { isOpenVectorLicense } from "./licensePolicy.js";
-import { cosineSimilarity, suggestionVectors } from "./vectorCache.js";
+import { suggestionVectors } from "./vectorCache.js";
 import { CLIP_SPACE, ID_SPACE, type VectorSpace } from "./vectorSpaces.js";
 
-// Soft demotion factors, not exclusions: a correct vagrant or off-season ID still wins when its
-// visual match is clearly best; these only break near-ties toward species plausible to encounter.
-const VAGRANT_SCORE_FACTOR = 0.88;
-const TIER_SCORE_FACTOR: Partial<Record<string, number>> = {
-  legendary: 0.94,
-  epic: 0.95,
-  rare: 0.96,
-  uncommon: 0.98,
-};
-// Below this fraction of a species' peak-month occurrence, the photo's month counts as off-season.
-// Relative because seasonality is stored as monthly shares, not raw counts.
-const OFF_SEASON_RATIO = 0.05;
-const OFF_SEASON_SCORE_FACTOR = 0.94;
-
-const BAT_ORDER = "Chiroptera";
-
-// Matches against your own photos run hot regardless of species, because one library shares a
-// camera, processing and compression that the embedding partly keys on. This discount offsets that.
-const YOUR_PHOTOS_SCORE_FACTOR = 0.94;
-
-// In open-data rankings, a species with no open reference photo is credited with nearly the best image
-// match any listed species got (this quantile of them), so its name decides rather than its missing photo.
-const IMAGELESS_QUANTILE = 0.99;
-
-// Everything a species can be matched against: your own photos of it (discounted) and its
-// reference and gallery photos. Best match wins. `openOnly` keeps only reference and gallery photos
-// under an open licence (licensePolicy's isOpenVectorLicense), for rankings other apps receive; the
-// ranking then leaves out the tier and seasonality weighting. The requesting user's own photos stay in:
-// they are their own data, used locally for them, and never another user's.
-export function matchTargets(
-  row: {
-    your_embeddings: ArrayLike<number>[] | null;
-    ref_embedding: ArrayLike<number> | null;
-    gallery_embeddings: ArrayLike<number>[] | null;
-    ref_license?: string | null;
-    gallery_licenses?: (string | null)[] | null;
-  },
-  openOnly = false,
-): Array<{ embedding: ArrayLike<number>; factor: number; source: SpeciesSuggestion["source"] }> {
-  const refs = [
-    { embedding: row.ref_embedding, license: row.ref_license },
-    ...(row.gallery_embeddings ?? []).map((embedding, i) => ({ embedding, license: row.gallery_licenses?.[i] })),
-  ];
-  return [
-    ...(row.your_embeddings ?? []).map((embedding) => ({
-      embedding,
-      factor: YOUR_PHOTOS_SCORE_FACTOR,
-      source: "your_photos" as const,
-    })),
-    ...refs
-      .filter((r): r is { embedding: ArrayLike<number>; license: string | null | undefined } => r.embedding != null)
-      .filter((r) => !openOnly || isOpenVectorLicense(r.license))
-      .map(({ embedding }) => ({ embedding, factor: 1, source: "reference_photo" as const })),
-  ];
-}
-
-/** Blends the image score with the candidate's text-prompt score, or returns the image score
- * when no text vector exists yet. */
-function blendWithText(
-  imageScore: number,
-  embedding: ArrayLike<number>,
-  textEmbedding: ArrayLike<number> | null,
-  textWeight: number,
-): number {
-  if (!textEmbedding) return imageScore;
-  const textScore = cosineSimilarity(embedding, textEmbedding);
-  return (1 - textWeight) * imageScore + textWeight * textScore;
-}
-
-/** Marks the top candidate `confident` when it clears both the floor and the margin over the
- * runner-up. Mutates in place; expects `scored` sorted descending. */
-function markConfidence(scored: SpeciesSuggestion[], space: VectorSpace): void {
-  if (scored.length === 0) return;
-  const runnerUpScore = scored[1]?.score ?? -Infinity;
-  scored[0].confident =
-    scored[0].score >= space.confidenceFloor && scored[0].score - runnerUpScore >= space.confidenceMargin;
-}
-
-const DISPLAY_BASE_PERCENT = 50;
-const DISPLAY_TOP_PERCENT = 99;
-
-/** Cuts the ranked list at the first item whose raw score trails the top pick's by more than the
- * space's marginScale. Comparing against the winner, not rank position, keeps a close cluster
- * visible even when small cross-platform inference noise reorders it. Expects `scored` sorted
- * descending. */
-function trimLowRelevance(scored: SpeciesSuggestion[], limit: number, space: VectorSpace): SpeciesSuggestion[] {
-  if (scored.length === 0) return [];
-  const topScore = scored[0].score;
-  let cutoff = scored.length;
-  for (let i = 1; i < scored.length; i++) {
-    if (topScore - scored[i].score >= space.marginScale) {
-      cutoff = i;
-      break;
-    }
-  }
-  return scored.slice(0, Math.min(limit, cutoff));
-}
-
-/** Sets a display-only 0-100 `matchPercent` on every item. The raw blended score isn't a
- * meaningful percentage, so this cascades down the list by each item's margin over the next:
- * a decisive top pick reads high, a toss-up near 50%. Expects `scored` sorted descending. */
-function assignDisplayPercents(scored: SpeciesSuggestion[], space: VectorSpace): void {
-  const DISPLAY_MARGIN_SCALE = space.marginScale;
-  for (let i = 0; i < scored.length; i++) {
-    if (i === 0) {
-      // No runner-up means nothing contradicts this pick: treat it as fully decisive.
-      const margin = scored.length > 1 ? scored[0].score - scored[1].score : DISPLAY_MARGIN_SCALE;
-      const t = Math.min(1, Math.max(0, margin / DISPLAY_MARGIN_SCALE));
-      scored[0].matchPercent = Math.round(DISPLAY_BASE_PERCENT + t * (DISPLAY_TOP_PERCENT - DISPLAY_BASE_PERCENT));
-      continue;
-    }
-    const margin = scored[i - 1].score - scored[i].score;
-    const t = Math.min(1, Math.max(0, margin / DISPLAY_MARGIN_SCALE));
-    // Always step down at least 5 points so two candidates never display as tied.
-    const decrement = 5 + t * 40;
-    scored[i].matchPercent = Math.max(2, scored[i - 1].matchPercent! - Math.round(decrement));
-  }
-}
-
-export interface OccurrenceContext {
-  isVagrant: boolean | null;
-  localTier: string | null;
-  seasonality: number[] | null;
-}
-
-// One combined multiplier, so several weak signals stack while a common species stays at 1.0.
-function occurrenceAdjustment(ctx: OccurrenceContext, takenAt: Date | null): number {
-  let factor = 1;
-  if (ctx.isVagrant) factor *= VAGRANT_SCORE_FACTOR;
-  if (ctx.localTier && TIER_SCORE_FACTOR[ctx.localTier]) factor *= TIER_SCORE_FACTOR[ctx.localTier]!;
-  if (takenAt && ctx.seasonality && ctx.seasonality.length === 12) {
-    const peak = Math.max(...ctx.seasonality);
-    if (peak > 0) {
-      const monthShare = ctx.seasonality[takenAt.getUTCMonth()] / peak;
-      if (monthShare < OFF_SEASON_RATIO) factor *= OFF_SEASON_SCORE_FACTOR;
-    }
-  }
-  return factor;
-}
-
-// Field names match SpeciesResult because the frontend treats a suggestion as one.
-export interface SpeciesSuggestion {
-  id: string;
-  common_name: string | null;
-  scientific_name: string;
-  score: number;
-  source: "your_photos" | "reference_photo" | "keyword_tag";
-  /** Set only on the top-ranked candidate. Absent on a keyword_tag suggestion, an exact match. */
-  confident?: boolean;
-  /** 0-100, what the user sees instead of the raw score. Absent on a keyword_tag suggestion. */
-  matchPercent?: number;
-  /** Only on a top-ranked candidate that isn't confident: the genus (or family) most of the close
-   *  candidates share, the likely answer when the species itself is a toss-up. */
-  probably?: ProbableGroup;
-}
-
-export interface ProbableGroup {
-  rank: "genus" | "family";
-  /** The scientific name of the genus or family. */
-  name: string;
-  /** The catalog's taxon class of the top candidate (e.g. "amphibia"), for a noun like "frog". */
-  taxonClass: string | null;
-}
+// The pure ranking lives in @lifer/shared so the phone ranks the same way.
+export {
+  matchTargets,
+  probableGroup,
+  rankCandidates,
+  RANKING_DEFAULTS,
+  type OccurrenceContext,
+  type ProbableGroup,
+  type RankingTuning,
+  type SpeciesSuggestion,
+} from "@lifer/shared";
+import type { SpeciesSuggestion } from "@lifer/shared";
 
 // ---------------------------------------------------------------------------------------------
 // Candidate species
@@ -212,14 +60,7 @@ export interface SpeciesVectors {
   is_other_taxa?: boolean;
 }
 
-export interface CandidateEntry {
-  species: SpeciesVectors;
-  is_vagrant: boolean | null;
-  local_tier: string | null;
-  seasonality: number[] | null;
-  /** Offered because it's kept as a pet or in zoos and aquariums, not from the region's list. */
-  kept?: Kept;
-}
+export type CandidateEntry = RankEntry<SpeciesVectors> & { kept?: Kept };
 
 interface SpeciesStore {
   /** null: no photo to show, so never a candidate (a blank suggestion card). */
@@ -685,150 +526,6 @@ export async function rankSpeciesBatch(
       return ranked;
     }),
   );
-}
-
-/** Ranks one photo's vectors against loaded candidates (pure; the benchmark calls it too). */
-export function rankCandidates(
-  entries: CandidateEntry[],
-  yours: Map<string, Float32Array[]>,
-  embeddings: ArrayLike<number>[],
-  limit: number,
-  takenAt: Date | null,
-  space: VectorSpace,
-  excludeSpeciesId: string | null,
-  openOnly: boolean,
-  tuning: RankingTuning = RANKING_DEFAULTS,
-  pinSpeciesId: string | null = null,
-  /** The weight of captive species from outside the region's list (captive.ts). */
-  captiveFactor = 1,
-): SpeciesSuggestion[] {
-  const scored: SpeciesSuggestion[] = [];
-  const bestImageScores: number[] = [];
-  const imageless: Array<{ sp: SpeciesVectors; text: number }> = [];
-  for (const entry of entries) {
-    const sp = entry.species;
-    if (sp.scientific_name === HUMAN_SCIENTIFIC_NAME || sp.species_id === excludeSpeciesId) continue;
-    const targets = matchTargets(
-      {
-        your_embeddings: yours.get(sp.species_id) ?? null,
-        ref_embedding: sp.ref_embedding,
-        gallery_embeddings: sp.gallery_embeddings,
-        ref_license: sp.ref_license,
-        gallery_licenses: sp.gallery_licenses,
-      },
-      openOnly,
-    );
-    if (targets.length === 0) {
-      if (openOnly && sp.text_embedding) {
-        const text = Math.max(...embeddings.map((e) => cosineSimilarity(e, sp.text_embedding!)));
-        imageless.push({ sp, text });
-      }
-      continue;
-    }
-    const adjustment = openOnly
-      ? 1
-      : occurrenceAdjustment(
-          { isVagrant: entry.is_vagrant, localTier: entry.local_tier, seasonality: entry.seasonality },
-          takenAt,
-        ) * (entry.kept === "captive" ? captiveFactor : 1);
-    let bestScore = -Infinity;
-    let bestFrame = embeddings[0];
-    let best = targets[0];
-    for (const frameEmbedding of embeddings) {
-      for (const target of targets) {
-        const score = cosineSimilarity(frameEmbedding, target.embedding) * target.factor;
-        if (score > bestScore) {
-          bestScore = score;
-          bestFrame = frameEmbedding;
-          best = target;
-        }
-      }
-    }
-    bestImageScores.push(bestScore);
-    scored.push({
-      id: sp.species_id,
-      common_name: sp.common_name,
-      scientific_name: sp.scientific_name,
-      score: blendWithText(bestScore * adjustment, bestFrame, sp.text_embedding, space.textWeight),
-      source: best.source,
-    });
-  }
-  // Open data leaves many species with no reference photo at all; rather than drop them, they are judged
-  // by name (see IMAGELESS_QUANTILE).
-  if (imageless.length && bestImageScores.length) {
-    const sorted = bestImageScores.sort((a, b) => a - b);
-    const credit = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * IMAGELESS_QUANTILE))];
-    for (const { sp, text } of imageless)
-      scored.push({
-        id: sp.species_id,
-        common_name: sp.common_name,
-        scientific_name: sp.scientific_name,
-        score: (1 - space.textWeight) * credit + space.textWeight * text,
-        source: "reference_photo",
-      });
-  }
-
-  scored.sort((a, b) => b.score - a.score);
-  markConfidence(scored, space);
-  // Bat species look too alike in photos for a sure species answer; the genus or family can still be.
-  if (
-    scored[0]?.confident &&
-    entries.find((e) => e.species.species_id === scored[0].id)?.species.taxon_order === BAT_ORDER
-  )
-    scored[0].confident = false;
-  assignDisplayPercents(scored, space);
-  if (scored[0] && !scored[0].confident) {
-    const taxa = new Map(entries.map((e) => [e.species.species_id, e.species]));
-    const group = probableGroup(scored, taxa, tuning);
-    if (group) scored[0].probably = group;
-  }
-  const pinned = pinSpeciesId ? scored.find((s) => s.id === pinSpeciesId) : undefined;
-  if (!pinned) return trimLowRelevance(scored, limit, space);
-  // The others rank, and get their confidence and genus hint, exactly as with it left out.
-  const { confident: _, probably: __, ...score } = pinned;
-  const rest = rankCandidates(entries, yours, embeddings, limit, takenAt, space, pinned.id, openOnly, tuning);
-  return [score, ...rest];
-}
-
-/** The ranking's knobs the matching benchmark sweeps (data-pipeline benchmark-matching.ts). */
-export interface RankingTuning {
-  /** Candidates whose scores share in the genus or family vote. */
-  groupPool: number;
-  /** How fast a candidate's vote fades with its score gap to the top one (softmax temperature). */
-  groupTemperature: number;
-  /** Share of the vote the top candidate's genus (else family) needs to be offered. */
-  groupShareMin: number;
-}
-
-export const RANKING_DEFAULTS: RankingTuning = { groupPool: 10, groupTemperature: 0.01, groupShareMin: 0.7 };
-
-/** The genus, else the family, of the top candidate when the candidates close behind it mostly
- *  share it (see SpeciesSuggestion.probably). Expects `scored` sorted descending. */
-export function probableGroup(
-  scored: SpeciesSuggestion[],
-  taxa: Map<string, Pick<SpeciesVectors, "genus" | "family" | "taxon_class">>,
-  tuning: RankingTuning = RANKING_DEFAULTS,
-): ProbableGroup | null {
-  const pool = scored.slice(0, tuning.groupPool);
-  if (pool.length < 2) return null;
-  const weights = pool.map((s) => Math.exp((s.score - pool[0].score) / tuning.groupTemperature));
-  const total = weights.reduce((a, b) => a + b, 0);
-  const top = taxa.get(pool[0].id);
-  for (const rank of ["genus", "family"] as const) {
-    const name = top?.[rank];
-    if (!name) continue;
-    let share = 0;
-    let members = 0;
-    pool.forEach((s, i) => {
-      if (taxa.get(s.id)?.[rank] !== name) return;
-      share += weights[i];
-      members++;
-    });
-    // One member is just the top species again, nothing more general to say.
-    if (members >= 2 && share / total >= tuning.groupShareMin)
-      return { rank, name, taxonClass: top?.taxon_class ?? null };
-  }
-  return null;
 }
 
 // Suggestions use the identification model once it's downloaded and its vectors are installed,

@@ -204,7 +204,7 @@ export const EMBEDDING_MODEL_URL =
   process.env.EMBEDDING_MODEL_URL ??
   "https://github.com/Sparklysparkspark/lifer-app/releases/download/models/clip-vit-l14-v2.onnx";
 // Stored with every vector so vectors from different models are never compared.
-export const EMBEDDING_MODEL_VERSION = "clip-vit-l14-v2";
+export { EMBEDDING_MODEL_VERSION } from "@lifer/shared";
 // The full-precision weights, which GPUs run. The catalog's stored vectors come from this file.
 export const EMBEDDING_MODEL_GPU_URL: string | null =
   process.env.EMBEDDING_MODEL_GPU_URL ??
