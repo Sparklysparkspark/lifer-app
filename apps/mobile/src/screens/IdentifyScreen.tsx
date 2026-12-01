@@ -1,6 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import type { SearchBarCommands } from "react-native-screens";
 import { Image } from "expo-image";
+import { useFocusEffect } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,7 +11,7 @@ import { keepMine, loadChecks, rememberCheck, vectorText, type Recent } from "..
 import type { Identification, PhotoMeta } from "../identify/offlineId";
 import { photoMeta } from "../identify/photoMeta";
 import { currentPosition } from "../location/position";
-import { useHeader } from "../navigation/useHeader";
+import { useHeader, type BarItem } from "../navigation/useHeader";
 import { useTabClearance } from "../navigation/clearance";
 import { useNav } from "../navigation/types";
 import { matchSpecies } from "../search/species";
@@ -19,7 +21,6 @@ import { groupOf } from "../theme/groups";
 import { radius, spacing, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import {
-  Button,
   EmptyState,
   GroupHeader,
   Icon,
@@ -40,6 +41,7 @@ import {
   SuggestionRows,
   TopPick,
 } from "./parts/IdentifyParts";
+import { IdentifyCamera } from "./parts/IdentifyCamera";
 
 export { rememberCheck, type Recent };
 
@@ -54,13 +56,13 @@ interface Picked {
 }
 
 /**
- * "Is this a lifer?": pick a photo or type a name. With offline identification on the phone, a photo
- * gets species suggestions (provisional until the computer checks them at sync); without it, the
- * photo is shown for reference and the name does the finding.
+ * "Is this a lifer?": opens on the camera, with the library and name search beside the shutter. With
+ * offline identification on the phone, a photo gets species suggestions (provisional until the computer
+ * checks them at sync); without it, the photo is shown for reference and the name does the finding.
  */
 export function IdentifyScreen() {
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, appearance } = useTheme();
   const nav = useNav();
   const app = useApp();
   const id = useIdStatus();
@@ -70,14 +72,59 @@ export function IdentifyScreen() {
   const [match, setMatch] = useState<Match>({ state: "idle" });
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Search and recent checks, opened from the camera's search button.
+  const [listOpen, setListOpen] = useState(false);
   const deferred = useDeferredValue(query);
   const { data: all } = useLocal(allSpecies);
   const { data: recent } = useLocal(loadChecks, [app.version]);
   const run = useRef(0);
+  const searchRef = useRef<SearchBarCommands>(null);
+  const onCamera = !photo && !listOpen;
+
+  const toCamera = () => {
+    run.current++;
+    setPhoto(null);
+    setMatch({ state: "idle" });
+    setListOpen(false);
+    setQuery("");
+    setError(null);
+    searchRef.current?.clearText();
+  };
+  const openSearch = () => {
+    setError(null);
+    setListOpen(true);
+    // shortcut: waits for the bar to show before focusing; a slow device may need a second tap.
+    setTimeout(() => searchRef.current?.focus(), 350);
+  };
+  const cameraItem: BarItem = {
+    type: "button",
+    key: "camera",
+    label: t("identify.preview"),
+    icon: "camera",
+    onPress: toCamera,
+  };
   useHeader({
     title: t("tabs.identify"),
-    search: { placeholder: t("identify.typeLabel"), onChange: setQuery, hideWhenScrolling: false },
+    items: onCamera || photo ? [] : [cameraItem],
+    search: {
+      placeholder: t("identify.typeLabel"),
+      onChange: setQuery,
+      hideWhenScrolling: false,
+      ref: searchRef,
+      onCancel: () => (photo ? undefined : toCamera()),
+    },
+    // The camera goes edge to edge; the bar returns with the list.
+    options: { headerShown: !onCamera },
   });
+  // White status text over the camera. Native tabs take it from the root's Tabs screen, as in the Gallery.
+  const barStyle = onCamera || appearance === "dark" ? "light" : "dark";
+  useFocusEffect(
+    useCallback(() => {
+      const root = nav.getParent?.()?.getParent();
+      root?.setOptions({ statusBarStyle: barStyle });
+      return () => root?.setOptions({ statusBarStyle: undefined });
+    }, [nav, barStyle]),
+  );
 
   const matches = useMemo(
     () => (all && deferred.trim() ? matchSpecies(all, deferred).slice(0, 8) : []),
@@ -150,33 +197,34 @@ export function IdentifyScreen() {
     return () => void (g.__liferIdentify = undefined);
   }, [app.offlineId, identify]);
 
-  async function choosePhoto(camera: boolean) {
+  async function takeIn(uri: string, exif: Parameters<typeof photoMeta>[0], takenNow: boolean) {
+    const meta = photoMeta(exif);
+    // A photo taken now was taken here: the last known position, never a prompt.
+    if (takenNow) {
+      const fix = await currentPosition(false);
+      if (fix.status === "ok") Object.assign(meta, { lat: fix.position.lat, lon: fix.position.lon });
+      meta.takenAt ??= new Date();
+    }
+    const picked = { uri, meta };
+    setError(null);
+    setPhoto(picked);
+    if (app.offlineId.ready) void identify(picked);
+    else setMatch({ state: "idle" });
+  }
+
+  async function choosePhoto() {
     setError(null);
     try {
       // The original file at full quality: matching reads the photo's own pixels and EXIF. The system
-      // picker needs no photo library permission; the camera is asked for now, when it is used (MR10, MR11).
-      const options: ImagePicker.ImagePickerOptions = {
+      // picker needs no photo library permission (MR10, MR11).
+      const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         quality: 1,
         exif: true,
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
-      };
-      const res = camera
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
+      });
       const asset = !res.canceled ? res.assets[0] : undefined;
-      if (!asset) return;
-      const meta = photoMeta(asset.exif);
-      // A photo taken now was taken here: the last known position, never a prompt.
-      if (camera) {
-        const fix = await currentPosition(false);
-        if (fix.status === "ok") Object.assign(meta, { lat: fix.position.lat, lon: fix.position.lon });
-        meta.takenAt ??= new Date();
-      }
-      const picked = { uri: asset.uri, meta };
-      setPhoto(picked);
-      if (app.offlineId.ready) void identify(picked);
-      else setMatch({ state: "idle" });
+      if (asset) await takeIn(asset.uri, asset.exif, false);
     } catch {
       setError(t("identify.cameraFailed"));
     }
@@ -268,9 +316,20 @@ export function IdentifyScreen() {
     );
   };
 
-  // Matching moves Choose and Take onto the photo, so the suggestions get the room.
   const onPhoto = !!photo && ready;
-  const bottomButtons = !onPhoto;
+
+  if (onCamera)
+    return (
+      <IdentifyCamera
+        onShot={(uri, exif) => void takeIn(uri, exif, true)}
+        onFail={() => setError(t("identify.cameraFailed"))}
+        onLibrary={() => void choosePhoto()}
+        onSearch={openSearch}
+        note={!!disagree}
+        error={error}
+        bottom={Math.max(insets.bottom, clearance)}
+      />
+    );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -279,7 +338,7 @@ export function IdentifyScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{
-          paddingBottom: Math.max(insets.bottom, clearance) + (bottomButtons ? 190 : 24),
+          paddingBottom: Math.max(insets.bottom, clearance) + 24,
           gap: 0,
         }}
       >
@@ -327,18 +386,16 @@ export function IdentifyScreen() {
               style={{ height: 300, borderRadius: radius.group, backgroundColor: colors.placeholder }}
               accessibilityIgnoresInvertColors
             />
-            {onPhoto ? (
-              <View style={{ position: "absolute", right: 30, bottom: 26 }}>
-                <RoundCapsule
-                  onPhoto
-                  size={48}
-                  items={[
-                    { icon: "choosePhoto", label: t("identify.chooseAnother"), onPress: () => void choosePhoto(false) },
-                    { icon: "camera", label: t("identify.take"), onPress: () => void choosePhoto(true) },
-                  ]}
-                />
-              </View>
-            ) : null}
+            <View style={{ position: "absolute", right: 30, bottom: 26 }}>
+              <RoundCapsule
+                onPhoto
+                size={48}
+                items={[
+                  { icon: "choosePhoto", label: t("identify.chooseAnother"), onPress: () => void choosePhoto() },
+                  { icon: "camera", label: t("identify.take"), onPress: toCamera },
+                ]}
+              />
+            </View>
           </View>
         ) : null}
         {error ? (
@@ -378,9 +435,9 @@ export function IdentifyScreen() {
           ) : (
             results(match.result)
           )
-        ) : photo && preparing ? (
+        ) : photo && !ready ? (
           <View style={{ paddingHorizontal: 20 }}>
-            <Note text={preparingText} />
+            <Note text={preparing ? preparingText : t("identify.noModelNote")} />
           </View>
         ) : checks.length > 0 ? (
           <>
@@ -391,41 +448,6 @@ export function IdentifyScreen() {
           <EmptyState icon="identify" title={t("identify.emptyTitle")} line={t("identify.emptyLine")} />
         ) : null}
       </ScrollView>
-      {bottomButtons ? (
-        <View
-          pointerEvents="box-none"
-          style={{ position: "absolute", left: 16, right: 16, bottom: Math.max(insets.bottom, clearance) + 8 }}
-        >
-          {photo ? (
-            <Text
-              style={{
-                color: colors.muted,
-                fontSize: type.footnote.size,
-                textAlign: "center",
-                paddingHorizontal: 12,
-                paddingBottom: 12,
-              }}
-            >
-              {t("identify.noModelNote")}
-            </Text>
-          ) : null}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            <Button
-              label={t(photo ? "identify.chooseAnother" : "identify.choose")}
-              icon="choosePhoto"
-              onPress={() => void choosePhoto(false)}
-              grow={1}
-            />
-            <Button
-              variant="secondary"
-              label={t("identify.take")}
-              icon="camera"
-              onPress={() => void choosePhoto(true)}
-              grow={1}
-            />
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }

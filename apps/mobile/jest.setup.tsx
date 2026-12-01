@@ -91,6 +91,20 @@ jest.mock("expo-image-picker", () => ({
   launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
   launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
 }));
+// A camera that is allowed and takes a photo on request; tests change the permission or the shot per case.
+jest.mock("expo-camera", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const takePictureAsync = jest.fn(async () => ({ uri: "file:///shot.jpg", exif: null }));
+  const CameraView = ({ ref, ...props }: { ref?: import("react").Ref<unknown> }) => {
+    React.useImperativeHandle(ref, () => ({ takePictureAsync }));
+    return React.createElement("CameraView", props);
+  };
+  return {
+    CameraView,
+    useCameraPermissions: jest.fn(() => [{ granted: true, status: "granted", canAskAgain: true }, jest.fn()]),
+    __takePictureAsync: takePictureAsync,
+  };
+});
 jest.mock("expo-sharing", () => ({
   isAvailableAsync: jest.fn(async () => true),
   shareAsync: jest.fn(async () => undefined),

@@ -60,6 +60,7 @@ export interface HeaderOpts {
     hideWhenScrolling?: boolean;
     /** Lets the screen put text in the field (a removed search token takes its words out). */
     ref?: RefObject<SearchBarCommands | null>;
+    onCancel?: () => void;
   };
   /** Anything else the native stack takes (back button text, large title off, and so on). */
   options?: NativeStackNavigationOptions;
@@ -215,7 +216,10 @@ export function useHeader(opts: HeaderOpts): void {
             autoCapitalize: "none",
             tintColor: colors.link,
             onChangeText: (e) => latest.current.search?.onChange(e.nativeEvent.text),
-            onCancelButtonPress: () => latest.current.search?.onChange(""),
+            onCancelButtonPress: () => {
+              latest.current.search?.onChange("");
+              latest.current.search?.onCancel?.();
+            },
           }
         : undefined,
       ...o.options,
