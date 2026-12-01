@@ -21,6 +21,8 @@ const CAPTURE = "eeeeeeee-0000-4000-8000-000000000973";
 const REMOTE = "eeeeeeee-0000-4000-8000-000000000975";
 const MANUAL = "eeeeeeee-0000-4000-8000-000000000974";
 const SMART = "eeeeeeee-0000-4000-8000-000000000976";
+const REGION = "eeeeeeee-0000-4000-8000-000000000977";
+const BUSY = "eeeeeeee-0000-4000-8000-000000000978";
 const DEVICE = "lifer_test_device_971";
 
 describe.skipIf(!url)("phone albums and reference photos", () => {
@@ -34,6 +36,7 @@ describe.skipIf(!url)("phone albums and reference photos", () => {
     await db.query(`DELETE FROM sync_tombstones WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
     await db.query(`DELETE FROM species WHERE id = ANY($1)`, [[SPECIES, BARE]]);
+    await db.query(`DELETE FROM regions WHERE id = ANY($1)`, [[REGION, BUSY]]);
   }
 
   beforeAll(async () => {
@@ -145,11 +148,45 @@ describe.skipIf(!url)("phone albums and reference photos", () => {
     expect((await get("/companion/v1/reference/Zzlib_beta/thumb")).statusCode).toBe(404);
   });
 
+  it("gives a species' description and its weeks, in the phone's region when it has them", async () => {
+    const weeks = (n: number) => Array.from({ length: 52 }, (_, i) => (i === n ? 5 : 0));
+    await db.query(
+      `UPDATE species SET description = 'A small bird.', description_credit = 'Wikipedia',
+        description_source_url = 'https://example.invalid/w' WHERE id = $1`,
+      [SPECIES],
+    );
+    await db.query(`INSERT INTO regions (id, name) VALUES ($1, 'Lib Home'), ($2, 'Lib Busy')`, [REGION, BUSY]);
+    await db.query(
+      `INSERT INTO region_species (region_id, species_id, local_frequency, weekly_frequency) VALUES
+         ($1, $3, 0.1, $4), ($2, $3, 0.9, $5)`,
+      [REGION, BUSY, SPECIES, weeks(3), weeks(9)],
+    );
+    expect((await get(`/companion/v1/species/Zzlib_alpha/about?region=${REGION}`)).json()).toEqual({
+      description: "A small bird.",
+      descriptionCredit: "Wikipedia contributors, CC BY-SA",
+      weeklyFrequency: weeks(3),
+      regionName: "Lib Home",
+    });
+    // No region given: the one that records it most.
+    expect((await get("/companion/v1/species/Zzlib_alpha/about")).json()).toMatchObject({
+      weeklyFrequency: weeks(9),
+      regionName: "Lib Busy",
+    });
+    expect((await get("/companion/v1/species/Zzlib_beta/about")).json()).toEqual({
+      description: null,
+      descriptionCredit: null,
+      weeklyFrequency: null,
+      regionName: null,
+    });
+    expect((await get("/companion/v1/species/Zzlib_none/about")).statusCode).toBe(404);
+  });
+
   it("refuses requests with no key", async () => {
     for (const u of [
       "/companion/v1/albums/smart",
       "/companion/v1/reference/Zzlib_alpha",
       "/companion/v1/reference/Zzlib_alpha/thumb",
+      "/companion/v1/species/Zzlib_alpha/about",
     ])
       expect((await get(u, null)).statusCode, u).toBe(401);
   });

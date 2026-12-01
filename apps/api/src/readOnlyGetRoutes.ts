@@ -99,6 +99,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/companion/v1/model/frames",
   "/api/companion/v1/albums/smart",
   "/api/companion/v1/reference/:id",
+  "/api/companion/v1/species/:id/about",
   "/api/companion/v1/reference/:id/thumb",
   "/api/companion/v1/reference/:id/display",
   "/api/companion/v1/square/:kind/:id",

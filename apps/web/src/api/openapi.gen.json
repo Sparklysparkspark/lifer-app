@@ -10733,6 +10733,75 @@
         }
       }
     },
+    "/companion/v1/species/{id}/about": {
+      "get": {
+        "summary": "GET /companion/v1/species/{id}/about",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "description": "The phone's region, preferred for the chart",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["description", "descriptionCredit", "weeklyFrequency", "regionName"],
+                  "properties": {
+                    "description": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "descriptionCredit": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "weeklyFrequency": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": { "type": "number" },
+                          "description": "52 weeks, or null without data"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "regionName": {
+                      "anyOf": [
+                        { "type": "string", "description": "The region the weeks are counted in" },
+                        { "type": "null" }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/companion/v1/square/{kind}/{id}": {
       "get": {
         "summary": "GET /companion/v1/square/{kind}/{id}",

@@ -1,5 +1,6 @@
 // What a paired phone needs beyond the sync feeds: the photos of each smart album (the feeds carry
-// only its rules), every album's cover as the desktop shows it, and the reference photo of a species with none of the person's own. Routes take
+// only its rules), every album's cover as the desktop shows it, the reference photo of a species with none of the person's own,
+// and a species' description and weekly chart. Routes take
 // a device key ("companion"); a species goes by its scientific name with every character outside
 // letters, digits and "-" turned into "_", the only form the desktop listener passes in a path.
 import { existsSync } from "node:fs";
@@ -10,8 +11,9 @@ import { downloadAndCacheImage } from "@lifer/core/species/lazyEnrich.js";
 import { requireScope } from "../auth/session.js";
 import { albumMembers, autoCover } from "../albums/routes.js";
 import { AUTO_COVER_ORDER } from "../lib/bestPhotoOrder.js";
-import { Nullable, Open, replies, withSchemas } from "../lib/schema.js";
+import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { queueReferenceDownload, sendReferenceFile } from "../species/referencePhotos.js";
+import { storedInatWeekly } from "../species/inatDistribution.js";
 import { PORTRAITS_FIRST_SQL } from "@lifer/core/species/referencePortrait.js";
 
 const scope = requireScope("sync", ["companion"]);
@@ -36,6 +38,37 @@ const findReference = async (slug: string): Promise<RefRow | undefined> =>
       [slug],
     )
   ).rows[0];
+
+interface Notes {
+  sections?: { bullets?: string[] }[];
+  credit?: string | null;
+  licence?: string | null;
+}
+
+const WIKIPEDIA = "Wikipedia contributors, CC BY-SA";
+
+/** The text the desktop's species page leads with: the summary paragraph when there is one, else the
+ *  description; with the credit line its licence asks for. */
+export function aboutText(s: {
+  description: string | null;
+  description_credit: string | null;
+  summary_notes: Notes | null;
+}): { description: string | null; credit: string | null } {
+  const sentences = (s.summary_notes?.sections ?? []).flatMap((x) => x.bullets ?? []);
+  if (sentences.length) {
+    const n = s.summary_notes!;
+    return {
+      // The summary's bullets are the paragraph's sentences, in reading order.
+      description: sentences.map((x) => (/[.!?]$/.test(x) ? x : `${x}.`)).join(" "),
+      credit: n.credit && n.licence ? `${n.credit}, ${n.licence}` : WIKIPEDIA,
+    };
+  }
+  if (!s.description) return { description: null, credit: null };
+  return {
+    description: s.description,
+    credit: /wikipedia/i.test(s.description_credit ?? "") ? WIKIPEDIA : s.description_credit,
+  };
+}
 
 export async function phoneLibraryRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -146,6 +179,64 @@ export async function phoneLibraryRoutes(fastify: FastifyInstance): Promise<void
           focalX: g.focal_x == null ? null : Number(g.focal_x),
           focalY: g.focal_y == null ? null : Number(g.focal_y),
         })),
+      };
+    },
+  );
+
+  // The species page's About text and its weekly observation chart, from what the hub already holds:
+  // no live fetches, so a phone never waits on the internet through the desktop.
+  app.get(
+    "/companion/v1/species/:id/about",
+    {
+      preValidation: scope,
+      schema: {
+        params: NameParams,
+        querystring: Type.Object(
+          { region: Type.Optional(Uuid({ description: "The phone's region, preferred for the chart" })) },
+          { additionalProperties: false },
+        ),
+        response: replies(
+          Open({
+            description: Nullable(Type.String()),
+            descriptionCredit: Nullable(Type.String()),
+            weeklyFrequency: Nullable(Type.Array(Type.Number(), { description: "52 weeks, or null without data" })),
+            regionName: Nullable(Type.String({ description: "The region the weeks are counted in" })),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const species = (
+        await pool.query<{
+          id: string;
+          description: string | null;
+          description_credit: string | null;
+          summary_notes: Notes | null;
+        }>(`SELECT id, description, description_credit, summary_notes FROM species WHERE ${SLUG} = $1 LIMIT 1`, [
+          request.params.id,
+        ])
+      ).rows[0];
+      if (!species) return reply.code(404).send({ error: "Species not found" });
+      const text = aboutText(species);
+      const region = request.query.region ?? null;
+      // The phone's region first, else the region that records it most, as the desktop page does.
+      const row = (
+        await pool.query<{ weekly_frequency: number[]; name: string }>(
+          `SELECT rs.weekly_frequency, r.name FROM region_species rs JOIN regions r ON r.id = rs.region_id
+            WHERE rs.species_id = $1 AND rs.weekly_frequency IS NOT NULL
+            ORDER BY (rs.region_id = $2::uuid) IS TRUE DESC, rs.local_frequency DESC NULLS LAST LIMIT 1`,
+          [species.id, region],
+        )
+      ).rows[0];
+      // A hand-added species has no catalog weeks; iNaturalist's, when they were fetched for the region.
+      const inat = !row && region ? await storedInatWeekly(species.id, region).catch(() => null) : null;
+      const weeks = row?.weekly_frequency ?? inat?.weeklyFrequency ?? null;
+      const some = !!weeks && weeks.some((v) => Number(v) > 0);
+      return {
+        description: text.description,
+        descriptionCredit: text.credit,
+        weeklyFrequency: some ? weeks!.map(Number) : null,
+        regionName: some ? (row?.name ?? inat?.regionName ?? null) : null,
       };
     },
   );

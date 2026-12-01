@@ -187,6 +187,8 @@ const RULES: &[Rule] = &[
     rule("GET", "/api/companion/v1/reference/:id", 0),
     rule("GET", "/api/companion/v1/reference/:id/thumb", 0),
     rule("GET", "/api/companion/v1/reference/:id/display", 0),
+    // A species' description and weekly chart (?region= the phone's region).
+    rule("GET", "/api/companion/v1/species/:id/about", 0),
     // A species' other reference photos (the desktop's species page gallery).
     rule("GET", "/api/species/reference-gallery-photo/:id/thumb", 0),
     rule("GET", "/api/species/reference-gallery-photo/:id/display", 0),
@@ -721,6 +723,7 @@ mod tests {
             "/api/companion/v1/reference/Turdus_migratorius",
             "/api/companion/v1/reference/Turdus_migratorius/thumb",
             "/api/companion/v1/reference/Turdus_migratorius/display",
+            "/api/companion/v1/species/Turdus_migratorius/about?region=0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6",
             "/api/companion/v1/square/species/Turdus_migratorius?photo=0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6",
             "/api/companion/v1/square/album/0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6?photo=0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6",
         ] {
