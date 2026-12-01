@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../app/AppContext";
-import { referenceId } from "../media/cache";
+import { galleryReferenceId, referenceId } from "../media/cache";
 import { getMeta, setMeta } from "../store/meta";
 
 export { referenceId };
@@ -34,4 +34,45 @@ export function useReferenceCredit(scientificName: string, on: boolean): string 
     };
   }, [db, api, scientificName, on]);
   return line;
+}
+
+export interface ReferenceGallery {
+  ids: string[];
+  focus: Record<string, { x: number; y: number }>;
+}
+
+/** A species' reference photos after the main one (the desktop's species gallery), kept for offline. */
+export function useReferenceGallery(scientificName: string, on: boolean): ReferenceGallery {
+  const { db, api } = useApp();
+  const [gallery, setGallery] = useState<ReferenceGallery>({ ids: [], focus: {} });
+  useEffect(() => {
+    if (!on) return setGallery({ ids: [], focus: {} });
+    let alive = true;
+    const slug = referenceId(scientificName).slice(4);
+    const key = `refgallery.${slug}`;
+    void (async () => {
+      const kept = await getMeta<ReferenceGallery>(db, key);
+      if (kept && alive) setGallery(kept);
+      if (!api) return;
+      try {
+        const r = await api.get<{ gallery?: { id: string; focalX: number | null; focalY: number | null }[] }>(
+          `/companion/v1/reference/${slug}`,
+        );
+        const next: ReferenceGallery = { ids: [], focus: {} };
+        for (const g of r.gallery ?? []) {
+          const id = galleryReferenceId(g.id);
+          next.ids.push(id);
+          if (g.focalX != null && g.focalY != null) next.focus[id] = { x: g.focalX, y: g.focalY };
+        }
+        await setMeta(db, key, next);
+        if (alive) setGallery(next);
+      } catch {
+        // An older hub or not reachable: the main reference photo alone.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [db, api, scientificName, on]);
+  return gallery;
 }

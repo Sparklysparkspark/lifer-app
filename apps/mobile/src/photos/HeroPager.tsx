@@ -22,6 +22,7 @@ function Page({
   groupIcon,
   groupColor,
   species,
+  focus,
 }: {
   photoId: string;
   width: number;
@@ -29,6 +30,7 @@ function Page({
   groupIcon: IconName;
   groupColor: string;
   species?: HeroCover;
+  focus?: { x: number; y: number };
 }) {
   const { t } = useTranslation();
   const isCover = species?.cover === photoId;
@@ -44,6 +46,15 @@ function Page({
           source={{ uri }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
+          // A reference photo is framed on its subject (the hub's focal point, else the upper third, where a
+          // bird's head usually is); the person's own photos keep their crop.
+          contentPosition={
+            focus
+              ? { left: `${Math.round(focus.x * 100)}%`, top: `${Math.round(focus.y * 100)}%` }
+              : photoId.startsWith("ref~")
+                ? { left: "50%", top: "30%" }
+                : "center"
+          }
           transition={0}
           accessibilityIgnoresInvertColors
         />
@@ -64,8 +75,11 @@ export function HeroPager({
   groupColor,
   species,
   onOpen,
+  focus,
 }: {
   ids: string[];
+  /** Subject points (0 to 1) of reference photos, by id. */
+  focus?: Record<string, { x: number; y: number }>;
   height: number;
   groupIcon: IconName;
   groupColor: string;
@@ -105,6 +119,7 @@ export function HeroPager({
               groupIcon={groupIcon}
               groupColor={groupColor}
               species={species}
+              focus={focus?.[item]}
             />
           );
           return onOpen ? (

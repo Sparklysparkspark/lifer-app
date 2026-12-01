@@ -12,6 +12,7 @@ import { albumMembers, autoCover } from "../albums/routes.js";
 import { AUTO_COVER_ORDER } from "../lib/bestPhotoOrder.js";
 import { Nullable, Open, replies, withSchemas } from "../lib/schema.js";
 import { queueReferenceDownload, sendReferenceFile } from "../species/referencePhotos.js";
+import { PORTRAITS_FIRST_SQL } from "@lifer/core/species/referencePortrait.js";
 
 const scope = requireScope("sync", ["companion"]);
 const NameParams = Type.Object({ id: Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" }) });
@@ -104,13 +105,48 @@ export async function phoneLibraryRoutes(fastify: FastifyInstance): Promise<void
       preValidation: scope,
       schema: {
         params: NameParams,
-        response: replies(Open({ credit: Nullable(Type.String()), license: Nullable(Type.String()) })),
+        response: replies(
+          Open({
+            credit: Nullable(Type.String()),
+            license: Nullable(Type.String()),
+            /** The species' other reference photos, as the desktop's species page shows them; each is
+             *  fetched from /species/reference-gallery-photo/{id}/{thumb|display}. */
+            gallery: Type.Array(
+              Type.Object({
+                id: Type.String(),
+                credit: Nullable(Type.String()),
+                focalX: Nullable(Type.Number()),
+                focalY: Nullable(Type.Number()),
+              }),
+            ),
+          }),
+        ),
       },
     },
     async (request, reply) => {
       const r = await findReference(request.params.id);
       if (!r) return reply.code(404).send({ error: "Reference photo not found" });
-      return { credit: r.credit, license: r.license };
+      const gallery = await pool.query<{
+        id: string;
+        credit: string | null;
+        focal_x: number | null;
+        focal_y: number | null;
+      }>(
+        `SELECT p.id, p.credit, p.focal_x, p.focal_y FROM species_reference_photos p JOIN species s ON s.id = p.species_id
+          WHERE p.species_id = $1 AND p.photo_url IS DISTINCT FROM s.reference_photo
+          ORDER BY ${PORTRAITS_FIRST_SQL("p")}, p.sort_order LIMIT 12`,
+        [r.id],
+      );
+      return {
+        credit: r.credit,
+        license: r.license,
+        gallery: gallery.rows.map((g) => ({
+          id: g.id,
+          credit: g.credit,
+          focalX: g.focal_x == null ? null : Number(g.focal_x),
+          focalY: g.focal_y == null ? null : Number(g.focal_y),
+        })),
+      };
     },
   );
 

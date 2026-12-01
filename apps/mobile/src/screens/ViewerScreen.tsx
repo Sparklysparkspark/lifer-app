@@ -272,6 +272,8 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const [fullUris, setFullUris] = useState<Record<string, string>>({});
   const list = useRef<FlatList<string>>(null);
   const id = ids[index] ?? ids[0];
+  // A species' reference photo (not the person's): nothing of theirs to show under Info.
+  const isReference = id.startsWith("ref~");
   const { data: videos } = useLocal((db) => videoIdsAmong(db, ids), [ids]);
   // A fold, unfold or rotation changes the window width: keep the same photo in view (F-3).
   // shortcut: reads the window width directly; swap for useSizeClass when the Wave 2 hook lands.
@@ -342,7 +344,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
               onPress: () => void viewFull(),
             },
           ]),
-      { label: t("viewer.info"), onPress: () => nav.navigate("PhotoInfo", { photoId: id }) },
+      ...(isReference ? [] : [{ label: t("viewer.info"), onPress: () => nav.navigate("PhotoInfo", { photoId: id }) }]),
     ]);
 
   // Drag down to close, as in Photos: the photo follows the finger and shrinks while the backdrop fades.
@@ -381,7 +383,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
         return;
       }
       Animated.spring(drag, { toValue: { x: 0, y: 0 }, useNativeDriver: true, bounciness: 4 }).start();
-      if (e.translationY < -INFO_DISTANCE) nav.navigate("PhotoInfo", { photoId: id });
+      if (e.translationY < -INFO_DISTANCE && !isReference) nav.navigate("PhotoInfo", { photoId: id });
     });
 
   // Every thumbnail is a full touch target, so narrow windows show fewer neighbours instead of squeezing them.
@@ -528,13 +530,15 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
           }}
         >
           <RoundButton icon="share" label={t("viewer.share")} size={52} onPress={share} onPhoto />
-          <RoundButton
-            icon="info"
-            label={t("viewer.info")}
-            size={52}
-            onPress={() => nav.navigate("PhotoInfo", { photoId: id })}
-            onPhoto
-          />
+          {isReference ? null : (
+            <RoundButton
+              icon="info"
+              label={t("viewer.info")}
+              size={52}
+              onPress={() => nav.navigate("PhotoInfo", { photoId: id })}
+              onPhoto
+            />
+          )}
         </View>
       </Animated.View>
     </View>

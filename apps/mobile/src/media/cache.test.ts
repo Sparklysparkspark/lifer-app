@@ -11,6 +11,7 @@ import {
   fetchFull,
   fetchMedia,
   planEviction,
+  galleryReferenceId,
   hubPath,
   mediaPath,
   referenceId,
@@ -263,6 +264,9 @@ describe("reference photos", () => {
     expect(referenceId("Larus × hybrid")).toBe("ref~Larus___hybrid");
     expect(hubPath("thumb", id)).toBe("/companion/v1/reference/Turdus_migratorius/thumb");
     expect(hubPath("view", id)).toBe("/companion/v1/reference/Turdus_migratorius/display");
+    const g = galleryReferenceId("0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6");
+    expect(hubPath("thumb", g)).toBe("/species/reference-gallery-photo/0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6/thumb");
+    expect(hubPath("view", g)).toBe("/species/reference-gallery-photo/0c8e5c1e-1b2c-4d3e-8f90-a1b2c3d4e5f6/display");
     expect(hubPath("thumb", "abc")).toBe("/photos/abc/thumb");
     expect(mediaPath({ dirs: { thumb: "/t", view: "/v", phone: "/p", full: "/f" } }, "thumb", id)).toBe(
       "/t/ref_Turdus_migratorius.img",

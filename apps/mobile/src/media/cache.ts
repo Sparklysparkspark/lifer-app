@@ -42,6 +42,8 @@ export const FULL_LIFETIME_MS = 60 * 60_000;
 
 /** A species' reference photo travels through the photo cache under this id (the name as the hub's phone routes spell it). */
 export const referenceId = (scientificName: string): string => `ref~${scientificName.replace(/[^A-Za-z0-9-]/g, "_")}`;
+/** One of a species' other reference photos (the desktop's species gallery), by its hub id. */
+export const galleryReferenceId = (hubId: string): string => `ref~g~${hubId}`;
 
 export const mediaPath = (d: Pick<MediaDeps, "dirs">, kind: MediaKind, photoId: string): string =>
   `${d.dirs[kind]}/${photoId.replace(/~/g, "_")}.${kind === "full" ? "jpg" : kind === "thumb" ? "img" : "webp"}`;
@@ -63,9 +65,11 @@ export const squareId = (
 export const hubPath = (kind: MediaKind, photoId: string): string =>
   photoId.startsWith("sq~")
     ? `/companion/v1/square/${photoId.split("~")[1]}/${photoId.split("~")[2]}?photo=${photoId.split("~")[3]}`
-    : photoId.startsWith("ref~")
-      ? `/companion/v1/reference/${photoId.slice(4)}/${kind === "thumb" ? "thumb" : "display"}`
-      : `/photos/${photoId}/${kind === "full" ? "full" : kind === "thumb" ? "thumb" : "phone"}`;
+    : photoId.startsWith("ref~g~")
+      ? `/species/reference-gallery-photo/${photoId.slice(6)}/${kind === "thumb" ? "thumb" : "display"}`
+      : photoId.startsWith("ref~")
+        ? `/companion/v1/reference/${photoId.slice(4)}/${kind === "thumb" ? "thumb" : "display"}`
+        : `/photos/${photoId}/${kind === "full" ? "full" : kind === "thumb" ? "thumb" : "phone"}`;
 
 /** MR14: with Wi-Fi only on, no photo is downloaded over a metered connection. */
 export async function downloadsAllowed(d: Pick<MediaDeps, "settings" | "metered">): Promise<boolean> {

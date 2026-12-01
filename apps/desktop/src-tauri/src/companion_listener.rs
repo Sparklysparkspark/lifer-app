@@ -187,6 +187,9 @@ const RULES: &[Rule] = &[
     rule("GET", "/api/companion/v1/reference/:id", 0),
     rule("GET", "/api/companion/v1/reference/:id/thumb", 0),
     rule("GET", "/api/companion/v1/reference/:id/display", 0),
+    // A species' other reference photos (the desktop's species page gallery).
+    rule("GET", "/api/species/reference-gallery-photo/:id/thumb", 0),
+    rule("GET", "/api/species/reference-gallery-photo/:id/display", 0),
     // A featured photo cut to its crop: /square/{species|album|trip}/{id}?photo={photo id}.
     rule("GET", "/api/companion/v1/square/:id/:id", 0),
     rule("POST", "/api/companion/v1/push", 4 * KB * KB),

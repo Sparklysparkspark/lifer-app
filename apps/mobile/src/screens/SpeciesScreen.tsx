@@ -7,7 +7,7 @@ import { useHeader } from "../navigation/useHeader";
 import { useNav, type RootParams } from "../navigation/types";
 import { HeroPager } from "../photos/HeroPager";
 import { PhotoGrid } from "../photos/PhotoGrid";
-import { referenceId, useReferenceCredit } from "../photos/reference";
+import { referenceId, useReferenceCredit, useReferenceGallery } from "../photos/reference";
 import { regionTier, speciesFacts } from "../store/browse";
 import { speciesPhotos, type PhotoSort } from "../store/library";
 import { getMark, getSpecies } from "../store/marks";
@@ -123,6 +123,7 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const name = species?.commonName ?? scientificName;
   const noOwnPhotos = !!data && data.all.length === 0;
   const credit = useReferenceCredit(scientificName, noOwnPhotos);
+  const references = useReferenceGallery(scientificName, noOwnPhotos);
 
   useHeader({
     noAccount: true,
@@ -202,7 +203,7 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
     species?.coverPhotoId && photos.some((p) => p.photoId === species.coverPhotoId) ? species.coverPhotoId : null;
   const heroIds = photos.length
     ? [...new Set([...(cover ? [cover] : []), ...photos.map((p) => p.photoId)])].slice(0, 5)
-    : [referenceId(scientificName)];
+    : [referenceId(scientificName), ...references.ids];
   const openHero = (p: string) => {
     const i = all.findIndex((x) => x.photoId === p);
     nav.navigate(
@@ -223,8 +224,8 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
             <HeroPager
               ids={heroIds}
               height={HERO}
-              // Own photos open full size; the reference photo has no viewer actions that fit it.
-              onOpen={photos.length ? openHero : undefined}
+              onOpen={openHero}
+              focus={photos.length ? undefined : references.focus}
               species={cover ? { name: scientificName, cover, crop: species?.cardCrop ?? null } : undefined}
               groupIcon={group.id as IconName}
               groupColor={colors[group.color]}

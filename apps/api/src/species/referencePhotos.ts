@@ -140,7 +140,7 @@ export async function referencePhotoRoutes(fastify: FastifyInstance): Promise<vo
     app.get(
       `/species/reference-gallery-photo/:photoId/${kind}`,
       {
-        preValidation: requireScope("species.read"),
+        preValidation: requireScope("species.read", ["companion"]),
         config: notFoundOnInvalidId("Gallery photo not found"),
         schema: { params: Type.Object({ photoId: Uuid() }) },
       },
