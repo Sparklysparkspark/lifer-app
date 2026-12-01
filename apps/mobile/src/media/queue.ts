@@ -48,7 +48,13 @@ export class MediaQueue {
         .catch(() => {
           this.failed.set(id, this.now());
           // Nothing else asks again while a tile stays on screen, so a busy hub would leave it grey.
-          setTimeout(() => this.wanted.has(id) && this.request(id), this.retryAfterMs);
+          // The retry clears its own failure mark: a timer firing a hair early would otherwise be turned
+          // away by the wait check and never scheduled again.
+          setTimeout(() => {
+            if (!this.wanted.has(id)) return;
+            this.failed.delete(id);
+            this.request(id);
+          }, this.retryAfterMs);
         })
         .finally(() => {
           this.running--;
