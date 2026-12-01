@@ -7,6 +7,7 @@ import type { ModelFs } from "../search/modelDownload";
 import { encodeVector, unit } from "../search/vectorTestUtil";
 import type { HubApi } from "../sync/hubApi";
 import { MIN_MEMORY, OfflineId } from "./offlineId";
+import { dotsInJs, type RefMatrix } from "./refStore";
 
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const ENCODER = Buffer.from("encoder bytes");
@@ -81,6 +82,7 @@ function world(o: { pipeline?: number; memory?: number | null; metered?: boolean
       loadModels: async () => ({
         detect: async () => ({ data: new Float32Array(84 * 4), dims: [1, 84, 4] }),
         embed: async () => unit([0.1, 1]),
+        dots: async (m: RefMatrix, f: ArrayLike<number>[]) => dotsInJs(m, f),
         release: async () => undefined,
       }),
     }),

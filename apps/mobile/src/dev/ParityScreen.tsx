@@ -27,7 +27,7 @@ export function ParityScreen({ route }: { route: { params: RootParams["DevParity
             ),
             report.rankBench
               ? line(
-                  `ranking ${report.rankBench.species} species (${report.rankBench.vectors} vectors): ${report.rankBench.ms} ms`,
+                  `ranking ${report.rankBench.species} species (${report.rankBench.vectors} vectors): ${report.rankBench.ms} ms, dots ${report.rankBench.dotsMs} ms (Hermes ${report.rankBench.hermesDotsMs} ms), identical ${report.rankBench.identical}`,
                 )
               : null,
             report.error ? line(report.error) : null,

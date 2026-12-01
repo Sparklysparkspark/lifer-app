@@ -15,8 +15,8 @@ import {
   type SpeciesSuggestion,
 } from "@lifer/shared";
 import { photoVectors, type Pixels } from "../identify/pipeline";
-import { loadModels, nativePixels } from "../identify/runtime";
-import { projected, type StoredSpecies } from "../identify/refStore";
+import { loadModels, loadScorer, nativePixels } from "../identify/runtime";
+import { BLOCK_ROWS, dotsInJs, projected, type RefMatrix } from "../identify/refStore";
 
 const DIM = 768;
 
@@ -64,7 +64,7 @@ export interface ParityReport {
   top5Matches: number;
   loadMs: number;
   medianMs: number;
-  rankBench?: { species: number; vectors: number; ms: number };
+  rankBench?: RankBench;
   error?: string;
 }
 
@@ -76,46 +76,75 @@ async function rows(dir: string, key: string): Promise<Float32Array[]> {
   return Array.from({ length: all.length / DIM }, (_, i) => all.subarray(i * DIM, (i + 1) * DIM));
 }
 
+export interface RankBench {
+  species: number;
+  vectors: number;
+  /** Dot products in onnxruntime, then the ranking: what the phone does. */
+  ms: number;
+  dotsMs: number;
+  /** The same dot products in Hermes, as before. */
+  hermesDotsMs: number;
+  /** Whether both gave the same float32 dot products, bit for bit. */
+  identical: boolean;
+}
+
 /** A ranking over `species` made-up candidates of 5 float16 vectors each, as the phone's store holds them. */
-function rankBench(species: number): { species: number; vectors: number; ms: number } {
-  const vecs = Array.from({ length: 5 }, () => {
-    const unit = Float32Array.from({ length: DIM }, () => Math.random() - 0.5);
-    const n = Math.hypot(...unit);
-    return encodeFloat16(unit.map((x) => x / n));
-  });
-  const blob = new Uint8Array(new Uint16Array(vecs.flatMap((v) => Array.from(v))).buffer);
-  const stored: StoredSpecies[] = Array.from({ length: species }, (_, k) => ({
-    species: {
-      species_id: `s${k}`,
-      common_name: null,
-      scientific_name: `Genus${k % 900} species${k}`,
-      genus: `Genus${k % 900}`,
-      family: null,
-      taxon_class: "aves",
-      taxon_order: null,
-      ref_license: null,
-      gallery_licenses: [null, null, null],
-    },
-    vecs: blob,
-    hasRef: true,
-    gallery: 3,
-    hasText: true,
-  }));
-  const q = [0, 1].map(() => {
+async function rankBench(species: number): Promise<RankBench> {
+  const unit = () => {
     const v = Float32Array.from({ length: DIM }, () => Math.random() - 0.5);
     const n = Math.hypot(...v);
     return v.map((x) => x / n);
-  });
-  const t = Date.now();
-  const p = projected(stored, q);
-  const entries: CandidateEntry[] = p.species.map((s) => ({
-    species: s,
-    is_vagrant: null,
-    local_tier: null,
-    seasonality: null,
-  }));
-  rankCandidates(entries, new Map(), p.frames, 5, null, ID_SPACE, null, false);
-  return { species, vectors: species * 5, ms: Date.now() - t };
+  };
+  const rows = species * 5;
+  const blocks = Array.from({ length: Math.ceil(rows / BLOCK_ROWS) }, (_, b) =>
+    encodeFloat16(
+      Float32Array.from({ length: Math.min(BLOCK_ROWS, rows - b * BLOCK_ROWS) * DIM }, () => Math.random() - 0.5),
+    ),
+  );
+  const m: RefMatrix = {
+    rows,
+    blocks,
+    species: Array.from({ length: species }, (_, k) => ({
+      species: {
+        species_id: `s${k}`,
+        common_name: null,
+        scientific_name: `Genus${k % 900} species${k}`,
+        genus: `Genus${k % 900}`,
+        family: null,
+        taxon_class: "aves",
+        taxon_order: null,
+        ref_license: null,
+        gallery_licenses: [null, null, null],
+      },
+      row: k * 5,
+      hasRef: true,
+      gallery: 3,
+      hasText: true,
+    })),
+  };
+  const q = [unit(), unit()];
+  let t = Date.now();
+  const before = dotsInJs(m, q);
+  const hermesDotsMs = Date.now() - t;
+  const scorer = await loadScorer();
+  try {
+    await scorer.dots(m, q); // the first run sets up onnxruntime's buffers
+    t = Date.now();
+    const dots = await scorer.dots(m, q);
+    const dotsMs = Date.now() - t;
+    const p = projected(m, q, dots);
+    const entries: CandidateEntry[] = p.species.map((s) => ({
+      species: s,
+      is_vagrant: null,
+      local_tier: null,
+      seasonality: null,
+    }));
+    rankCandidates(entries, new Map(), p.frames, 5, null, ID_SPACE, null, false);
+    const identical = dots.every((d, i) => Object.is(d, before[i]));
+    return { species, vectors: rows, ms: Date.now() - t, dotsMs, hermesDotsMs, identical };
+  } finally {
+    await scorer.release();
+  }
 }
 
 export async function runParity(o: {
@@ -221,7 +250,7 @@ export async function runParity(o: {
     report.top5Matches = report.rows.filter((r) => r.sameTop5).length;
     const times = report.rows.map((r) => r.ms).sort((a, b) => a - b);
     report.medianMs = times[Math.floor(times.length / 2)] ?? 0;
-    if (o.benchSpecies) report.rankBench = rankBench(o.benchSpecies);
+    if (o.benchSpecies) report.rankBench = await rankBench(o.benchSpecies);
   } catch (e) {
     report.error = String((e as Error)?.stack ?? e);
   }

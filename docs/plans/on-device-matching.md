@@ -116,5 +116,7 @@ hint), int8 vs float16 storage parity, index diff sync, resumable download, allo
   pre-optimised graph). Crops differ when the detector falls back to tiles: the desktop re-encodes each tile
   as JPEG first. The hub's check at sync covers both. Device numbers are unverified.
 - Timing in the simulator (debug JS): 0.65 s per photo (1.9 s when tiling), model load 0.5 s; ranking a
-  6,564 species store 1.9 s in Hermes. Next: run the dot products in onnxruntime (a MatMul graph) to reach
-  the 0.5 s scoring target.
+  6,564 species store (32,820 vectors) 78 ms, of which the dot products 29 ms (2.5 s in Hermes before).
+  The dot products run in onnxruntime: a generated Cast and MatMul graph in double over 2,048-row float16
+  blocks, bit for bit the Hermes sums. Resident while loaded: the float16 store (about 50 MB), plus a
+  12 MB widened block during a ranking.

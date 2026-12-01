@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { ID_SPACE, decodeFloat16, rankCandidates } from "@lifer/shared";
 import { migratedDb } from "../store/testDb";
 import { saveRegion } from "../store/regions";
+import { VECTOR_DIM } from "../search/vectorStore";
 import { encodeVector, unit } from "../search/vectorTestUtil";
 import {
+  BLOCK_ROWS,
   REF_BATCH,
   candidateEntries,
+  dotsInJs,
   loadRefState,
   loadStored,
   projected,
@@ -81,7 +84,7 @@ describe("reference store", () => {
     expect((await refStats(db)).species).toBe(1);
     const res = await syncReferences({ db, api: hub("m2", [item("B b")]).api, allowed }, "m2");
     expect(res.complete).toBe(true);
-    expect((await loadStored(db)).map((c) => c.species.scientific_name)).toEqual(["B b"]);
+    expect((await loadStored(db)).species.map((c) => c.species.scientific_name)).toEqual(["B b"]);
   });
 
   it("stops between batches when downloads aren't allowed, and resumes", async () => {
@@ -101,14 +104,15 @@ describe("reference store", () => {
     const items = [item("A a", "h", 0), item("B b", "h", 1), item("A c", "h", 0)];
     await syncReferences({ db, api: hub("m1", items).api, allowed }, "m1");
     const stored = await loadStored(db);
-    expect(stored[0].species).toMatchObject({
+    expect(stored.rows).toBe(9);
+    expect(stored.species[0].species).toMatchObject({
       species_id: "A a",
       common_name: "A a common",
       genus: "A",
       gallery_licenses: [null],
     });
     const frames = [unit([0.2, 1, 0.1]), unit([1, 0.9, 0.3])];
-    const p = projected(stored, frames);
+    const p = projected(stored, frames, dotsInJs(stored, frames));
     const half = (b64: string | null) =>
       b64 ? decodeFloat16(new Uint16Array(new Uint8Array(Buffer.from(b64, "base64")).buffer)) : null;
     const wide = items
@@ -135,6 +139,23 @@ describe("reference store", () => {
     const slow = rank(wide, frames);
     expect(fast.map((s) => s.scientific_name)).toEqual(slow.map((s) => s.scientific_name));
     fast.forEach((s, i) => expect(s.score).toBeCloseTo(slow[i].score, 5));
+    expect(() => projected(stored, frames, new Float32Array(3))).toThrow();
+  });
+
+  it("keeps every vector in blocks of whole rows, the last cut to fit", async () => {
+    const db = await migratedDb();
+    const items = Array.from({ length: 700 }, (_, k) => item(`S ${String(k).padStart(3, "0")}`, "h", k % 2));
+    await syncReferences({ db, api: hub("m1", items).api, allowed }, "m1");
+    const m = await loadStored(db);
+    expect(m.rows).toBe(2100);
+    expect(m.blocks.map((b) => b.length / VECTOR_DIM)).toEqual([BLOCK_ROWS, 2100 - BLOCK_ROWS]);
+    expect(m.blocks.every((b) => b.byteOffset === 0 && b.byteLength === b.buffer.byteLength)).toBe(true);
+    // Species 683 starts at row 2049, in the second block: its ref is on axis 1, its text on (1, 1).
+    const dots = dotsInJs(m, [unit([0, 1])]);
+    const last = m.species[683];
+    expect(last.row).toBe(2049);
+    expect(dots[last.row]).toBeCloseTo(1, 3);
+    expect(dots[last.row + 2]).toBeCloseTo(Math.SQRT1_2, 3);
   });
 
   it("finds the most specific region holding a point and reads its priors", async () => {
@@ -165,7 +186,8 @@ describe("reference store", () => {
     expect(await regionAtPoint(db, -5, -5)).toBe("hub:c");
     expect(await regionAtPoint(db, 50, 50)).toBeNull();
     await syncReferences({ db, api: hub("m1", [item("A a"), item("B b")]).api, allowed }, "m1");
-    const entries = await candidateEntries(db, projected(await loadStored(db), [unit([1])]).species, "hub:p");
+    const m = await loadStored(db);
+    const entries = await candidateEntries(db, projected(m, [unit([1])], dotsInJs(m, [unit([1])])).species, "hub:p");
     expect(
       entries.map((e) => [e.species.scientific_name, e.is_vagrant, e.local_tier, e.seasonality?.[0] ?? null]),
     ).toEqual([

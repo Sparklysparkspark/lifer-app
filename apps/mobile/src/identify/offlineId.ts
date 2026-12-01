@@ -32,7 +32,8 @@ import {
   refStats,
   regionAtPoint,
   syncReferences,
-  type StoredSpecies,
+  type RefMatrix,
+  type Scorer,
 } from "./refStore";
 
 export const IMAGE_MODEL: ModelSpec = {
@@ -88,7 +89,7 @@ export interface IdDeps {
   /** Total memory of the phone in bytes, or null when the system won't say. */
   memory: () => number | null;
   pixels: Pixels & { release(): void };
-  loadModels: () => Promise<Models & { release(): Promise<void> }>;
+  loadModels: () => Promise<Models & Scorer & { release(): Promise<void> }>;
   idleMs?: number;
 }
 
@@ -108,8 +109,8 @@ export class OfflineId {
   private usable: string | null = null;
   private running: Promise<void> | null = null;
   private stopRequested = false;
-  private models: Promise<Models & { release(): Promise<void> }> | null = null;
-  private candidates: Promise<StoredSpecies[]> | null = null;
+  private models: Promise<Models & Scorer & { release(): Promise<void> }> | null = null;
+  private candidates: Promise<RefMatrix> | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly d: IdDeps) {}
@@ -256,12 +257,14 @@ export class OfflineId {
       let t = Date.now();
       this.models ??= this.d.loadModels();
       this.candidates ??= loadStored(this.d.db);
-      const { vectors } = await photoVectors(this.d.pixels, await this.models, uri);
+      const models = await this.models;
+      const { vectors } = await photoVectors(this.d.pixels, models, uri);
       const vectorMs = Date.now() - t;
       t = Date.now();
       const regionKey =
         meta.lat !== null && meta.lon !== null ? await regionAtPoint(this.d.db, meta.lat, meta.lon) : null;
-      const p = projected(await this.candidates, vectors);
+      const stored = await this.candidates;
+      const p = projected(stored, vectors, await models.dots(stored, vectors));
       const entries = await candidateEntries(this.d.db, p.species, regionKey);
       const suggestions = rankCandidates(
         entries,

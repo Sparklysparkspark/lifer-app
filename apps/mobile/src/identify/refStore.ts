@@ -165,21 +165,35 @@ export async function syncReferences(
 /** shortcut: a species keeps at most this many gallery vectors, plenty for the hub's galleries today. */
 export const MAX_GALLERY = 64;
 
-/** One stored species: its names and taxonomy, and its vectors still as float16 bytes. */
+/** One stored species: its names and taxonomy, and where its vectors sit in the store. */
 export interface StoredSpecies {
   species: Omit<RankSpecies, "ref_embedding" | "gallery_embeddings" | "text_embedding">;
-  vecs: Uint8Array;
+  /** Its first vector's row; ref, gallery..., text follow. */
+  row: number;
   hasRef: boolean;
   gallery: number;
   hasText: boolean;
 }
 
+/** Rows per block. Each block owns its buffer: onnxruntime-react-native reads a tensor from the
+ *  start of its buffer, ignoring a view's offset. */
+export const BLOCK_ROWS = 2048;
+
+/** Every stored vector as float16, row after row in blocks, read once per session. */
+export interface RefMatrix {
+  species: StoredSpecies[];
+  blocks: Uint16Array[];
+  rows: number;
+}
+
 /** Every stored species, its id the scientific name (the phone has no hub ids). */
-export async function loadStored(db: Db): Promise<StoredSpecies[]> {
-  const out: StoredSpecies[] = [];
+export async function loadStored(db: Db): Promise<RefMatrix> {
+  const species: StoredSpecies[] = [];
+  const blocks: Uint16Array[] = [];
+  let rows = 0;
   let after = "";
   for (;;) {
-    const rows = await db.all<{
+    const page = await db.all<{
       name: string;
       common_name: string | null;
       genus: string | null;
@@ -193,9 +207,9 @@ export async function loadStored(db: Db): Promise<StoredSpecies[]> {
       has_text: number;
       vecs: Uint8Array;
     }>("SELECT * FROM ref_species WHERE name > ? ORDER BY name LIMIT 500", [after]);
-    if (rows.length === 0) break;
-    for (const r of rows)
-      out.push({
+    if (page.length === 0) break;
+    for (const r of page) {
+      species.push({
         species: {
           species_id: r.name,
           scientific_name: r.name,
@@ -207,66 +221,74 @@ export async function loadStored(db: Db): Promise<StoredSpecies[]> {
           ref_license: r.ref_license,
           gallery_licenses: JSON.parse(r.gallery_licenses) as (string | null)[],
         },
-        vecs: r.vecs,
+        row: rows,
         hasRef: r.has_ref === 1,
         gallery: r.gallery,
         hasText: r.has_text === 1,
       });
-    after = rows[rows.length - 1].name;
+      for (let at = 0; at < r.vecs.length; at += VECTOR_BYTES, rows++) {
+        if (rows % BLOCK_ROWS === 0) blocks.push(new Uint16Array(BLOCK_ROWS * VECTOR_DIM));
+        const block = blocks[blocks.length - 1];
+        new Uint8Array(block.buffer).set(r.vecs.subarray(at, at + VECTOR_BYTES), (rows % BLOCK_ROWS) * VECTOR_BYTES);
+      }
+    }
+    after = page[page.length - 1].name;
     await yieldNow();
   }
-  return out;
+  // A tensor's data must be exactly its shape, so the last block is cut to its rows.
+  const used = rows % BLOCK_ROWS;
+  if (used) blocks[blocks.length - 1] = blocks[blocks.length - 1].slice(0, used * VECTOR_DIM);
+  return { species, blocks, rows };
+}
+
+export interface Scorer {
+  /** dotsInJs's result, however it is worked out. */
+  dots(m: RefMatrix, frames: ArrayLike<number>[]): Promise<Float32Array>;
+}
+
+/** Each stored vector's dot products with the photo's vectors, [rows, k], summed in double and
+ *  rounded to float32. The reference for the phone's onnxruntime scorer (runtime.ts), which matches
+ *  it bit for bit. */
+export function dotsInJs(m: RefMatrix, frames: ArrayLike<number>[]): Float32Array {
+  const half = halfTable();
+  const k = frames.length;
+  const q = frames.map((f) => Float32Array.from(f));
+  const dots = new Float32Array(m.rows * k);
+  for (let row = 0; row < m.rows; row++) {
+    const h = m.blocks[Math.floor(row / BLOCK_ROWS)];
+    const at = (row % BLOCK_ROWS) * VECTOR_DIM;
+    for (let j = 0; j < k; j++) {
+      let d = 0;
+      for (let i = 0; i < VECTOR_DIM; i++) d += q[j][i] * half[h[at + i]];
+      dots[row * k + j] = d;
+    }
+  }
+  return dots;
 }
 
 /**
  * Candidates for one photo. The ranking only ever takes dot products of the photo's vectors with
- * the stored ones, so each stored vector is replaced by its dot products with the photo's vectors,
- * worked out in one pass over the float16 bytes, and the photo's vectors by unit axes: the
- * ranking's cosine of the two is exactly that dot product. Hermes then reads 30,000 vectors once.
+ * the stored ones, so each stored vector is replaced by its precomputed dot products with the
+ * photo's vectors (`dots`, [rows, k]), and the photo's vectors by unit axes: the ranking's cosine
+ * of the two is exactly that dot product.
  */
 export function projected(
-  stored: StoredSpecies[],
+  m: RefMatrix,
   frames: ArrayLike<number>[],
+  dots: Float32Array,
 ): { species: RankSpecies[]; frames: Float32Array[] } {
-  if (frames.length < 1 || frames.length > 2) throw new Error("A photo ranks from one or two vectors");
-  const half = halfTable();
   const k = frames.length;
-  let total = 0;
-  for (const s of stored) total += s.vecs.length / VECTOR_BYTES;
-  const dots = new Float32Array(total * k);
-  let row = 0;
-  const q0 = Float32Array.from(frames[0] ?? []);
-  const q1 = Float32Array.from(frames[1] ?? frames[0] ?? []);
-  for (const s of stored) {
-    // Little-endian float16 pairs; a blob at an odd offset is copied so it can be read as 16-bit values.
-    const b = s.vecs.byteOffset % 2 ? s.vecs.slice() : s.vecs;
-    const h = new Uint16Array(b.buffer, b.byteOffset, b.length / 2);
-    const n = h.length / VECTOR_DIM;
-    for (let v = 0; v < n; v++, row++) {
-      const at = v * VECTOR_DIM;
-      let d0 = 0;
-      let d1 = 0;
-      for (let i = 0; i < VECTOR_DIM; i++) {
-        const x = half[h[at + i]];
-        d0 += q0[i] * x;
-        d1 += q1[i] * x;
-      }
-      dots[row * k] = d0;
-      if (k > 1) dots[row * k + 1] = d1;
-    }
-  }
-  row = 0;
-  const species = stored.map((s) => {
-    const at = (slot: number) => dots.subarray((row + slot) * k, (row + slot + 1) * k);
-    const g0 = s.hasRef ? 1 : 0;
-    const out: RankSpecies = {
+  if (k < 1 || k > 2) throw new Error("A photo ranks from one or two vectors");
+  if (dots.length !== m.rows * k) throw new Error("Dot products don't fit the store");
+  const at = (row: number) => dots.subarray(row * k, (row + 1) * k);
+  const species = m.species.map((s): RankSpecies => {
+    const g0 = s.row + (s.hasRef ? 1 : 0);
+    return {
       ...s.species,
-      ref_embedding: s.hasRef ? at(0) : null,
+      ref_embedding: s.hasRef ? at(s.row) : null,
       gallery_embeddings: Array.from({ length: s.gallery }, (_, j) => at(g0 + j)),
       text_embedding: s.hasText ? at(g0 + s.gallery) : null,
     };
-    row += s.vecs.length / VECTOR_BYTES;
-    return out;
   });
   return { species, frames: frames.map((_, f) => Float32Array.from({ length: k }, (_, j) => (j === f ? 1 : 0))) };
 }
