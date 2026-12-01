@@ -296,7 +296,7 @@ describe("Include photos from", () => {
   const choices = () => screen.getByRole("radiogroup", { name: "Include photos from" });
   const radio = (name: string) => within(choices()).getByRole("radio", { name }) as HTMLInputElement;
 
-  it("offers Anywhere, the country and the province on a province page, Anywhere by default", async () => {
+  it("offers Anywhere, the country and the province on a province page, the province by default", async () => {
     serveScoped("Freedonia", "North Freedonia");
     renderAt("/collection?region=p1");
     await screen.findByText("Marsh Robin");
@@ -308,11 +308,12 @@ describe("Include photos from", () => {
     ).toEqual(["anywhere", "country", "province"]);
     expect(screen.getByText("Counting")).toBeTruthy();
     expect(radio("Freedonia")).toBeTruthy();
-    expect(radio("Anywhere").checked).toBe(true);
-    expect(speciesCalls().some((p) => p.includes("photographedIn"))).toBe(false);
+    expect(radio("North Freedonia").checked).toBe(true);
+    expect(speciesCalls().every((p) => p.includes("photographedIn=province"))).toBe(true);
   });
 
   it("refetches scoped to the province, saves the choice, and the cards and filter follow", async () => {
+    localStorage.setItem("lifer:photographedIn", JSON.stringify("anywhere"));
     serveScoped("Freedonia", "North Freedonia");
     renderAt("/collection?region=p1&show=collected");
     await screen.findByText("Marsh Robin");
@@ -327,6 +328,7 @@ describe("Include photos from", () => {
   });
 
   it("updates the header's count and progress when the choice changes, without a reload", async () => {
+    localStorage.setItem("lifer:photographedIn", JSON.stringify("anywhere"));
     serveScoped("Freedonia", "North Freedonia");
     renderAt("/collection?region=p1");
     await screen.findByText("50% found (1 of 2)");

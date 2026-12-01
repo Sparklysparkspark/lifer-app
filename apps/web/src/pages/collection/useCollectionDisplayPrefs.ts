@@ -41,7 +41,8 @@ export function useCollectionDisplayPrefs() {
   // Off by default: not-yet-photographed covers stay grey.
   const [uncollectedColour, setUncollectedColour] = usePersistedFlag("uncollectedColour");
   // Saved as a level, not a place, so it follows the page: a country page reads "province" as its country.
-  const [photographedIn, setPhotographedIn] = usePersistedState<PhotographedIn>("photographedIn", "anywhere");
+  // Defaults to photos taken in the region being viewed.
+  const [photographedIn, setPhotographedIn] = usePersistedState<PhotographedIn>("photographedIn", "province");
   return {
     cardMinWidth,
     setCardMinWidth,
