@@ -12,24 +12,25 @@ import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
 import { createJob, describeError, type JobContext } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
 import { moveOriginal } from "../lib/originalsWrite.js";
-import { getUserFileSettings } from "../lib/userFileSettings.js";
+import { getUserFileSettings, type UserFileSettings } from "../lib/userFileSettings.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { PLACE_FOLDER_LEVELS, keepsOriginalName, type FilingKind, type FolderLevel } from "@lifer/shared";
 import { extractExif, metadataGoesInFile, preserveFileName, readExifTags, readPreservedFileName } from "./exif.js";
 import { classifyFile } from "./versionGrouping.js";
 import { moveSidecars } from "./sidecarNames.js";
 import {
-  KIND_WORD,
-  filingKindFor,
+  fileRoots,
   isHeld,
   locateManagedOriginal,
   organizedFolderFor,
-  reorganizeTarget,
-  subfolderFor,
+  planReorganize,
+  reorganizeKind,
+  rootOf,
+  type FileRoot,
   type ManagedFileLocation,
 } from "./managedFolders.js";
-import { queueTransfers } from "./filingQueue.js";
-import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
+import { followCopies, queueTransfers } from "./filingQueue.js";
+import { resolveChosenVolumeDestination, tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { syncCaptureXmpSidecarsLogged } from "./xmpSidecarSync.js";
 import { getFileNameTemplate } from "../settings/metadataSettings.js";
 import { captureFacts, nextSeq, renderFileStem, stemPattern, templateValues } from "./templateVars.js";
@@ -151,9 +152,10 @@ export async function runReorganize(
     volume_relative_path: string | null;
     trip_destination: string | null;
     has_raw: boolean;
+    camera_original: boolean | null;
   }>(
     // captures_all without trashed ones: a hidden photo's files are organized like any other.
-    `SELECT o.id, o.ref, o.kind, o.capture_id, o.volume_id, o.volume_relative_path,
+    `SELECT o.id, o.ref, o.kind, o.capture_id, o.volume_id, o.volume_relative_path, o.camera_original,
             EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw,
             COALESCE(c.species_id, o.species_id) AS species_id,
             COALESCE(s1.scientific_name, s2.scientific_name) AS scientific_name,
@@ -202,30 +204,35 @@ export async function runReorganize(
       continue;
     }
     const current = found.path;
-    // Only read when camera JPEGs have their own rule: a JPEG beside a RAW that no editor made.
-    const cameraJpeg =
-      !!settings.rules.cameraJpeg &&
-      original.kind === "jpeg" &&
-      original.has_raw &&
-      classifyFile(current, (await readExifTags(current).catch(() => ({}))) as Record<string, unknown>).role ===
-        "original";
+    const kind = await reorganizeKindOf(settings, { ...original, path: current });
     let location: ManagedFileLocation | null = found;
     let volume: { volumeId: string; mountPath: string } | null | undefined;
     if (only?.followTrip && found.root) location = tripChangeRoot(found, original.trip_destination);
-    else if (!found.tripRoot) {
+    else {
       // The kind's rule decides the drive and the folder the tree starts in; a file already on one
-      // of its drives stays on that drive.
-      const kind = filingKindFor(subfolderFor(original.kind), cameraJpeg);
-      const target = await reorganizeTarget(userId, settings, kind, original.volume_id, (await stat(current)).size);
-      if (isHeld(target.base)) {
-        await queueTransfers(pool, userId, original.id, target.transfers);
-        counts.waiting++;
-        bump();
-        continue;
+      // of its drives stays on that drive, and one in a trip's folder stays under it.
+      const root = found.root ? { dir: found.root, trip: found.tripRoot } : null;
+      const plan = await planReorganize(userId, settings, {
+        kind,
+        volumeId: original.volume_id,
+        root,
+        bytes: (await stat(current)).size,
+      });
+      if (plan.target) {
+        await queueTransfers(pool, userId, original.id, plan.target.transfers);
+        if (plan.waiting) {
+          counts.waiting++;
+          bump();
+          continue;
+        }
+        location = {
+          path: current,
+          mountPath: plan.target.volume?.mountPath ?? null,
+          root: plan.target.base,
+          tripRoot: false,
+        };
+        volume = plan.target.volume;
       }
-      await queueTransfers(pool, userId, original.id, target.transfers);
-      location = { path: current, mountPath: target.volume?.mountPath ?? null, root: target.base, tripRoot: false };
-      volume = target.volume;
     }
     if (!location?.root) {
       counts.skipped++;
@@ -246,7 +253,7 @@ export async function runReorganize(
         locationLabel: original.location_label,
         regionId: original.region_id,
         tripId: original.trip_id,
-        cameraJpeg,
+        cameraJpeg: kind === "cameraJpeg",
       },
       settings,
     );
@@ -292,6 +299,8 @@ export async function runReorganize(
       counts.moved++;
       if (original.capture_id) captureIdsToResync.add(original.capture_id);
       await moveSidecar(current, dest);
+      // Its copies on other drives follow, once this run is done (the queue waits for it).
+      await followCopies(pool, [original.id]);
       // Tidying the now-empty old folder is cosmetic, not part of the move.
       try {
         const stop = found.root ?? found.mountPath;
@@ -401,23 +410,76 @@ export interface ReorganizePreviewMove {
   waiting: boolean;
 }
 
-/** What Reorganize would move between drives, per kind and destination ("2,140 RAWs to External
- *  SSD"). Refiling within a drive isn't counted, nor files in a trip's folder.
- *  shortcut: a JPEG beside a RAW counts as a camera JPEG without reading its XMP, and a move between
- *  two folders on this computer isn't counted; read per file if the preview needs to be exact. */
+/** Whether a JPEG is the camera's own, from the stored answer or else its tags, read once and
+ *  stored (lazily, for files imported before Lifer kept it). Unreadable tags go by the name alone
+ *  and aren't stored, so a later read can still tell. */
+async function cameraOriginal(o: { id: string; camera_original: boolean | null }, file: string): Promise<boolean> {
+  if (o.camera_original != null) return o.camera_original;
+  const tags = await readExifTags(file).catch(() => null);
+  const value = classifyFile(file, (tags ?? {}) as Record<string, unknown>).role === "original";
+  if (tags) await pool.query(`UPDATE originals SET camera_original = $1 WHERE id = $2`, [value, o.id]);
+  return value;
+}
+
+/** The rule a managed original follows. Tags are only read when camera JPEGs have their own rule
+ *  and this is a JPEG beside a RAW. */
+async function reorganizeKindOf(
+  settings: UserFileSettings,
+  o: { id: string; kind: string; has_raw: boolean; camera_original: boolean | null; path: string },
+): Promise<FilingKind> {
+  const asks = !!settings.rules.cameraJpeg && o.kind === "jpeg" && o.has_raw;
+  return reorganizeKind({ kind: o.kind, hasRaw: asks, cameraOriginal: asks && (await cameraOriginal(o, o.path)) });
+}
+
+/** What Reorganize would move to another drive or folder, per kind and destination ("2,140 RAWs
+ *  to External SSD"), by the same decision a run makes (planReorganize). Refiling under the same
+ *  root isn't counted, nor files a run skips (no species, a drive that isn't connected, held). */
 export async function reorganizePreview(userId: string): Promise<ReorganizePreviewMove[]> {
   const settings = await getUserFileSettings(userId);
-  const groups = await pool.query<{ kind: string; volume_id: string | null; count: number }>(
-    `SELECT CASE WHEN o.kind = 'jpeg' AND $2 AND EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw')
-                 THEN 'cameraJpeg' WHEN o.kind = 'jpeg' THEN 'edit' ELSE o.kind END AS kind,
-            o.volume_id, count(*)::int AS count
-       FROM originals o
-       LEFT JOIN captures_all c ON c.id = o.capture_id
-       LEFT JOIN trips t ON t.id = c.trip_id
-      WHERE o.managed AND o.user_id = $1 AND t.destination_folder IS NULL
-        AND NOT EXISTS (SELECT 1 FROM filing_queue q WHERE q.original_id = o.id AND q.action = 'move')
-      GROUP BY 1, 2`,
-    [userId, !!settings.rules.cameraJpeg],
+  const rows = (
+    await pool.query<{
+      id: string;
+      kind: string;
+      ref: string;
+      volume_id: string | null;
+      volume_relative_path: string | null;
+      camera_original: boolean | null;
+      has_raw: boolean;
+      trip_destination: string | null;
+    }>(
+      `SELECT o.id, o.kind, o.ref, o.volume_id, o.volume_relative_path, o.camera_original,
+              EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw,
+              t.destination_folder AS trip_destination
+         FROM originals o
+         LEFT JOIN captures_all c ON c.id = o.capture_id AND c.deleted_at IS NULL
+         LEFT JOIN trips t ON t.id = c.trip_id
+         LEFT JOIN species s1 ON s1.id = c.species_id
+         LEFT JOIN species s2 ON s2.id = o.species_id
+        WHERE o.managed AND o.user_id = $1 AND COALESCE(s1.scientific_name, s2.scientific_name) IS NOT NULL`,
+      [userId],
+    )
+  ).rows;
+  const mounts = new Map<string, string | null>();
+  for (const id of new Set(rows.map((r) => r.volume_id).filter((v): v is string => !!v)))
+    mounts.set(id, (await resolveChosenVolumeDestination(userId, id))?.mountPath ?? null);
+  const limit = createLimiter(8);
+  const groups = new Map<string, { kind: FilingKind; volumeId: string | null; root: FileRoot | null; count: number }>();
+  await Promise.all(
+    rows.map((r) =>
+      limit(async () => {
+        const mount = r.volume_id ? mounts.get(r.volume_id) : null;
+        if (r.volume_id && (!mount || r.volume_relative_path == null)) return;
+        const file = mount ? `${mount}${r.volume_relative_path}` : r.ref;
+        if (isHeld(file)) return;
+        const tripDirs = r.trip_destination ? [r.trip_destination] : [];
+        const root = rootOf(file, fileRoots(settings, r.volume_id, mount ?? null, tripDirs));
+        const kind = await reorganizeKindOf(settings, { ...r, path: file });
+        const key = `${kind}:${r.volume_id}:${root?.dir}:${root?.trip}`;
+        const g = groups.get(key) ?? { kind, volumeId: r.volume_id, root, count: 0 };
+        g.count++;
+        groups.set(key, g);
+      }),
+    ),
   );
   const labels = new Map(
     (
@@ -428,13 +490,11 @@ export async function reorganizePreview(userId: string): Promise<ReorganizePrevi
     ).rows.map((r) => [r.id, r.label]),
   );
   const out = new Map<string, ReorganizePreviewMove>();
-  for (const g of groups.rows) {
-    const kind = g.kind as FilingKind;
-    if (!(kind in KIND_WORD)) continue;
-    const target = await reorganizeTarget(userId, settings, kind, g.volume_id, 0);
-    const waiting = isHeld(target.base);
+  for (const g of groups.values()) {
+    const plan = await planReorganize(userId, settings, { ...g, bytes: 0 });
+    if (!plan.moves || !plan.target) continue;
+    const { target, waiting } = plan;
     const toId = waiting ? target.transfers[0]?.volumeId : (target.volume?.volumeId ?? null);
-    if (!waiting && toId === g.volume_id) continue;
     const to = toId
       ? (labels.get(toId) ?? "")
       : waiting
@@ -442,9 +502,8 @@ export async function reorganizePreview(userId: string): Promise<ReorganizePrevi
         : target.base === ORIGINALS_DIR
           ? null
           : path.basename(target.base);
-    const key = `${kind}:${to}:${waiting}`;
-    const prev = out.get(key);
-    out.set(key, { kind, to, waiting, count: (prev?.count ?? 0) + g.count });
+    const key = `${g.kind}:${to}:${waiting}`;
+    out.set(key, { kind: g.kind, to, waiting, count: (out.get(key)?.count ?? 0) + g.count });
   }
   return [...out.values()].sort((a, b) => b.count - a.count);
 }

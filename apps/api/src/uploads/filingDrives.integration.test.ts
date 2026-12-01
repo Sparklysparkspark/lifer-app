@@ -257,13 +257,13 @@ describe.skipIf(!url)("filing onto several drives", () => {
     const { filingTarget, substituteDrive } = await import("./managedFolders.js");
     await setRules({ raw: rule({ volumeIds: [DRIVE_A] }) });
     unplug(a);
-    substituteDrive(USER, DRIVE_A, DRIVE_B);
+    await substituteDrive(USER, DRIVE_A, DRIVE_B);
     try {
       expect((await filingTarget(USER, "raw", {}, await settings())).volume?.volumeId).toBe(DRIVE_B);
       plugIn(a);
       expect((await filingTarget(USER, "raw", {}, await settings())).volume?.volumeId).toBe(DRIVE_A);
     } finally {
-      substituteDrive(USER, DRIVE_A, null);
+      await substituteDrive(USER, DRIVE_A, null);
     }
   });
 
@@ -303,5 +303,155 @@ describe.skipIf(!url)("filing onto several drives", () => {
     expect(await run()).toMatchObject({ moved: 0, waiting: 1 });
     expect((await original(id)).ref).toBe(file);
     expect(await queued()).toMatchObject([{ volume_id: DRIVE_B, action: "move" }]);
+  });
+
+  it("moves a copy with its file, sidecar too, waiting while the copy's drive is unplugged", async () => {
+    const { runReorganize, REORGANIZE_IDLE_COUNTS } = await import("./reorganizeOriginals.js");
+    const { processFilingQueue } = await import("./filingQueue.js");
+    const run = () =>
+      runReorganize(
+        { signal: new AbortController().signal, update: () => {}, throwIfCancelled: () => {} } as never,
+        USER,
+        { ...REORGANIZE_IDLE_COUNTS },
+      );
+    await setRules({ raw: rule({ volumeIds: [DRIVE_A, DRIVE_B], multiDrive: "mirror" }) });
+    const { file, bytes } = await rawAt(path.join(a, "Lifer Originals", "RAW", "Filing Owl", "IMG_6.CR3"));
+    writeFileSync(file.replace(/\.CR3$/, ".xmp"), "<x:xmpmeta/>");
+    const id = await addRaw(file, [{ action: "copy", volumeId: DRIVE_B, folder: null, kind: "raw" }], {
+      id: DRIVE_A,
+      mount: a,
+    });
+    await processFilingQueue();
+    const copy = path.join(b, "Lifer Originals", "RAW", "Filing Owl", "IMG_6.CR3");
+    expect(readFileSync(copy, "utf8")).toBe(bytes);
+    expect(existsSync(copy.replace(/\.CR3$/, ".xmp"))).toBe(true);
+
+    // The rule's top folder changes: the file moves now, its copy once its drive is back.
+    await setRules({ raw: rule({ volumeIds: [DRIVE_A, DRIVE_B], multiDrive: "mirror", topFolder: "Originals" }) });
+    unplug(b);
+    expect(await run()).toMatchObject({ moved: 1, failed: 0 });
+    const moved = path.join(a, "Lifer Originals", "Originals", "Filing Owl", "IMG_6.CR3");
+    expect((await original(id)).ref).toBe(moved);
+    expect(await queued()).toMatchObject([{ volume_id: DRIVE_B, action: "copy" }]);
+    await processFilingQueue();
+    expect(await queued()).toHaveLength(1);
+
+    plugIn(b);
+    await processFilingQueue();
+    const movedCopy = path.join(b, "Lifer Originals", "Originals", "Filing Owl", "IMG_6.CR3");
+    expect(readFileSync(movedCopy, "utf8")).toBe(bytes);
+    expect(existsSync(movedCopy.replace(/\.CR3$/, ".xmp"))).toBe(true);
+    expect(existsSync(copy)).toBe(false);
+    expect(existsSync(copy.replace(/\.CR3$/, ".xmp"))).toBe(false);
+    const rows = await db.query(`SELECT volume_relative_path FROM original_copies WHERE original_id = $1`, [id]);
+    expect(rows.rows).toEqual([{ volume_relative_path: movedCopy.slice(b.length) }]);
+    expect(await queued()).toEqual([]);
+  });
+
+  it("removes a purged file's copies once their drive is connected, never one that changed", async () => {
+    const { copiesOf, queueCopyRemovals, processFilingQueue } = await import("./filingQueue.js");
+    const { hashFile } = await import("@lifer/core/lib/verifiedCopy.js");
+    const { pool } = await import("@lifer/core/db.js");
+    const { file } = await rawAt(path.join(a, "Lifer Originals", "RAW", "Filing Owl", "IMG_7.CR3"));
+    const id = await addRaw(file, [], { id: DRIVE_A, mount: a });
+    const onB = (await rawAt(path.join(b, "Lifer Originals", "RAW", "Filing Owl", "IMG_7.CR3"))).file;
+    writeFileSync(onB.replace(/\.CR3$/, ".xmp"), "<x:xmpmeta/>");
+    await db.query(
+      `INSERT INTO original_copies (original_id, volume_id, volume_relative_path, content_hash) VALUES ($1, $2, $3, $4)`,
+      [id, DRIVE_B, onB.slice(b.length), await hashFile(onB)],
+    );
+    const copies = await copiesOf(pool, [id]);
+    await db.query(`DELETE FROM originals WHERE id = $1`, [id]);
+
+    unplug(b);
+    await queueCopyRemovals(pool, copies, false);
+    await processFilingQueue();
+    plugIn(b);
+    expect(existsSync(onB)).toBe(true);
+    await processFilingQueue();
+    expect(existsSync(onB)).toBe(false);
+    expect(existsSync(onB.replace(/\.CR3$/, ".xmp"))).toBe(false);
+    expect((await db.query(`SELECT 1 FROM copy_removals WHERE user_id = $1`, [USER])).rows).toEqual([]);
+
+    // Changed since Lifer copied it: not Lifer's copy any more, so it stays.
+    writeFileSync(onB, "edited elsewhere");
+    await queueCopyRemovals(pool, copies, false);
+    await processFilingQueue();
+    expect(readFileSync(onB, "utf8")).toBe("edited elsewhere");
+  });
+
+  it("previews exactly what a run moves: folder to folder, and camera JPEGs by their tags", async () => {
+    const { reorganizePreview } = await import("./reorganizeOriginals.js");
+    const { insertOriginal } = await import("./captureRows.js");
+    const { pool } = await import("@lifer/core/db.js");
+    const sharp = (await import("sharp")).default;
+    const other = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, 'filing-drives-2') RETURNING id`,
+        [USER, OWL],
+      )
+    ).rows[0].id;
+    const jpeg = async (name: string, cameraOriginal: boolean | null, capture = captureId) => {
+      const ref = path.join(lib, "Filing Owl", "Adjusted", name);
+      mkdirSync(path.dirname(ref), { recursive: true });
+      await sharp({ create: { width: 4, height: 4, channels: 3, background: "#808080" } })
+        .jpeg()
+        .toFile(ref);
+      return insertOriginal(pool, {
+        userId: USER,
+        captureId: capture,
+        kind: "jpeg",
+        ref,
+        managed: true,
+        contentHash: `h-${name}`,
+        fileSize: 1,
+        cameraOriginal,
+      });
+    };
+    // Both shot beside a RAW: one an editor made (known at import), one whose tags aren't read yet.
+    await addRaw((await rawAt(path.join(lib, "Filing Owl", "RAW", "IMG_8.CR3"))).file);
+    const unread = await jpeg("IMG_8.jpg", null);
+    const { insertOriginal: addOriginal } = await import("./captureRows.js");
+    await addOriginal(pool, {
+      userId: USER,
+      captureId: other,
+      kind: "raw",
+      ref: (await rawAt(path.join(lib, "Filing Owl", "RAW", "IMG_9.CR3"))).file,
+      managed: true,
+      contentHash: "h-IMG_9",
+      fileSize: 1,
+    });
+    const edit = await jpeg("IMG_9.jpg", false, other);
+    const pictures = path.join(dir, "Pictures");
+    mkdirSync(pictures, { recursive: true });
+    await setRules({
+      edit: rule({ topFolder: null, subfolder: true, folder: pictures }),
+      cameraJpeg: rule({ volumeIds: [DRIVE_A] }),
+    });
+    expect(await reorganizePreview(USER)).toEqual(
+      expect.arrayContaining([
+        { kind: "edit", to: "Pictures", count: 1, waiting: false },
+        { kind: "cameraJpeg", to: "External SSD", count: 1, waiting: false },
+        { kind: "raw", to: "Pictures", count: 2, waiting: false },
+      ]),
+    );
+    // The tags were read once and kept.
+    const kept = await db.query(`SELECT id, camera_original FROM originals WHERE id = ANY($1::uuid[])`, [
+      [edit, unread],
+    ]);
+    expect(Object.fromEntries(kept.rows.map((r) => [r.id, r.camera_original]))).toEqual({
+      [edit]: false,
+      [unread]: true,
+    });
+    // And a run moves just those.
+    const { runReorganize, REORGANIZE_IDLE_COUNTS } = await import("./reorganizeOriginals.js");
+    const ctx = { signal: new AbortController().signal, update: () => {}, throwIfCancelled: () => {} };
+    expect(await runReorganize(ctx as never, USER, { ...REORGANIZE_IDLE_COUNTS })).toMatchObject({
+      moved: 4,
+      failed: 0,
+    });
+    expect(await reorganizePreview(USER)).toEqual([]);
+    await db.query(`DELETE FROM originals WHERE capture_id = $1`, [other]);
+    await db.query(`DELETE FROM captures_all WHERE id = $1`, [other]);
   });
 });

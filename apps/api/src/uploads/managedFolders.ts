@@ -74,19 +74,23 @@ export interface FilingTarget {
 }
 
 // "Use another drive this time": per user, another drive stands in for a missing one while it's
-// missing, for an hour after it was last used.
-// shortcut: held in memory, so a restart forgets it and files wait for the rule's own drive again.
-const SUBSTITUTE_MS = 60 * 60 * 1000;
-const substitutes = new Map<string, { to: string; at: number }>();
-export function substituteDrive(userId: string, from: string, to: string | null): void {
-  if (to) substitutes.set(`${userId}:${from}`, { to, at: Date.now() });
-  else substitutes.delete(`${userId}:${from}`);
+// missing, until an hour after it was last used (drive_substitutes, so a restart keeps it).
+export async function substituteDrive(userId: string, from: string, to: string | null): Promise<void> {
+  if (to)
+    await pool.query(
+      `INSERT INTO drive_substitutes (user_id, from_volume_id, to_volume_id) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, from_volume_id) DO UPDATE SET to_volume_id = $3, used_at = now()`,
+      [userId, from, to],
+    );
+  else await pool.query(`DELETE FROM drive_substitutes WHERE user_id = $1 AND from_volume_id = $2`, [userId, from]);
 }
-function substituted(userId: string, id: string): string {
-  const s = substitutes.get(`${userId}:${id}`);
-  if (!s || Date.now() - s.at > SUBSTITUTE_MS) return id;
-  s.at = Date.now();
-  return s.to;
+async function substitutes(userId: string, ids: string[]): Promise<string[]> {
+  const res = await pool.query<{ from_volume_id: string; to_volume_id: string }>(
+    `SELECT from_volume_id, to_volume_id FROM drive_substitutes
+      WHERE user_id = $1 AND from_volume_id = ANY($2::uuid[]) AND used_at > now() - interval '1 hour'`,
+    [userId, ids],
+  );
+  return ids.map((id) => res.rows.find((r) => r.from_volume_id === id)?.to_volume_id ?? id);
 }
 
 /** Where a file goes on a drive: the rule's folder there, or its "Lifer Originals" folder. */
@@ -123,7 +127,7 @@ async function ruleTarget(
   holdBytes = bytes,
 ): Promise<FilingTarget> {
   if (rule.volumeIds.length > 0) {
-    const subs = rule.volumeIds.map((id) => substituted(userId, id));
+    const subs = await substitutes(userId, rule.volumeIds);
     const known = await pool.query<{ id: string; label: string }>(
       `SELECT id, label FROM storage_volumes WHERE id = ANY($1::uuid[]) AND (user_id = $2 OR kind = 'root') AND removed_at IS NULL`,
       [[...rule.volumeIds, ...subs], userId],
@@ -136,7 +140,13 @@ async function ruleTarget(
       let dest = labelOf(id) ? await resolveChosenVolumeDestination(userId, id) : null;
       if (!dest && subs[i] !== ruleId && labelOf(subs[i])) {
         const stand = await resolveChosenVolumeDestination(userId, subs[i]);
-        if (stand) [id, dest] = [subs[i], stand];
+        if (stand) {
+          [id, dest] = [subs[i], stand];
+          await pool.query(`UPDATE drive_substitutes SET used_at = now() WHERE user_id = $1 AND from_volume_id = $2`, [
+            userId,
+            ruleId,
+          ]);
+        }
       }
       const label = labelOf(id);
       if (!label || drives.some((d) => d.id === id)) continue;
@@ -275,17 +285,64 @@ export async function locateManagedOriginal(
     mountPath = volume.mountPath;
     filePath = `${mountPath}${row.volume_relative_path}`;
   }
-  const roots: Array<{ dir: string; trip: boolean }> = [];
-  if (row.trip_destination) roots.push({ dir: row.trip_destination, trip: true });
-  for (const dir of otherTripFolders) roots.push({ dir, trip: true });
-  // A file on a volume was filed in its "Lifer Originals" folder or a filing rule's folder there;
-  // anything else in the library or a rule's folder on this computer.
-  roots.push({ dir: mountPath ? path.join(mountPath, VOLUME_ORIGINALS_SUBDIR) : ORIGINALS_DIR, trip: false });
-  for (const dir of ruleRoots(await getUserFileSettings(userId), row.volume_id, mountPath))
-    roots.push({ dir, trip: false });
-  // A held file waits for its drive (filingQueue.ts); nothing else refiles it.
-  const root = isHeld(filePath) ? null : (roots.find((r) => isWithinResolved(r.dir, filePath)) ?? null);
+  const tripDirs = [...(row.trip_destination ? [row.trip_destination] : []), ...otherTripFolders];
+  const root = rootOf(filePath, fileRoots(await getUserFileSettings(userId), row.volume_id, mountPath, tripDirs));
   return { path: filePath, mountPath, root: root?.dir ?? null, tripRoot: root?.trip ?? false };
+}
+
+export interface FileRoot {
+  dir: string;
+  trip: boolean;
+}
+
+/** The folders a file on `volumeId` (mounted at `mountPath`; null: this computer) can have been
+ *  filed under: its trip's folders, then its drive's "Lifer Originals" or the library, then the
+ *  filing rules' folders there. */
+export function fileRoots(
+  settings: UserFileSettings,
+  volumeId: string | null,
+  mountPath: string | null,
+  tripDirs: string[] = [],
+): FileRoot[] {
+  return [
+    ...tripDirs.map((dir) => ({ dir, trip: true })),
+    { dir: mountPath ? path.join(mountPath, VOLUME_ORIGINALS_SUBDIR) : ORIGINALS_DIR, trip: false },
+    ...ruleRoots(settings, volumeId, mountPath).map((dir) => ({ dir, trip: false })),
+  ];
+}
+
+/** The root a file sits under. A held file waits for its drive (filingQueue.ts): none, so nothing
+ *  else refiles it. */
+export const rootOf = (filePath: string, roots: FileRoot[]): FileRoot | null =>
+  isHeld(filePath) ? null : (roots.find((r) => isWithinResolved(r.dir, filePath)) ?? null);
+
+/** The filing rule a managed original follows. A JPEG is a camera JPEG when it was shot beside a
+ *  RAW and no editor made it (`cameraOriginal`, read from its tags). */
+export const reorganizeKind = (o: { kind: string; hasRaw: boolean; cameraOriginal: boolean | null }): FilingKind =>
+  filingKindFor(subfolderFor(o.kind), o.kind === "jpeg" && o.hasRaw && !!o.cameraOriginal);
+
+export interface ReorganizePlan {
+  /** The rule's base the file is filed under (on another drive or folder too), or null for a file
+   *  in a trip's folder, which stays under it. */
+  target: FilingTarget | null;
+  /** Its drive isn't connected: the move is queued and the file stays. */
+  waiting: boolean;
+  /** It changes root (another drive or folder), which the preview counts. */
+  moves: boolean;
+}
+
+/** What Reorganize does with a managed original of `kind` filed under `root` (null: under none
+ *  Lifer knows, so it's filed by its rule): the one decision its preview and its run both make,
+ *  so they can't disagree. `bytes` is its size, for the free space checks (0 in the preview). */
+export async function planReorganize(
+  userId: string,
+  settings: UserFileSettings,
+  f: { kind: FilingKind; volumeId: string | null; root: FileRoot | null; bytes: number },
+): Promise<ReorganizePlan> {
+  if (f.root?.trip) return { target: null, waiting: false, moves: false };
+  const target = await reorganizeTarget(userId, settings, f.kind, f.volumeId, f.bytes);
+  const waiting = isHeld(target.base);
+  return { target, waiting, moves: waiting || !f.root || path.resolve(target.base) !== path.resolve(f.root.dir) };
 }
 
 /** The camera's wall-clock time from the file, which the year folder goes by. Null when
