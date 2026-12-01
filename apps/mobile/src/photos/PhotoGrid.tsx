@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactElement } from "react";
-import { Animated, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import { Image } from "expo-image";
@@ -9,17 +9,14 @@ import { MONTH_KEYS } from "../labels";
 import { ON_BACKDROP, ON_BACKDROP_MUTED, PHOTO_WASH, spacing, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { CachedTile } from "./CachedTile";
-import { CroppedImage } from "../ui/CroppedImage";
 import { haptics } from "../ui/haptics";
 import { buildGrid, monthAt, photoAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
 import {
   BAND,
   DENSE_FROM,
-  FADE,
   FIT_UPTO,
   SEAMLESS_FROM,
   bandScale,
-  fadeAt,
   handoff,
   onScreen,
   pinchTarget,
@@ -29,9 +26,7 @@ import {
   type Columns,
   type Pt,
 } from "./pinch";
-import { pinchLayer, type PinchLayer } from "./pinchLayer";
 import { Scrubber, type ScrubberHandle } from "./Scrubber";
-import { scrollChrome } from "./scrollChrome";
 import { useReduceMotion } from "./viewerChrome";
 import { tileFrame, type Rect } from "./zoomFrame";
 import { registerZoomOrigin, zoomOpening, type ZoomOrigin } from "./zoomOrigin";
@@ -72,31 +67,14 @@ interface Props {
   topInset?: number;
   /** Where month headings stick, below that title while it shows. */
   stickyTop?: number;
-  /**
-   * The title over the grid hides on a scroll down and returns on a scroll up; `atTop` says nothing has
-   * scrolled under it yet. Called only when either flips.
-   */
-  onChrome?: (shown: boolean, atTop: boolean) => void;
+  /** Whether nothing has scrolled under a title laid over the grid yet. Called only when it flips. */
+  onAtTop?: (atTop: boolean) => void;
   /** The first and last photo in view. */
   onVisible?: (first: Shaped, last: Shaped) => void;
 }
 
 /** The pinch's settle: about 0.35 s, no visible bounce. */
 const SETTLE = { stiffness: 320, damping: 36, mass: 1, useNativeDriver: true } as const;
-
-/** Tiles in each next-grid layer: a dense grid's layer covers the rows around the fingers, not the whole screen. */
-const LAYER_CAP = 160;
-
-/** The next grid fading in over the old one while pinching, toward fewer columns (`out`) or more (`in`). */
-interface Layer {
-  dir: "out" | "in";
-  columns: Columns;
-  layer: PinchLayer;
-  /** Holds the layer up from the moment the fingers lift until the list underneath has drawn the new grid. */
-  hold: Animated.Value;
-  opacity: Animated.AnimatedNode;
-  dense: boolean;
-}
 
 const centre = (r: Rect): Pt => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 /** A native value's current number, stopping whatever animation moves it. */
@@ -128,7 +106,7 @@ export function PhotoGrid({
   refreshing,
   topInset,
   stickyTop,
-  onChrome,
+  onAtTop,
   onVisible,
 }: Props) {
   const { width, fontScale: scale } = useWindowDimensions();
@@ -282,7 +260,7 @@ export function PhotoGrid({
     if (id) zoomOpening(zoom, id);
     onOpen(index);
   };
-  const chrome = useRef({ step: scrollChrome(), shown: true, atTop: true }).current;
+  const atTop = useRef(true);
 
   // The photos in view, and their neighbours a pinch to the next denser grid would bring in: their thumbnails
   // are decoded into memory ahead (CroppedImage keeps them there), so that grid draws complete on its first frame.
@@ -325,24 +303,16 @@ export function PhotoGrid({
     if (report && a && b) report(a, b);
   }).current;
 
-  // Pinch: during the gesture the old grid only scales, on the UI thread (the scale arrives through a native
-  // Animated.event), about where the fingers met, while the next grid's tiles around them fade in over it, as in
-  // Photos: a layer laid out by the next grid's own math, mounted once as the fingers land, placed so the photo
-  // under them sits on itself. Letting go commits at most one column step: the list takes the new columns under
-  // the held layer, drawn at the same size and place, both spring to rest together and the layer fades once the
-  // list has drawn. Reduce Motion: no scaling and no layer, the step lands at once.
+  // Pinch: during the gesture the grid only scales, on the UI thread (the scale arrives through a native
+  // Animated.event), about where the fingers met. Letting go commits at most one column step: the list takes the
+  // new columns drawn at the same size and place as the photo under the fingers, then springs to rest.
+  // Reduce Motion: no scaling, the step lands at once.
   const fingers = useRef(new Animated.Value(1)).current;
   const settle = useRef(new Animated.Value(1)).current;
   const focusX = useRef(new Animated.Value(0)).current;
   const focusY = useRef(new Animated.Value(0)).current;
   const shiftX = useRef(new Animated.Value(0)).current;
   const shiftY = useRef(new Animated.Value(0)).current;
-  /** 1 while the layers follow the fingers, 0 once one is held for the step. */
-  const free = useRef(new Animated.Value(1)).current;
-  // Carries the layer from the old grid's frame to the new one's at the step, so it stays on the list.
-  const innerX = useRef(new Animated.Value(0)).current;
-  const innerY = useRef(new Animated.Value(0)).current;
-  const innerScale = useRef(new Animated.Value(1)).current;
   const focal = useRef<Pt>({ x: 0, y: 0 });
   /** What the transform is at rest or was stopped at, in JS: the scale's centre, settle and shift. */
   const settleAt = useRef(1);
@@ -350,10 +320,7 @@ export function PhotoGrid({
   const stopped = useRef<Promise<void>>(Promise.resolve());
   /** The photo under the fingers and its tile in the list's own frame, found as they land. */
   const anchor = useRef<{ index: number; rect: Rect } | null>(null);
-  const [layers, setLayers] = useState<Layer[]>([]);
   const hasLanded = useRef(false);
-  const layersNow = useRef(layers);
-  layersNow.current = layers;
   /** A step on its way to the parent: applied as the new grid is laid out. */
   const commit = useRef<{
     columns: number;
@@ -361,8 +328,6 @@ export function PhotoGrid({
     rect: Rect;
     at: Pt;
     scale: number;
-    shift: Pt;
-    layer: Layer | null;
   } | null>(null);
   // Taps are ignored while pinching (a lifted finger is not a tap).
   const pinchingNow = useRef(false);
@@ -374,12 +339,7 @@ export function PhotoGrid({
     commit.current = null;
     settleAt.current = 1;
     shiftAt.current = { x: 0, y: 0 };
-    const fade = layersNow.current.map((l) =>
-      Animated.timing(l.hold, { toValue: 0, duration: 200, useNativeDriver: true }),
-    );
-    Animated.parallel([spring(fingers, 1), spring(settle, 1), spring(shiftX, 0), spring(shiftY, 0), ...fade]).start(
-      ({ finished }) => finished && setLayers([]),
-    );
+    Animated.parallel([spring(fingers, 1), spring(settle, 1), spring(shiftX, 0), spring(shiftY, 0)]).start();
   };
 
   /** The photo at a point of the view, else the nearest below a heading, else the last one. */
@@ -392,9 +352,9 @@ export function PhotoGrid({
     return below >= 0 ? below : y > 0 ? ps.length - 1 : 0;
   };
 
-  /** Finds the photo under the fingers and, motion allowed, mounts the next grids' layers around it. */
+  /** Finds the photo under the fingers, which the step keeps in place. */
   const landed = (p: Pt) => {
-    const { grid: g, gridFor: next, columns: c, width: w, photos: ps, reduceMotion: still } = latest.current;
+    const { grid: g, photos: ps } = latest.current;
     const index = ps.length ? photoUnder(p) : -1;
     const rect =
       index < 0
@@ -407,36 +367,6 @@ export function PhotoGrid({
             headerHeight: headerHeight.current,
           });
     anchor.current = rect ? { index, rect } : null;
-    for (const l of layersNow.current) l.hold.setValue(0);
-    if (still || !rect) return setLayers([]);
-    free.setValue(1);
-    innerX.setValue(0);
-    innerY.setValue(0);
-    innerScale.setValue(1);
-    const built: Layer[] = [];
-    for (const dir of ["out", "in"] as const) {
-      const n = stepColumns(c, dir === "out" ? 1 : -1);
-      if (n === c) continue;
-      const view = { width: w, height: viewport.current };
-      // Pinching in shrinks the layer, so it reaches further to cover the view when it is fully in.
-      const layer = pinchLayer(next(n), index, rect, view, dir === "in" ? 1 / FADE.in.inputRange[0] : 1, LAYER_CAP);
-      if (!layer) continue;
-      const hold = new Animated.Value(0);
-      const ramp = fingers.interpolate({
-        inputRange: [...FADE[dir].inputRange],
-        outputRange: [...FADE[dir].outputRange],
-        extrapolate: "clamp",
-      });
-      built.push({
-        dir,
-        columns: n,
-        layer,
-        hold,
-        opacity: Animated.add(Animated.multiply(ramp, free), hold),
-        dense: n >= DENSE_FROM,
-      });
-    }
-    setLayers(built);
   };
 
   const pinch = usePinchGesture({
@@ -452,7 +382,7 @@ export function PhotoGrid({
         settleAt.current = s;
         shiftAt.current = { x, y };
       });
-      // Where the fingers land, when the platform says, so the layers mount before the scale moves; else on activation.
+      // Where the fingers land, when the platform says; else on activation.
       const at = e as unknown as Partial<Pt & { focalX: number; focalY: number }> | undefined;
       hasLanded.current = Number.isFinite(at?.focalX) && Number.isFinite(at?.focalY);
       if (hasLanded.current) landed({ x: at!.focalX!, y: at!.focalY! });
@@ -476,13 +406,6 @@ export function PhotoGrid({
       const next = pinchTarget(c, e.scale);
       if (e.canceled || next === c) return rest();
       const scale = still ? 1 : bandScale(e.scale) * settleAt.current;
-      const layer = layersNow.current.find((l) => l.columns === next) ?? null;
-      if (layer) {
-        // The layer stops following the fingers and is held up while the list underneath changes.
-        free.setValue(0);
-        layer.hold.setValue(fadeAt(layer.dir, e.scale));
-        Animated.timing(layer.hold, { toValue: 1, duration: 90, useNativeDriver: true }).start();
-      }
       const a = anchor.current;
       commit.current = a
         ? {
@@ -491,8 +414,6 @@ export function PhotoGrid({
             rect: a.rect,
             at: onScreen(centre(a.rect), focal.current, scale, shiftAt.current),
             scale,
-            shift: shiftAt.current,
-            layer,
           }
         : null;
       haptics.step();
@@ -554,22 +475,7 @@ export function PhotoGrid({
       shiftY.setValue(t.y);
       settleAt.current = 1;
       shiftAt.current = { x: 0, y: 0 };
-      if (m.layer) {
-        innerScale.setValue(1 / f);
-        innerX.setValue((m.shift.x - t.x) / scale);
-        innerY.setValue((m.shift.y - t.y) / scale);
-      }
       Animated.parallel([spring(settle, 1), spring(shiftX, 0), spring(shiftY, 0)]).start();
-      const held = m.layer;
-      // The layer lies exactly on the new list, so it fades once the list has drawn under it.
-      if (held)
-        setTimeout(
-          () =>
-            Animated.timing(held.hold, { toValue: 0, duration: 200, useNativeDriver: true }).start(
-              ({ finished }) => finished && layersNow.current.includes(held) && setLayers([]),
-            ),
-          120,
-        );
       return;
     }
     // New photos (a search's results) start at the top as any new list does.
@@ -657,12 +563,8 @@ export function PhotoGrid({
         offsetY.current = e.nativeEvent.contentOffset.y;
         if (e.nativeEvent.contentInset) insets.current = e.nativeEvent.contentInset;
         scrubber.current?.follow(offsetY.current / Math.max(1, total - viewport.current));
-        if (onChrome) {
-          const shown = chrome.step.update(offsetY.current) ?? chrome.shown;
-          const atTop = offsetY.current <= 4;
-          if (shown !== chrome.shown || atTop !== chrome.atTop)
-            onChrome((chrome.shown = shown), (chrome.atTop = atTop));
-        }
+        const top = offsetY.current <= 4;
+        if (top !== atTop.current) onAtTop?.((atTop.current = top));
       }}
       scrollEventThrottle={32}
       renderItem={({ item, index, target }) =>
@@ -697,7 +599,7 @@ export function PhotoGrid({
   );
 
   return (
-    // Clipped, so a grid scaled up or a layer reaching past the view never draws over the bars around it.
+    // Clipped, so a grid scaled up never draws over the bars around it.
     <View ref={box} style={{ flex: 1, overflow: "hidden" }} onLayout={measure}>
       {onPinch ? (
         <GestureDetector gesture={pinch}>
@@ -724,81 +626,6 @@ export function PhotoGrid({
             }}
           >
             {body}
-            {layers.length ? (
-              <Animated.View
-                pointerEvents="none"
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    transform: [
-                      { translateX: innerX },
-                      { translateY: innerY },
-                      { translateX: focusX },
-                      { translateY: focusY },
-                      { scale: innerScale },
-                      { translateX: Animated.multiply(focusX, -1) },
-                      { translateY: Animated.multiply(focusY, -1) },
-                    ],
-                  },
-                ]}
-              >
-                {layers.map((l) => (
-                  <Animated.View key={l.dir} style={[StyleSheet.absoluteFill, { opacity: l.opacity }]}>
-                    {l.layer.rows.map((r) =>
-                      r.type === "heading" ? (
-                        <View
-                          key={r.key}
-                          style={{
-                            position: "absolute",
-                            left: r.x + r.width / 2 - width / 2,
-                            top: r.y + r.height / 2 - headingHeight / 2,
-                            width,
-                            transform: [{ scale: l.layer.f }],
-                          }}
-                        >
-                          {monthHeading(r.monthKey, false)}
-                        </View>
-                      ) : (
-                        <View
-                          key={r.key}
-                          style={{
-                            position: "absolute",
-                            left: r.x,
-                            top: r.y,
-                            width: r.width,
-                            height: r.height,
-                            backgroundColor: colors.canvas,
-                          }}
-                        >
-                          {r.tiles.map((tile) => {
-                            const uri = media.thumbSaved(tile.id);
-                            return (
-                              <View
-                                key={tile.id}
-                                style={{
-                                  position: "absolute",
-                                  left: tile.x,
-                                  width: tile.width,
-                                  height: r.height,
-                                  // The list's gap between tiles, at the layer's scale.
-                                  padding: (l.dense ? 0.5 : 1) * l.layer.f,
-                                }}
-                              >
-                                <View style={{ flex: 1, backgroundColor: colors.placeholder, overflow: "hidden" }}>
-                                  {uri ? <CroppedImage uri={uri} thumb /> : null}
-                                </View>
-                              </View>
-                            );
-                          })}
-                        </View>
-                      ),
-                    )}
-                  </Animated.View>
-                ))}
-              </Animated.View>
-            ) : null}
           </Animated.View>
         </GestureDetector>
       ) : (

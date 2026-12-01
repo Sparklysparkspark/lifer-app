@@ -3,7 +3,6 @@ import {
   BAND,
   COLUMN_STEPS,
   bandScale,
-  fadeAt,
   handoff,
   onScreen,
   pinchTarget,
@@ -74,17 +73,6 @@ describe("pinch band", () => {
   });
   it("is continuous at the band's points", () => {
     for (const x of BAND.input) expect(bandScale(x - 1e-9)).toBeCloseTo(bandScale(x + 1e-9), 6);
-  });
-});
-
-describe("fadeAt", () => {
-  it("brings the next grid in before the scale that commits a step", () => {
-    expect(fadeAt("out", 1)).toBe(0);
-    expect(fadeAt("out", 1.3)).toBeGreaterThan(0.6);
-    expect(fadeAt("out", 2)).toBe(1);
-    expect(fadeAt("in", 1)).toBe(0);
-    expect(fadeAt("in", 0.77)).toBeGreaterThan(0.6);
-    expect(fadeAt("in", 0.5)).toBe(1);
   });
 });
 

@@ -1,5 +1,5 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Text, TextInput, View } from "react-native";
+import { forwardRef, useImperativeHandle, useState, type ReactNode } from "react";
+import { Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useAccountState, type MenuEntry } from "../navigation/useHeader";
@@ -19,8 +19,6 @@ interface Props {
   subtitle: string | null;
   /** Show the dates in view instead of the subtitle. */
   showRange: boolean;
-  /** Hidden on a scroll down, back on a scroll up (kept while searching). */
-  shown: boolean;
   /** Photos behind the title: white text on a scrim; otherwise the page's own ink. */
   onPhotos: boolean;
   searching: boolean;
@@ -47,16 +45,6 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
   const [height, setHeight] = useState(0);
   useImperativeHandle(ref, () => ({ setRange }), []);
 
-  const visible = p.shown || p.searching;
-  const anim = useRef(new Animated.Value(1)).current;
-  const reduceMotion = useRef(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => (reduceMotion.current = v));
-  }, []);
-  useEffect(() => {
-    Animated.timing(anim, { toValue: visible ? 1 : 0, duration: 220, useNativeDriver: true }).start();
-  }, [visible, anim]);
-
   const ink = p.onPhotos ? ON_BACKDROP : colors.ink;
   const quiet = p.onPhotos ? ON_BACKDROP_MUTED : colors.muted;
   const line = p.showRange && range ? range : p.subtitle;
@@ -64,8 +52,8 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
       {p.onPhotos ? <TopScrim tone="photo" height={(height || insets.top + 64) + 40} /> : null}
-      <Animated.View
-        pointerEvents={visible ? "box-none" : "none"}
+      <View
+        pointerEvents="box-none"
         onLayout={(e) => {
           setHeight(e.nativeEvent.layout.height);
           p.onHeight(e.nativeEvent.layout.height);
@@ -75,10 +63,6 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
           paddingHorizontal: spacing.page,
           paddingBottom: 8,
           gap: 10,
-          opacity: anim,
-          transform: reduceMotion.current
-            ? []
-            : [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -92,7 +76,13 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
               {p.title}
             </Text>
             {line ? (
-              <Text numberOfLines={2} style={{ color: quiet, fontSize: type.subheadline.size, fontWeight: "600" }}>
+              // One line beside the buttons, as in Photos: shrinks a little, then truncates.
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                style={{ color: quiet, fontSize: type.subheadline.size, fontWeight: "600" }}
+              >
                 {line}
               </Text>
             ) : null}
@@ -163,7 +153,7 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
           </View>
         ) : null}
         {p.below}
-      </Animated.View>
+      </View>
     </View>
   );
 });

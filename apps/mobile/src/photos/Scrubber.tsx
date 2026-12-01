@@ -5,7 +5,7 @@ import { useTheme } from "../theme/useTheme";
 import { Glass } from "../ui/Glass";
 
 export interface ScrubberHandle {
-  /** Moves the date to follow the list (0 top, 1 bottom) and shows it for a moment. */
+  /** Moves the handle to follow the list (0 top, 1 bottom) and shows it for a moment. */
   follow(fraction: number): void;
 }
 
@@ -19,19 +19,22 @@ interface Props {
 }
 
 const PILL = 34;
-/** How long the date stays after scrolling stops, as in Photos. */
+/** The handle's width while the list scrolls; the date shows only while it is dragged. */
+const HANDLE = 6;
+/** How long the handle stays after scrolling stops, as in Photos. */
 const LINGER_MS = 1200;
 /** Small scrolls (a settle, a pinch's re-anchor) do not bring the date up. */
 const MOVE = 0.002;
 
 /**
- * The date down the right edge, as in Photos: a slim glass pill that shows while the list scrolls and fades
- * when it stops; drag it to jump through months. VoiceOver swipes up or down to step a month.
+ * The scrubber down the right edge, as in Photos: a slim glass handle that shows while the list scrolls and fades
+ * when it stops; dragging it opens the date pill and jumps through months. VoiceOver swipes up or down to step a month.
  */
 export const Scrubber = forwardRef<ScrubberHandle, Props>(function Scrubber({ label, bubble, onScrub, onStep }, ref) {
   const { colors } = useTheme();
   const [text, setText] = useState("");
   const [shown, setShown] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const opacity = useRef(new Animated.Value(0)).current;
   const y = useRef(new Animated.Value(0)).current;
   const height = useRef(1);
@@ -87,16 +90,19 @@ export const Scrubber = forwardRef<ScrubberHandle, Props>(function Scrubber({ la
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
         at.current.dragging = true;
+        setDragging(true);
         show();
         drag(e.nativeEvent.pageY);
       },
       onPanResponderMove: (e) => drag(e.nativeEvent.pageY),
       onPanResponderRelease: () => {
         at.current.dragging = false;
+        setDragging(false);
         show();
       },
       onPanResponderTerminate: () => {
         at.current.dragging = false;
+        setDragging(false);
         show();
       },
     }),
@@ -138,18 +144,21 @@ export const Scrubber = forwardRef<ScrubberHandle, Props>(function Scrubber({ la
           style={{
             height: PILL,
             borderRadius: PILL / 2,
-            paddingHorizontal: 12,
+            width: dragging ? undefined : HANDLE,
+            paddingHorizontal: dragging ? 12 : 0,
             justifyContent: "center",
             overflow: "hidden",
           }}
         >
-          <Text
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.4}
-            style={{ color: colors.ink, fontSize: type.footnote.size, fontWeight: "600" }}
-          >
-            {text}
-          </Text>
+          {dragging ? (
+            <Text
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.4}
+              style={{ color: colors.ink, fontSize: type.footnote.size, fontWeight: "600" }}
+            >
+              {text}
+            </Text>
+          ) : null}
         </Glass>
       </Animated.View>
     </View>

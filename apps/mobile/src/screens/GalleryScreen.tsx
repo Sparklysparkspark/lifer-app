@@ -45,7 +45,7 @@ export function GalleryScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   // Results have their own size, 3 across as in Photos, whatever the library's grid is pinched to.
   const [searchColumns, setSearchColumns] = useState<Columns>(3);
-  const [chrome, setChrome] = useState({ shown: true, atTop: true });
+  const [atTop, setAtTop] = useState(true);
   const [overlay, setOverlay] = useState(insets.top + 64);
   const headerRef = useRef<GalleryHeaderHandle>(null);
   const smartStatus = useSmartStatus();
@@ -135,7 +135,7 @@ export function GalleryScreen() {
   // With photos, the title and buttons are drawn over them (GalleryHeader), not in the native bar.
   // Photos behind the title: white status text, as in Photos.
   const continuousNow = !found && !searchOpen && gridContinuous(view);
-  const lightBar = (continuousNow || !chrome.atTop) && !empty;
+  const lightBar = (continuousNow || !atTop) && !empty;
   useHeader({ title: t("tabs.gallery"), noAccount: !empty, options: { headerShown: empty } });
   // Native tabs take the status bar from the root stack's Tabs screen, not from this tab's own stack, so the
   // Gallery sets it there while it is in front and hands it back when it leaves.
@@ -204,8 +204,7 @@ export function GalleryScreen() {
   // Photos run up behind the title, as in Photos, unless the grid opens on a month heading or a search
   // message, which would sit under it; those start below the title and scroll up behind it.
   const continuous = !found && !searchOpen && gridContinuous(view);
-  const onPhotos = continuous || !chrome.atTop;
-  const headerShown = chrome.shown || searchOpen;
+  const onPhotos = continuous || !atTop;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -226,8 +225,8 @@ export function GalleryScreen() {
           ) : undefined
         }
         topInset={continuous ? insets.top : overlay}
-        stickyTop={headerShown ? overlay : insets.top}
-        onChrome={(shown, atTop) => setChrome({ shown, atTop })}
+        stickyTop={overlay}
+        onAtTop={setAtTop}
         onVisible={(a, b) => {
           const [from, to] = [a.takenAt, b.takenAt].sort();
           headerRef.current?.setRange(from || to ? rangeText(t, from ?? to, to ?? from) : null);
@@ -246,8 +245,7 @@ export function GalleryScreen() {
         ref={headerRef}
         title={t("tabs.gallery")}
         subtitle={meta}
-        showRange={!found && !chrome.atTop}
-        shown={chrome.shown}
+        showRange={!found && !atTop}
         onPhotos={onPhotos}
         searching={searchOpen}
         query={query}

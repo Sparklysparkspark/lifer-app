@@ -1,6 +1,5 @@
-// Pinch steps for the Gallery grid. During the gesture the grid only scales (no relayout of thousands of tiles)
-// while the next grid fades in over it; letting go commits at most one column step, decided by the gesture's
-// total scale, so pinching back undoes it.
+// Pinch steps for the Gallery grid. During the gesture the grid only scales (no relayout of thousands of tiles);
+// letting go commits at most one column step, decided by the gesture's total scale, so pinching back undoes it.
 export const COLUMN_STEPS = [1, 2, 3, 5, 7, 9, 12, 16] as const;
 export type Columns = (typeof COLUMN_STEPS)[number];
 
@@ -57,20 +56,6 @@ export function bandScale(scale: number): number {
   for (let k = 1; k < i.length; k++)
     if (scale <= i[k]) return o[k - 1] + ((scale - i[k - 1]) / (i[k] - i[k - 1])) * (o[k] - o[k - 1]);
   return o[o.length - 1];
-}
-
-/** How the next grid fades in over the old one as the fingers spread (`out`, fewer columns) or close (`in`):
- *  mostly there by the scale that commits a step, so letting go only finishes what is already showing. */
-export const FADE = {
-  out: { inputRange: [1.04, 1.4], outputRange: [0, 1] },
-  in: { inputRange: [0.72, 0.96], outputRange: [1, 0] },
-} as const;
-
-/** FADE evaluated in JS, clamped as the native interpolation is. */
-export function fadeAt(dir: keyof typeof FADE, scale: number): number {
-  const [a, b] = FADE[dir].inputRange;
-  const t = Math.max(0, Math.min(1, (scale - a) / (b - a)));
-  return dir === "out" ? t : 1 - t;
 }
 
 export interface Pt {
