@@ -93,7 +93,7 @@ describe("SettingsScreen", () => {
 
 describe("SettingsScreen smart search", () => {
   const ready = async (db: Parameters<typeof setMeta>[0]) => {
-    await setMeta(db, "smart.model", { textModelVersion: "v1", files: { encoder: "x" }, complete: true });
+    await setMeta(db, "smart.model", { version: "v1", files: { encoder: "x" }, complete: true });
     await setMeta(db, "smart.vectors", { imageModelVersion: "i1", cursor: null, complete: true });
     await applyVectorPage(db, {
       imageModelVersion: "i1",
@@ -129,6 +129,37 @@ describe("SettingsScreen smart search", () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(<SettingsScreen />, h);
     expect(await screen.findByText("Smart search will be available once downloads are set up")).toBeOnTheScreen();
+  });
+});
+
+describe("SettingsScreen offline identification", () => {
+  it("paired: offers the download, and with it on shows the model, the species data and Remove", async () => {
+    jest
+      .spyOn(Alert, "alert")
+      .mockImplementation((_t, _m, buttons) => void buttons?.find((b) => b.style === "destructive")?.onPress?.());
+    const h = await harness({
+      paired: true,
+      seed: async (db) => {
+        await setMeta(db, "id.model", { version: "m1", files: { encoder: "x" }, complete: true });
+        await setMeta(db, "id.refs", { modelVersion: "m1", complete: true });
+      },
+    });
+    await renderApp(<SettingsScreen />, h);
+    expect(await screen.findByRole("button", { name: "Download offline identification" })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Download offline identification" }));
+    expect(await screen.findByRole("button", { name: "Remove offline identification" })).toBeOnTheScreen();
+    expect(screen.getByText("Download on Wi-Fi only")).toBeOnTheScreen();
+    expect((await loadSettings(h.db)).offlineId).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Remove offline identification" }));
+    expect(await screen.findByRole("button", { name: "Download offline identification" })).toBeOnTheScreen();
+    expect((await loadSettings(h.db)).offlineId).toBe(false);
+  });
+
+  it("not paired and nothing kept: no card", async () => {
+    const h = await harness({ mode: "standalone" });
+    await renderApp(<SettingsScreen />, h);
+    await screen.findByText("Appearance").catch(() => undefined);
+    expect(screen.queryByText("Offline identification")).toBeNull();
   });
 });
 

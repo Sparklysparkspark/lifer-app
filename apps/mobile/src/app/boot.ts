@@ -4,7 +4,9 @@ import { MediaService } from "../media/service";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { setIdleGate } from "../sync/yield";
-import { expoModelFs, modelFilePath } from "../search/modelFs";
+import * as Device from "expo-device";
+import { expoModelFs, modelFilePath, modelFsIn } from "../search/modelFs";
+import { OfflineId } from "../identify/offlineId";
 import { SmartSearch } from "../search/smartSearch";
 import { openDb } from "../store/expoDb";
 import { DEFAULT_SETTINGS } from "../store/settings";
@@ -51,10 +53,30 @@ export async function bootApp(): Promise<Boot> {
         await new File(`file://${modelFilePath("tokenizer")}`).text(),
       ),
   });
+  const offlineId = new OfflineId({
+    db,
+    fs: modelFsIn("identify"),
+    api: () => live.api,
+    settings: () => live.settings,
+    metered: isMetered,
+    memory: () => Device.totalMemory,
+    // The native module and the runtime load on the first photo, not at launch.
+    pixels: {
+      size: async (uri) => (await import("../identify/runtime")).nativePixels.size(uri),
+      read: async (uri, rect, w, h) => (await import("../identify/runtime")).nativePixels.read(uri, rect, w, h),
+      release: () => void import("../identify/runtime").then((r) => r.nativePixels.release()),
+    },
+    loadModels: async () =>
+      (await import("../identify/runtime")).loadModels(
+        modelFilePath("encoder", "identify"),
+        modelFilePath("detector", "identify"),
+      ),
+  });
   return {
     db,
     media,
     smart,
+    offlineId,
     live,
     hub,
     transport: dev ? dev.withFakeHub(transportFor) : transportFor,

@@ -3,6 +3,7 @@ import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../theme/useTheme";
 import { AddRegionScreen } from "../screens/AddRegionScreen";
+import { CompareScreen } from "../screens/CompareScreen";
 import { ConnectScreen } from "../screens/ConnectScreen";
 import { IdentifyResultSheet } from "../screens/IdentifyResultSheet";
 import { FiltersSheet } from "../screens/FiltersSheet";
@@ -99,6 +100,19 @@ export function Main() {
       <Stack.Screen name="Stats" component={StatsScreen} options={{ ...stack, title: t("stats.title") }} />
       <Stack.Screen name="Regions" component={RegionsScreen} options={{ ...stack, title: t("regions.title") }} />
       <Stack.Screen name="Settings" component={SettingsScreen} options={{ ...stack, title: t("settings.title") }} />
+      <Stack.Screen
+        name="Compare"
+        component={CompareScreen}
+        options={{ ...stack, title: t("compare.title"), headerLargeTitleEnabled: false }}
+      />
+      {__DEV__ ? (
+        <Stack.Screen
+          name="DevParity"
+          // eslint-disable-next-line @typescript-eslint/no-require-imports -- dev tooling stays out of release bundles
+          getComponent={() => (require("../dev/ParityScreen") as typeof import("../dev/ParityScreen")).ParityScreen}
+          options={{ ...stack, title: "Parity" }}
+        />
+      ) : null}
       <Stack.Screen name="Connect" component={ConnectScreen} options={{ headerShown: false }} />
       <Stack.Screen
         name="Viewer"

@@ -483,6 +483,16 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
               label: t("viewer.openSpecies"),
               onPress: () => nav.navigate("Species", { scientificName: info.scientificName }),
             },
+            {
+              label: t("viewer.compare"),
+              onPress: () =>
+                nav.navigate("Compare", {
+                  photo: { photoId: id },
+                  options: [{ scientificName: info.scientificName }],
+                  selected: info.scientificName,
+                  confirm: false,
+                }),
+            },
           ]
         : []),
       ...(state === "done" || !app.api

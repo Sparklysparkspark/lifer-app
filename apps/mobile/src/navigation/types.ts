@@ -27,7 +27,16 @@ export type RootParams = {
   PhotoInfo: { photoId: string };
   ShareSensitive: { photoId: string };
   IdentifyResult: { photoUri: string | null; scientificName?: string };
+  /** Your photo above a species' reference photos. `confirm` (from Identify) names the species; from the viewer it only compares. */
+  Compare: {
+    photo: { uri: string } | { photoId: string };
+    options: { scientificName: string; percent?: number }[];
+    selected: string;
+    confirm: boolean;
+  };
   AddRegion: undefined;
+  /** Development only (dev/ParityScreen.tsx). */
+  DevParity: { fixtureDir: string; encoder: string; detector: string; space?: "id" | "clip"; benchSpecies?: number };
 };
 
 export const useNav = () => useNavigation<NativeStackNavigationProp<RootParams>>();

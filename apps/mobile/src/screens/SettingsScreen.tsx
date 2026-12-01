@@ -1,16 +1,19 @@
-import { Alert, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
+import { useApp, useIdStatus, useLocal, useSmartStatus } from "../app/AppContext";
+import type { IdStatus } from "../identify/offlineId";
+import { spacing, type } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 import { hubLabelKey } from "../connection/pair";
-import { syncLine } from "../format/format";
+import { formatBytes, syncLine } from "../format/format";
 import { sizeText } from "../format/sizeText";
 import { usage } from "../media/cache";
 import type { SmartStatus } from "../search/smartSearch";
 import { photoCount } from "../store/library";
 import { useNav } from "../navigation/types";
 import { NO_CAP, THUMB_CAPS, type AppearancePref } from "../store/settings";
-import { GroupFooter, GroupHeader, InsetGroup, ListRow, Screen, SwitchRow } from "../ui";
+import { GroupFooter, GroupHeader, InsetGroup, ListRow, ProgressBar, Screen, SwitchRow } from "../ui";
 import { NAME_ORDER_LABEL } from "../labels";
 
 const APPEARANCES: { id: AppearancePref; label: string }[] = [
@@ -41,6 +44,55 @@ function smartLine(t: TFunction, s: SmartStatus, size: string): string {
     default:
       return t("settings.smartIdle");
   }
+}
+
+/** "128 of 310 MB": the done part in the total's unit. */
+function partOf(t: TFunction, done: number, total: number): { done: string; total: string } {
+  const whole = formatBytes(total);
+  const scale = 1024 ** ["B", "KB", "MB", "GB"].indexOf(whole.unit);
+  return { done: String(Math.floor(done / scale)), total: sizeText(t, total) };
+}
+
+/** One plain line for what offline identification is doing. */
+function idLine(t: TFunction, s: IdStatus): string {
+  switch (s.phase) {
+    case "unsupported":
+      return t("settings.idUnsupported");
+    case "off":
+      return t("identify.offerLine");
+    case "ready":
+      return t("settings.idReady", { size: sizeText(t, s.modelBytes) });
+    case "downloading":
+      return t("settings.idDownloading", partOf(t, s.done, s.total));
+    case "syncing":
+      return t("settings.idSyncing", { done: s.done.toLocaleString(), total: s.total.toLocaleString() });
+    case "waiting":
+      return t("settings.smartWaiting");
+    case "unavailable":
+      return t("settings.idUnavailable");
+    case "error":
+      return t("settings.smartError");
+    default:
+      return t("settings.smartIdle");
+  }
+}
+
+/** The first row of the card: its title and status, with the progress bar while it downloads. */
+function IdStatusRow({ status }: { status: IdStatus }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const busy = (status.phase === "downloading" || status.phase === "syncing") && status.total > 0;
+  return (
+    <View style={{ paddingHorizontal: spacing.item, paddingVertical: 10, gap: 4 }} accessible>
+      <Text style={{ color: colors.ink, fontSize: type.body.size }}>{t("settings.idTitle")}</Text>
+      <Text style={{ color: colors.muted, fontSize: type.subheadline.size }}>{idLine(t, status)}</Text>
+      {busy ? (
+        <View style={{ paddingTop: 8, paddingBottom: 2 }}>
+          <ProgressBar fraction={status.done / status.total} label={idLine(t, status)} />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 const hostOf = (url: string) => {
@@ -109,6 +161,25 @@ export function SettingsScreen() {
       .then(() => app.smart.refresh())
       .then(app.bump);
   const smartKept = smart.modelBytes > 0 || smart.vectors > 0;
+
+  const id = useIdStatus();
+  const idOn = app.settings.offlineId && id.phase !== "unsupported";
+  const idBusy = idOn && (id.phase === "downloading" || (id.phase === "waiting" && id.modelBytes === 0));
+  const stopId = () =>
+    void app
+      .updateSettings({ offlineId: false })
+      .then(() => app.offlineId.remove())
+      .then(app.bump);
+  const confirmRemoveId = () =>
+    Alert.alert(t("settings.idRemoveTitle"), t("settings.idRemoveBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("settings.smartRemoveConfirm"), style: "destructive", onPress: stopId },
+    ]);
+  const startId = () =>
+    void app
+      .updateSettings({ offlineId: true })
+      .then(() => app.offlineId.refresh())
+      .then(app.bump);
 
   return (
     <Screen padded={false}>
@@ -197,6 +268,39 @@ export function SettingsScreen() {
           <InsetGroup>
             <ListRow title={t("settings.smartSearch")} subtitle={t("settings.smartPhoneOnly")} chevron={false} />
           </InsetGroup>
+        </>
+      ) : null}
+
+      {app.paired || idOn || id.modelBytes > 0 ? (
+        <>
+          <GroupHeader text={t("settings.idTitle")} />
+          <InsetGroup>
+            <IdStatusRow status={id} />
+            {idOn && id.species > 0 && !idBusy ? (
+              <ListRow
+                title={t("settings.idSpecies")}
+                subtitle={t("settings.idSpeciesLine", { size: sizeText(t, id.refBytes), count: id.species })}
+                chevron={false}
+              />
+            ) : null}
+            {id.phase !== "unsupported" ? (
+              <SwitchRow
+                label={t("settings.idWifiOnly")}
+                value={app.settings.offlineIdWifiOnly}
+                onChange={(v) => void app.updateSettings({ offlineIdWifiOnly: v }).then(() => app.offlineId.refresh())}
+              />
+            ) : null}
+            {idOn ? (
+              idBusy ? (
+                <ListRow title={t("settings.idCancel")} destructive onPress={stopId} chevron={false} />
+              ) : (
+                <ListRow title={t("settings.idRemove")} destructive onPress={confirmRemoveId} chevron={false} />
+              )
+            ) : app.paired && id.phase !== "unsupported" ? (
+              <ListRow title={t("settings.idDownload")} link onPress={startId} chevron={false} />
+            ) : null}
+          </InsetGroup>
+          {idOn ? <GroupFooter text={t(idBusy ? "settings.idFooterDownloading" : "settings.idFooterReady")} /> : null}
         </>
       ) : null}
 

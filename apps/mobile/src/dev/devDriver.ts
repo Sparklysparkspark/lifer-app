@@ -121,6 +121,18 @@ async function run(app: App, c: Command, get: () => App): Promise<void> {
     case "smartfake":
       await (await import("./smartFake")).smartFake(app);
       break;
+    case "scroll":
+      (globalThis as unknown as { __liferScroll?: { scrollTo(o: object): void } }).__liferScroll?.scrollTo({
+        y: c.y,
+        animated: false,
+      });
+      break;
+    case "parity":
+      go("DevParity", c.params);
+      break;
+    case "identifyDemo":
+      await (await import("./identifyDemo")).identifyDemo(app, c);
+      break;
     case "settings":
       await app.updateSettings(c.patch as never);
       break;

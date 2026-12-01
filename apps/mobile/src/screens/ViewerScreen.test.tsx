@@ -113,7 +113,7 @@ describe("ViewerScreen photo menu", () => {
     const sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions").mockImplementation(() => undefined);
     await fireEvent.press(screen.getByRole("button", { name: "More" }));
     const options = sheet.mock.calls[0]![0].options;
-    expect(options.slice(0, 2)).toEqual(["View species", "View full size"]);
+    expect(options.slice(0, 3)).toEqual(["View species", "Compare with a species", "View full size"]);
     expect(options).toContain("Info");
   });
 });

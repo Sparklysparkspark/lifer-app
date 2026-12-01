@@ -31,6 +31,10 @@ export function Screen({
   const pull = usePullRefresh(onRefresh, refreshing);
   const scroll = (
     <ScrollView
+      // Development only: the dev driver's "scroll" command moves the page for screenshots.
+      ref={
+        __DEV__ ? (r) => void ((globalThis as { __liferScroll?: unknown }).__liferScroll = r ?? undefined) : undefined
+      }
       style={{ flex: 1, backgroundColor: colors.canvas }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"

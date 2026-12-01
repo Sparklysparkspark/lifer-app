@@ -39,6 +39,8 @@ export function useReferenceCredit(scientificName: string, on: boolean): string 
 export interface ReferenceGallery {
   ids: string[];
   focus: Record<string, { x: number; y: number }>;
+  /** The photographer credit each licence asks for, by id; absent from an older copy. */
+  credits?: Record<string, string>;
 }
 
 /** A species' reference photos after the main one (the desktop's species gallery), kept for offline. */
@@ -55,13 +57,14 @@ export function useReferenceGallery(scientificName: string, on: boolean): Refere
       if (kept && alive) setGallery(kept);
       if (!api) return;
       try {
-        const r = await api.get<{ gallery?: { id: string; focalX: number | null; focalY: number | null }[] }>(
-          `/companion/v1/reference/${slug}`,
-        );
-        const next: ReferenceGallery = { ids: [], focus: {} };
+        const r = await api.get<{
+          gallery?: { id: string; credit?: string | null; focalX: number | null; focalY: number | null }[];
+        }>(`/companion/v1/reference/${slug}`);
+        const next: ReferenceGallery = { ids: [], focus: {}, credits: {} };
         for (const g of r.gallery ?? []) {
           const id = galleryReferenceId(g.id);
           next.ids.push(id);
+          if (g.credit) next.credits![id] = g.credit;
           if (g.focalX != null && g.focalY != null) next.focus[id] = { x: g.focalX, y: g.focalY };
         }
         await setMeta(db, key, next);

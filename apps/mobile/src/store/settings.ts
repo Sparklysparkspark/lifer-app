@@ -18,6 +18,12 @@ export interface Settings {
   nameOrder: "common" | "scientific";
   /** Smart search offline: the hub's text encoder and photo vectors kept on the phone. On until the person removes it. */
   smartSearch: boolean;
+  /** Offline identification: on once the person asks for the download, until they remove it. */
+  offlineId: boolean;
+  /** Its model downloads only on Wi-Fi. */
+  offlineIdWifiOnly: boolean;
+  /** The person answered Not now to the download offer on Identify. */
+  offlineIdOfferHidden: boolean;
   /** The trip whose bar above the tab bar the person hid (it returns with the next trip). */
   hiddenTripBar: string | null;
   /** The Albums tab's last segment. */
@@ -46,6 +52,9 @@ export const DEFAULT_SETTINGS: Settings = {
   showcaseFeaturedOnly: false,
   nameOrder: "common",
   smartSearch: true,
+  offlineId: false,
+  offlineIdWifiOnly: true,
+  offlineIdOfferHidden: false,
   hiddenTripBar: null,
   albumsSegment: "albums",
 };

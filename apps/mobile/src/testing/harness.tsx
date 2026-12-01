@@ -11,6 +11,7 @@ import { ToastProvider } from "../ui";
 import type { PairedHub } from "../connection/pair";
 import { MediaService } from "../media/service";
 import { SmartSearch } from "../search/smartSearch";
+import { OfflineId } from "../identify/offlineId";
 import type { Db } from "../store/db";
 import { saveMode, DEFAULT_SETTINGS, type Mode } from "../store/settings";
 import { migratedDb } from "../store/testDb";
@@ -96,11 +97,34 @@ export async function harness(
       return { embedTexts: opts.embed, release: async () => undefined };
     },
   });
+  const offlineId = new OfflineId({
+    db,
+    fs: {
+      prepare: async () => undefined,
+      size: async () => null,
+      fetchRange: async () => 500,
+      sha256: async () => "",
+      rename: async () => undefined,
+      remove: async () => undefined,
+      clear: async () => undefined,
+    },
+    api: () => live.api,
+    settings: () => live.settings,
+    metered: async () => false,
+    memory: () => 6 * 1024 ** 3,
+    pixels: {
+      size: async () => Promise.reject(new Error("no pixels in tests")),
+      read: async () => Promise.reject(new Error("no pixels in tests")),
+      release: () => undefined,
+    },
+    loadModels: async () => Promise.reject(new Error("no runtime in tests")),
+  });
   const calls: string[] = [];
   const boot: Boot = {
     db,
     media,
     smart,
+    offlineId,
     live,
     hub: opts.paired ? PAIRED : null,
     transport: fakeTransport(opts.replies, calls),

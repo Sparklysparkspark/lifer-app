@@ -15,6 +15,8 @@ type Props =
       label: string;
       /** A toggle, like the desktop's filter pills: filled while on. */
       selected: boolean;
+      /** A quieter figure after the label ("34%"). */
+      detail?: string;
       onPress: () => void;
     };
 
@@ -25,7 +27,7 @@ export function Chip(props: Props) {
   const on = toggle && props.selected;
   return (
     <Tap
-      label={toggle ? props.label : props.removeLabel}
+      label={toggle ? [props.label, props.detail].filter(Boolean).join(", ") : props.removeLabel}
       onPress={toggle ? props.onPress : props.onRemove}
       selected={toggle ? props.selected : undefined}
       style={{ flexShrink: 1 }}
@@ -52,6 +54,9 @@ export function Chip(props: Props) {
           }}
         >
           {props.label}
+          {toggle && props.detail ? (
+            <Text style={{ fontWeight: "400", opacity: 0.75 }}>{`  ${props.detail}`}</Text>
+          ) : null}
         </Text>
         {toggle ? null : <Icon name="close" size={13} color={colors.muted} weight="semibold" />}
       </View>

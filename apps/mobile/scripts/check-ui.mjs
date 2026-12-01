@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // House-component rule for the phone: raw colours only in src/theme, raw touchables only in src/ui,
-// and nothing scrolls sideways except photos (src/photos and the viewer).
+// and nothing scrolls sideways except photos (src/photos, the viewer and Compare).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,8 @@ for (const f of files(src)) {
   if (
     !rel.startsWith("photos/") &&
     rel !== "screens/ViewerScreen.tsx" &&
+    // Compare swipes reference photos and has a sideways strip of species chips (the approved mockup).
+    rel !== "screens/CompareScreen.tsx" &&
     /<(ScrollView|FlatList|FlashList)\b[^>]*\bhorizontal\b/.test(text)
   )
     errors.push(`${rel}: horizontal list outside photos/ and the viewer`);

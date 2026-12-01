@@ -87,6 +87,7 @@ jest.mock("expo-location", () => ({
   getCurrentPositionAsync: jest.fn(async () => ({ coords: { latitude: 52.5, longitude: 1.0 } })),
 }));
 jest.mock("expo-image-picker", () => ({
+  UIImagePickerPreferredAssetRepresentationMode: { Current: "current" },
   launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
   launchCameraAsync: jest.fn(async () => ({ canceled: true, assets: [] })),
 }));

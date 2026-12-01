@@ -18,6 +18,8 @@ import { setSyncProgress, setSyncRegion } from "../sync/progress";
 import { createHubApi, type HubApi } from "../sync/hubApi";
 import { MediaService } from "../media/service";
 import type { SmartSearch, SmartStatus } from "../search/smartSearch";
+import { reconcileChecks } from "../identify/checks";
+import type { IdStatus, OfflineId } from "../identify/offlineId";
 import { pendingCount } from "../sync/engine";
 import type { Db } from "../store/db";
 import { adoptHub } from "../store/hub";
@@ -52,6 +54,7 @@ export interface App {
   api: HubApi | null;
   media: MediaService;
   smart: SmartSearch;
+  offlineId: OfflineId;
   settings: Settings;
   updateSettings(patch: Partial<Settings>): Promise<void>;
   sync: SyncState & { run(): Promise<void> };
@@ -77,6 +80,12 @@ export function useApp(): App {
 export function useSmartStatus(): SmartStatus {
   const { smart } = useApp();
   return useSyncExternalStore(smart.subscribe, smart.getStatus);
+}
+
+/** Offline identification: what it is doing now, for Settings and Identify. */
+export function useIdStatus(): IdStatus {
+  const { offlineId } = useApp();
+  return useSyncExternalStore(offlineId.subscribe, offlineId.getStatus);
 }
 
 /** Runs a read against the local database and again whenever the data changes. */
@@ -114,6 +123,7 @@ export interface Boot {
   db: Db;
   media: MediaService;
   smart: SmartSearch;
+  offlineId: OfflineId;
   live: Live;
   /** The saved pairing, if any. */
   hub: PairedHub | null;
@@ -133,7 +143,7 @@ const regionsSig = (p: Preferences | null | undefined) =>
   JSON.stringify((p?.regions ?? []).map((r) => [r.regionId, r.packIds, r.speciesCount]));
 
 export function AppProvider({ boot, children }: { boot: Boot; children: ReactNode }) {
-  const { db, media, smart } = boot;
+  const { db, media, smart, offlineId } = boot;
   const [mode, setMode] = useState<Mode | null | undefined>(undefined);
   const [paired, setPaired] = useState<PairedHub | null>(boot.hub);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -178,12 +188,13 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
       setSettings(s);
       boot.live.settings = s;
       await smart.load();
+      await offlineId.load();
       setMode(boot.hub ? "paired" : m);
       await refreshMeta();
     })();
     // boot.live is a mutable holder, written here, not read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [db, boot.hub, refreshMeta, smart]);
+  }, [db, boot.hub, refreshMeta, smart, offlineId]);
 
   const run = useCallback(async () => {
     const hub = apiRef.current;
@@ -207,6 +218,11 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
         if (res.reached && !res.unauthorized) {
           void media.fillShowcase().then(bump);
           void smart.refresh().then(bump);
+          void offlineId.refresh().then(bump);
+          // Phone suggestions get the hub's check: its pick replaces a provisional one.
+          void reconcileChecks(db, hub)
+            .then((n) => n > 0 && bump())
+            .catch(() => undefined);
         }
       } finally {
         running.current = null;
@@ -215,7 +231,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
       }
     })();
     await running.current;
-  }, [db, boot.sleep, refreshMeta, bump, media, smart]);
+  }, [db, boot.sleep, refreshMeta, bump, media, smart, offlineId]);
 
   // On launch and whenever the app comes back to the foreground.
   useEffect(() => {
@@ -255,6 +271,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
       api,
       media,
       smart,
+      offlineId,
       settings,
       async updateSettings(patch) {
         const next = { ...settings, ...patch };
@@ -295,7 +312,24 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
         bump();
       },
     };
-  }, [mode, db, paired, api, media, smart, settings, sync, run, version, bump, prefs, boot, refreshMeta, stopSyncing]);
+  }, [
+    mode,
+    db,
+    paired,
+    api,
+    media,
+    smart,
+    offlineId,
+    settings,
+    sync,
+    run,
+    version,
+    bump,
+    prefs,
+    boot,
+    refreshMeta,
+    stopSyncing,
+  ]);
 
   // Native pieces (bars, menus, glass, alerts, the status bar) follow Lifer's own appearance, not the phone's.
   useEffect(() => {

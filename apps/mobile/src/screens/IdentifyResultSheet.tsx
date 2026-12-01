@@ -10,7 +10,8 @@ import { getSpecies } from "../store/marks";
 import { radius, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button, Screen, haptics, useToast } from "../ui";
-import { rememberCheck, verdictKey } from "./IdentifyScreen";
+import { rememberCheck } from "../identify/checks";
+import { verdictKey } from "./IdentifyScreen";
 import { VERDICT_LINE, VERDICT_TITLE } from "../labels";
 
 /** The verdict in plain words over the person's own photo. Nothing is added without a tap (P-16). */
