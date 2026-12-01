@@ -39,6 +39,7 @@
       ],
       "./plugins/withNoMlKit",
       "./plugins/withOnnxRuntimeBridgeless",
+      "./plugins/withOnnxRuntimePod",
       "expo-image",
       "expo-sharing"
     ],

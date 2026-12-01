@@ -35,18 +35,6 @@ module.exports = (config) =>
           );
         fs.writeFileSync(file, text);
       }
-      // The package's pod asks for onnxruntime-c at any version, so a fresh install takes the newest
-      // native runtime; pin it to the JS package's own version so the two halves match.
-      const version = require(
-        require.resolve("onnxruntime-react-native/package.json", { paths: [c.modRequest.projectRoot] }),
-      ).version;
-      const podfile = `${c.modRequest.platformProjectRoot}/Podfile`;
-      const pods = fs.readFileSync(podfile, "utf8");
-      if (!pods.includes("pod 'onnxruntime-c'"))
-        fs.writeFileSync(
-          podfile,
-          pods.replace("  use_expo_modules!\n", `  use_expo_modules!\n  pod 'onnxruntime-c', '${version}'\n`),
-        );
       return c;
     },
   ]);
