@@ -14,12 +14,12 @@
 // goes into reference_photo_blocklist, so catalog updates delete it from installs too. A gallery image is deleted with its files (vectors cascade). A MAIN photo is
 // replaced by the species' first real gallery photo, or cleared if it has none, and that
 // species' main-photo vectors are deleted so the backfill scripts recompute them.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pool } from "@lifer/core/db.js";
 import { cosineSimilarity } from "@lifer/core/species/embeddings.js";
 import { embedQueryText } from "@lifer/core/species/textEmbedding.js";
-import { APP_DATA_DIR, EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
+import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
+import { replaceMainPhoto } from "../lib/replaceMainPhoto.js";
 
 // What gets removed: maps and data graphics, which show nothing about what the animal looks like.
 const NON_PHOTO = [
@@ -82,52 +82,8 @@ async function removeFlagged(items: Flagged[]): Promise<void> {
       continue;
     }
     // Main photo: f.id is the species id.
-    const sp = (
-      await pool.query<{ reference_display_path: string | null; reference_thumb_path: string | null }>(
-        `SELECT reference_display_path, reference_thumb_path FROM species WHERE id = $1`,
-        [f.id],
-      )
-    ).rows[0];
-    const next = (
-      await pool.query<{
-        photo_url: string;
-        credit: string;
-        license: string;
-        display_path: string | null;
-        thumb_path: string | null;
-      }>(
-        `SELECT p.photo_url, p.credit, p.license, p.display_path, p.thumb_path FROM species_reference_photos p
-         WHERE p.species_id = $1 AND NOT EXISTS (SELECT 1 FROM reference_photo_blocklist b WHERE b.photo_url = p.photo_url)
-         ORDER BY p.sort_order`,
-        [f.id],
-      )
-    ).rows.find((p) => p.display_path && existsSync(p.display_path) && p.thumb_path && existsSync(p.thumb_path));
-    const display = sp?.reference_display_path ?? path.join(APP_DATA_DIR, "reference-display", `${f.id}.webp`);
-    const thumb = sp?.reference_thumb_path ?? path.join(APP_DATA_DIR, "reference-thumb", `${f.id}.webp`);
-    if (next) {
-      mkdirSync(path.dirname(display), { recursive: true });
-      mkdirSync(path.dirname(thumb), { recursive: true });
-      copyFileSync(next.display_path!, display);
-      copyFileSync(next.thumb_path!, thumb);
-      await pool.query(
-        `UPDATE species SET reference_photo = $2, reference_credit = $3, reference_license = $4,
-           reference_display_path = $5, reference_thumb_path = $6, reference_focal_x = NULL, reference_focal_y = NULL
-         WHERE id = $1`,
-        [f.id, next.photo_url, next.credit, next.license, display, thumb],
-      );
-      promoted++;
-    } else {
-      for (const p of [sp?.reference_display_path, sp?.reference_thumb_path]) if (p) rmSync(p, { force: true });
-      await pool.query(
-        `UPDATE species SET reference_photo = NULL, reference_credit = NULL, reference_license = NULL,
-           reference_display_path = NULL, reference_thumb_path = NULL, reference_focal_x = NULL, reference_focal_y = NULL
-         WHERE id = $1`,
-        [f.id],
-      );
-      cleared++;
-    }
-    await pool.query(`DELETE FROM species_reference_embeddings WHERE species_id = $1`, [f.id]);
-    await pool.query(`DELETE FROM id_model_reference_embeddings WHERE species_id = $1`, [f.id]);
+    if ((await replaceMainPhoto(f.id)) === "promoted") promoted++;
+    else cleared++;
   }
   console.log(
     `[flag-non-photo] removed ${gallery} gallery images; main photos: ${promoted} replaced from the gallery, ${cleared} cleared`,

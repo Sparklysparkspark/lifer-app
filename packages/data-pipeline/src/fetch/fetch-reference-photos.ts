@@ -32,11 +32,12 @@ interface InatTaxon {
 }
 
 async function lookupTaxon(scientificName: string): Promise<InatTaxon | null> {
-  const url = `${INAT_API}/taxa?q=${encodeURIComponent(scientificName)}&rank=species&is_active=true&per_page=1`;
+  const url = `${INAT_API}/taxa?q=${encodeURIComponent(scientificName)}&rank=species&is_active=true&per_page=10`;
   const res = await fetchWithRetry(url, {});
   if (!res.ok) return null;
   const data = (await res.json()) as { results: InatTaxon[] };
-  return data.results[0] ?? null;
+  // The search also matches common names in every language: "Bubo bubo" ranks a grebe first.
+  return data.results.find((t) => t.name.toLowerCase() === scientificName.toLowerCase()) ?? null;
 }
 
 export async function fetchReferencePhoto(scientificName: string): Promise<ReferencePhotoRow> {

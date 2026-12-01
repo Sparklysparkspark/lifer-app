@@ -245,6 +245,12 @@ this order, so the republish carries it all. Ask the maintainer before running a
 
 ## Already applied to the `lifer` database (not yet published)
 
+- **Borrowed main photos (2026-12-01)**, run as `fix-borrowed-main-photos.ts --apply`.
+  - 19 species showed another species' main photo; 15 now use their own first gallery photo and 4 with
+    no gallery have none until enrichment finds one.
+  - Examples: the Eurasian Eagle-Owl had the Great Crested Grebe's photo, and one Dickcissel picture
+    sat on 13 unrelated birds.
+  - Their main-photo vectors were deleted, so the `vectors` stage recomputes them before the publish.
 - **Escapes and eBird exotics (2026-10-21)**, run as `npm run refresh -- --stages=regions --keep-provinces`
   in `packages/data-pipeline`.
   - Removes escapees.
