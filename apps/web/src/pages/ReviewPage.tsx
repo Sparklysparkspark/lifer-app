@@ -2,8 +2,8 @@
 // by encounter, until the user confirms them or picks another species. Confirmed photos never
 // appear. Fully keyboard driven through the registry's "review" scope.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router-dom";
 import { api, apiPath, type ApiResponse } from "../api/client";
 import Button from "../components/Button";
 import EmptyState from "../components/EmptyState";
@@ -15,7 +15,8 @@ import { useLightbox } from "../components/Lightbox";
 import { photoSlide } from "../lib/photoSlide";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import { useToast } from "../hooks/useToast";
-import { refreshReviewCount } from "../hooks/useReviewCount";
+import { refreshReviewCount, useReviewCounts } from "../hooks/useReviewCount";
+import { OPEN_SET_ASIDE } from "./settings/SetAsideReview";
 import { mapWithConcurrency } from "../lib/concurrency";
 import { formatNumber } from "../lib/format";
 import { matchAction, matchesChord, KEYMAP, shortcutLabel } from "../lib/keymap";
@@ -43,6 +44,7 @@ export default function ReviewPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const name = useSpeciesName();
+  const { setAside } = useReviewCounts();
   const [queue, setQueue] = useState<Queue | null>(null);
   const [failed, setFailed] = useState(false);
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set());
@@ -231,6 +233,17 @@ export default function ReviewPage() {
           <ProgressBar value={confirmed / total} determinate label={t("review.title")} />
         </div>
       )}
+      {current && setAside > 0 && (
+        <p className="text-callout text-muted">
+          <Trans
+            i18nKey="review.setAside.line"
+            values={{ count: setAside }}
+            components={{
+              a: <Link to="/settings/library" state={{ [OPEN_SET_ASIDE]: true }} className="text-accent underline" />,
+            }}
+          />
+        </p>
+      )}
     </PageHeader>
   );
 
@@ -238,11 +251,22 @@ export default function ReviewPage() {
     return (
       <main className="space-y-section p-page">
         {header}
-        <EmptyState
-          title={t("review.emptyTitle")}
-          description={t("review.emptyDescription")}
-          action={{ label: t("review.toCollection"), onClick: () => navigate("/") }}
-        />
+        {setAside > 0 ? (
+          <EmptyState
+            title={t("review.setAside.title", { count: setAside })}
+            description={t("review.setAside.description")}
+            action={{
+              label: t("review.setAside.review"),
+              onClick: () => navigate("/settings/library", { state: { [OPEN_SET_ASIDE]: true } }),
+            }}
+          />
+        ) : (
+          <EmptyState
+            title={t("review.emptyTitle")}
+            description={t("review.emptyDescription")}
+            action={{ label: t("review.toCollection"), onClick: () => navigate("/") }}
+          />
+        )}
       </main>
     );
 

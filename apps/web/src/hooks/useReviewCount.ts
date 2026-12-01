@@ -2,35 +2,48 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api } from "../api/client";
 
-let cached = 0;
-const listeners = new Set<(count: number) => void>();
+interface Counts {
+  /** Photos Lifer filed by itself and the user hasn't confirmed. */
+  suggested: number;
+  /** Photos an import couldn't file, listed in Settings > Library. */
+  setAside: number;
+}
 
-/** Re-reads the count now, for after the review queue confirms or refiles photos. */
+let cached: Counts = { suggested: 0, setAside: 0 };
+const listeners = new Set<(counts: Counts) => void>();
+
+/** Re-reads the counts now, for after the review queue confirms or refiles photos. */
 export function refreshReviewCount(): void {
   api
     .get("/identifications/suggested/count")
     .then((r) => {
-      cached = r.count;
+      cached = { suggested: r.count, setAside: r.setAside };
       listeners.forEach((l) => l(cached));
     })
     .catch(() => {
-      // Keeps the last count; the next page change tries again.
+      // Keeps the last counts; the next page change tries again.
     });
 }
 
-/** Photos Lifer filed by itself and the user hasn't confirmed, for the nav's Review item.
- *  Re-read on every page change and on focus, since imports add to it in the background. */
-export function useReviewCount(): number {
-  const [count, setCount] = useState(cached);
+/** Photos waiting for the user, for the nav's Review item. Re-read on every page change and on
+ *  focus, since imports add to them in the background. */
+export function useReviewCounts(): Counts {
+  const [counts, setCounts] = useState(cached);
   const { pathname } = useLocation();
   useEffect(() => {
-    listeners.add(setCount);
+    listeners.add(setCounts);
     window.addEventListener("focus", refreshReviewCount);
     return () => {
-      listeners.delete(setCount);
+      listeners.delete(setCounts);
       window.removeEventListener("focus", refreshReviewCount);
     };
   }, []);
   useEffect(refreshReviewCount, [pathname]);
-  return count;
+  return counts;
+}
+
+/** The nav's Review count: photos to confirm and photos set aside. */
+export function useReviewCount(): number {
+  const { suggested, setAside } = useReviewCounts();
+  return suggested + setAside;
 }

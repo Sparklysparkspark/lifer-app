@@ -8,7 +8,6 @@ import { FolderBrowser } from "../../components/FolderPicker";
 import { pickFolderNative } from "../../lib/pickFolderNative";
 import FormMessage from "../../components/FormMessage";
 import FolderPath from "../../components/FolderPath";
-import { useLightbox } from "../../components/Lightbox";
 import JobProgress from "../../components/JobProgress";
 import Select from "../../components/Select";
 import Switch from "../../components/Switch";
@@ -16,27 +15,16 @@ import { useConfirm } from "../../hooks/useConfirm";
 import { useServerInfo } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { useStorageVolumes } from "../../hooks/useStorageVolumes";
-import { useToast } from "../../hooks/useToast";
-import { errorMessage } from "../../lib/errorMessage";
 import { REIMPORT_PHASES } from "./phases";
+import SetAsideRow from "./SetAsideReview";
 import { SettingRow, SettingsGroup } from "./shared";
-import { formatList } from "../../lib/format";
-import { useSpeciesName } from "../../lib/speciesName";
 import { ignore } from "../../lib/ignore";
 import { SPECIES_DOWNLOADS_PATH } from "../../lib/speciesDownloads";
 
-interface SpeciesSuggestion {
-  inatTaxonId: number;
-  scientificName: string;
-  commonName: string | null;
-  exact: boolean;
-}
-
+// Files that failed with an error carry no content hash; the rest are kept as set-aside files.
 interface UnmatchedFile {
   relativePath: string;
   contentHash: string | null;
-  scientificNames: string[] | null;
-  suggestion?: SpeciesSuggestion | null;
 }
 
 type ReimportStatus = JobStatus<{ missingReferenceData: string[] }> & {
@@ -59,132 +47,6 @@ type ReimportStatus = JobStatus<{ missingReferenceData: string[] }> & {
   rawsUnmatched: number;
 };
 
-// Previews are keyed by content hash, so they stay right when an Ignore shifts the list. A row
-// without a hash falls back to its position; the list is refetched after an Ignore for that reason.
-export function UnmatchedReviewPanel({
-  files,
-  onIgnored,
-}: {
-  files: UnmatchedFile[];
-  onIgnored: () => Promise<unknown>;
-}) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const [ignoringHash, setIgnoringHash] = useState<string | null>(null);
-  const [assigningTaxon, setAssigningTaxon] = useState<number | null>(null);
-  const viewer = useLightbox();
-  // The index route can't bust the browser cache per file, so it gets the path as a key.
-  const previewUrl = (f: UnmatchedFile, i: number) =>
-    f.contentHash
-      ? `/api/library/reimport/unmatched-preview-by-hash/${encodeURIComponent(f.contentHash)}`
-      : `/api/library/reimport/unmatched-preview/${i}?p=${encodeURIComponent(f.relativePath)}`;
-  const slides = files.map((f, i) => ({ url: previewUrl(f, i), caption: f.relativePath }));
-  const speciesName = useSpeciesName();
-  const speciesLabel = (s: SpeciesSuggestion) =>
-    speciesName(s) === s.scientificName ? s.scientificName : `${speciesName(s)} (${s.scientificName})`;
-
-  // Confirms a suggestion for every listed photo it was made for: a folder of one species is one click.
-  async function assign(suggestion: SpeciesSuggestion) {
-    const contentHashes = files
-      .filter((f) => f.contentHash && f.suggestion?.inatTaxonId === suggestion.inatTaxonId)
-      .map((f) => f.contentHash!);
-    setAssigningTaxon(suggestion.inatTaxonId);
-    try {
-      const { assigned } = await api.post("/library/reimport/assign", {
-        contentHashes,
-        inatTaxonId: suggestion.inatTaxonId,
-        scientificName: suggestion.scientificName,
-      });
-      toast.success(t("settings.reimport.review.imported", { count: assigned, species: speciesName(suggestion) }));
-      await onIgnored();
-    } catch (err) {
-      toast.error(errorMessage(err, t("settings.reimport.review.importFailed")));
-    } finally {
-      setAssigningTaxon(null);
-    }
-  }
-  const sameSuggestion = (s: SpeciesSuggestion) =>
-    files.filter((f) => f.suggestion?.inatTaxonId === s.inatTaxonId).length;
-
-  async function ignore(contentHash: string) {
-    setIgnoringHash(contentHash);
-    try {
-      await api.post("/library/ignore", { contentHash });
-      await onIgnored();
-    } catch (err) {
-      toast.error(errorMessage(err, t("settings.reimport.review.ignoreFailed")));
-    } finally {
-      setIgnoringHash(null);
-    }
-  }
-
-  return (
-    <div className="max-h-96 space-y-1 overflow-y-auto">
-      {files.map((f, i) => (
-        <div key={f.contentHash ?? f.relativePath} className="flex items-center gap-3 py-1">
-          {/* raw-control: a thumbnail that opens the file full size. */}
-          <button
-            type="button"
-            onClick={() => viewer.open(slides, i)}
-            aria-label={t("settings.reimport.review.openPreview", { file: f.relativePath })}
-            className="shrink-0 rounded-badge"
-          >
-            <img
-              src={previewUrl(f, i)}
-              alt=""
-              loading="lazy"
-              className="h-12 w-12 rounded-badge object-cover"
-              onError={(e) => {
-                (e.target as HTMLImageElement).style.visibility = "hidden";
-              }}
-            />
-          </button>
-          <div className="min-w-0 flex-1">
-            {/* The file name tells files apart: it comes first, the full path on hover. */}
-            <FolderPath path={f.relativePath} className="text-footnote" />
-            <p className="truncate text-caption text-muted">
-              {f.scientificNames
-                ? t("settings.reimport.review.matchedMany", { names: formatList(f.scientificNames, "unit") })
-                : f.suggestion
-                  ? t(f.suggestion.exact ? "settings.reimport.review.looksLike" : "settings.reimport.review.maybe", {
-                      species: speciesLabel(f.suggestion),
-                    })
-                  : t("settings.reimport.review.noTag")}
-            </p>
-          </div>
-          {f.contentHash && f.suggestion && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => assign(f.suggestion!)}
-              disabled={assigningTaxon !== null || ignoringHash !== null}
-              loading={assigningTaxon === f.suggestion.inatTaxonId}
-              className="shrink-0"
-            >
-              {sameSuggestion(f.suggestion) > 1
-                ? t("settings.reimport.review.importAll", { count: sameSuggestion(f.suggestion) })
-                : t("settings.reimport.import.button")}
-            </Button>
-          )}
-          {f.contentHash && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => ignore(f.contentHash!)}
-              disabled={ignoringHash !== null || assigningTaxon !== null}
-              loading={ignoringHash === f.contentHash}
-              className="shrink-0"
-            >
-              {t("settings.reimport.review.ignore")}
-            </Button>
-          )}
-        </div>
-      ))}
-      {viewer.node}
-    </div>
-  );
-}
-
 // Brings photos already on disk into Lifer: any folder (another app's layout, or another Lifer
 // library with everything its record holds), or a rescan of this library to rebuild what's missing.
 export default function LibraryReimportSection() {
@@ -203,7 +65,6 @@ export default function LibraryReimportSection() {
   // Null until chosen. Rejects are skipped from a new folder, but a Lifer library (or a rescan of
   // this one) keeps them hidden: they were imported on purpose, and a recovery shouldn't drop them.
   const [chosenCullMarks, setCullMarks] = useState<CullMarksOption | null>(null);
-  const [showUnmatched, setShowUnmatched] = useState(false);
   // The folder a Lifer library was found in, so a stale answer for an older path never shows.
   const [liferLibraryAt, setLiferLibraryAt] = useState<string | null>(null);
 
@@ -245,7 +106,6 @@ export default function LibraryReimportSection() {
       confirmLabel: t("settings.reimport.import.button"),
     });
     if (!ok) return;
-    setShowUnmatched(false);
     await job.start("/library/reimport", { path: folder, organize: moveIn, cullMarks });
   }
 
@@ -259,7 +119,6 @@ export default function LibraryReimportSection() {
       confirmLabel: t("settings.reimport.rescan.button"),
     });
     if (!ok) return;
-    setShowUnmatched(false);
     await job.start("/library/reimport", volumeId ? { volumeId, cullMarks } : { cullMarks });
   }
 
@@ -281,7 +140,7 @@ export default function LibraryReimportSection() {
   const relinked = status.jpegsRelinked + status.rawsRelinked;
   const moved = status.jpegsMoved + status.rawsMoved;
   const finished = !status.running && status.finishedAt !== null;
-  const suggested = status.unmatched.filter((f) => f.suggestion).length;
+  const unreadable = status.unmatched.filter((f) => !f.contentHash).length;
 
   return (
     <SettingsGroup title={t("settings.reimport.title")}>
@@ -377,6 +236,7 @@ export default function LibraryReimportSection() {
               <p>{t("settings.reimport.summary.rejected", { count: status.jpegsRejected })}</p>
             )}
             {status.jpegsHidden > 0 && <p>{t("settings.reimport.summary.hidden", { count: status.jpegsHidden })}</p>}
+            {unreadable > 0 && <p>{t("settings.reimport.summary.unreadable", { count: unreadable })}</p>}
             {status.rawsUnmatched > 0 && (
               <p>{t("settings.reimport.summary.rawsUnmatched", { count: status.rawsUnmatched })}</p>
             )}
@@ -401,22 +261,7 @@ export default function LibraryReimportSection() {
         <FormMessage error={job.actionError ?? status.error} />
       </SettingRow>
 
-      {finished && status.unmatched.length > 0 && (
-        <SettingRow
-          label={t("settings.reimport.unmatched.label")}
-          description={t("settings.reimport.unmatched.description", {
-            count: status.unmatched.length,
-            suggested,
-          })}
-          control={
-            <Button variant="secondary" size="sm" onClick={() => setShowUnmatched((v) => !v)}>
-              {showUnmatched ? t("settings.reimport.unmatched.hide") : t("settings.reimport.unmatched.review")}
-            </Button>
-          }
-        >
-          {showUnmatched && <UnmatchedReviewPanel files={status.unmatched} onIgnored={job.refresh} />}
-        </SettingRow>
-      )}
+      <SetAsideRow reloadKey={status.finishedAt} />
 
       <SettingRow
         label={t("settings.reimport.rescan.label")}

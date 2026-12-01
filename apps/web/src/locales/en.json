@@ -3160,11 +3160,9 @@
         "imported": "Imported {count, plural, one {# photo} other {# photos}} as {species}",
         "importFailed": "Couldn't import those photos",
         "ignoreFailed": "Couldn't ignore that file",
-        "matchedMany": "Matched more than one species: {names}",
         "looksLike": "Looks like {species}",
         "maybe": "Maybe {species}",
         "noTag": "No species tag found",
-        "importAll": "Import all {count}",
         "ignore": "Ignore",
         "openPreview": "Open {file}"
       },
@@ -3219,11 +3217,10 @@
         "rejected": "Skipped {count, plural, one {# photo} other {# photos}} a culling app marked rejected.",
         "hidden": "Added {count, plural, one {# rejected photo} other {# rejected photos}} hidden.",
         "rawsUnmatched": "{count, plural, one {# RAW file} other {# RAW files}} couldn't be matched to a photo.",
-        "missingReferenceData": "{count, plural, one {# species is} other {# species are}} missing reference photos and descriptions. <a>See which regions restore them</a>."
+        "missingReferenceData": "{count, plural, one {# species is} other {# species are}} missing reference photos and descriptions. <a>See which regions restore them</a>.",
+        "unreadable": "{count, plural, one {# photo} other {# photos}} couldn't be read"
       },
       "unmatched": {
-        "label": "Unmatched photos",
-        "description": "{count, plural, one {# photo} other {# photos}} couldn't be matched to one species.{suggested, plural, =0 {} other { iNaturalist suggests a species for #: check it and import.}} Ignore one to skip it on future imports.",
         "hide": "Hide",
         "review": "Review"
       },
@@ -3233,6 +3230,19 @@
         "ariaLabel": "Library to rescan",
         "mainLibrary": "Main library",
         "button": "Rescan"
+      },
+      "setAside": {
+        "label": "Photos set aside",
+        "description": "{count, plural, one {# photo} other {# photos}} Lifer couldn't file on its own. It tries again as its matching improves.",
+        "whyTagged": "Tagged {tags}, which could be {count} species",
+        "whyName": "Its name could be {count} species",
+        "whyUnknown": "Tagged {tags}, not a species Lifer knows",
+        "choose": "Choose species",
+        "more": "Show {count, number} more",
+        "groupWhy": "{count, number} photos. {why}",
+        "pickHint": "Import {count, plural, one {this photo} other {these # photos}} as {species}",
+        "ignoreAll": "Ignore all {count, number}",
+        "photosIn": "Photos in {folder}"
       }
     },
     "retry": "Retry",
@@ -5318,7 +5328,13 @@
     "confirmed": "{count, plural, one {Confirmed # photo as {name}} other {Confirmed {formatted} photos as {name}}}",
     "otherSpecies": "Another species",
     "filedAs": "Filed {count, plural, one {# photo} other {# photos}} as {name}",
-    "fileFailed": "Couldn't file the photos as {name}. Try again."
+    "fileFailed": "Couldn't file the photos as {name}. Try again.",
+    "setAside": {
+      "line": "{count, plural, one {# photo} other {# photos}} set aside by an import. <a>Review</a>",
+      "title": "{count, plural, one {# photo set aside} other {# photos set aside}}",
+      "description": "An import couldn't file these on its own. Pick their species in Settings.",
+      "review": "Review"
+    }
   },
   "placeSuggestions": {
     "title": "Needs naming",

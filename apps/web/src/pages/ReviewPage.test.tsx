@@ -14,7 +14,10 @@ vi.mock("../api/client", async (importOriginal) => ({
     patch: (...a: unknown[]) => patch(...a),
   },
 }));
-vi.mock("../hooks/useReviewCount", () => ({ refreshReviewCount: vi.fn() }));
+vi.mock("../hooks/useReviewCount", () => ({
+  refreshReviewCount: vi.fn(),
+  useReviewCounts: () => ({ suggested: 0, setAside: 0 }),
+}));
 // The picker's search is out of scope: one click picks a fixed species.
 vi.mock("../components/SpeciesPicker", () => ({
   default: ({ onSelect, ariaLabel }: { onSelect: (r: object) => void; ariaLabel: string }) => (
