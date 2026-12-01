@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -520,7 +521,7 @@ function atFor(side: Side | null): string {
 }
 
 /** The status line: "1,204 of 1,556 photos placed." Placed means it has coordinates. */
-function placedStatus(t: (key: string, o?: Record<string, unknown>) => string, total: number, unplaced: number) {
+function placedStatus(t: TFunction, total: number, unplaced: number) {
   const placed = total - unplaced;
   if (placed === 0) return t("gallery.map.status.none", { count: total });
   if (unplaced === 0) return t("gallery.map.status.all", { count: total, formatted: formatNumber(total) });

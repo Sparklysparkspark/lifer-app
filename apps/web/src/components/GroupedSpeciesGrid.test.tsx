@@ -112,7 +112,7 @@ describe("GroupedSpeciesGrid windowing", () => {
     const { container } = renderGrid();
     // 1024px wide (jsdom's window), 160px cards, 5px gap: 6 columns.
     const row = container.querySelector<HTMLElement>("[data-kind=row]")!;
-    expect(row.style.gridTemplateColumns).toBe("repeat(6, minmax(0, 1fr))");
+    expect(row.style.gridTemplateColumns).toBe("repeat(6, minmax(0px, 1fr))");
     expect(row.querySelectorAll("a[data-scroll-anchor]")).toHaveLength(6);
   });
 

@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 // The two bar controls the Collection and the Gallery share, as the desktop's: a View menu for how the
 // list looks, and a Filters button for what it shows, with the number of filters on as its badge.
 import type { BarItem, MenuEntry } from "../navigation/useHeader";
 
-type T = (key: string, opts?: Record<string, unknown>) => string;
+type T = TFunction;
 
 export const viewAndFilters = (t: T, view: MenuEntry[], filtersOn: number, openFilters: () => void): BarItem[] => [
   { type: "menu", key: "view", label: t("collection.view"), icon: "view", items: view },

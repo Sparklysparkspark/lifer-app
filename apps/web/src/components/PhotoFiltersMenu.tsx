@@ -562,7 +562,7 @@ function ShotTypeGroup<T extends string>({
       <div className="flex flex-wrap gap-1">
         {values.map((v) => (
           <Pill key={v} size="sm" active={chosen.has(v)} onClick={() => onChange(toggleInSet(new Set(chosen), v))}>
-            {t(labels[v])}
+            {t(labels[v] as string)}
           </Pill>
         ))}
       </div>

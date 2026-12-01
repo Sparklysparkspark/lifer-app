@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 // The rarity pills a species shows, as the desktop's SpeciesCard reads them: inside a region the tier
 // here and the worldwide one, both even when they match; outside a region the worldwide one alone.
 import { TIER_LABEL } from "../labels";
 
-type T = (key: string, opts?: Record<string, unknown>) => string;
+type T = TFunction;
 
 export interface Tiers {
   localTier: string | null;

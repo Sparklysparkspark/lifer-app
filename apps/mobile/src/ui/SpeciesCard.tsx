@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { memo } from "react";
 import { Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -12,7 +13,7 @@ import { Icon, type IconName } from "./Icon";
 import { Tap, type TapAction } from "./Tap";
 import { TierPills } from "./TierLabel";
 
-type T = (k: string, o?: Record<string, unknown>) => string;
+type T = TFunction;
 
 export const statusWord = (s: CollectionSpecies["status"]) =>
   s === "photographed" ? "species.statusPhotographed" : s === "seen" ? "species.statusSeen" : "species.statusNone";

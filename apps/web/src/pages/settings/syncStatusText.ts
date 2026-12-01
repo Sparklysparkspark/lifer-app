@@ -1,3 +1,4 @@
+import type { TOptions } from "i18next";
 // Wording for the Sync rows in Settings > Server (SyncSettings.tsx), kept apart so the page
 // module only exports a component. Plain words: what is waiting, why, and what the last run did.
 import type { JobStatus } from "@lifer/shared";
@@ -32,7 +33,7 @@ export interface SyncStatus {
   }>;
 }
 
-const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options);
+const t = (key: string, options: TOptions = {}) => i18n.t(key, options);
 const when = (ms: number | null) => (ms ? formatDate(ms, "dateTime") : t("settings.sync.never"));
 
 /** "Up to date", or how many changes are waiting. */

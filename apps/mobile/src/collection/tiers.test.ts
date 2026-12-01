@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import i18n from "../i18n";
 import { scopedTier, tierPills } from "./tiers";
 
-const t = i18n.t.bind(i18n) as (k: string, o?: Record<string, unknown>) => string;
+const t = i18n.t.bind(i18n);
 const texts = (...a: Parameters<typeof tierPills>) => tierPills(...a).map((p) => p.text);
 
 describe("tier pills", () => {

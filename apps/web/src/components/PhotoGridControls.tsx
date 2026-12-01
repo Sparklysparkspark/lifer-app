@@ -179,7 +179,7 @@ export function PhotoViewMenu<S extends SortOption, G extends GroupOption>({
               >
                 {group.options.map((o) => (
                   <option key={o} value={o}>
-                    {t(GROUP_LABEL_KEYS[o])}
+                    {t(GROUP_LABEL_KEYS[o] as string)}
                   </option>
                 ))}
               </Select>
@@ -196,7 +196,7 @@ export function PhotoViewMenu<S extends SortOption, G extends GroupOption>({
               >
                 {sort.options.map((o) => (
                   <option key={o} value={o}>
-                    {t(SORT_LABEL_KEYS[o])}
+                    {t(SORT_LABEL_KEYS[o] as string)}
                   </option>
                 ))}
               </Select>
