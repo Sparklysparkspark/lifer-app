@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, FlatList, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal } from "../app/AppContext";
 import { useScopedPhotos } from "../collection/scopedPhotos";
@@ -13,7 +14,7 @@ import { regionKeysByHubId, regionProgress } from "../store/regions";
 import { groupOf } from "../theme/groups";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { EmptyState, Icon, ListRow, ProgressBar, Segmented, PageTitle, type IconName } from "../ui";
+import { EmptyState, Icon, ListRow, ProgressBar, Segmented, PageTitle, TopScrim, type IconName } from "../ui";
 import { PART_LABEL } from "../labels";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -31,6 +32,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
   const { t } = useTranslation();
   const { colors } = useTheme();
   const nav = useNav();
+  const insets = useSafeAreaInsets();
   const app = useApp();
   const [part, setPart] = useState<Part>("targets");
   const scoped = useScopedPhotos({ tripId: id });
@@ -138,6 +140,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
             ) : undefined
           }
         />
+        <TopScrim tone="page" height={insets.top + 56} />
       </View>
     );
 

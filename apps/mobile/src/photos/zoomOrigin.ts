@@ -46,3 +46,6 @@ export const zoomOriginLive = (origin: ZoomOrigin): boolean => live.has(origin);
 export function endZoom(origin: ZoomOrigin): void {
   if (opening?.origin === origin) opening = null;
 }
+
+/** Development driver only: the mounted grids, to scroll one for a screenshot. */
+export const liveZoomOrigins = (): ZoomOrigin[] => [...live];

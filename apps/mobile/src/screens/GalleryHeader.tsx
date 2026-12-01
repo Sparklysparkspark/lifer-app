@@ -4,9 +4,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useAccountState, type MenuEntry } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
-import { ON_BACKDROP, ON_BACKDROP_MUTED, TITLE_SCRIM, spacing, type } from "../theme/theme";
+import { ON_BACKDROP, ON_BACKDROP_MUTED, spacing, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { Glass, Icon, RoundButton } from "../ui";
+import { Glass, Icon, RoundButton, TopScrim } from "../ui";
 
 export interface GalleryHeaderHandle {
   /** The dates of the rows in view, shown under the title once the grid is scrolled. */
@@ -44,6 +44,7 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
   const { colors } = useTheme();
   const account = useAccountState();
   const [range, setRange] = useState<string | null>(null);
+  const [height, setHeight] = useState(0);
   useImperativeHandle(ref, () => ({ setRange }), []);
 
   const visible = p.shown || p.searching;
@@ -62,22 +63,13 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
-      {p.onPhotos ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: insets.top + 96,
-            backgroundImage: TITLE_SCRIM,
-          }}
-        />
-      ) : null}
+      {p.onPhotos ? <TopScrim tone="photo" height={(height || insets.top + 64) + 40} /> : null}
       <Animated.View
         pointerEvents={visible ? "box-none" : "none"}
-        onLayout={(e) => p.onHeight(e.nativeEvent.layout.height)}
+        onLayout={(e) => {
+          setHeight(e.nativeEvent.layout.height);
+          p.onHeight(e.nativeEvent.layout.height);
+        }}
         style={{
           paddingTop: insets.top,
           paddingHorizontal: spacing.page,

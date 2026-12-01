@@ -9,13 +9,15 @@ import { PhotoTile } from "../ui/PhotoTile";
 /** The saved thumbnail of a photo, or null until it arrives; updates when the cache fills it in. */
 export function useThumb(photoId: string | null | undefined): string | null {
   const { media } = useApp();
-  const [uri, setUri] = useState<string | null>(() => (photoId ? media.thumb(photoId) : null));
+  const [got, setGot] = useState(() => ({ id: photoId, uri: photoId ? media.thumb(photoId) : null }));
   useEffect(() => {
-    if (!photoId) return setUri(null);
-    setUri(media.thumb(photoId));
-    return media.watch(photoId, setUri);
+    if (!photoId) return setGot({ id: photoId, uri: null });
+    setGot({ id: photoId, uri: media.thumb(photoId) });
+    return media.watch(photoId, (uri) => setGot({ id: photoId, uri }));
   }, [media, photoId]);
-  return uri;
+  // A reused tile given another photo reads it now: waiting for the effect would draw the last photo for a frame.
+  if (got.id === photoId) return got.uri;
+  return photoId ? media.thumb(photoId) : null;
 }
 
 /** The 2048 px copy for full-width pictures: the thumbnail first, then the display copy when the phone has or can get it. */

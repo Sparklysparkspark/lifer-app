@@ -1,5 +1,12 @@
 // Native modules the screens touch, replaced with plain stand-ins; navigation is a recording stub.
-jest.mock("expo-image", () => ({ Image: "Image" }));
+jest.mock("expo-image", () => {
+  // The host component name tests look for, plus the cache calls the grid and boot make.
+  const Image = Object.assign((props: object) => require("react").createElement("Image", props), {
+    prefetch: jest.fn(async () => true),
+    configureCache: jest.fn(),
+  });
+  return { Image };
+});
 jest.mock("expo-video", () => ({
   VideoView: "VideoView",
   useVideoPlayer: () => ({ play: () => {}, pause: () => {} }),

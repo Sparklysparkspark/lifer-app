@@ -119,5 +119,8 @@ export const BACKDROP_GLASS = "rgba(40,40,40,0.72)";
 export const PHOTO_WASH = "rgba(0,0,0,0.38)";
 /** Secondary text and placeholders over a photo. */
 export const ON_BACKDROP_MUTED = "rgba(255,255,255,0.75)";
-/** Behind a title laid over photos (the Gallery's): dark at the top edge, gone by its foot. */
-export const TITLE_SCRIM = "linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0))";
+/** Behind a title laid over photos (the Gallery's), as in Photos: dark at the top edge, easing out by its foot. */
+export const TITLE_SCRIM =
+  "linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.4) 55%, rgba(0,0,0,0.18) 82%, rgba(0,0,0,0))";
+/** Behind the page's own bar over photos: the page colour fading out, so its ink title reads in light and dark. */
+export const pageScrim = (canvas: string): string => `linear-gradient(${canvas}eb, ${canvas}b3 50%, ${canvas}00)`;

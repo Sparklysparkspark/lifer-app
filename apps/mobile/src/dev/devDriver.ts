@@ -3,7 +3,8 @@
 import { LogBox } from "react-native";
 import { File } from "expo-file-system";
 import type { App } from "../app/AppContext";
-import { referenceId } from "../media/cache";
+import { mediaPath, referenceId } from "../media/cache";
+import { mediaDirs } from "../media/expoMedia";
 import { setMeta } from "../store/meta";
 import { PAIRED_DEMO } from "./pairedDemo";
 import { navigationRef } from "../navigation/ref";
@@ -18,8 +19,19 @@ interface Command {
   [k: string]: unknown;
 }
 
+/** Media paths are rebuilt from the app's folders, so a demo picture is copied to where the app looks. */
+function place(kind: "thumb" | "phone" | "view", id: string, from: string): void {
+  const to = new File(mediaPath({ dirs: mediaDirs() }, kind, id));
+  if (to.exists) return;
+  to.parentDirectory.create({ intermediates: true, idempotent: true });
+  new File(from).copy(to);
+}
+
 async function attachImages(app: App, prefix: string, count: number): Promise<void> {
   const dir = "file:///tmp/lifer-demo";
+  // shortcut: only the first 300 get files (an extreme library shows grey past them), enough for screenshots.
+  for (let i = 0; i < Math.min(count, 300); i++)
+    for (const kind of ["thumb", "phone"] as const) place(kind, `${prefix}${i}`, `${dir}/img-${i % IMAGES}.jpg`);
   await app.db.tx(async () => {
     for (let i = 0; i < count; i++) {
       const path = `${dir}/img-${i % IMAGES}.jpg`;
@@ -73,11 +85,13 @@ async function run(app: App, c: Command, get: () => App): Promise<void> {
       );
       await app.db.tx(async () => {
         for (const [i, r] of rows.entries())
-          for (const kind of ["thumb", "view"] as const)
+          for (const kind of ["thumb", "view"] as const) {
+            place(kind, referenceId(r.scientific_name), `file:///tmp/lifer-demo/img-${i % IMAGES}.jpg`);
             await app.db.run(
               "INSERT OR REPLACE INTO media (photo_id, kind, path, bytes, last_used) VALUES (?, ?, ?, 1000, ?)",
               [referenceId(r.scientific_name), kind, `file:///tmp/lifer-demo/img-${i % IMAGES}.jpg`, Date.now()],
             );
+          }
       });
       await app.media.load();
       app.bump();
@@ -85,6 +99,13 @@ async function run(app: App, c: Command, get: () => App): Promise<void> {
     }
     case "view":
       (globalThis as unknown as { __liferView?: { update(p: unknown): void } }).__liferView?.update(c.patch);
+      break;
+    case "reveal":
+      for (const o of (await import("../photos/zoomOrigin")).liveZoomOrigins()) o.reveal(c.photo as string);
+      break;
+    case "meta":
+      await setMeta(app.db, c.key as string, c.value);
+      app.bump();
       break;
     case "regiontree":
       await setMeta(app.db, "regionTree", c.nodes);

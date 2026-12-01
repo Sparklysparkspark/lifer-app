@@ -1,11 +1,12 @@
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useScopedPhotos } from "../collection/scopedPhotos";
 import { useHeader } from "../navigation/useHeader";
 import { useNav, type RootParams } from "../navigation/types";
 import { PhotoGrid } from "../photos/PhotoGrid";
 import { useTheme } from "../theme/useTheme";
-import { EmptyState, PageTitle } from "../ui";
+import { EmptyState, PageTitle, TopScrim } from "../ui";
 
 /** The Gallery grid, its View menu and Filters, scoped to one album or one trip. */
 export function PhotosScreen({ route }: { route: { params: RootParams["Photos"] } }) {
@@ -13,6 +14,7 @@ export function PhotosScreen({ route }: { route: { params: RootParams["Photos"] 
   const { t } = useTranslation();
   const { colors } = useTheme();
   const nav = useNav();
+  const insets = useSafeAreaInsets();
   const { photos, filtering, items, filterLine, grid } = useScopedPhotos(
     scope.kind === "album" ? { albumId: scope.id } : { tripId: scope.id },
   );
@@ -42,6 +44,7 @@ export function PhotosScreen({ route }: { route: { params: RootParams["Photos"] 
           )
         }
       />
+      <TopScrim tone="page" height={insets.top + 56} />
     </View>
   );
 }

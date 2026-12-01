@@ -26,6 +26,19 @@ export function stepColumns(columns: number, steps: number): Columns {
   return COLUMN_STEPS[Math.max(0, Math.min(COLUMN_STEPS.length - 1, nearest - steps))];
 }
 
+/** At most this many thumbnails are decoded ahead: about 260 MB, inside the image cache (boot.ts). */
+export const WARM_CAP = 600;
+
+/** The photos the next denser grid would show around those in view (`first` to `last` of `total`), so their
+ *  thumbnails are decoded before a pinch lands there. A sparser grid shows only photos already in view. */
+export function warmRange(first: number, last: number, columns: number, total: number): [number, number] {
+  const shown = last - first + 1;
+  const next = stepColumns(columns, -1);
+  const want = Math.min(WARM_CAP, Math.ceil(shown * (next / columns) ** 2));
+  const extra = Math.max(0, Math.ceil((want - shown) / 2));
+  return [Math.max(0, first - extra), Math.min(total - 1, last + extra)];
+}
+
 /** The grid's visible scale for the gesture's scale: 1:1 from 0.7 to 1.5, eased beyond. Points of a linear
  *  interpolation, so the native driver draws exactly what bandScale computes. */
 export const BAND = { input: [0.25, 0.7, 1.5, 4], output: [0.55, 0.7, 1.5, 1.85] };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BAND, COLUMN_STEPS, bandScale, pinchTarget, settleFrom, stepColumns } from "./pinch";
+import { BAND, COLUMN_STEPS, bandScale, pinchTarget, settleFrom, stepColumns, WARM_CAP, warmRange } from "./pinch";
 
 describe("pinchTarget", () => {
   it("does nothing until the scale clearly changes", () => {
@@ -66,5 +66,18 @@ describe("settleFrom", () => {
     // Pinching in from 9 to 12 at 0.7.
     expect((W / 12) * settleFrom(0.7, 9, 12)).toBeCloseTo((W / 9) * 0.7, 6);
     expect(settleFrom(1.2, 5, 5)).toBe(1.2);
+  });
+});
+
+describe("warmRange", () => {
+  it("reaches as far as the next denser grid would show, centred on the photos in view", () => {
+    // 3 across, rows of photos 300 to 344 in view: 5 across shows about (5/3)^2 as many.
+    expect(warmRange(300, 344, 3, 60_000)).toEqual([259, 385]);
+  });
+
+  it("stays inside the library and under the cap", () => {
+    expect(warmRange(0, 44, 3, 100)).toEqual([0, 85]);
+    const [a, b] = warmRange(5_000, 5_400, 12, 60_000);
+    expect(b - a + 1).toBeLessThanOrEqual(WARM_CAP + 1);
   });
 });

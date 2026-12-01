@@ -50,7 +50,7 @@ export function PhotoTile({ uri, size, width, label, onPress, rounded, crop, den
           opacity: hidden ? 0 : 1,
         }}
       >
-        {uri ? <CroppedImage uri={uri} crop={w === h ? crop : null} /> : null}
+        {uri ? <CroppedImage uri={uri} crop={w === h ? crop : null} thumb /> : null}
         {video && !dense ? (
           <View
             style={{

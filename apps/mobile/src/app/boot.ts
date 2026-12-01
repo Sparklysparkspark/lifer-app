@@ -2,6 +2,7 @@ import { transportFor, loadHub, saveHub, forgetHub, secureKv } from "../connecti
 import { expoMediaFs, isMetered, mediaDirs } from "../media/expoMedia";
 import { MediaService } from "../media/service";
 import { File } from "expo-file-system";
+import { Image } from "expo-image";
 import { setIdleGate } from "../sync/yield";
 import { expoModelFs, modelFilePath } from "../search/modelFs";
 import { SmartSearch } from "../search/smartSearch";
@@ -21,6 +22,9 @@ export async function bootApp(): Promise<Boot> {
   // An unreadable secure store means unpaired, never a crash.
   const hub = await loadHub(secureKv).catch(() => null);
   const live: Live = { settings: DEFAULT_SETTINGS, api: null };
+  // Grid thumbnails stay decoded in memory, so a tile that mounts (a pinch to another column count, a scroll
+  // back) draws on its first frame instead of blank. 400 px thumbnails are about 0.4 MB decoded.
+  Image.configureCache({ maxMemoryCost: 300 * 1024 * 1024 });
   const media = new MediaService(
     {
       db,

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRe
 import { Animated, Text, View, useWindowDimensions } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
+import { Image } from "expo-image";
+import { useApp } from "../app/AppContext";
 import { useTranslation } from "react-i18next";
 import { MONTH_KEYS } from "../labels";
 import { spacing, type } from "../theme/theme";
@@ -9,7 +11,7 @@ import { useTheme } from "../theme/useTheme";
 import { CachedTile } from "./CachedTile";
 import { haptics } from "../ui/haptics";
 import { buildGrid, monthAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
-import { BAND, DENSE_FROM, bandScale, pinchTarget, settleFrom, type Columns } from "./pinch";
+import { BAND, DENSE_FROM, bandScale, pinchTarget, settleFrom, warmRange, type Columns } from "./pinch";
 import { Scrubber, type ScrubberHandle } from "./Scrubber";
 import { scrollChrome } from "./scrollChrome";
 import { useReduceMotion } from "./viewerChrome";
@@ -85,6 +87,7 @@ export function PhotoGrid({
   const { width, fontScale: scale } = useWindowDimensions();
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const { media } = useApp();
   const pull = usePullRefresh(onRefresh, refreshing ?? false);
   // The heading grows with Dynamic Type and wraps to two lines; its row height is fixed so the list can skip measuring.
   const lines = scale > 1.3 ? 3 : 1;
@@ -177,20 +180,44 @@ export function PhotoGrid({
     onOpen(index);
   };
   const chrome = useRef({ step: scrollChrome(), shown: true, atTop: true }).current;
+
+  // The photos in view, and their neighbours a pinch to the next denser grid would bring in: their thumbnails
+  // are decoded into memory ahead (CroppedImage keeps them there), so that grid draws complete on its first frame.
+  const seen = useRef({ first: 0, last: -1, timer: undefined as ReturnType<typeof setTimeout> | undefined });
+  const warm = () => {
+    clearTimeout(seen.current.timer);
+    const { photos: ps, columns: c } = latest.current;
+    if (!onPinch || seen.current.last < 0 || !ps.length) return;
+    const [a, b] = warmRange(seen.current.first, Math.min(seen.current.last, ps.length - 1), c, ps.length);
+    const uris: string[] = [];
+    for (let i = a; i <= b; i++) {
+      const uri = media.thumbSaved(ps[i].photoId);
+      if (uri) uris.push(uri);
+    }
+    if (uris.length) void Image.prefetch(uris, "memory-disk").catch(() => undefined);
+  };
+  const warmRef = useRef(warm);
+  warmRef.current = warm;
+  useEffect(() => () => clearTimeout(seen.current.timer), []);
   // Stable for the list's lifetime: a viewability callback cannot change on the fly.
   const viewable = useRef(({ viewableItems }: { viewableItems: { index: number | null }[] }) => {
     const { grid: g, photos: ps, onVisible: report } = latest.current;
     const rows = viewableItems.flatMap((v) =>
       v.index !== null && g.rows[v.index]?.type === "photos" ? [v.index] : [],
     );
-    if (!report) return;
     if (!rows.length) return;
     const lo = Math.min(...rows);
     const hi = Math.max(...rows);
     const last = g.rows[hi];
-    const a = ps[g.firstIndex[lo]];
-    const b = ps[g.firstIndex[hi] + (last.type === "photos" ? last.ids.length - 1 : 0)];
-    if (a && b) report(a, b);
+    const from = g.firstIndex[lo];
+    const to = g.firstIndex[hi] + (last.type === "photos" ? last.ids.length - 1 : 0);
+    seen.current.first = from;
+    seen.current.last = to;
+    clearTimeout(seen.current.timer);
+    seen.current.timer = setTimeout(() => warmRef.current(), 300);
+    const a = ps[from];
+    const b = ps[to];
+    if (report && a && b) report(a, b);
   }).current;
 
   // Pinch: during the gesture the grid only scales, on the UI thread (the scale arrives through a native
@@ -220,6 +247,7 @@ export function PhotoGrid({
     onUpdate: onScale,
     onBegin: () => {
       pinchingNow.current = true;
+      warm();
     },
     onActivate: (e) => {
       // A pinch during the settle carries on from where it is.
@@ -314,7 +342,7 @@ export function PhotoGrid({
       stickyHeaderIndices={grid.headings}
       // The list's own copy of the stuck heading hides, or it scrolls on up behind a title laid over the grid.
       stickyHeaderConfig={stickyTop !== undefined ? { offset: stickyTop, hideRelatedCell: true } : undefined}
-      onViewableItemsChanged={onVisible ? viewable : undefined}
+      onViewableItemsChanged={viewable}
       progressViewOffset={topInset}
       drawDistance={dense ? 600 : 400}
       onRefresh={pull.onRefresh}
@@ -363,7 +391,9 @@ export function PhotoGrid({
               const label = [p?.name, dateLabel(t, p?.takenAt ?? null)].filter(Boolean).join(", ") || t("photos.tile");
               return (
                 <CachedTile
-                  key={id}
+                  // By place in the row, not by photo: after a column step the same image views take the new
+                  // photos (drawn from memory), instead of hundreds of views unmounting and mounting.
+                  key={k}
                   photoId={id}
                   size={grid.heights[index]}
                   width={item.widths[k]}

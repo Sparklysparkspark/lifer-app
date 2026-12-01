@@ -104,6 +104,11 @@ export class MediaService {
     return path;
   }
 
+  /** The saved thumbnail's path, or null, without asking for it: for warming the image cache ahead of need. */
+  thumbSaved(id: string): string | null {
+    return this.known.get(`thumb:${id}`) ?? null;
+  }
+
   /** Tells the cell when its picture arrives. */
   watch(id: string, fn: Listener): () => void {
     const key = `thumb:${id}`;
