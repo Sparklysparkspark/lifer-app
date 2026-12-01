@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Input validation on the library routes. No test here starts a reimport: every request either
 // fails validation or stops in the handler before the job.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -74,6 +74,27 @@ describe.skipIf(!url)("library routes input", () => {
     const drive = await call("POST", "/api/library/reimport", { volumeId: "eeeeeeee-0000-4000-8000-0000000008ff" });
     expect([drive.statusCode, drive.json()]).toEqual([400, { error: "That drive isn't connected right now" }]);
     expect((await call("GET", "/api/library/reimport/status")).json()).toMatchObject({ running: false });
+  });
+
+  it("keeps setup's kept folders in the database until the species lists are in", async () => {
+    const { runningJobNames } = await import("../lib/job.js");
+    // Species lists still downloading: nothing starts, so no reimport runs here.
+    runningJobNames.add("pack-download");
+    try {
+      const folder = mkdtempSync(path.join(dataDir, "kept-"));
+      const res = await call("POST", "/api/library/import-in-place", { folders: [folder, folder] });
+      expect([res.statusCode, res.json()]).toEqual([200, { ok: true }]);
+      const rows = await db.query(`SELECT folder FROM in_place_imports WHERE user_id = $1`, [USER]);
+      expect(rows.rows).toEqual([{ folder: realpathSync(folder) }]);
+      expect((await call("GET", "/api/library/import-in-place/status")).json()).toEqual({
+        queued: 1,
+        waitingForSpecies: true,
+        scanning: false,
+      });
+      await db.query(`DELETE FROM in_place_imports WHERE user_id = $1`, [USER]);
+    } finally {
+      runningJobNames.delete("pack-download");
+    }
   });
 
   it("needs a content hash to ignore a file", async () => {

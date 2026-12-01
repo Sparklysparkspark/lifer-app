@@ -347,28 +347,59 @@ export function startLibraryRescan(userId: string): boolean {
 }
 
 // Folders kept as they are in setup ("Keep my structure"), imported in place one after another once
-// the species lists have downloaded, so matching knows every species.
-const inPlaceQueue: Array<{ userId: string; folder: string }> = [];
+// the species lists are in, so matching knows every species. Each stays in in_place_imports until
+// its import is done, so a restart picks it up again (a rescan skips the photos already in).
 let inPlaceTimer: NodeJS.Timeout | null = null;
-let inPlaceScanning: string | null = null;
+let inPlaceScanning: { userId: string; folder: string } | null = null;
 
-function pumpInPlace(): void {
+const speciesListsIn = async () =>
+  !runningJobNames.has("pack-download") && (await pool.query(`SELECT 1 FROM downloaded_packs LIMIT 1`)).rows.length > 0;
+
+async function nextInPlace(): Promise<boolean> {
+  if (reimportJob.status.running) return true;
+  if (inPlaceScanning) {
+    await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [
+      inPlaceScanning.userId,
+      inPlaceScanning.folder,
+    ]);
+    inPlaceScanning = null;
+  }
+  const item = (
+    await pool.query<{ user_id: string; folder: string }>(
+      `SELECT user_id, folder FROM in_place_imports ORDER BY created_at, folder LIMIT 1`,
+    )
+  ).rows[0];
+  if (!item) return false;
+  if (!(await speciesListsIn())) return true;
+  if (!(await isDirectory(item.folder))) {
+    // Unplugged since: tried again once it's back, after the others.
+    await pool.query(`UPDATE in_place_imports SET created_at = now() WHERE user_id = $1 AND folder = $2`, [
+      item.user_id,
+      item.folder,
+    ]);
+    return true;
+  }
+  if (startScan(item.user_id, item.folder, null, false, true, "skip"))
+    inPlaceScanning = { userId: item.user_id, folder: item.folder };
+  return true;
+}
+
+/** Imports the kept folders still waiting; also on startup, to carry on after a restart. */
+export function pumpInPlace(): void {
   if (inPlaceTimer) return;
   const next = () => {
-    inPlaceTimer = null;
-    if (!reimportJob.status.running) inPlaceScanning = null;
-    if (inPlaceQueue.length === 0) return;
-    if (!runningJobNames.has("pack-download") && !reimportJob.status.running) {
-      const item = inPlaceQueue[0];
-      if (startScan(item.userId, item.folder, null, false, true, "skip")) {
-        inPlaceQueue.shift();
-        inPlaceScanning = item.userId;
-      }
-    }
-    inPlaceTimer = setTimeout(next, 2000);
-    inPlaceTimer.unref?.();
+    void nextInPlace()
+      .catch((err: unknown) => {
+        log.warn({ err }, "[import-in-place] check failed");
+        return true;
+      })
+      .then((more) => {
+        inPlaceTimer = more ? setTimeout(next, 2000) : null;
+        inPlaceTimer?.unref?.();
+      });
   };
-  next();
+  inPlaceTimer = setTimeout(next, 0);
+  inPlaceTimer.unref?.();
 }
 
 /** The scan a watched folder triggers: in place, culling rejects left out, like a folder import. */
@@ -633,8 +664,10 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         folders.push(allowed);
       }
       for (const folder of new Set(folders))
-        if (!inPlaceQueue.some((q) => q.userId === userId && q.folder === folder))
-          inPlaceQueue.push({ userId, folder });
+        await pool.query(`INSERT INTO in_place_imports (user_id, folder) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+          userId,
+          folder,
+        ]);
       pumpInPlace();
       return { ok: true };
     },
@@ -656,10 +689,14 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const userId = request.user!.id;
+      const scanning = inPlaceScanning?.userId === userId && reimportJob.status.running;
+      const waiting = (
+        await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM in_place_imports WHERE user_id = $1`, [userId])
+      ).rows[0].n;
       return {
-        queued: inPlaceQueue.filter((q) => q.userId === userId).length,
-        waitingForSpecies: runningJobNames.has("pack-download"),
-        scanning: inPlaceScanning === userId && reimportJob.status.running,
+        queued: waiting - (scanning ? 1 : 0),
+        waitingForSpecies: waiting > 0 && !(await speciesListsIn()),
+        scanning,
       };
     },
   );
