@@ -2,7 +2,8 @@
 // wasn't connected, or a copy owed to a "copy to every drive" drive. A poll notices a waiting
 // drive appear and moves or copies its files onto it, one at a time: each is copied and verified
 // (size and hash), recorded, and only then removed from where it waited, so an unplugged drive or
-// a crash leaves every file either moved and recorded or still waiting.
+// a crash leaves every file either moved and recorded or still waiting. A copy follows its file
+// when that moves, and goes once its file is purged for good.
 import { existsSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
@@ -18,7 +19,7 @@ import { copyVerified, hashFile } from "@lifer/core/lib/verifiedCopy.js";
 import { requireAuth } from "../auth/session.js";
 import { createJob, describeError, runningJobNames, type JobContext } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
-import { linkOrCopyOriginal, moveOriginal, removeOriginal } from "../lib/originalsWrite.js";
+import { linkOrCopyOriginal, moveOriginal, moveToSystemTrash, removeOriginal } from "../lib/originalsWrite.js";
 import { Nullable, Ok, Uuid, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import {
@@ -28,9 +29,17 @@ import {
   type ChosenVolumeDestination,
 } from "../storageVolumes/resolve.js";
 import { captureTimeFromTags, metadataGoesInFile, readExifTags } from "./exif.js";
-import { HOLD_DIR, isHeld, ruleBaseOn, speciesFolder, subfolderFor, substituteDrive } from "./managedFolders.js";
+import {
+  HOLD_DIR,
+  isHeld,
+  locateManagedOriginal,
+  ruleBaseOn,
+  speciesFolder,
+  subfolderFor,
+  substituteDrive,
+} from "./managedFolders.js";
 import type { PendingTransfer } from "./managedFolders.js";
-import { moveSidecars } from "./sidecarNames.js";
+import { existingSidecars, findOnDisk, moveSidecars, sidecarFor, unsharedSidecars } from "./sidecarNames.js";
 
 type Queryable = Pick<PoolClient, "query">;
 
@@ -98,10 +107,11 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     location_label: string | null;
     region_id: string | null;
     trip_id: string | null;
+    trip_destination: string | null;
   }>(
     `SELECT o.ref, o.kind, o.volume_id, o.volume_relative_path, COALESCE(c.species_id, o.species_id) AS species_id,
-            c.taken_at, c.location_label, c.region_id, c.trip_id
-       FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id
+            c.taken_at, c.location_label, c.region_id, c.trip_id, t.destination_folder AS trip_destination
+       FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id LEFT JOIN trips t ON t.id = c.trip_id
       WHERE o.id = $1`,
     [row.original_id],
   );
@@ -112,6 +122,11 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   const from = resolved.path;
   if (!existsSync(from)) throw new Error("The file isn't where Lifer saved it");
   if (!o.species_id) throw new Error("The file has no species to file it under");
+  // The file itself is on that drive now: no copy is owed there.
+  if (row.action === "copy" && row.volume_id === o.volume_id) {
+    await pool.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
+    return;
+  }
   const settings = await getUserFileSettings(row.user_id);
   const layout = filingRuleFor(settings.rules, row.filing_kind).layout;
   const dated = layout.some((l) => /^(year|month|date|wildlifeYear)$|^date/.test(l));
@@ -130,10 +145,18 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     },
     settings,
   );
-  await mkdir(folder, { recursive: true });
   const name = path.basename(from);
-  // A run cut short after copying but before recording leaves the very same file there: adopt it.
   const planned = path.join(folder, name);
+  if (row.action === "copy") {
+    if (!target.volume) throw new Error("A copy needs a drive");
+    // The copy sits where its file sits under its root: the matching place on this drive.
+    const at = await locateManagedOriginal(row.user_id, o);
+    const sub = at?.root && !at.tripRoot ? path.relative(at.root, from) : null;
+    await placeCopy(row, target.volume, from, sub ? path.join(target.base, sub) : planned);
+    return;
+  }
+  await mkdir(folder, { recursive: true });
+  // A run cut short after copying but before recording leaves the very same file there: adopt it.
   const adopt = existsSync(planned) && (await sameFile(from, planned));
   const dest = adopt ? planned : await uniqueDestination(folder, name);
   const where = (file: string) =>
@@ -141,25 +164,6 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
       ? { volumeId: target.volume.volumeId, rel: file.slice(target.volume.mountPath.length) }
       : { volumeId: null, rel: null };
   const { volumeId, rel } = where(dest);
-
-  if (row.action === "copy") {
-    if (!target.volume) throw new Error("A copy needs a drive");
-    const hash = adopt ? await hashFile(dest) : (await copyVerified(from, dest)).sha256;
-    try {
-      await withTransaction(async (client) => {
-        await client.query(
-          `INSERT INTO original_copies (original_id, volume_id, volume_relative_path, content_hash)
-           VALUES ($1, $2, $3, $4) ON CONFLICT (original_id, volume_id) DO NOTHING`,
-          [row.original_id, volumeId, rel, hash],
-        );
-        await client.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
-      });
-    } catch (err) {
-      if (!adopt) await removeOriginal(dest).catch(() => {});
-      throw err;
-    }
-    return;
-  }
 
   const commit = async () => {
     await withTransaction(async (client) => {
@@ -182,6 +186,160 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     await removeOriginal(sidecar);
   }).catch((err: unknown) => log.warn({ err, ref: from }, "[filing-queue] Couldn't move a sidecar"));
   if (isHeld(from)) await removeEmptyDirsUpward(path.dirname(from), HOLD_DIR).catch(() => {});
+  await followCopies(pool, [row.original_id]);
+}
+
+/** Puts the copy of `from` owed to `volume` at `want`: its earlier copy there is moved (a rename on
+ *  that drive), else a new one is made and verified. Recorded before anything is removed, and the
+ *  copy's sidecars are refreshed from the file's. */
+async function placeCopy(row: QueueRow, volume: ChosenVolumeDestination, from: string, want: string): Promise<void> {
+  const had = (
+    await pool.query<{ volume_relative_path: string; content_hash: string }>(
+      `SELECT volume_relative_path, content_hash FROM original_copies WHERE original_id = $1 AND volume_id = $2`,
+      [row.original_id, volume.volumeId],
+    )
+  ).rows[0];
+  const old = had ? `${volume.mountPath}${had.volume_relative_path}` : null;
+  const record = (file: string, hash: string) =>
+    withTransaction(async (client) => {
+      await client.query(
+        `INSERT INTO original_copies (original_id, volume_id, volume_relative_path, content_hash)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (original_id, volume_id) DO UPDATE SET volume_relative_path = $3, content_hash = $4`,
+        [row.original_id, volume.volumeId, file.slice(volume.mountPath.length), hash],
+      );
+      await client.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
+    });
+  await mkdir(path.dirname(want), { recursive: true });
+  let dest = want;
+  if (old && existsSync(old)) {
+    if (path.resolve(old) === path.resolve(want)) await record(old, had!.content_hash);
+    else {
+      dest = existsSync(want) ? await uniqueDestination(path.dirname(want), path.basename(want)) : want;
+      await moveOriginal(old, dest, () => record(dest, had!.content_hash));
+      await moveSidecars(old, dest, metadataGoesInFile(old), (sidecar, to) => moveOriginal(sidecar, to)).catch(
+        (err: unknown) => log.warn({ err, ref: old }, "[filing-queue] Couldn't move a copy's sidecar"),
+      );
+      await removeEmptyDirsUpward(path.dirname(old), volume.mountPath).catch(() => {});
+    }
+  } else {
+    // A run cut short after copying but before recording leaves the very same file there: adopt it.
+    const adopt = existsSync(want) && (await sameFile(from, want));
+    dest = adopt ? want : await uniqueDestination(path.dirname(want), path.basename(want));
+    const hash = adopt ? await hashFile(dest) : (await copyVerified(from, dest)).sha256;
+    try {
+      await record(dest, hash);
+    } catch (err) {
+      if (!adopt) await removeOriginal(dest).catch(() => {});
+      throw err;
+    }
+  }
+  await copySidecars(from, dest).catch((err: unknown) =>
+    log.warn({ err, ref: dest }, "[filing-queue] Couldn't copy a sidecar to a copy"),
+  );
+}
+
+/** The file's sidecars beside its copy, replacing older ones there (the file's are current). */
+async function copySidecars(from: string, copy: string): Promise<void> {
+  for (const sidecar of await existingSidecars(from, metadataGoesInFile(from))) {
+    const dest = sidecarFor(copy, sidecar, from);
+    const there = await findOnDisk(dest);
+    if (there && (await sameFile(sidecar, there))) continue;
+    if (there) await removeOriginal(there);
+    await copyVerified(sidecar, dest);
+  }
+}
+
+/** After their files moved: each copy on another drive follows to the matching place there, now or
+ *  once that drive is connected. */
+export async function followCopies(db: Queryable, originalIds: string[]): Promise<void> {
+  if (originalIds.length === 0) return;
+  const res = await db.query(
+    `INSERT INTO filing_queue (user_id, original_id, volume_id, action, filing_kind)
+     SELECT o.user_id, o.id, c.volume_id, 'copy',
+            CASE WHEN o.kind = 'jpeg' AND o.camera_original
+                      AND EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw')
+                 THEN 'cameraJpeg' WHEN o.kind = 'jpeg' THEN 'edit' ELSE o.kind END
+       FROM original_copies c JOIN originals o ON o.id = c.original_id
+      WHERE c.original_id = ANY($1::uuid[]) AND c.volume_id IS DISTINCT FROM o.volume_id
+     ON CONFLICT (original_id, COALESCE(volume_id::text, folder)) DO NOTHING`,
+    [originalIds],
+  );
+  if (res.rowCount) nudgeFilingQueue();
+}
+
+/** Owes the removal of these originals' copies, once their files are gone for good (a purge).
+ *  Read before their rows go: original_copies goes with them. */
+export async function copiesOf(db: Queryable, originalIds: string[]) {
+  if (originalIds.length === 0) return [];
+  return (
+    await db.query<{
+      original_id: string;
+      user_id: string;
+      volume_id: string;
+      volume_relative_path: string;
+      content_hash: string;
+    }>(
+      `SELECT c.original_id, o.user_id, c.volume_id, c.volume_relative_path, c.content_hash
+         FROM original_copies c JOIN originals o ON o.id = c.original_id WHERE c.original_id = ANY($1::uuid[])`,
+      [originalIds],
+    )
+  ).rows;
+}
+
+export async function queueCopyRemovals(
+  db: Queryable,
+  copies: Awaited<ReturnType<typeof copiesOf>>,
+  toTrash: boolean,
+): Promise<void> {
+  for (const c of copies)
+    await db.query(
+      `INSERT INTO copy_removals (user_id, volume_id, volume_relative_path, content_hash, to_trash)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [c.user_id, c.volume_id, c.volume_relative_path, c.content_hash, toTrash],
+    );
+  if (copies.length > 0) nudgeFilingQueue();
+}
+
+/** Removes owed copies on connected drives. One whose content changed since Lifer copied it isn't
+ *  Lifer's copy any more, so it stays. */
+async function removeOwedCopies(): Promise<void> {
+  const rows = (
+    await pool.query<{
+      id: string;
+      user_id: string;
+      volume_id: string;
+      volume_relative_path: string;
+      content_hash: string;
+      to_trash: boolean;
+    }>(
+      `SELECT id, user_id, volume_id, volume_relative_path, content_hash, to_trash FROM copy_removals ORDER BY created_at`,
+    )
+  ).rows;
+  const mounts = new Map<string, string | null>();
+  for (const r of rows) {
+    if (!mounts.has(r.volume_id))
+      mounts.set(r.volume_id, (await resolveChosenVolumeDestination(r.user_id, r.volume_id))?.mountPath ?? null);
+    const mount = mounts.get(r.volume_id);
+    if (!mount) continue;
+    const file = `${mount}${r.volume_relative_path}`;
+    try {
+      if (existsSync(file)) {
+        if ((await hashFile(file)) !== r.content_hash)
+          log.warn({ file }, "[filing-queue] A copy changed since Lifer made it, so it stays");
+        else {
+          const gone = [file, ...(await unsharedSidecars(file, metadataGoesInFile(file)))];
+          if (r.to_trash) await moveToSystemTrash(gone);
+          else for (const f of gone) await removeOriginal(f);
+          await removeEmptyDirsUpward(path.dirname(file), mount).catch(() => {});
+        }
+      }
+      await pool.query(`DELETE FROM copy_removals WHERE id = $1`, [r.id]);
+    } catch (err) {
+      // Unplugged mid-way, or the Trash refused: tried again on the next pass.
+      log.warn({ err, file }, "[filing-queue] Couldn't remove a copy");
+    }
+  }
 }
 
 interface QueueExtra {
@@ -241,8 +399,15 @@ const PAUSE_JOBS = ["storage-move", "reorganize-originals", "refile-originals"];
 const POLL_MS = 15_000;
 
 /** Starts a pass when a waiting file's drive is connected. */
+let removing = false;
 async function tick(): Promise<void> {
   if (filingQueueJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
+  if (!removing) {
+    removing = true;
+    void removeOwedCopies()
+      .catch((err: unknown) => log.warn({ err }, "[filing-queue] Removing copies failed"))
+      .finally(() => (removing = false));
+  }
   const targets = await pool.query<QueueRow>(
     `SELECT DISTINCT ON (user_id, COALESCE(volume_id::text, folder)) id, user_id, original_id, volume_id, folder, action, filing_kind
        FROM filing_queue`,
@@ -270,6 +435,7 @@ export function nudgeFilingQueue(): void {
 export async function processFilingQueue(): Promise<void> {
   filingQueueJob.start(runQueue);
   await filingQueueJob.settled();
+  await removeOwedCopies();
 }
 
 export function startFilingQueue(): void {
@@ -389,7 +555,7 @@ export async function filingQueueRoutes(fastify: FastifyInstance): Promise<void>
         [to, userId],
       );
       if (known.rows.length === 0) return reply.code(400).send({ error: "Unknown drive" });
-      substituteDrive(userId, from, to);
+      await substituteDrive(userId, from, to);
       await pool.query(
         `UPDATE filing_queue q SET volume_id = $3, last_error = NULL
           WHERE q.user_id = $1 AND q.volume_id = $2 AND q.action = 'move'

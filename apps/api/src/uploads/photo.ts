@@ -71,6 +71,7 @@ import {
   type Subfolder,
 } from "./managedFolders.js";
 import { insertCapture, insertOriginal, markImportedByKey } from "./captureRows.js";
+import { followCopies } from "./filingQueue.js";
 import {
   classifyFile,
   findEditedVersionTarget,
@@ -775,6 +776,7 @@ async function insertCaptureTx(
       exifFingerprint: meta.exifFingerprint,
       ...files.volumeTag,
       transfers: files.transfers,
+      cameraOriginal: meta.cameraOriginal,
     });
 
     if (files.raw) {
@@ -878,6 +880,7 @@ async function afterCommit(
           await moveToFolder(move.to, path.dirname(move.from), path.basename(move.from)).catch(() => {});
           throw err;
         }
+        await followCopies(pool, [claimedRaw.id]);
       }
     } catch (err) {
       log.warn(

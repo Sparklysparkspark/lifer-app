@@ -105,6 +105,8 @@ export interface OriginalInsert {
   volumeRelativePath?: string | null;
   /** Moves or copies its filing rule still owes drives that weren't connected (filingQueue.ts). */
   transfers?: PendingTransfer[];
+  /** A JPEG no editor made, from its tags; unknown (null) is read when Reorganize needs it. */
+  cameraOriginal?: boolean | null;
 }
 
 // When an import last added a file, so background file checks can wait for imports to finish.
@@ -122,10 +124,10 @@ export async function insertOriginal(db: Queryable, o: OriginalInsert): Promise<
        (user_id, capture_id, species_id, kind, ref_type, ref, managed, content_hash, file_size,
         exif_fingerprint, exif_fingerprint_loose, volume_id, volume_relative_path,
         verified_hash, verified_mtime, checked_at, fp_quick_hash, fp_size, fp_mtime, fp_file_id,
-        source_quick_hash)
+        source_quick_hash, camera_original)
      VALUES ($1,$2,$3,$4,'path',$5,$6,$7,$8,$9,$10,$11,$12,
         $7, $13::timestamptz, CASE WHEN $13::timestamptz IS NULL THEN NULL ELSE now() END,
-        $14, $15, $13::timestamptz, $16, $14)
+        $14, $15, $13::timestamptz, $16, $14, $17)
      RETURNING id`,
     [
       o.userId,
@@ -144,6 +146,7 @@ export async function insertOriginal(db: Queryable, o: OriginalInsert): Promise<
       fp?.quickHash ?? null,
       fp?.size ?? null,
       fp?.fileId ?? null,
+      o.cameraOriginal ?? null,
     ],
   );
   const id = res.rows[0].id;

@@ -103,6 +103,28 @@ export async function moveSidecars(
   }
 }
 
+/** The sidecars that go when `file` is removed. A RAW and its edited copy can share one stem.xmp;
+ *  it stays while another file with that stem is still in the folder. The full-name sidecar is
+ *  the file's alone. */
+export async function unsharedSidecars(file: string, embedsMetadata: boolean): Promise<string[]> {
+  const out: string[] = [];
+  const full = await findOnDisk(fullSidecar(file));
+  if (full) out.push(full);
+  if (embedsMetadata) return out;
+  const stem = path.basename(file, path.extname(file));
+  const entries = await readdir(path.dirname(file)).catch(() => null);
+  if (!entries) return out;
+  const shared = entries.some(
+    (name) =>
+      name !== path.basename(file) &&
+      path.extname(name).toLowerCase() !== ".xmp" &&
+      path.basename(name, path.extname(name)) === stem,
+  );
+  const own = shared ? null : await findOnDisk(stemSidecar(file));
+  if (own) out.push(own);
+  return out;
+}
+
 // Marks a sidecar Lifer created next to a linked file, so later writes only touch Lifer's own.
 export const LIFER_CREATOR_TOOL = "Lifer";
 const CREATED_BY_LIFER = /CreatorTool(>|=")Lifer[<"]/;

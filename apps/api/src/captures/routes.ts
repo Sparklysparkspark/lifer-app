@@ -25,6 +25,7 @@ import { captureVersionRoutes } from "./versions.js";
 import { speciesSuggestRoutes } from "./suggest.js";
 import { queueRecheck, recheckRoutes } from "./recheck.js";
 import { takenAtShiftRoutes } from "./takenAtShift.js";
+import { followCopies } from "../uploads/filingQueue.js";
 import {
   PLACE_MAX,
   SYNC_PLACE_MAX,
@@ -194,6 +195,11 @@ export async function reassignCaptureSpecies(
   ensureDefaultCardCropLater(userId, speciesId);
 
   await syncCaptureXmpSidecarsLogged(userId, captureId);
+  // Copies on other drives follow their files, with the sidecars just written.
+  await followCopies(
+    pool,
+    moved.map((m) => m.id),
+  );
   return { ok: true };
 }
 

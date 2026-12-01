@@ -311,6 +311,49 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     expect(existsSync(files.companion)).toBe(true);
   });
 
+  it("removes a photo's copies on other drives only once the Trash is emptied", async () => {
+    const { hashFile } = await import("@lifer/core/lib/verifiedCopy.js");
+    const { processFilingQueue } = await import("../uploads/filingQueue.js");
+    const DRIVE = "eeeeeeee-0000-4000-8000-0000000002d1";
+    const drive = mkdtempSync(path.join(tmpdir(), "lifer-trash-copies-"));
+    const file = path.join(dataDir, "Birds", "Copy Bird", "copied.jpg");
+    const copy = path.join(drive, "Lifer Originals", "Birds", "Copy Bird", "copied.jpg");
+    for (const f of [file, copy]) {
+      mkdirSync(path.dirname(f), { recursive: true });
+      writeFileSync(f, "copied");
+    }
+    await db.query(
+      `INSERT INTO storage_volumes (id, kind, label, root_path, last_known_mount_path) VALUES ($1, 'root', 'External SSD', $2, $2)`,
+      [DRIVE, drive],
+    );
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'trash-copies') RETURNING id`,
+      [USER, SPECIES_B],
+    );
+    const o = await db.query<{ id: string }>(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size)
+       VALUES ($1, 'jpeg', 'path', $2, true, $3, 'trash-copies', 6) RETURNING id`,
+      [c.rows[0].id, file, USER],
+    );
+    await db.query(
+      `INSERT INTO original_copies (original_id, volume_id, volume_relative_path, content_hash) VALUES ($1, $2, $3, $4)`,
+      [o.rows[0].id, DRIVE, copy.slice(drive.length), await hashFile(copy)],
+    );
+    try {
+      // In the Trash, the photo can still come back: its copy stays.
+      expect((await call("POST", "/api/captures/batch-delete", { captureIds: [c.rows[0].id] })).statusCode).toBe(200);
+      await processFilingQueue();
+      expect(existsSync(copy)).toBe(true);
+      expect((await call("POST", "/api/trash/empty", {})).json()).toEqual({ purged: 1 });
+      expect(existsSync(file)).toBe(false);
+      await processFilingQueue();
+      expect(existsSync(copy)).toBe(false);
+    } finally {
+      await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [DRIVE]);
+      rmSync(drive, { recursive: true, force: true });
+    }
+  });
+
   it("deletes only the edit shown over a RAW, leaving the RAW as the photo, unless asked to delete the RAW", async () => {
     const dir = path.join(dataDir, "Birds", "Version Bird");
     mkdirSync(dir, { recursive: true });

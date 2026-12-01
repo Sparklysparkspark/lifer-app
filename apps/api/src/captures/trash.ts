@@ -1,11 +1,12 @@
-import { readdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
-import { metadataGoesInFile, sidecarPathFor } from "../uploads/exif.js";
-import { findOnDisk, fullSidecar } from "../uploads/sidecarNames.js";
+import { metadataGoesInFile } from "../uploads/exif.js";
+import { unsharedSidecars } from "../uploads/sidecarNames.js";
+import { copiesOf, queueCopyRemovals } from "../uploads/filingQueue.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 import { repointCoversOffTrashedCaptures, restoreCoversForCapture, syncCollectedState } from "../lib/userSpecies.js";
@@ -165,13 +166,14 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     // A capture whose file is on a disconnected drive stays in the Trash so the file isn't
     // orphaned; the next purge retries it.
     const managedRes = await pool.query<{
+      id: string;
       capture_id: string;
       kind: string;
       ref: string;
       volume_id: string | null;
       volume_relative_path: string | null;
     }>(
-      `SELECT capture_id, kind, ref, volume_id, volume_relative_path FROM originals
+      `SELECT id, capture_id, kind, ref, volume_id, volume_relative_path FROM originals
        WHERE capture_id = ANY($1::uuid[]) AND managed = true
          AND (kind IN ('jpeg', 'video', 'audio') OR (kind = 'raw' AND (capture_id = ANY($2::uuid[])
            -- A RAW with no edited original beside it is the photo itself, so it goes with it,
@@ -182,18 +184,24 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
          AND NOT EXISTS (SELECT 1 FROM originals other WHERE other.ref = originals.ref AND NOT other.capture_id = ANY($1::uuid[]))`,
       [[...found], rawCaptureIds, [...keptRaws]],
     );
-    const originalFiles: Array<{ captureId: string; path: string }> = [];
+    const originalFiles: Array<{ id: string; captureId: string; path: string }> = [];
     const waitingForDrive = new Set<string>();
     const resolvedPaths = await resolveOriginalPaths(managedRes.rows);
     managedRes.rows.forEach((row, i) => {
       const resolved = resolvedPaths[i];
-      if (resolved.path) originalFiles.push({ captureId: row.capture_id, path: resolved.path });
+      if (resolved.path) originalFiles.push({ id: row.id, captureId: row.capture_id, path: resolved.path });
       else waitingForDrive.add(row.capture_id);
     });
     const captureIds = [...found].filter((id) => !waitingForDrive.has(id));
     if (captureIds.length === 0) return { purged: 0 };
     const filesToDelete = originalFiles.filter((f) => !waitingForDrive.has(f.captureId)).map((f) => f.path);
     const purgedCaptures = capturesRes.rows.filter((c) => !waitingForDrive.has(c.id));
+    // Their copies on other drives, read before the rows go (original_copies goes with them).
+    const kept = originalFiles.filter((f) => !waitingForDrive.has(f.captureId));
+    const copies = await copiesOf(
+      pool,
+      kept.map((f) => f.id),
+    );
 
     const photosRes = await pool.query<{ id: string; display_path: string; thumb_path: string }>(
       `SELECT id, display_path, thumb_path FROM photos WHERE capture_id = ANY($1::uuid[])`,
@@ -299,28 +307,19 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       }
     }
 
+    // A copy goes only once its file is gone for good; one whose file couldn't be removed stays.
+    const gone = new Set(kept.filter((f) => !existsSync(f.path)).map((f) => f.id));
+    await queueCopyRemovals(
+      pool,
+      copies.filter((c) => gone.has(c.original_id)),
+      false,
+    ).catch((err: unknown) => app.log.warn({ err }, "Couldn't queue a purged photo's copies for removal"));
+
     return { purged: captureIds.length };
   }
 
-  // A RAW and its edited copy can share one stem.xmp; keep it while another file with that stem
-  // (a kept RAW, say) is still in the folder. The full-name sidecar is the file's alone.
   async function removeSidecarIfUnshared(file: string): Promise<void> {
-    const full = await findOnDisk(fullSidecar(file));
-    if (full) await removeFileQuietly(full);
-    if (metadataGoesInFile(file)) return;
-    const dir = path.dirname(file);
-    const stem = path.basename(file, path.extname(file));
-    let entries: string[];
-    try {
-      entries = await readdir(dir);
-    } catch {
-      return;
-    }
-    const shared = entries.some(
-      (name) => path.extname(name).toLowerCase() !== ".xmp" && path.basename(name, path.extname(name)) === stem,
-    );
-    const stemSidecar = shared ? null : await findOnDisk(sidecarPathFor(file));
-    if (stemSidecar) await removeFileQuietly(stemSidecar);
+    for (const sidecar of await unsharedSidecars(file, metadataGoesInFile(file))) await removeFileQuietly(sidecar);
   }
 
   function isInside(file: string, dir: string): boolean {

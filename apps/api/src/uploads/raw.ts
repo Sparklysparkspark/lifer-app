@@ -1,7 +1,7 @@
 // RAW files: the dedicated "Choose RAW files" picker (POST /uploads/raw) and a RAW dropped into
 // the main import (handleRawPrimaryUpload, called from photo.ts).
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
@@ -38,6 +38,7 @@ import { NO_CULL_MARKS } from "./cullMarks.js";
 import { contentHash } from "@lifer/core/species/inference.js";
 import { findRawRelatedCaptures, type RawCaptureMatch } from "./rawMatching.js";
 import { claimUploadById, isUploadSourceError, type ReceivedFile } from "./uploadSource.js";
+import { copiesOf, queueCopyRemovals } from "./filingQueue.js";
 import {
   UPLOAD_TX_TIMEOUTS,
   derivativeFiles,
@@ -463,12 +464,14 @@ export async function rawUploadRoutes(fastify: FastifyInstance): Promise<void> {
       // A disconnected drive would leave the file behind untracked, so nothing changes then.
       const { path: file } = await resolveOriginalPath(found.rows[0]);
       if (!file) return reply.code(409).send({ error: "The drive holding this RAW isn't connected" });
+      const copies = await copiesOf(pool, [request.body.originalId]);
       const removed = await pool.query(`DELETE FROM originals WHERE ${undoableRaw}`, params);
       if (!removed.rowCount) return reply.code(404).send({ error: "That RAW is no longer part of a photo" });
-      // On the desktop it goes to the system Trash, where it can be put back.
+      // On the desktop it goes to the system Trash, where it can be put back; its copies too, once it's gone.
       await (SINGLE_USER_MODE ? moveToSystemTrash([file]) : removeOriginal(file)).catch((err: unknown) =>
         log.warn({ err, file }, "Took an undone RAW off its photo but couldn't remove the file"),
       );
+      if (!existsSync(file)) await queueCopyRemovals(pool, copies, SINGLE_USER_MODE);
       return { ok: true };
     },
   );
