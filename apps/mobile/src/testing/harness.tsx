@@ -157,6 +157,7 @@ export async function renderApp(ui: ReactElement, h: Harness) {
 type Fn = ReturnType<typeof jest.fn>;
 type Options = {
   unstable_headerRightItems?: () => HeaderItem[];
+  unstable_headerLeftItems?: () => HeaderItem[];
   headerSearchBarOptions?: { onChangeText: (e: { nativeEvent: { text: string } }) => void };
 };
 interface HeaderItem {
@@ -187,7 +188,8 @@ const flat = (items: MenuItem[]): MenuItem[] => items.flatMap((i) => [i, ...(i.i
 
 /** The bar's buttons by label, and every action inside its menus; pressing one is the same as tapping it. */
 export function barItem(label: string): { press: () => void } {
-  const items = lastOptions().unstable_headerRightItems?.() ?? [];
+  const o = lastOptions();
+  const items = [...(o.unstable_headerLeftItems?.() ?? []), ...(o.unstable_headerRightItems?.() ?? [])];
   const hit =
     items.find((i) => i.label === label) ??
     flat(items.flatMap((i) => i.menu?.items ?? [])).find((i) => i.label === label);

@@ -52,6 +52,8 @@ export interface HeaderOpts {
   title?: string;
   /** Bar buttons before the account button. */
   items?: BarItem[];
+  /** Buttons at the leading edge, where a tab's root has no back button (Identify's close). */
+  leading?: BarItem[];
   /** Leave the account button off (sheets and pushed pages that have their own buttons). */
   noAccount?: boolean;
   search?: {
@@ -115,11 +117,14 @@ export function useHeader(opts: HeaderOpts): void {
       e.type === "submenu" ? collect(e.items, `${path}.${k}`) : table.set(`${path}.${k}`, e.onPress),
     );
   items.forEach((i, n) => (i.type === "button" ? table.set(`${n}`, i.onPress) : collect(i.items, `${n}`)));
+  const leading = opts.leading ?? [];
+  leading.forEach((i, n) => (i.type === "button" ? table.set(`L${n}`, i.onPress) : collect(i.items, `L${n}`)));
   calls.current = table;
   const register = (path: string) => () => calls.current.get(path)?.();
 
-  const native = (list: BarItem[]): NativeStackHeaderItem[] =>
-    list.map((i, n) => {
+  const native = (list: BarItem[], side = ""): NativeStackHeaderItem[] =>
+    list.map((i, k) => {
+      const n = `${side}${k}`;
       const share = i.separate ? { sharesBackground: false } : {};
       if (i.type === "button")
         return {
@@ -170,9 +175,9 @@ export function useHeader(opts: HeaderOpts): void {
       } as NativeStackHeaderItem;
     });
 
-  const androidRight = (): ReactNode => (
+  const androidBar = (list: BarItem[]) => (): ReactNode => (
     <View style={{ flexDirection: "row" }}>
-      {items.map((i) => (
+      {list.map((i) => (
         <Tap
           key={i.key}
           label={i.label}
@@ -198,7 +203,7 @@ export function useHeader(opts: HeaderOpts): void {
 
   // Rebuild the bar only when something visible changed.
   const signature = JSON.stringify(
-    [opts.title, opts.search?.placeholder, opts.search?.hideWhenScrolling, colors.ink, items, opts.options],
+    [opts.title, opts.search?.placeholder, opts.search?.hideWhenScrolling, colors.ink, items, leading, opts.options],
     (_k, v) => (typeof v === "function" ? undefined : v),
   );
   useLayoutEffect(() => {
@@ -206,7 +211,9 @@ export function useHeader(opts: HeaderOpts): void {
     nav.setOptions({
       ...(o.title !== undefined ? { title: o.title } : {}),
       unstable_headerRightItems: Platform.OS === "ios" ? () => native(items) : undefined,
-      headerRight: Platform.OS === "ios" ? undefined : androidRight,
+      headerRight: Platform.OS === "ios" ? undefined : androidBar(items),
+      unstable_headerLeftItems: Platform.OS === "ios" && leading.length ? () => native(leading, "L") : undefined,
+      headerLeft: Platform.OS === "ios" || !leading.length ? undefined : androidBar(leading),
       headerSearchBarOptions: o.search
         ? {
             placeholder: o.search.placeholder,

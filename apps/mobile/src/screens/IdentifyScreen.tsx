@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { BackHandler, ScrollView, Text, View } from "react-native";
 import type { SearchBarCommands } from "react-native-screens";
 import { Image } from "expo-image";
 import { useFocusEffect } from "@react-navigation/native";
@@ -90,22 +90,25 @@ export function IdentifyScreen() {
     setError(null);
     searchRef.current?.clearText();
   };
+  const toCameraRef = useRef(toCamera);
+  toCameraRef.current = toCamera;
   const openSearch = () => {
     setError(null);
     setListOpen(true);
     // shortcut: waits for the bar to show before focusing; a slow device may need a second tap.
     setTimeout(() => searchRef.current?.focus(), 350);
   };
-  const cameraItem: BarItem = {
+  // Every state off the camera (a photo, its matching or failure, the name search) closes back to it.
+  const closeItem: BarItem = {
     type: "button",
-    key: "camera",
-    label: t("identify.preview"),
-    icon: "camera",
+    key: "close",
+    label: t("identify.backToCamera"),
+    icon: "close",
     onPress: toCamera,
   };
   useHeader({
     title: t("tabs.identify"),
-    items: onCamera || photo ? [] : [cameraItem],
+    leading: onCamera ? [] : [closeItem],
     search: {
       placeholder: t("identify.typeLabel"),
       onChange: setQuery,
@@ -116,6 +119,14 @@ export function IdentifyScreen() {
     // The camera goes edge to edge; the bar returns with the list.
     options: { headerShown: !onCamera },
   });
+  // Android's back does the same as the close button, while this tab shows.
+  useFocusEffect(
+    useCallback(() => {
+      if (onCamera) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => (toCameraRef.current(), true));
+      return () => sub.remove();
+    }, [onCamera]),
+  );
   // White status text over the camera. Native tabs take it from the root's Tabs screen, as in the Gallery.
   const barStyle = onCamera || appearance === "dark" ? "light" : "dark";
   useFocusEffect(

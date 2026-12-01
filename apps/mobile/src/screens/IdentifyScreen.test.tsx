@@ -9,7 +9,7 @@ import type { Identification } from "../identify/offlineId";
 import { getMark } from "../store/marks";
 import { setMeta } from "../store/meta";
 import { loadSettings } from "../store/settings";
-import { harness, nav, renderApp, typeInSearch } from "../testing/harness";
+import { barItem, harness, nav, renderApp, typeInSearch } from "../testing/harness";
 import { seedLife } from "../testing/seed";
 import { IdentifyScreen, verdictKey } from "./IdentifyScreen";
 import { IdentifyResultSheet } from "./IdentifyResultSheet";
@@ -227,6 +227,19 @@ describe("IdentifyScreen with offline identification", () => {
     await ready(new Error("out of memory"));
     expect(await screen.findByText(/Couldn't suggest species for this photo/)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    // The bar's X goes back to the live camera and lets the photo go.
+    await barItem("Back to camera").press();
+    expect(await screen.findByLabelText("Camera")).toBeOnTheScreen();
+    expect(screen.queryByText(/Couldn't suggest species/)).toBeNull();
+    expect(() => barItem("Back to camera")).toThrow();
+  });
+
+  it("the name search opened from the camera closes back to it with the X", async () => {
+    const h = await harness({ mode: "standalone", seed: seedLife });
+    await renderApp(<IdentifyScreen />, h);
+    await openSearch();
+    await barItem("Back to camera").press();
+    expect(await screen.findByLabelText("Camera")).toBeOnTheScreen();
   });
 
   it("the computer disagreeing with a chosen species is said once; Keep mine ends it", async () => {
