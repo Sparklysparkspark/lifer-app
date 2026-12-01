@@ -59,7 +59,17 @@ authority when the photo syncs.
 
 Mockups before stage 2 and 4 UI: Identify with suggestions (top pick, percent, genus hint, up to 4
 alternatives, lifer verdict), matching and failure states, the Settings download card, the first-use
-prompt before the model is downloaded, the hub-disagrees note.
+prompt before the model is downloaded, the hub-disagrees note, and both compare views below.
+
+## Compare views (desktop parity)
+
+- **Compare with a species** (desktop `ImportCompareView`): your photo beside the species' reference
+  photos, swipe through references, pinch zooms both together, confirm or pick another species. Opens
+  from any suggestion in Identify and from a photo's species in the viewer. Stage 4.
+- **Compare your photos** (desktop `CompareView`): two to four of your photos side by side (stacked on a
+  phone in portrait, side by side in landscape), zoom and pan together, rate, set featured or album
+  cover, "Pick the best" step through. Opens from a multi-photo selection in Gallery, albums and trips.
+  Independent of matching: can ship any time after its mockup is approved.
 
 ## Sizes and performance (this library)
 
