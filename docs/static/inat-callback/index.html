@@ -118,13 +118,11 @@
       var message = document.getElementById("status");
       if (!target) {
         message.textContent = "This sign-in link isn't valid. Go back to Lifer and choose Connect iNaturalist again.";
-      } else if (!new URLSearchParams(location.search).has("code")) {
-        // A declined sign-in carries nothing worth taking: straight back.
-        location.replace(target);
       } else {
-        // A crafted link could name someone else's server, so the code only goes on once the person
-        // sees where and agrees.
-        message.textContent = "Finish connecting iNaturalist to your Lifer at ";
+        // A crafted link could name someone else's server, so nothing goes on (not even a declined
+        // sign-in, which would make this page an open redirect) until the person sees where and agrees.
+        var signedIn = new URLSearchParams(location.search).has("code");
+        message.textContent = signedIn ? "Finish connecting iNaturalist to your Lifer at " : "Go back to your Lifer at ";
         var host = document.createElement("span");
         host.id = "host";
         host.textContent = new URL(target).host;
