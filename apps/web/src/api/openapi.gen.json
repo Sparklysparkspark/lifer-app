@@ -10175,6 +10175,255 @@
         }
       }
     },
+    "/companion/v1/model/image": {
+      "get": {
+        "summary": "GET /companion/v1/model/image",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "available",
+                    "space",
+                    "modelVersion",
+                    "pipelineVersion",
+                    "dimension",
+                    "inputSize",
+                    "files"
+                  ],
+                  "properties": {
+                    "available": { "type": "boolean", "description": "False until the hub has a suggestion model" },
+                    "space": { "anyOf": [{ "enum": ["id", "clip"] }, { "type": "null" }] },
+                    "modelVersion": {
+                      "anyOf": [
+                        { "type": "string", "description": "Changes when the hub switches or updates its model" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "pipelineVersion": { "type": "integer", "description": "Changes when preprocessing changes" },
+                    "dimension": { "type": "integer" },
+                    "inputSize": { "type": "integer" },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "size", "sha256", "url"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "size": { "type": "integer" },
+                          "sha256": { "type": "string" },
+                          "url": { "type": "string", "description": "Path to fetch it from; supports Range" }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/companion/v1/model/image/{id}": {
+      "get": {
+        "summary": "GET /companion/v1/model/image/{id}",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-z-]{1,32}$" } }
+        ],
+        "responses": {
+          "200": { "description": "Not described yet" },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/companion/v1/model/references": {
+      "get": {
+        "summary": "GET /companion/v1/model/references",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["space", "modelVersion", "species"],
+                  "properties": {
+                    "space": { "anyOf": [{ "enum": ["id", "clip"] }, { "type": "null" }] },
+                    "modelVersion": {
+                      "anyOf": [
+                        { "type": "string", "description": "A change means every stored vector is stale" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "species": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "hash"],
+                        "properties": { "name": { "type": "string" }, "hash": { "type": "string" } },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /companion/v1/model/references",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["names"],
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "minItems": 1,
+                    "maxItems": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["space", "modelVersion", "items"],
+                  "properties": {
+                    "space": { "anyOf": [{ "enum": ["id", "clip"] }, { "type": "null" }] },
+                    "modelVersion": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "hash",
+                          "commonName",
+                          "genus",
+                          "family",
+                          "order",
+                          "taxonClass",
+                          "refLicense",
+                          "ref",
+                          "gallery",
+                          "galleryLicenses",
+                          "text"
+                        ],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "hash": { "type": "string" },
+                          "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "genus": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "family": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "order": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "taxonClass": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "refLicense": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "ref": {
+                            "anyOf": [
+                              { "type": "string", "description": "Base64 of 768 little-endian float16 numbers" },
+                              { "type": "null" }
+                            ]
+                          },
+                          "gallery": { "type": "array", "items": { "type": "string" } },
+                          "galleryLicenses": {
+                            "type": "array",
+                            "items": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                          },
+                          "text": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/companion/v1/model/text": {
       "get": {
         "summary": "GET /companion/v1/model/text",
@@ -10820,6 +11069,105 @@
         ],
         "responses": {
           "200": { "description": "Not described yet" },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/companion/v1/suggest": {
+      "post": {
+        "summary": "POST /companion/v1/suggest",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["vectors", "modelVersion"],
+                "properties": {
+                  "vectors": {
+                    "type": "array",
+                    "items": { "type": "string", "maxLength": 4096, "description": "Base64 of 768 float16 numbers" },
+                    "minItems": 1,
+                    "maxItems": 4
+                  },
+                  "modelVersion": { "type": "string", "maxLength": 100 },
+                  "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+                  "lat": { "anyOf": [{ "type": "number", "minimum": -90, "maximum": 90 }, { "type": "null" }] },
+                  "lon": { "anyOf": [{ "type": "number", "minimum": -180, "maximum": 180 }, { "type": "null" }] }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["modelVersion", "regionId", "suggestions"],
+                  "properties": {
+                    "modelVersion": { "type": "string" },
+                    "regionId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "scientific_name", "common_name", "score", "source"],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "scientific_name": { "type": "string" },
+                          "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "score": { "type": "number" },
+                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "confident": { "type": "boolean" },
+                          "matchPercent": { "type": "number" },
+                          "probably": {
+                            "type": "object",
+                            "required": ["rank", "name", "taxonClass"],
+                            "properties": {
+                              "rank": { "enum": ["genus", "family"] },
+                              "name": { "type": "string", "description": "Scientific name of the genus or family" },
+                              "taxonClass": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "The top candidate's catalog class, e.g. amphibia"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "additionalProperties": true,
+                            "description": "Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog'"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
@@ -39574,6 +39922,11 @@
                   "properties": {
                     "regionId": { "type": "string", "format": "uuid" },
                     "name": { "type": "string" },
+                    "boxes": {
+                      "type": "array",
+                      "items": { "type": "array", "items": { "type": "number" } },
+                      "description": "The outline's bounding boxes [minLon, minLat, maxLon, maxLat], to place a photo offline"
+                    },
                     "items": {
                       "type": "array",
                       "items": {
@@ -39652,6 +40005,16 @@
                           "sensitiveByDefault": {
                             "type": "boolean",
                             "description": "Threatened on the IUCN Red List or on eBird's sensitive list"
+                          },
+                          "seasonality": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "items": { "type": "number" },
+                                "description": "Twelve monthly frequencies, as the hub's ranking reads them"
+                              },
+                              { "type": "null" }
+                            ]
                           }
                         },
                         "additionalProperties": true

@@ -325,6 +325,7 @@ describe.skipIf(!url)("phone sync routes", () => {
     const held = (await get("/sync/user-species")).json().items;
     expect(held).toMatchObject([{ scientificName: "Zzphone beta", state: "seen", firstCollected: null }]);
   });
+
   it("gives the naming preference, sensitive list, geoprivacy default and chosen regions", async () => {
     await db.query(`INSERT INTO install_settings (key, value) VALUES ($1, $2::jsonb), ($3, $4::jsonb)`, [
       `species_name_display:${USER}`,
@@ -362,6 +363,26 @@ describe.skipIf(!url)("phone sync routes", () => {
       expect.objectContaining({ scientificName: "Zzphone beta", tier: null, isVagrant: true }),
     ]);
     expect((await get("/sync/regions/eeeeeeee-0000-4000-8000-0000000009ff/checklist")).statusCode).toBe(404);
+  });
+
+  it("sends the region's outline boxes and each species' monthly seasonality", async () => {
+    expect((await get(`/sync/regions/${REGION}/checklist`)).json()).toMatchObject({
+      boxes: [],
+      items: [expect.objectContaining({ seasonality: null }), expect.objectContaining({ seasonality: null })],
+    });
+    await db.query(`UPDATE regions SET outline_boxes = '[[-10, 40, -5, 45]]' WHERE id = $1`, [REGION]);
+    await db.query(`UPDATE region_species SET weekly_frequency = $3 WHERE region_id = $1 AND species_id = $2`, [
+      REGION,
+      SPECIES,
+      Array.from({ length: 52 }, (_, w) => (w < 4 ? 6 : 0)),
+    ]);
+    const list = (await get(`/sync/regions/${REGION}/checklist`)).json();
+    expect(list.boxes).toEqual([[-10, 40, -5, 45]]);
+    expect(list.items[0].seasonality).toHaveLength(12);
+    expect(list.items[0].seasonality[0]).toBeCloseTo(6);
+    expect(list.items[0].seasonality[6]).toBe(0);
+    await db.query(`UPDATE regions SET outline_boxes = '[]' WHERE id = $1`, [REGION]);
+    await db.query(`UPDATE region_species SET weekly_frequency = NULL WHERE region_id = $1`, [REGION]);
   });
 
   it("sends each region's own tier beside the worldwide one, so a phone never shows one region's tier elsewhere", async () => {

@@ -182,6 +182,13 @@ const RULES: &[Rule] = &[
     rule("GET", "/api/companion/v1/model/text/:id", 0),
     rule("GET", "/api/companion/v1/model/vectors", 0),
     rule("GET", "/api/companion/v1/model/frames", 0),
+    // On-device species matching: the hub's image model and detector (Range), reference vectors
+    // (an index, then batches by scientific name), and the hub's check of a phone suggestion.
+    rule("GET", "/api/companion/v1/model/image", 0),
+    rule("GET", "/api/companion/v1/model/image/:id", 0),
+    rule("GET", "/api/companion/v1/model/references", 0),
+    rule("POST", "/api/companion/v1/model/references", 64 * KB),
+    rule("POST", "/api/companion/v1/suggest", 16 * KB),
     // Smart albums' photos, and a species' reference photo (named by its scientific name, letters and "_").
     rule("GET", "/api/companion/v1/albums/smart", 0),
     rule("GET", "/api/companion/v1/reference/:id", 0),
@@ -714,6 +721,35 @@ mod tests {
         }
         assert!(allow("GET", "/api/companion/v1/model/text/a/b").is_none());
         assert!(allow("GET", "/api/companion/v1/model/text/encoder.onnx").is_none());
+    }
+
+    #[test]
+    fn on_device_matching_routes() {
+        for path in [
+            "/api/companion/v1/model/image",
+            "/api/companion/v1/model/image/encoder",
+            "/api/companion/v1/model/image/detector",
+            "/api/companion/v1/model/references",
+        ] {
+            let a = allow("GET", path).unwrap_or_else(|| panic!("{path} should be admitted"));
+            assert_eq!((a.max_body, a.access), (0, Access::Key));
+            assert!(allow("DELETE", path).is_none());
+        }
+        assert_eq!(
+            allow("POST", "/api/companion/v1/model/references").map(|a| (a.max_body, a.access)),
+            Some((64 * KB, Access::Key))
+        );
+        assert_eq!(
+            allow("POST", "/api/companion/v1/suggest").map(|a| (a.max_body, a.access)),
+            Some((16 * KB, Access::Key))
+        );
+        assert!(allow("POST", "/api/companion/v1/model/image").is_none());
+        assert!(allow("POST", "/api/companion/v1/model/image/encoder").is_none());
+        assert!(allow("GET", "/api/companion/v1/suggest").is_none());
+        assert!(allow("GET", "/api/companion/v1/model/image/a/b").is_none());
+        assert!(allow("GET", "/api/companion/v1/model/image/encoder.onnx").is_none());
+        assert!(allow("GET", "/api/companion/v1/model/references/x").is_none());
+        assert!(allow("POST", "/api/companion/v1/suggest/x").is_none());
     }
 
     #[test]

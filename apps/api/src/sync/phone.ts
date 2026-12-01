@@ -6,6 +6,7 @@ import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { packRegionIdSql } from "@lifer/core/regions/regionTree.js";
 import { EBIRD_SENSITIVE_SPECIES } from "@lifer/core/species/sensitiveSpecies.js";
+import { monthlyFromWeekly } from "@lifer/core/species/seasonality.js";
 import { requireScope } from "../auth/session.js";
 import { IdParams, Nullable, Open, notFoundOnInvalidId, replies, Uuid, withSchemas } from "../lib/schema.js";
 import { getSpeciesNameDisplay } from "../settings/speciesNameDisplay.js";
@@ -57,6 +58,11 @@ const RegionTree = Open({
 const Checklist = Open({
   regionId: Uuid(),
   name: Type.String(),
+  boxes: Type.Optional(
+    Type.Array(Type.Array(Type.Number()), {
+      description: "The outline's bounding boxes [minLon, minLat, maxLon, maxLat], to place a photo offline",
+    }),
+  ),
   items: Type.Array(
     Open({
       scientificName: Type.String(),
@@ -77,6 +83,11 @@ const Checklist = Open({
       tierReason: Nullable(Type.String({ description: "Why the worldwide tier is missing or how it was set" })),
       isVagrant: Type.Boolean(),
       sensitiveByDefault: Type.Boolean({ description: "Threatened on the IUCN Red List or on eBird's sensitive list" }),
+      seasonality: Type.Optional(
+        Nullable(
+          Type.Array(Type.Number(), { description: "Twelve monthly frequencies, as the hub's ranking reads them" }),
+        ),
+      ),
     }),
   ),
 });
@@ -245,10 +256,13 @@ export async function phoneSyncRoutes(fastify: FastifyInstance): Promise<void> {
       schema: { params: IdParams, response: replies(Checklist) },
     },
     async (request, reply) => {
-      const region = await pool.query<{ name: string }>(`SELECT name FROM regions WHERE id = $1`, [request.params.id]);
+      const region = await pool.query<{ name: string; outline_boxes: number[][] | null }>(
+        `SELECT name, outline_boxes FROM regions WHERE id = $1`,
+        [request.params.id],
+      );
       if (!region.rows[0]) return reply.code(404).send({ error: "Region not found" });
       const res = await pool.query(
-        `SELECT s.scientific_name, s.common_name, s.taxon_class, s.taxon_order, s.family, s.sort_order, s.ebird_code, rs.is_vagrant,
+        `SELECT s.scientific_name, s.common_name, s.taxon_class, s.taxon_order, s.family, s.sort_order, s.ebird_code, rs.is_vagrant, rs.weekly_frequency,
                 COALESCE(o.tier, rs.local_tier, sr.tier) AS tier, COALESCE(o.tier, rs.local_tier) AS local_tier,
                 COALESCE(o.tier, sr.tier) AS world_tier, rs.tier_reason AS local_tier_reason, sr.tier_reason,
                 (COALESCE(st.iucn_status = ANY($3::text[]), false) OR s.scientific_name = ANY($4::text[])) AS sensitive
@@ -264,6 +278,7 @@ export async function phoneSyncRoutes(fastify: FastifyInstance): Promise<void> {
       return {
         regionId: request.params.id,
         name: region.rows[0].name,
+        boxes: region.rows[0].outline_boxes ?? [],
         items: res.rows.map((r) => ({
           scientificName: r.scientific_name,
           commonName: r.common_name,
@@ -279,6 +294,7 @@ export async function phoneSyncRoutes(fastify: FastifyInstance): Promise<void> {
           tierReason: r.tier_reason,
           isVagrant: r.is_vagrant,
           sensitiveByDefault: r.sensitive,
+          seasonality: monthlyFromWeekly(r.weekly_frequency),
         })),
       };
     },

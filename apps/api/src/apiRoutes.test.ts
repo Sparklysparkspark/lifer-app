@@ -27,6 +27,7 @@ const NON_JSON_SCOPED_ROUTES = [
   "GET /api/photos/:id/original",
   "GET /api/photos/:id/original-raw",
   "GET /api/companion/v1/model/text/:id",
+  "GET /api/companion/v1/model/image/:id",
   "GET /api/companion/v1/reference/:id/thumb",
   "GET /api/companion/v1/reference/:id/display",
   "GET /api/companion/v1/square/:kind/:id",

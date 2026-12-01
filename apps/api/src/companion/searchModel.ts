@@ -11,7 +11,7 @@ import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
 import { TEXT_MODEL, TEXT_MODEL_VERSION } from "@lifer/core/species/textEmbedding.js";
-import { float32ToFloat16Bits } from "@lifer/core/species/galleryEmbeddingsFormat.js";
+import { float16BitsToFloat32, float32ToFloat16Bits } from "@lifer/core/species/galleryEmbeddingsFormat.js";
 import { requireScope } from "../auth/session.js";
 import { statFile } from "../lib/cachedFile.js";
 import { Nullable, Open, replies, withSchemas } from "../lib/schema.js";
@@ -38,7 +38,7 @@ const modelPath = (name: ModelFile) =>
 
 // A file's hash is worked out once per size and modified time: the encoder is 125 MB.
 const hashes = new Map<string, Promise<string>>();
-function sha256Of(file: string, key: string): Promise<string> {
+export function sha256Of(file: string, key: string): Promise<string> {
   let h = hashes.get(key);
   if (!h) {
     h = new Promise<string>((resolve, reject) => {
@@ -134,6 +134,15 @@ export function encodeVector(v: ArrayLike<number>): string {
   return buf.toString("base64");
 }
 
+/** encodeVector's inverse; null unless it holds exactly `dimension` finite numbers. */
+export function decodeVector(b64: string, dimension = VECTOR_DIMENSION): Float32Array | null {
+  const buf = Buffer.from(b64, "base64");
+  if (buf.length !== dimension * 2) return null;
+  const out = new Float32Array(dimension);
+  for (let i = 0; i < dimension; i++) out[i] = float16BitsToFloat32(buf.readUInt16LE(i * 2));
+  return out.every(Number.isFinite) ? out : null;
+}
+
 export async function searchModelRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
@@ -167,7 +176,10 @@ export async function searchModelRoutes(fastify: FastifyInstance): Promise<void>
     "/companion/v1/model/text/:id",
     { preValidation: scope, schema: { params: Type.Object({ id: Type.String({ pattern: "^[a-z-]{1,32}$" }) }) } },
     async (request, reply) => {
-      const entry = (MODEL_FILES as Record<string, (typeof MODEL_FILES)[ModelFile] | undefined>)[request.params.id];
+      // Own keys only: "constructor" is not a model file.
+      const entry = Object.hasOwn(MODEL_FILES, request.params.id)
+        ? MODEL_FILES[request.params.id as ModelFile]
+        : undefined;
       const file = entry && modelPath(request.params.id as ModelFile);
       const st = file ? await statFile(file) : null;
       if (!entry || !file || !st) return reply.code(404).send({ error: "That model file isn't on this computer" });
