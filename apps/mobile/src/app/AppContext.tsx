@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { AppState } from "react-native";
+import { AppState, Appearance } from "react-native";
 import type { PairedHub } from "../connection/pair";
 import { runSync } from "../sync/engine";
 import { setSyncProgress, setSyncRegion } from "../sync/progress";
@@ -296,6 +296,12 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
       },
     };
   }, [mode, db, paired, api, media, smart, settings, sync, run, version, bump, prefs, boot, refreshMeta, stopSyncing]);
+
+  // Native pieces (bars, menus, glass, alerts, the status bar) follow Lifer's own appearance, not the phone's.
+  useEffect(() => {
+    const pref = settings.appearance;
+    Appearance.setColorScheme(pref === "system" ? "auto" : pref === "dark" ? "dark" : "light");
+  }, [settings.appearance]);
 
   if (!value) return null;
   return (

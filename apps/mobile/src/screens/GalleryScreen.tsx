@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
@@ -132,11 +133,17 @@ export function GalleryScreen() {
   // Photos behind the title: white status text, as in Photos.
   const continuousNow = !found && !searchOpen && gridContinuous(view);
   const lightBar = (continuousNow || !chrome.atTop) && !empty;
-  useHeader({
-    title: t("tabs.gallery"),
-    noAccount: !empty,
-    options: { headerShown: empty, statusBarStyle: lightBar || appearance === "dark" ? "light" : "dark" },
-  });
+  useHeader({ title: t("tabs.gallery"), noAccount: !empty, options: { headerShown: empty } });
+  // Native tabs take the status bar from the root stack's Tabs screen, not from this tab's own stack, so the
+  // Gallery sets it there while it is in front and hands it back when it leaves.
+  const barStyle = lightBar || appearance === "dark" ? "light" : "dark";
+  useFocusEffect(
+    useCallback(() => {
+      const root = nav.getParent?.()?.getParent();
+      root?.setOptions({ statusBarStyle: barStyle });
+      return () => root?.setOptions({ statusBarStyle: undefined });
+    }, [nav, barStyle]),
+  );
 
   const shown: (ShapedPhoto | GridPhoto)[] = found ?? photos;
   const open = (index: number) => nav.navigate("Viewer", { ids: shown.map((p) => p.photoId), index });

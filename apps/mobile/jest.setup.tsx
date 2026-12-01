@@ -77,6 +77,7 @@ jest.mock("@shopify/flash-list", () => {
 jest.mock("@react-navigation/native", () => ({
   ...jest.requireActual<object>("@react-navigation/native"),
   useIsFocused: () => true,
+  useFocusEffect: (effect: () => void | (() => void)) => require("react").useEffect(effect, [effect]),
 }));
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },

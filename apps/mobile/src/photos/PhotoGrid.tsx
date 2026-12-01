@@ -129,8 +129,11 @@ export function PhotoGrid({
   const reduceMotion = useReduceMotion();
   // The bars laid over the bottom of a grid that sets its own insets: a row behind them is out of view.
   const bottomCover = manualInset ? safeBottom : 0;
-  const latest = useRef({ grid, columns, width, photos, onVisible, topInset, reduceMotion, bottomCover });
-  latest.current = { grid, columns, width, photos, onVisible, topInset, reduceMotion, bottomCover };
+  // Headings stick below a title laid over the grid. FlashList adds the offset as space above the first row
+  // too, so it is taken out of topInset's spacer below; a grid with no headings has nothing to stick.
+  const stick = stickyTop !== undefined && grid.headings.length > 0 ? stickyTop : undefined;
+  const latest = useRef({ grid, columns, width, photos, onVisible, topInset, reduceMotion, bottomCover, stick });
+  latest.current = { grid, columns, width, photos, onVisible, topInset, reduceMotion, bottomCover, stick };
 
   // The viewer grows out of a tile and flies back into it (zoomOrigin.ts): frames are the layout's own math
   // plus where the list sits in the window, so nothing is measured per tile.
@@ -347,8 +350,9 @@ export function PhotoGrid({
       }
       ListHeaderComponent={
         header || topInset ? (
-          <View onLayout={(e) => (headerHeight.current = e.nativeEvent.layout.height)}>
-            {topInset ? <View style={{ height: topInset }} /> : null}
+          // FlashList's own spacer of the sticky offset follows this view, so the list starts at topInset either way.
+          <View onLayout={(e) => (headerHeight.current = e.nativeEvent.layout.height + (latest.current.stick ?? 0))}>
+            {topInset ? <View style={{ height: Math.max(0, topInset - (stick ?? 0)) }} /> : null}
             {header}
           </View>
         ) : undefined
@@ -356,7 +360,7 @@ export function PhotoGrid({
       ListEmptyComponent={empty}
       stickyHeaderIndices={grid.headings}
       // The list's own copy of the stuck heading hides, or it scrolls on up behind a title laid over the grid.
-      stickyHeaderConfig={stickyTop !== undefined ? { offset: stickyTop, hideRelatedCell: true } : undefined}
+      stickyHeaderConfig={stick !== undefined ? { offset: stick, hideRelatedCell: true } : undefined}
       onViewableItemsChanged={viewable}
       progressViewOffset={topInset}
       drawDistance={dense ? 600 : 400}
