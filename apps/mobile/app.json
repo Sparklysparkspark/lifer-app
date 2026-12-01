@@ -37,7 +37,9 @@
         }
       ],
       "./plugins/withNoMlKit",
-      "./plugins/withOnnxRuntimeBridgeless"
+      "./plugins/withOnnxRuntimeBridgeless",
+      "expo-image",
+      "expo-sharing"
     ],
     "icon": "./assets/icon.png"
   }
