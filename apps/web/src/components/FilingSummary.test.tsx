@@ -56,9 +56,9 @@ beforeEach(() => {
         coverage: 0.95,
         since: null,
         levels: ["year", "date"],
-        examples: ["/Volumes/Samsung T7/Photos/RAW/2024/2024-05-12/IMG_1.CR3"],
-        root: "/Volumes/Samsung T7/Photos",
-        driveLabel: "Samsung T7",
+        examples: ["/Volumes/External SSD/Photos/RAW/2024/2024-05-12/IMG_1.CR3"],
+        root: "/Volumes/External SSD/Photos",
+        driveLabel: "External SSD",
         rule: RAW_RULE,
       },
       {
@@ -80,15 +80,17 @@ beforeEach(() => {
 
 it("says how each kind is filed with real examples, and keeps it", async () => {
   const onChoose = vi.fn();
-  render(<FilingSummary folders={["/Volumes/Samsung T7/Photos", "/Users/me/Pictures/Wildlife"]} onChoose={onChoose} />);
+  render(
+    <FilingSummary folders={["/Volumes/External SSD/Photos", "/Users/me/Pictures/Wildlife"]} onChoose={onChoose} />,
+  );
   expect(post).toHaveBeenCalledWith("/settings/filing-rules/detect", {
-    folders: ["/Volumes/Samsung T7/Photos", "/Users/me/Pictures/Wildlife"],
+    folders: ["/Volumes/External SSD/Photos", "/Users/me/Pictures/Wildlife"],
   });
   const sentence = await screen.findByText(/Looks like you file/);
   expect(sentence.textContent).toBe(
-    "Looks like you file RAWs by date on Samsung T7 and edits by group and species in Pictures › Wildlife since 2021.",
+    "Looks like you file RAWs by date on External SSD and edits by group and species in Pictures › Wildlife since 2021.",
   );
-  expect(screen.getByTitle("/Volumes/Samsung T7/Photos/RAW/2024/2024-05-12/IMG_1.CR3")).toBeTruthy();
+  expect(screen.getByTitle("/Volumes/External SSD/Photos/RAW/2024/2024-05-12/IMG_1.CR3")).toBeTruthy();
   expect(screen.getByTitle("/Users/me/Pictures/Wildlife/Birds/Snowy Owl/IMG_2.jpg")).toBeTruthy();
 
   await waitFor(() => expect(get.mock.calls.some(([path]) => path === "/settings")).toBe(true));

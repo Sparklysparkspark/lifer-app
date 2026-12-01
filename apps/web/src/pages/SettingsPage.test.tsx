@@ -198,7 +198,7 @@ describe("SettingsPage", () => {
       path === "/settings"
         ? Promise.resolve(settings)
         : path === "/storage-volumes"
-          ? Promise.resolve({ volumes: [{ id: "vol-1", label: "Samsung T7", kind: "drive", connected: true }] })
+          ? Promise.resolve({ volumes: [{ id: "vol-1", label: "External SSD", kind: "drive", connected: true }] })
           : path.startsWith("/settings/folder-layout/example")
             ? Promise.resolve({ path: "Birds/Robin/RAW/IMG_1.CR3", sample: true })
             : new Promise(() => {}),
@@ -206,7 +206,7 @@ describe("SettingsPage", () => {
     put.mockImplementation((_path: string, body: unknown) => Promise.resolve({ filingRules: body }));
     renderAt("/settings/library");
     const raws = await screen.findByRole("combobox", { name: "Where Camera RAWs go" });
-    await waitFor(() => expect(within(raws).getByRole("option", { name: "Samsung T7" })).toBeTruthy());
+    await waitFor(() => expect(within(raws).getByRole("option", { name: "External SSD" })).toBeTruthy());
     expect((raws as HTMLSelectElement).value).toBe("same");
 
     fireEvent.change(raws, { target: { value: "vol:vol-1" } });
@@ -216,7 +216,7 @@ describe("SettingsPage", () => {
     });
     expect(
       await screen.findByText(
-        "Samsung T7 \u203a Lifer Originals \u203a Birds \u203a Robin \u203a RAW \u203a IMG_1.CR3",
+        "External SSD \u203a Lifer Originals \u203a Birds \u203a Robin \u203a RAW \u203a IMG_1.CR3",
       ),
     ).toBeTruthy();
     fireEvent.change(raws, { target: { value: "same" } });

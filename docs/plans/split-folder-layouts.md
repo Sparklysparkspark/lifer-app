@@ -55,7 +55,7 @@ reads only the folder and file names, which takes seconds even for a large drive
   the summary says so ("since 2021 you file by species"). Levels it can't name become fixed text or
   are left out, and it says which.
 - **Shows what it found in plain words**, with two real example paths and a confidence note:
-  "Looks like you file RAWs by date on **Samsung T7**, and edits by group and species in
+  "Looks like you file RAWs by date on **External SSD**, and edits by group and species in
   **Pictures › Wildlife**." Buttons: **Keep my structure** (default), **Adjust**, **Use a Lifer
   layout instead**.
 
@@ -89,7 +89,7 @@ Each rule has three parts, every one the user's choice:
 
 "Same as edits" keeps a kind together with edits, so a library that never touches this behaves exactly
 as today and nothing moves until the user changes a rule. A preview under each rule shows a real
-example path, for example `Samsung T7 › Lifer Originals › RAW › 2026 › 2026-11-30 › IMG_1234.CR3` and
+example path, for example `External SSD › Lifer Originals › RAW › 2026 › 2026-11-30 › IMG_1234.CR3` and
 `Library › Birds › Swainson's Hawk › Adjusted › IMG_1234.jpg`.
 
 Stored as `users.filing_rules` (JSON: kind to `{ volumes: uuid[] | "library", layout, topFolder }`),
@@ -123,7 +123,7 @@ kind's layout inside it.
 At import, before any file is copied, Lifer checks every drive the import's rules need:
 
 - **All connected**: the import runs.
-- **One missing**: a prompt names it: "Connect **Samsung T7** for this import's RAWs." It watches for
+- **One missing**: a prompt names it: "Connect **External SSD** for this import's RAWs." It watches for
   the drive and continues by itself the moment it appears. By default the RAWs are held: copied to a
   holding folder on the library drive (with a size check first) and moved onto the drive
   automatically next time it's connected, shown in Activity until done. The prompt also offers **Use
@@ -131,7 +131,7 @@ At import, before any file is copied, Lifer checks every drive the import's rule
 - The import itself never waits on the prompt: the edits keep importing while the user decides.
 
 Later, a species change or Reorganize that needs a disconnected drive queues those moves, shows "12
-files wait for Samsung T7", and finishes them when it's connected. The rest are moved meanwhile.
+files wait for External SSD", and finishes them when it's connected. The rest are moved meanwhile.
 
 ### Several drives for one kind
 
@@ -151,7 +151,7 @@ A rule with more than one drive has a **When there's more than one drive** setti
 
 ### Reorganize
 
-Reorganize applies every rule, previews each kind's moves by drive ("2,140 RAWs to Samsung T7"), and
+Reorganize applies every rule, previews each kind's moves by drive ("2,140 RAWs to External SSD"), and
 queues moves for disconnected drives. Changing a rule back plus Reorganize puts files back.
 
 ## Decided 2026-12-01

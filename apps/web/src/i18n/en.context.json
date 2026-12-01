@@ -2132,7 +2132,7 @@
       "dateLabelPattern": "In the custom folder list: a date folder followed by the trip or place name. {example} is a sample date in the user's format; Kruger is a sample place."
     },
     "piece": "Part of the sentence after \"Looks like you file\": {kind} is RAWs, edits or videos, {levels} a list like \"group and species\". Followed by \"on <drive>\" or \"in <folder>\".",
-    "on": "Before a drive name, as in \"RAWs by date on Samsung T7\".",
+    "on": "Before a drive name, as in \"RAWs by date on External SSD\".",
     "in": "Before a folder name, as in \"edits by species in Pictures > Wildlife\".",
     "since": "After a filing habit: it started in {year}, a four-digit year.",
     "found": "Starts the sentence summarising how the user files photos; a list of habits and a full stop follow.",
