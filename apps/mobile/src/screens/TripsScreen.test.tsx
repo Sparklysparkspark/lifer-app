@@ -103,12 +103,13 @@ describe("TripScreen", () => {
     await barItem("End trip");
   });
 
-  it("the segmented control switches to the trip's photos", async () => {
+  it("opens on the trip's photos, and the segmented control switches to its targets", async () => {
     const h = await started();
     await renderApp(<TripScreen route={{ params: { id: "t1" } }} />, h);
+    expect(await screen.findByText("No photos from this trip yet.")).toBeOnTheScreen();
     const seg = await screen.findByLabelText("Show on this trip");
     await fireEvent(seg, "change", { nativeEvent: { selectedSegmentIndex: 1 } });
-    expect(await screen.findByText("No photos from this trip yet.")).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByText("No photos from this trip yet.")).toBeNull());
   });
 });
 

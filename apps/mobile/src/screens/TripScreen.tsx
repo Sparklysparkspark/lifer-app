@@ -24,7 +24,7 @@ interface Row {
   taxonClass?: string | null;
 }
 type Part = "targets" | "photos";
-const PARTS: Part[] = ["targets", "photos"];
+const PARTS: Part[] = ["photos", "targets"];
 
 /** Trip mode: how far through the region's list you are, the targets left, and the trip's photos. */
 export function TripScreen({ route }: { route: { params: RootParams["Trip"] } }) {
@@ -34,7 +34,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const app = useApp();
-  const [part, setPart] = useState<Part>("targets");
+  const [part, setPart] = useState<Part>("photos");
   const scoped = useScopedPhotos({ tripId: id });
 
   const { data } = useLocal(

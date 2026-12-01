@@ -66,6 +66,14 @@ interface Props {
 const SETTLE = { stiffness: 320, damping: 36, mass: 1, useNativeDriver: true } as const;
 
 /** A virtualized grid with fixed row heights, so 60,000 photos scroll without measuring. */
+// White with a soft shadow so it reads over any photo, on top of the Gallery title's gradient.
+const stuckText = {
+  color: "#ffffff",
+  textShadowColor: "rgba(0,0,0,0.35)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 3,
+} as const;
+
 export function PhotoGrid({
   photos,
   byMonth,
@@ -378,7 +386,7 @@ export function PhotoGrid({
         }
       }}
       scrollEventThrottle={32}
-      renderItem={({ item, index }) =>
+      renderItem={({ item, index, target }) =>
         item.type === "heading" ? (
           <View
             accessible
@@ -388,17 +396,24 @@ export function PhotoGrid({
               justifyContent: "flex-end",
               paddingHorizontal: spacing.page,
               paddingBottom: 6,
-              backgroundColor: colors.canvas,
+              // Stuck at the top it sits in the title's dark gradient over photos, like Photos: no bar, white text.
+              backgroundColor: target === "StickyHeader" ? "transparent" : colors.canvas,
             }}
           >
             <Text
               numberOfLines={lines}
-              style={{ color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }}
+              style={[
+                { color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" },
+                target === "StickyHeader" && stuckText,
+              ]}
             >
               {monthLabel(item.monthKey)}
               {places?.[item.monthKey] ? (
                 <Text
-                  style={{ color: colors.muted, fontSize: type.subheadline.size, fontWeight: "400" }}
+                  style={[
+                    { color: colors.muted, fontSize: type.subheadline.size, fontWeight: "400" },
+                    target === "StickyHeader" && { color: "rgba(255,255,255,0.85)" },
+                  ]}
                 >{`  ${places[item.monthKey]}`}</Text>
               ) : null}
             </Text>
