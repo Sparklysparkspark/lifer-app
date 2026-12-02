@@ -1,10 +1,13 @@
 // Native modules the screens touch, replaced with plain stand-ins; navigation is a recording stub.
 jest.mock("expo-image", () => {
   // The host component name tests look for, plus the cache calls the grid and boot make.
-  const Image = Object.assign((props: object) => require("react").createElement("Image", props), {
-    prefetch: jest.fn(async () => true),
-    configureCache: jest.fn(),
-  });
+  const Image = Object.assign(
+    (props: object) => jest.requireActual<typeof import("react")>("react").createElement("Image", props),
+    {
+      prefetch: jest.fn(async () => true),
+      configureCache: jest.fn(),
+    },
+  );
   return { Image };
 });
 jest.mock("expo-video", () => ({
@@ -86,7 +89,8 @@ jest.mock("@shopify/flash-list", () => {
 jest.mock("@react-navigation/native", () => ({
   ...jest.requireActual<object>("@react-navigation/native"),
   useIsFocused: () => true,
-  useFocusEffect: (effect: () => void | (() => void)) => require("react").useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
 }));
 jest.mock("expo-location", () => ({
   Accuracy: { Balanced: 3 },
