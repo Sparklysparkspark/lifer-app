@@ -436,6 +436,10 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   },
   "/photos/{id}/video": { get: { summary: "Video file (supports Range requests)", binary: "video/*" } },
   "/photos/{id}/audio": { get: { summary: "Sound recording file (supports Range requests)", binary: "audio/*" } },
+  "/cover-clips/{key}/video": {
+    get: { summary: "A video cover's short loop (supports Range requests)", binary: "video/mp4" },
+  },
+  "/cover-clips/{key}/poster": { get: { summary: "A video cover's poster frame", binary: "image/jpeg" } },
   "/photos/{id}/frame": {
     post: {
       summary: "Save one frame of a video as a new photo",
