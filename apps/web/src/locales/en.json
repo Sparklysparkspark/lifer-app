@@ -3211,7 +3211,7 @@
         "stopped": "Stopped. Files already in progress were still added.",
         "description": "Your files stay where they are unless \"Move photos into my library\" is on.",
         "progress": "Photos: {photos} of {totalPhotos}, RAW files: {raws} of {totalRaws}",
-        "leftOutSoFar": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} left out so far"
+        "leftOutSoFar": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} skipped so far"
       },
       "summary": {
         "added": "Added {count, plural, one {# photo} other {# photos}}{known, plural, =0 {} other { (# already in Lifer)}}{raws, plural, =0 {} one { and matched # RAW file} other { and matched # RAW files}}.",
@@ -3223,7 +3223,7 @@
         "rawsUnmatched": "{count, plural, one {# RAW file} other {# RAW files}} couldn't be matched to a photo.",
         "missingReferenceData": "{count, plural, one {# species is} other {# species are}} missing reference photos and descriptions. <a>See which regions restore them</a>.",
         "unreadable": "{count, plural, one {# photo} other {# photos}} couldn't be read",
-        "notWildlife": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} left out. <a>See them</a>",
+        "notWildlife": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} skipped. <a>See them</a>",
         "maybeWildlife": "{count, plural, one {# photo} other {# photos}} may show wildlife. <a>Check them</a>"
       },
       "unmatched": {
@@ -3252,7 +3252,7 @@
       },
       "leftOut": {
         "label": "Photos without wildlife",
-        "description": "{count, plural, one {# photo} other {# photos}} a folder import left out. Import any of them anyway.",
+        "description": "{count, plural, one {# photo} other {# photos}} a folder import skipped. Import any of them anyway.",
         "notWildlife": "No wildlife",
         "maybeWildlife": "Maybe wildlife",
         "groupCount": "{label} ({count, number})",

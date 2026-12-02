@@ -118,7 +118,7 @@ describe("Photos without wildlife", () => {
         </ToastContext.Provider>
       </MemoryRouter>,
     );
-    expect(await screen.findByText("3,226 photos a folder import left out. Import any of them anyway.")).toBeTruthy();
+    expect(await screen.findByText("3,226 photos a folder import skipped. Import any of them anyway.")).toBeTruthy();
     expect(screen.queryByText("Photos set aside")).toBeNull();
     expect(screen.getByRole("button", { name: "Maybe wildlife (12)" }).getAttribute("aria-expanded")).toBe("false");
     expect(await screen.findByText("Looks like a landscape")).toBeTruthy();
