@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { pool } from "@lifer/core/db.js";
+import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
 import { mapSmartRules } from "./smartRules.js";
 import type { AlbumChange, ChangeSet, LightroomFlag, PhotoChange, Unmapped } from "./types.js";
@@ -133,6 +134,17 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
   return { byPath, byName };
 }
 
+// A file's folder and stem: a RAW and its edited JPEG share one.
+const stemKey = (p: string) => pathKey(path.join(path.dirname(p), stemOf(path.basename(p))));
+
+async function leftOutStems(userId: string): Promise<Set<string>> {
+  const res = await pool.query<{ path: string }>(
+    `SELECT path FROM set_aside_files WHERE user_id = $1 AND status IN ('not_wildlife', 'maybe_wildlife')`,
+    [userId],
+  );
+  return new Set(res.rows.map((r) => stemKey(r.path)));
+}
+
 /** Reads the catalogue at `file` and works out what it would change for this user's Lifer library. */
 export async function readCatalog(file: string, userId: string): Promise<ChangeSet> {
   const { db, cleanup } = await openReadOnly(file);
@@ -200,7 +212,17 @@ export async function readCatalog(file: string, userId: string): Promise<ChangeS
     }
 
     const { albums, unmapped } = await readCollections(db, byImage);
-    return { photos, albums, unmapped, notInLifer, total: photos.length };
+    // Photos a folder import left out as not wildlife, and their RAWs, aren't waiting to be added.
+    const leftOut = await leftOutStems(userId);
+    const waiting = notInLifer.filter((p) => !leftOut.has(stemKey(p)));
+    return {
+      photos,
+      albums,
+      unmapped,
+      notInLifer: waiting,
+      noWildlife: notInLifer.length - waiting.length,
+      total: photos.length,
+    };
   } finally {
     db.close();
     await cleanup();

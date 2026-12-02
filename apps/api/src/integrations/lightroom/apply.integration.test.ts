@@ -94,6 +94,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
       ],
       unmapped: [],
       notInLifer: [],
+      noWildlife: 0,
       total: 2,
     };
     const result = await mod.applyChangeSet(ctx, USER, cs, new Set(ALL), false);
@@ -116,6 +117,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
       albums: [],
       unmapped: [],
       notInLifer: [],
+      noWildlife: 0,
       total: 1,
     };
     await mod.applyChangeSet(ctx, USER, cs, new Set<Group>(["ratings"]), true);

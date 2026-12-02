@@ -190,6 +190,10 @@ describe.skipIf(!url)("set-aside photos", () => {
     const ignored = await call("POST", "/api/library/ignore", { contentHash: untagged.contentHash });
     expect(ignored.statusCode).toBe(200);
     expect(await rows()).toEqual([]);
-    expect((await call("GET", "/api/library/set-aside")).json()).toEqual({ total: 0, files: [] });
+    expect((await call("GET", "/api/library/set-aside")).json()).toEqual({
+      total: 0,
+      files: [],
+      leftOut: { notWildlife: 0, maybeWildlife: 0 },
+    });
   }, 60_000);
 });

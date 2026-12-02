@@ -142,6 +142,23 @@ describe.skipIf(!url)("readCatalog", () => {
     ]);
   });
 
+  it("counts a photo a folder import left out as not wildlife apart, its RAW too", async () => {
+    const file = path.join(dir, "left-out.lrcat");
+    build(file);
+    await db.query(
+      `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
+       VALUES ($1, $2, '/photos', 'h', 'not_wildlife', false, true, 'skip', 2)`,
+      [USER, path.normalize("/photos/2024/pond/IMG_0003.jpg")],
+    );
+    try {
+      const set = await readCatalog(file, USER);
+      expect(set.notInLifer).toEqual([]);
+      expect(set.noWildlife).toBe(1);
+    } finally {
+      await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+    }
+  });
+
   it("never changes the catalogue, even one Lightroom has open", async () => {
     const file = path.join(dir, "locked.lrcat");
     build(file);

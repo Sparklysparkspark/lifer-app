@@ -22,6 +22,7 @@ const set = (photos: PhotoChange[], over: Partial<ChangeSet> = {}): ChangeSet =>
   albums: [],
   unmapped: [],
   notInLifer: [],
+  noWildlife: 0,
   total: photos.length,
   ...over,
 });

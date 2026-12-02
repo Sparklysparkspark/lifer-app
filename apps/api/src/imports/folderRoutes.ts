@@ -24,6 +24,7 @@ const Progress = Type.Object({
   alreadyHad: Type.Optional(Type.Integer()),
   skipped: Type.Optional(Type.Integer()),
   needReview: Type.Optional(Type.Integer()),
+  notWildlife: Type.Optional(Type.Integer({ description: "Photos left out because they show no wildlife" })),
   error: Type.Optional(Nullable(Type.String())),
   cancelled: Type.Optional(Type.Boolean()),
   files: Type.Optional(

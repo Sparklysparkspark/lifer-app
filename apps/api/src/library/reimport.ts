@@ -24,7 +24,12 @@ import {
 } from "../uploads/exif.js";
 import { computeContentHash } from "../uploads/fileFingerprint.js";
 import { resolveSpeciesFolderName } from "../uploads/speciesFolderName.js";
-import { ACCEPTED_PHOTO_EXTENSIONS, isRawFile, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
+import {
+  ACCEPTED_PHOTO_EXTENSIONS,
+  isRawFile,
+  sniffPhotoFormat,
+  VENDOR_RAW_EXTENSIONS,
+} from "@lifer/core/uploads/formats.js";
 import { uploadWorkDir } from "../lib/uploadWorkDir.js";
 import {
   matchSpeciesByKeywords,
@@ -42,6 +47,11 @@ import type { CullMarksOption } from "@lifer/shared";
 import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
 import { matchingSourceRaw } from "../trips/import.js";
 import { walkFiles } from "./walkFiles.js";
+import { readFile } from "node:fs/promises";
+import { computeEmbedding } from "@lifer/core/species/embeddings.js";
+import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
+import { checkSubject } from "../species/wildlifeCheck.js";
+import { prepareWorkingImage } from "../uploads/workingImage.js";
 
 const PHOTO_EXTENSIONS = new Set(ACCEPTED_PHOTO_EXTENSIONS);
 
@@ -85,7 +95,10 @@ export type JpegOutcome =
   | { status: "ignored" }
   /** Rejected in a culling app, and the reimport was set to skip those. */
   | { status: "rejected" }
-  | { status: "unrecognized"; candidates: string[]; contentHash: string }
+  /** wildlifeChecked: the no-wildlife check ran (or was waived) and kept it, so it isn't run again. */
+  | { status: "unrecognized"; candidates: string[]; contentHash: string; wildlifeChecked?: boolean }
+  /** No wildlife in it (sure), or probably none: left out, never filed or listed for review. */
+  | { status: "not-wildlife"; sure: boolean; looksLike: string | null; candidates: string[]; contentHash: string }
   | { status: "ambiguous"; scientificNames: string[]; candidates: string[]; contentHash: string };
 
 // "Don't ask about this file again", keyed by content hash so it survives moves and renames.
@@ -204,6 +217,70 @@ async function forcedSpecies(speciesId: string): Promise<KeywordMatchedSpecies[]
   return res.rows as KeywordMatchedSpecies[];
 }
 
+/** What an earlier walk or the person settled about this photo's subject (by content hash): left out,
+ *  or checked and kept (status unrecognized), so the detector isn't run on it again. */
+async function knownSubject(
+  userId: string,
+  contentHash: string,
+): Promise<{ status: "not_wildlife" | "maybe_wildlife" | "unrecognized"; looks_like: string | null } | null> {
+  const res = await pool.query(
+    `SELECT status, looks_like FROM set_aside_files
+      WHERE user_id = $1 AND content_hash = $2 AND (status IN ('not_wildlife', 'maybe_wildlife') OR wildlife_checked)
+      ORDER BY wildlife_checked DESC LIMIT 1`,
+    [userId, contentHash],
+  );
+  return res.rows[0] ?? null;
+}
+
+/** For a photo nothing names: the no-wildlife check (unless already done), then a suggestion from its
+ *  region. One decode for both; the detector and vectors are remembered by the bytes. */
+async function lookAtUnnamedPhoto(
+  userId: string,
+  absolutePath: string,
+  tags: ExifTags,
+  check: boolean,
+): Promise<{
+  leftOut?: { status: "not-wildlife"; sure: boolean; looksLike: string | null };
+  checked: boolean;
+  filing: Awaited<ReturnType<typeof proposeIdentificationForFile>>;
+}> {
+  const gps = await extractExif(absolutePath, tags);
+  // Without the text model the check can't run: the photo goes on as before, unchecked.
+  check &&= isTextModelDownloaded();
+  if (!check)
+    return {
+      checked: false,
+      filing: await proposeIdentificationForFile(userId, absolutePath, gps.lat, gps.lon, gps.takenAt),
+    };
+  const format = await sniffPhotoFormat(absolutePath);
+  const working = format ? await prepareWorkingImage(absolutePath, format) : null;
+  try {
+    const bytes = await readFile(working?.inferencePath ?? absolutePath);
+    const embedding = await computeEmbedding(bytes).catch(() => null);
+    const subject = embedding ? await checkSubject(bytes, embedding) : null;
+    if (subject?.notWildlife)
+      return {
+        leftOut: { status: "not-wildlife", sure: true, looksLike: subject.notWildlife.looksLike },
+        checked: true,
+        filing: null,
+      };
+    // Uncertain: left out of review too, but listed apart so a distant bird isn't lost.
+    if (subject?.maybeNotWildlife)
+      return {
+        leftOut: { status: "not-wildlife", sure: false, looksLike: subject.maybeNotWildlife.looksLike },
+        checked: true,
+        filing: null,
+      };
+    const filing = await proposeIdentificationForFile(userId, absolutePath, gps.lat, gps.lon, gps.takenAt, {
+      bytes,
+      subject,
+    });
+    return { checked: !!embedding, filing };
+  } finally {
+    await working?.release();
+  }
+}
+
 export async function recoverJpeg(
   userId: string,
   absolutePath: string,
@@ -266,12 +343,26 @@ export async function recoverJpeg(
   // Nothing in its name or tags: a confident match from its own region's checklist files it as
   // "suggested", for the user to confirm later; anything less waits in the unrecognized list.
   let filing: Awaited<ReturnType<typeof proposeIdentificationForFile>> = null;
+  let wildlifeChecked = false;
   if (matchedRows.length === 0 && !forcedSpeciesId) {
-    const gps = await extractExif(absolutePath, tags);
-    filing = await proposeIdentificationForFile(userId, absolutePath, gps.lat, gps.lon, gps.takenAt);
+    // Checked before anything is suggested, as a single photo's import does: a family or landscape
+    // shot is left out instead of filed as a species or listed for review.
+    const known = await knownSubject(userId, contentHash);
+    if (known && known.status !== "unrecognized")
+      return {
+        status: "not-wildlife",
+        sure: known.status === "not_wildlife",
+        looksLike: known.looks_like,
+        candidates,
+        contentHash,
+      };
+    const looked = await lookAtUnnamedPhoto(userId, absolutePath, tags, !known);
+    if (looked.leftOut) return { ...looked.leftOut, candidates, contentHash };
+    wildlifeChecked = !!known || looked.checked;
+    filing = looked.filing;
     if (filing) matchedRows = await forcedSpecies(filing.speciesId);
   }
-  if (matchedRows.length === 0) return { status: "unrecognized", candidates, contentHash };
+  if (matchedRows.length === 0) return { status: "unrecognized", candidates, contentHash, wildlifeChecked };
 
   const byName = groupByScientificName(matchedRows);
 

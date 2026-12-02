@@ -20,6 +20,8 @@ export interface Preview {
   total: number;
   matched: number;
   notInLifer: number;
+  /** Left out by a folder import as not wildlife. */
+  noWildlife: number;
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
   /** Colour labels and captions are in the catalogue but have nowhere to go in Lifer. */
@@ -110,6 +112,7 @@ export function buildPreview(cs: ChangeSet): Preview {
     total: cs.total,
     matched: here.length,
     notInLifer: cs.notInLifer.length,
+    noWildlife: cs.noWildlife,
     groups: [
       row("ratings", ratings),
       row("flags", flags),

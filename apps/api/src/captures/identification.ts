@@ -20,6 +20,7 @@ import { clusterForImport } from "@lifer/shared";
 import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { regionAt } from "../regions/regionAt.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
+import { unlessLikelyMatch, unsureWithoutAnimal, type SubjectCheck } from "../species/wildlifeCheck.js";
 
 type Db = Pool | PoolClient;
 
@@ -64,6 +65,9 @@ export async function proposeIdentificationForFile(
   lat: number | null,
   lon: number | null,
   takenAt: Date | null,
+  /** The photo's inference bytes, when the caller already read them, and its no-wildlife check:
+   *  without a sign of an animal no match is confident enough to file (wildlifeCheck.ts). */
+  seen: { bytes: Buffer; subject: SubjectCheck | null } | null = null,
 ): Promise<(FilingDecision & { regionId: string }) | null> {
   if (lat == null || lon == null) return null;
   let working: WorkingImage | null = null;
@@ -75,10 +79,17 @@ export async function proposeIdentificationForFile(
     if (enabled.rows[0]?.species_suggest_enabled === false) return null;
     const region = await regionAt(lat, lon);
     if (!region) return null;
-    const format = await sniffPhotoFormat(filePath);
-    if (format) working = await prepareWorkingImage(filePath, format);
-    const bytes = await readFile(working?.inferencePath ?? filePath);
-    const ranked = await suggestSpecies(pool, userId, bytes, region.id, 5, takenAt, { priority: "background" });
+    let bytes = seen?.bytes;
+    if (!bytes) {
+      const format = await sniffPhotoFormat(filePath);
+      if (format) working = await prepareWorkingImage(filePath, format);
+      bytes = await readFile(working?.inferencePath ?? filePath);
+    }
+    let ranked = await suggestSpecies(pool, userId, bytes, region.id, 5, takenAt, { priority: "background" });
+    if (seen?.subject) {
+      if (seen.subject.invertebrate) ranked = unlessLikelyMatch(ranked);
+      ranked = unsureWithoutAnimal(ranked, seen.subject);
+    }
     const decision = await decideFiling(ranked, region.id);
     return decision && { ...decision, regionId: region.id };
   } catch {

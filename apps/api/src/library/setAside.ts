@@ -49,21 +49,23 @@ export async function noteOutcome(
   ctx: ImportContext,
   versions: Versions,
 ): Promise<void> {
-  if (outcome.status !== "ambiguous" && outcome.status !== "unrecognized") {
+  if (outcome.status !== "ambiguous" && outcome.status !== "unrecognized" && outcome.status !== "not-wildlife") {
     await pool.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND path = $2`, [userId, absolutePath]);
     return;
   }
   const tag = await recoveredVolumeTag(userId, absolutePath, ctx.volumeContext, false, ctx.foreign);
   await pool.query(
     `INSERT INTO set_aside_files (user_id, path, root, volume_id, volume_relative_path, volume_walk, content_hash,
-       status, scientific_names, keywords, organize, foreign_folder, cull_option, matcher_version, catalog_version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       status, scientific_names, keywords, organize, foreign_folder, cull_option, matcher_version, catalog_version,
+       looks_like, wildlife_checked)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
      ON CONFLICT (user_id, path) DO UPDATE SET
        root = EXCLUDED.root, volume_id = EXCLUDED.volume_id, volume_relative_path = EXCLUDED.volume_relative_path,
        volume_walk = EXCLUDED.volume_walk, status = EXCLUDED.status, scientific_names = EXCLUDED.scientific_names,
        keywords = EXCLUDED.keywords, organize = EXCLUDED.organize, foreign_folder = EXCLUDED.foreign_folder,
        cull_option = EXCLUDED.cull_option, matcher_version = EXCLUDED.matcher_version,
-       catalog_version = EXCLUDED.catalog_version, last_tried_at = now(),
+       catalog_version = EXCLUDED.catalog_version, last_tried_at = now(), looks_like = EXCLUDED.looks_like,
+       wildlife_checked = EXCLUDED.wildlife_checked,
        -- A guess about other bytes (the file was edited since) no longer applies.
        suggestion = CASE WHEN set_aside_files.content_hash = EXCLUDED.content_hash THEN set_aside_files.suggestion END,
        content_hash = EXCLUDED.content_hash`,
@@ -75,7 +77,7 @@ export async function noteOutcome(
       tag.volumeRelativePath,
       ctx.volumeContext != null,
       outcome.contentHash,
-      outcome.status,
+      outcome.status === "not-wildlife" ? (outcome.sure ? "not_wildlife" : "maybe_wildlife") : outcome.status,
       outcome.status === "ambiguous" ? outcome.scientificNames : [],
       outcome.candidates,
       ctx.organize,
@@ -83,6 +85,8 @@ export async function noteOutcome(
       ctx.cullOption,
       versions.matcher,
       versions.catalog,
+      outcome.status === "not-wildlife" ? outcome.looksLike : null,
+      outcome.status === "unrecognized" && !!outcome.wildlifeChecked,
     ],
   );
 }
@@ -196,7 +200,8 @@ async function tryAgain(
   }
 }
 
-const STALE = `(matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)`;
+// Photos left out as not wildlife wait for the person ("Import anyway"), never a retry.
+const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2))`;
 const BATCH = 100;
 // Jobs that rewrite paths or the catalog under a retry's feet, or a walk that writes these rows.
 const PAUSE_JOBS = [
@@ -268,12 +273,13 @@ async function tick(): Promise<void> {
 
 const POLL_MS = 60_000;
 
+const retrySoon = () => void tick().catch((err: unknown) => log.warn({ err }, "[set-aside] check failed"));
+
 /** Tries set-aside files again now and whenever the matcher, the catalog (an update applied) or a
  *  drive (plugged back in) changes. A look a minute is one small query. */
 export function startSetAsideRetries(): void {
-  const look = () => void tick().catch((err: unknown) => log.warn({ err }, "[set-aside] check failed"));
-  setInterval(look, POLL_MS).unref();
-  look();
+  setInterval(retrySoon, POLL_MS).unref();
+  retrySoon();
 }
 
 /** Imports set-aside files as the species the user picked. Returns how many left the list. */
@@ -303,7 +309,13 @@ const SetAsideFile = Type.Object({
   id: Uuid(),
   path: Type.String({ description: "Where the file was when last tried" }),
   contentHash: Type.String(),
-  status: Type.Union([Type.Literal("ambiguous"), Type.Literal("unrecognized")]),
+  status: Type.Union([
+    Type.Literal("ambiguous"),
+    Type.Literal("unrecognized"),
+    Type.Literal("not_wildlife"),
+    Type.Literal("maybe_wildlife"),
+  ]),
+  looksLike: Nullable(Type.String({ description: "What a photo left out as not wildlife looks like instead" })),
   keywords: Type.Array(Type.String(), { description: "The tags it carries" }),
   matchedTags: Type.Array(Type.String(), { description: "Its tags that name the species it could be" }),
   candidates: Type.Array(
@@ -321,12 +333,33 @@ const STILL_SET_ASIDE = `f.user_id = $1
   AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash)
   AND NOT EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
 
-export async function setAsideCount(userId: string): Promise<number> {
+const STATUSES = {
+  review: ["ambiguous", "unrecognized"],
+  notWildlife: ["not_wildlife"],
+  maybeWildlife: ["maybe_wildlife"],
+} as const;
+type Kind = keyof typeof STATUSES;
+
+/** Photos waiting for a species: the Review badge. Those left out as not wildlife don't count. */
+export async function setAsideCount(userId: string, kind: Kind = "review"): Promise<number> {
   const res = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${STILL_SET_ASIDE}`,
-    [userId],
+    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${STILL_SET_ASIDE} AND f.status = ANY($2)`,
+    [userId, STATUSES[kind]],
   );
   return res.rows[0].n;
+}
+
+/** Hands photos left out as not wildlife back to the import, unchecked: they're tried in the
+ *  background (filed when a species matches, else listed for review). Returns how many. */
+export async function importAnyway(userId: string, ids: string[] | null, kind: Kind | null): Promise<number> {
+  const res = await pool.query(
+    `UPDATE set_aside_files SET status = 'unrecognized', wildlife_checked = true, looks_like = NULL, matcher_version = 0
+      WHERE user_id = $1 AND status IN ('not_wildlife', 'maybe_wildlife')
+        AND ($2::uuid[] IS NULL OR id = ANY($2)) AND ($3::text[] IS NULL OR status = ANY($3))`,
+    [userId, ids, kind ? STATUSES[kind] : null],
+  );
+  if (res.rowCount) retrySoon();
+  return res.rowCount ?? 0;
 }
 
 export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
@@ -337,24 +370,47 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        querystring: Type.Object({ offset: Type.Optional(Type.Integer({ minimum: 0 })) }),
-        response: replies(Type.Object({ total: Type.Integer(), files: Type.Array(SetAsideFile) })),
+        querystring: Type.Object({
+          offset: Type.Optional(Type.Integer({ minimum: 0 })),
+          kind: Type.Optional(
+            Type.Union([Type.Literal("review"), Type.Literal("notWildlife"), Type.Literal("maybeWildlife")], {
+              description: "Waiting for a species (the default), or left out as not wildlife, sure or maybe",
+            }),
+          ),
+          q: Type.Optional(Type.String({ maxLength: 200, description: "Only paths containing this" })),
+        }),
+        response: replies(
+          Type.Object({
+            total: Type.Integer({ description: "Files of this kind matching q" }),
+            files: Type.Array(SetAsideFile),
+            leftOut: Type.Object({ notWildlife: Type.Integer(), maybeWildlife: Type.Integer() }),
+          }),
+        ),
       },
     },
     async (request) => {
       const userId = request.user!.id;
+      const kind = request.query.kind ?? "review";
+      // Escaped, so a typed % or _ matches itself.
+      const q = request.query.q?.trim() ? `%${request.query.q.trim().replace(/[\\%_]/g, "\\$&")}%` : null;
+      const matching = `${STILL_SET_ASIDE} AND f.status = ANY($2) AND ($3::text IS NULL OR f.path ILIKE $3)`;
       const files = await pool.query<{
         id: string;
         path: string;
         content_hash: string;
-        status: "ambiguous" | "unrecognized";
+        status: Static<typeof SetAsideFile>["status"];
+        looks_like: string | null;
         keywords: string[];
         scientific_names: string[];
         suggestion: Static<typeof Suggestion> | null;
       }>(
-        `SELECT id, path, content_hash, status, keywords, scientific_names, suggestion FROM set_aside_files f
-          WHERE ${STILL_SET_ASIDE} ORDER BY path LIMIT ${PAGE} OFFSET $2`,
-        [userId, request.query.offset ?? 0],
+        `SELECT id, path, content_hash, status, looks_like, keywords, scientific_names, suggestion FROM set_aside_files f
+          WHERE ${matching} ORDER BY path LIMIT ${PAGE} OFFSET $4`,
+        [userId, STATUSES[kind], q, request.query.offset ?? 0],
+      );
+      const total = await pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${matching}`,
+        [userId, STATUSES[kind], q],
       );
       const names = [...new Set(files.rows.flatMap((f) => f.scientific_names))];
       const species = await pool.query<{ id: string; scientific_name: string; common_name: string | null }>(
@@ -372,12 +428,17 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         [files.rows.map((f) => f.id)],
       );
       return {
-        total: await setAsideCount(userId),
+        total: total.rows[0].n,
+        leftOut: {
+          notWildlife: await setAsideCount(userId, "notWildlife"),
+          maybeWildlife: await setAsideCount(userId, "maybeWildlife"),
+        },
         files: files.rows.map((f) => ({
           id: f.id,
           path: f.path,
           contentHash: f.content_hash,
           status: f.status,
+          looksLike: f.looks_like,
           keywords: f.keywords,
           matchedTags: matched.rows.filter((m) => m.id === f.id).map((m) => m.tag),
           candidates: species.rows
@@ -401,6 +462,29 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       const where = row.rows[0] ? await locate(row.rows[0]) : null;
       if (!where || where === "gone") return reply.code(404).send({ error: "Not found" });
       return sendFilePreview(where.path, reply, 300);
+    },
+  );
+
+  // "Import anyway" on photos left out as not wildlife: some by id, or a whole group.
+  app.post(
+    "/library/set-aside/import-anyway",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          {
+            ids: Type.Optional(Type.Array(Uuid(), { minItems: 1, maxItems: 500 })),
+            kind: Type.Optional(Type.Union([Type.Literal("notWildlife"), Type.Literal("maybeWildlife")])),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Type.Object({ queued: Type.Integer({ description: "Photos handed back to the import" }) })),
+      },
+    },
+    async (request, reply) => {
+      const { ids, kind } = request.body;
+      if (!ids && !kind) return reply.code(400).send({ error: "Pick photos or a group" });
+      return { queued: await importAnyway(request.user!.id, ids ?? null, kind ?? null) };
     },
   );
 

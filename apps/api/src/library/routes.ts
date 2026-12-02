@@ -69,6 +69,10 @@ interface ReimportExtra {
   jpegsRejected: number;
   /** Rejected in a culling app and recovered hidden. */
   jpegsHidden: number;
+  /** No wildlife in them: left out, listed apart in Photos set aside. */
+  jpegsNotWildlife: number;
+  /** Probably no wildlife: left out too, listed apart so they can be imported. */
+  jpegsMaybeWildlife: number;
   // Unrecognized and ambiguous files form one review list; both can be ignored so they stop
   // resurfacing.
   unmatched: UnmatchedFile[];
@@ -98,6 +102,8 @@ function freshExtra(): ReimportExtra {
     jpegsIgnored: 0,
     jpegsRejected: 0,
     jpegsHidden: 0,
+    jpegsNotWildlife: 0,
+    jpegsMaybeWildlife: 0,
     unmatched: [],
     rawsRecovered: 0,
     rawsAlreadyKnown: 0,
@@ -237,6 +243,9 @@ async function runReimportJob(
           job.jpegsMoved++;
         } else if (outcome.status === "ignored") {
           job.jpegsIgnored++;
+        } else if (outcome.status === "not-wildlife") {
+          if (outcome.sure) job.jpegsNotWildlife++;
+          else job.jpegsMaybeWildlife++;
         } else if (outcome.status === "unrecognized") {
           tagsByPath.set(relativePath, outcome.candidates);
           job.unmatched.push({ relativePath, contentHash: outcome.contentHash, scientificNames: null });
@@ -435,6 +444,7 @@ export function folderImportProgress(userId: string) {
     imported: s.jpegsRecovered + s.rawsRecovered,
     alreadyHad: s.jpegsAlreadyKnown + s.rawsAlreadyKnown,
     skipped: s.jpegsRejected + s.jpegsIgnored,
+    notWildlife: s.jpegsNotWildlife + s.jpegsMaybeWildlife,
     needReview: s.unmatched.length + s.rawsUnmatched,
     error: s.error,
     cancelled: s.cancelled,
