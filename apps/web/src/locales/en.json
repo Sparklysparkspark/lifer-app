@@ -3055,6 +3055,7 @@
           "group": "Group (Birds, Mammals...)",
           "order": "Order",
           "family": "Family",
+          "genus": "Genus",
           "species": "Species"
         }
       },
@@ -5682,7 +5683,8 @@
       "place": "place",
       "fixed": "Folder “{name}”",
       "datePattern": "Date ({example})",
-      "dateLabelPattern": "Date and trip or place ({example} Kruger)"
+      "dateLabelPattern": "Date and trip or place ({example} Kruger)",
+      "genus": "genus"
     },
     "detectedKinds": {
       "raw": "RAWs",
@@ -5757,6 +5759,13 @@
       "edit": "{count, plural, one {# edit} other {# edits}}",
       "video": "{count, plural, one {# video} other {# videos}}",
       "audio": "{count, plural, one {# sound recording} other {# sound recordings}}"
+    },
+    "naming": {
+      "label": "{taxon} folders",
+      "lifer": "Lifer's names",
+      "mine": "As my folders do it",
+      "common": "English names",
+      "numbered": "Numbered in field-guide order"
     }
   }
 }

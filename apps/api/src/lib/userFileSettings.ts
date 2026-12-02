@@ -3,6 +3,7 @@ import {
   DEFAULT_KEEP_FREE_GB,
   FILING_KINDS,
   isLayoutLevel,
+  parseFolderNaming,
   type FilingRule,
   type FilingRules,
 } from "@lifer/shared";
@@ -36,6 +37,7 @@ export function parseFilingRule(v: unknown): FilingRule | null {
         ? r.keepFreeGb
         : DEFAULT_KEEP_FREE_GB,
     folder: text(r.folder),
+    ...(parseFolderNaming(r.naming) ? { naming: parseFolderNaming(r.naming) } : {}),
   };
 }
 

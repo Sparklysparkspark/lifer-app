@@ -3,12 +3,15 @@ import { useTranslation } from "react-i18next";
 import {
   FOLDER_LAYOUT_PRESETS,
   FOLDER_LEVELS,
+  NAMED_LEVELS,
   filingRuleFor,
   folderLayoutPreset,
   type FilingKind,
   type FilingRule,
   type FilingRules,
   type FolderLayoutPreset,
+  type NamedLevel,
+  type NamingStyle,
 } from "@lifer/shared";
 import { api, apiPath } from "../../api/client";
 import FormMessage from "../../components/FormMessage";
@@ -25,6 +28,7 @@ import {
   FILING_KIND_ORDER,
   KIND_HINT,
   KIND_LABEL,
+  LEVEL_WORD,
   PRESET_LABEL,
   levelLabel,
   whereSegments,
@@ -209,6 +213,7 @@ function KindRow({
               label={(level) => levelLabel(level, t)}
             />
           )}
+          <NamingPickers rule={rule} disabled={saving} onChange={onChange} />
           {example && (
             <p className="text-footnote text-muted">
               {t(
@@ -228,6 +233,74 @@ function KindRow({
         </>
       )}
     </SettingRow>
+  );
+}
+
+const NAMING_LABEL: Record<NamingStyle | "lifer", string> = {
+  lifer: "filing.naming.lifer",
+  mine: "filing.naming.mine",
+  common: "filing.naming.common",
+  numbered: "filing.naming.numbered",
+  scientific: "filing.naming.lifer",
+};
+// Lifer's own names are already scientific for orders and families; English names exist for bird families.
+const NAMING_OPTIONS: Record<NamedLevel, Array<NamingStyle | "lifer">> = {
+  group: ["lifer"],
+  order: ["lifer", "numbered"],
+  family: ["lifer", "common", "numbered"],
+  genus: ["lifer"],
+  species: ["lifer"],
+};
+
+// Offered once Lifer has read the person's folders for that level.
+const MINE: NamingStyle[] = ["mine"];
+
+/** How each taxon level in the layout names its folders: Lifer's way, a preset, or the way the
+ *  person's own folders do it once Lifer has read them. */
+function NamingPickers({
+  rule,
+  disabled,
+  onChange,
+}: {
+  rule: FilingRule;
+  disabled: boolean;
+  onChange: (rule: FilingRule) => void;
+}) {
+  const { t } = useTranslation();
+  const levels = NAMED_LEVELS.filter((l) => rule.layout.includes(l));
+  const shown = levels.filter((l) => NAMING_OPTIONS[l].length > 1 || rule.naming?.[l]);
+  if (shown.length === 0) return null;
+  function choose(level: NamedLevel, value: NamingStyle | "lifer") {
+    const naming = { ...rule.naming };
+    const had = naming[level];
+    if (value === "lifer") delete naming[level];
+    // The learned pattern and folders stay, so "As my folders do it" can be picked again.
+    else naming[level] = { style: value, pattern: had?.pattern ?? null, folders: had?.folders ?? {} };
+    onChange({ ...rule, naming });
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {shown.map((level) => {
+        const own = rule.naming?.[level];
+        const learned = !!own && (own.pattern != null || Object.keys(own.folders).length > 0);
+        const options = [...NAMING_OPTIONS[level], ...(learned ? MINE : [])];
+        return (
+          <Select
+            key={level}
+            label={t("filing.naming.label", { taxon: t(LEVEL_WORD[level]) })}
+            value={own?.style ?? "lifer"}
+            disabled={disabled}
+            onChange={(e) => choose(level, e.target.value as NamingStyle | "lifer")}
+          >
+            {options.map((o) => (
+              <option key={o} value={o}>
+                {t(NAMING_LABEL[o])}
+              </option>
+            ))}
+          </Select>
+        );
+      })}
+    </div>
   );
 }
 
@@ -371,6 +444,8 @@ function useExample(rule: FilingRule | null, kind: FilingKind) {
   const layout = rule?.layout.join(",") ?? "";
   const topFolder = rule?.topFolder ?? "";
   const subfolder = rule ? String(rule.subfolder) : "";
+  // The example reads the saved naming, so it refreshes when a level's style changes.
+  const naming = JSON.stringify(Object.entries(rule?.naming ?? {}).map(([l, n]) => [l, n?.style]));
   useEffect(() => {
     if (!layout) return;
     let live = true;
@@ -387,6 +462,6 @@ function useExample(rule: FilingRule | null, kind: FilingKind) {
     return () => {
       live = false;
     };
-  }, [layout, kind, topFolder, subfolder]);
+  }, [layout, kind, topFolder, subfolder, naming]);
   return layout ? example : null;
 }

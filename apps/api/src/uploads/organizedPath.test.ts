@@ -131,3 +131,75 @@ describe("originalsFolder", () => {
     ).toBe(lib("Alberta 2024", "Osprey", "RAW"));
   });
 });
+
+describe("originalsFolder with the person's own folder naming", () => {
+  const families = {
+    Anatidae: "14_Ducks_Geese_Swans",
+    Laridae: "180_Gulls_Terns_Skimmers",
+    Phalacrocoracidae: "252_Cormorants",
+    Corvidae: "364_Crows_Jays",
+  };
+  const naming = {
+    group: { style: "mine" as const, pattern: null, folders: { aves: "Birds" } },
+    family: {
+      style: "mine" as const,
+      pattern: {
+        name: "common" as const,
+        separator: "_" as const,
+        number: "asFolders" as const,
+        numberSeparator: "_",
+        numberWidth: 0,
+      },
+      folders: families,
+    },
+  };
+  const layout = ["date:YYYY Pictures", "fixed:Animals", "group", "family", "species"];
+  const bird = (family: string, species: string) =>
+    originalsFolder(base, {
+      ...full,
+      layout,
+      topFolder: "Camera Raw",
+      family,
+      speciesFolderName: species,
+      scientificName: "X y",
+      naming,
+      subfolder: null,
+    });
+
+  it("files into the family folder that already exists, by its exact name", () => {
+    expect(bird("Anatidae", "Mallard")).toBe(
+      lib("Camera Raw", "2024 Pictures", "Animals", "Birds", "14_Ducks_Geese_Swans", "Mallard"),
+    );
+  });
+
+  it("names a new family folder the same way, numbered between its neighbours", () => {
+    expect(bird("Gaviidae", "Common Loon")).toBe(
+      lib("Camera Raw", "2024 Pictures", "Animals", "Birds", "181_Loons", "Common Loon"),
+    );
+    expect(bird("Turdidae", "American Robin")).toBe(
+      lib("Camera Raw", "2024 Pictures", "Animals", "Birds", "365_Thrushes_Allies", "American Robin"),
+    );
+  });
+
+  it("presets name every level one way, and no naming keeps Lifer's names", () => {
+    const preset = (style: "common" | "scientific" | "numbered") =>
+      originalsFolder(base, {
+        ...full,
+        layout: ["family"],
+        family: "Anatidae",
+        naming: { family: { style, pattern: null, folders: families } },
+        subfolder: null,
+      });
+    expect(preset("common")).toBe(lib("Ducks, Geese, and Waterfowl"));
+    expect(preset("scientific")).toBe(lib("Anatidae"));
+    expect(preset("numbered")).toBe(lib("08 Ducks, Geese, and Waterfowl"));
+    expect(
+      originalsFolder(base, {
+        ...full,
+        layout: ["family", "genus"],
+        scientificName: "Pandion haliaetus",
+        subfolder: null,
+      }),
+    ).toBe(lib("Pandionidae", "Pandion"));
+  });
+});

@@ -1,9 +1,13 @@
 import path from "node:path";
 import {
   TAXON_CLASS_LABEL,
+  birdFamilyCommonName,
   formatDatePattern,
+  namedFolder,
   otherTaxaGroupLabel,
   type FolderLevel,
+  type FolderNaming,
+  type NamedLevel,
   type TaxonClass,
 } from "@lifer/shared";
 import { sanitizeForFilesystem } from "./speciesFolderName.js";
@@ -35,6 +39,10 @@ export function originalsFolder(
     taxonClass: string | null;
     taxonOrder?: string | null;
     family?: string | null;
+    /** The species' scientific name: its genus folder, and what a species folder stands for. */
+    scientificName?: string | null;
+    /** How the rule names each taxon level's folders, from the person's own (folderNaming.ts). */
+    naming?: FolderNaming;
     // Other Taxa only; see taxonLabel.
     inatIconicTaxon?: string | null;
     namingStyles?: string[];
@@ -65,11 +73,30 @@ export function originalsFolder(
     province: name(opts.province),
     place: name(opts.locationLabel),
     // Stryker disable next-line ArrayDeclaration: equivalent, an unknown style in the list falls back to the same English name as none
-    group: taxonLabel(opts.taxonClass, opts.inatIconicTaxon ?? null, opts.namingStyles ?? []),
-    order: name(opts.taxonOrder),
-    family: name(opts.family),
-    species: opts.speciesFolderName,
+    group: null,
+    order: null,
+    family: null,
+    genus: null,
+    species: null,
   };
+  // Lifer's own name for a taxon level, unless the rule names that level its own way.
+  const taxon = (level: NamedLevel, key: string | null | undefined, common: string | null, scientific: string) => {
+    if (!key) return null;
+    const naming = opts.naming?.[level];
+    return name(naming ? namedFolder(level, key, { common, scientific }, naming) : (common ?? scientific));
+  };
+  const group = taxonLabel(opts.taxonClass, opts.inatIconicTaxon ?? null, opts.namingStyles ?? []);
+  folders.group = taxon("group", opts.taxonClass ?? "other", group, group);
+  folders.order = taxon("order", opts.taxonOrder, null, opts.taxonOrder ?? "");
+  // A bird family's English name only when a naming asks for it; Lifer's own folders stay Latin.
+  const familyCommon = opts.naming?.family ? birdFamilyCommonName(opts.family) : null;
+  folders.family = taxon("family", opts.family, familyCommon, opts.family ?? "");
+  const genus = opts.scientificName?.split(" ")[0] ?? null;
+  folders.genus = taxon("genus", genus, null, genus ?? "");
+  folders.species =
+    opts.naming?.species && opts.scientificName
+      ? taxon("species", opts.scientificName, opts.speciesFolderName, opts.speciesFolderName)
+      : opts.speciesFolderName;
   const label = name(opts.tripName) ?? name(opts.locationLabel);
   const folderFor = (level: string): string | null => {
     if (level.startsWith("fixed:")) return name(level.slice(6));

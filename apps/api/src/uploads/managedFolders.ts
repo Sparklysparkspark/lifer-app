@@ -361,19 +361,23 @@ async function speciesFolderParts(userId: string, speciesId: string, namingStyle
     inat_iconic_taxon: string | null;
     taxon_order: string | null;
     family: string | null;
-  }>(`SELECT taxon_class, inat_iconic_taxon, taxon_order, family FROM species WHERE id = $1`, [speciesId]);
+    scientific_name: string;
+  }>(`SELECT taxon_class, inat_iconic_taxon, taxon_order, family, scientific_name FROM species WHERE id = $1`, [
+    speciesId,
+  ]);
   return {
     speciesFolderName: await resolveSpeciesFolderName(userId, speciesId),
     taxonClass: res.rows[0]?.taxon_class ?? null,
     inatIconicTaxon: res.rows[0]?.inat_iconic_taxon ?? null,
     taxonOrder: res.rows[0]?.taxon_order ?? null,
     family: res.rows[0]?.family ?? null,
+    scientificName: res.rows[0]?.scientific_name ?? null,
     namingStyles,
   };
 }
 
 const DATE_LEVELS = new Set<string>(["wildlifeYear", "year", "month", "date"]);
-const TAXON_LEVELS = new Set<string>(["group", "order", "family", "species"]);
+const TAXON_LEVELS = new Set<string>(["group", "order", "family", "genus", "species"]);
 const isDateLevel = (l: string) => DATE_LEVELS.has(l) || l.startsWith("date:") || l.startsWith("dateLabel:");
 const isPlaceLevel = (l: string) => PLACE_FOLDER_LEVELS.has(l as FolderLevel);
 
@@ -419,6 +423,7 @@ export async function speciesFolder(
     ...(await speciesFolderParts(userId, speciesId, s.namingStyles)),
     layout,
     topFolder: rule.topFolder,
+    naming: rule.naming,
     tripName,
     locationLabel: allowLocation ? (o.locationLabel ?? null) : null,
     country: place?.country ?? null,
@@ -589,7 +594,16 @@ export async function folderLayoutExample(
   kind: FilingKind = "edit",
 ): Promise<{ path: string; sample: boolean }> {
   const current = await getUserFileSettings(userId);
-  const full: FilingRule = { ...rule, volumeIds: [], multiDrive: "fill", keepFreeGb: 0, folder: null };
+  // The saved rule's folder naming, so the example shows names the way they'll be written.
+  const naming = filingRuleFor(current.rules, kind).naming;
+  const full: FilingRule = {
+    ...rule,
+    volumeIds: [],
+    multiDrive: "fill",
+    keepFreeGb: 0,
+    folder: null,
+    ...(naming ? { naming } : {}),
+  };
   const settings = { ...current, rules: { ...current.rules, edit: full, [kind]: full } };
   const subfolder: Subfolder =
     kind === "raw" ? "RAW" : kind === "video" ? "Video" : kind === "audio" ? "Audio" : "Adjusted";
@@ -634,6 +648,8 @@ export async function folderLayoutExample(
     taxonClass: "aves",
     taxonOrder: "Passeriformes",
     family: "Turdidae",
+    scientificName: "Turdus migratorius",
+    naming,
     tripName: "Alberta 2025",
     country: "Canada",
     province: "Alberta",

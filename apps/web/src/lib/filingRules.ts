@@ -42,7 +42,7 @@ export function followed(kinds: DetectedKind[]): DetectedKind[] {
 }
 
 // Literal keys, so the i18n check sees each one used.
-const LEVEL_WORD: Record<string, string> = {
+export const LEVEL_WORD: Record<string, string> = {
   year: "filing.levels.year",
   month: "filing.levels.month",
   day: "filing.levels.day",
@@ -52,6 +52,7 @@ const LEVEL_WORD: Record<string, string> = {
   group: "filing.levels.group",
   order: "filing.levels.order",
   family: "filing.levels.family",
+  genus: "filing.levels.genus",
   country: "filing.levels.country",
   province: "filing.levels.province",
   place: "filing.levels.place",
@@ -69,6 +70,7 @@ const LEVEL_LABEL: Record<FolderLevel, string> = {
   group: "settings.library.folderLayout.levels.group",
   order: "settings.library.folderLayout.levels.order",
   family: "settings.library.folderLayout.levels.family",
+  genus: "settings.library.folderLayout.levels.genus",
   species: "settings.library.folderLayout.levels.species",
 };
 

@@ -1,3 +1,5 @@
+import type { FolderNaming } from "./folderNaming.js";
+
 // The library's folder layout (users.folder_layout): an ordered list of levels, outermost first.
 // A level is a folder only when the photo has a value for it; the RAW/Adjusted/Video/Audio folder
 // always comes last.
@@ -14,6 +16,7 @@ export const FOLDER_LEVELS = [
   "group",
   "order",
   "family",
+  "genus",
   "species",
 ] as const;
 export type FolderLevel = (typeof FOLDER_LEVELS)[number];
@@ -43,10 +46,13 @@ export function folderLayoutPreset(layout: readonly string[]): FolderLayoutPrese
 
 /** A level in a filing rule: one of FOLDER_LEVELS, "fixed:<name>" (the same folder every time),
  *  "date:<pattern>" (the capture date written the user's way) or "dateLabel:<pattern>" (that date,
- *  then the trip or place name). Patterns use YYYY, MM, DD, MMM and MMMM between - _ . or spaces. */
+ *  then the trip or place name). Patterns use YYYY, MM, DD, MMM and MMMM between - _ . or spaces,
+ *  and may carry the person's own words ("YYYY Pictures"). */
 export type LayoutLevel = FolderLevel | `fixed:${string}` | `date:${string}` | `dateLabel:${string}`;
 
-const DATE_PATTERN = /^(?:YYYY|MMMM|MMM|MM|DD|[-_. ])+$/;
+// shortcut: words are written as they are, so one spelled with a capital YYYY, MM or DD in it would
+// be read as a date part; add quoting if that ever turns up.
+const DATE_PATTERN = /^(?:YYYY|MMMM|MMM|MM|DD|[-_. ]|\p{L}+)+$/u;
 const KNOWN_LEVELS = new Set<string>(FOLDER_LEVELS);
 
 export function isLayoutLevel(level: string): level is LayoutLevel {
@@ -55,7 +61,7 @@ export function isLayoutLevel(level: string): level is LayoutLevel {
     const name = level.slice(6);
     return name.trim().length > 0 && name.length <= 120 && !/[/\\]|^\.\.?$/.test(name);
   }
-  const m = /^(date|dateLabel):(.{1,24})$/.exec(level);
+  const m = /^(date|dateLabel):(.{1,60})$/.exec(level);
   return !!m && DATE_PATTERN.test(m[2]) && /YYYY|MM|DD/.test(m[2]);
 }
 
@@ -104,6 +110,8 @@ export interface FilingRule {
   /** Where the tree starts: relative to each drive (volumeIds set) or an absolute folder; null for
    *  the library, or each drive's "Lifer Originals" folder. */
   folder: string | null;
+  /** How taxon folders are named, per level; a level left out is named Lifer's way. */
+  naming?: FolderNaming;
 }
 
 export type MultiDriveMode = "fill" | "mirror";

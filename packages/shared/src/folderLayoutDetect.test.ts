@@ -6,8 +6,11 @@ import {
   ruleLayoutFrom,
   type DetectInput,
   type KindLayout,
+  type NameHit,
   type NameKind,
 } from "./folderLayoutDetect.js";
+import { BIRD_FAMILIES } from "./birdFamilies.gen.js";
+import { birdFamilyByWords, birdFamilyCommonName, namedFolder } from "./folderNaming.js";
 
 // A stand-in for the catalog and regions lookup.
 const SPECIES: Array<[string, string, string]> = [
@@ -401,5 +404,234 @@ describe("ruleLayoutFrom", () => {
     const started = performance.now();
     detectFolderLayout(files, lookup);
     expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
+
+// Birds by family, as eBird groups them; the lookup says each species' family, as the catalog does.
+const BIRD_FAMILY_SPECIES: Record<string, string[]> = {
+  Anatidae: ["Mallard", "Canada Goose", "Trumpeter Swan", "Wood Duck"],
+  Odontophoridae: ["California Quail", "Gambel's Quail"],
+  Phasianidae: ["Wild Turkey", "Ruffed Grouse", "Gray Partridge"],
+  Podicipedidae: ["Pied-billed Grebe", "Western Grebe"],
+  Columbidae: ["Mourning Dove", "Rock Pigeon"],
+  Apodidae: ["Chimney Swift", "Vaux's Swift"],
+  Trochilidae: ["Anna's Hummingbird", "Rufous Hummingbird"],
+  Rallidae: ["American Coot", "Virginia Rail"],
+  Gruidae: ["Sandhill Crane"],
+  Haematopodidae: ["Black Oystercatcher"],
+  Recurvirostridae: ["American Avocet", "Black-necked Stilt"],
+  Charadriidae: ["Killdeer", "Semipalmated Plover"],
+  Scolopacidae: ["Least Sandpiper", "Spotted Sandpiper", "Long-billed Dowitcher"],
+  Alcidae: ["Common Murre", "Tufted Puffin"],
+  Laridae: ["Ring-billed Gull", "Caspian Tern"],
+  Phalacrocoracidae: ["Double-crested Cormorant"],
+  Pelecanidae: ["American White Pelican", "Brown Pelican"],
+  Ardeidae: ["Great Egret", "American Bittern", "Green Heron"],
+  Cathartidae: ["Turkey Vulture"],
+  Accipitridae: ["Golden Eagle", "Cooper's Hawk", "White-tailed Kite"],
+  Strigidae: ["Great Horned Owl", "Burrowing Owl"],
+  Alcedinidae: ["Belted Kingfisher"],
+  Picidae: ["Downy Woodpecker", "Northern Flicker"],
+  Falconidae: ["American Kestrel", "Peregrine Falcon"],
+  Tyrannidae: ["Black Phoebe", "Western Kingbird"],
+  Vireonidae: ["Warbling Vireo"],
+  Corvidae: ["American Crow", "Steller's Jay"],
+};
+const AMPHIBIANS = ["American Bullfrog", "Pacific Chorus Frog", "Rough-skinned Newt"];
+// A real Lightroom library's family folders: field-guide page numbers, words joined by underscores.
+const USER_FAMILY_FOLDERS: Record<string, string> = {
+  Anatidae: "14_Ducks_Geese_Swans",
+  Odontophoridae: "54_New_World_Quail",
+  Phasianidae: "58_Partridges_Grouse_Turkey_Old_World_Quail",
+  Podicipedidae: "68_Grebes",
+  Columbidae: "72_Pigeons_Doves",
+  Apodidae: "88_Swifts",
+  Trochilidae: "92_Hummingbirds",
+  Rallidae: "106_Rails_Gallinules_Coots",
+  Gruidae: "112_Cranes",
+  Haematopodidae: "114_Oystercatchers",
+  Recurvirostridae: "114_Stilts_Avocets",
+  Charadriidae: "116_Lapwings_Plovers",
+  Scolopacidae: "124_Sandpipers",
+  Alcidae: "166_Auks_Murres_Puffins",
+  Laridae: "180_Gulls_Terns_Skimmers",
+  Phalacrocoracidae: "252_Cormorants",
+  Pelecanidae: "256_Pelicans",
+  Ardeidae: "258_Herons_Bitterns_Allies",
+  Cathartidae: "268_New_World_Vultures",
+  Accipitridae: "270_Hawks_Kites_Eagles_Allies",
+  Strigidae: "294_Owls",
+  Alcedinidae: "304_Kingfishers",
+  Picidae: "306_Woodpeckers_Allies",
+  Falconidae: "320_Caracaras_Falcons",
+  Tyrannidae: "334_Tyrant_Flycatchers",
+  Vireonidae: "358_Vireos",
+  Corvidae: "364_Crows_Jays",
+};
+const HITS = new Map<string, NameHit>([
+  ["birds", { kind: "group", key: "aves" }],
+  ["amphibians", { kind: "group", key: "amphibia" }],
+  ["mammals", { kind: "group", key: "mammalia" }],
+  // iNat's Animalia: the catalog knows "Animals" as a group too.
+  ["animals", { kind: "group", key: "animalia" }],
+]);
+for (const [family, names] of Object.entries(BIRD_FAMILY_SPECIES)) {
+  HITS.set(family.toLowerCase(), { kind: "family", key: family, group: "aves" });
+  for (const n of names) HITS.set(n.toLowerCase(), { kind: "species", key: n, family, group: "aves" });
+}
+for (const n of AMPHIBIANS) HITS.set(n.toLowerCase(), { kind: "species", key: n, group: "amphibia" });
+for (const [, common] of SPECIES.filter((s) => s[0] === "Mammals"))
+  HITS.set(common.toLowerCase(), { kind: "species", key: common, group: "mammalia" });
+for (const c of ["kenya", "tanzania", "botswana"]) HITS.set(c, { kind: "country" });
+const hitLookup = (n: string) => HITS.get(n) ?? null;
+// A typo the catalog won't know: one vowel dropped.
+const misspell = (s: string) => s.replace(/[aeiou](?=[^aeiou]*$)/, "");
+
+/** Birds by family under `familyName`, amphibians by species, with real libraries' noise: photos
+ *  straight in family folders, misspelled species folders, non-wildlife beside the animals. */
+function familyLibrary(seed: number, familyName: (family: string) => string, root: (year: number) => string) {
+  const r = rng(seed);
+  const files: DetectInput[] = [];
+  for (let i = 0; i < 900; i++) {
+    const y = pick(r, [2023, 2024]);
+    const roll = r();
+    let dir: string;
+    if (roll < 0.8) {
+      const family = pick(r, Object.keys(BIRD_FAMILY_SPECIES));
+      const sp = pick(r, BIRD_FAMILY_SPECIES[family]);
+      const where = r();
+      const spDir = where < 0.12 ? "" : `/${where < 0.2 ? misspell(sp) : sp}`;
+      dir = `${root(y)}/Animals/Birds/${familyName(family)}${spDir}`;
+    } else if (roll < 0.9) dir = `${root(y)}/Animals/Amphibians/${pick(r, AMPHIBIANS)}`;
+    else dir = `${root(y)}/${pick(r, ["Family", "Landscapes", "Landscapes/Yosemite"])}`;
+    files.push({ path: `${dir}/${img(r() < 0.6 ? "CR3" : "jpg")}` });
+  }
+  return files;
+}
+
+describe("detectFolderLayout learns how each level is named", () => {
+  it("a Lightroom library by labelled year, animals, group, numbered family and species", () => {
+    const files = familyLibrary(
+      11,
+      (f) => USER_FAMILY_FOLDERS[f],
+      (y) => `Camera Raw/${y} Pictures`,
+    );
+    const result = detectFolderLayout(files, hitLookup);
+    for (const kind of ["raw", "edit"]) {
+      const l = layout(result, kind);
+      expect(l.verdict).toBe("organized");
+      expect(l.topFolder).toBe("Camera Raw");
+      expect(l.levels).toEqual(["year", "fixed:Animals", "group", "family", "species"]);
+    }
+    const raw = layout(result, "raw");
+    const family = raw.naming?.family;
+    // Every family folder is known by what it holds, the oddly named Phasianidae one too.
+    expect(family?.folders).toEqual(USER_FAMILY_FOLDERS);
+    expect(family?.pattern).toEqual({
+      name: "common",
+      separator: "_",
+      number: "asFolders",
+      numberSeparator: "_",
+      numberWidth: 0,
+    });
+    expect(raw.naming?.group?.folders).toEqual({ aves: "Birds", amphibia: "Amphibians" });
+    expect(raw.naming?.species?.folders["Mallard"]).toBe("Mallard");
+    const rule = ruleLayoutFrom(raw);
+    expect(rule.layout).toEqual(["date:YYYY Pictures", "fixed:Animals", "group", "family", "species"]);
+    expect(rule.topFolder).toBe("Camera Raw");
+    // A family without a folder yet: numbered after the family before it in eBird order, its words
+    // joined the same way.
+    const name = (key: string, common: string) =>
+      namedFolder("family", key, { common, scientific: key }, rule.naming!.family);
+    expect(name("Anatidae", "Ducks, Geese, and Waterfowl")).toBe("14_Ducks_Geese_Swans");
+    expect(name("Gaviidae", "Loons")).toBe("181_Loons");
+    expect(name("Turdidae", "Thrushes and Allies")).toBe("365_Thrushes_Allies");
+    expect(name("Ranidae", "Ranidae")).toBe("Ranidae");
+  });
+
+  it("family folders by eBird name without numbers", () => {
+    const files = familyLibrary(
+      12,
+      (f) => birdFamilyCommonName(f)!,
+      (y) => `${y}`,
+    );
+    const raw = layout(detectFolderLayout(files, hitLookup), "raw");
+    expect(raw.levels).toEqual(["year", "fixed:Animals", "group", "family", "species"]);
+    expect(raw.naming?.family?.folders.Anatidae).toBe("Ducks, Geese, and Waterfowl");
+    expect(raw.naming?.family?.pattern).toMatchObject({ name: "common", separator: null, number: "none" });
+    expect(ruleLayoutFrom(raw).layout[0]).toBe("year");
+  });
+
+  it("Latin family folders, numbered in eBird order and zero padded", () => {
+    const rank = (f: string) => BIRD_FAMILIES.findIndex(([sci]) => sci === f) + 1;
+    const files = familyLibrary(
+      13,
+      (f) => `${String(rank(f)).padStart(3, "0")}. ${f}`,
+      (y) => `Photos ${y}`,
+    );
+    const raw = layout(detectFolderLayout(files, hitLookup), "raw");
+    expect(raw.levels).toEqual(["year", "fixed:Animals", "group", "family", "species"]);
+    const naming = raw.naming!.family!;
+    expect(naming.pattern).toMatchObject({
+      name: "scientific",
+      number: "taxonomic",
+      numberSeparator: ". ",
+      numberWidth: 3,
+    });
+    expect(namedFolder("family", "Gaviidae", { common: "Loons", scientific: "Gaviidae" }, naming)).toBe(
+      `${String(rank("Gaviidae")).padStart(3, "0")}. Gaviidae`,
+    );
+    expect(ruleLayoutFrom(raw).layout[0]).toBe("date:Photos YYYY");
+  });
+
+  it("year, month and species, species folders written with underscores", () => {
+    const r = rng(14);
+    const files: DetectInput[] = [];
+    const birds = Object.values(BIRD_FAMILY_SPECIES).flat();
+    for (let i = 0; i < 400; i++) {
+      const y = 2021 + Math.floor(r() * 4);
+      const sp = pick(r, birds);
+      const name = r() < 0.9 ? sp.replace(/ /g, "_") : misspell(sp).replace(/ /g, "_");
+      files.push({ path: `${y}/${pad(1 + Math.floor(r() * 12))}/${name}/${img("NEF")}` });
+    }
+    const raw = layout(detectFolderLayout(files, hitLookup), "raw");
+    expect(raw.levels).toEqual(["year", "month", "species"]);
+    expect(raw.naming?.species?.pattern?.separator).toBe("_");
+    expect(raw.naming?.species?.folders["Great Egret"]).toBe("Great_Egret");
+    expect(
+      namedFolder(
+        "species",
+        "Snowy Egret",
+        { common: "Snowy Egret", scientific: "Egretta thula" },
+        raw.naming!.species,
+      ),
+    ).toBe("Snowy_Egret");
+  });
+
+  it("trip first, then group and species", () => {
+    const r = rng(15);
+    const files: DetectInput[] = [];
+    const trips = ["2022-08 Kenya", "2023-02 Botswana", "Tanzania 2024", "2024-06 Yellowstone", "2021 Big Year"];
+    for (let i = 0; i < 400; i++) {
+      const bird = r() < 0.6;
+      const sp = bird ? pick(r, Object.values(BIRD_FAMILY_SPECIES).flat()) : pick(r, ["Lion", "Leopard", "Cheetah"]);
+      files.push({ path: `${pick(r, trips)}/${bird ? "Birds" : "Mammals"}/${sp}/${img("jpg")}` });
+    }
+    const edit = layout(detectFolderLayout(files, hitLookup), "edit");
+    expect(edit.levels).toEqual(["trip", "group", "species"]);
+    expect(edit.naming?.group?.folders).toEqual({ aves: "Birds", mammalia: "Mammals" });
+  });
+});
+
+describe("birdFamilyByWords", () => {
+  it("reads a family in any wording, and nothing else", () => {
+    expect(birdFamilyByWords("hawks kites eagles allies")).toBe("Accipitridae");
+    expect(birdFamilyByWords("caracaras falcons")).toBe("Falconidae");
+    expect(birdFamilyByWords("ducks geese swans")).toBe("Anatidae");
+    expect(birdFamilyByWords("new world vultures")).toBe("Cathartidae");
+    expect(birdFamilyByWords("owls")).toBe("Strigidae");
+    expect(birdFamilyByWords("new york")).toBeNull();
+    expect(birdFamilyByWords("landscapes")).toBeNull();
+    expect(birdFamilyByWords("family")).toBeNull();
   });
 });

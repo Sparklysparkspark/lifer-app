@@ -31107,6 +31107,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 raw?: {
                   layout: string[];
@@ -31123,6 +31226,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 cameraJpeg?: {
                   layout: string[];
@@ -31139,6 +31345,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 video?: {
                   layout: string[];
@@ -31155,6 +31464,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 audio?: {
                   layout: string[];
@@ -31171,6 +31583,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
               };
               hideObscureSpecies: boolean;
@@ -32690,6 +33205,109 @@ export interface paths {
               /** @description Fill mode moves on below this free space */
               keepFreeGb: number;
               folder: string | null;
+              /** @description How taxon folders are named, per level */
+              naming?: {
+                group?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                order?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                family?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                genus?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                species?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+              };
             };
             raw?: {
               layout: string[];
@@ -32706,6 +33324,109 @@ export interface paths {
               /** @description Fill mode moves on below this free space */
               keepFreeGb: number;
               folder: string | null;
+              /** @description How taxon folders are named, per level */
+              naming?: {
+                group?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                order?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                family?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                genus?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                species?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+              };
             };
             cameraJpeg?: {
               layout: string[];
@@ -32722,6 +33443,109 @@ export interface paths {
               /** @description Fill mode moves on below this free space */
               keepFreeGb: number;
               folder: string | null;
+              /** @description How taxon folders are named, per level */
+              naming?: {
+                group?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                order?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                family?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                genus?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                species?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+              };
             };
             video?: {
               layout: string[];
@@ -32738,6 +33562,109 @@ export interface paths {
               /** @description Fill mode moves on below this free space */
               keepFreeGb: number;
               folder: string | null;
+              /** @description How taxon folders are named, per level */
+              naming?: {
+                group?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                order?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                family?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                genus?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                species?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+              };
             };
             audio?: {
               layout: string[];
@@ -32754,6 +33681,109 @@ export interface paths {
               /** @description Fill mode moves on below this free space */
               keepFreeGb: number;
               folder: string | null;
+              /** @description How taxon folders are named, per level */
+              naming?: {
+                group?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                order?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                family?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                genus?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+                species?: {
+                  /**
+                   * @description mine: the pattern learned from the person's folders; the others are presets
+                   * @enum {unknown}
+                   */
+                  style: "mine" | "common" | "scientific" | "numbered";
+                  pattern: {
+                    /** @enum {unknown} */
+                    name: "common" | "scientific";
+                    separator: ("_" | "-" | "." | " ") | null;
+                    /** @enum {unknown} */
+                    number: "none" | "taxonomic" | "asFolders";
+                    numberSeparator: string;
+                    numberWidth: number;
+                  } | null;
+                  /** @description Existing folders by the catalog name they stand for, reused exactly */
+                  folders: {
+                    [key: string]: string;
+                  };
+                };
+              };
             };
           };
         };
@@ -32782,6 +33812,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 raw?: {
                   layout: string[];
@@ -32798,6 +33931,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 cameraJpeg?: {
                   layout: string[];
@@ -32814,6 +34050,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 video?: {
                   layout: string[];
@@ -32830,6 +34169,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
                 audio?: {
                   layout: string[];
@@ -32846,6 +34288,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
               };
             };
@@ -32950,6 +34495,109 @@ export interface paths {
                   /** @description Fill mode moves on below this free space */
                   keepFreeGb: number;
                   folder: string | null;
+                  /** @description How taxon folders are named, per level */
+                  naming?: {
+                    group?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    order?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    family?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    genus?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                    species?: {
+                      /**
+                       * @description mine: the pattern learned from the person's folders; the others are presets
+                       * @enum {unknown}
+                       */
+                      style: "mine" | "common" | "scientific" | "numbered";
+                      pattern: {
+                        /** @enum {unknown} */
+                        name: "common" | "scientific";
+                        separator: ("_" | "-" | "." | " ") | null;
+                        /** @enum {unknown} */
+                        number: "none" | "taxonomic" | "asFolders";
+                        numberSeparator: string;
+                        numberWidth: number;
+                      } | null;
+                      /** @description Existing folders by the catalog name they stand for, reused exactly */
+                      folders: {
+                        [key: string]: string;
+                      };
+                    };
+                  };
                 };
               } & {
                 [key: string]: unknown;

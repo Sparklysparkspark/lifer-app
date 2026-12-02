@@ -28302,6 +28302,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -28354,6 +28546,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -28406,6 +28790,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -28458,6 +29034,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -28510,6 +29278,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -29540,6 +30500,178 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "naming": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "order": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "family": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "genus": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "species": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How taxon folders are named, per level"
                       }
                     },
                     "additionalProperties": false
@@ -29584,6 +30716,178 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "naming": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "order": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "family": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "genus": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "species": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How taxon folders are named, per level"
                       }
                     },
                     "additionalProperties": false
@@ -29628,6 +30932,178 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "naming": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "order": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "family": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "genus": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "species": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How taxon folders are named, per level"
                       }
                     },
                     "additionalProperties": false
@@ -29672,6 +31148,178 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "naming": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "order": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "family": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "genus": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "species": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How taxon folders are named, per level"
                       }
                     },
                     "additionalProperties": false
@@ -29716,6 +31364,178 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "naming": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "order": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "family": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "genus": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "species": {
+                            "type": "object",
+                            "required": ["style", "pattern", "folders"],
+                            "properties": {
+                              "style": {
+                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "description": "mine: the pattern learned from the person's folders; the others are presets"
+                              },
+                              "pattern": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                    "properties": {
+                                      "name": { "enum": ["common", "scientific"] },
+                                      "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "numberSeparator": { "type": "string", "maxLength": 3 },
+                                      "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  { "type": "null" }
+                                ]
+                              },
+                              "folders": {
+                                "type": "object",
+                                "patternProperties": { "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                                "description": "Existing folders by the catalog name they stand for, reused exactly"
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false,
+                        "description": "How taxon folders are named, per level"
                       }
                     },
                     "additionalProperties": false
@@ -29787,6 +31607,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -29839,6 +31851,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -29891,6 +32095,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -29943,6 +32339,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -29995,6 +32583,198 @@
                                 },
                                 { "type": "null" }
                               ]
+                            },
+                            "naming": {
+                              "type": "object",
+                              "properties": {
+                                "group": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "order": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "family": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "genus": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "species": {
+                                  "type": "object",
+                                  "required": ["style", "pattern", "folders"],
+                                  "properties": {
+                                    "style": {
+                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                    },
+                                    "pattern": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": ["name", "separator", "number", "numberSeparator", "numberWidth"],
+                                          "properties": {
+                                            "name": { "enum": ["common", "scientific"] },
+                                            "separator": {
+                                              "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                            },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "numberSeparator": { "type": "string", "maxLength": 3 },
+                                            "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                          },
+                                          "additionalProperties": false
+                                        },
+                                        { "type": "null" }
+                                      ]
+                                    },
+                                    "folders": {
+                                      "type": "object",
+                                      "patternProperties": {
+                                        "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                      },
+                                      "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                }
+                              },
+                              "additionalProperties": false,
+                              "description": "How taxon folders are named, per level"
                             }
                           },
                           "additionalProperties": false
@@ -30138,6 +32918,228 @@
                                   },
                                   { "type": "null" }
                                 ]
+                              },
+                              "naming": {
+                                "type": "object",
+                                "properties": {
+                                  "group": {
+                                    "type": "object",
+                                    "required": ["style", "pattern", "folders"],
+                                    "properties": {
+                                      "style": {
+                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                      },
+                                      "pattern": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "name",
+                                              "separator",
+                                              "number",
+                                              "numberSeparator",
+                                              "numberWidth"
+                                            ],
+                                            "properties": {
+                                              "name": { "enum": ["common", "scientific"] },
+                                              "separator": {
+                                                "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                              },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "numberSeparator": { "type": "string", "maxLength": 3 },
+                                              "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          { "type": "null" }
+                                        ]
+                                      },
+                                      "folders": {
+                                        "type": "object",
+                                        "patternProperties": {
+                                          "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                        },
+                                        "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "order": {
+                                    "type": "object",
+                                    "required": ["style", "pattern", "folders"],
+                                    "properties": {
+                                      "style": {
+                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                      },
+                                      "pattern": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "name",
+                                              "separator",
+                                              "number",
+                                              "numberSeparator",
+                                              "numberWidth"
+                                            ],
+                                            "properties": {
+                                              "name": { "enum": ["common", "scientific"] },
+                                              "separator": {
+                                                "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                              },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "numberSeparator": { "type": "string", "maxLength": 3 },
+                                              "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          { "type": "null" }
+                                        ]
+                                      },
+                                      "folders": {
+                                        "type": "object",
+                                        "patternProperties": {
+                                          "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                        },
+                                        "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "family": {
+                                    "type": "object",
+                                    "required": ["style", "pattern", "folders"],
+                                    "properties": {
+                                      "style": {
+                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                      },
+                                      "pattern": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "name",
+                                              "separator",
+                                              "number",
+                                              "numberSeparator",
+                                              "numberWidth"
+                                            ],
+                                            "properties": {
+                                              "name": { "enum": ["common", "scientific"] },
+                                              "separator": {
+                                                "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                              },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "numberSeparator": { "type": "string", "maxLength": 3 },
+                                              "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          { "type": "null" }
+                                        ]
+                                      },
+                                      "folders": {
+                                        "type": "object",
+                                        "patternProperties": {
+                                          "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                        },
+                                        "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "genus": {
+                                    "type": "object",
+                                    "required": ["style", "pattern", "folders"],
+                                    "properties": {
+                                      "style": {
+                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                      },
+                                      "pattern": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "name",
+                                              "separator",
+                                              "number",
+                                              "numberSeparator",
+                                              "numberWidth"
+                                            ],
+                                            "properties": {
+                                              "name": { "enum": ["common", "scientific"] },
+                                              "separator": {
+                                                "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                              },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "numberSeparator": { "type": "string", "maxLength": 3 },
+                                              "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          { "type": "null" }
+                                        ]
+                                      },
+                                      "folders": {
+                                        "type": "object",
+                                        "patternProperties": {
+                                          "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                        },
+                                        "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  },
+                                  "species": {
+                                    "type": "object",
+                                    "required": ["style", "pattern", "folders"],
+                                    "properties": {
+                                      "style": {
+                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "description": "mine: the pattern learned from the person's folders; the others are presets"
+                                      },
+                                      "pattern": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "required": [
+                                              "name",
+                                              "separator",
+                                              "number",
+                                              "numberSeparator",
+                                              "numberWidth"
+                                            ],
+                                            "properties": {
+                                              "name": { "enum": ["common", "scientific"] },
+                                              "separator": {
+                                                "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
+                                              },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "numberSeparator": { "type": "string", "maxLength": 3 },
+                                              "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          { "type": "null" }
+                                        ]
+                                      },
+                                      "folders": {
+                                        "type": "object",
+                                        "patternProperties": {
+                                          "^.*$": { "type": "string", "minLength": 1, "maxLength": 120 }
+                                        },
+                                        "description": "Existing folders by the catalog name they stand for, reused exactly"
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false,
+                                "description": "How taxon folders are named, per level"
                               }
                             },
                             "additionalProperties": false

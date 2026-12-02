@@ -4,12 +4,23 @@
 // camera dump. So each folder level is read from its own name and then from its siblings (folders in
 // one parent are the same kind of thing), and the layout is whatever most files follow.
 
-import type { LayoutLevel } from "./folderLayout.js";
+import { isLayoutLevel, type LayoutLevel } from "./folderLayout.js";
+import { NAMED_LEVELS, birdFamilyByWords, learnNaming, type FolderNaming, type NamedLevel } from "./folderNaming.js";
 
 /** What a catalog name lookup can say a folder name is. */
-export type NameKind = "species" | "group" | "order" | "family" | "country" | "province";
+export type NameKind = "species" | "group" | "order" | "family" | "genus" | "country" | "province";
+/** A catalog name with what it stands for: `key` is its own catalog name (a family's or species'
+ *  scientific name, a group's class), and a species also says its genus, family, order and group. */
+export interface NameHit {
+  kind: NameKind;
+  key?: string;
+  group?: string;
+  order?: string;
+  family?: string;
+  genus?: string;
+}
 /** The caller passes the catalog and regions lookup; names arrive normalised (see normaliseName). */
-export type NameLookup = (normalised: string) => NameKind | null;
+export type NameLookup = (normalised: string) => NameKind | NameHit | null;
 
 export type FileKind = "raw" | "edit" | "video";
 
@@ -41,6 +52,8 @@ export interface KindLayout {
   since: number | null;
   examples: string[];
   notes: string[];
+  /** How the person names each taxon level's folders, with the folders that exist. */
+  naming?: FolderNaming;
 }
 
 type SegType =
@@ -50,6 +63,7 @@ type SegType =
   | "date"
   | "dateLabel"
   | "trip"
+  | "familyLoose"
   | NameKind
   | "kindRaw"
   | "kindEdit"
@@ -82,7 +96,8 @@ const DATE = new RegExp(`^(?:${DATE_SRC})$`, "i");
 const DATE_LABEL = new RegExp(`^(?:${DATE_SRC})[\\s_-]+[\\p{L}].*$|^[\\p{L}].*[\\s_-](?:${DATE_SRC})$`, "iu");
 const MONTH = new RegExp(`^(?:${Y}${SEP}${M}|${M}(?:${SEP}${MONTH_WORD})?|${MONTH_WORD}(?:${SEP}${Y})?)$`, "i");
 const TRIP = new RegExp(`^(?:${Y}(?:${SEP}${M})?[\\s_-]+[\\p{L}].*|[\\p{L}].*[\\s_-]${Y}(?:${SEP}${M})?)$`, "iu");
-const CAMERA = /^(dcim|\d{3}[a-z_]{5}|\d{3}_\d{4}|\d{3}gopro|\d{3}apple|\d{3}media)$/i;
+// Card folders are upper case ("100CANON"), unlike a numbered folder of the person's ("294_Owls").
+const CAMERA = /^(?:[Dd][Cc][Ii][Mm]|\d{3}[A-Z_]{5}|\d{3}_\d{4}|\d{3}(?:gopro|apple|media|GOPRO|APPLE|MEDIA))$/;
 const JUNK =
   /^(unsorted|to sort|sort( later)?|new folder|untitled folder|misc|miscellaneous|stuff|temp|tmp|old|backup|import(ed)?|desktop|downloads|dump|card dump|camera roll|everything|random|other|todo|to do|inbox)( ?\(?\d+\)?)?$/i;
 const KIND_RAW = /^(raws?|nef|cr[23]|arw|raf|orf|dng|originals?|camera raw)$/i;
@@ -93,7 +108,11 @@ const KIND_VIDEO = /^(videos?|movies?|clips?|footage)$/i;
 /** Lowercase, separators to spaces, no numeric prefix ("01 Birds"), no copy suffix, "Eagle, Bald"
  *  reversed. The catalog lookup gets this form. */
 export function normaliseName(raw: string): string {
-  let s = raw.replace(/[_]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  let s = raw
+    .replace(/[_]+|(?<=\p{L})\.(?=\p{L})/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
   s = s.replace(/^\d{1,3}[.)\s-]+\s*/, "");
   s = s.replace(/\s*(\(\d+\)|copy)$|\s\d$/, "").trim();
   const comma = /^([^,]+),\s*([^,]+)$/.exec(s);
@@ -112,8 +131,22 @@ function nameParts(raw: string): string[] {
   return [whole, ...parts];
 }
 
-function classifySegment(name: string, lookup: NameLookup): SegType {
+interface Classified {
+  t: SegType;
+  hit?: NameHit;
+}
+
+function classifySegment(name: string, lookup: NameLookup): Classified {
   const n = name.trim();
+  const t = classifyName(n, lookup);
+  if (typeof t !== "string") return { t: t.kind, hit: t };
+  if (t !== "unknown") return { t };
+  const family = birdFamilyByWords(normaliseName(n));
+  // Weaker than a catalog name: its siblings can overrule it (resolveTree).
+  return family ? { t: "familyLoose", hit: { kind: "family", key: family, group: "aves" } } : { t };
+}
+
+function classifyName(n: string, lookup: NameLookup): SegType | NameHit {
   if (CAMERA.test(n)) return "camera";
   if (JUNK.test(n)) return "junk";
   if (KIND_RAW.test(n)) return "kindRaw";
@@ -143,13 +176,25 @@ const LEVEL_TYPES = new Set<SegType>([
   "group",
   "order",
   "family",
+  "genus",
   "country",
   "province",
   "named",
 ]);
 // Siblings vote only for name-like levels: a typo among species is a species, but a stray "2023"
 // among species stays a year.
-const VOTABLE = new Set<SegType>(["species", "group", "order", "family", "country", "province", "trip", "dateLabel"]);
+const VOTABLE = new Set<SegType>([
+  "species",
+  "group",
+  "order",
+  "family",
+  "genus",
+  "country",
+  "province",
+  "trip",
+  "dateLabel",
+]);
+const YEAR_IN = /(?:^|\D)((?:19|20)\d{2})(?:\D|$)/;
 
 const PLACES = new Set<SegType>(["country", "province"]);
 const collides = (own: SegType, top: SegType | null) =>
@@ -157,12 +202,25 @@ const collides = (own: SegType, top: SegType | null) =>
 
 /** Folders in one parent are the same kind of thing: unknown names take their siblings' kind, and
  *  "01".."31" under a month are days. Returns the type of every folder path. */
-function resolveTree(dirs: Map<string, string[]>, lookup: NameLookup): Map<string, SegType> {
+function resolveTree(
+  dirs: Map<string, string[]>,
+  lookup: NameLookup,
+  hits: Map<string, NameHit>,
+): Map<string, SegType> {
   const types = new Map<string, SegType>();
   const nameCount = new Map<string, number>();
   for (const children of dirs.values()) for (const c of children) nameCount.set(c, (nameCount.get(c) ?? 0) + 1);
   for (const [parent, children] of dirs) {
-    const own = children.map((c) => classifySegment(c, lookup));
+    const classified = children.map((c) => classifySegment(c, lookup));
+    const own = classified.map((c): SegType => (c.t === "familyLoose" ? "family" : c.t));
+    // "2023 Pictures", "2024 Pictures": years written with the same words.
+    const label = (c: string) =>
+      c
+        .replace(YEAR_IN, (m, y: string) => m.replace(y, ""))
+        .trim()
+        .toLowerCase();
+    const trips = children.filter((_, i) => own[i] === "trip");
+    const labelledYears = trips.length >= 2 && new Set(trips.map(label)).size === 1;
     const counts = new Map<SegType, number>();
     for (const t of own) if (VOTABLE.has(t)) counts.set(t, (counts.get(t) ?? 0) + 1);
     const [top, topCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
@@ -170,8 +228,12 @@ function resolveTree(dirs: Map<string, string[]>, lookup: NameLookup): Map<strin
     const unknown = own.filter((t) => t === "unknown").length;
     const parentType = types.get(parent);
     children.forEach((c, i) => {
-      let t = own[i];
+      let t: SegType = own[i];
       const key = parent ? `${parent}/${c}` : c;
+      if (t === "trip" && labelledYears) t = "year";
+      // A family read from loose words among siblings of another kind ("Spotted Sandpipers" among
+      // species) is that kind.
+      if (classified[i].t === "familyLoose" && top !== "family") t = "unknown";
       // Two-digit folders: days under a month, months under a year.
       if ((t === "month" || t === "day") && /^\d{1,2}$/.test(c)) t = parentType === "month" ? "day" : "month";
       // A name that is both a place and a species ("Victoria", "Jasper") takes its siblings' kind.
@@ -187,8 +249,20 @@ function resolveTree(dirs: Map<string, string[]>, lookup: NameLookup): Map<strin
         else t = "named";
       }
       types.set(key, t);
+      const hit = classified[i].hit;
+      if (hit) hits.set(key, hit);
     });
   }
+  // A group holding groups ("Animals" over "Birds") is a fixed folder, not a level of its own.
+  for (const [dir, children] of dirs) {
+    if (types.get(dir) !== "group") continue;
+    const groups = children.filter((c) => types.get(`${dir}/${c}`) === "group").length;
+    if (groups * 2 > children.length) types.set(dir, `fixed:${dir.split("/").pop()}`);
+  }
+  // A name that is a fixed folder in one parent is that folder beside other names too.
+  const fixed = new Set([...types.values()].filter((t) => t.startsWith("fixed:")));
+  for (const [key, t] of types)
+    if (t === "named" && fixed.has(`fixed:${key.split("/").pop()}`)) types.set(key, `fixed:${key.split("/").pop()}`);
   return types;
 }
 
@@ -203,6 +277,8 @@ interface FileShape {
   kind: FileKind;
   levels: DetectedLevel[];
   names: string[];
+  /** Each level's folder, from the chosen folder. */
+  dirs: string[];
   top: string | null;
   sub: string | null;
   messy: boolean;
@@ -222,6 +298,12 @@ function shapeOf(input: DetectInput, types: Map<string, SegType>): FileShape | n
   if (!kind) return null;
   const levels: DetectedLevel[] = [];
   const names: string[] = [];
+  const dirs: string[] = [];
+  const level = (t: DetectedLevel, s: string, i: number) => {
+    levels.push(t);
+    names.push(s);
+    dirs.push(segs.slice(0, i + 1).join("/"));
+  };
   let top: string | null = null;
   let sub: string | null = null;
   let messy = false;
@@ -231,22 +313,14 @@ function shapeOf(input: DetectInput, types: Map<string, SegType>): FileShape | n
       else sub = s;
     } else if (t === "camera" || t === "junk") messy = true;
     else if (t.startsWith("fixed:")) {
-      if (levels.length === 0 && top == null) {
-        levels.push(t);
-        names.push(s);
-      } else if (i === typed.length - 1) sub = s;
-      else {
-        levels.push(t);
-        names.push(s);
-      }
-    } else if (LEVEL_TYPES.has(t)) {
-      levels.push(t);
-      names.push(s);
-    }
+      if (levels.length === 0 && top == null) level(t, s, i);
+      else if (i === typed.length - 1) sub = s;
+      else level(t, s, i);
+    } else if (LEVEL_TYPES.has(t)) level(t, s, i);
   });
   const yearSeg = segs.find((s) => /^(19|20)\d{2}/.test(s));
   const year = input.year ?? (yearSeg ? Number(yearSeg.slice(0, 4)) : null);
-  return { kind, levels, names, top, sub, messy: messy || levels.length === 0, year, path: input.path };
+  return { kind, levels, names, dirs, top, sub, messy: messy || levels.length === 0, year, path: input.path };
 }
 
 // "2024-05-12" and "2024-05-12 Kruger" are the same habit; a typo'd species is still a species.
@@ -273,7 +347,67 @@ function dominant(files: FileShape[]): { key: string; files: FileShape[] } | nul
   return best ? { key: best[0], files: best[1] } : null;
 }
 
-function layoutFor(kind: FileKind, all: FileShape[]): KindLayout | null {
+/** Catalog names each folder holds, by level ("family:Anatidae"), counted over its files' species. */
+type Votes = Map<string, Map<string, number>>;
+
+function folderVotes(shapes: FileShape[], hits: Map<string, NameHit>): Votes {
+  const votes: Votes = new Map();
+  for (const f of shapes) {
+    const sp = [...f.dirs].reverse().find((d) => hits.get(d)?.kind === "species");
+    const hit = sp ? hits.get(sp)! : null;
+    if (!hit) continue;
+    for (const d of f.dirs) {
+      if (d === sp) break;
+      const v = votes.get(d) ?? new Map<string, number>();
+      for (const l of ["group", "order", "family", "genus"] as const)
+        if (hit[l]) v.set(`${l}:${hit[l]}`, (v.get(`${l}:${hit[l]}`) ?? 0) + 1);
+      votes.set(d, v);
+    }
+  }
+  return votes;
+}
+
+/** The catalog name a folder at `level` stands for: what most of its species say (a family
+ *  folder with a misspelled name still holds that family's species), else its own name's. */
+function folderKey(dir: string, level: NamedLevel, hits: Map<string, NameHit>, votes: Votes): string | null {
+  const counts = [...(votes.get(dir) ?? [])].filter(([k]) => k.startsWith(`${level}:`)).sort((a, b) => b[1] - a[1]);
+  const total = counts.reduce((a, [, n]) => a + n, 0);
+  if (counts.length > 0 && counts[0][1] * 2 >= total) return counts[0][0].slice(level.length + 1);
+  const hit = hits.get(dir);
+  if (!hit || hit.kind !== level) return null;
+  return hit.key ?? (level === "species" || level === "genus" ? normaliseName(dir.split("/").pop()!) : null);
+}
+
+function namingFor(
+  levels: DetectedLevel[],
+  files: FileShape[],
+  hits: Map<string, NameHit>,
+  votes: Votes,
+): FolderNaming {
+  const naming: FolderNaming = {};
+  const prefix = (f: FileShape, i: number) => comparable(f.levels.slice(0, i + 1));
+  levels.forEach((l, i) => {
+    if (!(NAMED_LEVELS as readonly string[]).includes(l)) return;
+    const level = l as NamedLevel;
+    const want = comparable(levels.slice(0, i + 1));
+    const folders: Record<string, string> = {};
+    for (const f of files) {
+      if (f.messy || prefix(f, i) !== want) continue;
+      const key = folderKey(f.dirs[i], level, hits, votes);
+      // The first folder for a name wins; a second spelling of it is left as it is.
+      if (key && !(key in folders)) folders[key] = f.names[i];
+    }
+    if (Object.keys(folders).length > 0) naming[level] = learnNaming(level, folders);
+  });
+  return naming;
+}
+
+function layoutFor(
+  kind: FileKind,
+  all: FileShape[],
+  hits: Map<string, NameHit> = new Map(),
+  votes: Votes = new Map(),
+): KindLayout | null {
   if (all.length === 0) return null;
   let files = all;
   let since: number | null = null;
@@ -332,7 +466,13 @@ function layoutFor(kind: FileKind, all: FileShape[]): KindLayout | null {
   }).length;
   // One folder off still follows the habit, but only half as well.
   const coverage = (exact + near / 2) / files.length;
-  const levels = sample.levels.map((l) => (l === "dateLabel" ? "date" : l));
+  const levels = sample.levels.map((l, i) => {
+    if (l === "dateLabel") return "date";
+    // One name everywhere is a fixed folder ("Animals" beside "Landscapes"), not a place.
+    if (l === "named" && dom.files.length >= 3 && new Set(dom.files.map((f) => f.names[i])).size === 1)
+      return `fixed:${sample.names[i]}`;
+    return l;
+  });
   if (dom.files.some((f) => f.levels.includes("dateLabel")))
     notes.push("Some date folders also carry a place or trip name.");
   if (near > 0) notes.push(`${near} files sit one folder off the usual layout.`);
@@ -350,6 +490,7 @@ function layoutFor(kind: FileKind, all: FileShape[]): KindLayout | null {
     since,
     examples: dom.files.slice(0, 2).map((f) => f.path),
     notes,
+    ...(verdict === "unorganized" ? {} : { naming: namingFor(sample.levels, files, hits, votes) }),
   };
 }
 
@@ -369,13 +510,17 @@ export function detectFolderLayout(inputs: DetectInput[], lookup: NameLookup): K
   const dirs = new Map([...sets].map(([k, v]) => [k, [...v]]));
   // Parents before children, so a day can see its month.
   const ordered = new Map([...dirs.entries()].sort((a, b) => a[0].split("/").length - b[0].split("/").length));
-  const types = resolveTree(ordered, lookup);
+  const hits = new Map<string, NameHit>();
+  const types = resolveTree(ordered, lookup, hits);
   const shapes = inputs.map((i) => shapeOf(i, types)).filter((s): s is FileShape => s != null);
+  const votes = folderVotes(shapes, hits);
   return (["raw", "edit", "video"] as const)
     .map((k) =>
       layoutFor(
         k,
         shapes.filter((s) => s.kind === k),
+        hits,
+        votes,
       ),
     )
     .filter((l): l is KindLayout => l != null);
@@ -433,14 +578,25 @@ function dateLevel(type: string, name: string): LayoutLevel {
 /** The filing rule that keeps filing new files the way this kind already is: the same folder
  *  levels, dates written the same way, and the same top and last folders. Names Lifer can't look
  *  up (places, projects) become the place level. */
-export function ruleLayoutFrom(d: KindLayout): { layout: LayoutLevel[]; topFolder: string | null } {
+export function ruleLayoutFrom(d: KindLayout): {
+  layout: LayoutLevel[];
+  topFolder: string | null;
+  naming?: FolderNaming;
+} {
   const layout = d.levels.map((level, i): LayoutLevel => {
     const name = d.levelNames[i] ?? "";
-    if (level === "year") return "year";
+    // "2024 Pictures": the year with the person's words.
+    if (level === "year") return /^\d{4}$/.test(name) ? "year" : yearWithWords(name);
     if (["month", "day", "date", "dateLabel", "trip"].includes(level)) return dateLevel(level, name);
     if (level === "named") return "place";
     return level as LayoutLevel;
   });
   if (d.subfolder) layout.push(`fixed:${d.subfolder}`);
-  return { layout, topFolder: d.topFolder };
+  const naming = Object.keys(d.naming ?? {}).length > 0 ? d.naming : undefined;
+  return { layout, topFolder: d.topFolder, ...(naming ? { naming } : {}) };
+}
+
+function yearWithWords(name: string): LayoutLevel {
+  const level = `date:${name.trim().replace(YEAR_IN, (m, y: string) => m.replace(y, "YYYY"))}`;
+  return isLayoutLevel(level) ? (level as LayoutLevel) : "year";
 }

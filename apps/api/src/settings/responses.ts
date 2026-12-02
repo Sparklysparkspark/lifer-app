@@ -8,6 +8,31 @@ import { SpeciesNameDisplay } from "./speciesNameDisplay.js";
 /** Folder levels, outermost first (packages/shared/src/folderLayout.ts LayoutLevel). */
 export const FolderLayout = Type.Array(Type.String({ minLength: 1, maxLength: 130 }), { minItems: 1, maxItems: 24 });
 
+/** packages/shared/src/folderNaming.ts LevelNaming. */
+const LevelNaming = Type.Object(
+  {
+    style: Type.Enum(["mine", "common", "scientific", "numbered"], {
+      description: "mine: the pattern learned from the person's folders; the others are presets",
+    }),
+    pattern: Nullable(
+      Type.Object(
+        {
+          name: Type.Enum(["common", "scientific"]),
+          separator: Nullable(Type.Enum(["_", "-", ".", " "])),
+          number: Type.Enum(["none", "taxonomic", "asFolders"]),
+          numberSeparator: Type.String({ maxLength: 3 }),
+          numberWidth: Type.Integer({ minimum: 0, maximum: 6 }),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    folders: Type.Record(Type.String({ maxLength: 200 }), Type.String({ minLength: 1, maxLength: 120 }), {
+      description: "Existing folders by the catalog name they stand for, reused exactly",
+    }),
+  },
+  { additionalProperties: false },
+);
+
 /** packages/shared/src/folderLayout.ts FilingRule. */
 export const FilingRule = Type.Object(
   {
@@ -27,6 +52,18 @@ export const FilingRule = Type.Object(
         maxLength: 2000,
         description: "Where the tree starts: relative to the drive, or absolute; null for the default",
       }),
+    ),
+    naming: Type.Optional(
+      Type.Object(
+        {
+          group: Type.Optional(LevelNaming),
+          order: Type.Optional(LevelNaming),
+          family: Type.Optional(LevelNaming),
+          genus: Type.Optional(LevelNaming),
+          species: Type.Optional(LevelNaming),
+        },
+        { additionalProperties: false, description: "How taxon folders are named, per level" },
+      ),
     ),
   },
   { additionalProperties: false },

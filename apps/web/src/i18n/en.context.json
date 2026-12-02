@@ -2138,6 +2138,11 @@
     "since": "After a filing habit: it started in {year}, a four-digit year.",
     "found": "Starts the sentence summarising how the user files photos; a list of habits and a full stop follow.",
     "partly": "{percent} is a whole number between 30 and 60.",
-    "keep": "Primary button: keep filing new photos the way the user's folders already are. Nothing moves."
+    "keep": "Primary button: keep filing new photos the way the user's folders already are. Nothing moves.",
+    "naming": {
+      "label": "Settings, Where files go: label of the menu that picks how the folders of one level are named. {taxon} is a level like family or species, lower case.",
+      "mine": "Option: name new folders the way the person's existing folders are named, reusing those folders exactly.",
+      "numbered": "Option: folder names start with a number giving their place in field-guide (eBird) order, like 08 Ducks, Geese, and Waterfowl."
+    }
   }
 }

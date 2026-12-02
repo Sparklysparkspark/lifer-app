@@ -14,6 +14,7 @@ import {
   type DetectInput,
   type FilingRule,
   type KindLayout,
+  type NameHit,
   type NameKind,
   type NameLookup,
 } from "@lifer/shared";
@@ -23,25 +24,46 @@ import { registerDrive, tagWithRegisteredVolume } from "../storageVolumes/resolv
 import { isSameVolumeAsDataDir, mountPathFor } from "../storageVolumes/volumeIdentity.js";
 
 const LOOKUP_TTL_MS = 10 * 60_000;
-let lookupCache: { at: number; map: Promise<Map<string, NameKind>> } | null = null;
+let lookupCache: { at: number; map: Promise<Map<string, NameKind | NameHit>> } | null = null;
 
-async function buildLookup(): Promise<Map<string, NameKind>> {
-  const map = new Map<string, NameKind>();
-  const put = (name: string | null | undefined, kind: NameKind) => {
+async function buildLookup(): Promise<Map<string, NameKind | NameHit>> {
+  const map = new Map<string, NameKind | NameHit>();
+  const put = (name: string | null | undefined, hit: NameKind | NameHit) => {
     const n = name ? normaliseName(name) : "";
-    if (n.length > 1) map.set(n, kind);
+    if (n.length > 1) map.set(n, hit);
   };
-  const species = await pool.query<{ names: string[]; taxon_order: string | null; family: string | null }>(
+  const species = await pool.query<{
+    names: string[];
+    scientific_name: string;
+    taxon_class: string | null;
+    taxon_order: string | null;
+    family: string | null;
+  }>(
     `SELECT array_remove(array_cat(ARRAY[common_name, scientific_name], common_name_aliases), NULL) AS names,
-            taxon_order, family
+            scientific_name, taxon_class, taxon_order, family
        FROM species`,
   );
-  for (const r of species.rows) for (const n of r.names) put(n, "species");
+  // Each name says what it stands for, so a family folder is known by the species inside it.
+  for (const r of species.rows) {
+    const hit: NameHit = {
+      kind: "species",
+      key: r.scientific_name,
+      genus: r.scientific_name.split(" ")[0],
+      ...(r.family ? { family: r.family } : {}),
+      ...(r.taxon_order ? { order: r.taxon_order } : {}),
+      ...(r.taxon_class ? { group: r.taxon_class } : {}),
+    };
+    for (const n of r.names) put(n, hit);
+  }
+  for (const r of species.rows) {
+    const genus = r.scientific_name.split(" ")[0];
+    if (!map.has(normaliseName(genus))) put(genus, { kind: "genus", key: genus });
+  }
   // Later kinds win a name they share with a species: a folder named "Victoria" or "Jasper" is far
   // more often a place, and siblings settle the rest.
   for (const r of species.rows) {
-    put(r.family, "family");
-    put(r.taxon_order, "order");
+    if (r.family) put(r.family, { kind: "family", key: r.family });
+    if (r.taxon_order) put(r.taxon_order, { kind: "order", key: r.taxon_order });
   }
   const regions = await pool.query<{ name: string; aliases: string[] | null; country: boolean }>(
     // Countries carry an eBird or ISO country code; provinces are inside one.
@@ -56,10 +78,15 @@ async function buildLookup(): Promise<Map<string, NameKind>> {
   for (const r of regions.rows) {
     for (const n of [r.name, ...(r.aliases ?? [])]) put(n, r.country ? "country" : "province");
   }
-  for (const label of [...Object.values(TAXON_CLASS_LABEL), ...Object.values(INAT_ICONIC_TAXON_LABEL)])
-    put(label, "group");
-  for (const latin of [...Object.keys(TAXON_CLASS_LABEL), ...Object.keys(INAT_ICONIC_TAXON_LABEL)])
-    put(latin.replace(/_/g, " "), "group");
+  // A group stands for the taxon_class its species carry; Other Taxa store iNat's lowercased one.
+  for (const [cls, label] of Object.entries(TAXON_CLASS_LABEL)) {
+    put(label, { kind: "group", key: cls });
+    put(cls.replace(/_/g, " "), { kind: "group", key: cls });
+  }
+  for (const [iconic, label] of Object.entries(INAT_ICONIC_TAXON_LABEL)) {
+    put(label, { kind: "group", key: iconic.toLowerCase() });
+    put(iconic.replace(/_/g, " "), { kind: "group", key: iconic.toLowerCase() });
+  }
   return map;
 }
 
