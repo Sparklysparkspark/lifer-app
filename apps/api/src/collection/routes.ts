@@ -548,11 +548,9 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
           clipEnd - clipStart > COVER_CLIP_MAX_SECONDS + 0.01 ||
           clipEnd - clipStart < Math.min(COVER_CLIP_MIN_SECONDS, clipEnd) - 0.01)
       ) {
-        return reply
-          .code(400)
-          .send({
-            error: `clipStart and clipEnd go together, ${COVER_CLIP_MIN_SECONDS} to ${COVER_CLIP_MAX_SECONDS} s apart`,
-          });
+        return reply.code(400).send({
+          error: `clipStart and clipEnd go together, ${COVER_CLIP_MIN_SECONDS} to ${COVER_CLIP_MAX_SECONDS} s apart`,
+        });
       }
       const crop = reset ? [null, null, null] : [x, y, size];
 
