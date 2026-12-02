@@ -15685,6 +15685,8 @@ export interface paths {
               alreadyHad?: number;
               skipped?: number;
               needReview?: number;
+              /** @description Photos left out because they show no wildlife */
+              notWildlife?: number;
               error?: string | null;
               cancelled?: boolean;
               /** @description Once the import has ended: each file Lifer filed or already had, with its photo. Skipped and failed files are left out. */
@@ -18599,6 +18601,10 @@ export interface paths {
       parameters: {
         query?: {
           offset?: number;
+          /** @description Waiting for a species (the default), or left out as not wildlife, sure or maybe */
+          kind?: "review" | "notWildlife" | "maybeWildlife";
+          /** @description Only paths containing this */
+          q?: string;
         };
         header?: never;
         path?: never;
@@ -18613,6 +18619,7 @@ export interface paths {
           };
           content: {
             "application/json": {
+              /** @description Files of this kind matching q */
               total: number;
               files: {
                 /** Format: uuid */
@@ -18620,7 +18627,8 @@ export interface paths {
                 /** @description Where the file was when last tried */
                 path: string;
                 contentHash: string;
-                status: "ambiguous" | "unrecognized";
+                status: "ambiguous" | "unrecognized" | "not_wildlife" | "maybe_wildlife";
+                looksLike: string | null;
                 /** @description The tags it carries */
                 keywords: string[];
                 /** @description Its tags that name the species it could be */
@@ -18639,6 +18647,10 @@ export interface paths {
                   exact: boolean;
                 } | null;
               }[];
+              leftOut: {
+                notWildlife: number;
+                maybeWildlife: number;
+              };
             };
           };
         };
@@ -18778,6 +18790,79 @@ export interface paths {
             "application/json": {
               /** @description Files that left the list */
               imported: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/set-aside/import-anyway": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/set-aside/import-anyway */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            ids?: string[];
+            kind?: "notWildlife" | "maybeWildlife";
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Photos handed back to the import */
+              queued: number;
             };
           };
         };

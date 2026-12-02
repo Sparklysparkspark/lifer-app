@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
 import { api } from "../../api/client";
@@ -13,6 +13,7 @@ import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
 import { SettingRow, SettingsGroup } from "../settings/shared";
+import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
 
 type Group = "ratings" | "flags" | "keywords" | "locations" | "albums" | "smartAlbums";
 
@@ -28,6 +29,7 @@ interface Preview {
   total: number;
   matched: number;
   notInLifer: number;
+  noWildlife: number;
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
   leftOut: { labels: number; captions: number };
@@ -230,6 +232,23 @@ export default function LightroomImport() {
               <Link to="/settings/library" className="text-accent underline">
                 {t("lightroom.addFolders")}
               </Link>
+            </p>
+          )}
+          {preview.noWildlife > 0 && (
+            <p className="text-footnote text-muted">
+              <Trans
+                i18nKey="lightroom.noWildlife"
+                values={{ count: preview.noWildlife }}
+                components={{
+                  a: (
+                    <Link
+                      to="/settings/library"
+                      state={{ [OPEN_LEFT_OUT]: "notWildlife" }}
+                      className="text-accent underline"
+                    />
+                  ),
+                }}
+              />
             </p>
           )}
 

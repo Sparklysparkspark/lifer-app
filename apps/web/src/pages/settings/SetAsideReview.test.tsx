@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const post = vi.fn();
+const get = vi.fn();
 vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
-  api: { get: vi.fn(), post: (...a: unknown[]) => post(...a) },
+  api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 vi.mock("../../hooks/useReviewCount", () => ({ refreshReviewCount: vi.fn() }));
 vi.mock("../../components/SpeciesPicker", () => ({
@@ -17,7 +18,7 @@ vi.mock("../../components/SpeciesPicker", () => ({
   ),
 }));
 
-const { SetAsideList } = await import("./SetAsideReview");
+const { SetAsideList, default: SetAsideRow, OPEN_LEFT_OUT } = await import("./SetAsideReview");
 const { ToastContext } = await import("../../hooks/useToast");
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn() };
 
@@ -31,6 +32,7 @@ const file = (id: string, path: string) => ({
   path,
   contentHash: `hash-${id}`,
   status: "ambiguous" as const,
+  looksLike: null as string | null,
   keywords: ["Red Squirrel", "Canada"],
   matchedTags: ["Red Squirrel"],
   candidates: squirrels,
@@ -91,5 +93,38 @@ describe("Photos set aside", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Ignore" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-1" }));
+  });
+});
+
+describe("Photos without wildlife", () => {
+  beforeEach(() => {
+    post.mockReset();
+    get.mockReset();
+  });
+
+  it("keeps them out of the review count, opens a group from a summary link, and imports one anyway", async () => {
+    const leftOut = { notWildlife: 3214, maybeWildlife: 12 };
+    const landscape = { ...file("9", "/trip/IMG_9.jpg"), status: "not_wildlife" as const, looksLike: "a landscape" };
+    get.mockImplementation(async (url: string) =>
+      url.includes("kind=notWildlife")
+        ? { total: 3214, files: [landscape], leftOut }
+        : { total: 0, files: [], leftOut },
+    );
+    post.mockResolvedValue({ queued: 1 });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/settings/library", state: { [OPEN_LEFT_OUT]: "notWildlife" } }]}>
+        <ToastContext.Provider value={toast}>
+          <SetAsideRow reloadKey={1} />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("3,226 photos a folder import left out. Import any of them anyway.")).toBeTruthy();
+    expect(screen.queryByText("Photos set aside")).toBeNull();
+    expect(screen.getByRole("button", { name: "Maybe wildlife (12)" }).getAttribute("aria-expanded")).toBe("false");
+    expect(await screen.findByText("Looks like a landscape")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Import anyway" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway", { ids: ["9"] }));
+    fireEvent.click(screen.getByRole("button", { name: "Import all 3,214" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway", { kind: "notWildlife" }));
   });
 });

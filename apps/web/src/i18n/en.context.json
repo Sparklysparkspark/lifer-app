@@ -1029,7 +1029,8 @@
     "unmappedMore": "{count} is the number of collections not listed.",
     "notInLifer": "{count} is a number of photos in the catalogue that Lifer doesn't have.",
     "done": "Shown after the import. {photos} is a count formatted with digit grouping; {albums} a count.",
-    "undo": "Button that reverses the whole Lightroom import."
+    "undo": "Button that reverses the whole Lightroom import.",
+    "noWildlife": "Lightroom catalogue import: photos in the catalogue a folder import left out because they show no wildlife. <a> wraps a link to that list."
   },
   "openIn": {
     "item": "Menu item (desktop app): open the photo file in an installed photo editor. {name} is the editor, like Photoshop.",
@@ -1238,7 +1239,12 @@
       "summary": {
         "added": "After an import. {known} photos were already in the library; {raws} RAW files were matched to photos.",
         "relinked": "Files whose drive or folder path changed, so Lifer updated where they are.",
-        "missingReferenceData": "<a> wraps a link to the downloadable regions that include those species."
+        "missingReferenceData": "<a> wraps a link to the downloadable regions that include those species.",
+        "notWildlife": "After a folder import: photos it didn't import because they show no wildlife (people, landscapes, food). <a> wraps a link that opens the list of them."
+      },
+      "leftOut": {
+        "importAnyway": "Button on a photo a folder import left out as showing no wildlife: import it after all.",
+        "maybeWildlife": "Heading of a collapsed group of photos that probably show no wildlife but might (a distant bird in a landscape)."
       }
     },
     "retry": "Button to try loading again after an error.",

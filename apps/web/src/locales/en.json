@@ -2596,7 +2596,8 @@
     "done": "Updated {photos, plural, one {# photo} other {# photos}} and added {albums, plural, one {# album} other {# albums}}.",
     "undo": "Undo import",
     "undone": "The import was undone.",
-    "undoFailed": "Couldn't undo the import"
+    "undoFailed": "Couldn't undo the import",
+    "noWildlife": "{count, plural, one {# photo was} other {# photos were}} left out for showing no wildlife. <a>See them</a>"
   },
   "openIn": {
     "item": "Open in {name}",
@@ -3207,7 +3208,8 @@
         "importing": "Importing…",
         "stopped": "Stopped. Files already in progress were still added.",
         "description": "Your files stay where they are unless \"Move photos into my library\" is on.",
-        "progress": "Photos: {photos} of {totalPhotos}, RAW files: {raws} of {totalRaws}"
+        "progress": "Photos: {photos} of {totalPhotos}, RAW files: {raws} of {totalRaws}",
+        "leftOutSoFar": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} left out so far"
       },
       "summary": {
         "added": "Added {count, plural, one {# photo} other {# photos}}{known, plural, =0 {} other { (# already in Lifer)}}{raws, plural, =0 {} one { and matched # RAW file} other { and matched # RAW files}}.",
@@ -3218,7 +3220,9 @@
         "hidden": "Added {count, plural, one {# rejected photo} other {# rejected photos}} hidden.",
         "rawsUnmatched": "{count, plural, one {# RAW file} other {# RAW files}} couldn't be matched to a photo.",
         "missingReferenceData": "{count, plural, one {# species is} other {# species are}} missing reference photos and descriptions. <a>See which regions restore them</a>.",
-        "unreadable": "{count, plural, one {# photo} other {# photos}} couldn't be read"
+        "unreadable": "{count, plural, one {# photo} other {# photos}} couldn't be read",
+        "notWildlife": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} left out. <a>See them</a>",
+        "maybeWildlife": "{count, plural, one {# photo} other {# photos}} may show wildlife. <a>Check them</a>"
       },
       "unmatched": {
         "hide": "Hide",
@@ -3243,6 +3247,21 @@
         "pickHint": "Import {count, plural, one {this photo} other {these # photos}} as {species}",
         "ignoreAll": "Ignore all {count, number}",
         "photosIn": "Photos in {folder}"
+      },
+      "leftOut": {
+        "label": "Photos without wildlife",
+        "description": "{count, plural, one {# photo} other {# photos}} a folder import left out. Import any of them anyway.",
+        "notWildlife": "No wildlife",
+        "maybeWildlife": "Maybe wildlife",
+        "groupCount": "{label} ({count, number})",
+        "filter": "Filter by folder or file name",
+        "importAnyway": "Import anyway",
+        "importAll": "Import all {count, number}",
+        "importShown": "Import {count, number} shown",
+        "queued": "{count, plural, one {# photo} other {# photos}} sent to import",
+        "failed": "Couldn't import those photos",
+        "none": "No photos match",
+        "looksLike": "Looks like {what}"
       }
     },
     "retry": "Retry",

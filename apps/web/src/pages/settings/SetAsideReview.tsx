@@ -1,11 +1,14 @@
 // Photos an import set aside because it couldn't settle their species (none, or several). Lifer
 // tries them again by itself when its matching or catalog improves; what still doesn't settle waits
-// here: pick one of the species it could be, choose another, or ignore it.
+// here: pick one of the species it could be, choose another, or ignore it. Photos an import left out
+// as showing no wildlife are listed apart, collapsed, to import anyway.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { api, apiPath, type ApiResponse } from "../../api/client";
 import Button from "../../components/Button";
+import Chevron from "../../components/Chevron";
+import SearchInput from "../../components/SearchInput";
 import FolderPath from "../../components/FolderPath";
 import { useLightbox } from "../../components/Lightbox";
 import SpeciesPicker from "../../components/SpeciesPicker";
@@ -19,6 +22,13 @@ import { SettingRow } from "./shared";
 
 /** Location state that opens the list (the Review page's link). */
 export const OPEN_SET_ASIDE = "openSetAside";
+/** Location state that opens the photos left out as not wildlife at this group (an import summary's link). */
+export const OPEN_LEFT_OUT = "openLeftOut";
+type LeftOutKind = "notWildlife" | "maybeWildlife";
+const LEFT_OUT_LABEL = {
+  notWildlife: "settings.reimport.leftOut.notWildlife",
+  maybeWildlife: "settings.reimport.leftOut.maybeWildlife",
+} as const;
 
 type SetAsideList = ApiResponse<"/library/set-aside">;
 export type SetAsideFile = SetAsideList["files"][number];
@@ -309,7 +319,7 @@ export default function SetAsideRow({ reloadKey }: { reloadKey: unknown }) {
     setLoadingMore(true);
     try {
       const next = await api.get(apiPath("/library/set-aside", {}, { offset: list.files.length }));
-      setList({ total: next.total, files: [...list.files, ...next.files] });
+      setList({ ...next, files: [...list.files, ...next.files] });
     } catch {
       // The button stays for another try.
     } finally {
@@ -317,29 +327,222 @@ export default function SetAsideRow({ reloadKey }: { reloadKey: unknown }) {
     }
   }
 
-  if (!list || list.total === 0) return null;
+  if (!list) return null;
+  const leftOut = list.leftOut.notWildlife + list.leftOut.maybeWildlife;
+  return (
+    <>
+      {list.total > 0 && (
+        <div ref={rowRef}>
+          <SettingRow
+            label={t("settings.reimport.setAside.label")}
+            description={t("settings.reimport.setAside.description", { count: list.total })}
+            control={
+              <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+                {open ? t("settings.reimport.unmatched.hide") : t("settings.reimport.unmatched.review")}
+              </Button>
+            }
+          >
+            {open && (
+              <>
+                <SetAsideList files={list.files} onChanged={load} />
+                {list.files.length < list.total && (
+                  <Button size="sm" variant="secondary" onClick={() => void more()} loading={loadingMore}>
+                    {t("settings.reimport.setAside.more", { count: list.total - list.files.length })}
+                  </Button>
+                )}
+              </>
+            )}
+          </SettingRow>
+        </div>
+      )}
+      {leftOut > 0 && <LeftOutRow counts={list.leftOut} total={leftOut} onChanged={load} />}
+    </>
+  );
+}
+
+/** Photos a folder import left out as showing no wildlife: sure, and maybe (a distant bird in a
+ *  landscape), each collapsed until opened, filterable, any of them imported anyway. */
+function LeftOutRow({
+  counts,
+  total,
+  onChanged,
+}: {
+  counts: Record<LeftOutKind, number>;
+  total: number;
+  onChanged: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const asked = (location.state as Record<string, unknown> | null)?.[OPEN_LEFT_OUT] as LeftOutKind | undefined;
+  const [shown, setShown] = useState<LeftOutKind | null>(asked ?? null);
+  const [linkedAt, setLinkedAt] = useState(location.key);
+  const rowRef = useRef<HTMLDivElement>(null);
+  // An import summary on this page links here: opened at that group and brought into view.
+  if (asked && linkedAt !== location.key) {
+    setLinkedAt(location.key);
+    setShown(asked);
+  }
+  useEffect(() => {
+    if (asked) rowRef.current?.scrollIntoView?.({ block: "start" });
+  }, [asked, location.key]);
+  const kinds: LeftOutKind[] = ["notWildlife", "maybeWildlife"];
   return (
     <div ref={rowRef}>
       <SettingRow
-        label={t("settings.reimport.setAside.label")}
-        description={t("settings.reimport.setAside.description", { count: list.total })}
-        control={
-          <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            {open ? t("settings.reimport.unmatched.hide") : t("settings.reimport.unmatched.review")}
-          </Button>
-        }
+        label={t("settings.reimport.leftOut.label")}
+        description={t("settings.reimport.leftOut.description", { count: total })}
       >
-        {open && (
-          <>
-            <SetAsideList files={list.files} onChanged={load} />
-            {list.files.length < list.total && (
-              <Button size="sm" variant="secondary" onClick={() => void more()} loading={loadingMore}>
-                {t("settings.reimport.setAside.more", { count: list.total - list.files.length })}
+        {kinds
+          .filter((k) => counts[k] > 0)
+          .map((kind) => (
+            <div key={kind} className="space-y-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={shown === kind}
+                onClick={() => setShown((v) => (v === kind ? null : kind))}
+              >
+                <Chevron open={shown === kind} />
+                {t("settings.reimport.leftOut.groupCount", {
+                  label: t(LEFT_OUT_LABEL[kind]),
+                  count: counts[kind],
+                })}
               </Button>
-            )}
-          </>
-        )}
+              {shown === kind && <LeftOutList kind={kind} onChanged={onChanged} />}
+            </div>
+          ))}
       </SettingRow>
+    </div>
+  );
+}
+
+function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => Promise<unknown> }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const viewer = useLightbox();
+  const [query, setQuery] = useState("");
+  const [list, setList] = useState<SetAsideList | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const fetchPage = useCallback(
+    (offset: number) => api.get(apiPath("/library/set-aside", {}, { kind, offset, q: query.trim() || undefined })),
+    [kind, query],
+  );
+  const load = useCallback(
+    () => fetchPage(0).then(setList).catch(ignore("Couldn't load the photos left out")),
+    [fetchPage],
+  );
+  // Typing filters after a pause, not on every key.
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  async function more() {
+    if (!list) return;
+    setLoadingMore(true);
+    try {
+      const next = await fetchPage(list.files.length);
+      setList({ ...next, files: [...list.files, ...next.files] });
+    } catch {
+      // The button stays for another try.
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function importAnyway(key: string, body: { ids: string[] } | { kind: LeftOutKind }) {
+    setBusy(key);
+    try {
+      const { queued } = await api.post("/library/set-aside/import-anyway", body);
+      toast.success(t("settings.reimport.leftOut.queued", { count: queued }));
+      refreshReviewCount();
+      await Promise.all([load(), onChanged()]);
+    } catch (err) {
+      toast.error(errorMessage(err, t("settings.reimport.leftOut.failed")));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const files = list?.files ?? [];
+  const filtered = query.trim() !== "";
+  const slides = files.map((f) => ({ url: `/api/library/set-aside/${f.id}/preview`, caption: f.path }));
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder={t("settings.reimport.leftOut.filter")}
+          aria-label={t("settings.reimport.leftOut.filter")}
+          className="min-w-0 flex-1 basis-56"
+        />
+        {list && list.total > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy !== null}
+            loading={busy === kind}
+            onClick={() => void importAnyway(kind, filtered ? { ids: files.map((f) => f.id) } : { kind })}
+          >
+            {filtered
+              ? t("settings.reimport.leftOut.importShown", { count: files.length })
+              : t("settings.reimport.leftOut.importAll", { count: list.total })}
+          </Button>
+        )}
+      </div>
+      {list && list.total === 0 && <p className="text-footnote text-muted">{t("settings.reimport.leftOut.none")}</p>}
+      <ul
+        className="grid max-h-[36rem] grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3 overflow-y-auto"
+        aria-label={t(LEFT_OUT_LABEL[kind])}
+      >
+        {files.map((f, i) => (
+          <li key={f.id} className="min-w-0 space-y-1">
+            {/* raw-control: a thumbnail that opens the file full size. */}
+            <button
+              type="button"
+              onClick={() => viewer.open(slides, i)}
+              aria-label={t("settings.reimport.review.openPreview", { file: fileNameOf(f.path) })}
+              className="block w-full rounded-badge"
+            >
+              <img
+                src={slides[i].url}
+                alt=""
+                loading="lazy"
+                className="aspect-square w-full rounded-badge bg-surface-muted object-cover"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.visibility = "hidden";
+                }}
+              />
+            </button>
+            <p className="truncate text-footnote text-ink" title={f.path}>
+              {fileNameOf(f.path)}
+            </p>
+            {f.looksLike && (
+              <p className="truncate text-caption text-muted">
+                {t("settings.reimport.leftOut.looksLike", { what: f.looksLike })}
+              </p>
+            )}
+            <Button
+              size="sm"
+              variant="link"
+              disabled={busy !== null}
+              loading={busy === f.id}
+              onClick={() => void importAnyway(f.id, { ids: [f.id] })}
+            >
+              {t("settings.reimport.leftOut.importAnyway")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {list && files.length < list.total && (
+        <Button size="sm" variant="secondary" onClick={() => void more()} loading={loadingMore}>
+          {t("settings.reimport.setAside.more", { count: list.total - files.length })}
+        </Button>
+      )}
+      {viewer.node}
     </div>
   );
 }

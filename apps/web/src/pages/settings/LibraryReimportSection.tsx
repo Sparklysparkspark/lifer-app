@@ -16,7 +16,7 @@ import { useServerInfo } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { useStorageVolumes } from "../../hooks/useStorageVolumes";
 import { REIMPORT_PHASES } from "./phases";
-import SetAsideRow from "./SetAsideReview";
+import SetAsideRow, { OPEN_LEFT_OUT } from "./SetAsideReview";
 import { SettingRow, SettingsGroup } from "./shared";
 import { ignore } from "../../lib/ignore";
 import { SPECIES_DOWNLOADS_PATH } from "../../lib/speciesDownloads";
@@ -39,6 +39,8 @@ type ReimportStatus = JobStatus<{ missingReferenceData: string[] }> & {
   jpegsIgnored: number;
   jpegsRejected: number;
   jpegsHidden: number;
+  jpegsNotWildlife: number;
+  jpegsMaybeWildlife: number;
   unmatched: UnmatchedFile[];
   rawsRecovered: number;
   rawsAlreadyKnown: number;
@@ -141,6 +143,10 @@ export default function LibraryReimportSection() {
   const moved = status.jpegsMoved + status.rawsMoved;
   const finished = !status.running && status.finishedAt !== null;
   const unreadable = status.unmatched.filter((f) => !f.contentHash).length;
+  // Opens Photos without wildlife below, at that group.
+  const seeLeftOut = (kind: "notWildlife" | "maybeWildlife") => (
+    <Link to="" state={{ [OPEN_LEFT_OUT]: kind }} className="text-accent underline" />
+  );
 
   return (
     <SettingsGroup title={t("settings.reimport.title")}>
@@ -220,6 +226,13 @@ export default function LibraryReimportSection() {
             cancelling={job.cancelling}
           />
         )}
+        {status.running && status.jpegsNotWildlife + status.jpegsMaybeWildlife > 0 && (
+          <p className="text-footnote text-muted">
+            {t("settings.reimport.import.leftOutSoFar", {
+              count: status.jpegsNotWildlife + status.jpegsMaybeWildlife,
+            })}
+          </p>
+        )}
         {finished && (
           <div className="space-y-1 text-footnote text-muted">
             <p>
@@ -236,6 +249,24 @@ export default function LibraryReimportSection() {
               <p>{t("settings.reimport.summary.rejected", { count: status.jpegsRejected })}</p>
             )}
             {status.jpegsHidden > 0 && <p>{t("settings.reimport.summary.hidden", { count: status.jpegsHidden })}</p>}
+            {status.jpegsNotWildlife > 0 && (
+              <p>
+                <Trans
+                  i18nKey="settings.reimport.summary.notWildlife"
+                  values={{ count: status.jpegsNotWildlife }}
+                  components={{ a: seeLeftOut("notWildlife") }}
+                />
+              </p>
+            )}
+            {status.jpegsMaybeWildlife > 0 && (
+              <p>
+                <Trans
+                  i18nKey="settings.reimport.summary.maybeWildlife"
+                  values={{ count: status.jpegsMaybeWildlife }}
+                  components={{ a: seeLeftOut("maybeWildlife") }}
+                />
+              </p>
+            )}
             {unreadable > 0 && <p>{t("settings.reimport.summary.unreadable", { count: unreadable })}</p>}
             {status.rawsUnmatched > 0 && (
               <p>{t("settings.reimport.summary.rawsUnmatched", { count: status.rawsUnmatched })}</p>

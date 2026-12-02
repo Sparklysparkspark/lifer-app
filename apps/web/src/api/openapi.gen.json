@@ -16072,6 +16072,10 @@
                     "alreadyHad": { "type": "integer" },
                     "skipped": { "type": "integer" },
                     "needReview": { "type": "integer" },
+                    "notWildlife": {
+                      "type": "integer",
+                      "description": "Photos left out because they show no wildlife"
+                    },
                     "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                     "cancelled": { "type": "boolean" },
                     "files": {
@@ -18349,7 +18353,27 @@
         "summary": "GET /library/set-aside",
         "tags": ["library"],
         "parameters": [
-          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 } }
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 } },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Waiting for a species (the default), or left out as not wildlife, sure or maybe",
+            "schema": {
+              "anyOf": [
+                { "type": "string", "const": "review" },
+                { "type": "string", "const": "notWildlife" },
+                { "type": "string", "const": "maybeWildlife" }
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Only paths containing this",
+            "schema": { "type": "string", "maxLength": 200 }
+          }
         ],
         "responses": {
           "200": {
@@ -18358,9 +18382,9 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["total", "files"],
+                  "required": ["total", "files", "leftOut"],
                   "properties": {
-                    "total": { "type": "integer" },
+                    "total": { "type": "integer", "description": "Files of this kind matching q" },
                     "files": {
                       "type": "array",
                       "items": {
@@ -18370,6 +18394,7 @@
                           "path",
                           "contentHash",
                           "status",
+                          "looksLike",
                           "keywords",
                           "matchedTags",
                           "candidates",
@@ -18382,7 +18407,18 @@
                           "status": {
                             "anyOf": [
                               { "type": "string", "const": "ambiguous" },
-                              { "type": "string", "const": "unrecognized" }
+                              { "type": "string", "const": "unrecognized" },
+                              { "type": "string", "const": "not_wildlife" },
+                              { "type": "string", "const": "maybe_wildlife" }
+                            ]
+                          },
+                          "looksLike": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "What a photo left out as not wildlife looks like instead"
+                              },
+                              { "type": "null" }
                             ]
                           },
                           "keywords": {
@@ -18425,6 +18461,11 @@
                           }
                         }
                       }
+                    },
+                    "leftOut": {
+                      "type": "object",
+                      "required": ["notWildlife", "maybeWildlife"],
+                      "properties": { "notWildlife": { "type": "integer" }, "maybeWildlife": { "type": "integer" } }
                     }
                   }
                 }
@@ -18505,6 +18546,64 @@
                   "type": "object",
                   "required": ["imported"],
                   "properties": { "imported": { "type": "integer", "description": "Files that left the list" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/import-anyway": {
+      "post": {
+        "summary": "POST /library/set-aside/import-anyway",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "kind": {
+                    "anyOf": [
+                      { "type": "string", "const": "notWildlife" },
+                      { "type": "string", "const": "maybeWildlife" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["queued"],
+                  "properties": { "queued": { "type": "integer", "description": "Photos handed back to the import" } }
                 }
               }
             }
