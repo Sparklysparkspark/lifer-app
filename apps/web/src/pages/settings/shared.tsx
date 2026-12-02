@@ -33,7 +33,7 @@ export function SettingRow({
       <div className="flex items-center justify-between gap-item">
         <div className="min-w-0">
           <p className="text-body text-ink">{label}</p>
-          {description && <p className="mt-0.5 text-subheadline text-muted">{description}</p>}
+          {description && <p className="mt-0.5 break-words text-subheadline text-muted">{description}</p>}
         </div>
         {control && <div className="shrink-0">{control}</div>}
       </div>
@@ -52,7 +52,7 @@ export function SettingLinkRow({ label, description, to }: { label: ReactNode; d
     >
       <div className="min-w-0">
         <p className="text-body text-ink">{label}</p>
-        {description && <p className="mt-0.5 text-subheadline text-muted">{description}</p>}
+        {description && <p className="mt-0.5 break-words text-subheadline text-muted">{description}</p>}
       </div>
       <svg
         viewBox="0 0 24 24"
