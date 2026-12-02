@@ -2424,7 +2424,8 @@
     "change": "Change",
     "markSeen": "Mark as seen",
     "adding": "Adding…",
-    "addSpecies": "Add species"
+    "addSpecies": "Add species",
+    "hybridHint": "A hybrid is on no checklist. It's filed with its parents' group."
   },
   "photoFilters": {
     "species": {
@@ -3941,7 +3942,9 @@
       "placeholder": "Jump to species…",
       "searchInaturalist": "Search iNaturalist ↗",
       "searchInaturalistNoMatch": "No local match for \"{query}\", search iNaturalist ↗",
-      "turnOnInaturalist": "Search iNaturalist for any species"
+      "turnOnInaturalist": "Search iNaturalist for any species",
+      "hybridFailed": "Couldn't add that hybrid.",
+      "addCustom": "Add “{query}” as a custom entry"
     },
     "seasonality": {
       "byWeek": "Observations by week",
@@ -3984,6 +3987,40 @@
       "morePhotos": "More photos of {name}",
       "morePhotosTitle": "See more photos of this species, to compare",
       "probably": "{rank, select, family {Probably in the family <i>{name}</i>} other {Probably {article, select, an {an} other {a}} <i>{name}</i>}}"
+    },
+    "kind": {
+      "hybrid": "Hybrid",
+      "custom": "Custom",
+      "hybridTitle": "A hybrid from iNaturalist. It counts like any species.",
+      "customTitle": "An entry you named. It counts like any species."
+    },
+    "custom": {
+      "title": "New custom entry",
+      "intro": "For something no list has, like a domestic hybrid or an Empidonax you can't name. You can move its photos to a species later.",
+      "name": "Name",
+      "namePlaceholder": "Mallard x domestic duck",
+      "near": "Next to (optional)",
+      "nearPlaceholder": "Search species…",
+      "change": "Change",
+      "group": "Group",
+      "groupOther": "Other",
+      "create": "Add",
+      "createFailed": "Couldn't add it.",
+      "rename": "Rename…",
+      "renameTitle": "Rename custom entry",
+      "merge": "Move photos to a species…",
+      "mergeTitle": "Move photos to a species",
+      "mergeIntro": "Every photo of {name} moves to the species you pick, and {name} goes away.",
+      "mergeFailed": "Couldn't move the photos.",
+      "mergeConfirm": {
+        "title": "Move photos to {into}?",
+        "message": "{name} goes away and its photos are filed under {into}.",
+        "confirm": "Move"
+      },
+      "deleteConfirm": {
+        "title": "Delete this custom entry?",
+        "message": "It has no photos. Your seen and target marks for it go too."
+      }
     }
   },
   "portfolio": {

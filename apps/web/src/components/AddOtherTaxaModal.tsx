@@ -23,6 +23,7 @@ import type { SpeciesResult } from "./speciesResult";
 import { TextArea } from "./TextField";
 import Checkbox from "./Checkbox";
 import SegmentedControl from "./SegmentedControl";
+import SpeciesKindTag from "./SpeciesKindTag";
 
 interface InatSearchResult {
   inatTaxonId: number;
@@ -30,6 +31,7 @@ interface InatSearchResult {
   commonName: string | null;
   iconicTaxon: string | null;
   thumbnailUrl: string | null;
+  rank?: string | null;
 }
 
 type BulkJobStatus = JobStatus & {
@@ -171,8 +173,11 @@ export default function AddOtherTaxaModal({
   const navigate = useNavigate();
   const location = useLocation();
 
+  // A hybrid is on no checklist: it's filed with its parents' group, so there's no region to pick.
+  const hybrid = selected?.rank === "hybrid";
+  const canAdd = !!selected && (hybrid || regionOk);
   // Enter confirms the step's main action; the search step has none until a result is picked.
-  useEnterToConfirm(confirmAdd, mode === "search" && !!selected && regionOk && !adding);
+  useEnterToConfirm(confirmAdd, mode === "search" && canAdd && !adding);
 
   // Each query change cancels the pending timer and any in-flight request, so a slow older
   // response can't overwrite newer results or leave `searching` stuck on.
@@ -198,14 +203,16 @@ export default function AddOtherTaxaModal({
   }, [query]);
 
   async function confirmAdd() {
-    if (!selected || !regionId || !regionOk) return;
+    if (!selected || !canAdd) return;
     setAdding(true);
     setError(null);
     try {
-      const res = await api.post<{ speciesId: string }>("/species/other-taxa", {
-        inatTaxonId: selected.inatTaxonId,
-        regionId,
-      });
+      const res = hybrid
+        ? await api.post<{ speciesId: string }>("/species/hybrid", { inatTaxonId: selected.inatTaxonId })
+        : await api.post<{ speciesId: string }>("/species/other-taxa", {
+            inatTaxonId: selected.inatTaxonId,
+            regionId,
+          });
       // With onAdded the caller decides (a photo being assigned, or a dialog that marks it itself).
       if (!onAdded && markSeen)
         await api
@@ -213,7 +220,12 @@ export default function AddOtherTaxaModal({
           .catch(() => toast.error(t("otherTaxa.markSeenFailed", { name: speciesName(selected) })));
       onClose();
       if (onAdded)
-        onAdded({ id: res.speciesId, scientific_name: selected.scientificName, common_name: selected.commonName });
+        onAdded({
+          id: res.speciesId,
+          scientific_name: selected.scientificName,
+          common_name: selected.commonName,
+          kind: hybrid ? "hybrid" : "species",
+        });
       else navigate(`/species/${res.speciesId}`, { state: backStateFor(location, t) });
     } catch (err) {
       setError(errorMessage(err, t("otherTaxa.addFailed")));
@@ -230,7 +242,7 @@ export default function AddOtherTaxaModal({
             {t("common.cancel")}
           </Button>
           {selected && (
-            <Button onClick={confirmAdd} disabled={!regionOk} loading={adding}>
+            <Button onClick={confirmAdd} disabled={!canAdd} loading={adding}>
               {adding ? t("otherTaxa.adding") : t("otherTaxa.addSpecies")}
             </Button>
           )}
@@ -277,6 +289,7 @@ export default function AddOtherTaxaModal({
                     <span className="font-medium text-ink">{speciesName(r)}</span>{" "}
                     <span className="italic text-muted">{r.scientificName}</span>
                     {r.iconicTaxon && <span className="ml-1.5 text-footnote text-muted">· {r.iconicTaxon}</span>}
+                    <SpeciesKindTag kind={r.rank === "hybrid" ? "hybrid" : null} className="ml-1.5" />
                   </span>
                 </button>
               </li>
@@ -302,14 +315,20 @@ export default function AddOtherTaxaModal({
               {t("otherTaxa.change")}
             </Button>
           </div>
-          <p className="mb-2 text-footnote text-muted">{t("otherTaxa.whichRegionOne")}</p>
-          <RegionBrowser
-            regionId={regionId}
-            onChange={setRegionId}
-            allowAnyRegion
-            suggestedRegionIds={[initialRegionId]}
-          />
-          {regionHint}
+          {hybrid ? (
+            <p className="text-footnote text-muted">{t("otherTaxa.hybridHint")}</p>
+          ) : (
+            <>
+              <p className="mb-2 text-footnote text-muted">{t("otherTaxa.whichRegionOne")}</p>
+              <RegionBrowser
+                regionId={regionId}
+                onChange={setRegionId}
+                allowAnyRegion
+                suggestedRegionIds={[initialRegionId]}
+              />
+              {regionHint}
+            </>
+          )}
           {!onAdded && (
             <Checkbox checked={markSeen} onChange={setMarkSeen} className="mt-3">
               {t("otherTaxa.markSeen")}

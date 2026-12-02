@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "./Button";
 import FormMessage from "./FormMessage";
+import { errorMessage } from "../lib/errorMessage";
 import Modal from "./Modal";
 import { NameField } from "./TextField";
 
@@ -12,7 +13,7 @@ interface RenameModalProps {
   onSave: (name: string) => Promise<void>;
 }
 
-// Name-only rename for albums and trips. Enter saves through the form.
+// Name-only rename for albums, trips and custom entries. Enter saves through the form.
 export default function RenameModal({ title, initialName, onCancel, onSave }: RenameModalProps) {
   const { t } = useTranslation();
   const [name, setName] = useState(initialName);
@@ -26,8 +27,8 @@ export default function RenameModal({ title, initialName, onCancel, onSave }: Re
     setError(null);
     try {
       await onSave(name.trim());
-    } catch {
-      setError(t("ui.rename.saveFailed"));
+    } catch (err) {
+      setError(errorMessage(err, t("ui.rename.saveFailed")));
       setSaving(false);
     }
   }

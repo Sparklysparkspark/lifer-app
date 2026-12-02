@@ -31,6 +31,8 @@ import ChecklistAdditions from "./species/ChecklistAdditions";
 import { namePartClass, useSpeciesName, useSpeciesNameParts } from "../lib/speciesName";
 import SpeciesNameText from "../components/SpeciesNameText";
 import { storedLastRegionId } from "./collection/useCollectionData";
+import SpeciesKindTag from "../components/SpeciesKindTag";
+import CustomEntryDialogs, { type CustomEntryDialog } from "./species/CustomEntryDialogs";
 
 export default function SpeciesDetailPage() {
   const { t } = useTranslation();
@@ -57,6 +59,7 @@ export default function SpeciesDetailPage() {
   // The upload dialog's footer, where its Import button goes.
   const [importActions, setImportActions] = useState<HTMLSpanElement | null>(null);
   const [removingOtherTaxa, setRemovingOtherTaxa] = useState(false);
+  const [customDialog, setCustomDialog] = useState<CustomEntryDialog>(null);
   // Any species, hand-imported or not, can be put on more regions' checklists.
   const [addingToChecklist, setAddingToChecklist] = useState(false);
   const volumeDestination = useVolumeDestination(id ?? "");
@@ -154,17 +157,20 @@ export default function SpeciesDetailPage() {
   const unarchive = () =>
     mutate(() => api.delete(apiPath("/species/{id}/archive", { id: id! })), t("species.detail.unarchiveFailed"));
 
+  const custom = species.kind === "custom";
   async function removeOtherTaxa() {
     const ok = await confirm({
-      title: t("species.detail.removeConfirm.title"),
-      message: t("species.detail.removeConfirm.message"),
+      title: custom ? t("species.custom.deleteConfirm.title") : t("species.detail.removeConfirm.title"),
+      message: custom ? t("species.custom.deleteConfirm.message") : t("species.detail.removeConfirm.message"),
       confirmLabel: t("species.detail.removeConfirm.confirm"),
       danger: true,
     });
     if (!ok) return;
     setRemovingOtherTaxa(true);
     try {
-      await api.delete(apiPath("/species/{id}/other-taxa", { id: id! }));
+      await api.delete(
+        custom ? apiPath("/species/{id}/custom", { id: id! }) : apiPath("/species/{id}/other-taxa", { id: id! }),
+      );
       // Back where it was opened from; without one, the Collection replaces the now-dead page.
       goBack("/", { replace: true });
     } catch (err) {
@@ -216,9 +222,13 @@ export default function SpeciesDetailPage() {
                     <MenuItem onSelect={() => setCroppingCover(true)}>{t("species.detail.adjustCardPreview")}</MenuItem>
                   )}
                 </MenuSection>
-                <MenuSection>
-                  <MenuItem onSelect={() => setAddingToChecklist(true)}>{t("species.detail.addToChecklist")}</MenuItem>
-                </MenuSection>
+                {!custom && (
+                  <MenuSection>
+                    <MenuItem onSelect={() => setAddingToChecklist(true)}>
+                      {t("species.detail.addToChecklist")}
+                    </MenuItem>
+                  </MenuSection>
+                )}
                 <MenuSection>
                   {/* Archived species leave the lists but stay reachable here so they can be unarchived. */}
                   {detail.isArchived ? (
@@ -227,9 +237,15 @@ export default function SpeciesDetailPage() {
                     <MenuItem onSelect={() => void archive()}>{t("species.detail.dontCount")}</MenuItem>
                   ) : null}
                 </MenuSection>
+                {custom && (
+                  <MenuSection>
+                    <MenuItem onSelect={() => setCustomDialog("rename")}>{t("species.custom.rename")}</MenuItem>
+                    <MenuItem onSelect={() => setCustomDialog("merge")}>{t("species.custom.merge")}</MenuItem>
+                  </MenuSection>
+                )}
                 <MenuSection>
                   {/* The server refuses removal once a photo exists, so it's only offered before then. */}
-                  {species.is_other_taxa && userSpecies?.state !== "collected" && (
+                  {(species.is_other_taxa || custom) && userSpecies?.state !== "collected" && (
                     <MenuItem onSelect={() => void removeOtherTaxa()} disabled={removingOtherTaxa} danger>
                       {removingOtherTaxa ? t("species.detail.removing") : t("species.detail.removeSpecies")}
                     </MenuItem>
@@ -248,8 +264,9 @@ export default function SpeciesDetailPage() {
             your photos. */}
         <header>
           <div className="min-w-0">
-            <h1 className={`text-large-title font-semibold text-ink ${namePartClass(nameParts.primary)}`}>
+            <h1 className={`text-large-title font-semibold break-words text-ink ${namePartClass(nameParts.primary)}`}>
               {nameParts.primary.text}
+              <SpeciesKindTag kind={species.kind} className="ml-2 align-middle" />
             </h1>
             <p className="mt-1 text-callout text-muted">
               <SpeciesNameText parts={nameParts.secondary} />
@@ -259,6 +276,12 @@ export default function SpeciesDetailPage() {
             </p>
           </div>
         </header>
+        <CustomEntryDialogs
+          species={species}
+          open={customDialog}
+          onClose={() => setCustomDialog(null)}
+          onRenamed={load}
+        />
         <ChecklistAdditions
           speciesId={species.id}
           speciesName={speciesName(species)}

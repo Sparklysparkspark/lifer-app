@@ -159,43 +159,49 @@ function SpeciesCard({
             className: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
             onClick: openNameChanged,
           }
-        : item.rediscoveredGhost || item.rediscoveredLost
+        : item.kind
           ? {
-              label: t("speciesCard.badge.rediscovered"),
-              title: t("speciesCard.badge.rediscoveredTitle"),
-              className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
+              label: item.kind === "hybrid" ? t("species.kind.hybrid") : t("species.kind.custom"),
+              title: item.kind === "hybrid" ? t("species.kind.hybridTitle") : t("species.kind.customTitle"),
+              className: "bg-surface-muted text-ink",
             }
-          : item.isLost
+          : item.rediscoveredGhost || item.rediscoveredLost
             ? {
-                label: t("speciesCard.badge.lost"),
-                title: t("speciesCard.badge.lostTitle"),
-                className: "bg-surface-muted text-ink",
+                label: t("speciesCard.badge.rediscovered"),
+                title: t("speciesCard.badge.rediscoveredTitle"),
+                className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200",
               }
-            : item.isGhost
+            : item.isLost
               ? {
-                  label: t("speciesCard.badge.ghost"),
-                  title: t("speciesCard.badge.ghostTitle"),
+                  label: t("speciesCard.badge.lost"),
+                  title: t("speciesCard.badge.lostTitle"),
                   className: "bg-surface-muted text-ink",
                 }
-              : item.endemic
+              : item.isGhost
                 ? {
-                    label: t("speciesCard.badge.endemic"),
-                    title: t("speciesCard.badge.endemicTitle"),
+                    label: t("speciesCard.badge.ghost"),
+                    title: t("speciesCard.badge.ghostTitle"),
                     className: "bg-surface-muted text-ink",
                   }
-                : item.vagrant
+                : item.endemic
                   ? {
-                      label: t("speciesCard.badge.vagrant"),
-                      title: t("speciesCard.badge.vagrantTitle"),
+                      label: t("speciesCard.badge.endemic"),
+                      title: t("speciesCard.badge.endemicTitle"),
                       className: "bg-surface-muted text-ink",
                     }
-                  : item.userAddedRegion
+                  : item.vagrant
                     ? {
-                        label: t("speciesCard.badge.addedByYou"),
-                        title: t("speciesCard.badge.addedByYouTitle", { list: checklistLabel(item.userAddedRegion) }),
-                        className: "border border-dashed border-line text-muted",
+                        label: t("speciesCard.badge.vagrant"),
+                        title: t("speciesCard.badge.vagrantTitle"),
+                        className: "bg-surface-muted text-ink",
                       }
-                    : null;
+                    : item.userAddedRegion
+                      ? {
+                          label: t("speciesCard.badge.addedByYou"),
+                          title: t("speciesCard.badge.addedByYouTitle", { list: checklistLabel(item.userAddedRegion) }),
+                          className: "border border-dashed border-line text-muted",
+                        }
+                      : null;
   const { openKey: menuOpen, setOpenKey: setMenuOpen, ref: menuRef } = useDropdownMenu<true>();
   const confirm = useConfirm();
   const toast = useToast();

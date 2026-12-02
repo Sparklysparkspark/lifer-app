@@ -108,6 +108,14 @@ describe("speciesNameParts", () => {
     ).toEqual([code("turdus1")]);
   });
 
+  it("shows a custom entry's one name once, as a common name, whichever name leads", () => {
+    for (const main of ["common", "scientific"] as const) {
+      expect(
+        parts({ scientificName: "Mallard x domestic duck", commonName: "Mallard x domestic duck" }, main, ["other"]),
+      ).toEqual({ primary: { text: "Mallard x domestic duck", kind: "common" }, secondary: [] });
+    }
+  });
+
   it("styles scientific names italic and codes compact", () => {
     expect(namePartClass(sci("x"))).toBe("italic");
     expect(namePartClass(code("x"))).toContain("uppercase");

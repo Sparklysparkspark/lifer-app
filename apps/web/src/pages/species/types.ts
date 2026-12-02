@@ -66,6 +66,7 @@ export interface SpeciesDetail {
     iucn_note: string | null;
     tier: string | null;
     is_other_taxa: boolean;
+    kind?: "species" | "hybrid" | "custom";
     // Other Taxa have no trait dataset, so family/order/genus fill their stats box instead.
     family: string | null;
     taxon_order: string | null;

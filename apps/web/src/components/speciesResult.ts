@@ -5,4 +5,7 @@ export interface SpeciesResult {
   common_name: string | null;
   aba_code?: string | null;
   ebird_code?: string | null;
+  inat_taxon_id?: number | null;
+  /** "hybrid" or "custom" shows its tag; absent or "species" is a species. */
+  kind?: "species" | "hybrid" | "custom";
 }
