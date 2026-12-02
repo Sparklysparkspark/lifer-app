@@ -15,6 +15,7 @@ import { formatNumber } from "../../lib/format";
 import { SettingRow, SettingsGroup } from "../settings/shared";
 import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
 import { IMPORT_FOLDERS } from "../settings/LibraryReimportSection";
+import LightroomInBoth, { type InBothPreview } from "./LightroomInBoth";
 import LightroomScope, { type CatalogTree, type Scope } from "./LightroomScope";
 
 type Group = "ratings" | "flags" | "keywords" | "locations" | "albums" | "smartAlbums";
@@ -30,6 +31,7 @@ interface GroupPreview {
 interface Preview {
   total: number;
   matched: number;
+  inBoth: InBothPreview;
   notInLifer: number;
   addFolders: string[];
   noWildlife: number;
@@ -75,13 +77,19 @@ export default function LightroomImport() {
   useEffect(() => {
     if (mode === "desktop") void loadLast();
   }, [mode, loadLast]);
-  const read = useJobPoll<ReadStatus>("/lightroom/preview", { intervalMs: 1000, enabled: path !== null });
+  // A re-read after fixing photos in both keeps the page as it was until the new preview lands.
+  const [stale, setStale] = useState<Preview | null>(null);
+  const read = useJobPoll<ReadStatus>("/lightroom/preview", {
+    intervalMs: 1000,
+    enabled: path !== null,
+    onFinish: () => setStale(null),
+  });
   const apply = useJobPoll<ApplyStatus>("/lightroom/apply", {
     intervalMs: 1000,
     enabled: path !== null,
     onFinish: () => void loadLast(),
   });
-  const preview = read.status?.result?.path === path ? read.status.result.preview : null;
+  const preview = (read.status?.result?.path === path ? read.status.result.preview : null) ?? stale;
   const applied = apply.status?.result ?? null;
 
   const groupLabel: Record<Group, string> = {
@@ -94,6 +102,7 @@ export default function LightroomImport() {
   };
   const phases = {
     reading: { label: t("lightroom.reading"), progress: "none" as const },
+    checking: { label: t("lightroom.inBoth.checking"), progress: "count" as const },
     applying: { label: t("lightroom.applying"), progress: "count" as const },
   };
 
@@ -203,11 +212,7 @@ export default function LightroomImport() {
         {path && (
           <SettingRow
             label={t("lightroom.scope.title")}
-            description={[
-              scopeSummary,
-              preview && !reading && t("lightroom.scope.photos", { count: preview.total }),
-              preview && !reading && t("lightroom.inLifer", { count: preview.matched }),
-            ]
+            description={[scopeSummary, preview && !reading && t("lightroom.scope.photos", { count: preview.total })]
               .filter(Boolean)
               .join(", ")}
             control={
@@ -238,6 +243,15 @@ export default function LightroomImport() {
 
       {preview && (
         <>
+          <LightroomInBoth
+            path={path!}
+            inBoth={preview.inBoth}
+            busy={reading || running}
+            onChanged={() => {
+              setStale(preview);
+              void read.start("/lightroom/preview", { path });
+            }}
+          />
           <SettingsGroup title={t("lightroom.changes")}>
             {preview.groups.map((g) => (
               <SettingRow

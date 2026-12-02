@@ -1022,7 +1022,13 @@
     "uninstallHint": "Lifer opens apps but never deletes them; each app has its own uninstaller."
   },
   "lightroom": {
-    "inLifer": "After a photo count in a summary line, like \"3,775 photos, 1,200 already in Lifer\".",
+    "inBoth": {
+      "summary": {
+        "same": "One part of a comma-separated line under the photo count, like \"3,386 the same file, 24 copies Lifer made, 0 unsure\": Lifer's file is the very file Lightroom uses."
+      },
+      "liferFile": "Before a file path in a list row: where Lifer keeps its own copy of the photo.",
+      "alsoIn": "Before a file path in a list row: the same photo imported into Lifer again. {count} is how many extra copies."
+    },
     "groupCounts": "Under a switch for one kind of change. {total} is the number of items in the catalogue, {change} how many would change something in Lifer, {conflicts} how many have a different value in Lifer already.",
     "leftOut": "{labels} and {captions} are counts.",
     "unmapped": "Heading above a list of Lightroom collections Lifer can't turn into albums.",

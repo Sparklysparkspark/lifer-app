@@ -2588,7 +2588,6 @@
     "chooseFailed": "Couldn't read that catalogue",
     "reading": "Reading the catalogue",
     "applying": "Importing",
-    "inLifer": "{count, plural, other {# already in Lifer}}",
     "changes": "What to bring over",
     "nothing": "None found",
     "groupCounts": "{total, plural, one {# item} other {# items}}, {change} would change, {conflicts, plural, one {# differs} other {# differ}} from Lifer",
@@ -2633,7 +2632,70 @@
     "undo": "Undo import",
     "undone": "The import was undone.",
     "undoFailed": "Couldn't undo the import",
-    "noWildlife": "{count, plural, one {# photo was} other {# photos were}} left out for showing no wildlife. <a>See them</a>"
+    "noWildlife": "{count, plural, one {# photo was} other {# photos were}} left out for showing no wildlife. <a>See them</a>",
+    "inBoth": {
+      "title": "In both Lifer and Lightroom",
+      "photos": "{count, plural, one {# photo} other {# photos}}",
+      "summary": {
+        "same": "{count, plural, other {# the same file}}",
+        "copy": "{count, plural, one {# copy Lifer made} other {# copies Lifer made}}",
+        "kept": "{count, plural, one {# Lifer copy kept} other {# Lifer copies kept}}",
+        "offline": "{count, plural, other {# on a drive that isn't connected}}",
+        "double": "{count, plural, other {# in Lifer twice}}",
+        "unsure": "{count, plural, other {# unsure}}"
+      },
+      "checking": "Checking which photos are copies",
+      "fixing": "Updating photos",
+      "copy": {
+        "label": "Copies Lifer made",
+        "description": "Lifer holds its own copy of Lightroom's file. Use Lightroom's files to keep one: species, albums and edits stay, and Lifer's copies are deleted after 7 days."
+      },
+      "unsure": {
+        "label": "Probably the same",
+        "description": "Same name and time, but the files differ or can't be compared."
+      },
+      "double": {
+        "label": "In Lifer twice",
+        "description": "Imported more than once. Merging keeps one photo with every species, album and tag; the others go to the Trash."
+      },
+      "offline": {
+        "label": "On a drive that isn't connected",
+        "description": "Lightroom's files can't be compared yet. Connect the drive, then read again."
+      },
+      "all": {
+        "useLightroom": "Use Lightroom's files",
+        "keepLifer": "Keep Lifer's copies",
+        "same": "They're the same",
+        "different": "Not the same",
+        "merge": "Merge",
+        "separate": "Keep both"
+      },
+      "one": {
+        "useLightroom": "Use Lightroom's file",
+        "keepLifer": "Keep Lifer's copy",
+        "same": "Same photo",
+        "different": "Not the same",
+        "merge": "Merge",
+        "separate": "Keep both"
+      },
+      "done": {
+        "useLightroom": "{count, plural, one {Linked # photo to Lightroom's file.} other {Linked # photos to Lightroom's files.}}",
+        "keepLifer": "{count, plural, one {Kept Lifer's copy of # photo.} other {Kept Lifer's copies of # photos.}}",
+        "same": "{count, plural, one {# photo marked the same.} other {# photos marked the same.}}",
+        "different": "{count, plural, one {# photo marked not the same.} other {# photos marked not the same.}}",
+        "merge": "{count, plural, one {Merged # photo.} other {Merged # photos.}}",
+        "separate": "{count, plural, one {Kept # photo apart.} other {Kept # photos apart.}}"
+      },
+      "nothingChanged": "Nothing changed. Lightroom's files may have moved; read the catalogue again.",
+      "undone": "Undone.",
+      "undoFailed": "Couldn't undo that",
+      "readAgain": "Read again",
+      "show": "Show photos",
+      "hide": "Hide photos",
+      "firstOf": "The first {shown} of {total}.",
+      "liferFile": "In Lifer:",
+      "alsoIn": "{count, plural, one {Also in Lifer:} other {Also in Lifer (#):}}"
+    }
   },
   "openIn": {
     "item": "Open in {name}",
