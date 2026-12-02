@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
   chordMatches,
+  HOST_REQUEST_ANSWERS,
   parsePluginMessage,
+  PLUGIN_ANSWER_TYPES,
   PLUGIN_INTERACTIVE_TYPES,
   PLUGIN_PROTOCOL_VERSION,
   PLUGIN_REPLY_TIMEOUT_MS,
@@ -13,7 +15,10 @@ import {
   type HostMenuEntry,
   type HostPreference,
   type HostPreferenceDecision,
+  type HostRequestType,
   type HostToPluginMessage,
+  type LicenceResult,
+  type LicenceStatus,
   type NavigateTarget,
   type PluginCapability,
   type PluginErrorCode,
@@ -182,6 +187,23 @@ class Refused extends Error {
   }
 }
 
+/** Why one of Lifer's requests got no answer: the page lacks the capability, didn't answer in
+ *  time (a page that predates the request ignores it), closed first, or answered malformed. */
+export class HostRequestError extends Error {
+  constructor(readonly code: "not-allowed" | "timeout" | "closed" | "invalid") {
+    super(code);
+  }
+}
+
+interface HostRequests {
+  "licence.activate": { payload: { key: string }; answer: LicenceResult };
+  "licence.status": { payload: Record<string, never>; answer: LicenceStatus };
+}
+type HostRequest = <T extends HostRequestType>(
+  type: T,
+  payload: HostRequests[T]["payload"],
+) => Promise<HostRequests[T]["answer"]>;
+
 /** Listens for one plugin frame's messages. `post` sends only after the page said `ready`. */
 export function attachPluginHost(opts: PluginHostOptions): {
   post: (msg: HostToPluginMessage) => void;
@@ -193,6 +215,9 @@ export function attachPluginHost(opts: PluginHostOptions): {
   menus: () => HostMenu[] | null;
   /** Sends `menuCommand`, only for an enabled item of the current menus. */
   menuCommand: (id: string) => void;
+  /** Sends one of Lifer's requests once the page is ready and resolves with its answer. The
+   *  payload is never logged or kept after the request settles. */
+  request: HostRequest;
   dispose: () => void;
 } {
   let applied: (() => void) | undefined;
@@ -206,6 +231,18 @@ export function attachPluginHost(opts: PluginHostOptions): {
   let menusAt = -Infinity;
   let queued: HostMenu[] | null = null;
   let menuTimer: ReturnType<typeof setTimeout> | undefined;
+  // Lifer's requests: waiting for `ready`, then for the page's answer by id.
+  let unsent: Array<() => void> = [];
+  const asked = new Map<
+    string,
+    { answer: string; resolve: (p: never) => void; reject: (e: Error) => void; timer?: ReturnType<typeof setTimeout> }
+  >();
+  const settle = (id: string) => {
+    const entry = asked.get(id);
+    asked.delete(id);
+    clearTimeout(entry?.timer);
+    return entry;
+  };
   const applyMenus = (next: HostMenu[] | null) => {
     const json = JSON.stringify(next);
     if (json === menusJson) return;
@@ -252,6 +289,7 @@ export function attachPluginHost(opts: PluginHostOptions): {
         // Only here: the origin and source checks in onMessage have passed.
         send({ lifer: PLUGIN_PROTOCOL_VERSION, type: "credential", payload: { token: opts.token } });
         send({ lifer: PLUGIN_PROTOCOL_VERSION, type: "init", payload: await opts.init() });
+        for (const go of unsent.splice(0)) go();
         return null;
       case "themeApplied":
         applied?.();
@@ -314,6 +352,10 @@ export function attachPluginHost(opts: PluginHostOptions): {
       case "menu":
         queueMenus(msg.payload.menus);
         return null;
+      case "licence.result":
+      case "licence.status":
+        // Answers, handled in onMessage.
+        return null;
     }
   }
 
@@ -323,6 +365,16 @@ export function attachPluginHost(opts: PluginHostOptions): {
     if (event.origin !== opts.origin || !frame || event.source !== frame.contentWindow) return;
     const parsed = parsePluginMessage(event.data);
     if (!parsed) return;
+    const type = (event.data as { type?: unknown }).type as PluginToHostMessage["type"];
+    // An answer to one of Lifer's requests: never replied to, matched only by its id and type.
+    if (PLUGIN_ANSWER_TYPES.has(type)) {
+      const id = parsed.ok ? parsed.message.id : parsed.id;
+      if (id === undefined || asked.get(id)?.answer !== type) return;
+      const entry = settle(id)!;
+      if (parsed.ok) entry.resolve(parsed.message.payload as never);
+      else entry.reject(new HostRequestError("invalid"));
+      return;
+    }
     if (!parsed.ok) {
       if ((event.data as { type?: unknown }).type === "menu") clearMenus();
       return reply(parsed.id, { ok: false, error: "invalid" });
@@ -359,12 +411,83 @@ export function attachPluginHost(opts: PluginHostOptions): {
         send({ lifer: PLUGIN_PROTOCOL_VERSION, type: "menuCommand", payload: { id } });
       }
     },
+    request: (type, payload) =>
+      new Promise((resolve, reject) => {
+        if (!opts.capabilities.includes("licence")) return reject(new HostRequestError("not-allowed"));
+        if (disposed) return reject(new HostRequestError("closed"));
+        const id = crypto.randomUUID();
+        const entry = { answer: HOST_REQUEST_ANSWERS[type], resolve, reject } as {
+          answer: string;
+          resolve: (p: never) => void;
+          reject: (e: Error) => void;
+          timer?: ReturnType<typeof setTimeout>;
+        };
+        asked.set(id, entry);
+        const go = () => {
+          if (!asked.has(id)) return;
+          entry.timer = setTimeout(() => {
+            settle(id);
+            reject(new HostRequestError("timeout"));
+          }, PLUGIN_REPLY_TIMEOUT_MS);
+          send({ lifer: PLUGIN_PROTOCOL_VERSION, type, id, payload } as HostToPluginMessage);
+        };
+        if (ready) go();
+        else unsent.push(go);
+      }),
     dispose: () => {
       clearMenus();
       disposed = true;
+      unsent = [];
+      for (const id of [...asked.keys()]) settle(id)?.reject(new HostRequestError("closed"));
       window.removeEventListener("message", onMessage);
     },
   };
+}
+
+// Each running app's host, so a page elsewhere in Lifer (the offer page) can ask it something.
+type AttachedHost = ReturnType<typeof attachPluginHost>;
+const hosts = new Map<string, AttachedHost>();
+const hostWaiters = new Set<() => void>();
+function registerHost(id: string, host: AttachedHost) {
+  hosts.set(id, host);
+  hostWaiters.forEach((fn) => fn());
+}
+function unregisterHost(id: string, host: AttachedHost | null) {
+  if (hosts.get(id) === host) hosts.delete(id);
+}
+
+/** True while the app's page is loaded somewhere in Lifer. */
+export const pluginHostAttached = (id: string) => hosts.has(id);
+
+/**
+ * Sends one of Lifer's requests to an app's page, waiting up to `waitMs` for its frame to appear
+ * (the app was just started) and then for the page's answer. Rejects with a HostRequestError.
+ */
+export function requestFromPlugin<T extends HostRequestType>(
+  pluginId: string,
+  type: T,
+  payload: HostRequests[T]["payload"],
+  waitMs = PLUGIN_REPLY_TIMEOUT_MS,
+): Promise<HostRequests[T]["answer"]> {
+  return new Promise((resolve, reject) => {
+    const tryNow = () => {
+      const host = hosts.get(pluginId);
+      if (!host) return false;
+      host.request(type, payload).then(resolve, reject);
+      return true;
+    };
+    if (tryNow()) return;
+    const check = () => {
+      if (!tryNow()) return;
+      clearTimeout(timer);
+      hostWaiters.delete(check);
+    };
+    const timer = setTimeout(() => {
+      hostWaiters.delete(check);
+      reject(new HostRequestError("timeout"));
+    }, waitMs);
+    hostWaiters.add(check);
+  });
 }
 
 // Titles a page set, read by the toolbar. In memory only, cleared when its frame goes away.
@@ -536,6 +659,7 @@ export function usePluginHost({
         requestHostPreference: (openInHost) => askHostPreference(pluginId, openInHost).catch(hostRefusal),
       },
     });
+    registerHost(pluginId, host.current);
     const offPreference = onHostPreference(pluginId, (pref) => host.current?.pushHostPreference(pref));
     const onVisibility = () => {
       host.current?.post({ lifer: 1, type: "visibility", payload: { visible: shown() } });
@@ -572,6 +696,7 @@ export function usePluginHost({
       unregister();
       document.removeEventListener("visibilitychange", onVisibility);
       i18n.off("languageChanged", onLanguage);
+      unregisterHost(pluginId, host.current);
       host.current?.dispose();
       host.current = null;
       setPluginTitle(pluginId, null);

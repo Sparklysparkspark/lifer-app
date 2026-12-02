@@ -2734,7 +2734,24 @@
       "terms": "2 computers, free updates for version 1, 30-day money-back",
       "counted": "Preen counts each download as a plain number, with nothing that identifies you.",
       "start": "Start free trial",
-      "learnMore": "Learn more"
+      "learnMore": "Learn more",
+      "joinBeta": "Join the beta",
+      "buy": "Get {name}",
+      "haveKey": "I have a licence key",
+      "keyLabel": "Licence key",
+      "keyHint": "Licence keys start with {prefix}",
+      "activate": "Activate",
+      "keyWaits": "{name} gets your key once it's installed and open.",
+      "keyInstallFirst": "Install {name} first, then add your key.",
+      "keyTooOld": "This version of {name} can't take a key from Lifer yet. Open {name} and choose Activate licence.",
+      "keyClosed": "{name} closed before it took your key. Try again.",
+      "keyOpenFailed": "Couldn't open {name}. Try again.",
+      "activated": "Activated for {licensee}",
+      "licensedTo": "Licensed to {licensee}",
+      "licensed": "Licensed",
+      "beta": "Beta",
+      "trialLeft": "Trial, {count, plural, one {# day left} other {# days left}}",
+      "trialEnded": "Trial ended"
     },
     "steps": "Install steps",
     "stepDownload": "Download {name}",
@@ -2760,7 +2777,8 @@
       "tooLarge": "The download is larger than Lifer accepts. Nothing was installed.",
       "space": "There isn't enough free space for the download. Free some space and try again.",
       "blocked": "Your system wouldn't open the installer. Get {name} from the publisher's website instead."
-    }
+    },
+    "noteWindowsUnsigned": "Windows may warn that it doesn't recognise {name}. Choose More info, then Run anyway."
   },
   "plugins": {
     "frameTitle": "{name}",

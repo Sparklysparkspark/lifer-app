@@ -184,6 +184,10 @@ wait for the user. Lifer always posts with the plugin's origin as `targetOrigin`
 | plugin to host | `openUrl` | `{ url }` | https only, opened in the default browser |
 | plugin to host | `notify` | `{ title, body?, action? }` | Needs `notifications`. A quiet notice (the shared toast), with one action that opens the plugin page; a burst from one app collapses into one notice that counts them; off per plugin in Settings |
 | host to plugin | `droppedPaths` | `{ paths }` | Needs the `drop` capability. Files or folders dropped on the plugin's frame. Not sent in 1.0: see "Drag and drop" below (open question 7, decided) |
+| host to plugin | `licence.activate` | `{ key }`, always with an `id` | Needs `licence`. A licence key the person entered on the app's offer page. The page answers `licence.result` with the same `id` |
+| plugin to host | `licence.result` | `{ ok: true, name }` or `{ ok: false, reason, message }` | The answer to `licence.activate`. `reason` is `invalid`, `revoked`, `limit-reached`, `offline` or `other`; Lifer shows `message` as written |
+| host to plugin | `licence.status` | `{}`, always with an `id` | Needs `licence`. Asked only of a page that is already loaded; Lifer never starts an app to ask |
+| plugin to host | `licence.status` | `{ licensed, name?, kind?, trialEndsAt? }` | The answer, with the same type and `id`. `kind` is `trial`, `beta`, `free`, `creator`, `press` or `paid`; no `kind` with `licensed: true` reads as licensed. `trialEndsAt` is an ISO 8601 date |
 
 The protocol types live in `packages/shared/src/pluginProtocol.ts`, so the web app and any plugin
 author read the same definitions; it also exports `parsePluginMessage`, `chordMatches` and
@@ -197,6 +201,15 @@ author read the same definitions; it also exports `parsePluginMessage`, `chordMa
   `shortcut`. Lifer acts only on chords in its own list and ignores the rest.
 - **Escape** belongs to the page: it closes the page's own layers first. Lifer has nothing under the
   plugin page for it to close.
+- **Requests from Lifer (`licence.*`).** The one place Lifer asks and the page answers. Lifer sends
+  them only to a page whose manifest has `licence`, only after `credential` and `init` (a request made
+  earlier waits for `ready`), each with a fresh `id`. The page answers once, with the answer type in
+  the table and the same `id`; Lifer matches an answer by `id`, type and the usual origin and source
+  checks, ignores one without an `id` or with an `id` it didn't send, and never replies to an answer.
+  No answer within 30 s counts as a page that predates the request (pages ignore unknown types), and
+  the offer page says to activate in the app instead. A page that unloads first fails the request as
+  closed. The key is the second secret: Lifer keeps it in the offer page's memory only and never
+  stores, logs or sends it anywhere but that `licence.activate`; the page uses it and does the same.
 - **One secret: `credential`.** The `pageToken` travels only in the `credential` message (maintainer
   decision AD-2), never in the frame's URL, so it stays out of history, logs and `Referer` headers.
   Lifer sends it only in answer to a `ready` that passed both the origin and the source-window check,
@@ -296,7 +309,9 @@ name, one-line description, publisher, homepage, download URL per OS, the instal
 signing identity, and the sidebar label and icon. It is empty until the maintainer adds an entry.
 
 - A suggested app shows as a sidebar item with an offer page: what it is, who makes it, a link to its
-  site, and **Install**.
+  site, and **Install**. An entry may also name `capabilities` (`licence` adds a licence key field that
+  installs and opens the app if needed, then hands it the key over `licence.activate`),
+  `licenceKeyPrefix` (the only check Lifer makes on a key), `betaUrl` and `buyUrl`.
 - Install first states what it downloads and from where, then downloads in the background with
   progress (never blocking), checks the installer's signature against the expected identity, and runs
   the platform's normal installer. After that the plugin's own manifest takes over.

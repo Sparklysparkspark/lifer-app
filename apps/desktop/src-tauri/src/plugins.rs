@@ -15,13 +15,14 @@ use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 const SCAN_EVERY: Duration = Duration::from_secs(5);
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 7] = [
     "pickers",
     "notifications",
     "imports",
     "offersImports",
     "background",
     "host.preference",
+    "licence",
 ];
 const APPROVALS_FILE: &str = "plugin-approvals.json";
 // Manifests are a few hundred bytes; the cap keeps a stray huge file from eating memory each pass.

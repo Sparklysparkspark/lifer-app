@@ -13,7 +13,9 @@ export interface SuggestedTarget {
   /** dmg (macOS), nsis or msi (Windows), deb or rpm (Linux). An appimage never installs from Lifer. */
   format: string;
   /** macOS Team ID, or the Windows certificate subject. */
-  signer?: string;
+  signer?: string | null;
+  /** Windows only, with no signer: only the minisign signature vouches for the installer. */
+  unsigned?: boolean;
   /** This target's own minisign keys; the install block's apply when empty. */
   minisignKeys?: string[];
   /** Windows only: allowed issuers; empty allows any issuer Windows trusts. */
@@ -25,6 +27,8 @@ export interface SuggestedInstall {
   /** The publisher's feed; {channel} is replaced by channel. */
   feed: string;
   channel?: string;
+  /** Tried in order: a channel whose feed isn't published falls through to the next. */
+  channels?: string[];
   /** Exact hosts the feed and installer may come from, also after redirects. */
   hosts: string[];
   minisignKeys: string[];
@@ -41,6 +45,8 @@ export interface SuggestedInstaller {
   /** The host the download starts from, named in the disclosure. */
   host: string;
   pending: boolean;
+  /** No OS code signature: Windows warns that it doesn't recognise the app. */
+  unsigned: boolean;
 }
 
 export interface SuggestedApp {
@@ -66,6 +72,13 @@ export interface SuggestedApp {
   /** The publisher's own uninstall instructions; Lifer never removes an app itself. */
   uninstallHelp?: string;
   install?: SuggestedInstall;
+  /** Host protocol capabilities its manifest declares; "licence" adds licence key entry to the offer. */
+  capabilities?: string[];
+  /** The start every licence key has, the only check Lifer makes on one. */
+  licenceKeyPrefix?: string;
+  /** The publisher's beta sign-up and purchase pages. */
+  betaUrl?: string;
+  buyUrl?: string;
 }
 
 export const SUGGESTED_APPS: readonly SuggestedApp[] = suggested as SuggestedApp[];
@@ -102,7 +115,16 @@ export function installerFor(app: SuggestedApp, target: string | null): Suggeste
   } catch {
     // A malformed feed can't install; the shell refuses it too.
   }
-  return { host, pending: pending || !host };
+  return { host, pending: pending || !host, unsigned: !anchor.signer && anchor.unsigned === true };
+}
+
+/** A pasted key without its spaces and line breaks. */
+export const cleanLicenceKey = (raw: string) => raw.replace(/\s+/g, "");
+
+/** Whole days until an ISO date, rounded up; 0 once it has passed. */
+export function daysLeft(iso: string, now = Date.now()): number {
+  const ms = Date.parse(iso) - now;
+  return Number.isNaN(ms) ? 0 : Math.max(0, Math.ceil(ms / 86_400_000));
 }
 
 const KEY = "lifer:showSuggestedApps";
@@ -156,8 +178,32 @@ const invoke = <T>(cmd: string, args: unknown) => {
   return call ? (call(cmd, args) as Promise<T>) : Promise.reject(new Error("Not the desktop app"));
 };
 
-/** The shell looks up every address, key and signer itself; the page only names the app. */
-export const installSuggestedApp = (app: SuggestedApp) => invoke<void>("plugin_install", { appId: app.id });
+/** The shell looks up every address, key and signer itself; the page only names the app. Resolves
+ *  to the channel it installed from, which is remembered for the offer page's Beta label. */
+export const installSuggestedApp = (app: SuggestedApp) =>
+  invoke<string>("plugin_install", { appId: app.id }).then((channel) => {
+    setInstalledChannel(app.id, channel);
+    return channel;
+  });
+
+/** The first channel published right now; a copy from beta moves to stable once it exists. */
+export const liveChannel = (id: string) => invoke<string>("plugin_channel", { appId: id });
+
+const channelKey = (id: string) => `lifer:appChannel:${id}`;
+export function installedChannel(id: string): string | null {
+  try {
+    return localStorage.getItem(channelKey(id));
+  } catch {
+    return null;
+  }
+}
+export function setInstalledChannel(id: string, channel: string) {
+  try {
+    localStorage.setItem(channelKey(id), channel);
+  } catch {
+    // Only the Beta label depends on it.
+  }
+}
 
 /** Where a copy installed outside Lifer is, once its signer checks out; null when there is none. */
 export const detectInstalled = (id: string) => invoke<string | null>("plugin_detect", { appId: id });

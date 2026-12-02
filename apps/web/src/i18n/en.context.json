@@ -1083,7 +1083,24 @@
     "cull": {
       "modes": "Preen, a separate culling app, can show inside Lifer's window or run in its own window.",
       "priceUsd": "Follows the trial line, so it starts with Then.",
-      "counted": "Appended to the disclosure sentence. Preen counts trial downloads as a bare total."
+      "counted": "Appended to the disclosure sentence. Preen counts trial downloads as a bare total.",
+      "joinBeta": "Link on the Cull offer page: opens the publisher's beta sign-up page in the browser.",
+      "buy": "Link on the Cull offer page: opens the publisher's page to buy the app. {name} is the app's name.",
+      "haveKey": "Link on the Cull offer page that shows a field for pasting a licence key bought from the publisher.",
+      "keyLabel": "Label of the licence key field on the Cull offer page.",
+      "keyHint": "Shown under the licence key field when the pasted text doesn't look like a key. {prefix} is the start every key has, kept as is.",
+      "activate": "Button next to the licence key field: installs and opens the app if needed, then hands it the key.",
+      "keyWaits": "Under the licence key field while the app installs; the key is handed over once the app is open. {name} is the app's name.",
+      "keyInstallFirst": "Error when a key is entered but Lifer can't install the app on this computer. {name} is the app's name.",
+      "keyTooOld": "Error when the app didn't answer: an older version that can't take a key from Lifer. 'Activate licence' is the app's own menu item. {name} is the app's name.",
+      "keyClosed": "Error when the app closed before answering. {name} is the app's name.",
+      "keyOpenFailed": "Error when Lifer couldn't open the app to hand it the key. {name} is the app's name.",
+      "activated": "Success message after the key was accepted. {licensee} is the person or company the licence belongs to.",
+      "licensedTo": "Line under the app's name on its offer page. {licensee} is the person or company the licence belongs to.",
+      "licensed": "Line under the app's name when it's licensed but didn't say to whom.",
+      "beta": "Small label next to the app's name while the installed copy is a beta, or its licence is a beta licence.",
+      "trialLeft": "Line under the app's name during its free trial; {count} is whole days left.",
+      "trialEnded": "Line under the app's name once its free trial is over."
     },
     "stepVerify": "Second of three install steps. Lifer checks the download's signatures before opening it.",
     "noteIntelMac": "Short note under the install button, shown only on Intel Macs. Apple silicon is the chip in newer Macs; Intel is the older chip. The app does its photo analysis on the CPU there, with no GPU acceleration.",
@@ -1093,7 +1110,8 @@
     "error": {
       "notSetUp": "Shown when the app's addresses, keys or signer in Lifer are still placeholders.",
       "verification": "Size, checksum or signature didn't match. Lifer deleted the download."
-    }
+    },
+    "noteWindowsUnsigned": "Shown before installing on Windows when the app has no Windows code signature, so SmartScreen warns. 'More info' and 'Run anyway' are Windows' own button names. {name} is the app's name."
   },
   "settings": {
     "downloads": {

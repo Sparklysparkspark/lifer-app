@@ -4,6 +4,7 @@ import { chordFromEvent, chordMatches, parsePluginMessage, PLUGIN_MENU_LIMITS, t
 import { MAIN_PAGE_ROUTES } from "./mainPages";
 import {
   attachPluginHost,
+  HostRequestError,
   hostShortcuts,
   MENU_MIN_INTERVAL_MS,
   withoutLiferAccelerators,
@@ -12,7 +13,7 @@ import {
 
 const ORIGIN = "http://127.0.0.1:5123";
 
-type Cap = "pickers" | "notifications" | "host.preference";
+type Cap = "pickers" | "notifications" | "host.preference" | "licence";
 function setup(capabilities: Cap[] = []) {
   const frame = document.createElement("iframe");
   document.body.appendChild(frame);
@@ -486,5 +487,143 @@ describe("withoutLiferAccelerators", () => {
     const menus = bar({ kind: "submenu", label: "S", enabled: true, items: [item("find", "Cmd+F")] });
     const sub = withoutLiferAccelerators(menus, true)[0]!.items[0];
     expect(sub).toMatchObject({ kind: "submenu", items: [{ id: "find", accelerator: null }] });
+  });
+});
+
+describe("licence requests", () => {
+  type Sent = { type: string; id?: string; payload?: unknown };
+  const sentOf = (posted: unknown[], type: string) => posted.filter((m) => (m as Sent).type === type) as Sent[];
+  const ready = { lifer: 1, type: "ready", payload: { protocol: 1 } };
+  const KEY = "EXAMPLE-K1-ABCD-1234";
+
+  // A fake app page: answers every licence request the host posts, as the real page would.
+  function fakePage(t: ReturnType<typeof make>, answer: (m: Sent) => unknown) {
+    const answered = new Set<string>();
+    return async () => {
+      await t.flush();
+      for (const m of t.posted as Sent[]) {
+        if (!m.type.startsWith("licence.") || !m.id || answered.has(m.id)) continue;
+        answered.add(m.id);
+        const payload = answer(m);
+        if (payload !== undefined)
+          t.send({
+            lifer: 1,
+            type: m.type === "licence.activate" ? "licence.result" : "licence.status",
+            id: m.id,
+            payload,
+          });
+      }
+      await t.flush();
+    };
+  }
+
+  it("sends activate only after credential and init, and resolves with the page's answer", async () => {
+    const t = make(["licence"]);
+    const page = fakePage(t, (m) =>
+      (m.payload as { key: string }).key === KEY ? { ok: true, name: "Ada" } : undefined,
+    );
+    const result = t.host.request("licence.activate", { key: KEY });
+    await t.flush();
+    expect(sentOf(t.posted, "licence.activate")).toEqual([]);
+    t.send(ready);
+    await page();
+    const types = (t.posted as Sent[]).map((m) => m.type);
+    expect(types.indexOf("licence.activate")).toBeGreaterThan(types.indexOf("init"));
+    expect(types.indexOf("init")).toBeGreaterThan(types.indexOf("credential"));
+    await expect(result).resolves.toEqual({ ok: true, name: "Ada" });
+    // An answer gets no reply of its own.
+    expect(sentOf(t.posted, "reply")).toEqual([]);
+  });
+
+  it("asks for status with an empty payload; the page answers with the same type", async () => {
+    const t = make(["licence"]);
+    t.send(ready);
+    await t.flush();
+    const page = fakePage(t, () => ({ licensed: false, kind: "trial", trialEndsAt: "2030-01-12T00:00:00Z" }));
+    const status = t.host.request("licence.status", {});
+    await page();
+    expect(sentOf(t.posted, "licence.status")[0]).toMatchObject({ payload: {} });
+    await expect(status).resolves.toEqual({ licensed: false, kind: "trial", trialEndsAt: "2030-01-12T00:00:00Z" });
+  });
+
+  it("two activations in a row get their own ids and their own answers", async () => {
+    const t = make(["licence"]);
+    t.send(ready);
+    await t.flush();
+    const page = fakePage(t, (m) =>
+      (m.payload as { key: string }).key.endsWith("1")
+        ? { ok: false, reason: "limit-reached", message: "Used on 2 computers." }
+        : { ok: true, name: "Ada" },
+    );
+    const first = t.host.request("licence.activate", { key: "EXAMPLE-K1-1" });
+    const second = t.host.request("licence.activate", { key: "EXAMPLE-K1-2" });
+    await page();
+    const ids = sentOf(t.posted, "licence.activate").map((m) => m.id);
+    expect(new Set(ids).size).toBe(2);
+    await expect(first).resolves.toMatchObject({ ok: false, reason: "limit-reached" });
+    await expect(second).resolves.toEqual({ ok: true, name: "Ada" });
+  });
+
+  it("ignores answers with another id, no id, the wrong type or another origin, then times out", async () => {
+    vi.useFakeTimers();
+    const t = make(["licence"]);
+    t.send(ready);
+    await vi.advanceTimersByTimeAsync(0);
+    const caught = t.host.request("licence.activate", { key: KEY }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    const id = sentOf(t.posted, "licence.activate")[0]!.id;
+    const ok = { ok: true, name: "Mallory" };
+    t.send({ lifer: 1, type: "licence.result", id: "not-ours", payload: ok });
+    t.send({ lifer: 1, type: "licence.result", payload: ok });
+    t.send({ lifer: 1, type: "licence.status", id, payload: { licensed: true } });
+    t.send({ lifer: 1, type: "licence.result", id, payload: ok }, { origin: "http://127.0.0.1:9999" });
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(sentOf(t.posted, "reply")).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const err = await caught;
+    expect(err).toBeInstanceOf(HostRequestError);
+    expect((err as HostRequestError).code).toBe("timeout");
+  });
+
+  it("a malformed answer fails the request as invalid", async () => {
+    const t = make(["licence"]);
+    t.send(ready);
+    await t.flush();
+    const page = fakePage(t, () => ({ ok: false, reason: "because", message: "x" }));
+    const caught = t.host.request("licence.activate", { key: KEY }).catch((e: unknown) => e);
+    await page();
+    expect(await caught).toMatchObject({ code: "invalid" });
+  });
+
+  it("the app closing mid-activation fails it as closed", async () => {
+    const t = make(["licence"]);
+    t.send(ready);
+    await t.flush();
+    const result = t.host.request("licence.activate", { key: KEY });
+    await t.flush();
+    t.host.dispose();
+    await expect(result).rejects.toMatchObject({ code: "closed" });
+  });
+
+  it("never sends a key to a page without the licence capability", async () => {
+    const t = make([]);
+    t.send(ready);
+    await t.flush();
+    await expect(t.host.request("licence.activate", { key: KEY })).rejects.toMatchObject({ code: "not-allowed" });
+    expect(JSON.stringify(t.posted)).not.toContain(KEY);
+  });
+
+  it("parses answers only with an id and a valid payload", () => {
+    const ok = (data: unknown) => parsePluginMessage(data)?.ok === true;
+    const result = (id: string | undefined, payload: unknown) => ({ lifer: 1, type: "licence.result", id, payload });
+    const status = (payload: unknown) => ({ lifer: 1, type: "licence.status", id: "a", payload });
+    expect(ok(result("a", { ok: true, name: "Ada" }))).toBe(true);
+    expect(ok(result(undefined, { ok: true, name: "Ada" }))).toBe(false);
+    expect(ok(result("a", { ok: true }))).toBe(false);
+    expect(ok(result("a", { ok: false, reason: "revoked", message: "No." }))).toBe(true);
+    expect(ok(result("a", { ok: false, reason: "nope", message: "x" }))).toBe(false);
+    expect(ok(status({ licensed: true, name: "Ada" }))).toBe(true);
+    expect(ok(status({ licensed: false, kind: "gift" }))).toBe(false);
+    expect(ok(status({ licensed: false, trialEndsAt: "soon" }))).toBe(false);
   });
 });

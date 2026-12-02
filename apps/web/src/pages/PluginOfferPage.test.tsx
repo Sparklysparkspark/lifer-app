@@ -24,10 +24,30 @@ const detect = vi.fn();
 const openStandalone = vi.fn();
 const plugins = vi.fn();
 const progress = vi.fn();
+const start = vi.fn();
+const request = vi.fn();
+const attached = vi.fn();
+const channel = vi.fn();
+const liveChannel = vi.fn();
 vi.mock("../lib/openExternal", () => ({ openExternal: (u: string) => open(u) }));
-vi.mock("../lib/plugins", () => ({ usePlugins: () => plugins(), pluginPath: (id: string) => `/apps/${id}` }));
+vi.mock("../lib/plugins", () => ({
+  usePlugins: () => plugins(),
+  pluginPath: (id: string) => `/apps/${id}`,
+  startPlugin: (id: string) => start(id),
+  setStartedPlugin: () => undefined,
+}));
+vi.mock("../lib/pluginHost", async (importOriginal) => ({
+  HostRequestError: (await importOriginal<typeof import("../lib/pluginHost")>()).HostRequestError,
+  requestFromPlugin: (...a: unknown[]) => request(...a),
+  pluginHostAttached: () => attached(),
+}));
 vi.mock("../lib/suggestedApps", async (importOriginal) => ({
   installErrorKey: (await importOriginal<typeof import("../lib/suggestedApps")>()).installErrorKey,
+  cleanLicenceKey: (await importOriginal<typeof import("../lib/suggestedApps")>()).cleanLicenceKey,
+  daysLeft: (await importOriginal<typeof import("../lib/suggestedApps")>()).daysLeft,
+  installedChannel: () => channel(),
+  setInstalledChannel: () => undefined,
+  liveChannel: () => liveChannel(),
   SUGGESTED_APPS: [app],
   detectInstalled: (id: string) => detect(id),
   openInstalled: (id: string) => openStandalone(id),
@@ -66,6 +86,10 @@ beforeEach(() => {
   detect.mockResolvedValue(null);
   plugins.mockReturnValue([]);
   progress.mockResolvedValue({ downloaded: 50, total: 100, running: true, stage: "downloading" });
+  attached.mockReturnValue(false);
+  channel.mockReturnValue(null);
+  liveChannel.mockResolvedValue("stable");
+  start.mockResolvedValue({ pageUrl: "http://127.0.0.1:1/", pageToken: "t", origin: "http://127.0.0.1:1" });
 });
 afterEach(cleanup);
 
@@ -196,6 +220,141 @@ describe("PluginOfferPage", () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(install).toHaveBeenCalled());
+  });
+
+  it("warns before a Windows install that has no Windows signature", () => {
+    installer.mockReturnValue({ ...live, unsigned: true });
+    show();
+    expect(
+      screen.getByText("Windows may warn that it doesn't recognise Example. Choose More info, then Run anyway."),
+    ).toBeTruthy();
+  });
+
+  it("labels a copy installed from beta until stable is published", async () => {
+    channel.mockReturnValue("beta");
+    liveChannel.mockResolvedValue("beta");
+    show();
+    expect(await screen.findByText("Beta")).toBeTruthy();
+    cleanup();
+    liveChannel.mockResolvedValue("stable");
+    show();
+    await waitFor(() => expect(screen.queryByText("Beta")).toBeNull());
+  });
+
+  describe("a licence key", () => {
+    const KEY = "EXAMPLE-K1-ABCD-EFGH";
+    const licensable = {
+      ...app,
+      offer: "cull" as const,
+      capabilities: ["licence"],
+      licenceKeyPrefix: "EXAMPLE-K1-",
+      betaUrl: "https://example.com/beta",
+      buyUrl: "https://example.com/buy",
+    };
+    const enter = (text: string) => {
+      fireEvent.click(screen.getByRole("button", { name: "I have a licence key" }));
+      fireEvent.change(screen.getByLabelText("Licence key"), { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: "Activate" }));
+    };
+    beforeEach(() => {
+      suggested.mockReturnValue([licensable]);
+    });
+
+    it("opens the beta and buy pages", () => {
+      show();
+      fireEvent.click(screen.getByRole("button", { name: "Join the beta" }));
+      fireEvent.click(screen.getByRole("button", { name: "Get Example" }));
+      expect(open.mock.calls).toEqual([["https://example.com/beta"], ["https://example.com/buy"]]);
+    });
+
+    it("a pasted key loses its spaces and line breaks and reaches the running app", async () => {
+      plugins.mockReturnValue([{ id: app.id }]);
+      request.mockResolvedValue({ ok: true, name: "Ada Lovelace" });
+      show();
+      enter("  EXAMPLE-K1-ABCD-\n EFGH \n");
+      expect(await screen.findByText("Activated for Ada Lovelace")).toBeTruthy();
+      expect(start).toHaveBeenCalledWith(app.id);
+      expect(request).toHaveBeenCalledWith(app.id, "licence.activate", { key: KEY });
+      // The success message names the licensee; the licence line would repeat it.
+      expect(screen.queryByText("Licensed to Ada Lovelace")).toBeNull();
+      expect(install).not.toHaveBeenCalled();
+    });
+
+    it("something that isn't a key gets a hint and goes nowhere", () => {
+      plugins.mockReturnValue([{ id: app.id }]);
+      show();
+      enter("hello");
+      expect(screen.getByText("Licence keys start with EXAMPLE-K1-")).toBeTruthy();
+      expect(request).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it("installs the app first when it's missing, then hands the key over once it's there", async () => {
+      install.mockImplementation(async () => {
+        plugins.mockReturnValue([{ id: app.id }]);
+        return "beta";
+      });
+      request.mockResolvedValue({ ok: true, name: "Ada" });
+      show();
+      enter(KEY);
+      await waitFor(() => expect(install).toHaveBeenCalled());
+      expect(await screen.findByText("Activated for Ada")).toBeTruthy();
+      expect(request).toHaveBeenCalledWith(app.id, "licence.activate", { key: KEY });
+    });
+
+    it("a failed install drops the key", async () => {
+      install.mockRejectedValue("offline");
+      show();
+      enter(KEY);
+      expect(await screen.findByText("Couldn't reach the download. Check your connection and try again.")).toBeTruthy();
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it("shows the app's own words when it refuses, and can try again", async () => {
+      plugins.mockReturnValue([{ id: app.id }]);
+      request.mockResolvedValueOnce({ ok: false, reason: "limit-reached", message: "This key is on 2 computers." });
+      request.mockResolvedValueOnce({ ok: true, name: "Ada" });
+      show();
+      enter(KEY);
+      expect(await screen.findByText("This key is on 2 computers.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Activate" }));
+      expect(await screen.findByText("Activated for Ada")).toBeTruthy();
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["timeout", "This version of Example can't take a key from Lifer yet. Open Example and choose Activate licence."],
+      ["closed", "Example closed before it took your key. Try again."],
+    ] as const)("words a %s plainly", async (code, text) => {
+      const { HostRequestError } = await import("../lib/pluginHost");
+      plugins.mockReturnValue([{ id: app.id }]);
+      request.mockRejectedValue(new HostRequestError(code));
+      show();
+      enter(KEY);
+      expect(await screen.findByText(text)).toBeTruthy();
+    });
+
+    it.each([
+      [{ licensed: true, name: "Ada" }, "Licensed to Ada"],
+      [{ licensed: true, kind: "beta" }, "Beta"],
+      [
+        { licensed: false, kind: "trial", trialEndsAt: new Date(Date.now() + 11.5 * 86_400_000).toISOString() },
+        "Trial, 12 days left",
+      ],
+      [{ licensed: false, kind: "trial", trialEndsAt: "2020-01-01T00:00:00Z" }, "Trial ended"],
+    ])("asks a running app for its licence: %j", async (status, text) => {
+      attached.mockReturnValue(true);
+      request.mockResolvedValue(status);
+      show();
+      expect(await screen.findByText(text)).toBeTruthy();
+      expect(request).toHaveBeenCalledWith(app.id, "licence.status", {});
+    });
+
+    it("never starts the app just to ask", () => {
+      show();
+      expect(request).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+    });
   });
 
   describe("a placeholder offer", () => {

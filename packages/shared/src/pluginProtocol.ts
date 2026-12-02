@@ -96,6 +96,18 @@ export const PLUGIN_MENU_LIMITS = {
 
 type Envelope<T extends string, P> = { lifer: 1; type: T; id?: string; payload: P };
 
+export type LicenceKind = "trial" | "beta" | "free" | "creator" | "press" | "paid";
+export type LicenceFailure = "invalid" | "revoked" | "limit-reached" | "offline" | "other";
+/** The page's answer to `licence.activate`. `message` is shown to the person as written. */
+export type LicenceResult = { ok: true; name: string } | { ok: false; reason: LicenceFailure; message: string };
+/** The page's answer to `licence.status`. `trialEndsAt` is an ISO 8601 date. */
+export interface LicenceStatus {
+  licensed: boolean;
+  name?: string;
+  kind?: LicenceKind;
+  trialEndsAt?: string;
+}
+
 /** What the page sends. Send an `id` to get exactly one `reply`; pickers require one. */
 export type PluginToHostMessage =
   | Envelope<"ready", { protocol: number }>
@@ -124,7 +136,11 @@ export type PluginToHostMessage =
    * The page's menus for the desktop menu bar, shown while its page is on screen. Send after every
    * `init` and when they change; `menus: []` clears them. Lifer applies at most a few per second.
    */
-  | Envelope<"menu", { menus: HostMenu[] }>;
+  | Envelope<"menu", { menus: HostMenu[] }>
+  /** Answers Lifer's `licence.activate`, with its `id`. Lifer never replies to an answer. */
+  | { lifer: 1; type: "licence.result"; id: string; payload: LicenceResult }
+  /** Answers Lifer's `licence.status`, with its `id`. */
+  | { lifer: 1; type: "licence.status"; id: string; payload: LicenceStatus };
 
 export type PluginMessageType = PluginToHostMessage["type"];
 
@@ -162,7 +178,22 @@ export type HostToPluginMessage =
   | Envelope<"host.preference.changed", HostPreference>
   /** The person chose a menu item. Run it only if `id` was enabled in the last `menu` you sent. */
   | Envelope<"menuCommand", { id: string }>
-  | { lifer: 1; type: "reply"; id: string; payload: PluginReply };
+  | { lifer: 1; type: "reply"; id: string; payload: PluginReply }
+  /**
+   * Requests from Lifer, sent only to a page whose manifest has the `licence` capability, after
+   * `init`. Answer each once with the same `id` (`licence.result`, `licence.status`) within
+   * PLUGIN_REPLY_TIMEOUT_MS, or Lifer treats the page as not supporting it. The key is a secret:
+   * use it, never log it or put it in a URL.
+   */
+  | { lifer: 1; type: "licence.activate"; id: string; payload: { key: string } }
+  | { lifer: 1; type: "licence.status"; id: string; payload: Record<string, never> };
+
+/** Lifer's requests to a page, and the type the page answers each with. */
+export const HOST_REQUEST_ANSWERS = {
+  "licence.activate": "licence.result",
+  "licence.status": "licence.status",
+} as const;
+export type HostRequestType = keyof typeof HOST_REQUEST_ANSWERS;
 
 /** Requests that wait on the user, so the 30 s reply limit doesn't apply. */
 export const PLUGIN_INTERACTIVE_TYPES: readonly PluginMessageType[] = [
@@ -174,6 +205,8 @@ export const PLUGIN_REPLY_TIMEOUT_MS = 30_000;
 
 // Generous caps: enough for any real value, small enough that a runaway page can't flood the host.
 const MAX_TEXT = 200;
+const LICENCE_KINDS = new Set(["trial", "beta", "free", "creator", "press", "paid"]);
+const LICENCE_FAILURES = new Set(["invalid", "revoked", "limit-reached", "offline", "other"]);
 const MAX_BODY = 1000;
 const MAX_PATH = 4096;
 const MAX_URL = 2048;
@@ -250,6 +283,17 @@ function validPayload(type: string, p: Record<string, unknown>): boolean {
       return str(p.title, MAX_TEXT) && optStr(p.body, MAX_BODY) && optStr(p.action, 40);
     case "menu":
       return validMenu(p);
+    case "licence.result":
+      return p.ok === true
+        ? str(p.name, MAX_TEXT)
+        : p.ok === false && LICENCE_FAILURES.has(p.reason as string) && str(p.message, MAX_BODY);
+    case "licence.status":
+      return (
+        bool(p.licensed) &&
+        (p.name === undefined || str(p.name, MAX_TEXT)) &&
+        (p.kind === undefined || LICENCE_KINDS.has(p.kind as string)) &&
+        (p.trialEndsAt === undefined || (str(p.trialEndsAt, 64) && !Number.isNaN(Date.parse(p.trialEndsAt))))
+      );
     default:
       return false;
   }
@@ -269,10 +313,22 @@ const KNOWN = new Set<string>([
   "host.preference.get",
   "host.preference.request",
   "menu",
+  "licence.result",
+  "licence.status",
 ]);
 
 // Requests that only make sense with an answer.
-const PLUGIN_NEEDS_ID = new Set<string>(["pickFolder", "pickFiles", "host.preference.get", "host.preference.request"]);
+const PLUGIN_NEEDS_ID = new Set<string>([
+  "pickFolder",
+  "pickFiles",
+  "host.preference.get",
+  "host.preference.request",
+  "licence.result",
+  "licence.status",
+]);
+
+/** Answers to Lifer's own requests: matched by id, never replied to. */
+export const PLUGIN_ANSWER_TYPES: ReadonlySet<PluginMessageType> = new Set(Object.values(HOST_REQUEST_ANSWERS));
 
 export type ParsedPluginMessage =
   | { ok: true; message: PluginToHostMessage }

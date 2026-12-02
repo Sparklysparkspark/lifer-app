@@ -7,16 +7,19 @@
     "publisher": "the maker of Lifer",
     "homepage": "https://preenwildlife.com",
     "offer": "cull",
+    "capabilities": ["licence"],
+    "licenceKeyPrefix": "PREEN-C1-",
+    "betaUrl": "https://preenwildlife.com/beta",
+    "buyUrl": "https://preenwildlife.com",
     "scopes": ["userdata.read", "userdata.write", "imports.write", "opendata.read", "host.preference"],
     "icon": "M4 5h16v14H4zM8 9h8v6H8z",
     "iconSrc": "/branding/preen.png",
     "iconSrcDark": "/branding/preen-dark.png",
     "install": {
       "feed": "https://updates.preenwildlife.com/{channel}/latest.json",
-      "channel": "stable",
+      "channels": ["stable", "beta"],
       "hosts": ["updates.preenwildlife.com", "dl.preenwildlife.com"],
       "minisignKeys": ["RWTE72CdANNXvh9PxVMVk+bAmHowdFUTU8l0gsbptH56xKaaMN2EpTUQ"],
-      "pending": true,
       "platforms": {
         "darwin-aarch64": {
           "format": "dmg",
@@ -28,7 +31,8 @@
         },
         "windows-x86_64": {
           "format": "nsis",
-          "signer": "PLACEHOLDER"
+          "signer": null,
+          "unsigned": true
         },
         "linux-x86_64": {
           "format": "deb"

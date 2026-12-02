@@ -2,8 +2,12 @@
 // launcher: the main process downloads the publisher's own installer, checks its signatures and
 // opens it with the system's installer. Leaving this page never loses anything. Once the app is
 // installed (its manifest arrives, or a signed copy sits where the publisher installs it), the
-// page offers Open instead.
-import { useEffect, useState } from "react";
+// page offers Open instead. An app with the "licence" capability also takes a licence key here:
+// Lifer installs and opens the app if needed and hands the key to its page over the host protocol.
+// The key lives in this page's memory only: never stored, logged, put in a URL or sent elsewhere.
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { LicenceStatus } from "@lifer/shared";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSidebarLayout } from "../components/AppSidebar";
@@ -12,23 +16,30 @@ import EmptyState from "../components/EmptyState";
 import FormMessage from "../components/FormMessage";
 import PageHeader from "../components/PageHeader";
 import ProgressBar from "../components/ProgressBar";
+import TextField from "../components/TextField";
 import { appScopeDetail, appScopeLabel } from "../lib/appScopes";
 import { useToast } from "../hooks/useToast";
 import { priceKeyFor } from "../lib/cullPrice";
 import { openExternal } from "../lib/openExternal";
 import { platform } from "../lib/platform";
-import { pluginPath, usePlugins } from "../lib/plugins";
+import { HostRequestError, pluginHostAttached, requestFromPlugin } from "../lib/pluginHost";
+import { pluginPath, setStartedPlugin, startPlugin, usePlugins } from "../lib/plugins";
 import {
   SUGGESTED_APPS,
   setShowSuggestedApps,
   cancelInstall,
+  cleanLicenceKey,
+  daysLeft,
   detectInstalled,
   grantSuggestedApp,
   installErrorKey,
   installProgress,
   installSuggestedApp,
+  installedChannel,
   installerFor,
   isIntelMac,
+  liveChannel,
+  setInstalledChannel,
   useTargetKey,
   openInstalled,
   useSuggestedApps,
@@ -54,6 +65,17 @@ const SYSTEM_NOTE = {
   other: "suggestedApps.noteLinux",
 } as const;
 
+/** The licence line: who it's licensed to, Beta, or the trial's days; null when there's nothing to say. */
+function statusText(t: TFunction, s: LicenceStatus): string | null {
+  if (s.kind === "trial")
+    return s.trialEndsAt && daysLeft(s.trialEndsAt) > 0
+      ? t("suggestedApps.cull.trialLeft", { count: daysLeft(s.trialEndsAt) })
+      : t("suggestedApps.cull.trialEnded");
+  if (s.kind === "beta") return t("suggestedApps.cull.beta");
+  if (!s.licensed) return null;
+  return s.name ? t("suggestedApps.cull.licensedTo", { licensee: s.name }) : t("suggestedApps.cull.licensed");
+}
+
 export default function PluginOfferPage() {
   const { id = "" } = useParams();
   const { t } = useTranslation();
@@ -70,6 +92,17 @@ export default function PluginOfferPage() {
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [standalone, setStandalone] = useState<string | null>(null);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [keyHint, setKeyHint] = useState(false);
+  // A checked key waiting for the app to be installed; memory only.
+  const [waitingKey, setWaitingKey] = useState<string | null>(null);
+  const [activating, setActivating] = useState(false);
+  const [licenceError, setLicenceError] = useState<string | null>(null);
+  const [activated, setActivated] = useState<string | null>(null);
+  const [status, setStatus] = useState<LicenceStatus | null>(null);
+  const [channel, setChannel] = useState(() => installedChannel(id));
+  const openedStandalone = useRef(false);
 
   useEffect(() => {
     if (!installing) return;
@@ -101,6 +134,85 @@ export default function PluginOfferPage() {
     };
   }, [known, manifest, installing, id]);
 
+  const licensable = app?.capabilities?.includes("licence") === true;
+
+  // Opens the app inside Lifer (its frame loads out of sight) and hands it the key.
+  async function activate(licenceKey: string) {
+    if (!app) return;
+    setWaitingKey(null);
+    setActivating(true);
+    try {
+      setStartedPlugin(app.id, await startPlugin(app.id));
+      const result = await requestFromPlugin(app.id, "licence.activate", { key: licenceKey });
+      if (result.ok) {
+        setKey("");
+        setKeyOpen(false);
+        setActivated(result.name);
+        setStatus({ licensed: true, name: result.name });
+      } else {
+        // The app's own words; on limit-reached it stays open to free a computer.
+        setLicenceError(result.message);
+      }
+    } catch (err) {
+      const code = err instanceof HostRequestError ? err.code : null;
+      setLicenceError(
+        t(
+          code === "closed"
+            ? "suggestedApps.cull.keyClosed"
+            : code
+              ? "suggestedApps.cull.keyTooOld"
+              : "suggestedApps.cull.keyOpenFailed",
+          {
+            name: app.name,
+          },
+        ),
+      );
+    } finally {
+      setActivating(false);
+    }
+  }
+
+  // Ask a running app for its licence; never start it just to ask.
+  useEffect(() => {
+    if (!licensable || !pluginHostAttached(id)) return;
+    let live = true;
+    requestFromPlugin(id, "licence.status", {})
+      .then((s) => live && setStatus(s))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [licensable, id]);
+
+  // A copy from beta moves to stable once stable is published.
+  useEffect(() => {
+    if (channel !== "beta") return;
+    liveChannel(id)
+      .then((c) => {
+        if (c === "stable") {
+          setInstalledChannel(id, c);
+          setChannel(c);
+        }
+      })
+      .catch(() => undefined);
+  }, [channel, id]);
+
+  // The key waits here while the app installs; once its copy shows up, open it so it connects.
+  useEffect(() => {
+    if (!waitingKey || manifest || !standalone || openedStandalone.current) return;
+    openedStandalone.current = true;
+    void openInstalled(id).catch(() => undefined);
+  }, [waitingKey, manifest, standalone, id]);
+
+  useEffect(() => {
+    if (!waitingKey || !manifest || activating) return;
+    // Next tick, so a re-run of this effect (cleanup) never hands the key over twice.
+    const timer = window.setTimeout(() => void activate(waitingKey));
+    return () => window.clearTimeout(timer);
+    // activate reads only state setters and the app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingKey, manifest, activating]);
+
   // Titled by the app's own name, like its toolbar and installed page (lib/appName.ts).
   const name = app?.name ?? "";
   const heading = sidebarLayout ? <h1 className="sr-only">{name}</h1> : <PageHeader title={name} />;
@@ -127,15 +239,32 @@ export default function PluginOfferPage() {
     try {
       // If this fails, the app asks in the usual dialog when it first connects.
       if (app.scopes?.length) await grantSuggestedApp(app).catch(() => undefined);
-      await installSuggestedApp(app);
+      setChannel(await installSuggestedApp(app));
       setOpened(true);
       toast.success(t("suggestedApps.opened", { name: app.name }));
     } catch (err) {
-      const key = installErrorKey(err);
-      if (key) setError(t(key, { name: app.name }));
+      const message = installErrorKey(err);
+      if (message) setError(t(message, { name: app.name }));
+      setWaitingKey(null);
     } finally {
       setInstalling(false);
     }
+  }
+
+  function submitKey(e: FormEvent) {
+    e.preventDefault();
+    const clean = cleanLicenceKey(key);
+    setLicenceError(null);
+    setActivated(null);
+    if (!clean.startsWith(app?.licenceKeyPrefix ?? "")) return setKeyHint(true);
+    setKeyHint(false);
+    if (manifest) return void activate(clean);
+    if (standalone || installing) return setWaitingKey(clean);
+    // Nothing Lifer can install here: the publisher's website is the way.
+    if (!installer || installer.pending)
+      return setLicenceError(t("suggestedApps.cull.keyInstallFirst", { name: app?.name }));
+    setWaitingKey(clean);
+    void install();
   }
 
   async function openStandalone() {
@@ -159,11 +288,25 @@ export default function PluginOfferPage() {
   const stageIndex = STEPS.findIndex(([s]) => s === stage);
   // The publisher's website is the way whenever Lifer can't install here.
   const website = !installer || error !== null;
+  const licenceLine = activated === null && status && statusText(t, status);
+  const beta = channel === "beta" && status?.kind !== "beta";
+  // Someone already licensed needs neither the beta nor the shop.
+  const offerLicence = licensable && !status?.licensed;
   return (
     <>
       {heading}
       <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 py-6 text-ink">
-        <h2 className="text-title-3 font-semibold break-words">{app.name}</h2>
+        <div className="flex flex-col gap-1">
+          <h2 className="flex flex-wrap items-center gap-2 text-title-3 font-semibold break-words">
+            {app.name}
+            {beta && (
+              <span className="rounded-control border border-line px-1.5 text-footnote font-normal text-ink-muted">
+                {t("suggestedApps.cull.beta")}
+              </span>
+            )}
+          </h2>
+          {licenceLine && <p className="text-callout text-ink-muted break-words">{licenceLine}</p>}
+        </div>
         <p className="break-words">{app.description}</p>
         <p className="text-callout text-ink-muted break-words">
           {t("suggestedApps.madeBy", { publisher: app.publisher })}
@@ -270,7 +413,13 @@ export default function PluginOfferPage() {
             {opened && !installing && (
               <p className="text-callout break-words">{t("suggestedApps.afterInstall", { name: app.name })}</p>
             )}
-            {!pending && <p className="text-footnote text-ink-muted break-words">{t(SYSTEM_NOTE[platform])}</p>}
+            {!pending && (
+              <p className="text-footnote text-ink-muted break-words">
+                {installer.unsigned
+                  ? t("suggestedApps.noteWindowsUnsigned", { name: app.name })
+                  : t(SYSTEM_NOTE[platform])}
+              </p>
+            )}
             {!pending && isIntelMac(target) && (
               <p className="text-footnote text-ink-muted break-words">{t("suggestedApps.noteIntelMac")}</p>
             )}
@@ -289,7 +438,66 @@ export default function PluginOfferPage() {
               {app.offer ? t("suggestedApps.cull.learnMore") : t("suggestedApps.website")}
             </Button>
           )}
+          {offerLicence && app.betaUrl && (
+            <Button variant="link" onClick={() => openExternal(app.betaUrl!)}>
+              {t("suggestedApps.cull.joinBeta")}
+            </Button>
+          )}
+          {offerLicence && app.buyUrl && (
+            <Button variant="link" onClick={() => openExternal(app.buyUrl!)}>
+              {t("suggestedApps.cull.buy", { name: app.name })}
+            </Button>
+          )}
+          {licensable && (
+            <Button variant="link" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)}>
+              {t("suggestedApps.cull.haveKey")}
+            </Button>
+          )}
         </div>
+        {licensable && (
+          <div className="flex flex-col gap-2">
+            {keyOpen && (
+              <form className="flex flex-col gap-2" onSubmit={submitKey}>
+                <label htmlFor="licence-key" className="text-callout font-semibold">
+                  {t("suggestedApps.cull.keyLabel")}
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <TextField
+                    id="licence-key"
+                    value={key}
+                    onChange={(e) => {
+                      setKey(e.target.value);
+                      setKeyHint(false);
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={keyHint || undefined}
+                    aria-describedby={keyHint ? "licence-key-hint" : undefined}
+                    placeholder={app.licenceKeyPrefix ? `${app.licenceKeyPrefix}\u2026` : undefined}
+                    className="min-w-0 flex-1 basis-72 font-mono"
+                  />
+                  <Button type="submit" loading={activating || waitingKey !== null} disabled={!cleanLicenceKey(key)}>
+                    {t("suggestedApps.cull.activate")}
+                  </Button>
+                </div>
+                {keyHint && (
+                  <p id="licence-key-hint" className="text-footnote text-ink-muted break-words">
+                    {t("suggestedApps.cull.keyHint", { prefix: app.licenceKeyPrefix })}
+                  </p>
+                )}
+                {waitingKey && !manifest && (
+                  <p className="text-footnote text-ink-muted break-words">
+                    {t("suggestedApps.cull.keyWaits", { name: app.name })}
+                  </p>
+                )}
+              </form>
+            )}
+            <FormMessage
+              error={licenceError}
+              success={activated === null ? null : t("suggestedApps.cull.activated", { licensee: activated })}
+            />
+          </div>
+        )}
         <div className="border-t border-line pt-3">
           <Button variant="link" onClick={hide}>
             {t("suggestedApps.hide")}

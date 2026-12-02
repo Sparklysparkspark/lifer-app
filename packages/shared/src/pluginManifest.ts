@@ -9,6 +9,7 @@ export const PLUGIN_CAPABILITIES = [
   "offersImports",
   "background",
   "host.preference",
+  "licence",
 ] as const;
 export type PluginCapability = (typeof PLUGIN_CAPABILITIES)[number];
 
