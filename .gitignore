@@ -54,6 +54,7 @@ apps/mobile/ios/
 apps/mobile/android/
 apps/mobile/.expo/
 !apps/mobile/modules/**/ios/
+apps/mobile/modules/*/android/build/
 !apps/mobile/modules/**/android/
 
 # Full-size before and after screenshots behind the plans; too large for the repo.
