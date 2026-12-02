@@ -69,12 +69,12 @@ export const hubPath = (kind: MediaKind, photoId: string): string =>
   photoId.startsWith("clip~") || photoId.startsWith("clipp~")
     ? `/cover-clips/${photoId.split("~")[1]}/${photoId.startsWith("clip~") ? "video" : "poster"}`
     : photoId.startsWith("sq~")
-    ? `/companion/v1/square/${photoId.split("~")[1]}/${photoId.split("~")[2]}?photo=${photoId.split("~")[3]}`
-    : photoId.startsWith("ref~g~")
-      ? `/species/reference-gallery-photo/${photoId.slice(6)}/${kind === "thumb" ? "thumb" : "display"}`
-      : photoId.startsWith("ref~")
-        ? `/companion/v1/reference/${photoId.slice(4)}/${kind === "thumb" ? "thumb" : "display"}`
-        : `/photos/${photoId}/${kind === "full" ? "full" : kind === "thumb" ? "thumb" : "phone"}`;
+      ? `/companion/v1/square/${photoId.split("~")[1]}/${photoId.split("~")[2]}?photo=${photoId.split("~")[3]}`
+      : photoId.startsWith("ref~g~")
+        ? `/species/reference-gallery-photo/${photoId.slice(6)}/${kind === "thumb" ? "thumb" : "display"}`
+        : photoId.startsWith("ref~")
+          ? `/companion/v1/reference/${photoId.slice(4)}/${kind === "thumb" ? "thumb" : "display"}`
+          : `/photos/${photoId}/${kind === "full" ? "full" : kind === "thumb" ? "thumb" : "phone"}`;
 
 /** MR14: with Wi-Fi only on, no photo is downloaded over a metered connection. */
 export async function downloadsAllowed(d: Pick<MediaDeps, "settings" | "metered">): Promise<boolean> {

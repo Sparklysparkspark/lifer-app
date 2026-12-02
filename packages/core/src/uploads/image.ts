@@ -497,7 +497,11 @@ export interface CoverClipRange {
 }
 
 /** ffmpeg's arguments for a cover loop. Exported for tests. */
-export function coverClipArgs(input: string, output: string, { start, end, crop, sound = false }: CoverClipRange): string[] {
+export function coverClipArgs(
+  input: string,
+  output: string,
+  { start, end, crop, sound = false }: CoverClipRange,
+): string[] {
   // iw and ih are the upright size here: ffmpeg rotates a phone's portrait clip before the filters.
   const square = crop
     ? `crop=w='min(iw*${crop.size}/100,ih)':h='min(iw*${crop.size}/100,ih)':x='min(iw*${crop.x}/100,iw-ow)':y='min(iw*${crop.y}/100,ih-oh)'`
@@ -541,7 +545,12 @@ export function coverClipArgs(input: string, output: string, { start, end, crop,
 }
 
 /** Renders a cover loop and its poster (the loop's first frame, WebP like every derivative). */
-export async function renderCoverClip(input: string, mp4: string, poster: string, range: CoverClipRange): Promise<void> {
+export async function renderCoverClip(
+  input: string,
+  mp4: string,
+  poster: string,
+  range: CoverClipRange,
+): Promise<void> {
   if (!ffmpegPath) throw new Error("ffmpeg binary not found: reinstall dependencies");
   await ensureDir(path.dirname(mp4));
   // shortcut: an HDR clip loops without tone mapping (slightly flat), as the playback preview does.

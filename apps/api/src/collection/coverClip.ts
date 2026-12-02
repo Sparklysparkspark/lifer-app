@@ -120,7 +120,9 @@ export async function syncCoverClips(userId: string | null): Promise<void> {
 async function sweep(): Promise<void> {
   const names = await readdir(dir()).catch(() => [] as string[]);
   if (names.length === 0) return;
-  const keep = new Set((await pool.query<{ key: string }>(`SELECT key FROM cover_clip_renders`)).rows.map((r) => r.key));
+  const keep = new Set(
+    (await pool.query<{ key: string }>(`SELECT key FROM cover_clip_renders`)).rows.map((r) => r.key),
+  );
   await Promise.all(
     names.filter((n) => !keep.has(n.split(".")[0]!)).map((n) => rm(path.join(dir(), n), { force: true })),
   );
@@ -165,8 +167,7 @@ export async function coverClipRoutes(fastify: FastifyInstance): Promise<void> {
   // A key names one render forever, so a copy never goes stale; the user check keeps it private.
   const owned = async (userId: string, key: string) =>
     KEY.test(key) &&
-    (await pool.query(`SELECT 1 FROM cover_clip_renders WHERE user_id = $1 AND key = $2`, [userId, key])).rowCount! >
-      0;
+    (await pool.query(`SELECT 1 FROM cover_clip_renders WHERE user_id = $1 AND key = $2`, [userId, key])).rowCount! > 0;
   const IMMUTABLE = "private, max-age=31536000, immutable";
 
   app.get("/cover-clips/:key/video", options, async (request, reply) => {

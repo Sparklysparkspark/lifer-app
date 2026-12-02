@@ -105,7 +105,9 @@ export default function SpeciesDetailPage() {
   }
   const { species, userSpecies } = detail;
   const nameParts = speciesNameParts(species);
-  const coverVideo = detail.captures.find((c) => c.photo_id === userSpecies?.cover_photo_id && c.photo_kind === "video");
+  const coverVideo = detail.captures.find(
+    (c) => c.photo_id === userSpecies?.cover_photo_id && c.photo_kind === "video",
+  );
   const num = (v: string | number | null | undefined) => (v == null ? null : Number(v));
 
   /** True once it worked; a failure is shown and returns false. */

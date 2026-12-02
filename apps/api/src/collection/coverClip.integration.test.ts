@@ -90,10 +90,10 @@ describe.skipIf(!url)("video cover loops", () => {
     ]);
     db = new pg.Pool({ connectionString: url });
     await cleanup();
-    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'clip@test', 'x'), ($2, 'clip2@test', 'x')`, [
-      USER,
-      OTHER,
-    ]);
+    await db.query(
+      `INSERT INTO users (id, email, password_hash) VALUES ($1, 'clip@test', 'x'), ($2, 'clip2@test', 'x')`,
+      [USER, OTHER],
+    );
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
        VALUES ($1, 920901, 'Testus loopus', 'Loop Bird', 'aves') ON CONFLICT (id) DO NOTHING`,
@@ -101,10 +101,10 @@ describe.skipIf(!url)("video cover loops", () => {
     );
     ids.video = await addCapture("video", clip);
     ids.photo = await addCapture("image", null);
-    await db.query(`INSERT INTO user_species (user_id, species_id, state, first_collected) VALUES ($1, $2, 'collected', CURRENT_DATE)`, [
-      USER,
-      SPECIES,
-    ]);
+    await db.query(
+      `INSERT INTO user_species (user_id, species_id, state, first_collected) VALUES ($1, $2, 'collected', CURRENT_DATE)`,
+      [USER, SPECIES],
+    );
 
     const { collectionRoutes } = await import("./routes.js");
     const clips = await import("./coverClip.js");
@@ -160,10 +160,16 @@ describe.skipIf(!url)("video cover loops", () => {
   it("checks the loop's length, and re-renders an edit, dropping the old files", async () => {
     const before = (await mark()).key;
     const crop = { x: 0, y: 30, size: 100 };
-    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 1, clipEnd: 8 })).statusCode).toBe(400);
+    expect(
+      (await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 1, clipEnd: 8 })).statusCode,
+    ).toBe(400);
     expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 2 })).statusCode).toBe(400);
-    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 9, clipEnd: 11 })).statusCode).toBe(400);
-    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 2, clipEnd: 5 })).statusCode).toBe(200);
+    expect(
+      (await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 9, clipEnd: 11 })).statusCode,
+    ).toBe(400);
+    expect(
+      (await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 2, clipEnd: 5 })).statusCode,
+    ).toBe(200);
     await idle();
     const after = await mark();
     expect(after).toMatchObject({ start: 2, end: 5 });
@@ -174,11 +180,15 @@ describe.skipIf(!url)("video cover loops", () => {
 
   it("Keep sound renders the loop with its audio", async () => {
     const crop = { x: 0, y: 30, size: 100, clipStart: 2, clipEnd: 5 };
-    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipSound: true })).statusCode).toBe(200);
+    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipSound: true })).statusCode).toBe(
+      200,
+    );
     await idle();
     const loud = (await mark()).key;
     expect(hasAudio(files(loud).mp4)).toBe(true);
-    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipSound: false })).statusCode).toBe(200);
+    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipSound: false })).statusCode).toBe(
+      200,
+    );
     await idle();
     expect(hasAudio(files((await mark()).key).mp4)).toBe(false);
     expect(existsSync(files(loud).mp4)).toBe(false);
@@ -189,7 +199,9 @@ describe.skipIf(!url)("video cover loops", () => {
     const { pool } = await import("@lifer/core/db.js");
     const [row] = await listUserSpecies(pool, USER);
     expect(row.coverClipKey).toBe((await mark()).key);
-    await upsertUserSpecies(pool, USER, [{ ...row, coverClipStart: undefined, coverClipEnd: undefined }], { mirrored: false });
+    await upsertUserSpecies(pool, USER, [{ ...row, coverClipStart: undefined, coverClipEnd: undefined }], {
+      mirrored: false,
+    });
     expect(await mark()).toMatchObject({ start: 2, end: 5 });
     await upsertUserSpecies(pool, USER, [{ ...row, coverClipStart: 3, coverClipEnd: 2 }], { mirrored: false });
     expect(await mark()).toMatchObject({ start: 2, end: 5 });
@@ -208,6 +220,9 @@ describe.skipIf(!url)("video cover loops", () => {
     await idle();
     expect(await mark()).toMatchObject({ start: null, end: null, key: null });
     expect(existsSync(files(key).mp4)).toBe(false);
-    expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { x: 0, y: 0, size: 50, clipStart: 0, clipEnd: 2 })).statusCode).toBe(400);
+    expect(
+      (await call("PATCH", `/api/species/${SPECIES}/card-crop`, { x: 0, y: 0, size: 50, clipStart: 0, clipEnd: 2 }))
+        .statusCode,
+    ).toBe(400);
   }, 60_000);
 });

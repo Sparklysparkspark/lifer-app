@@ -550,7 +550,9 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
       ) {
         return reply
           .code(400)
-          .send({ error: `clipStart and clipEnd go together, ${COVER_CLIP_MIN_SECONDS} to ${COVER_CLIP_MAX_SECONDS} s apart` });
+          .send({
+            error: `clipStart and clipEnd go together, ${COVER_CLIP_MIN_SECONDS} to ${COVER_CLIP_MAX_SECONDS} s apart`,
+          });
       }
       const crop = reset ? [null, null, null] : [x, y, size];
 
@@ -584,7 +586,15 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
          WHERE us.user_id = $4 AND us.species_id = $5 AND (us.cover_photo_id IS NOT NULL OR $6)
            AND ($7::numeric IS NULL OR EXISTS (SELECT 1 FROM photos p WHERE p.id = us.cover_photo_id AND p.kind = 'video'
              AND (p.duration_seconds IS NULL OR $7 < p.duration_seconds)))`,
-        [...crop, userId, speciesId, !!reset, clip ? clipStart : null, clip ? clipEnd : null, clip ? (clipSound ?? null) : null],
+        [
+          ...crop,
+          userId,
+          speciesId,
+          !!reset,
+          clip ? clipStart : null,
+          clip ? clipEnd : null,
+          clip ? (clipSound ?? null) : null,
+        ],
       );
       if (res.rowCount === 0) {
         if (clip) return reply.code(400).send({ error: "The cover isn't a video, or the loop starts past its end" });

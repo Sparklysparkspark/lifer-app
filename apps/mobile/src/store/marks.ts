@@ -138,7 +138,11 @@ export async function applyHubMark(
   const { updatedAt, needsBetterPhoto, coverClipKey, coverClipSound, ...rest } = hub;
   await write(
     db,
-    { ...rest, needsBetterPhoto: needsBetterPhoto ?? null, hubVersion: updatedAt ?? null, coverClip: coverClipKey ?? null,
+    {
+      ...rest,
+      needsBetterPhoto: needsBetterPhoto ?? null,
+      hubVersion: updatedAt ?? null,
+      coverClip: coverClipKey ?? null,
       coverClipSound: !!coverClipSound,
     },
     now.toISOString(),

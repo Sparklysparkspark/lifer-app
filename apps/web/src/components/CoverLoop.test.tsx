@@ -20,7 +20,11 @@ function Card({ k, n }: { k: string | null; n: number }) {
 }
 
 function motion(reduce: boolean) {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduce && q.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: reduce && q.includes("reduce"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
 }
 
 beforeEach(() => {

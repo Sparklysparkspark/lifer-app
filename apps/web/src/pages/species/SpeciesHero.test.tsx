@@ -10,7 +10,12 @@ afterEach(cleanup);
 const KEY = "0123456789abcdef0123456789abcdef";
 const detail = (sound: boolean) =>
   ({
-    species: { id: "s1", common_name: "Steller's Jay", scientific_name: "Cyanocitta stelleri", reference_photo_url: null },
+    species: {
+      id: "s1",
+      common_name: "Steller's Jay",
+      scientific_name: "Cyanocitta stelleri",
+      reference_photo_url: null,
+    },
     userSpecies: { cover_photo_id: "p1", cover_clip_sound: sound, cover_clip_key: KEY },
     referencePhotos: [],
     captures: [{ id: "c1", photo_id: "p1", photo_kind: "video", original_kind: "video" }],

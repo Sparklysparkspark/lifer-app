@@ -40,7 +40,9 @@ export function useCoverLoopsAllowed(): void {
   useEffect(() => {
     let alive = true;
     const check = () =>
-      void isSaving().then((saving) => alive && coverLoops.setAllowed(!still && !saving && AppState.currentState === "active"));
+      void isSaving().then(
+        (saving) => alive && coverLoops.setAllowed(!still && !saving && AppState.currentState === "active"),
+      );
     check();
     const sub = AppState.addEventListener("change", check);
     // Low Power Mode can come on while the screen is open.
