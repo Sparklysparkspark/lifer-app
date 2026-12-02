@@ -110,6 +110,8 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
   const requests: string[] = [];
   page.on("request", (r) => requests.push(new URL(r.url()).pathname + new URL(r.url()).search));
   await page.goto("/import");
+  // Desktop-only, so the folder dialog is the shell's from here on.
+  await expect(page.getByRole("switch", { name: "Move photos into my library" })).toBeVisible();
 
   // The big folder is listed the moment it's chosen, counting as it goes.
   await chooseFolder(page, big);

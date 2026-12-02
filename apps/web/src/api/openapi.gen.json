@@ -16222,7 +16222,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["files", "version", "more"],
+                  "required": ["files", "version", "more", "gone"],
                   "properties": {
                     "files": {
                       "type": "array",
@@ -16288,7 +16288,8 @@
                       "description": "Up to 5,000; ask again from version"
                     },
                     "version": { "type": "string", "description": "Pass as after for the next answer" },
-                    "more": { "type": "boolean" }
+                    "more": { "type": "boolean" },
+                    "gone": { "type": "boolean", "description": "Cancelled or cleared: the page lets its rows go" }
                   }
                 }
               }

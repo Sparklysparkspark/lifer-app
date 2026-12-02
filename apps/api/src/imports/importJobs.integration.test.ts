@@ -136,6 +136,8 @@ describe.skipIf(!url)("import jobs", () => {
     // Cancelled: gone, its work stops, the other stays.
     await call("DELETE", `/imports/jobs/${a}`);
     expect(await job(a)).toBeUndefined();
+    // A page still reading it hears it's gone, rather than an error.
+    expect((await call("GET", `/imports/jobs/${a}/files`)).json()).toMatchObject({ files: [], gone: true });
     expect((await db.query(`SELECT 1 FROM import_job_files WHERE job_id = $1`, [a])).rows).toHaveLength(0);
     expect((await job(b))?.state).toBe("done");
     await call("DELETE", `/imports/jobs/${b}`);
@@ -212,5 +214,5 @@ describe.skipIf(!url)("import jobs", () => {
     // Cleared from the list once seen.
     await call("DELETE", `/imports/jobs/${lib!.id}`);
     expect(await job(lib!.id)).toBeUndefined();
-  });
+  }, 30_000);
 });

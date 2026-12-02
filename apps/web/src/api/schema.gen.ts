@@ -15928,6 +15928,8 @@ export interface paths {
               /** @description Pass as after for the next answer */
               version: string;
               more: boolean;
+              /** @description Cancelled or cleared: the page lets its rows go */
+              gone: boolean;
             };
           };
         };

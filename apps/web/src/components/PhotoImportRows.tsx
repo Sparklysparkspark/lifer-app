@@ -799,6 +799,10 @@ export default function PhotoImportRows({
       for (;;) {
         const res = await api.get(apiPath("/imports/jobs/{id}/files", { id: job.id }, { after: f.after }));
         if (followed.current.get(job.id) !== f) return;
+        if (res.gone) {
+          dropJob(job.id);
+          break;
+        }
         takeJobFiles(job, f.rows, res.files);
         f.after = res.version;
         if (!res.more) break;

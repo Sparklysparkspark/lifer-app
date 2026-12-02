@@ -183,13 +183,16 @@ export async function importJobsRoutes(fastify: FastifyInstance): Promise<void> 
             files: Type.Array(JobFile, { description: `Up to ${PAGE.toLocaleString("en")}; ask again from version` }),
             version: Type.String({ description: "Pass as after for the next answer" }),
             more: Type.Boolean(),
+            gone: Type.Boolean({ description: "Cancelled or cleared: the page lets its rows go" }),
           }),
         ),
       },
     },
-    async (request, reply) => {
+    async (request) => {
       const job = await own(request.user!.id, request.params.id);
-      if (!job || job.kind !== "folder") return reply.code(404).send({ error: "That import is gone" });
+      // Cancelled from elsewhere while the page reads it: an answer, not an error.
+      if (!job || job.kind !== "folder")
+        return { files: [], version: request.query.after ?? "0", more: false, gone: true };
       const after = request.query.after ?? "0";
       const { rows } = await pool.query<{
         idx: number;
@@ -228,6 +231,7 @@ export async function importJobsRoutes(fastify: FastifyInstance): Promise<void> 
         })),
         version: page.at(-1)?.version ?? after,
         more: rows.length > PAGE,
+        gone: false,
       };
     },
   );
