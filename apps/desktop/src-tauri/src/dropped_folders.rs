@@ -61,7 +61,10 @@ mod tests {
             url(&dir.join("gone")),
             "not a url".into(),
         ]);
-        assert_eq!(found, vec![dir.to_string_lossy().trim_end_matches('/').to_string()]);
+        assert_eq!(
+            found,
+            vec![dir.to_string_lossy().trim_end_matches('/').to_string()]
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
