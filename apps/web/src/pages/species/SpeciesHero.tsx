@@ -6,6 +6,7 @@ import { fullSizeUrl, type SpeciesDetail } from "./types";
 import { useSpeciesName } from "../../lib/speciesName";
 import PhotoArrows from "../../components/PhotoArrows";
 import { captureInfo } from "./photoGridHelpers";
+import { coverClipUrls } from "../../components/CoverLoop";
 
 function focal(value: number | string | null): number | null {
   return value == null ? null : Number(value);
@@ -71,6 +72,9 @@ export default function SpeciesHero({
   const catalogSlides = useMemo(() => slides.filter((s) => !s.captureId), [slides]);
   const [rawIndex, setRawIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // A video cover kept with sound: its loop plays with sound only when the speaker button is pressed.
+  const [sounding, setSounding] = useState(false);
+  const loudKey = detail.userSpecies?.cover_clip_sound ? (detail.userSpecies.cover_clip_key ?? null) : null;
 
   // A different set of slides starts over at the first.
   const [slideCount, setSlideCount] = useState(slides.length);
@@ -116,6 +120,38 @@ export default function SpeciesHero({
               onError={() => setFailedKey(slideKey)}
             />
           </button>
+          {loudKey && slide.captureId && sounding && (
+            <video
+              src={coverClipUrls(loudKey).video}
+              autoPlay
+              loop
+              playsInline
+              disablePictureInPicture
+              aria-hidden
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            />
+          )}
+          {loudKey && slide.captureId && (
+            // raw-control: a round glyph over the photo, like the cards' play button.
+            <button
+              type="button"
+              aria-pressed={sounding}
+              aria-label={sounding ? t("species.hero.stopSound") : t("species.hero.playSound")}
+              title={sounding ? t("species.hero.stopSound") : t("species.hero.playSound")}
+              onClick={() => setSounding((v) => !v)}
+              // design-token: a scrim over photos, dark in both themes.
+              className="absolute bottom-2 left-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+                <path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z" fill="currentColor" />
+                {sounding ? (
+                  <path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6 6 0 0 1 0 9" strokeLinecap="round" />
+                ) : (
+                  <path d="M11 6l3.5 4M14.5 6L11 10" strokeLinecap="round" />
+                )}
+              </svg>
+            </button>
+          )}
           {slides.length > 1 && (
             <>
               <PhotoArrows

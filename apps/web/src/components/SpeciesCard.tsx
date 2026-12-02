@@ -24,6 +24,7 @@ import Modal from "./Modal";
 import Button from "./Button";
 import NameChangedModal from "./NameChangedModal";
 import CardCropEditor from "./CardCropEditor";
+import { useCoverLoop } from "./CoverLoop";
 import { namePartClass, useSpeciesName, useSpeciesNameParts } from "../lib/speciesName";
 import SpeciesNameText from "./SpeciesNameText";
 import { SeenIcon, TargetIcon } from "./MarkIcon";
@@ -127,6 +128,7 @@ function SpeciesCard({
   // Only your own featured photo can be cropped; a reference photo isn't yours to adjust.
   const ownCoverPhotoId = item.coverPhotoUrl?.match(/^\/api\/photos\/([^/]+)\/thumb/)?.[1] ?? null;
   const [croppingCover, setCroppingCover] = useState(false);
+  const coverVideo = ownCoverPhotoId ? item.coverVideo : null;
   // Errors propagate so CardCropEditor stays open and shows them. The shown photo's id: on a trip
   // or album card it can differ from the featured photo, and keeps its own crop.
   async function saveCrop(body: object) {
@@ -206,6 +208,7 @@ function SpeciesCard({
   const confirm = useConfirm();
   const toast = useToast();
   const speciesName = useSpeciesName();
+  const loop = useCoverLoop(coverVideo?.clipKey ?? null, speciesName(item));
   const { primary: primaryName, secondary: secondaryName } = useSpeciesNameParts()(item);
   const displayName = primaryName.text;
   // Wraps and shrinks rather than truncating: an ellipsis can cut off the epithet that tells
@@ -466,7 +469,9 @@ function SpeciesCard({
             {item.coverPhotoUrl && !referencePhotoFailed ? (
               // Only a captured photo has a /display derivative to upgrade to.
               item.coverPhotoUrl.startsWith("/api/photos/") ? (
-                cardImageUrl && !cardImageFailed ? (
+                loop ? (
+                  loop.media
+                ) : cardImageUrl && !cardImageFailed ? (
                   // dead-thumb-ok: the whole card links to the species page. A square cut to the crop.
                   <img
                     src={cardImageUrl}
@@ -682,8 +687,10 @@ function SpeciesCard({
             </Menu>
           )
         }
+        mediaOverlay={loop?.overlay}
         renderBody={({ className, children }) => (
           <Link
+            {...loop?.hostProps}
             to={`/species/${item.speciesId}${speciesLinkSearch(regionId, tripId)}`}
             state={backLabel ? { backLabel } : undefined}
             // useScrollMemory keeps the card at the top of the screen in place on Back.
@@ -714,6 +721,17 @@ function SpeciesCard({
           initialX={item.cardCropX ?? null}
           initialY={item.cardCropY ?? null}
           initialSize={item.cardCropSize ?? null}
+          clip={
+            coverVideo
+              ? {
+                  videoUrl: `/api/photos/${ownCoverPhotoId}/video`,
+                  duration: coverVideo.duration,
+                  start: coverVideo.clipStart,
+                  end: coverVideo.clipEnd,
+                  sound: coverVideo.sound,
+                }
+              : undefined
+          }
           onClose={() => setCroppingCover(false)}
           onSave={(crop) => saveCrop(crop)}
           onReset={() => saveCrop({ reset: true })}

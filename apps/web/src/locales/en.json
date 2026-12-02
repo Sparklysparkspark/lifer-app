@@ -3922,7 +3922,9 @@
     },
     "hero": {
       "previous": "Previous reference photo",
-      "next": "Next reference photo"
+      "next": "Next reference photo",
+      "playSound": "Play with sound",
+      "stopSound": "Stop sound"
     },
     "links": {
       "inaturalist": "iNaturalist ↗",
@@ -4888,7 +4890,14 @@
       "reset": "Reset to default",
       "resetFailed": "Couldn't reset this crop. Try again.",
       "saveFailed": "Couldn't save this crop. Try again.",
-      "title": "Adjust crop"
+      "title": "Adjust crop",
+      "videoInstructions": "Pick where the loop starts and how long it runs, then drag the box to frame it.",
+      "loopStart": "Start",
+      "loopLength": "Length",
+      "seconds": "{n} s",
+      "videoUnavailable": "This video can't play right now, so only the framing can change.",
+      "keepSound": "Keep sound",
+      "keepSoundHint": "Cards always play silent. The species page gets a speaker button."
     },
     "job": {
       "cancelled": "Cancelled.",
@@ -5832,5 +5841,9 @@
       "common": "English names",
       "numbered": "Numbered in field-guide order"
     }
+  },
+  "coverLoop": {
+    "play": "Play loop",
+    "pause": "Pause loop"
   }
 }

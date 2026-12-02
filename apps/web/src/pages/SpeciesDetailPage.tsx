@@ -105,6 +105,8 @@ export default function SpeciesDetailPage() {
   }
   const { species, userSpecies } = detail;
   const nameParts = speciesNameParts(species);
+  const coverVideo = detail.captures.find((c) => c.photo_id === userSpecies?.cover_photo_id && c.photo_kind === "video");
+  const num = (v: string | number | null | undefined) => (v == null ? null : Number(v));
 
   /** True once it worked; a failure is shown and returns false. */
   async function mutate(request: () => Promise<unknown>, failure: string): Promise<boolean> {
@@ -385,6 +387,17 @@ export default function SpeciesDetailPage() {
           initialX={userSpecies.card_crop_x == null ? null : Number(userSpecies.card_crop_x)}
           initialY={userSpecies.card_crop_y == null ? null : Number(userSpecies.card_crop_y)}
           initialSize={userSpecies.card_crop_size == null ? null : Number(userSpecies.card_crop_size)}
+          clip={
+            coverVideo
+              ? {
+                  videoUrl: `/api/photos/${userSpecies.cover_photo_id}/video`,
+                  duration: num(coverVideo.duration_seconds),
+                  start: num(userSpecies.cover_clip_start),
+                  end: num(userSpecies.cover_clip_end),
+                  sound: !!userSpecies.cover_clip_sound,
+                }
+              : undefined
+          }
           onClose={() => setCroppingCover(false)}
           onSave={(crop) => saveCrop(crop)}
           onReset={() => saveCrop({ reset: true })}

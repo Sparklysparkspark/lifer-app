@@ -98,6 +98,13 @@ export interface SpeciesDetail {
     card_crop_x: string | number | null;
     card_crop_y: string | number | null;
     card_crop_size: string | number | null;
+    /** A video cover's loop, seconds into the video. */
+    cover_clip_start?: string | number | null;
+    cover_clip_end?: string | number | null;
+    /** Keep sound: the loop has audio, played from the hero's speaker button only. */
+    cover_clip_sound?: boolean;
+    /** The rendered loop (/api/cover-clips/{key}/video), when it matches the cover. */
+    cover_clip_key?: string | null;
     best_quality: number | null;
   } | null;
   referencePhotos: Array<{

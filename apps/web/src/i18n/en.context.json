@@ -1508,6 +1508,10 @@
       "introduced": "Status tag: the species is non-native (introduced by people) in this region.",
       "endemic": "Status tag. {country} is the only country the species is found in.",
       "iucn": "Status tag. {category} is an IUCN Red List category name, like Least Concern."
+    },
+    "hero": {
+      "playSound": "Speaker button on the species page's large cover when the cover video kept its sound: plays the loop with sound.",
+      "stopSound": "The same button while the loop plays with sound."
     }
   },
   "speciesCard": {
@@ -1756,6 +1760,15 @@
       "chip": "Screen reader name of a token chip in a template. {name} is the token's name, such as Common name.",
       "insert": "Button opening the menu of tokens to insert into a template.",
       "insertHint": "Tooltip for the Insert button. {brace} is the opening curly brace character; keep the placeholder."
+    },
+    "cropEditor": {
+      "videoInstructions": "Under the title of the crop dialog for a species card whose cover is a video: the card plays a short silent loop of it.",
+      "loopStart": "Slider label: where in the video the card's loop begins. The time shows beside it.",
+      "loopLength": "Slider label: how long the card's loop runs.",
+      "seconds": "A length in seconds, {n} is the number, e.g. 4 s. Keep the unit short.",
+      "videoUnavailable": "Shown in the crop dialog when the cover video can't be played (its drive is disconnected, say).",
+      "keepSound": "Checkbox in the crop dialog for a video cover: keep the video's audio in the card's short loop.",
+      "keepSoundHint": "Under Keep sound: cards never make noise; the species page shows a speaker button that plays the loop with its sound."
     }
   },
   "upload": {
@@ -2151,5 +2164,9 @@
       "mine": "Option: name new folders the way the person's existing folders are named, reusing those folders exactly.",
       "numbered": "Option: folder names start with a number giving their place in field-guide (eBird) order, like 08 Ducks, Geese, and Waterfowl."
     }
+  },
+  "coverLoop": {
+    "play": "Button over a species card whose cover is a video, shown when the system asks for reduced motion: plays the card's short silent loop.",
+    "pause": "The same button while the loop plays."
   }
 }

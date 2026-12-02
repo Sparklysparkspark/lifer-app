@@ -15,11 +15,13 @@ vi.mock("./CardCropEditor", () => ({
     initialX: number | null;
     initialY: number | null;
     initialSize: number | null;
+    clip?: { videoUrl: string; start: number | null; end: number | null };
     onSave: (c: object) => Promise<void>;
     onReset: () => Promise<void>;
   }) => (
     <div>
       <span>{`initial ${p.initialX} ${p.initialY} ${p.initialSize}`}</span>
+      {p.clip && <span>{`loop ${p.clip.videoUrl} ${p.clip.start} ${p.clip.end}`}</span>}
       <button type="button" onClick={() => void p.onSave({ x: 1, y: 2, size: 30 })}>
         Save crop
       </button>
@@ -64,13 +66,13 @@ const item = {
   cardCropSize: 40,
 } as unknown as CollectionItem;
 
-async function openEditor() {
+async function openEditor(card = item) {
   const onChanged = vi.fn();
   render(
     <ToastContext.Provider value={toast}>
       <ConfirmContext.Provider value={vi.fn().mockResolvedValue(false)}>
         <MemoryRouter>
-          <SpeciesCard item={item} onChanged={onChanged} />
+          <SpeciesCard item={card} onChanged={onChanged} />
         </MemoryRouter>
       </ConfirmContext.Provider>
     </ToastContext.Provider>,
@@ -95,6 +97,26 @@ describe("SpeciesCard crop", () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith("/species/s1/card-crop", { reset: true, photoId: "trip-photo" }),
     );
+  });
+});
+
+describe("SpeciesCard video cover", () => {
+  const video = {
+    ...item,
+    coverVideo: { duration: 12, clipStart: 1, clipEnd: 5, clipKey: "0123456789abcdef0123456789abcdef" },
+  } as CollectionItem;
+
+  it("shows the loop's poster and frames the loop in the editor", async () => {
+    await openEditor(video);
+    expect(screen.getAllByRole("img")[0].getAttribute("src")).toBe(
+      "/api/cover-clips/0123456789abcdef0123456789abcdef/poster",
+    );
+    expect(screen.getByText("loop /api/photos/trip-photo/video 1 5")).toBeTruthy();
+  });
+
+  it("shows the cropped photo while the loop renders", async () => {
+    await openEditor({ ...video, coverVideo: { ...video.coverVideo!, clipKey: null } });
+    expect(screen.getAllByRole("img")[0].getAttribute("src")).toContain("/api/photos/trip-photo/card?");
   });
 });
 

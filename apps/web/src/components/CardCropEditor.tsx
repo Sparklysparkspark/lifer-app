@@ -1,19 +1,43 @@
 import { useTranslation } from "react-i18next";
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cropToImageStyle } from "../lib/crop";
+import { formatDuration, formatNumber } from "../lib/format";
 import { useEnterToConfirm } from "../hooks/useEnterToConfirm";
-import { MIN_CARD_CROP_PERCENT } from "@lifer/shared";
+import {
+  COVER_CLIP_DEFAULT_SECONDS,
+  COVER_CLIP_MAX_SECONDS,
+  COVER_CLIP_MIN_SECONDS,
+  MIN_CARD_CROP_PERCENT,
+  defaultCoverClip,
+} from "@lifer/shared";
 import Modal from "./Modal";
 import Button from "./Button";
 import FormMessage from "./FormMessage";
+import Slider from "./Slider";
+import Checkbox from "./Checkbox";
+
+/** A video cover: the video to frame, and its loop so far (seconds). */
+export interface CoverClipInput {
+  videoUrl: string;
+  duration: number | null;
+  start: number | null;
+  end: number | null;
+  /** Keep sound: the loop keeps its audio for the species page. Cards always play it silent. */
+  sound: boolean;
+}
+
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+const tenth = (n: number) => Math.round(n * 10) / 10;
 
 // Move-and-resize square crop over a photo. The box lives in on-screen pixels and converts to
 // the stored width-relative percentages only at save time. Callers persist via onSave/onReset.
+// With `clip`, the crop is drawn over the video and sliders pick the loop's start and length.
 export default function CardCropEditor({
   photoUrl,
   initialX,
   initialY,
   initialSize,
+  clip,
   onClose,
   onSave,
   onReset,
@@ -22,12 +46,32 @@ export default function CardCropEditor({
   initialX: number | null;
   initialY: number | null;
   initialSize: number | null;
+  clip?: CoverClipInput;
   onClose: () => void;
-  onSave: (crop: { x: number; y: number; size: number }) => Promise<void>;
+  onSave: (crop: {
+    x: number;
+    y: number;
+    size: number;
+    clipStart?: number;
+    clipEnd?: number;
+    clipSound?: boolean;
+  }) => Promise<void>;
   onReset: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const imgRef = useRef<HTMLImageElement>(null);
+  const imgRef = useRef<HTMLImageElement & HTMLVideoElement>(null);
+  const previewRef = useRef<HTMLVideoElement>(null);
+  // A video the webview can't play (drive offline, unplayable codec): the crop is framed on the poster.
+  const [videoFailed, setVideoFailed] = useState(false);
+  const asVideo = !!clip && !videoFailed;
+  const [duration, setDuration] = useState<number | null>(clip?.duration ?? null);
+  const fallback = defaultCoverClip(clip?.duration ?? null);
+  const [start, setStart] = useState(clip?.start ?? fallback.start);
+  const [length, setLength] = useState(
+    clip?.start != null && clip.end != null ? clip.end - clip.start : fallback.end - fallback.start,
+  );
+  const [still] = useState(reducedMotion);
+  const [sound, setSound] = useState(clip?.sound ?? false);
   const [imgSize, setImgSize] = useState<{ width: number; height: number } | null>(null);
   const [box, setBox] = useState<{ left: number; top: number; size: number } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -91,6 +135,24 @@ export default function CardCropEditor({
     dragRef.current = null;
   }
 
+  // The loop never runs past the video's end; a clip shorter than the minimum loops whole.
+  const total = duration ?? start + COVER_CLIP_DEFAULT_SECONDS;
+  const minLength = Math.min(COVER_CLIP_MIN_SECONDS, total);
+  const maxLength = Math.max(minLength, Math.min(COVER_CLIP_MAX_SECONDS, total - start));
+  const shownLength = Math.min(Math.max(length, minLength), maxLength);
+  const end = start + shownLength;
+
+  // The big frame shows the start frame; the preview loops start to end.
+  useEffect(() => {
+    if (asVideo && imgRef.current && imgSize) imgRef.current.currentTime = start;
+  }, [asVideo, start, imgSize]);
+  useEffect(() => {
+    const v = previewRef.current;
+    if (!v) return;
+    v.currentTime = start;
+    if (!still) void v.play().catch(() => {});
+  }, [start, still, imgSize]);
+
   async function save() {
     if (!box || !imgSize) return;
     setSaving(true);
@@ -100,6 +162,7 @@ export default function CardCropEditor({
         x: (box.left / imgSize.width) * 100,
         y: (box.top / imgSize.width) * 100,
         size: (box.size / imgSize.width) * 100,
+        ...(clip ? { clipStart: tenth(start), clipEnd: tenth(end), clipSound: sound } : {}),
       });
       onClose();
     } catch {
@@ -139,7 +202,7 @@ export default function CardCropEditor({
       onClose={onClose}
       size="lg"
       title={t("ui.cropEditor.title")}
-      description={t("ui.cropEditor.instructions")}
+      description={clip ? t("ui.cropEditor.videoInstructions") : t("ui.cropEditor.instructions")}
       footerStart={
         <Button variant="ghost" onClick={resetCrop} disabled={saving}>
           {t("ui.cropEditor.reset")}
@@ -163,7 +226,27 @@ export default function CardCropEditor({
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
         >
-          <img ref={imgRef} src={photoUrl} alt="" className="w-full" draggable={false} onLoad={handleImageLoad} />
+          {asVideo ? (
+            <video
+              ref={imgRef}
+              src={clip.videoUrl}
+              muted
+              playsInline
+              preload="auto"
+              className="w-full"
+              onLoadedMetadata={(e) => {
+                if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration);
+                handleImageLoad();
+              }}
+              onError={() => {
+                setImgSize(null);
+                setBox(null);
+                setVideoFailed(true);
+              }}
+            />
+          ) : (
+            <img ref={imgRef} src={photoUrl} alt="" className="w-full" draggable={false} onLoad={handleImageLoad} />
+          )}
           {box && (
             <div
               onPointerDown={(e) => startDrag(e, "move")}
@@ -177,15 +260,71 @@ export default function CardCropEditor({
             </div>
           )}
         </div>
-        <div className="w-full shrink-0 sm:w-32">
+        <div className="w-32 shrink-0">
           <p className="mb-1 text-footnote text-muted">{t("ui.cropEditor.preview")}</p>
-          <div className="relative aspect-square w-full overflow-hidden rounded-control bg-surface-muted sm:w-32">
-            {previewCrop && (
-              <img src={photoUrl} alt="" style={cropToImageStyle(previewCrop.x, previewCrop.y, previewCrop.size)} />
-            )}
+          <div className="relative aspect-square w-full overflow-hidden rounded-control bg-surface-muted">
+            {previewCrop &&
+              (asVideo ? (
+                <video
+                  ref={previewRef}
+                  src={clip.videoUrl}
+                  muted
+                  playsInline
+                  aria-hidden
+                  onTimeUpdate={(e) => {
+                    if (e.currentTarget.currentTime >= end) e.currentTarget.currentTime = start;
+                  }}
+                  onEnded={(e) => {
+                    e.currentTarget.currentTime = start;
+                    if (!still) void e.currentTarget.play().catch(() => {});
+                  }}
+                  style={cropToImageStyle(previewCrop.x, previewCrop.y, previewCrop.size)}
+                />
+              ) : (
+                <img src={photoUrl} alt="" style={cropToImageStyle(previewCrop.x, previewCrop.y, previewCrop.size)} />
+              ))}
           </div>
         </div>
       </div>
+      {asVideo && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_12rem]">
+          <label className="flex min-w-0 flex-col gap-1 text-footnote text-muted">
+            <span className="flex justify-between gap-2">
+              <span>{t("ui.cropEditor.loopStart")}</span>
+              <span className="tabular-nums text-ink">{formatDuration(start)}</span>
+            </span>
+            <Slider
+              value={start}
+              min={0}
+              max={Math.max(0, tenth(total - minLength))}
+              step={0.1}
+              valueText={formatDuration(start)}
+              onChange={(v) => setStart(v)}
+            />
+          </label>
+          <label className="flex min-w-0 flex-col gap-1 text-footnote text-muted">
+            <span className="flex justify-between gap-2">
+              <span>{t("ui.cropEditor.loopLength")}</span>
+              <span className="tabular-nums text-ink">
+                {t("ui.cropEditor.seconds", { n: formatNumber(shownLength, { maximumFractionDigits: 1 }) })}
+              </span>
+            </span>
+            <Slider
+              value={shownLength}
+              min={tenth(minLength)}
+              max={tenth(maxLength)}
+              step={0.1}
+              disabled={maxLength <= minLength}
+              valueText={t("ui.cropEditor.seconds", { n: formatNumber(shownLength, { maximumFractionDigits: 1 }) })}
+              onChange={(v) => setLength(v)}
+            />
+          </label>
+          <Checkbox checked={sound} onChange={setSound} description={t("ui.cropEditor.keepSoundHint")}>
+            {t("ui.cropEditor.keepSound")}
+          </Checkbox>
+        </div>
+      )}
+      {clip && videoFailed && <p className="mt-3 text-footnote text-muted">{t("ui.cropEditor.videoUnavailable")}</p>}
       <FormMessage error={error} className="mt-3" />
     </Modal>
   );
