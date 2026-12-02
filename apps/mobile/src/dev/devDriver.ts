@@ -1,7 +1,7 @@
 // Development only, never in a release bundle (App.tsx requires it behind __DEV__): lets a script move the
 // simulator app and fill it with demo data by writing a command to /tmp/lifer-dev.json. Used for screenshots.
-import { LogBox } from "react-native";
-import { File } from "expo-file-system";
+import { LogBox, Platform } from "react-native";
+import { Directory, File, Paths } from "expo-file-system";
 import type { App } from "../app/AppContext";
 import { mediaPath, referenceId } from "../media/cache";
 import { mediaDirs } from "../media/expoMedia";
@@ -11,7 +11,10 @@ import { PAIRED_DEMO } from "./pairedDemo";
 import { navigationRef } from "../navigation/ref";
 import { seedDemo, seedExtreme } from "./demoData";
 
-const COMMAND_FILES = ["file:///tmp/lifer-dev.json", "file:///tmp/lifer-bench-cmd.json"];
+// The simulator shares the Mac's /tmp; an emulator gets the files pushed into the app's cache (adb run-as).
+const DEV_DIR = Platform.OS === "android" ? new Directory(Paths.cache, "dev").uri.replace(/\/$/, "") : "file:///tmp";
+const DEMO_DIR = `${DEV_DIR}/lifer-demo`;
+const COMMAND_FILES = [`${DEV_DIR}/lifer-dev.json`, `${DEV_DIR}/lifer-bench-cmd.json`];
 const IMAGES = 24;
 
 interface Command {
@@ -29,7 +32,7 @@ function place(kind: "thumb" | "phone" | "view", id: string, from: string): void
 }
 
 async function attachImages(app: App, prefix: string, count: number): Promise<void> {
-  const dir = "file:///tmp/lifer-demo";
+  const dir = DEMO_DIR;
   // shortcut: only the first 300 get files (an extreme library shows grey past them), enough for screenshots.
   for (let i = 0; i < Math.min(count, 300); i++)
     for (const kind of ["thumb", "phone"] as const) place(kind, `${prefix}${i}`, `${dir}/img-${i % IMAGES}.jpg`);
@@ -87,10 +90,10 @@ async function run(app: App, c: Command, get: () => App): Promise<void> {
       await app.db.tx(async () => {
         for (const [i, r] of rows.entries())
           for (const kind of ["thumb", "view"] as const) {
-            place(kind, referenceId(r.scientific_name), `file:///tmp/lifer-demo/img-${i % IMAGES}.jpg`);
+            place(kind, referenceId(r.scientific_name), `${DEMO_DIR}/img-${i % IMAGES}.jpg`);
             await app.db.run(
               "INSERT OR REPLACE INTO media (photo_id, kind, path, bytes, last_used) VALUES (?, ?, ?, 1000, ?)",
-              [referenceId(r.scientific_name), kind, `file:///tmp/lifer-demo/img-${i % IMAGES}.jpg`, Date.now()],
+              [referenceId(r.scientific_name), kind, `${DEMO_DIR}/img-${i % IMAGES}.jpg`, Date.now()],
             );
           }
       });
