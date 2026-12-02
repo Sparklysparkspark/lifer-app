@@ -3,6 +3,7 @@ mod commands;
 mod companion;
 mod companion_listener;
 mod crash_report;
+mod dropped_folders;
 mod editors;
 mod embedded_db;
 mod fsutil;
@@ -178,6 +179,7 @@ pub fn run() {
             commands::return_to_setup,
             commands::local_api_credential,
             commands::pick_import_files,
+            dropped_folders::dropped_folders,
             companion::companion_status,
             companion::companion_open_pairing,
             companion::companion_set_paired,

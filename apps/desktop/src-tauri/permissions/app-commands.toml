@@ -52,6 +52,8 @@ commands.allow = [
   "local_api_credential",
   # The Import page's Choose files on the local library; checks is_local_api.
   "pick_import_files",
+  # Folders dropped on Import or Import a library (dropped_folders.rs); checks is_local_api.
+  "dropped_folders",
   # companion.rs: Settings > Phones on the local library; each checks is_app_page.
   "companion_status",
   "companion_open_pairing",
