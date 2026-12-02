@@ -1,9 +1,9 @@
 # photo-grid
 
 The photo grid (Gallery, album, trip and search results) as a native view, so scrolling, thumbnails and the pinch
-between column counts run on the UI thread as in Photos. iOS: `UICollectionView` (`ios/`). Android: not built
-yet; `nativeGridAvailable()` is false there and `PhotoGrid` keeps the React (FlashList) grid. An Android side
-implements the same contract below inside this module (add `"android"` to `expo-module.config.json`).
+between column counts run on the UI thread as in Photos. iOS: `UICollectionView` (`ios/`). Android: a
+`RecyclerView` of rows (`android/`), each row one view drawing its tiles, with a virtual accessibility node per
+tile. Both implement the contract below.
 
 JS side: `src/photos/NativePhotoGrid.tsx` (the wrapper), `src/photos/nativeGridView.ts` (types),
 `src/photos/gridData.ts` (payload builders), `src/photos/layout.ts` (the row math, shared by every platform).
@@ -83,7 +83,7 @@ Tile frames for the viewer's zoom are not asked of the native side: JS computes 
 A photo's thumbnail is `<thumbDir>/<id with every ~ replaced by _>.img` (`mediaPath` in src/media/cache.ts; the
 folder is rebuilt from the app container each launch because iOS moves it on update). The native side decodes it
 off the main thread, downsampled to the cell (short side in steps of 96, 192, 384, 768 px), keeps decodes in a
-memory cache (iOS: `NSCache`, 160 MB) and prefetches ahead of the scroll. A placeholder (`placeholder` colour)
+memory cache (iOS: `NSCache`, Android: `LruCache`, 160 MB) and prefetches ahead of the scroll. A placeholder (`placeholder` colour)
 shows until it lands.
 
 A file that is not there is asked for once through `onThumbs.need`; JS fetches it from the hub and answers with
@@ -112,5 +112,14 @@ As in Photos: scale, then snap. No tile ever moves on its own; the grid moves as
 - Reduce Motion: no scaling; one step lands at once at a 1.3x squeeze, anchored the same way.
 - Scrolling is off while pinching; a pinch during the settle carries on from what is on screen.
 
+Android pinches the way Immich's timeline does: the photo under the fingers is found when they land; the grid on
+screen scales around the fingers; both neighbouring counts' thumbnails around that photo (about a screen and a
+half) are decoded at their size; the step happens where the damped log of the scale (0.65) passes half way, after
+those thumbnails land or 150 ms; the new grid is scrolled so the photo stays under the fingers and is drawn scaled
+by what is left of the pinch, shifted sideways only as far as it still covers the width. A long pinch chains steps.
+Letting go settles the scale to 1 in 0.3 s. Remove animations (animator duration scale 0): one step at a 1.3x
+squeeze, no scaling. Android's `automaticInsets` does nothing: JS sends the bars' room as insets.
+
 The iOS math (`GridModel.swift`, `GridMath`) has tests: `cd ios && swiftc -o /tmp/grid-tests GridModel.swift
-Tests/main.swift && /tmp/grid-tests`.
+Tests/main.swift && /tmp/grid-tests`. Android (`GridModel.kt`): `cd ../../android && ./gradlew :photo-grid:testDebugUnitTest` from
+`apps/mobile/modules/photo-grid`, after a prebuild.

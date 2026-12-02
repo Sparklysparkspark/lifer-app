@@ -2,7 +2,7 @@
 import { requireNativeView } from "expo";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import type { Ref } from "react";
-import { Platform, type ViewProps } from "react-native";
+import type { ViewProps } from "react-native";
 import type { GridItems, GridLayoutData } from "./gridData";
 
 type Event<T> = (e: { nativeEvent: T }) => void;
@@ -48,9 +48,9 @@ export interface NativeGridHandle {
   focus(index: number): Promise<void>;
 }
 
-const available = Platform.OS === "ios" && !!requireOptionalNativeModule("PhotoGrid");
+const available = !!requireOptionalNativeModule("PhotoGrid");
 
-/** Whether this build has the native grid. Android keeps the React grid until its native side exists. */
+/** Whether this build has the native grid (iOS and Android); without it the React grid draws. */
 export const nativeGridAvailable = (): boolean => available;
 
 export const NativeGridView = available ? requireNativeView<NativeGridProps>("PhotoGrid") : () => null;

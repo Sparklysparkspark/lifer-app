@@ -1,4 +1,5 @@
 {
-  "platforms": ["apple"],
-  "apple": { "modules": ["PhotoGridModule"] }
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["PhotoGridModule"] },
+  "android": { "modules": ["app.lifer.photogrid.PhotoGridModule"] }
 }
