@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
-import type { CullMarksOption, JobStatus } from "@lifer/shared";
-import { api, apiPath } from "../../api/client";
+import { Link, useLocation } from "react-router-dom";
+import { outermostFolders, type CullMarksOption, type JobStatus } from "@lifer/shared";
+import { api, ApiError, apiPath } from "../../api/client";
 import Button from "../../components/Button";
+import Checkbox from "../../components/Checkbox";
 import { FolderBrowser } from "../../components/FolderPicker";
-import { pickFolderNative } from "../../lib/pickFolderNative";
+import { pickFoldersNative } from "../../lib/pickFolderNative";
 import FormMessage from "../../components/FormMessage";
-import FolderPath from "../../components/FolderPath";
+import FolderList from "../../components/FolderList";
+import { formatNumber, metaLine } from "../../lib/format";
 import JobProgress from "../../components/JobProgress";
 import Select from "../../components/Select";
 import Switch from "../../components/Switch";
@@ -47,7 +49,14 @@ type ReimportStatus = JobStatus<{ missingReferenceData: string[] }> & {
   rawsRelinked: number;
   rawsMoved: number;
   rawsUnmatched: number;
+  currentFolder: number;
+  folders: { path: string; files: number; added: number; alreadyKnown: number; leftOut: number; missing: boolean }[];
 };
+
+const trimmed = (p: string) => p.replace(/[\\/]+$/, "");
+
+/** Location state that pre-fills the folders to import (Lightroom's "Import their folders"). */
+export const IMPORT_FOLDERS = "importFolders";
 
 // Brings photos already on disk into Lifer: any folder (another app's layout, or another Lifer
 // library with everything its record holds), or a rescan of this library to rebuild what's missing.
@@ -61,7 +70,25 @@ export default function LibraryReimportSection() {
   const serverInfo = useServerInfo();
   const isServer = serverInfo?.deploymentMode === "server";
   const [volumeId, setVolumeId] = useState("");
-  const [folder, setFolder] = useState("");
+  // Several folders import as one run, with the same options.
+  const location = useLocation();
+  const asked = (location.state as Record<string, unknown> | null)?.[IMPORT_FOLDERS] as string[] | undefined;
+  const [folders, setFolders] = useState<string[]>(() => outermostFolders(asked ?? []));
+  const [linkedAt, setLinkedAt] = useState(location.key);
+  if (asked && linkedAt !== location.key) {
+    setLinkedAt(location.key);
+    setFolders(outermostFolders(asked));
+  }
+  const sectionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asked) sectionRef.current?.scrollIntoView?.({ block: "start" });
+  }, [asked, location.key]);
+  const addFolders = (paths: string[]) => setFolders((prev) => outermostFolders([...prev, ...paths]));
+  // Off by default: a one-off import. On, the folders also join watched folders.
+  const [watch, setWatch] = useState(false);
+  const [watchError, setWatchError] = useState<string | null>(null);
+  // Only a single folder is checked for being a Lifer library.
+  const folder = folders.length === 1 ? folders[0] : "";
   const [browsing, setBrowsing] = useState(false);
   const [moveIn, setMoveIn] = useState(false);
   // Null until chosen. Rejects are skipped from a new folder, but a Lifer library (or a rescan of
@@ -85,30 +112,42 @@ export default function LibraryReimportSection() {
     };
   }, [folder]);
   const liferLibrary = liferLibraryAt === folder && folder !== "";
-  const cullMarks: CullMarksOption = chosenCullMarks ?? (folder === "" || liferLibrary ? "hide" : "skip");
+  const cullMarks: CullMarksOption = chosenCullMarks ?? (folders.length === 0 || liferLibrary ? "hide" : "skip");
 
   async function chooseFolder() {
-    const native = await pickFolderNative();
+    const native = await pickFoldersNative();
     if (native === undefined) {
       setBrowsing(true);
       return;
     }
     if (native === null) return;
-    setFolder(native);
+    addFolders(native);
   }
 
   async function importFolder() {
     const ok = await confirm({
-      title: t("settings.reimport.importConfirm.title"),
+      title: t("settings.reimport.importConfirm.title", { count: folders.length }),
       message: t("settings.reimport.importConfirm.message", {
         folder,
+        count: folders.length,
         files: moveIn ? "move" : "inPlace",
         library: liferLibrary ? "lifer" : "other",
       }),
       confirmLabel: t("settings.reimport.import.button"),
     });
     if (!ok) return;
-    await job.start("/library/reimport", { path: folder, organize: moveIn, cullMarks });
+    setWatchError(null);
+    if (!(await job.start("/library/reimport", { paths: folders, organize: moveIn, cullMarks })) || !watch) return;
+    // A folder that's gone is skipped by the import too; only other failures are said.
+    const failed = await Promise.all(
+      folders.map((path) =>
+        api.post("/library/watched-folders", { path, merge: true }).then(
+          () => false,
+          (err) => !(err instanceof ApiError && err.status === 400),
+        ),
+      ),
+    );
+    if (failed.some(Boolean)) setWatchError(t("settings.reimport.folder.watchFailed"));
   }
 
   async function rescan() {
@@ -143,184 +182,216 @@ export default function LibraryReimportSection() {
   const moved = status.jpegsMoved + status.rawsMoved;
   const finished = !status.running && status.finishedAt !== null;
   const unreadable = status.unmatched.filter((f) => !f.contentHash).length;
+  // Each folder's counts from the run, under its row, when several ran together.
+  const several = (status.folders?.length ?? 0) > 1;
+  const folderNote = (path: string) => {
+    const f = several ? status.folders.find((r) => trimmed(r.path) === trimmed(path)) : undefined;
+    if (!f) return undefined;
+    if (f.missing) return t("settings.reimport.folder.skipped");
+    return metaLine([
+      t("settings.reimport.folder.files", { count: f.files, formatted: formatNumber(f.files) }),
+      (finished || f.added > 0) &&
+        t("settings.reimport.folder.added", { count: f.added, formatted: formatNumber(f.added) }),
+      f.alreadyKnown > 0 &&
+        t("settings.reimport.folder.known", { count: f.alreadyKnown, formatted: formatNumber(f.alreadyKnown) }),
+      f.leftOut > 0 && t("settings.reimport.folder.leftOut", { count: f.leftOut, formatted: formatNumber(f.leftOut) }),
+    ]);
+  };
   // Opens Photos without wildlife below, at that group.
   const seeLeftOut = (kind: "notWildlife" | "maybeWildlife") => (
     <Link to="" state={{ [OPEN_LEFT_OUT]: kind }} className="text-accent underline" />
   );
 
   return (
-    <SettingsGroup title={t("settings.reimport.title")}>
-      <SettingRow
-        label={t("settings.reimport.folder.label")}
-        description={t(liferLibrary ? "settings.reimport.folder.liferLibrary" : "settings.reimport.folder.anyLayout")}
-      >
-        {/* Picked, never typed: the folder browser reaches every folder this Lifer can. */}
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1" aria-label={t("settings.reimport.folder.ariaLabel")}>
-            {folder && <FolderPath path={folder} className="text-callout" />}
-          </div>
-          <Button size="sm" variant="secondary" onClick={chooseFolder} disabled={busy} className="shrink-0">
-            {t("settings.reimport.folder.choose")}
+    <div ref={sectionRef}>
+      <SettingsGroup title={t("settings.reimport.title")}>
+        <SettingRow
+          label={t("settings.reimport.folder.label", { count: folders.length })}
+          description={t(liferLibrary ? "settings.reimport.folder.liferLibrary" : "settings.reimport.folder.anyLayout")}
+        >
+          {/* Picked, never typed: the folder browser reaches every folder this Lifer can. */}
+          {folders.length > 0 && (
+            <FolderList
+              label={t("settings.reimport.folder.ariaLabel")}
+              folders={folders.map((path) => ({ path, note: folderNote(path) }))}
+              onRemove={busy ? undefined : (path) => setFolders((prev) => prev.filter((f) => f !== path))}
+            />
+          )}
+          {folders.length > 0 && (
+            <Checkbox checked={watch} onChange={setWatch} disabled={busy}>
+              {t("settings.reimport.folder.watch", { count: folders.length })}
+            </Checkbox>
+          )}
+          <FormMessage error={watchError} />
+          <Button size="sm" variant="secondary" onClick={chooseFolder} disabled={busy}>
+            {t(folders.length > 0 ? "settings.reimport.folder.add" : "settings.reimport.folder.choose")}
           </Button>
-        </div>
-        {isServer && serverInfo.libraryRoots.length === 0 && (
-          <p className="text-footnote text-muted">{t("settings.reimport.folder.serverRootsHint")}</p>
-        )}
-        {browsing && (
-          <FolderBrowser
-            onChoose={(p) => {
-              setFolder(p);
-              setBrowsing(false);
-            }}
-            onCancel={() => setBrowsing(false)}
-          />
-        )}
-      </SettingRow>
-      <SettingRow
-        label={t("settings.reimport.moveIn.label")}
-        description={t("settings.reimport.moveIn.description")}
-        control={
-          <Switch label={t("settings.reimport.moveIn.label")} checked={moveIn} onChange={setMoveIn} disabled={busy} />
-        }
-      />
-      <SettingRow
-        label={t("settings.reimport.rejected.label")}
-        description={t("settings.reimport.rejected.description")}
-        control={
-          <Select
-            id="reimport-cull-marks"
-            aria-label={t("settings.reimport.rejected.ariaLabel")}
-            variant="form"
-            value={cullMarks}
-            onChange={(e) => setCullMarks(e.target.value as CullMarksOption)}
-            disabled={busy}
-          >
-            <option value="skip">{t("settings.reimport.rejected.skip")}</option>
-            <option value="hide">{t("settings.reimport.rejected.hide")}</option>
-            <option value="ignore">{t("settings.reimport.rejected.ignore")}</option>
-          </Select>
-        }
-      />
-      <SettingRow
-        label={t("settings.reimport.import.label")}
-        description={t(
-          finished && status.cancelled ? "settings.reimport.import.stopped" : "settings.reimport.import.description",
-        )}
-        control={
-          <Button size="sm" onClick={importFolder} disabled={busy || !folder}>
-            {status.running ? t("settings.reimport.import.importing") : t("settings.reimport.import.button")}
-          </Button>
-        }
-      >
-        {status.running && (
-          <JobProgress
-            status={status}
-            phases={REIMPORT_PHASES}
-            detail={t("settings.reimport.import.progress", {
-              photos: status.processedJpegs,
-              totalPhotos: status.totalJpegs,
-              raws: status.processedRaws,
-              totalRaws: status.totalRaws,
-            })}
-            onCancel={cancel}
-            cancelling={job.cancelling}
-          />
-        )}
-        {status.running && status.jpegsNotWildlife + status.jpegsMaybeWildlife > 0 && (
-          <p className="text-footnote text-muted">
-            {t("settings.reimport.import.leftOutSoFar", {
-              count: status.jpegsNotWildlife + status.jpegsMaybeWildlife,
-            })}
-          </p>
-        )}
-        {finished && (
-          <div className="space-y-1 text-footnote text-muted">
-            <p>
-              {t("settings.reimport.summary.added", {
-                count: status.jpegsRecovered,
-                known: status.jpegsAlreadyKnown,
-                raws: status.rawsRecovered,
+          {isServer && serverInfo.libraryRoots.length === 0 && (
+            <p className="text-footnote text-muted">{t("settings.reimport.folder.serverRootsHint")}</p>
+          )}
+          {browsing && (
+            <FolderBrowser
+              onChoose={(p) => {
+                addFolders([p]);
+                setBrowsing(false);
+              }}
+              onCancel={() => setBrowsing(false)}
+            />
+          )}
+        </SettingRow>
+        <SettingRow
+          label={t("settings.reimport.moveIn.label")}
+          description={t("settings.reimport.moveIn.description")}
+          control={
+            <Switch label={t("settings.reimport.moveIn.label")} checked={moveIn} onChange={setMoveIn} disabled={busy} />
+          }
+        />
+        <SettingRow
+          label={t("settings.reimport.rejected.label")}
+          description={t("settings.reimport.rejected.description")}
+          control={
+            <Select
+              id="reimport-cull-marks"
+              aria-label={t("settings.reimport.rejected.ariaLabel")}
+              variant="form"
+              value={cullMarks}
+              onChange={(e) => setCullMarks(e.target.value as CullMarksOption)}
+              disabled={busy}
+            >
+              <option value="skip">{t("settings.reimport.rejected.skip")}</option>
+              <option value="hide">{t("settings.reimport.rejected.hide")}</option>
+              <option value="ignore">{t("settings.reimport.rejected.ignore")}</option>
+            </Select>
+          }
+        />
+        <SettingRow
+          label={t("settings.reimport.import.label")}
+          description={t(
+            finished && status.cancelled ? "settings.reimport.import.stopped" : "settings.reimport.import.description",
+          )}
+          control={
+            <Button size="sm" onClick={importFolder} disabled={busy || folders.length === 0}>
+              {status.running ? t("settings.reimport.import.importing") : t("settings.reimport.import.button")}
+            </Button>
+          }
+        >
+          {status.running && (
+            <JobProgress
+              status={status}
+              phases={REIMPORT_PHASES}
+              detail={metaLine([
+                several &&
+                  status.currentFolder > 0 &&
+                  t("settings.reimport.import.folderOf", { index: status.currentFolder, total: status.folders.length }),
+                t("settings.reimport.import.progress", {
+                  photos: formatNumber(status.processedJpegs),
+                  totalPhotos: formatNumber(status.totalJpegs),
+                  raws: formatNumber(status.processedRaws),
+                  totalRaws: formatNumber(status.totalRaws),
+                }),
+              ])}
+              onCancel={cancel}
+              cancelling={job.cancelling}
+            />
+          )}
+          {status.running && status.jpegsNotWildlife + status.jpegsMaybeWildlife > 0 && (
+            <p className="text-footnote text-muted">
+              {t("settings.reimport.import.leftOutSoFar", {
+                count: status.jpegsNotWildlife + status.jpegsMaybeWildlife,
               })}
             </p>
-            {moved > 0 && <p>{t("settings.reimport.summary.moved", { count: moved })}</p>}
-            {relinked > 0 && <p>{t("settings.reimport.summary.relinked", { count: relinked })}</p>}
-            {status.jpegsIgnored > 0 && <p>{t("settings.reimport.summary.ignored", { count: status.jpegsIgnored })}</p>}
-            {status.jpegsRejected > 0 && (
-              <p>{t("settings.reimport.summary.rejected", { count: status.jpegsRejected })}</p>
-            )}
-            {status.jpegsHidden > 0 && <p>{t("settings.reimport.summary.hidden", { count: status.jpegsHidden })}</p>}
-            {status.jpegsNotWildlife > 0 && (
+          )}
+          {finished && (
+            <div className="space-y-1 text-footnote text-muted">
               <p>
-                <Trans
-                  i18nKey="settings.reimport.summary.notWildlife"
-                  values={{ count: status.jpegsNotWildlife }}
-                  components={{ a: seeLeftOut("notWildlife") }}
-                />
+                {t("settings.reimport.summary.added", {
+                  count: status.jpegsRecovered,
+                  known: status.jpegsAlreadyKnown,
+                  raws: status.rawsRecovered,
+                })}
               </p>
-            )}
-            {status.jpegsMaybeWildlife > 0 && (
-              <p>
-                <Trans
-                  i18nKey="settings.reimport.summary.maybeWildlife"
-                  values={{ count: status.jpegsMaybeWildlife }}
-                  components={{ a: seeLeftOut("maybeWildlife") }}
-                />
-              </p>
-            )}
-            {unreadable > 0 && <p>{t("settings.reimport.summary.unreadable", { count: unreadable })}</p>}
-            {status.rawsUnmatched > 0 && (
-              <p>{t("settings.reimport.summary.rawsUnmatched", { count: status.rawsUnmatched })}</p>
-            )}
-            {missingReferenceData.length > 0 && (
-              <p>
-                <Trans
-                  i18nKey="settings.reimport.summary.missingReferenceData"
-                  values={{ count: missingReferenceData.length }}
-                  components={{
-                    a: (
-                      <Link
-                        to={`${SPECIES_DOWNLOADS_PATH}?missing=${encodeURIComponent(missingReferenceData.join(","))}`}
-                        className="underline hover:no-underline"
-                      />
-                    ),
-                  }}
-                />
-              </p>
-            )}
-          </div>
-        )}
-        <FormMessage error={job.actionError ?? status.error} />
-      </SettingRow>
+              {moved > 0 && <p>{t("settings.reimport.summary.moved", { count: moved })}</p>}
+              {relinked > 0 && <p>{t("settings.reimport.summary.relinked", { count: relinked })}</p>}
+              {status.jpegsIgnored > 0 && (
+                <p>{t("settings.reimport.summary.ignored", { count: status.jpegsIgnored })}</p>
+              )}
+              {status.jpegsRejected > 0 && (
+                <p>{t("settings.reimport.summary.rejected", { count: status.jpegsRejected })}</p>
+              )}
+              {status.jpegsHidden > 0 && <p>{t("settings.reimport.summary.hidden", { count: status.jpegsHidden })}</p>}
+              {status.jpegsNotWildlife > 0 && (
+                <p>
+                  <Trans
+                    i18nKey="settings.reimport.summary.notWildlife"
+                    values={{ count: status.jpegsNotWildlife }}
+                    components={{ a: seeLeftOut("notWildlife") }}
+                  />
+                </p>
+              )}
+              {status.jpegsMaybeWildlife > 0 && (
+                <p>
+                  <Trans
+                    i18nKey="settings.reimport.summary.maybeWildlife"
+                    values={{ count: status.jpegsMaybeWildlife }}
+                    components={{ a: seeLeftOut("maybeWildlife") }}
+                  />
+                </p>
+              )}
+              {unreadable > 0 && <p>{t("settings.reimport.summary.unreadable", { count: unreadable })}</p>}
+              {status.rawsUnmatched > 0 && (
+                <p>{t("settings.reimport.summary.rawsUnmatched", { count: status.rawsUnmatched })}</p>
+              )}
+              {missingReferenceData.length > 0 && (
+                <p>
+                  <Trans
+                    i18nKey="settings.reimport.summary.missingReferenceData"
+                    values={{ count: missingReferenceData.length }}
+                    components={{
+                      a: (
+                        <Link
+                          to={`${SPECIES_DOWNLOADS_PATH}?missing=${encodeURIComponent(missingReferenceData.join(","))}`}
+                          className="underline hover:no-underline"
+                        />
+                      ),
+                    }}
+                  />
+                </p>
+              )}
+            </div>
+          )}
+          <FormMessage error={job.actionError ?? status.error} />
+        </SettingRow>
 
-      <SetAsideRow reloadKey={status.finishedAt} />
+        <SetAsideRow reloadKey={status.finishedAt} />
 
-      <SettingRow
-        label={t("settings.reimport.rescan.label")}
-        description={t("settings.reimport.rescan.description")}
-        control={
-          <div className="flex items-center gap-2">
-            {connectedVolumes.length > 0 && (
-              <Select
-                variant="form"
-                aria-label={t("settings.reimport.rescan.ariaLabel")}
-                value={volumeId}
-                onChange={(e) => setVolumeId(e.target.value)}
-                disabled={busy}
-              >
-                <option value="">{t("settings.reimport.rescan.mainLibrary")}</option>
-                {connectedVolumes.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </Select>
-            )}
-            <Button variant="secondary" size="sm" onClick={rescan} disabled={busy}>
-              {t("settings.reimport.rescan.button")}
-            </Button>
-          </div>
-        }
-      />
-    </SettingsGroup>
+        <SettingRow
+          label={t("settings.reimport.rescan.label")}
+          description={t("settings.reimport.rescan.description")}
+          control={
+            <div className="flex items-center gap-2">
+              {connectedVolumes.length > 0 && (
+                <Select
+                  variant="form"
+                  aria-label={t("settings.reimport.rescan.ariaLabel")}
+                  value={volumeId}
+                  onChange={(e) => setVolumeId(e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="">{t("settings.reimport.rescan.mainLibrary")}</option>
+                  {connectedVolumes.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              <Button variant="secondary" size="sm" onClick={rescan} disabled={busy}>
+                {t("settings.reimport.rescan.button")}
+              </Button>
+            </div>
+          }
+        />
+      </SettingsGroup>
+    </div>
   );
 }

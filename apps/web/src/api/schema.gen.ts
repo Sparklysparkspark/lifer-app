@@ -18800,6 +18800,8 @@ export interface paths {
             /** Format: uuid */
             volumeId?: string;
             path?: string;
+            /** @description Several folders imported as one run, one after another with the same options. A folder inside another one listed is read once; one that's gone when its turn comes is skipped */
+            paths?: string[];
             organize?: boolean;
             /**
              * @description Photos a culling app rejected: skip leaves them out (the default for a folder path), hide recovers them hidden (the default when rescanning the library), ignore recovers them as usual

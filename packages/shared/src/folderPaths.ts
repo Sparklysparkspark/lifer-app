@@ -26,3 +26,19 @@ export function parentFolder(folder: string): string {
   if (cut <= 0) return cut === 0 ? trimmed.slice(0, 1) : folder;
   return trimmed.slice(0, cut);
 }
+
+/** `folders` without repeats and without any folder inside another one listed, so nothing is
+ *  scanned twice. Keeps the order they were chosen in. */
+export function outermostFolders(folders: string[]): string[] {
+  const parts = folders.map((f) => f.split(SEP).filter(Boolean));
+  const inside = (a: string[], b: string[]) => a.length >= b.length && b.every((p, i) => p === a[i]);
+  return folders.filter(
+    (_, i) =>
+      !parts.some((other, j) => j !== i && inside(parts[i], other) && (other.length < parts[i].length || j < i)),
+  );
+}
+
+/** A folder's own name, the last part of its path. */
+export function folderName(folder: string): string {
+  return folder.split(SEP).filter(Boolean).pop() ?? folder;
+}

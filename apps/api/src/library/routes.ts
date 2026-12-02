@@ -1,6 +1,6 @@
 // Library reimport. Reading every file's EXIF and rebuilding derivatives takes minutes, so it's a
 // single background job the client polls.
-import { CULL_MARKS_OPTIONS, idleJobStatus, type CullMarksOption } from "@lifer/shared";
+import { CULL_MARKS_OPTIONS, idleJobStatus, outermostFolders, type CullMarksOption } from "@lifer/shared";
 import { cp } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -81,6 +81,21 @@ interface ReimportExtra {
   rawsRelinked: number;
   rawsMoved: number;
   rawsUnmatched: number;
+  /** Several folders imported together: which one is being read (1-based), and each one's counts. */
+  currentFolder: number;
+  folders: ReimportFolder[];
+}
+
+interface ReimportFolder {
+  path: string;
+  /** Photos and RAWs found in it. */
+  files: number;
+  added: number;
+  alreadyKnown: number;
+  /** No wildlife, or probably none: left out. */
+  leftOut: number;
+  /** Not there when its turn came (a drive unplugged): skipped, the rest carried on. */
+  missing: boolean;
 }
 
 // Distinct scientific names this run recovered that have no reference photo/description in
@@ -110,6 +125,8 @@ function freshExtra(): ReimportExtra {
     rawsRelinked: 0,
     rawsMoved: 0,
     rawsUnmatched: 0,
+    currentFolder: 0,
+    folders: [],
   };
 }
 
@@ -176,51 +193,93 @@ async function suggestSpecies(
 async function runReimportJob(
   ctx: JobContext<ReimportResult, ReimportExtra>,
   userId: string,
-  walkDir: string,
+  walkDirs: string[],
   volumeContext: VolumeContext | null,
   organize: boolean,
   foreign: boolean,
   cullOption: CullMarksOption,
   app: AppImport | null = null,
   mergeRecord = false,
+  goneAlready: string[] = [],
 ): Promise<ReimportResult> {
   const job = reimportJob.status;
   const filed = (relativePath: string, captureId: string | null | undefined) => {
     if (app && captureId) app.filed.push({ relativePath, captureId });
   };
   try {
-    const { jpegs, raws } = await listManagedFiles(walkDir);
+    // Several folders run as one: every JPEG first, then every RAW, folder by folder. A folder
+    // that's gone (now, or mid-run) is skipped with a note and the rest carry on.
+    const multi = walkDirs.length + goneAlready.length > 1;
+    const roots: { dir: string; entry: ReimportFolder }[] = [];
+    const jpegs: { root: number; file: string }[] = [];
+    const raws: { root: number; file: string }[] = [];
+    for (const dir of walkDirs) {
+      const entry: ReimportFolder = { path: dir, files: 0, added: 0, alreadyKnown: 0, leftOut: 0, missing: false };
+      job.folders.push(entry);
+      if (multi && !(await isDirectory(dir))) {
+        entry.missing = true;
+        continue;
+      }
+      const listed = await listManagedFiles(dir);
+      const root = roots.push({ dir, entry }) - 1;
+      entry.files = listed.jpegs.length + listed.raws.length;
+      for (const file of listed.jpegs) jpegs.push({ root, file });
+      for (const file of listed.raws) raws.push({ root, file });
+    }
+    for (const dir of goneAlready)
+      job.folders.push({ path: dir, files: 0, added: 0, alreadyKnown: 0, leftOut: 0, missing: true });
+    // Relative to its own folder, under that folder's name when there are several.
+    const relativeOf = (root: number, file: string) => {
+      const rel = path.relative(roots[root].dir, file);
+      return multi ? path.join(path.basename(roots[root].dir), rel) : rel;
+    };
+    const atFolder = (root: number) => {
+      const index = job.folders.indexOf(roots[root].entry) + 1;
+      if (multi && job.currentFolder !== index) ctx.update({ currentFolder: index });
+    };
+    // After an error: did the folder itself go away (its drive unplugged)? Its files are then
+    // skipped quietly instead of each listed as unreadable.
+    const gone = async (root: number) => {
+      const entry = roots[root].entry;
+      if (multi && !entry.missing) entry.missing = !(await isDirectory(roots[root].dir));
+      return entry.missing;
+    };
     ctx.update({ totalJpegs: jpegs.length, totalRaws: raws.length, phase: "jpegs", processed: 0, total: jpegs.length });
     // A reject on a photo's RAW twin (same file stem) counts for the photo too, as at upload.
     const rawsByStem = new Map<string, string[]>();
-    for (const raw of raws) {
+    for (const { file: raw } of raws) {
       const stem = stemOf(path.basename(raw));
       rawsByStem.set(stem, [...(rawsByStem.get(stem) ?? []), raw]);
     }
 
     const recoveredScientificNames = new Set<string>();
     // Another Lifer library brings its own record; anything else leans on this library's.
-    const recordDir = foreign && isLiferLibrary(walkDir) ? walkDir : ORIGINALS_DIR;
+    const libraries = foreign ? roots.map((r) => r.dir).filter(isLiferLibrary) : [];
+    const recordDirs = libraries.length > 0 ? libraries : [ORIGINALS_DIR];
     // Hand-added species first, so photos filed under them match.
-    await restoreOtherTaxa(userId, recordDir).catch((err) =>
-      log.warn(`[collection-state] couldn't re-add hand-added species: ${(err as Error).message}`),
-    );
+    for (const recordDir of recordDirs)
+      await restoreOtherTaxa(userId, recordDir).catch((err) =>
+        log.warn(`[collection-state] couldn't re-add hand-added species: ${(err as Error).message}`),
+      );
     const tagsByPath = new Map<string, string[]>();
     // Files it can't settle are kept, to be tried again when matching improves (setAside.ts).
     const versions = await currentVersions();
-    const importCtx = { root: walkDir, volumeContext, organize, foreign, cullOption };
+    const importCtx = (root: number) => ({ root: roots[root].dir, volumeContext, organize, foreign, cullOption });
 
     // JPEGs first, in full: RAW recovery matches against already committed JPEG captures.
-    await mapWithConcurrency(jpegs, CONCURRENCY, async (absolutePath) => {
+    await mapWithConcurrency(jpegs, CONCURRENCY, async ({ root, file: absolutePath }) => {
       if (ctx.signal.aborted) return;
-      const relativePath = path.relative(walkDir, absolutePath);
+      const folder = roots[root].entry;
+      if (folder.missing) return void ctx.update({ processed: ++job.processedJpegs });
+      atFolder(root);
+      const relativePath = relativeOf(root, absolutePath);
       ctx.update({ currentItem: relativePath });
       try {
         const outcome = await recoverJpeg(userId, absolutePath, volumeContext, organize, foreign, {
           option: cullOption,
           raws: rawsByStem.get(stemOf(path.basename(absolutePath))),
         });
-        await noteOutcome(userId, absolutePath, outcome, importCtx, versions).catch((err: unknown) =>
+        await noteOutcome(userId, absolutePath, outcome, importCtx(root), versions).catch((err: unknown) =>
           log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
         );
         if ("captureId" in outcome) filed(relativePath, outcome.captureId);
@@ -229,6 +288,9 @@ async function runReimportJob(
           await markImportedByKey(outcome.captureId, app.keyId).catch((err: unknown) =>
             log.warn({ err, captureId: outcome.captureId }, "Couldn't record which key imported this capture"),
           );
+        if (outcome.status === "recovered") folder.added++;
+        else if (outcome.status === "already-known") folder.alreadyKnown++;
+        else if (outcome.status === "not-wildlife") folder.leftOut++;
         if (outcome.status === "recovered") {
           job.jpegsRecovered++;
           if (outcome.hidden) job.jpegsHidden++;
@@ -257,6 +319,7 @@ async function runReimportJob(
           });
         }
       } catch (err) {
+        if (await gone(root)) return;
         job.unmatched.push({
           relativePath: `${relativePath} (error: ${(err as Error).message})`,
           contentHash: null,
@@ -270,20 +333,27 @@ async function runReimportJob(
     ctx.throwIfCancelled();
 
     ctx.update({ phase: "raws", processed: 0, total: raws.length });
-    await mapWithConcurrency(raws, CONCURRENCY, async (absolutePath) => {
+    await mapWithConcurrency(raws, CONCURRENCY, async ({ root, file: absolutePath }) => {
       if (ctx.signal.aborted) return;
-      const relativePath = path.relative(walkDir, absolutePath);
+      const folder = roots[root].entry;
+      if (folder.missing) return void ctx.update({ processed: ++job.processedRaws });
+      atFolder(root);
+      const relativePath = relativeOf(root, absolutePath);
       ctx.update({ currentItem: relativePath });
       try {
         const outcome = await recoverRaw(userId, absolutePath, volumeContext, organize, foreign);
         if ("captureId" in outcome) filed(relativePath, outcome.captureId);
-        if (outcome.status === "recovered") job.rawsRecovered++;
-        else if (outcome.status === "already-known") job.rawsAlreadyKnown++;
-        else if (outcome.status === "relinked") job.rawsRelinked++;
+        if (outcome.status === "recovered") {
+          job.rawsRecovered++;
+          folder.added++;
+        } else if (outcome.status === "already-known") {
+          job.rawsAlreadyKnown++;
+          folder.alreadyKnown++;
+        } else if (outcome.status === "relinked") job.rawsRelinked++;
         else if (outcome.status === "moved") job.rawsMoved++;
         else job.rawsUnmatched++;
       } catch {
-        job.rawsUnmatched++;
+        if (!(await gone(root))) job.rawsUnmatched++;
       } finally {
         job.processedRaws++;
         ctx.update({ processed: job.processedRaws });
@@ -293,7 +363,7 @@ async function runReimportJob(
 
     await suggestSpecies(ctx, userId, job.unmatched, tagsByPath);
 
-    if (recordDir === ORIGINALS_DIR && !mergeRecord) {
+    if (libraries.length === 0 && !mergeRecord) {
       // Pointing a fresh install at an old library: also bring back archived, hidden, seen and
       // target species from the library's own record (only if this install has none of its own).
       await restoreCollectionState(userId).catch((err) =>
@@ -305,17 +375,21 @@ async function runReimportJob(
       );
     } else {
       // Another Lifer library: whatever its record has that this one doesn't, added alongside.
-      await mergeLibraryRecord(userId, recordDir).catch((err) =>
-        log.warn(`[collection-state] couldn't merge the library's record: ${(err as Error).message}`),
-      );
+      for (const recordDir of recordDirs)
+        await mergeLibraryRecord(userId, recordDir).catch((err) =>
+          log.warn(`[collection-state] couldn't merge the library's record: ${(err as Error).message}`),
+        );
     }
     // And trips (from each trip folder's .lifer/trip.json) and album details, now that the photos
     // they point at are back.
-    await restoreLibraryRecords(userId, walkDir)
-      .then((r) => {
-        if (r.trips || r.albums) log.info(r, "[library-records] restored trips and album details");
-      })
-      .catch((err) => log.warn(`[library-records] couldn't restore: ${(err as Error).message}`));
+    for (const { dir, entry } of roots) {
+      if (entry.missing) continue;
+      await restoreLibraryRecords(userId, dir)
+        .then((r) => {
+          if (r.trips || r.albums) log.info(r, "[library-records] restored trips and album details");
+        })
+        .catch((err) => log.warn(`[library-records] couldn't restore: ${(err as Error).message}`));
+    }
     if (job.jpegsRecovered > 0) catchUpPhotoBackfills();
     return { missingReferenceData: await findMissingReferenceData([...recoveredScientificNames]) };
   } catch (err) {
@@ -326,16 +400,29 @@ async function runReimportJob(
 
 function startScan(
   userId: string,
-  walkDir: string,
+  walkDir: string | string[],
   volumeContext: VolumeContext | null,
   organize: boolean,
   foreign: boolean,
   cullOption: CullMarksOption,
   app: AppImport | null = null,
   mergeRecord = false,
+  goneAlready: string[] = [],
 ): boolean {
   const started = reimportJob.start(
-    (ctx) => runReimportJob(ctx, userId, walkDir, volumeContext, organize, foreign, cullOption, app, mergeRecord),
+    (ctx) =>
+      runReimportJob(
+        ctx,
+        userId,
+        [walkDir].flat(),
+        volumeContext,
+        organize,
+        foreign,
+        cullOption,
+        app,
+        mergeRecord,
+        goneAlready,
+      ),
     freshExtra(),
   );
   if (!started) return false;
@@ -423,7 +510,7 @@ export function startFolderImport(userId: string, folder: string, copy: boolean,
     ctx.update({ phase: "copying", currentItem: path.basename(folder) });
     await cp(folder, staged, { recursive: true });
     ctx.throwIfCancelled();
-    return runReimportJob(ctx, userId, staged, null, true, true, "skip", app);
+    return runReimportJob(ctx, userId, [staged], null, true, true, "skip", app);
   }, freshExtra());
   if (!started) return false;
   appImport = app;
@@ -574,6 +661,14 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           {
             volumeId: Type.Optional(Uuid()),
             path: Type.Optional(Type.String()),
+            paths: Type.Optional(
+              Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), {
+                minItems: 1,
+                maxItems: 100,
+                description:
+                  "Several folders imported as one run, one after another with the same options. A folder inside another one listed is read once; one that's gone when its turn comes is skipped",
+              }),
+            ),
             organize: Type.Optional(Type.Boolean()),
             cullMarks: Type.Optional(
               Type.Enum([...CULL_MARKS_OPTIONS], {
@@ -594,29 +689,40 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       // repairs known files whose ref or volume drifted.
       // `path` is a folder from another app's layout; `organize` (only with it) moves matched files into
       // Lifer's species folders.
-      let walkDir = ORIGINALS_DIR;
+      let walkDirs = [ORIGINALS_DIR];
       let volumeContext: VolumeContext | null = null;
-      if (request.body.path) {
-        if (!path.isAbsolute(request.body.path))
+      // Among several folders, one that's not there (a drive unplugged) is skipped and noted.
+      const gone: string[] = [];
+      const asked = request.body.paths ?? (request.body.path ? [request.body.path] : []);
+      if (asked.length > 0) {
+        if (asked.some((p) => !path.isAbsolute(p)))
           return reply.code(400).send({ error: "path must be an absolute folder path" });
-        const candidate = assertAllowedPath(request.body.path);
-        if (!(await isDirectory(candidate))) {
-          return reply.code(400).send({ error: "That folder doesn't exist" });
+        const allowed: string[] = [];
+        for (const p of outermostFolders(asked)) {
+          try {
+            const candidate = assertAllowedPath(p);
+            if (await isDirectory(candidate)) allowed.push(candidate);
+            else gone.push(p);
+          } catch (err) {
+            if (asked.length === 1 || (await isDirectory(p))) throw err;
+            gone.push(p);
+          }
         }
-        walkDir = candidate;
+        if (allowed.length === 0) return reply.code(400).send({ error: "That folder doesn't exist" });
+        walkDirs = outermostFolders(allowed);
       } else if (request.body.volumeId) {
         const resolved = await resolveChosenVolumeDestination(userId, request.body.volumeId);
         if (!resolved) return reply.code(400).send({ error: "That drive isn't connected right now" });
-        walkDir = resolved.baseDir;
+        walkDirs = [resolved.baseDir];
         volumeContext = resolved;
       }
 
       const organize = Boolean(request.body.organize);
 
       // Background job, polled via /status.
-      const foreign = Boolean(request.body.path);
+      const foreign = asked.length > 0;
       const cullOption = request.body.cullMarks ?? (foreign ? "skip" : "hide");
-      if (!startScan(userId, walkDir, volumeContext, organize, foreign, cullOption))
+      if (!startScan(userId, walkDirs, volumeContext, organize, foreign, cullOption, null, false, gone))
         return reply.code(409).send({ error: "A reimport is already running" });
 
       return { started: true };

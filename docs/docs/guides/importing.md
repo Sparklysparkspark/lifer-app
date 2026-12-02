@@ -319,13 +319,14 @@ A small banner in the bottom-left corner shows progress. When saving to an exter
 Have a library organized some other way? Lifer can bring it in by reading the species tags already in the files, and from file and folder names.
 
 1. Open **Settings > Library** and find the **Import a library** panel.
-2. Enter the **Folder**, or click **Choose…**. If it's another Lifer library, the panel says its seen species, targets, card covers, trips and albums come too.
+2. Click **Choose…** and pick one folder or several (hold Command or Ctrl), then **Add folder…** for more. A folder inside another one you picked is read once. If a single folder is another Lifer library, the panel says its seen species, targets, card covers, trips and albums come too.
 3. Leave **Move photos into my library** off to add photos where they are, or turn it on to move them in. You can import the same folder again with it on later.
-4. Click **Import** and confirm.
+4. To have Lifer pick up new photos in them later too, tick **Keep watching these folders for new photos**.
+5. Click **Import** and confirm.
 
 Lifer reads photos (JPEG, PNG, WebP, TIFF, HEIC, AVIF, JPEG 2000 and JPEG XL) and RAWs in every subfolder. Video files aren't picked up. It matches each one using its embedded tags, an `.xmp` sidecar, and species names or bird codes in the file or folder name. RAWs are paired with their edited photos by name and time.
 
-A progress bar shows photos and RAW files processed, with a cancel button. At the end, Lifer reports how many photos it recovered and how many RAWs it matched.
+A progress bar shows photos and RAW files processed (and which folder, with several), with a cancel button. At the end, Lifer reports how many photos it recovered and how many RAWs it matched, and with several folders, each folder's counts under its name. A folder whose drive is unplugged is skipped and marked, and the rest carry on.
 
 Photos it can't match are left alone and listed under **Unmatched photos**. Click **Review** to see each one. When its tags or folder name a species, Lifer suggests it from iNaturalist, like "Looks like Fuzzy-horned Bumble Bee": click **Import**, or **Import all** for every photo with that suggestion. Otherwise it gives the reason, like "No species tag found". Click **Ignore** on any you don't want (a folder of insects, say) and they won't show up in future scans.
 

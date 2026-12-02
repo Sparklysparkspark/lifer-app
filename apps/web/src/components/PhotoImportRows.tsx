@@ -33,7 +33,7 @@ import ImportSkipped from "./importReview/ImportSkipped";
 import KnownFiles from "./importReview/KnownFiles";
 import RecentImportFolders from "./importReview/RecentImportFolders";
 import { fetchFolderFile, rememberSkipped, sortKnownFiles, type KnownFile, type SkipReason } from "../lib/knownFiles";
-import { pickFolderNative, pickImportFilesNative, type PickedFile } from "../lib/pickFolderNative";
+import { pickFoldersNative, pickImportFilesNative, type PickedFile } from "../lib/pickFolderNative";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { skipKind, type SkipKind } from "./importReview/compareQueue";
 import { isRawFile, VENDOR_RAW_EXTENSIONS } from "../lib/rawExtensions";
@@ -68,7 +68,7 @@ import {
 } from "../lib/importCommit";
 import { formatNumber, metaLine } from "../lib/format";
 import { useUndoLocation } from "../hooks/useSavedSpots";
-import type { CullMarksOption, JobStatus } from "@lifer/shared";
+import { folderName, outermostFolders, type CullMarksOption, type JobStatus } from "@lifer/shared";
 import CullMarksChoice from "./importReview/CullMarksChoice";
 import { isRejected, rejectedRowNote } from "../lib/cullInfo";
 import { ignore } from "../lib/ignore";
@@ -348,8 +348,8 @@ export default function PhotoImportRows({
   // Suggestions are skipped entirely (not just hidden) unless the setting is on.
   const { settings } = useSettings();
   const suggestEnabled = settings?.speciesSuggestEnabled ?? false;
-  // A folder picked while filing is still the default: offer to keep the way it's organized.
-  const [filingOffer, setFilingOffer] = useState<string | null>(null);
+  // Folders picked while filing is still the default: offer to keep the way they're organized.
+  const [filingOffer, setFilingOffer] = useState<string[] | null>(null);
 
   // Region narrows the suggestion candidates. The batch's is the fallback: a row's place, camera
   // GPS or group goes first (rowRegions below).
@@ -478,8 +478,21 @@ export default function PhotoImportRows({
   // Only the desktop app's local API can reach the files where they are.
   const moving = desktop && moveOriginals;
   const [readingFolder, setReadingFolder] = useState<string | null>(null);
-  async function importFolder(path: string) {
-    if (settings?.filingRules && isDefaultFiling(settings.filingRules)) setFilingOffer(path);
+  // Several folders picked together: read one after another, a folder inside another once.
+  const [folderTurn, setFolderTurn] = useState<{ index: number; total: number } | null>(null);
+  const folderQueue = useRef(Promise.resolve());
+  function importFolders(picked: string[]) {
+    const paths = outermostFolders(picked);
+    if (settings?.filingRules && isDefaultFiling(settings.filingRules)) setFilingOffer(paths);
+    folderQueue.current = folderQueue.current.then(async () => {
+      for (const [i, path] of paths.entries()) {
+        if (paths.length > 1) setFolderTurn({ index: i + 1, total: paths.length });
+        await importFolder(path, paths.length > 1);
+      }
+      setFolderTurn(null);
+    });
+  }
+  async function importFolder(path: string, several: boolean) {
     setReadingFolder(path);
     try {
       const { files } = await api.post("/uploads/source-folders/scan", { path });
@@ -507,7 +520,12 @@ export default function PhotoImportRows({
         addRowsLatest.current(batch.filter((f): f is File => f != null));
       }
     } catch (err) {
-      toast.error(errorMessage(err, t("import.recentFolders.readFailed")));
+      // One of several gone (its drive unplugged): noted, and the rest carry on.
+      toast.error(
+        several
+          ? t("import.recentFolders.skipped", { name: folderName(path) })
+          : errorMessage(err, t("import.recentFolders.readFailed")),
+      );
     } finally {
       setReadingFolder(null);
     }
@@ -1435,9 +1453,9 @@ export default function PhotoImportRows({
         onChooseFolder={
           desktop
             ? async () => {
-                const path = await pickFolderNative();
-                if (path === undefined) return false;
-                if (path) void importFolder(path);
+                const paths = await pickFoldersNative();
+                if (paths === undefined) return false;
+                if (paths) importFolders(paths);
                 return true;
               }
             : undefined
@@ -1464,8 +1482,15 @@ export default function PhotoImportRows({
           </div>
         </div>
       )}
-      {filingOffer && <FilingOffer key={filingOffer} folder={filingOffer} onDone={() => setFilingOffer(null)} />}
-      <RecentImportFolders onImport={(path) => void importFolder(path)} busyPath={readingFolder} />
+      {folderTurn && readingFolder && (
+        <p role="status" className="wrap-anywhere text-footnote text-muted">
+          {t("import.recentFolders.reading", { ...folderTurn, name: folderName(readingFolder) })}
+        </p>
+      )}
+      {filingOffer && (
+        <FilingOffer key={filingOffer.join("\n")} folders={filingOffer} onDone={() => setFilingOffer(null)} />
+      )}
+      <RecentImportFolders onImport={(path) => importFolders([path])} busyPath={readingFolder} />
       <KnownFiles
         known={known}
         fresh={freshCount}

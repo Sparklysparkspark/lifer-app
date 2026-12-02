@@ -202,7 +202,8 @@ Desktop app with its own library only. **Add folder** picks a folder for Lifer t
 
 The **Import a library** panel brings in photos already on disk. Use it for a library organized some other way, another Lifer library, or after a fresh install or a server move.
 
-- **Folder** is any folder, like a Lightroom export or a folder of dated dumps. Type the path or click **Choose…**. Lifer matches each photo to a species from the tags in the file (scientific name, common name, or an older name from before a rename) and from file and folder names. When the folder is another Lifer library, the panel says so, and its seen species, targets, card covers, trips and albums come back with the photos.
+- **Folder** is any folder, like a Lightroom export or a folder of dated dumps. Click **Choose…**, and **Add folder…** to import several in one run with the same options. Lifer matches each photo to a species from the tags in the file (scientific name, common name, or an older name from before a rename) and from file and folder names. When the folder is another Lifer library, the panel says so, and its seen species, targets, card covers, trips and albums come back with the photos.
+- **Keep watching these folders for new photos** is off by default. Tick it to also add the folders to [watched folders](#watched-folders).
 - **Move photos into my library** is off by default, so photos stay where they are. To move them in later, import the same folder again with it on.
 - Click **Import**.
 

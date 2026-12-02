@@ -167,4 +167,58 @@ describe.skipIf(!url)("reimport and culling marks", () => {
       await app.close();
     }
   }, 60_000);
+
+  it("imports several folders as one run, reading a nested one once and skipping one that's gone", async () => {
+    const yearA = path.join(dir, "Several", "2023 Animals");
+    const nested = path.join(yearA, "Spring");
+    const yearB = path.join(dir, "Several", "2024 Animals");
+    mkdirSync(nested, { recursive: true });
+    mkdirSync(yearB, { recursive: true });
+    await photo("a.jpg", 110, {}, yearA);
+    await photo("spring.jpg", 120, {}, nested);
+    await photo("b.jpg", 130, {}, yearB);
+    const unplugged = path.join(dir, "Several", "On a drive that's gone");
+
+    const { hashToken } = await import("../auth/session.js");
+    const { SESSION_COOKIE_NAME } = await import("@lifer/core/config.js");
+    const { libraryRoutes } = await import("./routes.js");
+    await db.query(
+      `INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day') ON CONFLICT DO NOTHING`,
+      [hashToken(TOKEN), USER],
+    );
+    const app = Fastify();
+    try {
+      await app.register(cookie);
+      await app.register(libraryRoutes, { prefix: "/api" });
+      await app.ready();
+      const cookies = { [SESSION_COOKIE_NAME]: TOKEN };
+      const start = await app.inject({
+        method: "POST",
+        url: "/api/library/reimport",
+        payload: { paths: [yearA, nested, yearB, unplugged] },
+        cookies,
+      });
+      expect([start.statusCode, start.json()]).toEqual([200, { started: true }]);
+
+      let status: Record<string, unknown> = {};
+      for (let i = 0; i < 300; i++) {
+        status = (await app.inject({ method: "GET", url: "/api/library/reimport/status", cookies })).json();
+        if (!status.running) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(status).toMatchObject({ running: false, error: null, jpegsRecovered: 3, totalJpegs: 3 });
+      expect((status.folders as { path: string }[]).map((f) => path.basename(f.path))).toEqual([
+        "2023 Animals",
+        "2024 Animals",
+        "On a drive that's gone",
+      ]);
+      expect(status.folders).toMatchObject([
+        { files: 2, added: 2, missing: false },
+        { files: 1, added: 1, missing: false },
+        { files: 0, added: 0, missing: true },
+      ]);
+    } finally {
+      await app.close();
+    }
+  }, 60_000);
 });

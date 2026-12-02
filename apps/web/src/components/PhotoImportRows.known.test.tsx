@@ -28,6 +28,12 @@ vi.mock("../hooks/useDeploymentMode", async (importOriginal) => ({
 }));
 vi.mock("../hooks/useJobPoll", () => ({ useJobPoll: () => ({ status: null }) }));
 vi.mock("../lib/tusUpload", () => ({ uploadFile: vi.fn(async () => "up-1"), discardUpload: vi.fn() }));
+// The desktop's folder dialog, which can return several folders.
+const pickedFolders = vi.hoisted(() => ({ value: undefined as string[] | null | undefined }));
+vi.mock("../lib/pickFolderNative", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/pickFolderNative")>()),
+  pickFoldersNative: async () => pickedFolders.value,
+}));
 vi.mock("../lib/localInference", () => ({
   computeClientVectors: vi.fn(async () => null),
   recordServerMatching: vi.fn(),
@@ -58,6 +64,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   knownPrints = new Set();
   mode.value = "server";
+  pickedFolders.value = undefined;
   get.mockImplementation((path: string) =>
     path === "/settings"
       ? Promise.resolve({ deploymentMode: "server", dataDir: "/data", libraryRoots: [] })
@@ -402,5 +409,26 @@ describe("PhotoImportRows, picking a folder again", () => {
       ),
     );
     expect(screen.queryByText(/already in Lifer, /)).toBeNull();
+  });
+
+  it("reads several picked folders one after another, a nested one once, skipping one that's gone", async () => {
+    const { folder } = desktopFolder();
+    // Every folder scans the same; only which ones were scanned matters here. The drive's is gone.
+    const scan = post.getMockImplementation()!;
+    post.mockImplementation((path: string, body: unknown) =>
+      path === "/uploads/source-folders/scan" && (body as { path: string }).path.startsWith("/Volumes/")
+        ? Promise.reject(new Error("ENOENT"))
+        : scan(path, body),
+    );
+    pickedFolders.value = [folder, `${folder}/Day 2`, "/Volumes/Unplugged/Birds"];
+    renderRows();
+    fireEvent.click(screen.getByRole("button", { name: "Choose a folder" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Skipped Birds: couldn't read it. Check that its drive is connected."),
+    );
+    const scanned = post.mock.calls.filter((c) => c[0] === "/uploads/source-folders/scan").map((c) => c[1]);
+    expect(scanned).toEqual([{ path: folder }, { path: "/Volumes/Unplugged/Birds" }]);
+    expect(await screen.findByText("new.jpg")).toBeTruthy();
+    vi.unstubAllGlobals();
   });
 });

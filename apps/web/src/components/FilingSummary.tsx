@@ -217,7 +217,7 @@ export function ReadMyFolders({
 
 /** On Import, for a folder that looks organized while filing is still the default: keep filing
  *  new photos that way. Shows nothing for a folder without a pattern, and never holds up the import. */
-export function FilingOffer({ folder, onDone }: { folder: string; onDone: () => void }) {
+export function FilingOffer({ folders, onDone }: { folders: string[]; onDone: () => void }) {
   const { t } = useTranslation();
   const [adjusting, setAdjusting] = useState(false);
   if (adjusting)
@@ -233,7 +233,7 @@ export function FilingOffer({ folder, onDone }: { folder: string; onDone: () => 
     );
   return (
     <FilingSummary
-      folders={[folder]}
+      folders={folders}
       quiet
       wrap={(content) => (
         <Panel as="section" aria-label={t("filing.offerTitle")} className="space-y-2">

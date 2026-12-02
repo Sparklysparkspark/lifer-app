@@ -1383,7 +1383,9 @@
       "nothingNew": "Nothing new",
       "more": "{count, plural, one {Show # more} other {Show {formatted} more}}",
       "fewer": "Show fewer",
-      "readFailed": "Couldn't read that folder. Check that its drive is connected."
+      "readFailed": "Couldn't read that folder. Check that its drive is connected.",
+      "reading": "Reading folder {index} of {total}: {name}",
+      "skipped": "Skipped {name}: couldn't read it. Check that its drive is connected."
     },
     "skippedManager": {
       "open": "Review skipped ({formatted})",
@@ -2596,10 +2598,7 @@
     "unmapped": "{count, plural, one {# collection not brought over} other {# collections not brought over}}",
     "unmappedMore": "And {count} more",
     "notInLifer": "{count, plural, one {# photo isn't} other {# photos aren't}} in Lifer yet.",
-    "addFolders": "Add their folders",
-    "foldersAdded": "{count, plural, one {Added # folder} other {Added # folders}} to watched folders. Their photos come in over the next few minutes. <a>See them</a>",
-    "foldersMissing": "{count, plural, one {# folder isn't} other {# folders aren't}} on this computer.",
-    "addFoldersFailed": "Couldn't add the folders",
+    "addFolders": "Import their folders",
     "treeFailed": "Couldn't read the catalogue's folders and collections",
     "scope": {
       "title": "Which photos",
@@ -3198,8 +3197,8 @@
         "openPreview": "Open {file}"
       },
       "importConfirm": {
-        "title": "Import this folder?",
-        "message": "Lifer matches each photo in \"{folder}\" to a species from its tags and folder names, and {files, select, move {moves matched photos into your library's species folders} other {adds them where they are, without moving them}}.{library, select, lifer { It's a Lifer library, so its seen species, targets, card covers, trips and albums come too.} other {}} Photos it can't match are listed for you to review, with a suggestion from iNaturalist when \"Search iNaturalist for other species\" is on."
+        "title": "{count, plural, one {Import this folder?} other {Import these # folders?}}",
+        "message": "Lifer matches each photo in {count, plural, one {\"{folder}\"} other {these # folders}} to a species from its tags and folder names, and {files, select, move {moves matched photos into your library's species folders} other {adds them where they are, without moving them}}.{library, select, lifer { It's a Lifer library, so its seen species, targets, card covers, trips and albums come too.} other {}} Photos it can't match are listed for you to review, with a suggestion from iNaturalist when \"Search iNaturalist for other species\" is on."
       },
       "rescanConfirm": {
         "title": "Rescan your library?",
@@ -3213,11 +3212,19 @@
         "keepGoing": "Keep going"
       },
       "folder": {
-        "label": "Folder",
+        "label": "{count, plural, =0 {Folder} one {Folder} other {Folders}}",
         "liferLibrary": "This is a Lifer library. Its seen species, targets, card covers, trips and albums come back with the photos.",
         "anyLayout": "Photos from any folder layout, matched by their species tags and folder names.",
         "ariaLabel": "Folder to import",
         "choose": "Choose…",
+        "add": "Add folder…",
+        "watch": "{count, plural, one {Keep watching this folder for new photos} other {Keep watching these folders for new photos}}",
+        "watchFailed": "Imported, but couldn't add every folder to watched folders.",
+        "skipped": "Skipped: not connected",
+        "files": "{count, plural, one {{formatted} file} other {{formatted} files}}",
+        "added": "{formatted} added",
+        "known": "{formatted} already in Lifer",
+        "leftOut": "{formatted} without wildlife",
         "serverRootsHint": "This server can only reach folders inside the library folder. Mount others and list them in LIFER_LIBRARY_ROOTS (see Storage)."
       },
       "moveIn": {
@@ -3239,6 +3246,7 @@
         "stopped": "Stopped. Files already in progress were still added.",
         "description": "Your files stay where they are unless \"Move photos into my library\" is on.",
         "progress": "Photos: {photos} of {totalPhotos}, RAW files: {raws} of {totalRaws}",
+        "folderOf": "Folder {index} of {total}",
         "leftOutSoFar": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} skipped so far"
       },
       "summary": {

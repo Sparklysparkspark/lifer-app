@@ -18680,6 +18680,13 @@
                 "properties": {
                   "volumeId": { "type": "string", "format": "uuid" },
                   "path": { "type": "string" },
+                  "paths": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "description": "Several folders imported as one run, one after another with the same options. A folder inside another one listed is read once; one that's gone when its turn comes is skipped"
+                  },
                   "organize": { "type": "boolean" },
                   "cullMarks": {
                     "enum": ["skip", "hide", "ignore"],
