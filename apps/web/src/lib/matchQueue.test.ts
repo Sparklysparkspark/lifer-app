@@ -57,6 +57,37 @@ describe("createMatchQueue", () => {
     expect(log.at(-1)).toBe("m1");
   });
 
+  it("only matches as far ahead of the screen as it's told, then follows a scroll", async () => {
+    const log: string[] = [];
+    const queue = createMatchQueue<number>({
+      order: (k) => k,
+      quick: async (k) => void log.push(`q${k}`),
+      match: async (k) => (log.push(`m${k}`), "normal"),
+      ahead: 2,
+    });
+    queue.show([0]);
+    queue.add([0, 1, 2, 3, 4, 5, 6]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(log.filter((l) => l.startsWith("m"))).toEqual(["m0", "m1", "m2"]);
+    queue.show([4]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(log.filter((l) => l.startsWith("m"))).toEqual(["m0", "m1", "m2", "m4", "m3", "m5", "m6"]);
+  });
+
+  it("starts nothing while paused or once stopped", async () => {
+    const { queue, log, settle } = harness();
+    queue.add([0, 1, 2, 3, 4, 5]);
+    queue.pause();
+    for (const k of [0, 1, 2, 3]) await settle(`q${k}`);
+    expect(log).toEqual(["q0", "q1", "q2", "q3"]);
+    queue.resume();
+    expect(log).toEqual(["q0", "q1", "q2", "q3", "q4", "q5"]);
+    queue.stop();
+    await settle("q4");
+    await settle("q5");
+    expect(log.some((l) => l.startsWith("m"))).toBe(false);
+  });
+
   it("drops removed photos and resolves idle once everything settles", async () => {
     const { queue, log, settle } = harness();
     queue.add([0, 1]);

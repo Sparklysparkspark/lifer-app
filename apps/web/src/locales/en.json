@@ -1551,7 +1551,9 @@
       "nothingLeftToImport": "Nothing left to import: the checks found these photos are already in Lifer or aren't wildlife.",
       "tripHint": "{count, plural, one {# photo was} other {# photos were}} taken during {name}.",
       "unsupported": "Skipped {count, plural, one {a file that isn't} other {# files that aren't}} a photo, RAW or video Lifer can read: {names}{more, plural, =0 {} other {, and # more}}",
-      "reassignFailed": "The RAW was added, but its photo's species couldn't be changed. Change it on the photo."
+      "reassignFailed": "The RAW was added, but its photo's species couldn't be changed. Change it on the photo.",
+      "pauseMatching": "Pause matching",
+      "resumeMatching": "Resume matching"
     },
     "places": {
       "groupTitle": "{count, plural, one {# photo} other {{formatted} photos}}, {date}, {span}",
@@ -1612,6 +1614,11 @@
       "notNow": "Not now",
       "added": "{count, plural, one {This photo goes into {name}.} other {These {formatted} photos go into {name}.}}",
       "remove": "Remove from trip"
+    },
+    "matchingTray": {
+      "label": "Matching species",
+      "progress": "Matching species: {matched} of {total}",
+      "paused": "Matching paused at {matched} of {total}"
     }
   },
   "inaturalist": {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -6,6 +6,8 @@ import { api, apiPath, ApiError } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
 import { photosDeleted } from "../lib/resource";
 import { mapWithConcurrency } from "../lib/concurrency";
+import { dropThumb, fileThumb } from "../lib/fileThumb";
+import { reportImportMatching } from "../lib/importMatching";
 import { createMatchQueue, type MatchQueue, type Pace } from "../lib/matchQueue";
 import { checkImportSpace, isDiskFullError, type ImportSpace } from "../lib/importSpace";
 import ImportSpaceNotice from "./importReview/ImportSpaceNotice";
@@ -33,7 +35,7 @@ import ImportCompareView from "./importReview/ImportCompareView";
 import ImportSkipped from "./importReview/ImportSkipped";
 import KnownFiles from "./importReview/KnownFiles";
 import RecentImportFolders from "./importReview/RecentImportFolders";
-import { fetchFolderFile, rememberSkipped, sortKnownFiles, type KnownFile, type SkipReason } from "../lib/knownFiles";
+import { rememberSkipped, sortKnownFiles, type KnownFile, type SkipReason } from "../lib/knownFiles";
 import { pickFoldersNative, pickImportFilesNative, type PickedFile } from "../lib/pickFolderNative";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { skipKind, type SkipKind } from "./importReview/compareQueue";
@@ -118,6 +120,9 @@ interface ImportRow extends ReviewRowBase {
   isRaw?: boolean;
   previewFromServer?: boolean;
   rawPreviewUrl?: string | null;
+  /** A small copy for the list (lib/fileThumb.ts): a 45 MP photo decoded at full size in every
+   *  line made each change to the list take seconds. The large ones are for the full view only. */
+  thumbUrl?: string | null;
   /** The finished resumable upload of this file; the check and the import both use it. */
   uploadId?: string | null;
   /** 0..1 while this file's upload is in flight. */
@@ -180,10 +185,145 @@ function pairFacts(r: ImportRow): PairFacts[] {
 }
 
 const UPLOAD_CONCURRENCY = 2;
+// Photos matched past the lowest one on screen; the rest wait until the person scrolls near.
+const MATCH_AHEAD = 60;
 // Files named in the "can't import" message; the rest are counted.
 const UNSUPPORTED_NAMES_SHOWN = 5;
 // While importing, free space is checked again after this many photos.
 const SPACE_CHECK_EVERY = 10;
+
+interface LineActions {
+  preview: (key: string) => void;
+  remove: (key: string) => void;
+  toggle: (key: string) => void;
+  focus: (key: string | null) => void;
+  pick: (key: string, species: SpeciesResult) => void;
+  dismiss: (key: string, warning: "possibleDuplicate" | "notWildlife" | "maybeNotWildlife") => void;
+  compare: (key: string, speciesId?: string) => void;
+  noAnimal: (key: string) => void;
+}
+
+interface LineProps {
+  row: ImportRow;
+  place: ReactNode;
+  thumb: string | null;
+  selected: boolean;
+  focused: boolean;
+  isActive: boolean;
+  highlightIndex: number;
+  regionId: string | null;
+  presetSpecies?: SpeciesResult;
+  cullOption: CullMarksOption;
+  actions: RefObject<LineActions>;
+}
+
+// One review line. Confirming a photo changes one or two rows, so the others skip rendering:
+// rows keep their identity until they change, and handlers go through `actions`. The place button
+// only depends on the row and whether it's the active one.
+const sameLine = (a: LineProps, b: LineProps) =>
+  a.row === b.row &&
+  a.thumb === b.thumb &&
+  a.selected === b.selected &&
+  a.focused === b.focused &&
+  a.isActive === b.isActive &&
+  (!a.isActive || a.highlightIndex === b.highlightIndex) &&
+  a.regionId === b.regionId &&
+  a.presetSpecies === b.presetSpecies &&
+  a.cullOption === b.cullOption &&
+  !a.place === !b.place;
+
+const ReviewLine = memo(function ReviewLine({
+  row,
+  place,
+  thumb,
+  selected,
+  focused,
+  isActive,
+  highlightIndex,
+  regionId,
+  presetSpecies,
+  cullOption,
+  actions,
+}: LineProps) {
+  const { t } = useTranslation();
+  const key = row.key;
+  return (
+    <ImportReviewRow
+      row={row}
+      name={row.file.name}
+      preview={
+        // raw-control: the row's preview opens it full size, from the keyboard too.
+        <button
+          type="button"
+          aria-label={row.file.name}
+          onClick={() => actions.current.preview(key)}
+          className="shrink-0 rounded-badge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {!thumb && (!row.isVideo || row.previewFromServer) ? (
+            // Until its small picture is made, or for good if the file has none.
+            <span className="flex h-14 w-14 items-center justify-center rounded-badge bg-surface-muted text-footnote font-medium uppercase text-muted">
+              {row.isRaw ? "RAW" : (photoFormatOf(row.file) ?? t("import.rows.photoFormatUnknown"))}
+            </span>
+          ) : row.isVideo && !row.previewFromServer ? (
+            // Metadata only, so a folder of clips doesn't load them all; seeking past 0 once it's in
+            // forces a first frame to paint.
+            <video
+              src={row.previewUrl}
+              muted
+              preload="metadata"
+              onLoadedMetadata={(e) => {
+                e.currentTarget.currentTime = 0.1;
+              }}
+              className="block h-14 w-14 rounded-badge object-cover"
+            />
+          ) : (
+            <img src={thumb!} alt="" className="block h-14 w-14 rounded-badge object-cover" />
+          )}
+        </button>
+      }
+      status={
+        <>
+          {row.uploadProgress != null && (
+            <ProgressBar
+              value={row.uploadProgress}
+              size="xs"
+              label={t("import.rows.uploadingFile", { name: row.file.name })}
+              className="w-16"
+            />
+          )}
+          {place}
+          <span className="text-footnote text-muted">
+            {row.status === "done"
+              ? row.moveNote
+                ? `${t("import.rows.imported")} ${row.moveNote}`
+                : t("import.rows.imported")
+              : row.status === "error"
+                ? row.error
+                : row.status === "uploading"
+                  ? t("import.rows.uploading")
+                  : (row.uploadError ?? rejectedRowNote(row, cullOption) ?? "")}
+          </span>
+        </>
+      }
+      removable={row.status !== "uploading" && row.status !== "done"}
+      onRemove={() => actions.current.remove(key)}
+      removeLabel={row.isVideo ? t("import.rows.removeVideo") : t("import.rows.removePhoto")}
+      selected={selected}
+      onToggleSelected={() => actions.current.toggle(key)}
+      focused={focused}
+      onFocus={() => actions.current.focus(key)}
+      onCancelPick={() => actions.current.focus(null)}
+      regionId={regionId}
+      onPick={(r) => actions.current.pick(key, r)}
+      presetSpecies={presetSpecies}
+      isActive={isActive}
+      highlightIndex={highlightIndex}
+      onDismissWarning={(warning) => actions.current.dismiss(key, warning)}
+      onCompare={(speciesId) => actions.current.compare(key, speciesId)}
+      onNoAnimal={() => actions.current.noAnimal(key)}
+    />
+  );
+}, sameLine);
 
 /** The element that scrolls `el` (the page's own scroller in the sidebar layout), else the window. */
 function scrollParentOf(el: Element): Element | Window {
@@ -233,11 +373,12 @@ export default function PhotoImportRows({
   const pairs = useMemo(() => batchPairs(rawRows.flatMap(pairFacts)), [rawRows]);
   const rows = useMemo(
     () =>
-      joinPairs(rawRows, pairs, (r) => r.file.name).map((r): ImportRow => ({
-        ...r,
+      joinPairs(rawRows, pairs, (r) => r.file.name).map((r): ImportRow => {
         // Its species went with the upload, so the review leaves it be (useImportReview).
-        locked: r.status === "uploading" || r.status === "done",
-      })),
+        const locked = r.status === "uploading" || r.status === "done";
+        // An unchanged row stays the same object, so its memoised line doesn't render again.
+        return !!r.locked === locked ? r : { ...r, locked };
+      }),
     [rawRows, pairs],
   );
   const [importing, setImporting] = useState(false);
@@ -288,10 +429,16 @@ export default function PhotoImportRows({
     if (existing) return existing;
     const controller = new AbortController();
     uploadAbortsRef.current.set(key, controller);
-    const promise = uploadFile(file, {
-      signal: controller.signal,
-      onProgress: (sent, total) => setRowProgress(key, sent, total),
-    })
+    // A folder's file is copied by the local API, never sent through the page.
+    const path = pathsRef.current.get(file);
+    const promise = (
+      path
+        ? api.post("/uploads/source-folders/stage", { path }).then((r) => r.uploadId)
+        : uploadFile(file, {
+            signal: controller.signal,
+            onProgress: (sent, total) => setRowProgress(key, sent, total),
+          })
+    )
       .then((uploadId) => {
         setRows((prev) =>
           prev.map((r) => (r.key === key ? { ...r, uploadId, uploadProgress: null, uploadError: undefined } : r)),
@@ -330,19 +477,22 @@ export default function PhotoImportRows({
     return () => {
       // eslint-disable-next-line react-hooks/exhaustive-deps -- a latest-value ref, not a DOM node: the rows left at unmount are the ones to clean up
       for (const row of rowsRef.current) {
-        URL.revokeObjectURL(row.previewUrl);
+        releasePictures(row);
         if (!importingKeys.has(row.key) && !row.captureId) dropUpload(row.key, row.uploadId);
       }
     };
   }, [rowsRef]);
 
+  // A folder's files are known by path (pathFile), so their sizes come from the folder's scan.
+  const sizesRef = useRef(new WeakMap<File, number>());
+  const sizeOf = (f: File) => sizesRef.current.get(f) ?? f.size;
   // For the photos not imported yet, plus `adding` (rows about to appear).
   async function refreshSpace(adding: File[] = []): Promise<ImportSpace> {
     const added = new Set(adding);
     const left = [...rowsRef.current.flatMap((r) => (r.captureId || added.has(r.file) ? [] : [r.file])), ...adding];
     const next = await checkImportSpace(
       left.length,
-      left.reduce((n, f) => n + f.size, 0),
+      left.reduce((n, f) => n + sizeOf(f), 0),
     );
     setSpace(next);
     return next;
@@ -435,6 +585,49 @@ export default function PhotoImportRows({
   const fingerprintsRef = useRef(new WeakMap<File, string>());
   // Where a file read from a folder on this computer is, so it can be moved once imported.
   const pathsRef = useRef(new WeakMap<File, string>());
+  // A file in a folder on this computer, known by its path: nothing of it is read here (the local
+  // API reads, checks and copies it), so a folder of 45 MP RAWs never passes through the page.
+  function pathFile(entry: { path: string; name: string; mtimeMs: number; size?: number }): File {
+    const file = new File([], entry.name, { lastModified: entry.mtimeMs });
+    pathsRef.current.set(file, entry.path);
+    if (entry.size != null) sizesRef.current.set(file, entry.size);
+    return file;
+  }
+
+  // Small list pictures arrive a few at a time; one update takes them all.
+  const thumbBatch = useRef(new Map<string, string | null>());
+  function queueThumb(key: string, url: string | null) {
+    thumbBatch.current.set(key, url);
+    if (thumbBatch.current.size > 1) return;
+    setTimeout(() => {
+      const batch = thumbBatch.current;
+      thumbBatch.current = new Map();
+      setRows((prev) => prev.map((r) => (batch.has(r.key) ? { ...r, thumbUrl: batch.get(r.key) } : r)));
+    }, 150);
+  }
+  // The check's preview of a RAW or HEIC, kept as a blob (not a long data URL in every update)
+  // with its small copy made once.
+  const bigPreviews = useRef(new Map<string, { blob: Blob; url: string }>());
+  function keepPreview(key: string, dataUrl: string): string {
+    const have = bigPreviews.current.get(key);
+    if (have) return have.url;
+    const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (c) => c.charCodeAt(0));
+    const blob = new Blob([bytes], { type: "image/jpeg" });
+    const url = URL.createObjectURL(blob);
+    bigPreviews.current.set(key, { blob, url });
+    void fileThumb(blob).then((u) => queueThumb(key, u));
+    return url;
+  }
+  function releasePictures(row: ImportRow) {
+    if (row.previewUrl.startsWith("blob:")) URL.revokeObjectURL(row.previewUrl);
+    dropThumb(row.file);
+    const big = bigPreviews.current.get(row.key);
+    if (big) {
+      URL.revokeObjectURL(big.url);
+      dropThumb(big.blob);
+      bigPreviews.current.delete(row.key);
+    }
+  }
   // Rows arrive once the files are sorted, so they use the settings and region as they are then.
   const addRowsLatest = useLatest((files: File[]) => addRows(files));
   const removedFilesRef = useRef<File[]>([]);
@@ -478,20 +671,13 @@ export default function PhotoImportRows({
       items: prev.items.filter((i) => !keys.has(i.key)),
       selected: new Set([...prev.selected].filter((k) => !keys.has(k))),
     }));
-    const chosen = pickedFiles(items);
-    const files = await mapWithConcurrency(chosen, 4, (p) =>
-      p.file
-        ? Promise.resolve(p.file)
-        : fetchFolderFile({ path: p.path!, name: p.name, mtimeMs: p.mtimeMs }).then(
-            (file) => (pathsRef.current.set(file, p.path!), file),
-            () => null,
-          ),
-    );
-    files.forEach((file, i) => {
-      if (file && chosen[i].fingerprint) fingerprintsRef.current.set(file, chosen[i].fingerprint!);
+    const files = pickedFiles(items).map((p) => {
+      const file = p.file ?? pathFile({ path: p.path!, name: p.name, mtimeMs: p.mtimeMs });
+      if (p.fingerprint) fingerprintsRef.current.set(file, p.fingerprint);
+      return file;
     });
-    setFreshCount((n) => n + files.filter(Boolean).length);
-    addRowsLatest.current(files.filter((f): f is File => f != null));
+    setFreshCount((n) => n + files.length);
+    addRowsLatest.current(files);
   }
 
   function addFiles(fileList: FileList | File[], fromFolder = false) {
@@ -588,24 +774,17 @@ export default function PhotoImportRows({
             fingerprint: f.fingerprint,
           })),
         );
-        return;
+        return true;
       }
       setFreshCount((n) => n + fresh.length);
       setEditedCount((n) => n + fresh.filter((f) => f.edited).length);
-      // In small batches, so the first rows show while the rest are read.
-      for (let i = 0; i < fresh.length; i += 24) {
-        const batch = await mapWithConcurrency(fresh.slice(i, i + 24), 4, (f) =>
-          fetchFolderFile(f).then(
-            (file) => {
-              if (f.fingerprint) fingerprintsRef.current.set(file, f.fingerprint);
-              pathsRef.current.set(file, f.path);
-              return file;
-            },
-            () => null,
-          ),
-        );
-        addRowsLatest.current(batch.filter((f): f is File => f != null));
-      }
+      addRowsLatest.current(
+        fresh.map((f) => {
+          const file = pathFile(f);
+          if (f.fingerprint) fingerprintsRef.current.set(file, f.fingerprint);
+          return file;
+        }),
+      );
       return true;
     } catch (err) {
       // One of several gone (its drive unplugged): noted, and the rest carry on.
@@ -634,32 +813,18 @@ export default function PhotoImportRows({
       );
       return;
     }
-    const files = await mapWithConcurrency(picked, 4, (p) => {
-      const name = p.path.split(/[\\/]/).pop()!;
-      const empty = new File([], name);
-      // Not read: named as one Lifer can't import.
-      if (!importable(empty)) return Promise.resolve(empty);
-      return fetchFolderFile({ path: p.path, name, mtimeMs: p.mtimeMs }).then(
-        (file) => (pathsRef.current.set(file, p.path), file),
-        () => null,
-      );
-    });
-    addFiles(files.filter((f): f is File => f != null));
+    // Known by path like a folder's files; the check's own duplicate test catches ones you have.
+    const named = picked.map((p) => ({ ...p, name: p.path.split(/[\\/]/).pop()! }));
+    const files = named.map((p) => (importable(new File([], p.name)) ? pathFile(p) : new File([], p.name)));
+    setUnsupported(files.filter((f) => !importable(f)).map((f) => f.name));
+    addRowsLatest.current(files.filter(importable));
   }
 
-  async function importKnownAnyway(chosen: KnownFile[]) {
+  function importKnownAnyway(chosen: KnownFile[]) {
     const set = new Set(chosen);
     setKnown((prev) => prev.filter((k) => !set.has(k)));
     setFreshCount((n) => n + chosen.length);
-    const files = await mapWithConcurrency(chosen, 4, (k) =>
-      k.file
-        ? Promise.resolve(k.file)
-        : fetchFolderFile({ path: k.path!, name: k.name, mtimeMs: Date.now() }).then(
-            (file) => (pathsRef.current.set(file, k.path!), file),
-            () => null,
-          ),
-    );
-    addRowsLatest.current(files.filter((f): f is File => f != null));
+    addRowsLatest.current(chosen.map((k) => k.file ?? pathFile({ path: k.path!, name: k.name, mtimeMs: Date.now() })));
   }
 
   // Choices are final once the user imports: what they left out stays out next time.
@@ -716,22 +881,34 @@ export default function PhotoImportRows({
   function addRows(added: File[]) {
     if (added.length === 0) return;
     const { files, proxyOf } = withProxies(added);
-    const newRows: ImportRow[] = files.map((file) => ({
-      key: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-      speciesId: presetSpecies?.id ?? null,
-      speciesLabel: presetSpecies ? speciesName(presetSpecies) : null,
-      status: "ready",
-      suggestions: [],
-      isRaw: isRawFile(file.name),
-      previewFromServer: isRawFile(file.name) || (!isVideoFile(file) && !isBrowserDisplayable(file)),
-      isVideo: isVideoFile(file),
-      proxy: proxyOf.get(file),
-      isInspecting: true,
-      inspectedRegion: suggestEnabled ? regionId : null,
-    }));
+    const newRows: ImportRow[] = files.map((file) => {
+      const path = pathsRef.current.get(file);
+      const video = isVideoFile(file);
+      return {
+        key: `${file.name}-${sizeOf(file)}-${file.lastModified}-${Math.random()}`,
+        file,
+        // A folder's file is shown from the local API: its whole bytes only for a video played,
+        // otherwise a large preview made there.
+        previewUrl: path ? apiPath("/uploads/source-folders/file", {}, { path }) : URL.createObjectURL(file),
+        speciesId: presetSpecies?.id ?? null,
+        speciesLabel: presetSpecies ? speciesName(presetSpecies) : null,
+        status: "ready",
+        suggestions: [],
+        isRaw: isRawFile(file.name),
+        previewFromServer: (!!path && !video) || isRawFile(file.name) || (!video && !isBrowserDisplayable(file)),
+        rawPreviewUrl:
+          path && !video ? apiPath("/uploads/source-folders/thumb", {}, { path, size: "large" }) : undefined,
+        isVideo: video,
+        proxy: proxyOf.get(file),
+        isInspecting: true,
+        inspectedRegion: suggestEnabled ? regionId : null,
+      };
+    });
     setRows((prev) => [...prev, ...newRows]);
+    // The list's small pictures, made off the page's thread as rows arrive.
+    for (const r of newRows)
+      if (!pathsRef.current.has(r.file) && !r.previewFromServer && !r.isVideo)
+        void fileThumb(r.file).then((u) => queueThumb(r.key, u));
     void refreshSpace(files).then((next) => {
       if (next.tier !== "critical") return inspectRows(newRows);
       uncheckedRef.current.push(...newRows);
@@ -786,8 +963,17 @@ export default function PhotoImportRows({
       order: (key) => rowOrderRef.current.get(key) ?? Number.MAX_SAFE_INTEGER,
       quick: (key) => queueJobs.current.quick(key),
       match: (key) => queueJobs.current.match(key),
+      ahead: MATCH_AHEAD,
     }),
   );
+  // Leaving the page ends its checks: nothing waiting starts afterwards.
+  useEffect(() => () => matchQueue.stop(), [matchQueue]);
+  const [matchPaused, setMatchPaused] = useState(false);
+  function pauseMatching(on: boolean) {
+    setMatchPaused(on);
+    if (on) matchQueue.pause();
+    else matchQueue.resume();
+  }
 
   // Continue after freeing space: checks again, then checks the rows left unchecked and carries on
   // with a paused import.
@@ -841,11 +1027,14 @@ export default function PhotoImportRows({
       // TIFF, HEIC, AVIF, JPEG 2000 and JPEG XL are matched on the server's decoded copy, which only it
       // makes. A RAW is matched on the preview inside it, which this computer can read too.
       const raw = isRawFile(file.name);
-      const local = !quick && (raw || isBrowserDisplayable(file)) && shouldMatchLocally();
+      const sourcePath = pathsRef.current.get(file);
+      const local = !quick && !sourcePath && (raw || isBrowserDisplayable(file)) && shouldMatchLocally();
       const vectorsPromise = local ? computeClientVectors(file, raw) : Promise.resolve(null);
-      const inspect = async (uploadId: string) => {
+      const inspect = async (uploadId: string | null) => {
         const form = new FormData();
-        form.append("uploadId", uploadId);
+        // A folder's file has its quick check where it is: copied only once matching reaches it.
+        if (uploadId) form.append("uploadId", uploadId);
+        else form.append("sourcePath", sourcePath!);
         if (quick) form.append("stage", "quick");
         if (forRegionId) form.append("regionId", forRegionId);
         if (forRegionId && cameraRegion) form.append("cameraRegion", "1");
@@ -855,7 +1044,9 @@ export default function PhotoImportRows({
       };
       let res;
       try {
-        res = await inspect(await ensureUploaded(key, file));
+        res = await inspect(
+          quick && sourcePath && !uploadsRef.current.has(key) ? null : await ensureUploaded(key, file),
+        );
       } catch (err) {
         // 410: the server dropped the upload (expired), so send the file again once.
         if (!(err instanceof ApiError && err.status === 410)) throw err;
@@ -874,6 +1065,7 @@ export default function PhotoImportRows({
         return keyword ? [keyword, ...burst!.suggestions.filter((s) => s.id !== keyword.id)] : burst!.suggestions;
       };
       const known = res.rawMatch ?? res.editedVersionOf;
+      const bigPreview = !sourcePath && res.previewDataUrl ? keepPreview(key, res.previewDataUrl) : null;
       setRows((prev) =>
         prev.map((r) =>
           r.key !== key && r.uploadId && mates.has(r.uploadId) && !r.isInspecting && !r.chosenBox
@@ -883,7 +1075,8 @@ export default function PhotoImportRows({
                   ...r,
                   possibleDuplicate: res.possibleDuplicate,
                   suggestions: res.suggestions,
-                  rawPreviewUrl: res.previewDataUrl,
+                  // A folder's file already has its large preview from the local API.
+                  rawPreviewUrl: sourcePath ? r.rawPreviewUrl : bigPreview,
                   notWildlife: res.notWildlife ?? null,
                   maybeNotWildlife: res.maybeNotWildlife ?? null,
                   invertebrate: res.invertebrate ?? null,
@@ -1043,7 +1236,7 @@ export default function PhotoImportRows({
     const partner = rows.find((r) => r.key === removed?.partnerKey);
     setRows((prev) => {
       const row = prev.find((r) => r.key === key);
-      if (row) URL.revokeObjectURL(row.previewUrl);
+      if (row) releasePictures(row);
       return prev
         .filter((r) => r.key !== key)
         .map((r) =>
@@ -1574,12 +1767,29 @@ export default function PhotoImportRows({
   // "339 files, 312 ready to import, 14 not wildlife, 3 already in Lifer", leaving out the zeros.
   const kindCount = (kind: SkipKind) => skippedRows.filter((r) => skipKind(r) === kind).length;
   const similarCount = skippedRows.filter((r) => r.possibleDuplicate && !r.possibleDuplicate.exact).length;
+  const matchingCount = rows.filter((r) => r.isInspecting && r.status === "ready").length;
+  const matchTotal = rows.filter((r) => r.status === "ready").length;
+  // The Activity tray shows the same matching, with its own Pause.
+  const pauseRef = useLatest(pauseMatching);
+  useEffect(() => {
+    reportImportMatching(
+      matchingCount > 0 || matchPaused
+        ? {
+            matched: matchTotal - matchingCount,
+            total: matchTotal,
+            paused: matchPaused,
+            setPaused: (on) => pauseRef.current(on),
+          }
+        : null,
+    );
+  }, [matchingCount, matchTotal, matchPaused, pauseRef]);
+  useEffect(() => () => reportImportMatching(null), []);
   const summaryParts = [
     t("import.rows.filesCount", { count: rows.length, formatted: formatNumber(rows.length) }),
     ...(
       [
         ["import.rows.readyCount", readyCount],
-        ["import.rows.matchingCount", rows.filter((r) => r.isInspecting && r.status === "ready").length],
+        ["import.rows.matchingCount", matchingCount],
         ["import.rows.doneCount", doneCount],
         ["import.rows.notWildlifeCount", kindCount("notWildlife")],
         ["import.rows.markedCount", kindCount("marked")],
@@ -1607,8 +1817,20 @@ export default function PhotoImportRows({
   const rowThumb = (r: ImportRow): string | null => {
     const path = r.isVideo ? undefined : pathsRef.current.get(r.file);
     if (path) return apiPath("/uploads/source-folders/thumb", {}, { path });
-    return r.previewFromServer ? (r.rawPreviewUrl ?? null) : r.isVideo ? null : r.previewUrl;
+    return r.thumbUrl ?? null;
   };
+  // One stable object for every line, always calling this render's handlers, so a line renders
+  // again only when its own row or state changes (ReviewLine).
+  const lineActions = useLatest<LineActions>({
+    preview: setPreviewKey,
+    remove: (key) => removeRows([key]),
+    toggle: toggleSelected,
+    focus: setFocusedRowKey,
+    pick: assignAndAdvance,
+    dismiss: review.dismissWarning,
+    compare: review.openCompare,
+    noAnimal: (key) => review.markNoAnimal([key]),
+  });
 
   return (
     <div className="space-y-item">
@@ -1738,6 +1960,11 @@ export default function PhotoImportRows({
           />
           <div className="flex items-center gap-3 text-callout text-muted">
             <span>{metaLine(summaryParts)}</span>
+            {(matchingCount > 0 || matchPaused) && (
+              <Button variant="link" size="sm" onClick={() => pauseMatching(!matchPaused)}>
+                {matchPaused ? t("import.rows.resumeMatching") : t("import.rows.pauseMatching")}
+              </Button>
+            )}
             {bulkKeys.length > 0 && (
               <div className="flex items-center gap-2">
                 <span>{t("import.rows.assignSelected", { count: bulkKeys.length })}</span>
@@ -1790,85 +2017,22 @@ export default function PhotoImportRows({
                     );
                   }
             }
-            renderRow={(row, place) => {
-              return (
-                <ImportReviewRow
-                  key={row.key}
-                  row={row}
-                  name={row.file.name}
-                  preview={
-                    // raw-control: the row's preview opens it full size, from the keyboard too.
-                    <button
-                      type="button"
-                      aria-label={row.file.name}
-                      onClick={() => setPreviewKey(row.key)}
-                      className="shrink-0 rounded-badge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >
-                      {!rowThumb(row) && (!row.isVideo || row.previewFromServer) ? (
-                        // Until inspect returns the server's preview, or for good if the file has none.
-                        <span className="flex h-14 w-14 items-center justify-center rounded-badge bg-surface-muted text-footnote font-medium uppercase text-muted">
-                          {row.isRaw ? "RAW" : (photoFormatOf(row.file) ?? t("import.rows.photoFormatUnknown"))}
-                        </span>
-                      ) : row.isVideo && !row.previewFromServer ? (
-                        // Metadata only, so a folder of clips doesn't load them all; seeking past 0
-                        // once it's in forces a first frame to paint.
-                        <video
-                          src={row.previewUrl}
-                          muted
-                          preload="metadata"
-                          onLoadedMetadata={(e) => {
-                            e.currentTarget.currentTime = 0.1;
-                          }}
-                          className="block h-14 w-14 rounded-badge object-cover"
-                        />
-                      ) : (
-                        <img src={rowThumb(row)!} alt="" className="block h-14 w-14 rounded-badge object-cover" />
-                      )}
-                    </button>
-                  }
-                  status={
-                    <>
-                      {row.uploadProgress != null && (
-                        <ProgressBar
-                          value={row.uploadProgress}
-                          size="xs"
-                          label={t("import.rows.uploadingFile", { name: row.file.name })}
-                          className="w-16"
-                        />
-                      )}
-                      {place}
-                      <span className="text-footnote text-muted">
-                        {row.status === "done"
-                          ? row.moveNote
-                            ? `${t("import.rows.imported")} ${row.moveNote}`
-                            : t("import.rows.imported")
-                          : row.status === "error"
-                            ? row.error
-                            : row.status === "uploading"
-                              ? t("import.rows.uploading")
-                              : (row.uploadError ?? rejectedRowNote(row, cullOption) ?? "")}
-                      </span>
-                    </>
-                  }
-                  removable={row.status !== "uploading" && row.status !== "done"}
-                  onRemove={() => removeRows([row.key])}
-                  removeLabel={row.isVideo ? t("import.rows.removeVideo") : t("import.rows.removePhoto")}
-                  selected={selected.has(row.key)}
-                  onToggleSelected={() => toggleSelected(row.key)}
-                  focused={focusedRowKey === row.key}
-                  onFocus={() => setFocusedRowKey(row.key)}
-                  onCancelPick={() => setFocusedRowKey(null)}
-                  regionId={regionId}
-                  onPick={(r) => assignAndAdvance(row.key, r)}
-                  presetSpecies={presetSpecies}
-                  isActive={row.key === activeRow?.key}
-                  highlightIndex={highlightIndex}
-                  onDismissWarning={(warning) => review.dismissWarning(row.key, warning)}
-                  onCompare={(speciesId) => review.openCompare(row.key, speciesId)}
-                  onNoAnimal={() => review.markNoAnimal([row.key])}
-                />
-              );
-            }}
+            renderRow={(row, place) => (
+              <ReviewLine
+                key={row.key}
+                row={row}
+                place={place}
+                thumb={rowThumb(row)}
+                selected={selected.has(row.key)}
+                focused={focusedRowKey === row.key}
+                isActive={row.key === activeRow?.key}
+                highlightIndex={highlightIndex}
+                regionId={regionId}
+                presetSpecies={presetSpecies}
+                cullOption={cullOption}
+                actions={lineActions}
+              />
+            )}
           />
           <ImportSkipped
             rows={skippedRows}

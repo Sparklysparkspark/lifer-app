@@ -42,6 +42,20 @@ vi.mock("../lib/localInference", () => ({
   useLocalInferenceReady: () => false,
 }));
 
+// Counts how often each review line renders, by file name.
+const lineRenders = vi.hoisted(() => new Map<string, number>());
+vi.mock("./importReview/ImportReviewRow", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./importReview/ImportReviewRow")>();
+  const Real = real.default;
+  return {
+    ...real,
+    default: (props: Parameters<typeof Real>[0]) => {
+      lineRenders.set(props.name, (lineRenders.get(props.name) ?? 0) + 1);
+      return <Real {...props} />;
+    },
+  };
+});
+
 const toast: ToastApi = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 
 const heron = {
@@ -88,6 +102,28 @@ beforeEach(() => {
 });
 
 describe("PhotoImportRows", () => {
+  it("confirming a photo renders only the lines that changed, not the whole list", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ToastContext.Provider value={toast}>
+          <PhotoImportRows />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    const names = Array.from({ length: 40 }, (_, i) => `p${i}.jpg`);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
+    fireEvent.change(input, {
+      target: { files: names.map((n) => new File(["jpeg"], n, { type: "image/jpeg" })) },
+    });
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Great Blue Heron.*match/ })).toHaveLength(40));
+    await new Promise((r) => setTimeout(r, 300));
+    lineRenders.clear();
+    fireEvent.click(screen.getAllByRole("button", { name: /Great Blue Heron.*match/ })[0]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Great Blue Heron.*match/ })).toHaveLength(39));
+    // The confirmed photo and the next one to do, which becomes the active line.
+    expect(lineRenders.size).toBeLessThanOrEqual(2);
+  });
+
   it("removing a photo says so, with Undo putting it back", async () => {
     const { container } = render(
       <MemoryRouter>

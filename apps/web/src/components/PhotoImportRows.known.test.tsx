@@ -136,17 +136,23 @@ function desktopFolder(extra: (path: string, body: unknown) => Promise<unknown> 
           },
         ],
       });
+    // The local API copies a folder's file for matching and import; the page never reads it.
+    if (path === "/uploads/source-folders/stage") {
+      staged.push((body as { path: string }).path);
+      return Promise.resolve({ uploadId: "up-1" });
+    }
     return extra(path, body) ?? base(path, body);
   });
+  const staged: string[] = [];
   const fetched: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      fetched.push(decodeURIComponent(url.split("path=")[1]));
+      fetched.push(url);
       return new Response("jpeg");
     }),
   );
-  return { folder, fetched };
+  return { folder, staged, fetched };
 }
 
 describe("PhotoImportRows, picking a folder again", () => {
@@ -188,7 +194,7 @@ describe("PhotoImportRows, picking a folder again", () => {
   });
 
   it("imports a recent folder's new photos in one click (desktop)", async () => {
-    const { folder, fetched } = desktopFolder();
+    const { folder, staged, fetched } = desktopFolder();
     renderRows();
     const chip = await screen.findByRole("button", { name: "Import new photos from Tofino" });
     await waitFor(() => expect(chip.textContent).toContain("1 new photo"));
@@ -196,7 +202,11 @@ describe("PhotoImportRows, picking a folder again", () => {
 
     fireEvent.click(chip);
     expect(await screen.findByText("new.jpg")).toBeTruthy();
-    expect(fetched).toEqual([`${folder}/new.jpg`]);
+    // Checked where it is, then copied by the local API once matching reaches it: never read here.
+    await waitFor(() => expect(staged).toEqual([`${folder}/new.jpg`]));
+    expect(fetched).toEqual([]);
+    const quick = post.mock.calls.find((c) => c[0] === "/uploads/inspect")![1] as FormData;
+    expect([quick.get("sourcePath"), quick.get("stage")]).toEqual([`${folder}/new.jpg`, "quick"]);
     expect(screen.getByText("1 of 2 files is already in Lifer, 1 is new")).toBeTruthy();
     expect(screen.getByText("1 looks like an edited copy of a photo you imported")).toBeTruthy();
     vi.unstubAllGlobals();
@@ -352,7 +362,7 @@ describe("PhotoImportRows, picking a folder again", () => {
     const picked = "/Volumes/EOS_DIGITAL/DCIM/100EOSR5/6F9A9774.jpg";
     const invoke = vi.fn(async () => [{ path: picked, mtimeMs: 1_700_000_000_000 }]);
     (window as unknown as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
-    const { fetched } = desktopFolder((path) =>
+    const { staged, fetched } = desktopFolder((path) =>
       path === "/uploads"
         ? Promise.resolve({ captureId: "cap-1", sourceMove: { moved: true, reason: null, sidecars: 0 } })
         : path === "/uploads/source-folders/clear"
@@ -363,7 +373,8 @@ describe("PhotoImportRows, picking a folder again", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose files" }));
     expect(await screen.findByText("6F9A9774.jpg")).toBeTruthy();
     expect(invoke).toHaveBeenCalledWith("pick_import_files");
-    expect(fetched).toEqual([picked]);
+    await waitFor(() => expect(staged).toEqual([picked]));
+    expect(fetched).toEqual([]);
     fireEvent.click(await screen.findByRole("button", { name: /Great Blue Heron.*match/ }));
     fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
     await waitFor(() => expect(toast.show).toHaveBeenCalled());

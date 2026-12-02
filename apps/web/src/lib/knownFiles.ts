@@ -1,7 +1,7 @@
 // Importing a folder again: picked files the library already has (imported, or left out of an
 // earlier import) are set aside before anything is uploaded or checked. Each file is known by a
 // quick fingerprint, the same one the API keeps (movedPhotos/fingerprint.ts in the API).
-import { api, CLIENT_HEADER } from "../api/client";
+import { api } from "../api/client";
 import { mapWithConcurrency } from "./concurrency";
 
 const EDGE = 64 * 1024;
@@ -86,16 +86,4 @@ export async function rememberSkipped(
 ): Promise<void> {
   for (let i = 0; i < files.length; i += BATCH)
     await api.post("/uploads/skipped", { files: files.slice(i, i + BATCH) });
-}
-
-/** A file in a remembered folder (desktop), as a File the import screen can queue like a picked one. */
-export async function fetchFolderFile(entry: { path: string; name: string; mtimeMs: number }): Promise<File> {
-  const res = await fetch(`/api/uploads/source-folders/file?path=${encodeURIComponent(entry.path)}`, {
-    credentials: "same-origin",
-    headers: CLIENT_HEADER,
-  });
-  if (!res.ok) throw new Error(`Couldn't read ${entry.name}`);
-  // shortcut: the bytes are held in memory until imported; fine for a folder's new photos, stream
-  // through a server-side staged upload if huge batches of RAWs become common.
-  return new File([await res.blob()], entry.name, { lastModified: entry.mtimeMs });
 }

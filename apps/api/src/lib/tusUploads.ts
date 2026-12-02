@@ -3,7 +3,7 @@
 // mounts the HTTP side. Upload ids start with the owner's user id so ownership is checked early.
 import { createHash, randomBytes, type Hash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline as pipelineCallback, Transform, type Readable } from "node:stream";
 import type http from "node:http";
@@ -182,6 +182,30 @@ async function recordFinishedUpload(upload: Upload, userId: string | null): Prom
   };
   await mkdir(recordsDir(), { recursive: true });
   await writeFile(path.join(recordsDir(), `${upload.id}.json`), JSON.stringify(record));
+}
+
+/** A finished upload made from a file on this computer (a folder imported from, on the desktop),
+ *  copied on disk so its bytes never pass through the page. Imported like any other upload. */
+export async function stageLocalFile(userId: string, source: string, filename: string): Promise<string> {
+  await ensureTusUploadDirs();
+  const id = `${userId}_${randomBytes(16).toString("hex")}`;
+  const filePath = path.join(filesDir(), id);
+  await copyFile(source, filePath);
+  const { size, mtimeMs, ctimeMs } = await stat(filePath);
+  const record: TusUploadRecord = {
+    id,
+    userId,
+    filename,
+    filetype: null,
+    size,
+    sha256: await hashFile(filePath),
+    finishedAt: new Date().toISOString(),
+    mtimeMs,
+    ctimeMs,
+  };
+  await mkdir(recordsDir(), { recursive: true });
+  await writeFile(path.join(recordsDir(), `${id}.json`), JSON.stringify(record));
+  return id;
 }
 
 export interface FinishedTusUpload extends TusUploadRecord {

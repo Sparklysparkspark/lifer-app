@@ -49944,19 +49944,68 @@
         }
       }
     },
+    "/uploads/source-folders/stage": {
+      "post": {
+        "summary": "POST /uploads/source-folders/stage",
+        "tags": ["uploads"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "minLength": 1, "description": "A folder on this computer" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["uploadId"],
+                  "properties": { "uploadId": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/uploads/source-folders/thumb": {
       "get": {
         "summary": "GET /uploads/source-folders/thumb",
         "tags": ["uploads"],
         "parameters": [
-          { "name": "path", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1 } }
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1 } },
+          { "name": "size", "in": "query", "required": false, "schema": { "enum": ["small", "large"] } }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "type": "string", "format": "binary", "description": "A JPEG about 360 px across" }
+                "schema": { "type": "string", "format": "binary", "description": "A JPEG, 360 or 2048 px across" }
               }
             }
           },

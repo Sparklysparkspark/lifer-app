@@ -24,6 +24,11 @@ export interface MatchQueue<K> {
   remove(keys: K[]): void;
   /** Resolves when nothing waits or runs. */
   idle(): Promise<void>;
+  /** Starts nothing new (what runs finishes) until resumed; frees the CPU or GPU meanwhile. */
+  pause(): void;
+  resume(): void;
+  /** For good, when the page goes: nothing left waiting ever starts. */
+  stop(): void;
 }
 
 export function createMatchQueue<K>(opts: {
@@ -32,7 +37,13 @@ export function createMatchQueue<K>(opts: {
   quick: (key: K) => Promise<void>;
   /** Returns the API's pace, when it gave one. */
   match: (key: K) => Promise<Pace | null>;
+  /** Matching goes no further than this many photos past the lowest one on screen, so a folder
+   *  of thousands only matches what the person is near. Infinity matches everything. */
+  ahead?: number;
 }): MatchQueue<K> {
+  const ahead = opts.ahead ?? Infinity;
+  let paused = false;
+  let stopped = false;
   const quickWaiting = new Set<K>();
   const matchWaiting = new Set<K>();
   // Matching waits for a photo's own quick check, which may reorder the list it sits in.
@@ -56,7 +67,8 @@ export function createMatchQueue<K>(opts: {
   };
 
   function pump(): void {
-    while (quickBusy < QUICK_SLOTS) {
+    if (stopped) return;
+    while (!paused && quickBusy < QUICK_SLOTS) {
       const k = first(quickWaiting, () => true);
       if (k === undefined) break;
       quickWaiting.delete(k);
@@ -75,8 +87,11 @@ export function createMatchQueue<K>(opts: {
     // Until every photo has had its quick check, only rows on screen are matched: the rest of the
     // list isn't in its final order yet.
     const listSettled = quickWaiting.size === 0 && quickRunning.size === 0;
-    const ready = (k: K) => !quickWaiting.has(k) && !quickRunning.has(k) && (listSettled || onScreen.has(k));
-    while (matchBusy < MATCH_SLOTS[pace]) {
+    const lastSeen = shown.length > 0 && ahead < Infinity ? Math.max(...shown.map(opts.order)) : -Infinity;
+    const near = (k: K) => lastSeen === -Infinity || opts.order(k) <= lastSeen + ahead;
+    const ready = (k: K) =>
+      !quickWaiting.has(k) && !quickRunning.has(k) && (onScreen.has(k) || (listSettled && near(k)));
+    while (!paused && matchBusy < MATCH_SLOTS[pace]) {
       const k = first(matchWaiting, ready);
       if (k === undefined) break;
       matchWaiting.delete(k);
@@ -129,6 +144,18 @@ export function createMatchQueue<K>(opts: {
         idleWaiters.push(resolve);
         pump();
       });
+    },
+    pause() {
+      paused = true;
+    },
+    resume() {
+      paused = false;
+      pump();
+    },
+    stop() {
+      stopped = true;
+      quickWaiting.clear();
+      matchWaiting.clear();
     },
   };
 }

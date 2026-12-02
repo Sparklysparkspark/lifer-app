@@ -605,7 +605,9 @@
       "unsupported": "Import screen, after picking or dropping files: some aren't a format Lifer imports (a GIF, a text file). {names} lists up to five file names, comma separated; {more} counts the rest.",
       "reassignFailed": "Error toast after importing a RAW file that belongs to a photo already in the library, when the user had picked a different species for it.",
       "undoKept": "Notice after Undo of an import: some imported files joined photos that were already in the library, and Lifer couldn't tell which file to take off, so it changed nothing on those photos.",
-      "matchingCount": "Part of the import summary line, e.g. \"200 files, 12 ready to import, 188 matching\": photos whose species matching is still running."
+      "matchingCount": "Part of the import summary line, e.g. \"200 files, 12 ready to import, 188 matching\": photos whose species matching is still running.",
+      "pauseMatching": "Link beside the import summary while photos are still being matched: stops starting new ones (frees the computer) until resumed. Nothing is lost.",
+      "resumeMatching": "The same link once paused: matching carries on where it stopped."
     },
     "pick": {
       "label": "A switch beside the Import drop area. On: picked files and folders first show as a grid of thumbnails to choose from; only the chosen photos are matched and imported.",
@@ -639,6 +641,11 @@
     },
     "skipped": {
       "similar": "Import page list of photos that look like ones already in Lifer but aren't exact copies (maybe edited). {formatted} is the count with digit grouping."
+    },
+    "matchingTray": {
+      "label": "Accessible name of the Activity tray item for the Import page matching photos to species.",
+      "progress": "Activity tray line while the Import page matches photos, e.g. \"Matching species: 12 of 140\".",
+      "paused": "The same line after Pause matching, e.g. \"Matching paused at 12 of 140\"."
     }
   },
   "inaturalist": {

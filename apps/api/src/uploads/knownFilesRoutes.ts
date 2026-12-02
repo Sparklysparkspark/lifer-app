@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { extractEmbeddedPreview } from "./exif.js";
+import { stageLocalFile } from "../lib/tusUploads.js";
 import { Type } from "typebox";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";
@@ -20,6 +21,13 @@ import { isShellRequest, rememberPicked, wasPicked } from "./pickedFiles.js";
 const MAX_BATCH = 2000;
 // Pick grid thumbnails: about a tile's width on a high-density screen.
 const THUMB_PX = 360;
+const LARGE_PX = 2048;
+
+/** A file the import screen may read by its path: an importable file inside a folder the user
+ *  imported from, or one picked in the desktop's Choose files dialog. */
+export async function isAllowedSource(userId: string, file: string): Promise<boolean> {
+  return isImportableName(file) && (wasPicked(file) || (await inSourceFolder(userId, file)));
+}
 // Formats sharp reads itself; anything else (RAW, HEIC) shows the preview inside it.
 const DECODES_DIRECTLY = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 const MAX_PICKED = 20_000;
@@ -351,38 +359,63 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
     async (request, reply) => {
       if (!SINGLE_USER_MODE) return reply.code(404).send({ error: "Not found" });
       const file = request.query.path;
-      if (!isImportableName(file) || !(wasPicked(file) || (await inSourceFolder(request.user!.id, file))))
+      if (!(await isAllowedSource(request.user!.id, file)))
         return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
       return reply.type("application/octet-stream").send(createReadStream(file));
     },
   );
 
-  // A small picture of the same files, for the import's pick grid, so thousands show without
-  // reading them whole: the camera's own preview inside a RAW or HEIC, else the photo shrunk
-  // while it's decoded.
+  // A picture of the same files, so thousands show without reading them whole: the camera's own
+  // preview inside a RAW or HEIC, else the photo shrunk while it's decoded. Small for the pick grid
+  // and the import's list, large for its full view and compare.
   app.get(
     "/uploads/source-folders/thumb",
     {
       preValidation: requireAuth,
       schema: {
-        querystring: Type.Object({ path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
-        response: replies(Type.String({ format: "binary", description: "A JPEG about 360 px across" })),
+        querystring: Type.Object(
+          { path: Type.String({ minLength: 1 }), size: Type.Optional(Type.Enum(["small", "large"])) },
+          { additionalProperties: false },
+        ),
+        response: replies(
+          Type.Unsafe<Buffer>({ type: "string", format: "binary", description: "A JPEG, 360 or 2048 px across" }),
+        ),
       },
     },
     async (request, reply) => {
       if (!SINGLE_USER_MODE) return reply.code(404).send({ error: "Not found" });
       const file = request.query.path;
-      if (!isImportableName(file) || !(wasPicked(file) || (await inSourceFolder(request.user!.id, file))))
+      if (!(await isAllowedSource(request.user!.id, file)))
         return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
+      const px = request.query.size === "large" ? LARGE_PX : THUMB_PX;
       const embedded = DECODES_DIRECTLY.test(file) ? null : await extractEmbeddedPreview(file).catch(() => null);
       const jpeg = await sharp(embedded ?? file, { ...originalSharpOptions(), failOn: "none" })
         .rotate()
-        .resize(THUMB_PX, THUMB_PX, { fit: "inside", withoutEnlargement: true })
+        .resize(px, px, { fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 75 })
         .toBuffer()
         .catch(() => null);
       if (!jpeg) return reply.code(404).send({ error: "No preview for that file" });
       return reply.type("image/jpeg").header("cache-control", "private, max-age=3600").send(jpeg);
+    },
+  );
+
+  // The same files ready to check and import as if uploaded: copied on this computer, so a
+  // folder of 45 MP RAWs never passes through the page.
+  app.post(
+    "/uploads/source-folders/stage",
+    {
+      preValidation: requireAuth,
+      schema: { body: PathBody, response: replies(Type.Object({ uploadId: Type.String() })) },
+    },
+    async (request, reply) => {
+      if (!SINGLE_USER_MODE) return reply.code(404).send({ error: "Not found" });
+      const file = request.body.path;
+      if (!(await isAllowedSource(request.user!.id, file)))
+        return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
+      const uploadId = await stageLocalFile(request.user!.id, file, path.basename(file)).catch(() => null);
+      if (!uploadId) return reply.code(404).send({ error: "That file isn't there any more" });
+      return { uploadId };
     },
   );
 

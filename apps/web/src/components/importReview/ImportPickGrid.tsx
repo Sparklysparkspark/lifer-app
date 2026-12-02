@@ -112,7 +112,7 @@ export default function ImportPickGrid({
         } else if (matches(e, "selectNone")) {
           e.preventDefault();
           selectNone();
-        } else if (e.key === "Enter" && count > 0 && e.target === e.currentTarget) {
+        } else if (matches(e, "confirm") && count > 0 && e.target === e.currentTarget) {
           e.preventDefault();
           match();
         }

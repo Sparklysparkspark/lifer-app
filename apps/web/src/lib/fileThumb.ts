@@ -5,7 +5,7 @@ import { isBrowserDisplayable, isVideoFile } from "./photoFormats";
 
 const THUMB_PX = 360;
 const SLOTS = 2;
-const thumbs = new WeakMap<File, Promise<string | null>>();
+const thumbs = new WeakMap<Blob, Promise<string | null>>();
 let running = 0;
 const waiting: Array<() => void> = [];
 
@@ -20,7 +20,7 @@ async function inSlot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function makeThumb(file: File): Promise<string | null> {
+async function makeThumb(file: Blob): Promise<string | null> {
   try {
     const bitmap = await createImageBitmap(file, { resizeWidth: THUMB_PX, resizeQuality: "medium" });
     const canvas = document.createElement("canvas");
@@ -36,9 +36,10 @@ async function makeThumb(file: File): Promise<string | null> {
   }
 }
 
-/** A small image of `file`, or null for one the browser can't show (a RAW, HEIC on most browsers, video). */
-export function fileThumb(file: File): Promise<string | null> {
-  if (isVideoFile(file) || !isBrowserDisplayable(file)) return Promise.resolve(null);
+/** A small image of `file` (a picked file, or a preview the check sent), or null for one the browser
+ *  can't show (a RAW, HEIC on most browsers, video). */
+export function fileThumb(file: Blob): Promise<string | null> {
+  if (file instanceof File && (isVideoFile(file) || !isBrowserDisplayable(file))) return Promise.resolve(null);
   let thumb = thumbs.get(file);
   if (!thumb) {
     thumb = inSlot(() => makeThumb(file));
@@ -48,7 +49,7 @@ export function fileThumb(file: File): Promise<string | null> {
 }
 
 /** fileThumb as state: undefined while it's being made. */
-export function useFileThumb(file: File | null): string | null | undefined {
+export function useFileThumb(file: Blob | null): string | null | undefined {
   const [url, setUrl] = useState<string | null | undefined>(file ? undefined : null);
   useEffect(() => {
     if (!file) return;
@@ -59,4 +60,11 @@ export function useFileThumb(file: File | null): string | null | undefined {
     };
   }, [file]);
   return url;
+}
+
+/** Frees the thumbnail of a file no longer shown. */
+export function dropThumb(file: Blob): void {
+  const thumb = thumbs.get(file);
+  thumbs.delete(file);
+  void thumb?.then((url) => url && URL.revokeObjectURL(url));
 }

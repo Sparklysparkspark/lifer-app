@@ -59,6 +59,9 @@ import { prepareWorkingImage, previewDataUrlFor, type WorkingImage } from "./wor
 import { receiveMultipartFile, type ReceivedFile } from "./uploadSource.js";
 import { readCullMarks } from "./cullMarks.js";
 import { log } from "@lifer/core/lib/log.js";
+import path from "node:path";
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
+import { isAllowedSource } from "./knownFilesRoutes.js";
 import { matchPace, noteMatchTime } from "./matchPace.js";
 
 // A broken model fails every photo the same way, so the fallback is logged once per run.
@@ -72,6 +75,8 @@ function logSuggestionFallbackOnce(err: unknown): void {
 // The rare checks that need the photo's bytes in memory (the no-wildlife check's detector pass,
 // the CLIP fallback for suggestions) read the file only up to this size, else a smaller copy.
 const MAX_BYTES_IN_MEMORY = 64 * 1024 * 1024;
+// Long edge of the preview sent back for a RAW: enough for the import's full view and compare.
+const PREVIEW_PX = 2048;
 
 async function boundedBytes(filePath: string): Promise<Buffer> {
   if ((await stat(filePath)).size <= MAX_BYTES_IN_MEMORY) return readFile(filePath);
@@ -117,6 +122,7 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
         // "quick": everything but the models (preview, EXIF, an identical file, keywords), so the
         // import screen can list and sort every photo before matching the first.
         let quick = false;
+        let sourcePath: string | null = null;
         const started = performance.now();
         try {
           for await (const part of request.parts()) {
@@ -131,6 +137,7 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
             else if (part.fieldname === "clientVectors") clientVectors = String(part.value);
             else if (part.fieldname === "uploadId") uploadId = String(part.value) || null;
             else if (part.fieldname === "stage") quick = String(part.value) === "quick";
+            else if (part.fieldname === "sourcePath") sourcePath = String(part.value) || null;
           }
         } catch (err) {
           await received?.finish(false);
@@ -145,6 +152,13 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
           if (!upload)
             return reply.code(410).send({ error: "That upload isn't here any more. Upload the file again." });
           file = { path: upload.path, filename: upload.filename, mimetype: upload.filetype, sha256: upload.sha256 };
+        } else if (sourcePath) {
+          // Desktop: a file in a folder imported from, read where it is for the quick check only.
+          // Not hashed: the folder's scan already set aside the files the library has.
+          if (!quick || !SINGLE_USER_MODE) return reply.code(400).send({ error: "sourcePath is for stage=quick" });
+          if (!(await isAllowedSource(userId, sourcePath)))
+            return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
+          file = { path: sourcePath, filename: path.basename(sourcePath), mimetype: null, sha256: "" };
         } else return reply.code(400).send({ error: "No file uploaded" });
 
         let working: WorkingImage | null = null;
@@ -181,7 +195,7 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
             }>(
               `SELECT c.id AS capture_id, c.species_id, s.common_name, s.scientific_name, c.taken_at
            FROM captures c JOIN species s ON s.id = c.species_id
-           WHERE c.user_id = $1 AND c.fingerprint = $2
+           WHERE c.user_id = $1 AND c.fingerprint = $2 AND $2 <> ''
            LIMIT 1`,
               [userId, fingerprint],
             ),
@@ -189,6 +203,8 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
             // preview. null means it has none: the checks below then find nothing. A HEIC or a huge
             // panorama is matched on a working copy (workingImage.ts).
             (async (): Promise<{ image: ImageSource; key: string; buffer: Buffer | null } | null> => {
+              // A folder's file is shown from the local API's own preview route; nothing to make.
+              if (sourcePath) return null;
               if (isRaw) {
                 const preview = await extractEmbeddedPreview(file.path);
                 return preview ? { image: preview, key: contentHash(preview), buffer: preview } : null;
@@ -433,8 +449,16 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
           // A browser can't show a RAW, TIFF, HEIC, AVIF, JPEG 2000 or JPEG XL, so a JPEG of it goes back as the import
           // screen's image: a RAW's embedded preview, else a small render of the photo.
           let previewDataUrl: string | null = null;
+          // A camera's embedded preview can be full size (45 MP); the screen needs a screen's worth.
           if (isRaw && embedSource?.buffer)
-            previewDataUrl = `data:image/jpeg;base64,${embedSource.buffer.toString("base64")}`;
+            previewDataUrl = await sharp(embedSource.buffer)
+              .resize(PREVIEW_PX, PREVIEW_PX, { fit: "inside", withoutEnlargement: true })
+              .jpeg({ quality: 85 })
+              .toBuffer()
+              .then(
+                (jpeg) => `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+                () => null,
+              );
           else if (format && workingImage && !PHOTO_FORMATS[format].browserViewable)
             previewDataUrl = await previewDataUrlFor(workingImage.decodePath).catch(() => null);
 

@@ -246,4 +246,20 @@ describe.skipIf(!url)("importing a folder again", () => {
     );
     expect(broken.statusCode).toBe(404);
   });
+
+  it("copies a folder's file into an upload the import can use, never from outside one", async () => {
+    const bytes = Buffer.from("a folder photo");
+    const inside = photo("staged.jpg", bytes);
+    const res = await call("POST", "/uploads/source-folders/stage", { path: inside });
+    expect(res.statusCode).toBe(200);
+    const { finishedTusUpload } = await import("../lib/tusUploads.js");
+    const upload = await finishedTusUpload(userId, res.json().uploadId);
+    expect(upload).toMatchObject({
+      filename: "staged.jpg",
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    const outside = await call("POST", "/uploads/source-folders/stage", { path: path.join(dir, "elsewhere.jpg") });
+    expect(outside.statusCode).toBe(403);
+  });
 });
