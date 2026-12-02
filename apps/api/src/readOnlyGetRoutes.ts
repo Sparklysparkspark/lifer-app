@@ -66,6 +66,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/photos/:id/original-raw",
   "/api/photos/:id/video",
   "/api/photos/:id/audio",
+  "/api/cover-clips/:key/video",
+  "/api/cover-clips/:key/poster",
   "/api/collection",
   "/api/collection/count",
   "/api/collection/tree",
