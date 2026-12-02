@@ -66,7 +66,7 @@ describe("AlbumsScreen", () => {
     expect(await screen.findByRole("button", { name: /Hand picked/ })).toBeOnTheScreen();
   });
 
-  describe("long names wrap in full instead of ending in an ellipsis", () => {
+  describe("long names: two lines on a cover, in full on the page", () => {
     const long = "Wetland ".repeat(38).trim();
     const seeded = () =>
       harness({
@@ -81,9 +81,10 @@ describe("AlbumsScreen", () => {
         },
       });
     const wraps = (el: { props: { numberOfLines?: number } }) => expect(el.props.numberOfLines).toBeUndefined();
-    it("album cover", async () => {
+    it("album cover stops at two lines and still says the whole name", async () => {
       await renderApp(<AlbumsScreen />, await seeded());
-      wraps(await screen.findByText(long));
+      expect((await screen.findByText(long)).props.numberOfLines).toBe(2);
+      expect(screen.getByRole("button", { name: new RegExp(long) })).toBeOnTheScreen();
     });
     it("album page title", async () => {
       await renderApp(

@@ -44,10 +44,15 @@ export function CoverCard({ kind, id, name, detail, coverPhotoId, crop: chosen, 
           <Icon name={icon} size={40} color={colors.muted} weight="regular" />
         )}
       </View>
-      <Text style={{ color: colors.ink, fontSize: type.subheadline.size, fontWeight: "600", marginTop: 6 }}>
+      <Text
+        numberOfLines={2}
+        style={{ color: colors.ink, fontSize: type.subheadline.size, fontWeight: "600", marginTop: 6 }}
+      >
         {name}
       </Text>
-      <Text style={{ color: colors.muted, fontSize: type.subheadline.size }}>{detail}</Text>
+      <Text numberOfLines={1} style={{ color: colors.muted, fontSize: type.subheadline.size }}>
+        {detail}
+      </Text>
     </Tap>
   );
 }
