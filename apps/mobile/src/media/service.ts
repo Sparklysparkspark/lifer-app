@@ -109,6 +109,11 @@ export class MediaService {
     return this.known.get(`thumb:${id}`) ?? null;
   }
 
+  /** The folder saved thumbnails are in, for a native grid that reads them itself (file names: mediaPath). */
+  get thumbDir(): string {
+    return this.d.dirs.thumb;
+  }
+
   /** Tells the cell when its picture arrives. */
   watch(id: string, fn: Listener): () => void {
     const key = `thumb:${id}`;

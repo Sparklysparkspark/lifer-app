@@ -7,9 +7,10 @@ import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
 import { useGridPinch } from "../collection/scopedPhotos";
 import { galleryFilter, galleryFilterCount, gridContinuous, seamless, useCollectionView } from "../collection/view";
 import { photoViewMenu } from "../collection/viewBar";
-import { rangeText } from "../format/dates";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
+import { monthTitle } from "../photos/gridData";
+import { monthOf } from "../photos/layout";
 import { PhotoGrid } from "../photos/PhotoGrid";
 import type { Columns } from "../photos/pinch";
 import { removeSearchPart, type SearchPart } from "../search/searchParts";
@@ -225,12 +226,9 @@ export function GalleryScreen() {
           ) : undefined
         }
         topInset={continuous ? insets.top : overlay}
-        stickyTop={overlay}
         onAtTop={setAtTop}
-        onVisible={(a, b) => {
-          const [from, to] = [a.takenAt, b.takenAt].sort();
-          headerRef.current?.setRange(from || to ? rangeText(t, from ?? to, to ?? from) : null);
-        }}
+        // The month at the top of the view, under the title; headings scroll with their rows.
+        onVisible={(first) => headerRef.current?.setMonth(monthTitle(t, monthOf(first.takenAt)))}
         onRefresh={app.mode === "paired" ? () => void app.sync.run() : undefined}
         refreshing={app.sync.syncing}
         empty={
@@ -245,7 +243,7 @@ export function GalleryScreen() {
         ref={headerRef}
         title={t("tabs.gallery")}
         subtitle={meta}
-        showRange={!found && !atTop}
+        showMonth={!found && !atTop}
         onPhotos={onPhotos}
         searching={searchOpen}
         query={query}

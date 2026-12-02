@@ -1,21 +1,22 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactElement } from "react";
-import { Animated, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Text, View } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import { Image } from "expo-image";
 import { useApp } from "../app/AppContext";
 import { useTranslation } from "react-i18next";
-import { MONTH_KEYS } from "../labels";
-import { ON_BACKDROP, ON_BACKDROP_MUTED, PHOTO_WASH, spacing, type } from "../theme/theme";
+import { spacing, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { CachedTile } from "./CachedTile";
 import { haptics } from "../ui/haptics";
-import { buildGrid, monthAt, photoAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
+import { monthAt, photoAt, rowOfPhoto, type Grid, type Shaped } from "./layout";
+import { monthTitle, tileLabel } from "./gridData";
+import { NativePhotoGrid } from "./NativePhotoGrid";
+import { nativeGridAvailable } from "./nativeGridView";
+import { useGrids } from "./useGrids";
 import {
   BAND,
   DENSE_FROM,
-  FIT_UPTO,
-  SEAMLESS_FROM,
   bandScale,
   handoff,
   onScreen,
@@ -33,15 +34,8 @@ import { registerZoomOrigin, zoomOpening, type ZoomOrigin } from "./zoomOrigin";
 import { usePullRefresh } from "../ui/usePullRefresh";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TAB_BAR, useTabClearance } from "../navigation/clearance";
-import { sizeClassOf } from "../ui/sizeClass";
 
-/** Day and month in words for a tile's spoken label, "12 May 2026". */
-function dateLabel(t: (k: string) => string, takenAt: string | null): string | null {
-  const m = takenAt && /^(\d{4})-(\d{2})-(\d{2})/.exec(takenAt);
-  return m ? `${Number(m[3])} ${t(MONTH_KEYS[Number(m[2]) - 1])} ${m[1]}` : null;
-}
-
-interface Props {
+export interface PhotoGridProps {
   photos: Shaped[];
   /** Month headings (with the place) and a scrubber: the whole library. */
   byMonth?: boolean;
@@ -65,8 +59,6 @@ interface Props {
   refreshing?: boolean;
   /** Content starts this far down, under a title laid over the grid; photos still scroll up behind it. */
   topInset?: number;
-  /** Where month headings stick, below that title while it shows. */
-  stickyTop?: number;
   /** Whether nothing has scrolled under a title laid over the grid yet. Called only when it flips. */
   onAtTop?: (atTop: boolean) => void;
   /** The first and last photo in view. */
@@ -80,16 +72,18 @@ const centre = (r: Rect): Pt => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }
 /** A native value's current number, stopping whatever animation moves it. */
 const stopAt = (v: Animated.Value) => new Promise<number>((done) => v.stopAnimation(done));
 
-/** A virtualized grid with fixed row heights, so 60,000 photos scroll without measuring. */
-// White with a soft shadow so it reads over any photo, on top of the Gallery title's gradient.
-const stuckText = {
-  color: ON_BACKDROP,
-  textShadowColor: PHOTO_WASH,
-  textShadowOffset: { width: 0, height: 1 },
-  textShadowRadius: 3,
-} as const;
+/** The photo grid: on iPhone a native collection view (NativePhotoGrid), elsewhere and for a grid with a big
+ *  header of its own (a species page) a virtualized list with fixed row heights. */
+export function PhotoGrid(props: PhotoGridProps) {
+  return nativeGridAvailable() && props.photos.length > 0 && !props.underBar && !props.footer ? (
+    <NativePhotoGrid {...props} />
+  ) : (
+    <ListPhotoGrid {...props} />
+  );
+}
 
-export function PhotoGrid({
+/** A virtualized grid with fixed row heights, so 60,000 photos scroll without measuring. */
+function ListPhotoGrid({
   photos,
   byMonth,
   continuous,
@@ -105,11 +99,9 @@ export function PhotoGrid({
   onRefresh,
   refreshing,
   topInset,
-  stickyTop,
   onAtTop,
   onVisible,
-}: Props) {
-  const { width, fontScale: scale } = useWindowDimensions();
+}: PhotoGridProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const { media } = useApp();
@@ -120,33 +112,7 @@ export function PhotoGrid({
   const manualInset = !!underBar || topInset !== undefined;
   const bottomRoom = manualInset ? safeBottom : Math.max(0, clearance - TAB_BAR);
   const pull = usePullRefresh(onRefresh, refreshing ?? false);
-  // The heading grows with Dynamic Type and wraps to two lines; its row height is fixed so the list can skip measuring.
-  const lines = scale > 1.3 ? 3 : 1;
-  const headingHeight = Math.round(18 + 26 * Math.min(scale, 3.2) * lines);
-  // Every column count's grid is kept once built, so a pinch's next grid is ready and the step reuses it.
-  const gridFor = useMemo(() => {
-    const built = new Map<number, Grid>();
-    return (n: number): Grid => {
-      let g = built.get(n);
-      if (!g) {
-        const withHeadings = !!byMonth && !continuous && n < SEAMLESS_FROM;
-        g = buildGrid(photos, { width, headingHeight, withHeadings }, { columns: n, fit: n <= FIT_UPTO });
-        built.set(n, g);
-      }
-      return g;
-    };
-  }, [photos, width, headingHeight, byMonth, continuous]);
-  const grid = useMemo<Grid>(
-    () =>
-      aspect
-        ? buildGrid(
-            photos,
-            { width, headingHeight, withHeadings: !!byMonth && !continuous },
-            { aspect: sizeClassOf(width) === "compact" ? 130 : 200 },
-          )
-        : gridFor(columns),
-    [gridFor, photos, width, headingHeight, byMonth, continuous, aspect, columns],
-  );
+  const { grid, gridFor, width, headingHeight, lines } = useGrids(photos, { byMonth, continuous, columns, aspect });
   const dense = !aspect && columns >= DENSE_FROM;
   const list = useRef<FlashListRef<Grid["rows"][number]>>(null);
   const scrubber = useRef<ScrubberHandle>(null);
@@ -154,10 +120,7 @@ export function PhotoGrid({
   const viewport = useRef(1);
   const offsetY = useRef(0);
 
-  const monthLabel = (monthKey: string) =>
-    monthKey === "undated"
-      ? t("photos.undated")
-      : `${t(MONTH_KEYS[Number(monthKey.slice(5, 7)) - 1])} ${monthKey.slice(0, 4)}`;
+  const monthLabel = (monthKey: string) => monthTitle(t, monthKey);
   const scrubTo = (f: number) =>
     list.current?.scrollToOffset({ offset: f * Math.max(0, total - viewport.current), animated: false });
 
@@ -170,10 +133,8 @@ export function PhotoGrid({
   const reduceMotion = useReduceMotion();
   // The bars laid over the bottom of a grid that sets its own insets: a row behind them is out of view.
   const bottomCover = manualInset ? safeBottom : 0;
-  // Headings stick below a title laid over the grid. FlashList adds the offset as space above the first row
-  // too, so it is taken out of topInset's spacer below; a grid with no headings has nothing to stick.
-  const stick = stickyTop !== undefined && grid.headings.length > 0 ? stickyTop : undefined;
-  const spacer = topInset ? Math.max(0, topInset - (stick ?? 0)) : 0;
+  // Month headings scroll with their rows; the title over the grid names the month in view.
+  const spacer = topInset ?? 0;
   const latest = useRef({
     grid,
     gridFor,
@@ -184,7 +145,6 @@ export function PhotoGrid({
     topInset,
     reduceMotion,
     bottomCover,
-    stick,
     spacer,
   });
   latest.current = {
@@ -197,11 +157,10 @@ export function PhotoGrid({
     topInset,
     reduceMotion,
     bottomCover,
-    stick,
     spacer,
   };
   // The header's height for this render's title spacer, before the header has laid out again.
-  const headerNow = () => headerBody.current + latest.current.spacer + (latest.current.stick ?? 0);
+  const headerNow = () => headerBody.current + latest.current.spacer;
 
   // The viewer grows out of a tile and flies back into it (zoomOrigin.ts): frames are the layout's own math
   // plus where the list sits in the window, so nothing is measured per tile.
@@ -489,8 +448,8 @@ export function PhotoGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grid, shape]);
 
-  /** A month's heading row; stuck at the top it sits in the title's dark gradient over photos. */
-  const monthHeading = (monthKey: string, stuck: boolean) => (
+  /** A month's heading row. */
+  const monthHeading = (monthKey: string) => (
     <View
       accessible
       accessibilityRole="header"
@@ -499,21 +458,14 @@ export function PhotoGrid({
         justifyContent: "flex-end",
         paddingHorizontal: spacing.page,
         paddingBottom: 6,
-        // Stuck at the top it sits in the title's dark gradient over photos, like Photos: no bar, white text.
-        backgroundColor: stuck ? "transparent" : colors.canvas,
+        backgroundColor: colors.canvas,
       }}
     >
-      <Text
-        numberOfLines={lines}
-        style={[{ color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }, stuck && stuckText]}
-      >
+      <Text numberOfLines={lines} style={{ color: colors.ink, fontSize: type["title-3"].size, fontWeight: "700" }}>
         {monthLabel(monthKey)}
         {places?.[monthKey] ? (
           <Text
-            style={[
-              { color: colors.muted, fontSize: type.subheadline.size, fontWeight: "400" },
-              stuck && { color: ON_BACKDROP_MUTED },
-            ]}
+            style={{ color: colors.muted, fontSize: type.subheadline.size, fontWeight: "400" }}
           >{`  ${places[monthKey]}`}</Text>
         ) : null}
       </Text>
@@ -537,11 +489,10 @@ export function PhotoGrid({
       }
       ListHeaderComponent={
         header || topInset ? (
-          // FlashList's own spacer of the sticky offset follows this view, so the list starts at topInset either way.
           <View
             onLayout={(e) => {
               headerBody.current = e.nativeEvent.layout.height - spacer;
-              headerHeight.current = e.nativeEvent.layout.height + (latest.current.stick ?? 0);
+              headerHeight.current = e.nativeEvent.layout.height;
             }}
           >
             {topInset ? <View style={{ height: spacer }} /> : null}
@@ -550,9 +501,6 @@ export function PhotoGrid({
         ) : undefined
       }
       ListEmptyComponent={empty}
-      stickyHeaderIndices={grid.headings}
-      // The list's own copy of the stuck heading hides, or it scrolls on up behind a title laid over the grid.
-      stickyHeaderConfig={stick !== undefined ? { offset: stick, hideRelatedCell: true } : undefined}
       onViewableItemsChanged={viewable}
       progressViewOffset={topInset}
       drawDistance={dense ? 600 : 400}
@@ -567,14 +515,14 @@ export function PhotoGrid({
         if (top !== atTop.current) onAtTop?.((atTop.current = top));
       }}
       scrollEventThrottle={32}
-      renderItem={({ item, index, target }) =>
+      renderItem={({ item, index }) =>
         item.type === "heading" ? (
-          monthHeading(item.monthKey, target === "StickyHeader")
+          monthHeading(item.monthKey)
         ) : (
           <View style={{ flexDirection: "row", height: grid.heights[index] }}>
             {item.ids.map((id, k) => {
               const p = photos[grid.firstIndex[index] + k];
-              const label = [p?.name, dateLabel(t, p?.takenAt ?? null)].filter(Boolean).join(", ") || t("photos.tile");
+              const label = tileLabel(t, p);
               return (
                 <CachedTile
                   // By place in the row, not by photo: after a column step the same image views take the new

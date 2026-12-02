@@ -289,12 +289,13 @@ describe("GalleryScreen", () => {
     });
   });
 
-  it("keeps the stuck month heading's own copy out of the list, so none scrolls up behind the title", async () => {
+  it("month headings scroll with their rows: none sticks, the title names the month instead", async () => {
     const h = await harness({ mode: "standalone", seed: seedLife });
     await renderApp(<GalleryScreen />, h);
     const tiles = await screen.findAllByRole("imagebutton");
     let list = tiles[0].parent;
     while (list && !(list.props.data && list.props.onLayout)) list = list.parent;
-    expect(list!.props.stickyHeaderConfig).toMatchObject({ offset: expect.any(Number), hideRelatedCell: true });
+    expect(list!.props.stickyHeaderIndices ?? []).toEqual([]);
+    expect(list!.props.stickyHeaderConfig).toBeUndefined();
   });
 });

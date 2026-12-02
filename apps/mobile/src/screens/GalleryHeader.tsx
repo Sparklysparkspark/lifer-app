@@ -9,16 +9,16 @@ import { useTheme } from "../theme/useTheme";
 import { Glass, Icon, RoundButton, TopScrim } from "../ui";
 
 export interface GalleryHeaderHandle {
-  /** The dates of the rows in view, shown under the title once the grid is scrolled. */
-  setRange: (text: string | null) => void;
+  /** The month at the top of the view, shown under the title once the grid is scrolled. */
+  setMonth: (text: string | null) => void;
 }
 
 interface Props {
   title: string;
   /** The count or the search status. */
   subtitle: string | null;
-  /** Show the dates in view instead of the subtitle. */
-  showRange: boolean;
+  /** Show the month in view instead of the subtitle. */
+  showMonth: boolean;
   /** Photos behind the title: white text on a scrim; otherwise the page's own ink. */
   onPhotos: boolean;
   searching: boolean;
@@ -41,13 +41,13 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const account = useAccountState();
-  const [range, setRange] = useState<string | null>(null);
+  const [month, setMonth] = useState<string | null>(null);
   const [height, setHeight] = useState(0);
-  useImperativeHandle(ref, () => ({ setRange }), []);
+  useImperativeHandle(ref, () => ({ setMonth }), []);
 
   const ink = p.onPhotos ? ON_BACKDROP : colors.ink;
   const quiet = p.onPhotos ? ON_BACKDROP_MUTED : colors.muted;
-  const line = p.showRange && range ? range : p.subtitle;
+  const line = p.showMonth && month ? month : p.subtitle;
 
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>

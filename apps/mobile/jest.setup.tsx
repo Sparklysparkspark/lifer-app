@@ -120,6 +120,25 @@ jest.mock("expo-sharing", () => ({
 }));
 jest.mock("expo-modules-core", () => ({ requireNativeModule: () => ({}) }));
 jest.mock("expo-file-system", () => ({ File: class {}, Directory: class {}, Paths: {} }));
+// The native photo grid stands in as a plain view holding its props, with its methods as mocks; screens use the
+// React grid unless a test turns the native one on (nativeGridAvailable).
+jest.mock("./src/photos/nativeGridView", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const nativeGridHandle = {
+    setItems: jest.fn(async () => undefined),
+    setLayout: jest.fn(async () => undefined),
+    thumbsReady: jest.fn(async () => undefined),
+    scrollTo: jest.fn(async () => undefined),
+    setHidden: jest.fn(async () => undefined),
+    focus: jest.fn(async () => undefined),
+  };
+  const NativeGridView = ({ ref, ...props }: { ref?: import("react").Ref<unknown> }) => {
+    React.useImperativeHandle(ref, () => nativeGridHandle);
+    return <View testID="native-photo-grid" {...props} />;
+  };
+  return { nativeGridAvailable: jest.fn(() => false), NativeGridView, nativeGridHandle };
+});
 jest.mock("./src/navigation/types", () => {
   const nav = { navigate: jest.fn(), goBack: jest.fn(), canGoBack: jest.fn(() => false), setOptions: jest.fn() };
   return { useNav: () => nav, __nav: nav };
