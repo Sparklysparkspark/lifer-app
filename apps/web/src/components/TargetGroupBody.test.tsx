@@ -100,7 +100,11 @@ const type = (text: string) =>
   fireEvent.change(screen.getByRole("textbox", { name: "Group and place" }), { target: { value: text } });
 const calls = (fn: typeof get, part: string) => fn.mock.calls.map(([p]) => String(p)).filter((p) => p.includes(part));
 
-describe("Target a group", () => {
+// Each lookup waits out a 300 ms typing pause, and an iNaturalist group chains three (the catalog,
+// the search, the preview): about a second of real timers, past Testing Library's 1 s default.
+const CHAIN = { timeout: 10_000 };
+
+describe("Target a group", { timeout: 20_000 }, () => {
   // About 0.4 s locally; a CPU-starved CI runner has taken over 5 s to render this dialog.
   it(
     "targets a catalog group in a place named by its alias, with Undo, and never asks iNaturalist",
@@ -136,22 +140,24 @@ describe("Target a group", () => {
   it("uses the region in view when the phrase names no place, and can include photographed species", async () => {
     renderModal({ regionId: ONTARIO, regionName: "Ontario" });
     type("owls");
-    expect(await screen.findByRole("button", { name: "Place: Ontario" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Place: Ontario" }, CHAIN)).toBeTruthy();
     fireEvent.click(screen.getByRole("switch", { name: "Include species I've already photographed" }));
-    await waitFor(() =>
-      expect(calls(get, "by-group").at(-1)).toBe(
-        `/collection/targets/by-group?q=owls&regionId=${ONTARIO}&includePhotographed=1`,
-      ),
+    await waitFor(
+      () =>
+        expect(calls(get, "by-group").at(-1)).toBe(
+          `/collection/targets/by-group?q=owls&regionId=${ONTARIO}&includePhotographed=1`,
+        ),
+      CHAIN,
     );
   });
 
   it("adds a group only iNaturalist has as a list whose species become targets", async () => {
     const { onClose } = renderModal();
     type("mushrooms of BC");
-    const add = await screen.findByRole("button", { name: "Add 412 targets" });
+    const add = await screen.findByRole("button", { name: "Add 412 targets" }, CHAIN);
     expect(screen.getByText(/412 species on iNaturalist/)).toBeTruthy();
     fireEvent.click(add);
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(onClose).toHaveBeenCalled(), CHAIN);
     expect(post).toHaveBeenCalledWith("/species-lists", {
       taxonId: 47170,
       taxonName: "Mushrooms",
@@ -169,7 +175,7 @@ describe("Target a group", () => {
     inatOn = false;
     renderModal({ regionId: BC, regionName: "British Columbia" });
     type("mushrooms");
-    expect(await screen.findByText(/no group called “mushrooms”/)).toBeTruthy();
+    expect(await screen.findByText(/no group called “mushrooms”/, {}, CHAIN)).toBeTruthy();
     expect(calls(get, "search/")).toEqual([]);
     expect((screen.getByRole("button", { name: "Add targets" }) as HTMLButtonElement).disabled).toBe(true);
   });
