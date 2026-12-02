@@ -17,6 +17,7 @@ interface Native {
   }>;
   excludeFromBackup(path: string): boolean;
   isMetered(): Promise<boolean>;
+  isSaving(): Promise<boolean>;
 }
 const native = () => requireNativeModule<Native>("PinnedFetch");
 
@@ -68,4 +69,10 @@ export const expoMediaFs: MediaFs = {
 export const isMetered = (): Promise<boolean> =>
   native()
     .isMetered()
+    .catch(() => false);
+
+/** Low Power Mode or Low Data Mode (Battery Saver or Data Saver on Android). */
+export const isSaving = (): Promise<boolean> =>
+  Promise.resolve()
+    .then(() => native().isSaving())
     .catch(() => false);

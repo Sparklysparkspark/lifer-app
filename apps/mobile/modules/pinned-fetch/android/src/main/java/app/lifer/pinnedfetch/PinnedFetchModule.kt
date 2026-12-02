@@ -7,6 +7,7 @@ import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.PowerManager
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
@@ -105,6 +106,15 @@ class PinnedFetchModule : Module() {
     AsyncFunction("isMetered") {
       val cm = appContext.reactContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
       cm?.isActiveNetworkMetered ?: false
+    }
+
+    // Battery Saver or Data Saver: the phone asked apps to hold back, so cover loops stay still.
+    AsyncFunction("isSaving") {
+      val ctx = appContext.reactContext
+      val pm = ctx?.getSystemService(Context.POWER_SERVICE) as? PowerManager
+      val cm = ctx?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+      (pm?.isPowerSaveMode ?: false) ||
+        cm?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
     }
 
     AsyncFunction("request") { opts: PinnedRequest ->

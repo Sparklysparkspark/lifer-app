@@ -42,6 +42,8 @@ import { useTheme } from "../theme/useTheme";
 import { Button, EmptyState, GroupBand, Icon, ProgressBar, SectionHeader, SpeciesCard, SpeciesRow, Tap } from "../ui";
 import { CARD_MIN, GRID_GAP, GRID_PAD } from "../ui/sizeClass";
 import { usePullRefresh } from "../ui/usePullRefresh";
+import { useCoverLoopsAllowed } from "../ui/CoverLoop";
+import { coverLoops } from "../media/coverLoops";
 import { useSizeClass } from "../ui/useSizeClass";
 import { useSpeciesActions } from "./parts/useSpeciesActions";
 import { SHOW_LABEL } from "./FiltersSheet";
@@ -178,7 +180,11 @@ export function CollectionScreen() {
   const firstVisible = useRef<string | null>(null);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<Item>[] }) => {
     firstVisible.current = firstSpecies(viewableItems.find((v) => v.item.kind !== "header")?.item);
+    coverLoops.setVisible(
+      viewableItems.flatMap((v) => (v.item.kind === "cards" ? v.item.rows.map((r) => r.scientificName) : [])),
+    );
   }).current;
+  useCoverLoopsAllowed();
   const layout = useRef(`${size}:${columns}`);
   useEffect(() => {
     if (jump.current) return scrollToSection();

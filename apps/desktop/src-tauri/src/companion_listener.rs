@@ -224,6 +224,9 @@ const RULES: &[Rule] = &[
     rule("GET", "/api/photos/:id/full", 0),
     // Video playback, with Range so the player can seek.
     rule("GET", "/api/photos/:id/video", 0),
+    // A video cover's loop and its first frame, by render key.
+    rule("GET", "/api/cover-clips/:id/video", 0),
+    rule("GET", "/api/cover-clips/:id/poster", 0),
     rule("POST", "/api/uploads/tus", 64 * KB),
     rule("OPTIONS", "/api/uploads/tus", 0),
     rule("PATCH", "/api/uploads/tus/:id", 16 * KB * KB),
@@ -703,6 +706,18 @@ mod tests {
         assert!(allow("GET", "/").is_none());
         assert!(allow("GET", "/health").is_none());
         assert!(allow("GET", "/api/sync/changes/extra").is_none());
+    }
+
+    #[test]
+    fn cover_loops_are_get_only_by_key() {
+        let key = "0123456789abcdef0123456789abcdef";
+        for kind in ["video", "poster"] {
+            let a = allow("GET", &format!("/api/cover-clips/{key}/{kind}")).expect("allowed");
+            assert_eq!((a.access, a.max_body), (Access::Key, 0));
+            assert!(allow("DELETE", &format!("/api/cover-clips/{key}/{kind}")).is_none());
+        }
+        assert!(allow("GET", "/api/cover-clips/../video").is_none());
+        assert!(allow("GET", &format!("/api/cover-clips/{key}/original")).is_none());
     }
 
     #[test]

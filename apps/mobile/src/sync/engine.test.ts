@@ -166,6 +166,15 @@ describe("pull", () => {
     expect((await libraryPhotos(db)).length).toBe(2);
   });
 
+  it("learns a video cover's new loop though the mark's version is unchanged", async () => {
+    const db = await migratedDb();
+    await runSync(deps(db, fakeHub({ marks: [hubMark("Anas acuta", { state: "seen" })] }).api));
+    expect((await getMark(db, "Anas acuta"))?.coverClip).toBeNull();
+    // The hub finished rendering: a key, no new updatedAt.
+    await runSync(deps(db, fakeHub({ marks: [hubMark("Anas acuta", { state: "seen", coverClipKey: "k2" })] }).api));
+    expect((await getMark(db, "Anas acuta"))?.coverClip).toBe("k2");
+  });
+
   it("takes the hub's marks but not over an edit still queued", async () => {
     const db = await migratedDb();
     await editMark(db, "Grus grus", { isTarget: true }, NOW);

@@ -13,6 +13,7 @@ jest.mock("expo-image", () => {
 jest.mock("expo-video", () => ({
   VideoView: "VideoView",
   useVideoPlayer: () => ({ play: () => {}, pause: () => {} }),
+  createVideoPlayer: () => ({ play: () => {}, pause: () => {}, replaceAsync: async () => undefined }),
 }));
 jest.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
 jest.mock("expo-haptics", () => ({

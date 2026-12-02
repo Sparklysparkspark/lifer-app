@@ -229,6 +229,11 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE species ADD COLUMN kind TEXT;
   `,
+  // A video cover's rendered loop on the hub, by key (media/coverLoops.ts), and whether it kept its sound.
+  `
+  ALTER TABLE marks ADD COLUMN cover_clip TEXT;
+  ALTER TABLE marks ADD COLUMN cover_clip_sound INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

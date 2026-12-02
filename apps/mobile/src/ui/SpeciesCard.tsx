@@ -3,7 +3,9 @@ import { memo } from "react";
 import { Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
 import { kindPills, tierPills, type Pill } from "../collection/tiers";
-import { useFeatured } from "../photos/CachedTile";
+import { useFeatured, useThumb } from "../photos/CachedTile";
+import { loopPosterId } from "../media/coverLoops";
+import { CoverLoopView, useLoopActive } from "./CoverLoop";
 import type { CollectionSpecies } from "../store/browse";
 import { groupOf } from "../theme/groups";
 import { radius, type } from "../theme/theme";
@@ -88,7 +90,11 @@ export const SpeciesCard = memo(function SpeciesCard({
 }: Props) {
   const { t } = useTranslation();
   const { colors, appearance } = useTheme();
-  const { uri, crop } = useFeatured("species", row.scientificName, row.coverPhotoId, row.cardCrop);
+  const featured = useFeatured("species", row.scientificName, row.coverPhotoId, row.cardCrop);
+  // A video cover shows its loop's first frame (already cut square), and plays the loop when picked.
+  const poster = useThumb(row.coverClip ? loopPosterId(row.coverClip) : null);
+  const { uri, crop } = poster ? { uri: poster, crop: null } : featured;
+  const playing = useLoopActive(row.scientificName, row.coverClip);
   const group = groupOf(row.taxonClass);
   const none = row.status === "none";
   const seen = row.status === "seen";
@@ -137,6 +143,7 @@ export const SpeciesCard = memo(function SpeciesCard({
                 <Icon name={group.id as IconName} size={56} color={colors[group.color]} weight="regular" />
               </View>
             )}
+            {playing && row.coverClip ? <CoverLoopView loopKey={row.coverClip} /> : null}
             {none && uri && !uncollectedColour && Platform.OS === "ios" ? (
               <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.coverTone, mixBlendMode: "color" }]} />
             ) : null}

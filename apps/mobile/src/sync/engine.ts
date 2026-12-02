@@ -36,6 +36,9 @@ export interface HubMark {
   cardCropSize: number | null;
   isTarget: boolean;
   needsBetterPhoto?: boolean;
+  /** The hub's rendered loop for a video cover; changes without a new updatedAt. */
+  coverClipKey?: string | null;
+  coverClipSound?: boolean;
   updatedAt?: string;
 }
 
@@ -83,7 +86,14 @@ const rank = (s: Mark["state"]): number => (s === "collected" ? 2 : s === "seen"
  * for the first time): there nothing is lost, so the stronger state and any target flag are kept.
  */
 export function resolveConflict(local: Mark, hub: HubMark): { mark: Mark; requeue: boolean } {
-  const theirs: Mark = { ...hub, needsBetterPhoto: hub.needsBetterPhoto ?? null, hubVersion: hub.updatedAt ?? null };
+  const { coverClipKey, coverClipSound, ...rest } = hub;
+  const theirs: Mark = {
+    ...rest,
+    needsBetterPhoto: hub.needsBetterPhoto ?? null,
+    hubVersion: hub.updatedAt ?? null,
+    coverClip: coverClipKey ?? null,
+    coverClipSound: !!coverClipSound,
+  };
   if (local.hubVersion !== null) return { mark: theirs, requeue: false };
   const state = rank(local.state) > rank(hub.state) ? local.state : hub.state;
   const isTarget = local.isTarget || hub.isTarget;
@@ -170,8 +180,8 @@ async function pushMarks(d: SyncDeps, result: SyncResult): Promise<boolean> {
       }
       if (hubCopy) {
         const { mark, requeue } = resolveConflict(m, hubCopy);
-        const { hubVersion, ...rest } = mark;
-        await applyHubMark(d.db, { ...rest, updatedAt: hubVersion }, d.now());
+        const { hubVersion, coverClip, ...rest } = mark;
+        await applyHubMark(d.db, { ...rest, updatedAt: hubVersion, coverClipKey: coverClip }, d.now());
         if (requeue) {
           await d.db.run("INSERT OR REPLACE INTO outbox (kind, ref, created_at) VALUES ('mark', ?, ?)", [name, at]);
           requeued = true;
@@ -285,7 +295,8 @@ async function pullMarks(d: SyncDeps): Promise<void> {
         const mine = await getMark(d.db, hub.scientificName);
         // A mark stored before the phone kept Needs a better photo is taken again once to learn it.
         const known = mine?.needsBetterPhoto !== null || hub.needsBetterPhoto === undefined;
-        if (mine && mine.hubVersion === (hub.updatedAt ?? null) && known) continue;
+        const sameLoop = mine?.coverClip === (hub.coverClipKey ?? null);
+        if (mine && mine.hubVersion === (hub.updatedAt ?? null) && known && sameLoop) continue;
         if (!mine && isBlank(hub)) continue;
         await applyHubMark(d.db, hub, d.now());
       }

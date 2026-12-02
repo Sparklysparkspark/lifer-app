@@ -135,7 +135,9 @@
     "more": "More",
     "less": "Less",
     "byWeek": "Observations by week",
-    "byWeekIn": "Observations by week in {region}"
+    "byWeekIn": "Observations by week in {region}",
+    "playSound": "Play with sound",
+    "stopSound": "Stop sound"
   },
   "identify": {
     "lead": "Is this a lifer? Check a photo or a name against your list.",

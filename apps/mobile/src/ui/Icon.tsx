@@ -39,6 +39,8 @@ export const ICONS = {
   sliders: { ios: "slider.horizontal.3", android: "tune" },
   photo: { ios: "photo", android: "photo_library" },
   play: { ios: "play.fill", android: "play_arrow" },
+  sound: { ios: "speaker.wave.2.fill", android: "volume_up" },
+  soundOff: { ios: "speaker.slash.fill", android: "volume_off" },
   trash: { ios: "trash", android: "delete" },
   checkFilled: { ios: "checkmark.circle.fill", android: "check_circle" },
   grid: { ios: "square.grid.3x3", android: "grid_view" },

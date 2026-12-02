@@ -45,8 +45,11 @@ export const referenceId = (scientificName: string): string => `ref~${scientific
 /** One of a species' other reference photos (the desktop's species gallery), by its hub id. */
 export const galleryReferenceId = (hubId: string): string => `ref~g~${hubId}`;
 
+// A cover loop keeps .mp4, which the system player needs to open it.
 export const mediaPath = (d: Pick<MediaDeps, "dirs">, kind: MediaKind, photoId: string): string =>
-  `${d.dirs[kind]}/${photoId.replace(/~/g, "_")}.${kind === "full" ? "jpg" : kind === "thumb" ? "img" : "webp"}`;
+  `${d.dirs[kind]}/${photoId.replace(/~/g, "_")}.${
+    photoId.startsWith("clip~") ? "mp4" : kind === "full" ? "jpg" : kind === "thumb" ? "img" : "webp"
+  }`;
 
 export type SquareKind = "species" | "album" | "trip";
 
@@ -63,7 +66,9 @@ export const squareId = (
 
 /** "view" is a 2048 px copy kept under the thumbnail cap; "phone" is the same size, kept in the showcase. */
 export const hubPath = (kind: MediaKind, photoId: string): string =>
-  photoId.startsWith("sq~")
+  photoId.startsWith("clip~") || photoId.startsWith("clipp~")
+    ? `/cover-clips/${photoId.split("~")[1]}/${photoId.startsWith("clip~") ? "video" : "poster"}`
+    : photoId.startsWith("sq~")
     ? `/companion/v1/square/${photoId.split("~")[1]}/${photoId.split("~")[2]}?photo=${photoId.split("~")[3]}`
     : photoId.startsWith("ref~g~")
       ? `/species/reference-gallery-photo/${photoId.slice(6)}/${kind === "thumb" ? "thumb" : "display"}`

@@ -115,6 +115,20 @@ public class PinnedFetchModule: Module {
     }
 
     // Whether the connection in use is cellular or otherwise costs money (Low Data Mode counts).
+    // Low Power Mode or Low Data Mode: the phone asked apps to hold back, so cover loops stay still.
+    AsyncFunction("isSaving") { (promise: Promise) in
+      if ProcessInfo.processInfo.isLowPowerModeEnabled { return promise.resolve(true) }
+      let monitor = NWPathMonitor()
+      var done = false
+      monitor.pathUpdateHandler = { path in
+        if done { return }
+        done = true
+        monitor.cancel()
+        promise.resolve(path.isConstrained)
+      }
+      monitor.start(queue: DispatchQueue(label: "lifer.savingmonitor"))
+    }
+
     AsyncFunction("isMetered") { (promise: Promise) in
       let monitor = NWPathMonitor()
       let queue = DispatchQueue(label: "lifer.pathmonitor")
