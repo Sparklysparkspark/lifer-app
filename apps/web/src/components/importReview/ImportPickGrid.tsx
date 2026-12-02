@@ -11,7 +11,7 @@ import { formatNumber } from "../../lib/format";
 import { useFileThumb } from "../../lib/fileThumb";
 import { photoFormatOf, isVideoFile } from "../../lib/photoFormats";
 import { isRawFile } from "../../lib/rawExtensions";
-import { apiPath } from "../../api/client";
+import { folderFileUrl } from "../../lib/knownFiles";
 import type { PickItem } from "../../lib/pickSession";
 
 const TILE_WIDTH = 180;
@@ -40,7 +40,7 @@ const PickTile = memo(function PickTile({
   const video = isVideoFile(kind);
   // A folder's file is shown from its own preview by the local API; a picked file, here.
   const made = useFileThumb(shown.path ? null : shown.file);
-  const src = shown.path ? (video ? null : apiPath("/uploads/source-folders/thumb", {}, { path: shown.path })) : made;
+  const src = shown.path ? (video ? null : folderFileUrl(shown.path, "small")) : made;
   const format = isRawFile(shown.name) ? "RAW" : video ? t("import.pick.video") : (photoFormatOf(kind) ?? "");
   return (
     <PhotoTile

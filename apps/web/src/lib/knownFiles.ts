@@ -80,6 +80,14 @@ export async function sortKnownFiles(
 
 export type SkipReason = "removed" | "not_wildlife" | "no_animal";
 
+/** Where a page element loads a desktop folder's file from the local API: the file itself, or a
+ *  picture of it (small for lists and grids, large for the full view). */
+export function folderFileUrl(path: string, kind: "file" | "small" | "large"): string {
+  const q = new URLSearchParams({ path });
+  if (kind === "large") q.set("size", "large");
+  return `/api/uploads/source-folders/${kind === "file" ? "file" : "thumb"}?${q}`;
+}
+
 /** Remembers photos left out of an import, so picking their folder again doesn't offer them. */
 export async function rememberSkipped(
   files: Array<{ fingerprint: string; name: string; size: number; reason: SkipReason }>,

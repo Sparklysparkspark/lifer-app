@@ -35,7 +35,7 @@ import ImportCompareView from "./importReview/ImportCompareView";
 import ImportSkipped from "./importReview/ImportSkipped";
 import KnownFiles from "./importReview/KnownFiles";
 import RecentImportFolders from "./importReview/RecentImportFolders";
-import { rememberSkipped, sortKnownFiles, type KnownFile, type SkipReason } from "../lib/knownFiles";
+import { folderFileUrl, rememberSkipped, sortKnownFiles, type KnownFile, type SkipReason } from "../lib/knownFiles";
 import { pickFoldersNative, pickImportFilesNative, type PickedFile } from "../lib/pickFolderNative";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { skipKind, type SkipKind } from "./importReview/compareQueue";
@@ -889,15 +889,14 @@ export default function PhotoImportRows({
         file,
         // A folder's file is shown from the local API: its whole bytes only for a video played,
         // otherwise a large preview made there.
-        previewUrl: path ? apiPath("/uploads/source-folders/file", {}, { path }) : URL.createObjectURL(file),
+        previewUrl: path ? folderFileUrl(path, "file") : URL.createObjectURL(file),
         speciesId: presetSpecies?.id ?? null,
         speciesLabel: presetSpecies ? speciesName(presetSpecies) : null,
         status: "ready",
         suggestions: [],
         isRaw: isRawFile(file.name),
         previewFromServer: (!!path && !video) || isRawFile(file.name) || (!video && !isBrowserDisplayable(file)),
-        rawPreviewUrl:
-          path && !video ? apiPath("/uploads/source-folders/thumb", {}, { path, size: "large" }) : undefined,
+        rawPreviewUrl: path && !video ? folderFileUrl(path, "large") : undefined,
         isVideo: video,
         proxy: proxyOf.get(file),
         isInspecting: true,
@@ -1828,7 +1827,7 @@ export default function PhotoImportRows({
   // for a format the browser can't show the check's, else the file itself.
   const rowThumb = (r: ImportRow): string | null => {
     const path = r.isVideo ? undefined : pathsRef.current.get(r.file);
-    if (path) return apiPath("/uploads/source-folders/thumb", {}, { path });
+    if (path) return folderFileUrl(path, "small");
     return r.thumbUrl ?? null;
   };
   // One stable object for every line, always calling this render's handlers, so a line renders
