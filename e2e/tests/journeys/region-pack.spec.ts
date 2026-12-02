@@ -1,7 +1,7 @@
 // Journey (T-02): remove the country's packs, look around, download them again. Photos stay, the
 // Collection falls back without an error, and comes back as it was (remembered-state.md).
-import { COUNTRY, SPECIES } from "../../support/fixtureCatalog.js";
-import { HEADERS, seedTrip } from "../../support/library.js";
+import { COUNTRY, PROVINCE, SPECIES } from "../../support/fixtureCatalog.js";
+import { HEADERS, seedTrip, setRegion } from "../../support/library.js";
 import { expect, test } from "../../support/test.js";
 
 test("remove a region, keep the photos, download it again", async ({ page }) => {
@@ -10,6 +10,8 @@ test("remove a region, keep the photos, download it again", async ({ page }) => 
   const trip = await seedTrip(request, "E2E Journey Region", [
     { file: "moose.jpg", species: SPECIES.moose, taken: "2017:09:01 12:00:00", tint: 184 },
   ]);
+  // Taken in Canada: the Collection counts photos taken in the region it shows.
+  await setRegion(request, trip.captureIds["moose.jpg"], PROVINCE.name);
   const tiles = page.getByTestId("photo-tile");
   const country = page.getByRole("button", { name: new RegExp(`^${COUNTRY.name}`) });
   try {

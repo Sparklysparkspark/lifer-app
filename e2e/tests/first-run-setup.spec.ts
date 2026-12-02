@@ -198,6 +198,8 @@ test("Continue in the background goes in before the first pack, with the progres
   await startDownload(page);
   await page.getByRole("button", { name: "Continue in the background" }).click({ timeout: 8000 });
   await expect(page).toHaveURL(/\/\?region=/);
+  // Without a sidebar the progress folds behind the Activity button.
+  await page.getByRole("button", { name: /^Activity/ }).click();
   await expect(page.getByText("Setting up on this computer").first()).toBeVisible({ timeout: 15_000 });
 });
 
