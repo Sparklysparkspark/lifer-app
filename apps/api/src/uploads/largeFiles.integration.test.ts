@@ -94,6 +94,8 @@ describe.skipIf(!url)("large files and new formats", () => {
     db = new pg.Pool({ connectionString: url });
     exiftool = new ExifTool();
     const { hashApiKey } = await import("../auth/apiKeys.js");
+    // A roomy drive, so the machine's own free space never switches these imports to low-space mode.
+    (await import("../lib/importSpace.js")).setVolumeProbe(async () => ({ free: 1e12, total: 2e12, dev: 1 }));
     const { hashToken } = await import("../auth/session.js");
     ({ SESSION_COOKIE_NAME: cookieName } = await import("@lifer/core/config.js"));
     const { uploadRoutes } = await import("./routes.js");

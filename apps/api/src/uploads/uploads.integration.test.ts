@@ -45,6 +45,8 @@ describe.skipIf(!url)("uploads", () => {
     db = new pg.Pool({ connectionString: url });
     const { hashApiKey } = await import("../auth/apiKeys.js");
     const { uploadRoutes } = await import("./routes.js");
+    // A roomy drive, so the machine's own free space never switches these imports to low-space mode.
+    (await import("../lib/importSpace.js")).setVolumeProbe(async () => ({ free: 1e12, total: 2e12, dev: 1 }));
     await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
