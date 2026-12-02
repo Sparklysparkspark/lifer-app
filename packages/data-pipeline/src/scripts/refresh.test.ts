@@ -25,6 +25,8 @@ describe("refresh parseArgs", () => {
   it("applies the shared iNaturalist taxa fix only when asked", () => {
     expect(parseArgs([]).fixSharedInatTaxa).toBe(false);
     expect(parseArgs(["--fix-shared-inat-taxa"]).fixSharedInatTaxa).toBe(true);
+    expect(parseArgs([]).rematchGbifKeys).toBe(false);
+    expect(parseArgs(["--rematch-gbif-keys"]).rematchGbifKeys).toBe(true);
   });
 
   it("takes only stages the gate checks for freshness in --accept-stale", () => {

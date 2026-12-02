@@ -81,6 +81,16 @@ describe.skipIf(!url)("occurrence stats store", () => {
       "Zzocc has stats, stale",
       "Zzocc never",
     ]);
+    expect(await names({ onlyMissing: false, noData: true, recheckAfterDays: 90 })).toEqual([
+      "Zzocc failed long ago",
+      "Zzocc never",
+    ]);
+    expect(await names({ onlyMissing: false, noData: true, recheckAfterDays: 0 })).toEqual([
+      "Zzocc failed long ago",
+      "Zzocc missing, checked recently",
+      "Zzocc never",
+      "Zzocc no records, checked recently",
+    ]);
   });
 
   it("groups by order, falling back to the catalog group", async () => {

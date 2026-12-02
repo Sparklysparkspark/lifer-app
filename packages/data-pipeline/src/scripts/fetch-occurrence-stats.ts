@@ -10,7 +10,9 @@
 // (stored as 0, no year), and skipped until the stamp is older than --recheck-after-days. If GBIF
 // keeps answering 429, the run stops and the next one carries on.
 //
-// Usage: npx tsx src/scripts/fetch-occurrence-stats.ts [--only-missing] [--recheck-after-days=90]
+// --no-data takes only species GBIF found no records for (0 or none yet).
+//
+// Usage: npx tsx src/scripts/fetch-occurrence-stats.ts [--only-missing | --no-data] [--recheck-after-days=90]
 //          [--limit=N] [--batch-size=200] [--interval-ms=1000]
 import { pool } from "../db.js";
 import {
@@ -39,12 +41,13 @@ function numberArg(name: string, fallback: number): number {
 
 async function main() {
   const onlyMissing = process.argv.includes("--only-missing");
+  const noData = process.argv.includes("--no-data");
   const recheckAfterDays = numberArg("recheck-after-days", 90);
   const limit = arg("limit") ? numberArg("limit", 0) : null;
   const batchSize = Math.max(1, numberArg("batch-size", DEFAULT_BATCH_SIZE));
   const intervalMs = numberArg("interval-ms", 1000);
 
-  const targets = await selectOccurrenceTargets(pool, { onlyMissing, recheckAfterDays, limit });
+  const targets = await selectOccurrenceTargets(pool, { onlyMissing, noData, recheckAfterDays, limit });
   const byGroup = new Map<string, OccurrenceTarget[]>();
   for (const t of targets) byGroup.set(t.group_name, [...(byGroup.get(t.group_name) ?? []), t]);
   const sets = packGroups([...byGroup.values()], batchSize);

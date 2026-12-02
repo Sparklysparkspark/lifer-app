@@ -16,6 +16,8 @@ export interface OccurrenceTarget {
 export interface TargetScope {
   /** Only species with no occurrence_count yet. */
   onlyMissing: boolean;
+  /** Only species with no records found: occurrence_count NULL or 0. */
+  noData?: boolean;
   /** Skip species stamped within this many days; 0 takes every species in scope. */
   recheckAfterDays: number;
   limit?: number | null;
@@ -26,13 +28,15 @@ export async function selectOccurrenceTargets(db: Pool | PoolClient, scope: Targ
     `SELECT s.id AS species_id, s.gbif_key, s.scientific_name, COALESCE(s.taxon_order, s.taxon_class) AS group_name
        FROM species s
        JOIN species_traits st ON st.species_id = s.id
-      WHERE s.gbif_key IS NOT NULL
+      -- Negative keys are placeholders for species GBIF lacks (add-missing-species.ts).
+      WHERE s.gbif_key > 0
         AND (NOT $1 OR st.occurrence_count IS NULL)
+        AND (NOT $4 OR COALESCE(st.occurrence_count, 0) = 0)
         AND ($2::int = 0 OR st.occurrence_checked_at IS NULL
              OR st.occurrence_checked_at < now() - make_interval(days => $2::int))
       ORDER BY group_name, s.family NULLS LAST, s.scientific_name
       LIMIT $3`,
-    [scope.onlyMissing, scope.recheckAfterDays, scope.limit ?? null],
+    [scope.onlyMissing, scope.recheckAfterDays, scope.limit ?? null, scope.noData ?? false],
   );
   return res.rows.map((r) => ({ ...r, gbif_key: Number(r.gbif_key) }));
 }

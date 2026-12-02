@@ -29,6 +29,7 @@ npm run refresh -w data-pipeline -- --stages=regions --keep-provinces # every re
 npm run refresh -w data-pipeline -- --publish --accept-drift=<pack id>,...
 npm run refresh -w data-pipeline -- --resume --allow-tier-skip   # keep old tiers of countries with no province files
 npm run refresh -w data-pipeline -- --fix-shared-inat-taxa      # catalog stage also applies fix-shared-inat-taxa.ts
+npm run refresh -w data-pipeline -- --rematch-gbif-keys         # catalog stage also applies rematch-gbif-keys.ts
 npm run refresh -w data-pipeline -- --publish --accept-stale=tiers # publish past a stage older than its inputs
 npm run refresh -w data-pipeline -- --publish --accept-catalog-gaps=corals,... # publish past missing species of reviewed classes
 ```
@@ -154,6 +155,12 @@ count as one for the gate's freshness check, and nothing else needs to rerun.
   photos and text they borrowed. Every decision goes to `data/review/shared-inat-taxa.tsv`.
   Preview by default; `--apply`, or `refresh --fix-shared-inat-taxa`. The gate fails while any
   taxon is shared.
+- `rematch-gbif-keys.ts`: re-matches every species' GBIF key by scientific name (exact, accepted
+  or doubtful, in the expected phylum and class; never a synonym), then fetches occurrence stats
+  only for species whose key changed or that have no records. Changed, held-back and unsure
+  matches go to `data/review/gbif-key-rematch.tsv`. Preview by default; `--apply`, or
+  `refresh --rematch-gbif-keys`. `--limit=`, `--concurrency=` (4), `--cache-days=` (30),
+  `--recheck-after-days=` (30).
 - `merge-duplicate-species.ts`: folds the reviewed pairs in
   `data/reference/species-merges.tsv` into one species each, the same way installs apply them.
   `--apply`, `--list=`.
@@ -434,7 +441,7 @@ species iNaturalist leaves without open photos are a later step.
   species per request, grouped by order. Each species GBIF answered for is stamped in
   `occurrence_checked_at` (no records means 0 and no year) and skipped until older than
   `--recheck-after-days` (90 by default; 0 takes every species). `--only-missing` (species
-  with no count yet; the refresh passes this), `--limit=`, `--batch-size=`, `--interval-ms=`
+  with no count yet; the refresh passes this), `--no-data` (count 0 or none), `--limit=`, `--batch-size=`, `--interval-ms=`
   (1000). Stops early if GBIF keeps answering 429; the next run carries on.
 - `backfill-reference-embeddings.ts`: CLIP vectors for reference and gallery photos that have
   none, with the app's own inference code on the full-precision model (both CLIP files are

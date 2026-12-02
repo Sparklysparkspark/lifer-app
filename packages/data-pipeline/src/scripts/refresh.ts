@@ -15,6 +15,7 @@
 //   npm run refresh -w data-pipeline -- --accept-drift=<pack id>,...  publish past reviewed size changes
 //   npm run refresh -w data-pipeline -- --allow-tier-skip             keep old tiers of countries with no province files
 //   npm run refresh -w data-pipeline -- --fix-shared-inat-taxa        catalog stage: apply fix-shared-inat-taxa.ts
+//   npm run refresh -w data-pipeline -- --rematch-gbif-keys           catalog stage: apply rematch-gbif-keys.ts
 //   npm run refresh -w data-pipeline -- --stages=regions,packs,gate,publish --replace-sea-zones
 //                                                                     regions stage: new sea zones and their lists only
 //   npm run refresh -w data-pipeline -- --stages=regions --keep-provinces
@@ -141,6 +142,8 @@ interface Options {
   allowTierSkip: boolean;
   /** Apply fix-shared-inat-taxa.ts in the catalog stage (review data/review/shared-inat-taxa.tsv first). */
   fixSharedInatTaxa: boolean;
+  /** Apply rematch-gbif-keys.ts in the catalog stage (fresh GBIF data for changed keys only). */
+  rematchGbifKeys: boolean;
   /** The regions stage only replaces the sea zones and rebuilds their lists. */
   replaceSeaZones: boolean;
   /** The regions stage keeps the province lists as built and runs every step after them. */
@@ -196,6 +199,7 @@ export function parseArgs(argv: string[]): Options {
     acceptDrift: argv.includes("--accept-all-drift") ? "all" : drift ? drift.split(",") : [],
     allowTierSkip: argv.includes("--allow-tier-skip"),
     fixSharedInatTaxa: argv.includes("--fix-shared-inat-taxa"),
+    rematchGbifKeys: argv.includes("--rematch-gbif-keys"),
     replaceSeaZones,
     keepProvinces,
     acceptStale,
@@ -321,6 +325,12 @@ async function catalog(runId: string, opts: Options) {
     "--report",
     path.join(BUILD_DIR, `reconcile-report-${new Date().toISOString().slice(0, 10)}.json`),
   ]);
+
+  // After the key reconcile above, so a name match has the last word; before IUCN, which reads keys.
+  if (opts.rematchGbifKeys) {
+    log("catalog", "re-matching GBIF keys by name");
+    runScript(PIPELINE_DIR, "src/scripts/rematch-gbif-keys.ts", ["--apply"]);
+  }
 
   log("catalog", "adding species the catalog is missing");
   const { add, synonyms, links } = await findMissingSpecies({ offline: process.env.LIFER_INAT_OFFLINE === "1" });
