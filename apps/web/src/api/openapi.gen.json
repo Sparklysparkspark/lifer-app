@@ -19075,8 +19075,58 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["queued"],
-                  "properties": { "queued": { "type": "integer", "description": "Photos handed back to the import" } }
+                  "required": ["queued", "batchId"],
+                  "properties": {
+                    "queued": { "type": "integer", "description": "Photos handed back to the import" },
+                    "batchId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Undoes this import: POST .../import-anyway/:batchId/undo"
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/import-anyway/{batchId}/undo": {
+      "post": {
+        "summary": "POST /library/set-aside/import-anyway/{batchId}/undo",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "batchId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["restored", "trashed"],
+                  "properties": {
+                    "restored": { "type": "integer", "description": "Photos left out again" },
+                    "trashed": { "type": "integer", "description": "Photos the import had added, now in the Trash" }
+                  }
                 }
               }
             }

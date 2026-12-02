@@ -19,113 +19,113 @@ import { Flag, IdParams, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } f
 import { TrashList } from "./responses.js";
 import { handBackShownVersionsTx, showVersionTx } from "../uploads/versionGrouping.js";
 
+// Sets deleted_at, which hides the capture everywhere via the `captures` view. deleteRaw is
+// recorded as intent and acted on at purge time. Answers the photos asked for that went (for
+// counts) and every capture trashed (for an exact Undo).
+export async function trashCaptures(
+  userId: string,
+  captureIds: string[],
+  deleteRaw: boolean,
+): Promise<{ deleted: string[]; trashedIds: string[] }> {
+  const recropSpecies: string[] = [];
+  const result = await withTransaction(async (client) => {
+    // Plain Delete of a RAW shown through its edit removes the edit, not the RAW: the RAW
+    // becomes the photo again. Only "Delete with RAW files" removes the RAW.
+    const edits = deleteRaw
+      ? { rows: [] as Array<{ group_capture_id: string; capture_id: string }> }
+      : await client.query<{ group_capture_id: string; capture_id: string }>(
+          `SELECT cv.group_capture_id, cv.capture_id FROM capture_versions cv
+           WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND cv.displayed
+             AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
+             AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id)
+             AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')`,
+          [captureIds, userId],
+        );
+    const editOf = new Map(edits.rows.map((r) => [r.group_capture_id, r.capture_id]));
+    const targets = captureIds.map((id) => editOf.get(id) ?? id);
+    // Any other photo takes its linked versions with it: left behind, they'd stay hidden under a
+    // photo that's gone. They share its deleted_at, so a restore brings them back together.
+    const versions = await client.query<{ capture_id: string }>(
+      `SELECT capture_id FROM capture_versions WHERE group_capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked'`,
+      [targets, userId],
+    );
+    const all = [...new Set([...targets, ...versions.rows.map((r) => r.capture_id)])];
+    await handBackShownVersionsTx(client, userId, all, recropSpecies);
+    const res = await client.query<{ id: string }>(
+      `UPDATE captures_all SET deleted_at = now(), pending_delete_raw = $1
+       WHERE id = ANY($2::uuid[]) AND user_id = $3 AND deleted_at IS NULL RETURNING id`,
+      [deleteRaw, all, userId],
+    );
+    const ids = res.rows.map((r) => r.id);
+    await syncCollectedState(client, userId, ids);
+    // Soft delete leaves user_species.cover_photo_id alone, so without this a trashed featured
+    // photo stays the species cover and every card that reads it shows a missing thumbnail.
+    recropSpecies.push(...(await repointCoversOffTrashedCaptures(client, userId, ids)));
+    const gone = new Set(ids);
+    return { deleted: captureIds.filter((id, i) => gone.has(targets[i]!)), trashedIds: ids };
+  });
+  if (result.trashedIds.length > 0) invalidateUserVectors(userId);
+  for (const speciesId of recropSpecies) ensureDefaultCardCropLater(userId, speciesId);
+  return result;
+}
+
+/** Un-trashes captures in one transaction, clearing deleted_at and the pending RAW delete.
+ *  Returns the ids restored. One at a time inside it, so each cover check sees the captures
+ *  restored before it exactly as a single restore would. */
+export async function restoreCaptures(userId: string, captureIds: string[]): Promise<string[]> {
+  const recropSpecies: string[] = [];
+  const requested = new Set(captureIds);
+  const restored = await withTransaction(async (client) => {
+    // A version restored on its own brings back the photo it belongs to: left in the Trash, the
+    // version would stay hidden under it for good.
+    const groups = await client.query<{ id: string }>(
+      `SELECT g.id FROM capture_versions cv JOIN captures_all g ON g.id = cv.group_capture_id
+       WHERE cv.capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND g.deleted_at IS NOT NULL`,
+      [captureIds, userId],
+    );
+    const photos = [...new Set([...captureIds, ...groups.rows.map((r) => r.id)])];
+    // The versions trashed with a photo come back with it.
+    const versions = await client.query<{ id: string }>(
+      `SELECT v.id FROM capture_versions cv
+       JOIN captures_all v ON v.id = cv.capture_id JOIN captures_all g ON g.id = cv.group_capture_id
+       WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked'
+         AND v.deleted_at IS NOT NULL AND v.deleted_at = g.deleted_at`,
+      [photos, userId],
+    );
+    const ids: string[] = [];
+    for (const captureId of new Set([...photos, ...versions.rows.map((r) => r.id)])) {
+      const res = await client.query(
+        `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
+        [captureId, userId],
+      );
+      if ((res.rowCount ?? 0) === 0) continue;
+      // Before the cover, which only comes back for a species counted as collected.
+      await syncCollectedState(client, userId, [captureId]);
+      recropSpecies.push(...(await restoreCoversForCapture(client, userId, captureId)));
+      ids.push(captureId);
+    }
+    // An edit deleted from over its RAW is shown again in its place, as before the delete.
+    const edits = await client.query<{ group_capture_id: string; capture_id: string }>(
+      `SELECT DISTINCT ON (cv.group_capture_id) cv.group_capture_id, cv.capture_id FROM capture_versions cv
+       JOIN captures_all g ON g.id = cv.group_capture_id AND g.deleted_at IS NULL
+       WHERE cv.capture_id = ANY($1::uuid[]) AND cv.state = 'linked'
+         AND NOT EXISTS (SELECT 1 FROM capture_versions d WHERE d.group_capture_id = cv.group_capture_id AND d.state = 'linked' AND d.displayed)
+         AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
+         AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')
+       ORDER BY cv.group_capture_id, cv.capture_id`,
+      [ids],
+    );
+    for (const r of edits.rows) await showVersionTx(client, r.group_capture_id, r.capture_id, recropSpecies);
+    return ids;
+  });
+  if (restored.length > 0) invalidateUserVectors(userId);
+  for (const speciesId of new Set(recropSpecies)) ensureDefaultCardCropLater(userId, speciesId);
+  return restored.filter((id) => requested.has(id));
+}
+
 // Trash: deleting a capture hides it for TRASH_RETENTION_DAYS, then it's purged for good.
 export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
-
-  // Sets deleted_at, which hides the capture everywhere via the `captures` view. deleteRaw is
-  // recorded as intent and acted on at purge time. Answers the photos asked for that went (for
-  // counts) and every capture trashed (for an exact Undo).
-  async function trashCaptures(
-    userId: string,
-    captureIds: string[],
-    deleteRaw: boolean,
-  ): Promise<{ deleted: string[]; trashedIds: string[] }> {
-    const recropSpecies: string[] = [];
-    const result = await withTransaction(async (client) => {
-      // Plain Delete of a RAW shown through its edit removes the edit, not the RAW: the RAW
-      // becomes the photo again. Only "Delete with RAW files" removes the RAW.
-      const edits = deleteRaw
-        ? { rows: [] as Array<{ group_capture_id: string; capture_id: string }> }
-        : await client.query<{ group_capture_id: string; capture_id: string }>(
-            `SELECT cv.group_capture_id, cv.capture_id FROM capture_versions cv
-             WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND cv.displayed
-               AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
-               AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id)
-               AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')`,
-            [captureIds, userId],
-          );
-      const editOf = new Map(edits.rows.map((r) => [r.group_capture_id, r.capture_id]));
-      const targets = captureIds.map((id) => editOf.get(id) ?? id);
-      // Any other photo takes its linked versions with it: left behind, they'd stay hidden under a
-      // photo that's gone. They share its deleted_at, so a restore brings them back together.
-      const versions = await client.query<{ capture_id: string }>(
-        `SELECT capture_id FROM capture_versions WHERE group_capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked'`,
-        [targets, userId],
-      );
-      const all = [...new Set([...targets, ...versions.rows.map((r) => r.capture_id)])];
-      await handBackShownVersionsTx(client, userId, all, recropSpecies);
-      const res = await client.query<{ id: string }>(
-        `UPDATE captures_all SET deleted_at = now(), pending_delete_raw = $1
-         WHERE id = ANY($2::uuid[]) AND user_id = $3 AND deleted_at IS NULL RETURNING id`,
-        [deleteRaw, all, userId],
-      );
-      const ids = res.rows.map((r) => r.id);
-      await syncCollectedState(client, userId, ids);
-      // Soft delete leaves user_species.cover_photo_id alone, so without this a trashed featured
-      // photo stays the species cover and every card that reads it shows a missing thumbnail.
-      recropSpecies.push(...(await repointCoversOffTrashedCaptures(client, userId, ids)));
-      const gone = new Set(ids);
-      return { deleted: captureIds.filter((id, i) => gone.has(targets[i]!)), trashedIds: ids };
-    });
-    if (result.trashedIds.length > 0) invalidateUserVectors(userId);
-    for (const speciesId of recropSpecies) ensureDefaultCardCropLater(userId, speciesId);
-    return result;
-  }
-
-  /** Un-trashes captures in one transaction, clearing deleted_at and the pending RAW delete.
-   *  Returns the ids restored. One at a time inside it, so each cover check sees the captures
-   *  restored before it exactly as a single restore would. */
-  async function restoreCaptures(userId: string, captureIds: string[]): Promise<string[]> {
-    const recropSpecies: string[] = [];
-    const requested = new Set(captureIds);
-    const restored = await withTransaction(async (client) => {
-      // A version restored on its own brings back the photo it belongs to: left in the Trash, the
-      // version would stay hidden under it for good.
-      const groups = await client.query<{ id: string }>(
-        `SELECT g.id FROM capture_versions cv JOIN captures_all g ON g.id = cv.group_capture_id
-         WHERE cv.capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND g.deleted_at IS NOT NULL`,
-        [captureIds, userId],
-      );
-      const photos = [...new Set([...captureIds, ...groups.rows.map((r) => r.id)])];
-      // The versions trashed with a photo come back with it.
-      const versions = await client.query<{ id: string }>(
-        `SELECT v.id FROM capture_versions cv
-         JOIN captures_all v ON v.id = cv.capture_id JOIN captures_all g ON g.id = cv.group_capture_id
-         WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked'
-           AND v.deleted_at IS NOT NULL AND v.deleted_at = g.deleted_at`,
-        [photos, userId],
-      );
-      const ids: string[] = [];
-      for (const captureId of new Set([...photos, ...versions.rows.map((r) => r.id)])) {
-        const res = await client.query(
-          `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
-          [captureId, userId],
-        );
-        if ((res.rowCount ?? 0) === 0) continue;
-        // Before the cover, which only comes back for a species counted as collected.
-        await syncCollectedState(client, userId, [captureId]);
-        recropSpecies.push(...(await restoreCoversForCapture(client, userId, captureId)));
-        ids.push(captureId);
-      }
-      // An edit deleted from over its RAW is shown again in its place, as before the delete.
-      const edits = await client.query<{ group_capture_id: string; capture_id: string }>(
-        `SELECT DISTINCT ON (cv.group_capture_id) cv.group_capture_id, cv.capture_id FROM capture_versions cv
-         JOIN captures_all g ON g.id = cv.group_capture_id AND g.deleted_at IS NULL
-         WHERE cv.capture_id = ANY($1::uuid[]) AND cv.state = 'linked'
-           AND NOT EXISTS (SELECT 1 FROM capture_versions d WHERE d.group_capture_id = cv.group_capture_id AND d.state = 'linked' AND d.displayed)
-           AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
-           AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')
-         ORDER BY cv.group_capture_id, cv.capture_id`,
-        [ids],
-      );
-      for (const r of edits.rows) await showVersionTx(client, r.group_capture_id, r.capture_id, recropSpecies);
-      return ids;
-    });
-    if (restored.length > 0) invalidateUserVectors(userId);
-    for (const speciesId of new Set(recropSpecies)) ensureDefaultCardCropLater(userId, speciesId);
-    return restored.filter((id) => requested.has(id));
-  }
 
   /** RAW-only captures among these whose edit is a linked version: their RAW stays unless asked.
    *  Worked out for a whole purge before any of it is deleted, since deleting either side of a

@@ -8,10 +8,11 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
 import type { CullMarksOption } from "@lifer/shared";
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { requireAuth } from "../auth/session.js";
+import { restoreCaptures, trashCaptures } from "../captures/trash.js";
 import { sendFilePreview } from "../lib/filePreview.js";
 import { createJob, runningJobNames } from "../lib/job.js";
 import { Nullable, Uuid, replies, withSchemas } from "../lib/schema.js";
@@ -115,8 +116,9 @@ interface Row {
   organize: boolean;
   foreign_folder: boolean;
   cull_option: CullMarksOption;
+  import_batch_id: string | null;
 }
-const ROW_COLUMNS = `id, user_id, path, root, volume_id, volume_relative_path, volume_walk, organize, foreign_folder, cull_option`;
+const ROW_COLUMNS = `id, user_id, path, root, volume_id, volume_relative_path, volume_walk, organize, foreign_folder, cull_option, import_batch_id`;
 
 /** Where a row's file is now; null while its drive or folder isn't connected; "gone" when the
  *  drive is there but the file isn't. */
@@ -154,6 +156,9 @@ async function attachRawTwin(userId: string, photoPath: string, ctx: ImportConte
       );
     }
 }
+
+// Undos in progress: no retry pass starts under one.
+let undoing = 0;
 
 // Files being tried right now, by the retry or a pick, so one file is never imported twice at once.
 const busy = new Set<string>();
@@ -194,6 +199,14 @@ async function tryAgain(
     if (where.path !== row.path) await pool.query(`DELETE FROM set_aside_files WHERE id = $1`, [row.id]);
     await noteOutcome(row.user_id, where.path, outcome, ctx, versions);
     if (outcome.status === "recovered") await attachRawTwin(row.user_id, where.path, ctx);
+    if (row.import_batch_id && "captureId" in outcome && outcome.captureId) {
+      // Imported again after an undo: its capture comes back from the Trash.
+      if (outcome.status !== "recovered") await restoreCaptures(row.user_id, [outcome.captureId]);
+      await pool.query(
+        `UPDATE set_aside_import_batch_files SET capture_id = $3 WHERE batch_id = $1 AND set_aside_id = $2`,
+        [row.import_batch_id, row.id, outcome.captureId],
+      );
+    }
     return outcome.status;
   } finally {
     busy.delete(where.path);
@@ -258,7 +271,7 @@ export async function retrySetAside(): Promise<{ imported: number } | null> {
 
 // Starts a pass when a file tried with older rules or an older catalog can be reached.
 async function tick(): Promise<void> {
-  if (retryJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
+  if (undoing > 0 || retryJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
   const versions = await currentVersions();
   const places = await pool.query<Row>(
     `SELECT DISTINCT ON (root, volume_id) ${ROW_COLUMNS} FROM set_aside_files WHERE ${STALE}`,
@@ -328,9 +341,10 @@ const SetAsideFile = Type.Object({
 const PAGE = 50;
 
 // Already in Lifer or ignored since (another import, a drop): not worth listing, and the next
-// retry forgets them.
+// retry forgets them. A photo in the Trash (an undone import) is listed again.
 const STILL_SET_ASIDE = `f.user_id = $1
-  AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash)
+  AND NOT EXISTS (SELECT 1 FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id
+    WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash AND c.deleted_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
 
 const STATUSES = {
@@ -350,16 +364,91 @@ export async function setAsideCount(userId: string, kind: Kind = "review"): Prom
 }
 
 /** Hands photos left out as not wildlife back to the import, unchecked: they're tried in the
- *  background (filed when a species matches, else listed for review). Returns how many. */
-export async function importAnyway(userId: string, ids: string[] | null, kind: Kind | null): Promise<number> {
-  const res = await pool.query(
-    `UPDATE set_aside_files SET status = 'unrecognized', wildlife_checked = true, looks_like = NULL, matcher_version = 0
-      WHERE user_id = $1 AND status IN ('not_wildlife', 'maybe_wildlife')
-        AND ($2::uuid[] IS NULL OR id = ANY($2)) AND ($3::text[] IS NULL OR status = ANY($3))`,
-    [userId, ids, kind ? STATUSES[kind] : null],
-  );
-  if (res.rowCount) retrySoon();
-  return res.rowCount ?? 0;
+ *  background (filed when a species matches, else listed for review). Recorded as one batch, so
+ *  undoImportAnyway can take it back. */
+export async function importAnyway(
+  userId: string,
+  ids: string[] | null,
+  kind: Kind | null,
+): Promise<{ queued: number; batchId: string | null }> {
+  const result = await withTransaction(async (client) => {
+    // Undo is offered right after, so a day's batches are plenty.
+    await client.query(
+      `DELETE FROM set_aside_import_batches WHERE user_id = $1 AND created_at < now() - interval '1 day'`,
+      [userId],
+    );
+    const batch = await client.query<{ id: string }>(
+      `INSERT INTO set_aside_import_batches (user_id) VALUES ($1) RETURNING id`,
+      [userId],
+    );
+    const batchId = batch.rows[0].id;
+    const res = await client.query(
+      `WITH picked AS (
+         SELECT * FROM set_aside_files
+          WHERE user_id = $1 AND status IN ('not_wildlife', 'maybe_wildlife')
+            AND ($2::uuid[] IS NULL OR id = ANY($2)) AND ($3::text[] IS NULL OR status = ANY($3))
+          FOR UPDATE),
+       kept AS (
+         INSERT INTO set_aside_import_batch_files (batch_id, set_aside_id, snapshot)
+         SELECT $4, id, to_jsonb(picked) FROM picked)
+       UPDATE set_aside_files f
+          SET status = 'unrecognized', wildlife_checked = true, looks_like = NULL, matcher_version = 0,
+              import_batch_id = $4
+         FROM picked WHERE f.id = picked.id`,
+      [userId, ids, kind ? STATUSES[kind] : null, batchId],
+    );
+    const queued = res.rowCount ?? 0;
+    if (queued === 0) await client.query(`DELETE FROM set_aside_import_batches WHERE id = $1`, [batchId]);
+    return { queued, batchId: queued > 0 ? batchId : null };
+  });
+  if (result.queued) retrySoon();
+  return result;
+}
+
+/** Takes back one "Import anyway": stops its import, moves the photos it added to the Trash (their
+ *  files stay where they are) and leaves every photo out again as before. Null when there's no
+ *  such batch. */
+export async function undoImportAnyway(
+  userId: string,
+  batchId: string,
+): Promise<{ restored: number; trashed: number } | null> {
+  const owned = await pool.query(`SELECT 1 FROM set_aside_import_batches WHERE id = $1 AND user_id = $2`, [
+    batchId,
+    userId,
+  ]);
+  if (owned.rows.length === 0) return null;
+  undoing++;
+  try {
+    retryJob.cancel();
+    await retryJob.settled();
+    const made = await pool.query<{ capture_id: string }>(
+      `SELECT capture_id FROM set_aside_import_batch_files WHERE batch_id = $1 AND capture_id IS NOT NULL`,
+      [batchId],
+    );
+    const { trashedIds } = await trashCaptures(
+      userId,
+      made.rows.map((r) => r.capture_id),
+      false,
+    );
+    const restored = await withTransaction(async (client) => {
+      await client.query(
+        `DELETE FROM set_aside_files f USING set_aside_import_batch_files b
+          WHERE b.batch_id = $1 AND f.user_id = $2 AND (f.id = b.set_aside_id OR f.path = b.snapshot->>'path')`,
+        [batchId, userId],
+      );
+      const res = await client.query(
+        `INSERT INTO set_aside_files
+         SELECT (jsonb_populate_record(NULL::set_aside_files, snapshot)).* FROM set_aside_import_batch_files
+          WHERE batch_id = $1`,
+        [batchId],
+      );
+      await client.query(`DELETE FROM set_aside_import_batches WHERE id = $1`, [batchId]);
+      return res.rowCount ?? 0;
+    });
+    return { restored, trashed: trashedIds.length };
+  } finally {
+    undoing--;
+  }
 }
 
 export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
@@ -478,13 +567,40 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           },
           { additionalProperties: false },
         ),
-        response: replies(Type.Object({ queued: Type.Integer({ description: "Photos handed back to the import" }) })),
+        response: replies(
+          Type.Object({
+            queued: Type.Integer({ description: "Photos handed back to the import" }),
+            batchId: Nullable(Uuid({ description: "Undoes this import: POST .../import-anyway/:batchId/undo" })),
+          }),
+        ),
       },
     },
     async (request, reply) => {
       const { ids, kind } = request.body;
       if (!ids && !kind) return reply.code(400).send({ error: "Pick photos or a group" });
-      return { queued: await importAnyway(request.user!.id, ids ?? null, kind ?? null) };
+      return importAnyway(request.user!.id, ids ?? null, kind ?? null);
+    },
+  );
+
+  // Undo of one "Import anyway", even while its import is still running.
+  app.post(
+    "/library/set-aside/import-anyway/:batchId/undo",
+    {
+      preValidation: requireAuth,
+      schema: {
+        params: Type.Object({ batchId: Uuid() }),
+        response: replies(
+          Type.Object({
+            restored: Type.Integer({ description: "Photos left out again" }),
+            trashed: Type.Integer({ description: "Photos the import had added, now in the Trash" }),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const undone = await undoImportAnyway(request.user!.id, request.params.batchId);
+      if (!undone) return reply.code(404).send({ error: "Nothing to undo" });
+      return undone;
     },
   );
 

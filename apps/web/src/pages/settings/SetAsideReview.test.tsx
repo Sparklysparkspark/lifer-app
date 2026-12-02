@@ -127,4 +127,29 @@ describe("Photos without wildlife", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import all 3,214" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway", { kind: "notWildlife" }));
   });
+
+  it("offers an Undo that takes the whole import back", async () => {
+    const leftOut = { notWildlife: 2, maybeWildlife: 0 };
+    const landscape = { ...file("9", "/trip/IMG_9.jpg"), status: "not_wildlife" as const };
+    get.mockResolvedValue({ total: 2, files: [landscape], leftOut });
+    post.mockImplementation(async (url: string) =>
+      url.endsWith("/undo") ? { restored: 2, trashed: 1 } : { queued: 2, batchId: "b1" },
+    );
+    toast.show.mockReset();
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/settings/library", state: { [OPEN_LEFT_OUT]: "notWildlife" } }]}>
+        <ToastContext.Provider value={toast}>
+          <SetAsideRow reloadKey={1} />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Import all 2" }));
+    await waitFor(() => expect(toast.show).toHaveBeenCalled());
+    const [message, options] = toast.show.mock.calls[0] as [string, { actions: { label: string; onClick(): void }[] }];
+    expect(message).toBe("2 photos sent to import");
+    expect(options.actions[0].label).toBe("Undo");
+    options.actions[0].onClick();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway/b1/undo"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("2 photos left out again"));
+  });
 });

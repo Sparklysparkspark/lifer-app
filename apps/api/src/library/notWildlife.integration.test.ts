@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A folder import leaves out photos with no wildlife: not filed, not set aside for review, kept
 // quietly so a rescan doesn't check them again, and imported anyway when the person asks.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -163,9 +163,11 @@ describe.skipIf(!url)("photos without wildlife", () => {
     const one = (await call("GET", "/api/library/set-aside?kind=notWildlife")).json().files[0];
     expect((await call("POST", "/api/library/set-aside/import-anyway", { ids: [one.id] })).json()).toEqual({
       queued: 1,
+      batchId: expect.any(String),
     });
     expect((await call("POST", "/api/library/set-aside/import-anyway", { kind: "maybeWildlife" })).json()).toEqual({
       queued: 1,
+      batchId: expect.any(String),
     });
     await setAside.retrySetAside();
     expect(checks.count).toBe(3);
@@ -177,5 +179,53 @@ describe.skipIf(!url)("photos without wildlife", () => {
     ]);
     expect(await setAside.setAsideCount(USER)).toBe(3);
     expect((await call("POST", "/api/library/set-aside/import-anyway", {})).statusCode).toBe(400);
+  });
+
+  it("undoes an import anyway: its photos go to the Trash and are left out again", async () => {
+    await photo("dusk.jpg", 40);
+    await walk();
+    const dusk = (await call("GET", "/api/library/set-aside?kind=notWildlife")).json().files[0];
+    expect(dusk.path).toMatch(/dusk\.jpg$/);
+    // Tagged since, so importing it now files it as the heron.
+    await exiftool.write(dusk.path, { "XMP-dc:Subject": ["Notwild Test Heron"] } as WriteTags, {
+      writeArgs: ["-overwrite_original"],
+    });
+    const captures = async () =>
+      (
+        await db.query<{ id: string; trashed: boolean }>(
+          `SELECT c.id, c.deleted_at IS NOT NULL AS trashed FROM captures_all c JOIN originals o ON o.capture_id = c.id
+            WHERE o.user_id = $1 AND o.ref = $2`,
+          [USER, dusk.path],
+        )
+      ).rows;
+
+    const { batchId } = (await call("POST", "/api/library/set-aside/import-anyway", { ids: [dusk.id] })).json();
+    await setAside.retrySetAside();
+    const [made] = await captures();
+    expect(made).toMatchObject({ trashed: false });
+
+    expect((await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`)).json()).toEqual({
+      restored: 1,
+      trashed: 1,
+    });
+    expect(await captures()).toEqual([{ id: made.id, trashed: true }]);
+    expect(existsSync(dusk.path)).toBe(true);
+    const leftOut = (await call("GET", "/api/library/set-aside?kind=notWildlife")).json();
+    expect(leftOut.files.map((f: { id: string }) => f.id)).toEqual([dusk.id]);
+    expect((await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`)).statusCode).toBe(404);
+
+    // Undone before its import ran: nothing is imported later.
+    const again = (await call("POST", "/api/library/set-aside/import-anyway", { kind: "notWildlife" })).json();
+    expect((await call("POST", `/api/library/set-aside/import-anyway/${again.batchId}/undo`)).json()).toMatchObject({
+      restored: 1,
+    });
+    await setAside.retrySetAside();
+    expect(await captures()).toEqual([{ id: made.id, trashed: true }]);
+
+    // Imported once more: the same photo comes back from the Trash.
+    await call("POST", "/api/library/set-aside/import-anyway", { ids: [dusk.id] });
+    await setAside.retrySetAside();
+    expect(await captures()).toEqual([{ id: made.id, trashed: false }]);
+    expect((await call("GET", "/api/library/set-aside?kind=notWildlife")).json().total).toBe(0);
   });
 });

@@ -455,8 +455,23 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
   async function importAnyway(key: string, body: { ids: string[] } | { kind: LeftOutKind }) {
     setBusy(key);
     try {
-      const { queued } = await api.post("/library/set-aside/import-anyway", body);
-      toast.success(t("settings.reimport.leftOut.queued", { count: queued }));
+      const { queued, batchId } = await api.post("/library/set-aside/import-anyway", body);
+      const undo = async (id: string) => {
+        try {
+          const { restored } = await api.post(
+            apiPath("/library/set-aside/import-anyway/{batchId}/undo", { batchId: id }),
+          );
+          toast.success(t("settings.reimport.leftOut.undone", { count: restored }));
+        } catch (err) {
+          toast.error(errorMessage(err, t("settings.reimport.leftOut.undoFailed")));
+        }
+        refreshReviewCount();
+        await Promise.all([load(), onChanged()]);
+      };
+      toast.show(t("settings.reimport.leftOut.queued", { count: queued }), {
+        tone: "success",
+        ...(batchId && { actions: [{ label: t("common.undo"), onClick: () => void undo(batchId) }] }),
+      });
       refreshReviewCount();
       await Promise.all([load(), onChanged()]);
     } catch (err) {
