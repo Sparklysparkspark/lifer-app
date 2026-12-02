@@ -170,14 +170,16 @@ Identify with Lifer can ship at any point.
 - Lightroom versions: the SDK is stable but the `.lrcat` schema isn't. Reading stays defensive, as
   today.
 
-## Decisions needed
+## Decided 2026-12-02
 
-1. **Who wins a conflict?** Recommendation: newest change wins per field, with ties going to
-   Lightroom (table above).
-2. **Deletions.** Recommendation: never sent across. A Lifer deletion leaves a "Lifer > Removed"
-   keyword in Lightroom. A photo removed from the catalogue just leaves the scope.
-3. **New Lifer photos into Lightroom: automatic or reviewed?** Recommendation: automatic once the
-   person agrees at setup. They land in the matching collection, plus "Added by Lifer" for the first
-   month so they're easy to check.
-4. **Keywords in the person's tree, or Lifer's own?** Recommendation: the person's tree when Lifer finds
-   the species or its family in it, and Lifer's layout otherwise. Their tree is what they search by.
+1. **Conflicts:** the newest change wins per field; an exact tie goes to Lightroom.
+2. **Deletions are mirrored**, as people expect, with Lifer's 7-day Trash as the safety net. A photo
+   removed from the catalogue (in scope) goes to Lifer's Trash. A photo deleted in Lifer is removed
+   from the catalogue through the plugin if the SDK allows removing photos; if it doesn't (to verify
+   against Adobe's SDK docs before building), the plugin rejects it and adds it to a "Deleted in
+   Lifer" collection so Delete Rejected Photos clears it in one step. Files are never deleted by the
+   plugin; Lifer's own Trash rules handle files.
+3. **New Lifer photos go into Lightroom automatically** once the person agrees at setup, into the
+   matching folder and collection, plus "Added by Lifer" for the first month.
+4. **Keywords go into the person's own tree** where it has the species or its family, Lifer's layout
+   otherwise.
