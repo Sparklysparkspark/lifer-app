@@ -595,6 +595,10 @@ this order, so the republish carries it all. Ask the maintainer before running a
    simulation on the current rows moves about 52,000 Rare and 102,000 Legendary regional rows to
    Epic. In the preview, Cougar in Canada and Ocelot in Costa Rica should be Epic; Wolverine in
    Canada and Jaguar in Costa Rica stay Legendary.
+   Frequently logged birds (added 2026-12-02): a bird is also Common at 15% of the top five's
+   records when logged at least 5 times per 1,000 bird records (`BIRD_FREQUENT_RELATIVE`,
+   `BIRD_FREQUENT_RATE`). No stored tier reflects it until this stage re-runs; the new anchors
+   (Long-tailed Tit, Song Thrush, Eurasian Moorhen Common in France) fail the gate until then.
 8. **Reference photo kinds (migration 189).** The `vectors` stage of the refresh command scores every
    reference photo as a portrait or not (eggs, nests, specimens, drawings, maps...) and swaps a main
    photo that isn't a portrait for the species' best portrait. It only scores rows that have no

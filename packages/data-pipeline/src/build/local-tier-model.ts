@@ -88,6 +88,11 @@ export const TIER_RATE_BANDS: Record<TierGroup, readonly [number, number, number
  *  Each edge is 4 to 6 times below the one before. Legendary, under 1 in 1,000, is a species with
  *  a handful of recent records in the whole place; Epic is the hard but findable stretch above it. */
 export const RELATIVE_BANDS = [0.5, 0.08, 0.02, 0.005, 0.001] as const;
+/** Birds are also Common from this share of the top five when logged at least this often per
+ *  1,000 bird records: everyday birds are logged far less often than the handful at the top of
+ *  every checklist, so a frequently logged bird is common even when it trails them. */
+export const BIRD_FREQUENT_RELATIVE = 0.15;
+export const BIRD_FREQUENT_RATE = 5;
 /** At this share of the most-recorded species it stays Common whatever else applies. */
 export const RELATIVE_GUARD = 0.8;
 /** Mammals, reptiles, amphibians and fish are rated the same way on iNaturalist photos, with one
@@ -358,7 +363,8 @@ export function tierFromInputs(input: TierInput): TierResult {
   if (source === "gbif" && effort! < THIN_EFFORT_RECORDS)
     return { tier: null, reason: "thin_data", explain: { ...explainBase, base: null, steps: [], guard: false } };
 
-  const base = relative != null ? relativeTier(relative) : baseTier(group, rate);
+  const frequentBird = group === "birds" && relative != null && relative >= BIRD_FREQUENT_RELATIVE && rate >= BIRD_FREQUENT_RATE;
+  const base = frequentBird ? "common" : relative != null ? relativeTier(relative) : baseTier(group, rate);
   const [commonEdge] = TIER_RATE_BANDS[group];
   if (relative != null ? relative >= RELATIVE_GUARD : rate >= STRONG_EVIDENCE_MULTIPLE * commonEdge) {
     return { tier: "common", reason: "rated", explain: { ...explainBase, base, steps: [], guard: true } };

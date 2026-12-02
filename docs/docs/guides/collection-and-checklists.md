@@ -192,7 +192,7 @@ Rarity is **how hard a species is to find and photograph** in a place. There are
 | Rarity         | What it means                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
 | **Common**     | An everyday species, seen anywhere, anytime (House Sparrows, Mallards, crows).                             |
-| **Occasional** | Findable with a little effort in the right habitat (an Osprey over a lake, a Great Blue Heron in a marsh). |
+| **Occasional** | Findable with a little effort in the right habitat (an Osprey over a lake). |
 | **Uncommon**   | Needs a dedicated search. It won't turn up on a casual outing.                                             |
 | **Rare**       | Needs travel and patience. Getting a shot is a notable achievement.                                        |
 | **Epic**       | Needs a dedicated trip and some luck. A highlight of years in the field.                                   |
@@ -213,8 +213,8 @@ Next to the pills a card can show one [badge](#badges). The smallest card size h
 
 ### How rarity is worked out {#how-a-tier-is-worked-out}
 
-- In each province or state, a species is compared with the most-reported species of its group there (the average of the top five). Birds are rated on eBird and GBIF sightings; mammals, reptiles, amphibians and fish on iNaturalist research-grade photos, with an allowance for famous animals people photograph far more often than they find them (a Jaguar). Reported about half as often as the top species or more is Common; the other levels follow at about 1 in 12, 1 in 50 and 1 in 330.
-- The same species can differ from place to place. Great Blue Herons are Common in Florida, where they stand on every pond, and Occasional in most other states.
+- In each province or state, a species is compared with the most-reported species of its group there (the average of the top five). Birds are rated on eBird and GBIF sightings; mammals, reptiles, amphibians and fish on iNaturalist research-grade photos, with an allowance for famous animals people photograph far more often than they find them (a Jaguar). Reported about half as often as the top species or more is Common; so is a bird reported at least 15% as often that makes up 1 in 200 bird sightings or more, since everyday birds trail the few on every checklist. The other levels follow at about 1 in 12, 1 in 50, 1 in 200 and 1 in 1,000.
+- The same species can differ from place to place. Ospreys are Common in Florida, where they fish every coast, and Occasional or Uncommon in many inland states.
 - A **country's** rarity is its easiest well-surveyed province: where you'd go to find it.
 - A **vagrant** (records bunched into a year or two, far from its usual range) is Legendary there, with a **Vagrant here** badge. An **introduced** species with an established population is rated like any other, with an **Introduced here** badge.
 - Open **Rarity** in a card's menu to see the numbers behind it. Under **Your rarity** you can set a different rarity if you know better; its menu then shows "(yours)".

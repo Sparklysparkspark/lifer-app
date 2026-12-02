@@ -70,12 +70,12 @@ describe("tierFromInputs anchors", () => {
     expect(tierFromInputs({ ...base, traits: { iucnStatus: "endangered" } }).tier).toBe(tierFromInputs({ ...base, traits: {} }).tier);
   });
 
-  it("rates birds against the place's most-reported birds: Mallard common, Great Blue Heron not", () => {
-    // British Columbia: top five birds average about 30 per 1,000 bird records.
-    const bc = { taxonClass: "aves", effort: 1_000_000, referenceRecords: 30_000, recentDistinctYears: 15 };
-    expect(tierFromInputs({ ...bc, records: 24_700 }).tier).toBe("common");
-    expect(tierFromInputs({ ...bc, records: 12_100 }).tier).toBe("occasional");
-    expect(tierFromInputs({ ...bc, records: 12_100 }).explain?.relative).toBeCloseTo(0.4, 1);
+  it("rates birds against the place's most-reported birds", () => {
+    // Top five birds average about 10 per 1,000 bird records.
+    const place = { taxonClass: "aves", effort: 1_000_000, referenceRecords: 10_000, recentDistinctYears: 15 };
+    expect(tierFromInputs({ ...place, records: 8_000 }).tier).toBe("common");
+    expect(tierFromInputs({ ...place, records: 4_000 }).tier).toBe("occasional");
+    expect(tierFromInputs({ ...place, records: 4_000 }).explain?.relative).toBeCloseTo(0.4, 1);
   });
 
   it("doesn't dilute a species-rich place's everyday birds", () => {
@@ -205,6 +205,35 @@ describe("epic band", () => {
     const r = tierFromInputs({ taxonClass: "aves", records: 100, effort: CR_BIRD_EFFORT, referenceRecords: 10_000, recentDistinctYears: 15, concentrationRatio: 0.05 });
     expect(r.explain?.base).toBe("rare");
     expect(r.tier).toBe("epic");
+  });
+});
+
+describe("frequently logged birds", () => {
+  // Top five birds average 40 per 1,000 bird records.
+  const bird = (records: number, extra: object = {}) =>
+    tierFromInputs({ taxonClass: "aves", records, effort: 1_000_000, referenceRecords: 40_000, recentDistinctYears: 15, ...extra });
+
+  it("are Common from 15% of the top five when logged at least 5 times per 1,000 bird records", () => {
+    expect(bird(6_000)).toMatchObject({ tier: "common", explain: { base: "common", relative: 0.15, rate: 6 } });
+    expect(bird(5_999).tier).toBe("occasional");
+  });
+
+  it("need the rate as well as the share", () => {
+    // 25% of a top five at 20 per 1,000: 5 per 1,000 is Common, just under it is not.
+    const quieter = { referenceRecords: 20_000 };
+    expect(bird(5_000, quieter).tier).toBe("common");
+    expect(bird(4_999, quieter).tier).toBe("occasional");
+  });
+
+  it("still take steps, like any Common bird", () => {
+    const weeklyFrequency = Array.from({ length: 52 }, (_, w) => (w < 8 ? 100 : 0));
+    expect(bird(10_000, { weeklyFrequency })).toMatchObject({ tier: "occasional", explain: { base: "common" } });
+  });
+
+  it("leaves other groups on their own bands", () => {
+    // A mammal at 30% of the most-photographed and 30 per 1,000 photos stays Occasional.
+    const r = tierFromInputs({ taxonClass: "mammalia", records: null, effort: null, inatRecords: 300, inatEffort: 10_000, referencePhotos: 1_000, referenceInterest: 1_000, interest: 1_000 });
+    expect(r.tier).toBe("occasional");
   });
 });
 
