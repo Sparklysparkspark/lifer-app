@@ -13,7 +13,7 @@ import type { SmartStatus } from "../search/smartSearch";
 import { photoCount } from "../store/library";
 import { useNav } from "../navigation/types";
 import { NO_CAP, THUMB_CAPS, type AppearancePref } from "../store/settings";
-import { GroupFooter, GroupHeader, InsetGroup, ListRow, ProgressBar, Screen, SwitchRow } from "../ui";
+import { GroupFooter, GroupHeader, InsetGroup, ListRow, ProgressBar, Screen, StepSliderRow, SwitchRow } from "../ui";
 import { NAME_ORDER_LABEL } from "../labels";
 
 const APPEARANCES: { id: AppearancePref; label: string }[] = [
@@ -309,7 +309,6 @@ export function SettingsScreen() {
         <ListRow
           title={t("settings.photoCache")}
           subtitle={t("settings.cacheUsed", { used: bytes(data?.usage.thumb ?? 0) })}
-          value={capText(app.settings.thumbCapBytes)}
           chevron={false}
         />
         <ListRow title={t("settings.clearCache")} destructive onPress={() => confirmClear("thumbs")} chevron={false} />
@@ -320,16 +319,14 @@ export function SettingsScreen() {
           onChange={(v) => void app.updateSettings({ wifiOnly: v })}
         />
       </InsetGroup>
-      <GroupHeader text={t("settings.cacheSize")} />
       <InsetGroup>
-        {THUMB_CAPS.map((c) => (
-          <ListRow
-            key={c}
-            title={capText(c)}
-            selected={app.settings.thumbCapBytes === c}
-            onPress={() => void app.updateSettings({ thumbCapBytes: c })}
-          />
-        ))}
+        <StepSliderRow
+          label={t("settings.cacheSize")}
+          steps={THUMB_CAPS}
+          value={app.settings.thumbCapBytes as (typeof THUMB_CAPS)[number]}
+          format={capText}
+          onChange={(c) => void app.updateSettings({ thumbCapBytes: c })}
+        />
       </InsetGroup>
 
       <GroupHeader text={t("settings.showcase")} />

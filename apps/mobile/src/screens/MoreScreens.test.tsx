@@ -86,7 +86,10 @@ describe("SettingsScreen", () => {
     await waitFor(async () => expect((await loadSettings(h.db)).appearance).toBe("sunlight"));
     await fireEvent.press(screen.getByRole("button", { name: "Scientific" }));
     await waitFor(async () => expect((await loadSettings(h.db)).nameOrder).toBe("scientific"));
-    await fireEvent.press(screen.getByRole("button", { name: "2.0 GB" }));
+    // The cache size is a slider snapping to steps: one step up from the 1 GB default is 2 GB.
+    const cap = screen.getByLabelText("Keep up to");
+    expect(cap.props.accessibilityValue).toEqual({ text: "1.0 GB" });
+    await fireEvent(cap, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
     await waitFor(async () => expect((await loadSettings(h.db)).thumbCapBytes).toBe(2 * 1024 ** 3));
   });
 });

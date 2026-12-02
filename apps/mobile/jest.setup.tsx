@@ -25,6 +25,15 @@ jest.mock("expo-symbols", () => ({
 }));
 type MockAction = { id: string; title: string; subactions?: MockAction[] };
 // The native menu as plain buttons, one per action, so tests press entries by name.
+// Native sliders: a plain view in tests; the row itself is adjustable for VoiceOver and tests.
+jest.mock("@expo/ui/swift-ui", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { Host: View, Slider: () => null };
+});
+jest.mock("@expo/ui/jetpack-compose", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { Host: View, Slider: () => null };
+});
 jest.mock("@expo/ui/community/menu", () => {
   const { Text, View } = jest.requireActual<typeof import("react-native")>("react-native");
   const flat = (as: MockAction[]): MockAction[] => as.flatMap((a) => (a.subactions ? flat(a.subactions) : [a]));

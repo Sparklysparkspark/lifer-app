@@ -25,6 +25,7 @@ export { CoverCard } from "./CoverCard";
 export { CroppedImage } from "./CroppedImage";
 export { SpeciesRow } from "./SpeciesRow";
 export { StatTile } from "./StatTile";
+export { StepSliderRow } from "./StepSliderRow";
 export { SwitchRow } from "./SwitchRow";
 export { Tap, type TapAction } from "./Tap";
 export { TextField } from "./TextField";
