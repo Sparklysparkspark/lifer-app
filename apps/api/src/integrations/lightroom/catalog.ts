@@ -294,7 +294,7 @@ const within = (outer: string, inner: string) => {
   return `${pathKey(inner)}/`.startsWith(o);
 };
 
-/** Folders to add for the photos not in Lifer: the chosen folder holding each, else its own, nested ones dropped. */
+/** Folders to import the photos not in Lifer from: the chosen folder holding each, else its own, nested ones dropped. */
 export function foldersToAdd(files: string[], chosen: string[]): string[] {
   const roots = chosen.map((f) => path.normalize(f).replace(/[\\/]+$/, ""));
   const dirs = [

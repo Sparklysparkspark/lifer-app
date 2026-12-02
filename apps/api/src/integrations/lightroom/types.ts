@@ -53,7 +53,7 @@ export interface ChangeSet {
   unmapped: Unmapped[];
   /** Lightroom photos whose files aren't in Lifer, for in-place import. */
   notInLifer: string[];
-  /** The folders to add for them: a chosen folder that holds them, else each one's own. */
+  /** The folders to import them from: a chosen folder that holds them, else each one's own. */
   addFolders: string[];
   /** Lightroom photos a folder import left out because they show no wildlife. */
   noWildlife: number;

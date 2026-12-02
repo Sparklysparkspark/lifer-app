@@ -8,7 +8,7 @@ you change in Lightroom shows up in Lifer, and what Lifer adds or learns shows u
 
 - **Catalogue import** (`apps/api/src/integrations/lightroom/catalog.ts`): reads the `.lrcat`
   read-only (a temporary copy while Lightroom has it open). It brings in ratings, flags, keywords,
-  places, collections as albums and smart collections, and "Add their folders". It runs once, when the
+  places, collections as albums and smart collections, and "Import their folders". It runs once, when the
   person asks.
 - **Which photos** (being built now): the import's scope step. It covers the whole catalogue, or chosen
   collections and/or folders, as a union, remembered per catalogue (`Scope` in `types.ts`).
