@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,7 @@ function Page({
   groupColor,
   species,
   focus,
+  overlay,
 }: {
   photoId: string;
   width: number;
@@ -32,6 +33,7 @@ function Page({
   groupColor: string;
   species?: HeroCover;
   focus?: { x: number; y: number };
+  overlay?: ReactNode;
 }) {
   const { t } = useTranslation();
   const isCover = species?.cover === photoId;
@@ -66,6 +68,7 @@ function Page({
           <Icon name={groupIcon} size={120} color={groupColor} weight="regular" />
         </View>
       )}
+      {overlay}
     </View>
   );
 }
@@ -79,6 +82,7 @@ export function HeroPager({
   species,
   onOpen,
   focus,
+  coverOverlay,
 }: {
   ids: string[];
   /** Subject points (0 to 1) of reference photos, by id. */
@@ -88,6 +92,8 @@ export function HeroPager({
   groupColor: string;
   species?: HeroCover;
   onOpen?: (photoId: string) => void;
+  /** Drawn on the card photo's page while it is the page showing (the cover clip's sound button). */
+  coverOverlay?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
@@ -118,11 +124,12 @@ export function HeroPager({
         horizontal
         pagingEnabled
         keyExtractor={(i) => i}
+        extraData={page}
         showsHorizontalScrollIndicator={false}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
-        renderItem={({ item }) => {
-          const page = (
+        renderItem={({ item, index }) => {
+          const content = (
             <Page
               photoId={item}
               width={width}
@@ -131,14 +138,15 @@ export function HeroPager({
               groupColor={groupColor}
               species={species}
               focus={focus?.[item]}
+              overlay={index === page && species?.cover === item ? coverOverlay : null}
             />
           );
           return onOpen ? (
             <Tap label={t("viewer.photoLabel")} role="imagebutton" onPress={() => onOpen(item)}>
-              {page}
+              {content}
             </Tap>
           ) : (
-            page
+            content
           );
         }}
       />

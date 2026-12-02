@@ -92,7 +92,7 @@ function SoundLoop({ uri }: { uri: string }) {
     pl.loop = true;
     pl.play();
   });
-  return <VideoView player={p} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />;
+  return <VideoView player={p} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
 }
 
 /** The species page's speaker button for a cover that kept its sound: sound only after a tap. */

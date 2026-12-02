@@ -199,18 +199,18 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
         onOpen={(index) => nav.navigate("Viewer", { ids: all.map((x) => x.photoId), index })}
         header={
           <View>
-            <View>
-              <HeroPager
-                ids={heroIds}
-                height={HERO}
-                onOpen={openHero}
-                focus={photos.length ? undefined : references.focus}
-                species={cover ? { name: scientificName, cover, crop: species?.cardCrop ?? null } : undefined}
-                groupIcon={group.id as IconName}
-                groupColor={colors[group.color]}
-              />
-              {species?.coverClip && species.coverClipSound ? <CoverSoundButton loopKey={species.coverClip} /> : null}
-            </View>
+            <HeroPager
+              ids={heroIds}
+              height={HERO}
+              onOpen={openHero}
+              focus={photos.length ? undefined : references.focus}
+              species={cover ? { name: scientificName, cover, crop: species?.cardCrop ?? null } : undefined}
+              groupIcon={group.id as IconName}
+              groupColor={colors[group.color]}
+              coverOverlay={
+                species?.coverClip && species.coverClipSound ? <CoverSoundButton loopKey={species.coverClip} /> : null
+              }
+            />
             {credit ? (
               <Text style={{ color: colors.muted, fontSize: type.footnote.size, paddingHorizontal: 20, paddingTop: 6 }}>
                 {t("species.referenceCredit", { credit })}
