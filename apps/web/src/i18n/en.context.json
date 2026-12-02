@@ -588,7 +588,8 @@
       "duplicateSimilar": "Same as duplicateExact, for a near-duplicate.",
       "notWildlife": "{looksLike} is an English phrase from the image model, such as \"a car\".",
       "looksLike": "On an import row started from a species page: species matching thinks the photo shows {species}, a different species than the page's. Followed by the useSpecies button.",
-      "useSpecies": "Link button on an import row: change this photo's species to {species}, a species name."
+      "useSpecies": "Link button on an import row: change this photo's species to {species}, a species name.",
+      "matching": "Beside a spinner on an import review row whose species matching has not finished yet. Rows without it are ready to work on."
     },
     "rows": {
       "filed": "Toast after importing: how many photos went to how many species.",
@@ -603,7 +604,18 @@
       "tripHint": "Notice after an import. {name} is a trip whose dates the photos fall in, though they weren't added to it.",
       "unsupported": "Import screen, after picking or dropping files: some aren't a format Lifer imports (a GIF, a text file). {names} lists up to five file names, comma separated; {more} counts the rest.",
       "reassignFailed": "Error toast after importing a RAW file that belongs to a photo already in the library, when the user had picked a different species for it.",
-      "undoKept": "Notice after Undo of an import: some imported files joined photos that were already in the library, and Lifer couldn't tell which file to take off, so it changed nothing on those photos."
+      "undoKept": "Notice after Undo of an import: some imported files joined photos that were already in the library, and Lifer couldn't tell which file to take off, so it changed nothing on those photos.",
+      "matchingCount": "Part of the import summary line, e.g. \"200 files, 12 ready to import, 188 matching\": photos whose species matching is still running."
+    },
+    "pick": {
+      "label": "A switch beside the Import drop area. On: picked files and folders first show as a grid of thumbnails to choose from; only the chosen photos are matched and imported.",
+      "help": "Under the Pick photos first switch. Unchosen photos are not imported and not remembered as left out.",
+      "title": "Accessible name of the grid of photos waiting to be picked on the Import page.",
+      "empty": "Selection bar of the pick grid when nothing is chosen yet: how many photos it holds, then how to choose.",
+      "clear": "Link in the pick grid bar: empties the grid without importing anything.",
+      "match": "Primary button in the pick grid bar: runs species matching on the chosen photos and adds them to the review list below.",
+      "withRaw": "Caption under a pick grid tile that stands for a JPEG and its RAW of the same shot, e.g. \"IMG_0042.JPG + RAW\".",
+      "video": "Placeholder label on a pick grid tile for a video, which has no thumbnail there."
     },
     "move": {
       "label": "A switch beside the Import drop area, desktop app only. On: originals are moved to the system Trash after they're safely copied into the library.",

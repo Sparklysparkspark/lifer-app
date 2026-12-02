@@ -11,6 +11,8 @@ import Menu from "./Menu";
 // owns which menu is open; pass `null` as menuContent for closed tiles. Memoized: pass stable callbacks.
 function PhotoTile({
   photoId,
+  src,
+  placeholderLabel,
   alt,
   onOpen,
   selectMode,
@@ -36,6 +38,10 @@ function PhotoTile({
 }: {
   /** Null shows a placeholder, for an item whose file is gone. */
   photoId: string | null;
+  /** A photo not in the library yet (the import's pick grid): its image, used instead of
+   *  photoId's. Null shows the placeholder, with `placeholderLabel` (its format) on it. */
+  src?: string | null;
+  placeholderLabel?: string;
   alt: string;
   /** Defaults to "image". A video tile shows its poster frame and plays a muted preview on hover; a
    *  recording shows its waveform with a badge. */
@@ -123,7 +129,23 @@ function PhotoTile({
         className="relative block w-full overflow-hidden text-left"
         style={aspectRatio ? { aspectRatio } : undefined}
       >
-        {photoId === null ? (
+        {src !== undefined ? (
+          src ? (
+            <ProgressiveImg
+              thumbSrc={src}
+              fullSrc={src}
+              alt={alt}
+              style={cornerRadiusPx != null ? { borderRadius: cornerRadiusPx } : undefined}
+              className={imgClassName}
+            />
+          ) : (
+            <span
+              className={`flex h-full w-full items-center justify-center bg-surface-muted text-footnote font-medium uppercase text-muted ${cornerRadiusPx == null ? "rounded-control" : ""}`}
+            >
+              {placeholderLabel}
+            </span>
+          )
+        ) : photoId === null ? (
           <PhotoPlaceholder className={`h-full w-full ${cornerRadiusPx == null ? "rounded-control" : ""}`} />
         ) : isVideo && videoHovering ? (
           // A poster plus preload="auto" avoids a blank tile while the first frame decodes.

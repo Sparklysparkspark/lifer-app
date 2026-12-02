@@ -1438,6 +1438,7 @@
     "review": {
       "changeSpecies": "Click to change, or see other suggestions again",
       "findingSuggestions": "Finding species suggestions",
+      "matching": "Matching…",
       "suggestError": "Couldn't suggest a species for this one. Pick it by hand.",
       "remove": "Remove",
       "importAnyway": "Import anyway",
@@ -1533,6 +1534,7 @@
       "pickHint": "Assign a species to each one below, then import.",
       "filesCount": "{count, plural, one {{formatted} file} other {{formatted} files}}",
       "readyCount": "{formatted} ready to import",
+      "matchingCount": "{formatted} matching",
       "doneCount": "{formatted} imported",
       "notWildlifeCount": "{formatted} not wildlife",
       "markedCount": "{formatted} marked not wildlife",
@@ -1575,6 +1577,16 @@
       "paused": "Lifer paused the import with {free} free so your library isn't harmed. {imported, number} of {total, plural, one {# photo was imported} other {# photos were imported}}; the rest are still where they were. Free at least {toFree} and press Continue.",
       "full": "Your disk is too full to import with {free} free. Free at least {toFree} and press Continue.",
       "continue": "Continue"
+    },
+    "pick": {
+      "label": "Pick photos first",
+      "help": "See a folder as a grid and choose which photos to match. The rest stay where they are.",
+      "title": "Photos to pick from",
+      "empty": "{count, plural, one {{formatted} photo} other {{formatted} photos}}. Click, Shift-click or drag to choose.",
+      "clear": "Clear",
+      "match": "{count, plural, one {Match {formatted} photo} other {Match {formatted} photos}}",
+      "withRaw": "{name} + RAW",
+      "video": "Video"
     },
     "move": {
       "label": "Move photos into my library",

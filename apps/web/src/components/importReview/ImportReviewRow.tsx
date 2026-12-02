@@ -137,8 +137,12 @@ export default function ImportReviewRow({
                   {row.speciesId ? row.speciesLabel : t("import.rows.typeSpecies")}
                 </Button>
               )}
+              {/* Shown until this row's own match is in; rows without it are ready to work on. */}
               {row.isInspecting && !row.speciesId && (
-                <InlineSpinner size="xs" label={t("import.review.findingSuggestions")} />
+                <span role="status" className="inline-flex items-center gap-1 text-footnote text-muted">
+                  <InlineSpinner size="xs" />
+                  {t("import.review.matching")}
+                </span>
               )}
               {/* A RAW or an edit of a photo you already have, or the partner of one in this import,
                   takes that photo's species: nothing to compare. */}

@@ -159,12 +159,15 @@ describe("PhotoImportRows, picking a folder again", () => {
     expect(await screen.findByText("new.jpg")).toBeTruthy();
     expect(screen.getByText("2 of 3 files are already in Lifer, 1 is new")).toBeTruthy();
     expect(screen.queryByText("old1.jpg")).toBeNull();
-    await waitFor(() => expect(post.mock.calls.filter((c) => c[0] === "/uploads/inspect")).toHaveLength(1));
+    // Full checks: each photo also gets a quick one first.
+    const fullChecks = () =>
+      post.mock.calls.filter((c) => c[0] === "/uploads/inspect" && (c[1] as FormData).get("stage") !== "quick");
+    await waitFor(() => expect(fullChecks()).toHaveLength(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Show them" }));
     const list = screen.getByText("old1.jpg").closest("[data-known-row]") as HTMLElement;
     fireEvent.click(within(list).getByRole("button", { name: "Import anyway" }));
-    await waitFor(() => expect(post.mock.calls.filter((c) => c[0] === "/uploads/inspect")).toHaveLength(2));
+    await waitFor(() => expect(fullChecks()).toHaveLength(2));
     expect(screen.getByText("1 of 3 files is already in Lifer, 2 are new")).toBeTruthy();
   });
 

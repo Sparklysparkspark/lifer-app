@@ -6,6 +6,7 @@ import { api, apiPath, ApiError } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
 import { photosDeleted } from "../lib/resource";
 import { mapWithConcurrency } from "../lib/concurrency";
+import { createMatchQueue, type MatchQueue, type Pace } from "../lib/matchQueue";
 import { checkImportSpace, isDiskFullError, type ImportSpace } from "../lib/importSpace";
 import ImportSpaceNotice from "./importReview/ImportSpaceNotice";
 import {
@@ -75,11 +76,15 @@ import { ignore } from "../lib/ignore";
 import Switch from "./Switch";
 import ImportTripNote, { type OfferedTrip } from "./importReview/ImportTripNote";
 import ClearKnownFiles from "./importReview/ClearKnownFiles";
+import ImportPickGrid from "./importReview/ImportPickGrid";
+import { pickedFiles, pickItems, pickSession, savePickSession, type PickFile, type PickItem } from "../lib/pickSession";
 
 // Shared with CollectionPage, so the last region picked in either place is the default in both.
 const LAST_REGION_KEY = "lifer:lastRegionId";
 // "Move photos into my library", remembered on this computer; off unless the user turns it on.
 const MOVE_KEY = "lifer:import.moveOriginals";
+// "Pick photos first", the same.
+const PICK_KEY = "lifer:import.pickFirst";
 // Why an original stayed in its folder (sourceTrash.ts in the API).
 const STAYED_WHY = {
   not_in_source_folder: "import.move.reasons.notInSourceFolder",
@@ -175,8 +180,6 @@ function pairFacts(r: ImportRow): PairFacts[] {
 }
 
 const UPLOAD_CONCURRENCY = 2;
-// Inspect runs server-side inference, so a big drop shouldn't queue dozens at once.
-const INSPECT_CONCURRENCY = 2;
 // Files named in the "can't import" message; the rest are counted.
 const UNSUPPORTED_NAMES_SHOWN = 5;
 // While importing, free space is checked again after this many photos.
@@ -439,6 +442,58 @@ export default function PhotoImportRows({
   // Files picked or dropped one by one that Lifer can't import, named so none vanishes silently.
   const [unsupported, setUnsupported] = useState<string[]>([]);
 
+  // Pick photos first: new photos wait in a grid (ImportPickGrid) until chosen, and only those are
+  // matched. The grid and its ticks last the session, per place the import was started from.
+  const [pickFirst, setPickFirst] = useState(() => {
+    try {
+      return localStorage.getItem(PICK_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  function choosePickFirst(on: boolean) {
+    setPickFirst(on);
+    try {
+      localStorage.setItem(PICK_KEY, on ? "1" : "0");
+    } catch {
+      // Not remembered this time; the switch still applies now.
+    }
+  }
+  const pickScope = tripId ?? albumId ?? "import";
+  const [pick, setPick] = useState(() => pickSession(pickScope));
+  useEffect(() => savePickSession(pickScope, pick), [pickScope, pick]);
+  const pickFirstRef = useLatest(pickFirst);
+  const addToPick = useLatest((files: PickFile[]) => {
+    if (files.length === 0) return;
+    setPick((prev) => {
+      const have = new Set(pickedFiles(prev.items).map((f) => f.path ?? f.file));
+      const added = files.filter((f) => !have.has(f.path ?? f.file));
+      return { ...prev, items: pickItems([...pickedFiles(prev.items), ...added]) };
+    });
+  });
+  // Matched photos leave the grid for the review list; the rest stay as they were.
+  async function matchPicked(items: PickItem[]) {
+    const keys = new Set(items.map((i) => i.key));
+    setPick((prev) => ({
+      items: prev.items.filter((i) => !keys.has(i.key)),
+      selected: new Set([...prev.selected].filter((k) => !keys.has(k))),
+    }));
+    const chosen = pickedFiles(items);
+    const files = await mapWithConcurrency(chosen, 4, (p) =>
+      p.file
+        ? Promise.resolve(p.file)
+        : fetchFolderFile({ path: p.path!, name: p.name, mtimeMs: p.mtimeMs }).then(
+            (file) => (pathsRef.current.set(file, p.path!), file),
+            () => null,
+          ),
+    );
+    files.forEach((file, i) => {
+      if (file && chosen[i].fingerprint) fingerprintsRef.current.set(file, chosen[i].fingerprint!);
+    });
+    setFreshCount((n) => n + files.filter(Boolean).length);
+    addRowsLatest.current(files.filter((f): f is File => f != null));
+  }
+
   function addFiles(fileList: FileList | File[], fromFolder = false) {
     // Anything the server wouldn't take is left out: named when picked, quietly for a folder's
     // sidecars and the like.
@@ -449,6 +504,21 @@ export default function PhotoImportRows({
     void sortKnownFiles(files, (fresh, old) => {
       for (const f of fresh) if (f.fingerprint) fingerprintsRef.current.set(f.file, f.fingerprint);
       for (const k of old) if (k.file) fingerprintsRef.current.set(k.file, k.fingerprint);
+      if (pickFirstRef.current) {
+        addToPick.current(
+          fresh.map((f) => ({
+            name: f.file.name,
+            path: pathsRef.current.get(f.file) ?? null,
+            file: f.file,
+            mtimeMs: f.file.lastModified,
+            fingerprint: f.fingerprint,
+          })),
+        );
+        if (old.length > 0) setKnown((prev) => [...prev, ...old]);
+        done += fresh.length + old.length;
+        setChecking(done < files.length ? { done, total: files.length } : null);
+        return;
+      }
       addRowsLatest.current(fresh.map((f) => f.file));
       setFreshCount((n) => n + fresh.length);
       if (old.length > 0) setKnown((prev) => [...prev, ...old]);
@@ -507,6 +577,19 @@ export default function PhotoImportRows({
           : [{ name: f.name, fingerprint: f.fingerprint, status: f.status, file: null, path: f.path, match: f.match }],
       );
       setKnown((prev) => [...prev, ...old]);
+      if (pickFirstRef.current) {
+        // Nothing is read yet: the grid shows each file's own preview, by its path.
+        addToPick.current(
+          fresh.map((f) => ({
+            name: f.name,
+            path: f.path,
+            file: null,
+            mtimeMs: f.mtimeMs,
+            fingerprint: f.fingerprint,
+          })),
+        );
+        return;
+      }
       setFreshCount((n) => n + fresh.length);
       setEditedCount((n) => n + fresh.filter((f) => f.edited).length);
       // In small batches, so the first rows show while the rest are read.
@@ -540,6 +623,17 @@ export default function PhotoImportRows({
   // Desktop: Choose files in the shell's own dialog, which vouches for the paths to the local API,
   // so each file can be moved once imported. Read back like a folder's files.
   async function importPicked(picked: PickedFile[]) {
+    if (pickFirst) {
+      const named = picked.map((p) => ({ ...p, name: p.path.split(/[\\/]/).pop()! }));
+      const ok = (p: { name: string }) => importable(new File([], p.name));
+      setUnsupported(named.filter((p) => !ok(p)).map((p) => p.name));
+      addToPick.current(
+        named
+          .filter(ok)
+          .map((p) => ({ name: p.name, path: p.path, file: null, mtimeMs: p.mtimeMs, fingerprint: null })),
+      );
+      return;
+    }
     const files = await mapWithConcurrency(picked, 4, (p) => {
       const name = p.path.split(/[\\/]/).pop()!;
       const empty = new File([], name);
@@ -639,23 +733,61 @@ export default function PhotoImportRows({
     }));
     setRows((prev) => [...prev, ...newRows]);
     void refreshSpace(files).then((next) => {
-      if (next.tier !== "critical") return inspectRows(newRows, next.tier === "ok");
+      if (next.tier !== "critical") return inspectRows(newRows);
       uncheckedRef.current.push(...newRows);
       const keys = new Set(newRows.map((r) => r.key));
       setRows((prev) => prev.map((r) => (keys.has(r.key) ? { ...r, isInspecting: false } : r)));
     });
   }
 
-  function inspectRows(list: ImportRow[], roomy: boolean) {
-    const forRegion = suggestEnabled ? regionId : null;
+  function inspectRows(list: ImportRow[]) {
     const keys = new Set(list.map((r) => r.key));
+    for (const r of list) queuedRows.current.set(r.key, r);
     setRows((prev) => prev.map((r) => (keys.has(r.key) && !r.isInspecting ? { ...r, isInspecting: true } : r)));
-    return mapWithConcurrency(list, roomy ? INSPECT_CONCURRENCY : 1, async (row) =>
-      row.isVideo
-        ? inspectVideoFile(row.key, row.proxy ?? row.file, forRegion, row.proxy ? proxyKey(row.key) : row.key)
-        : inspectFile(row.key, row.file, forRegion, true),
-    );
+    matchQueue.add([...keys]);
   }
+
+  // Checks run through one queue, in the order the rows are shown (lib/matchQueue.ts). A row's
+  // region comes from the batch when its match starts, unless a re-check named one (rematchRegion).
+  // The queue keeps the rows it was given: a check can start before they're on screen.
+  const queuedRows = useRef(new Map<string, ImportRow>());
+  const exactCopies = useRef(new Set<string>());
+  const rowOrderRef = useRef(new Map<string, number>());
+  const rematchRegion = useRef(new Map<string, string>());
+  const batchRegionRef = useLatest(suggestEnabled ? regionId : null);
+  const queueJobs = useLatest({
+    quick: async (key: string): Promise<void> => {
+      const row = queuedRows.current.get(key);
+      if (!row || row.isVideo || importingKeysRef.current.has(key)) return;
+      await inspectFile(key, row.file, batchRegionRef.current, true, "quick");
+    },
+    match: async (key: string): Promise<Pace | null> => {
+      const row = queuedRows.current.get(key);
+      if (!row || importingKeysRef.current.has(key)) return null;
+      const named = rematchRegion.current.get(key);
+      rematchRegion.current.delete(key);
+      const region = named ?? batchRegionRef.current;
+      if (row.isVideo) {
+        await (named
+          ? inspectVideoFile(key, row.file, region)
+          : inspectVideoFile(key, row.proxy ?? row.file, region, row.proxy ? proxyKey(key) : key));
+        return null;
+      }
+      // An exact copy of a photo you have needs no matching: the quick check found its answer.
+      if (exactCopies.current.has(key)) {
+        setRows((prev) => prev.map((r) => (r.key === key ? { ...r, isInspecting: false } : r)));
+        return null;
+      }
+      return inspectFile(key, row.file, region, !named);
+    },
+  });
+  const [matchQueue] = useState<MatchQueue<string>>(() =>
+    createMatchQueue({
+      order: (key) => rowOrderRef.current.get(key) ?? Number.MAX_SAFE_INTEGER,
+      quick: (key) => queueJobs.current.quick(key),
+      match: (key) => queueJobs.current.match(key),
+    }),
+  );
 
   // Continue after freeing space: checks again, then checks the rows left unchecked and carries on
   // with a paused import.
@@ -666,7 +798,7 @@ export default function PhotoImportRows({
     const present = new Set(rowsRef.current.map((r) => r.key));
     const unchecked = uncheckedRef.current.filter((r) => present.has(r.key));
     uncheckedRef.current = [];
-    if (unchecked.length > 0) void inspectRows(unchecked, next.tier === "ok");
+    if (unchecked.length > 0) inspectRows(unchecked);
     if (paused) {
       setPaused(null);
       void importAll();
@@ -679,26 +811,42 @@ export default function PhotoImportRows({
   // check needs no second for its camera's region.
   // Checks still running, so Import can wait for what they find (an edited copy of a photo you
   // have, a RAW for one) rather than importing the file as a photo of its own.
-  const inspectingRef = useRef(new Map<string, Promise<void>>());
-  function inspectFile(key: string, file: File, forRegionId: string | null, cameraRegion = false): Promise<void> {
-    const run = inspectFileNow(key, file, forRegionId, cameraRegion);
+  const inspectingRef = useRef(new Map<string, Promise<unknown>>());
+  // "quick": only what needs no models (preview, EXIF, an identical file), so every row is in place
+  // and sorted long before matching reaches it. The row keeps "Matching" until the full check.
+  function inspectFile(
+    key: string,
+    file: File,
+    forRegionId: string | null,
+    cameraRegion = false,
+    stage?: "quick",
+  ): Promise<Pace | null> {
+    const run = inspectFileNow(key, file, forRegionId, cameraRegion, stage);
     inspectingRef.current.set(key, run);
     void run.finally(() => {
       if (inspectingRef.current.get(key) === run) inspectingRef.current.delete(key);
     });
     return run;
   }
-  async function inspectFileNow(key: string, file: File, forRegionId: string | null, cameraRegion: boolean) {
+  async function inspectFileNow(
+    key: string,
+    file: File,
+    forRegionId: string | null,
+    cameraRegion: boolean,
+    stage: "quick" | undefined,
+  ): Promise<Pace | null> {
     const isLatest = startInspect(key);
+    const quick = stage === "quick";
     try {
       // TIFF, HEIC, AVIF, JPEG 2000 and JPEG XL are matched on the server's decoded copy, which only it
       // makes. A RAW is matched on the preview inside it, which this computer can read too.
       const raw = isRawFile(file.name);
-      const local = (raw || isBrowserDisplayable(file)) && shouldMatchLocally();
+      const local = !quick && (raw || isBrowserDisplayable(file)) && shouldMatchLocally();
       const vectorsPromise = local ? computeClientVectors(file, raw) : Promise.resolve(null);
       const inspect = async (uploadId: string) => {
         const form = new FormData();
         form.append("uploadId", uploadId);
+        if (quick) form.append("stage", "quick");
         if (forRegionId) form.append("regionId", forRegionId);
         if (forRegionId && cameraRegion) form.append("cameraRegion", "1");
         const clientVectors = await vectorsPromise;
@@ -717,7 +865,8 @@ export default function PhotoImportRows({
       // Other frames of the same burst get the ranking pooled from all of them, keeping a species
       // their own keywords named on top.
       if (res.matchingMs != null) recordServerMatching(res.matchingMs);
-      if (!isLatest()) return;
+      if (quick && res.possibleDuplicate?.exact) exactCopies.current.add(key);
+      if (!isLatest()) return res.pace ?? null;
       const burst = res.burst;
       const mates = new Set(burst?.uploadIds ?? []);
       const pooledFor = (own: SuggestedSpecies[]): SuggestedSpecies[] => {
@@ -753,20 +902,27 @@ export default function PhotoImportRows({
                   cameraTime: res.cameraTime ?? null,
                   takenAt: res.takenAt ?? null,
                   versionEvidence: res.versionEvidence ?? null,
-                  inspectedRegion: (forRegionId && cameraRegion && res.gps?.regionId) || forRegionId,
-                  isInspecting: false,
+                  ...(quick
+                    ? { isInspecting: true }
+                    : {
+                        inspectedRegion: (forRegionId && cameraRegion && res.gps?.regionId) || forRegionId,
+                        isInspecting: false,
+                      }),
                 }
               : r,
         ),
       );
       // A chosen animal stays chosen: ranked again for the new region.
       const before = rowsRef.current.find((r) => r.key === key);
-      if (before?.chosenBox) {
+      if (!quick && before?.chosenBox) {
         const inspectedRegion = (forRegionId && cameraRegion && res.gps?.regionId) || forRegionId;
         void identifyAnimal({ ...before, inspectedRegion }, before.chosenBox).catch(() => {});
       }
+      return res.pace ?? null;
     } catch {
-      if (isLatest()) setRows((prev) => prev.map((r) => (r.key === key ? { ...r, isInspecting: false } : r)));
+      // A failed quick check leaves the row to its full one.
+      if (isLatest() && !quick) setRows((prev) => prev.map((r) => (r.key === key ? { ...r, isInspecting: false } : r)));
+      return null;
     }
   }
 
@@ -901,6 +1057,8 @@ export default function PhotoImportRows({
             : r,
         );
     });
+    matchQueue.remove([key]);
+    queuedRows.current.delete(key);
     if (removed && !removed.captureId) dropUpload(key, removed.uploadId);
     if (removed && !removed.captureId && !removed.possibleDuplicate) removedFilesRef.current.push(removed.file);
     review.forgetRow(key);
@@ -1002,15 +1160,13 @@ export default function PhotoImportRows({
         stale.set(r.key, want);
     }
     if (stale.size === 0) return;
-    setRows((prev) => prev.map((r) => (stale.has(r.key) ? { ...r, inspectedRegion: stale.get(r.key) } : r)));
-    const todo = rows.filter((r) => stale.has(r.key));
-    void mapWithConcurrency(todo, INSPECT_CONCURRENCY, async (row) =>
-      row.isVideo
-        ? inspectVideoFile(row.key, row.file, stale.get(row.key)!)
-        : inspectFile(row.key, row.file, stale.get(row.key)!),
+    setRows((prev) =>
+      prev.map((r) => (stale.has(r.key) ? { ...r, inspectedRegion: stale.get(r.key), isInspecting: true } : r)),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the inspect helpers are plain functions of this render
-  }, [rows, rowRegions, suggestEnabled]);
+    for (const [key, region] of stale) rematchRegion.current.set(key, region);
+    for (const r of rows) if (stale.has(r.key)) queuedRows.current.set(r.key, r);
+    matchQueue.rematch([...stale.keys()]);
+  }, [rows, rowRegions, suggestEnabled, matchQueue]);
 
   const stage = (keys: string[], change: Partial<ImportRow>) => {
     const set = new Set(keys);
@@ -1032,6 +1188,34 @@ export default function PhotoImportRows({
     assignSpecies,
     assignAndAdvance,
   } = review;
+
+  // The queue goes down the list as shown, rows on screen and the photo opened first.
+  useEffect(() => {
+    rowOrderRef.current = new Map(previewRows.map((r, i) => [r.key, i]));
+  }, [previewRows]);
+  const visibleRef = useRef(new Set<string>());
+  const lookedAt = [previewKey, review.compare?.key, focusedRowKey].filter((k): k is string => !!k);
+  const lookedAtKey = lookedAt.join("\n");
+  const showLookedAt = useLatest(() => {
+    const order = rowOrderRef.current;
+    const onScreen = [...visibleRef.current].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    matchQueue.show([...lookedAt, ...onScreen]);
+  });
+  useEffect(() => showLookedAt.current(), [lookedAtKey, showLookedAt]);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        const key = (e.target as HTMLElement).dataset.importRow;
+        if (!key) continue;
+        if (e.isIntersecting) visibleRef.current.add(key);
+        else visibleRef.current.delete(key);
+      }
+      showLookedAt.current();
+    });
+    document.querySelectorAll("[data-import-row]").forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [previewRows.length, showLookedAt]);
 
   // A row found late to leave out (a duplicate, not wildlife) above the outlined photo leaves the list: whatever scrolls the page moves
   // by as much, so the outlined photo stays where it was on screen.
@@ -1092,9 +1276,13 @@ export default function PhotoImportRows({
     }
     rememberLeftOut();
     for (const row of toImport) importingKeysRef.current.add(row.key);
+    // Going in as they are: a match still waiting would only be thrown away.
+    matchQueue.remove(toImport.map((r) => r.key));
     setRows((prev) =>
       prev.map((r) =>
-        toImport.some((t) => t.key === r.key) ? { ...r, status: "uploading", uploadError: undefined } : r,
+        toImport.some((t) => t.key === r.key)
+          ? { ...r, status: "uploading", uploadError: undefined, isInspecting: false }
+          : r,
       ),
     );
     // Rows already imported earlier count as covered; anything still unassigned would be lost.
@@ -1391,6 +1579,7 @@ export default function PhotoImportRows({
     ...(
       [
         ["import.rows.readyCount", readyCount],
+        ["import.rows.matchingCount", rows.filter((r) => r.isInspecting && r.status === "ready").length],
         ["import.rows.doneCount", doneCount],
         ["import.rows.notWildlifeCount", kindCount("notWildlife")],
         ["import.rows.markedCount", kindCount("marked")],
@@ -1413,6 +1602,13 @@ export default function PhotoImportRows({
       {importing ? t("import.rows.importing") : t(importKey, { count: readyCount })}
     </Button>
   );
+  // A row's small picture: for a folder's file the local API's (not the whole file decoded here),
+  // for a format the browser can't show the check's, else the file itself.
+  const rowThumb = (r: ImportRow): string | null => {
+    const path = r.isVideo ? undefined : pathsRef.current.get(r.file);
+    if (path) return apiPath("/uploads/source-folders/thumb", {}, { path });
+    return r.previewFromServer ? (r.rawPreviewUrl ?? null) : r.isVideo ? null : r.previewUrl;
+  };
 
   return (
     <div className="space-y-item">
@@ -1480,6 +1676,13 @@ export default function PhotoImportRows({
         }
         className="wrap-anywhere"
       />
+      <div className="flex items-start gap-3">
+        <Switch label={t("import.pick.label")} checked={pickFirst} onChange={choosePickFirst} />
+        <div className="min-w-0">
+          <p className="text-callout text-ink">{t("import.pick.label")}</p>
+          <p className="text-footnote text-muted">{t("import.pick.help")}</p>
+        </div>
+      </div>
       {desktop && (
         <div className="flex items-start gap-3">
           <Switch label={t("import.move.label")} checked={moveOriginals} onChange={chooseMove} disabled={importing} />
@@ -1513,6 +1716,16 @@ export default function PhotoImportRows({
           ) : null
         }
       />
+      {pick.items.length > 0 && (
+        <ImportPickGrid
+          key={pickScope}
+          items={pick.items}
+          initialSelected={pick.selected}
+          onSelectionChange={(selected) => setPick((prev) => ({ ...prev, selected }))}
+          onMatch={(items) => void matchPicked(items)}
+          onClear={() => setPick({ items: [], selected: new Set() })}
+        />
+      )}
 
       {rows.length > 0 && (
         <>
@@ -1555,7 +1768,7 @@ export default function PhotoImportRows({
             regionId={regionId}
             onPlace={(keys, place) => stage(keys, { place })}
             onLabel={(keys, label) => stage(keys, { label })}
-            thumb={(r) => (r.previewFromServer ? (r.rawPreviewUrl ?? null) : r.isVideo ? null : r.previewUrl)}
+            thumb={rowThumb}
             groupNote={
               tripId
                 ? undefined
@@ -1591,7 +1804,7 @@ export default function PhotoImportRows({
                       onClick={() => setPreviewKey(row.key)}
                       className="shrink-0 rounded-badge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
-                      {row.previewFromServer && !row.rawPreviewUrl ? (
+                      {!rowThumb(row) && (!row.isVideo || row.previewFromServer) ? (
                         // Until inspect returns the server's preview, or for good if the file has none.
                         <span className="flex h-14 w-14 items-center justify-center rounded-badge bg-surface-muted text-footnote font-medium uppercase text-muted">
                           {row.isRaw ? "RAW" : (photoFormatOf(row.file) ?? t("import.rows.photoFormatUnknown"))}
@@ -1609,11 +1822,7 @@ export default function PhotoImportRows({
                           className="block h-14 w-14 rounded-badge object-cover"
                         />
                       ) : (
-                        <img
-                          src={row.previewFromServer ? row.rawPreviewUrl! : row.previewUrl}
-                          alt=""
-                          className="block h-14 w-14 rounded-badge object-cover"
-                        />
+                        <img src={rowThumb(row)!} alt="" className="block h-14 w-14 rounded-badge object-cover" />
                       )}
                     </button>
                   }
@@ -1664,7 +1873,7 @@ export default function PhotoImportRows({
           <ImportSkipped
             rows={skippedRows}
             nameOf={(r) => r.file.name}
-            thumb={(r) => (r.previewFromServer ? (r.rawPreviewUrl ?? null) : r.isVideo ? null : r.previewUrl)}
+            thumb={rowThumb}
             onRemove={removeRows}
             onImportAnyway={importSkippedAnyway}
             onOpen={(r) => setPreviewKey(r.key)}

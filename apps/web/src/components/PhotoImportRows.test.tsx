@@ -138,7 +138,9 @@ describe("PhotoImportRows", () => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
     fireEvent.change(input, { target: { files: [new File(["jpeg"], "heron.jpg", { type: "image/jpeg" })] } });
     expect(await screen.findByText(/Species suggestions are still downloading/)).toBeTruthy();
-    const inspects = () => post.mock.calls.filter((c) => c[0] === "/uploads/inspect").length;
+    // Full checks only: each photo also gets a quick one first.
+    const inspects = () =>
+      post.mock.calls.filter((c) => c[0] === "/uploads/inspect" && formFields(c[1]).stage !== "quick").length;
     await waitFor(() => expect(inspects()).toBe(1));
 
     matchingJob.status = { running: false };
