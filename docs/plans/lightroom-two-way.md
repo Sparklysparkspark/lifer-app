@@ -62,17 +62,19 @@ So every write happens inside Lightroom, through the plugin and the SDK:
   an existing folder is reused by its exact name. The plugin then adds it to the catalogue with
   `catalog:addPhoto(path)` (SDK doc; not yet used in our plugin). It also adds the photo to the
   in-scope collection that holds that folder's photos, so the photo stays in scope. Lifer works out
-  that collection from where most of its members sit. When no collection matches, the photo goes into
-  "Lifer > Added by Lifer".
+  that collection from where most of its members sit. When no collection matches, the photo is added
+  to the catalogue in its folder only: Lifer makes no collection the person didn't choose.
 - **Species keywords.** These match the person's existing keyword tree. If they keep
   "Animals > Birds > Ducks > Mallard", a new Mallard photo gets that keyword. Species without a place in
   their tree go under the nearest matching parent, or Lifer's own layout (`Keywords.lua`, flat or
   "Species > name"). `catalog:createKeyword(name, synonyms, true, parent, true)` returns the existing
   keyword rather than making a second one (used in `TagSelection.lua`).
-- **Albums.** Lifer albums become collections in a "Lifer" collection set
+- **Albums, only the ones the person picks.** At setup (and later in settings) the person chooses which
+  Lifer albums, if any, become Lightroom collections and where they go (a collection set of their
+  choosing); none are picked by default. Lifer creates no collection on its own
   (`catalog:createCollectionSet`, `catalog:createCollection`, `collection:addPhotos`; SDK doc, not yet
-  used in our plugin). Lifer never touches the person's own collections except to add a photo it
-  filed, as above.
+  used in our plugin) and never touches the person's own collections except to add a photo it filed
+  into one that already holds its folder, as above.
 - **Ratings, flags and labels changed in Lifer** go back with `photo:setRawMetadata`. Rating is used in
   `TagSelection.lua`; `pickStatus` and `label` are unverified in our plugin.
 
@@ -154,8 +156,8 @@ without two-way sync and is a good first step towards it.
    changes.
 2. **Change feed API** and a "Sync now" plugin command for keywords, ratings and flags.
 3. **Background loop** in the plugin (`LrInitPlugin`) and the conflict rules.
-4. **New photos into Lightroom**: `addPhoto`, the matching collection, and "Added by Lifer".
-5. **Albums** as collections in the "Lifer" set.
+4. **New photos into Lightroom**: `addPhoto` and the matching existing collection.
+5. **Albums** the person picked, as collections where they chose.
 
 Identify with Lifer can ship at any point.
 
@@ -180,6 +182,7 @@ Identify with Lifer can ship at any point.
    Lifer" collection so Delete Rejected Photos clears it in one step. Files are never deleted by the
    plugin; Lifer's own Trash rules handle files.
 3. **New Lifer photos go into Lightroom automatically** once the person agrees at setup, into the
-   matching folder and collection, plus "Added by Lifer" for the first month.
+   matching folder and its existing collection. Lifer creates no collections unless the person picks
+   albums to mirror (decided 2026-12-02: let people decide what collections are made).
 4. **Keywords go into the person's own tree** where it has the species or its family, Lifer's layout
    otherwise.
