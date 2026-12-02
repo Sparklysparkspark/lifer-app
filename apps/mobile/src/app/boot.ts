@@ -3,6 +3,7 @@ import { expoMediaFs, isMetered, mediaDirs } from "../media/expoMedia";
 import { MediaService } from "../media/service";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
+import { Platform } from "react-native";
 import { setIdleGate } from "../sync/yield";
 import * as Device from "expo-device";
 import { expoModelFs, modelFilePath, modelFsIn } from "../search/modelFs";
@@ -26,7 +27,8 @@ export async function bootApp(): Promise<Boot> {
   const live: Live = { settings: DEFAULT_SETTINGS, api: null };
   // Grid thumbnails stay decoded in memory, so a tile that mounts (a pinch to another column count, a scroll
   // back) draws on its first frame instead of blank. 400 px thumbnails are about 0.4 MB decoded.
-  Image.configureCache({ maxMemoryCost: 300 * 1024 * 1024 });
+  // iOS only: expo-image has no configureCache on Android, where Glide sizes its own memory cache.
+  if (Platform.OS === "ios") Image.configureCache({ maxMemoryCost: 300 * 1024 * 1024 });
   const media = new MediaService(
     {
       db,

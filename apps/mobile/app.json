@@ -20,7 +20,6 @@
     },
     "android": {
       "package": "app.lifer.mobile",
-      "predictiveBackGestureEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#F6EEDC"
@@ -40,6 +39,7 @@
       "./plugins/withNoMlKit",
       "./plugins/withOnnxRuntimeBridgeless",
       "./plugins/withOnnxRuntimePod",
+      "./plugins/withOnnxRuntimeAndroid",
       "expo-image",
       "expo-sharing",
       "expo-video"

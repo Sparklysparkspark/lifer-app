@@ -65,7 +65,8 @@ function Shell() {
 // Nothing waits on a hub at launch: the database opens, the screens read it, the sync fills it in.
 export default function App() {
   const [boot, setBoot] = useState<Boot | null>(null);
-  useEffect(() => void bootApp().then(setBoot), []);
+  // A failed boot otherwise leaves a blank screen with nothing in the release log.
+  useEffect(() => void bootApp().then(setBoot, (e: unknown) => console.error("Boot failed", e)), []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
