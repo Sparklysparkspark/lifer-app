@@ -1031,7 +1031,6 @@
     "done": "Shown after the import. {photos} is a count formatted with digit grouping; {albums} a count.",
     "undo": "Button that reverses the whole Lightroom import.",
     "noWildlife": "Lightroom catalogue import: photos in the catalogue a folder import left out because they show no wildlife. <a> wraps a link to that list.",
-    "foldersAdded": "Shown after adding the folders of catalogue photos Lifer doesn't have to Settings > Library > Watched folders. <a> wraps a link there.",
     "scope": {
       "title": "Heading: which of the Lightroom catalogue's photos the import looks at.",
       "folders": "Part of a summary line, like \"3 folders, 3,775 photos\".",
