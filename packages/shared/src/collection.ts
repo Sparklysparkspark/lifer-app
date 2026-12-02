@@ -90,6 +90,16 @@ export interface CollectionItem {
   /** External drive label (storage_volumes.label) holding the cover original. Null on the
    *  primary drive. Shown only when more than one drive is in use. */
   coverVolumeLabel: string | null;
+  /** Set when your own cover is a video: its length and loop (seconds), and the rendered loop's key
+   *  (null while it renders): /api/cover-clips/{clipKey}/video and /poster. */
+  coverVideo?: {
+    duration: number | null;
+    clipStart: number | null;
+    clipEnd: number | null;
+    /** The loop keeps its audio (Keep sound); cards still play it silent. */
+    sound: boolean;
+    clipKey: string | null;
+  } | null;
   /** Added via Settings > Species & Import's "any taxa" search (insects, plants, fungi, ...).
    *  Shown in an "Other Taxa" section and never has rarity data (see migration 089). */
   isOtherTaxa: boolean;

@@ -2524,6 +2524,14 @@ export interface paths {
                 referenceFocalX: number | null;
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
+                coverVideo?: {
+                  duration: number | null;
+                  clipStart: number | null;
+                  clipEnd: number | null;
+                  /** @description The loop keeps its audio, for the species page; cards play it silent */
+                  sound: boolean;
+                  clipKey: string | null;
+                } | null;
                 isOtherTaxa: boolean;
                 /** @description Absent for a species */
                 kind?: "hybrid" | "custom";
@@ -9493,6 +9501,14 @@ export interface paths {
                 referenceFocalX: number | null;
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
+                coverVideo?: {
+                  duration: number | null;
+                  clipStart: number | null;
+                  clipEnd: number | null;
+                  /** @description The loop keeps its audio, for the species page; cards play it silent */
+                  sound: boolean;
+                  clipKey: string | null;
+                } | null;
                 isOtherTaxa: boolean;
                 /** @description Absent for a species */
                 kind?: "hybrid" | "custom";
@@ -11970,6 +11986,132 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/cover-clips/{key}/poster": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /cover-clips/{key}/poster */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          key: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Not described yet */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/cover-clips/{key}/video": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /cover-clips/{key}/video */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          key: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Not described yet */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -29229,6 +29371,14 @@ export interface paths {
                 referenceFocalX: number | null;
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
+                coverVideo?: {
+                  duration: number | null;
+                  clipStart: number | null;
+                  clipEnd: number | null;
+                  /** @description The loop keeps its audio, for the species page; cards play it silent */
+                  sound: boolean;
+                  clipKey: string | null;
+                } | null;
                 isOtherTaxa: boolean;
                 /** @description Absent for a species */
                 kind?: "hybrid" | "custom";
@@ -29761,6 +29911,14 @@ export interface paths {
                 referenceFocalX: number | null;
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
+                coverVideo?: {
+                  duration: number | null;
+                  clipStart: number | null;
+                  clipEnd: number | null;
+                  /** @description The loop keeps its audio, for the species page; cards play it silent */
+                  sound: boolean;
+                  clipKey: string | null;
+                } | null;
                 isOtherTaxa: boolean;
                 /** @description Absent for a species */
                 kind?: "hybrid" | "custom";
@@ -40174,6 +40332,8 @@ export interface paths {
                     card_crop_size: (number | string) | null;
                     cover_clip_start?: (number | string) | null;
                     cover_clip_end?: (number | string) | null;
+                    cover_clip_sound?: boolean;
+                    cover_clip_key?: string | null;
                     best_quality: number | null;
                   } & {
                     [key: string]: unknown;
@@ -40412,6 +40572,9 @@ export interface paths {
             reset?: boolean;
             /** Format: uuid */
             photoId?: string;
+            clipStart?: number;
+            clipEnd?: number;
+            clipSound?: boolean;
           };
         };
       };
@@ -45715,6 +45878,10 @@ export interface paths {
               cardCropSize: number | null;
               isTarget: boolean;
               needsBetterPhoto?: boolean;
+              coverClipStart?: number | null;
+              coverClipEnd?: number | null;
+              coverClipSound?: boolean;
+              coverClipKey?: string | null;
               /** Format: date-time */
               updatedAt?: string;
               baseUpdatedAt?: string | null;
@@ -45864,6 +46031,10 @@ export interface paths {
                 cardCropSize: number | null;
                 isTarget: boolean;
                 needsBetterPhoto?: boolean;
+                coverClipStart?: number | null;
+                coverClipEnd?: number | null;
+                coverClipSound?: boolean;
+                coverClipKey?: string | null;
                 /** Format: date-time */
                 updatedAt?: string;
               }[];
@@ -47075,6 +47246,10 @@ export interface paths {
                 cardCropSize: number | null;
                 isTarget: boolean;
                 needsBetterPhoto?: boolean;
+                coverClipStart?: number | null;
+                coverClipEnd?: number | null;
+                coverClipSound?: boolean;
+                coverClipKey?: string | null;
                 /** Format: date-time */
                 updatedAt?: string;
               }[];
@@ -47133,6 +47308,10 @@ export interface paths {
               cardCropSize: number | null;
               isTarget: boolean;
               needsBetterPhoto?: boolean;
+              coverClipStart?: number | null;
+              coverClipEnd?: number | null;
+              coverClipSound?: boolean;
+              coverClipKey?: string | null;
               /** Format: date-time */
               updatedAt?: string;
               baseUpdatedAt: string | null;
@@ -47164,6 +47343,10 @@ export interface paths {
                 cardCropSize: number | null;
                 isTarget: boolean;
                 needsBetterPhoto?: boolean;
+                coverClipStart?: number | null;
+                coverClipEnd?: number | null;
+                coverClipSound?: boolean;
+                coverClipKey?: string | null;
                 /** Format: date-time */
                 updatedAt?: string;
               }[];
@@ -50017,6 +50200,14 @@ export interface paths {
                 referenceFocalX: number | null;
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
+                coverVideo?: {
+                  duration: number | null;
+                  clipStart: number | null;
+                  clipEnd: number | null;
+                  /** @description The loop keeps its audio, for the species page; cards play it silent */
+                  sound: boolean;
+                  clipKey: string | null;
+                } | null;
                 isOtherTaxa: boolean;
                 /** @description Absent for a species */
                 kind?: "hybrid" | "custom";

@@ -19,6 +19,9 @@ import {
   getObscurityPreferences,
 } from "../species/obscurity.js";
 import { isValidCrop } from "../lib/crop.js";
+import { COVER_CLIP_MAX_SECONDS, COVER_CLIP_MIN_SECONDS, defaultCoverClip } from "@lifer/shared";
+import { coverClipsLater } from "./coverClip.js";
+import { COVER_CLIP_COLUMNS, coverClipJoin } from "./coverClipSql.js";
 
 // Best-effort re-sync of the previous cover's capture so its "Lifer:Cover" keyword comes off.
 export async function syncCoverCaptureXmp(userId: string, photoId: string | null): Promise<void> {
@@ -40,11 +43,13 @@ export async function setSpeciesCover(userId: string, speciesId: string, photoId
   if (photoId === null) {
     await pool.query(
       `UPDATE user_species SET cover_photo_id = NULL, cover_chosen_photo_id = NULL,
-         card_crop_x = NULL, card_crop_y = NULL, card_crop_size = NULL
+         card_crop_x = NULL, card_crop_y = NULL, card_crop_size = NULL, cover_clip_start = NULL, cover_clip_end = NULL,
+         cover_clip_sound = false
        WHERE user_id = $1 AND species_id = $2`,
       [userId, speciesId],
     );
     await syncCoverCaptureXmp(userId, priorCoverPhotoId);
+    coverClipsLater(userId);
     return true;
   }
   // Confirm this photo belongs to a capture the user owns, for this species: its main one or
@@ -55,8 +60,11 @@ export async function setSpeciesCover(userId: string, speciesId: string, photoId
     x: string | null;
     y: string | null;
     size: string | null;
+    kind: string;
+    duration: number | null;
   }>(
-    `SELECT c.id AS capture_id, p.display_path, p.card_crop_x AS x, p.card_crop_y AS y, p.card_crop_size AS size
+    `SELECT c.id AS capture_id, p.display_path, p.card_crop_x AS x, p.card_crop_y AS y, p.card_crop_size AS size,
+       p.kind, p.duration_seconds::float8 AS duration
      FROM photos p
      JOIN captures c ON c.id = p.capture_id
      WHERE p.id = $1 AND c.user_id = $2
@@ -68,7 +76,7 @@ export async function setSpeciesCover(userId: string, speciesId: string, photoId
 
   // The saved crop was framed for the old cover: use the photo's own crop, else try an automatic
   // crop centered on the subject. A detection miss leaves the plain center crop.
-  const { display_path: displayPath, x, y, size } = ownershipRes.rows[0];
+  const { display_path: displayPath, x, y, size, kind, duration } = ownershipRes.rows[0];
   const defaultCrop =
     x != null
       ? { x, y, size }
@@ -77,12 +85,25 @@ export async function setSpeciesCover(userId: string, speciesId: string, photoId
             .then((buf) => detectDefaultCardCrop(buf, { priority: "interactive" }))
             .catch(() => null)
         : null;
+  // A video cover starts looping a few seconds from its poster frame; the person can pick another stretch.
+  const clip = kind === "video" ? defaultCoverClip(duration) : null;
   await pool.query(
     `UPDATE user_species SET cover_photo_id = $1, cover_chosen_photo_id = $1,
-       card_crop_x = $2, card_crop_y = $3, card_crop_size = $4
+       card_crop_x = $2, card_crop_y = $3, card_crop_size = $4, cover_clip_start = $7, cover_clip_end = $8,
+       cover_clip_sound = false
      WHERE user_id = $5 AND species_id = $6`,
-    [photoId, defaultCrop?.x ?? null, defaultCrop?.y ?? null, defaultCrop?.size ?? null, userId, speciesId],
+    [
+      photoId,
+      defaultCrop?.x ?? null,
+      defaultCrop?.y ?? null,
+      defaultCrop?.size ?? null,
+      userId,
+      speciesId,
+      clip?.start ?? null,
+      clip?.end ?? null,
+    ],
   );
+  coverClipsLater(userId);
   await syncCoverCaptureXmp(userId, priorCoverPhotoId);
   await syncCaptureXmpSidecarsLogged(userId, ownershipRes.rows[0].capture_id);
   return true;
@@ -182,6 +203,7 @@ export function collectionQuerySql(maxDepthM: number): string {
       -- (the trash-excluding captures view) stops a card keeping a soft-deleted cover photo.
       (p.thumb_path IS NOT NULL AND cc.id IS NOT NULL) AS has_cover_photo,
       sv.label AS cover_volume_label,
+      ${COVER_CLIP_COLUMNS},
       (us.state = 'seen' AND EXISTS (SELECT 1 FROM captures ch JOIN photos hp ON hp.id = ch.current_photo_id
          WHERE ch.user_id = $1 AND ch.species_id = s.id AND hp.kind = 'audio')) AS heard,
       (us.state = 'collected' AND COALESCE((SELECT bool_and(sc.identification_state = 'suggested') FROM captures sc
@@ -198,6 +220,7 @@ export function collectionQuerySql(maxDepthM: number): string {
     LEFT JOIN captures cc ON cc.id = p.capture_id
     LEFT JOIN originals o ON o.capture_id = p.capture_id AND o.kind = 'jpeg'
     LEFT JOIN storage_volumes sv ON sv.id = o.volume_id
+    ${coverClipJoin("$1")}
     LEFT JOIN user_archived_species uas ON uas.user_id = $1 AND uas.species_id = s.id
     LEFT JOIN years y ON y.species_id = s.id
     ${photoCountJoin("$1")}
@@ -498,6 +521,11 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
             size: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 100 })),
             reset: Type.Optional(Type.Boolean()),
             photoId: Type.Optional(Uuid()),
+            // A video cover's loop, seconds into the video; sent with the crop, both or neither.
+            clipStart: Type.Optional(Type.Number({ minimum: 0 })),
+            clipEnd: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+            // Keep the video's sound in the loop, for the species page's speaker button. Cards stay silent.
+            clipSound: Type.Optional(Type.Boolean()),
           },
           { additionalProperties: false },
         ),
@@ -506,11 +534,23 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
     },
     async (request, reply) => {
       const { id: speciesId } = request.params;
-      const { x, y, size, reset, photoId } = request.body;
+      const { x, y, size, reset, photoId, clipStart, clipEnd, clipSound } = request.body;
       const userId = request.user!.id;
 
       if (!reset && !isValidCrop(x, y, size)) {
         return reply.code(400).send({ error: "x, y, size must be numbers; x/y in [0,100], size in (0,100]" });
+      }
+      const clip = clipStart != null || clipEnd != null;
+      if (
+        clip &&
+        (clipStart == null ||
+          clipEnd == null ||
+          clipEnd - clipStart > COVER_CLIP_MAX_SECONDS + 0.01 ||
+          clipEnd - clipStart < Math.min(COVER_CLIP_MIN_SECONDS, clipEnd) - 0.01)
+      ) {
+        return reply
+          .code(400)
+          .send({ error: `clipStart and clipEnd go together, ${COVER_CLIP_MIN_SECONDS} to ${COVER_CLIP_MAX_SECONDS} s apart` });
       }
       const crop = reset ? [null, null, null] : [x, y, size];
 
@@ -534,15 +574,23 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
         return { ok: true };
       }
 
-      // The featured photo's crop lives on user_species alone, so a stale per-photo one goes.
+      // The featured photo's crop lives on user_species alone, so a stale per-photo one goes. A loop
+      // is kept only for a video cover, and within the video.
       const res = await pool.query(
-        `UPDATE user_species SET card_crop_x = $1, card_crop_y = $2, card_crop_size = $3
-         WHERE user_id = $4 AND species_id = $5 AND (cover_photo_id IS NOT NULL OR $6)`,
-        [...crop, userId, speciesId, !!reset],
+        `UPDATE user_species us SET card_crop_x = $1, card_crop_y = $2, card_crop_size = $3,
+           cover_clip_start = CASE WHEN $7::numeric IS NULL THEN us.cover_clip_start ELSE $7 END,
+           cover_clip_end = CASE WHEN $7::numeric IS NULL THEN us.cover_clip_end ELSE $8 END,
+           cover_clip_sound = COALESCE($9::boolean, us.cover_clip_sound)
+         WHERE us.user_id = $4 AND us.species_id = $5 AND (us.cover_photo_id IS NOT NULL OR $6)
+           AND ($7::numeric IS NULL OR EXISTS (SELECT 1 FROM photos p WHERE p.id = us.cover_photo_id AND p.kind = 'video'
+             AND (p.duration_seconds IS NULL OR $7 < p.duration_seconds)))`,
+        [...crop, userId, speciesId, !!reset, clip ? clipStart : null, clip ? clipEnd : null, clip ? (clipSound ?? null) : null],
       );
       if (res.rowCount === 0) {
+        if (clip) return reply.code(400).send({ error: "The cover isn't a video, or the loop starts past its end" });
         return reply.code(404).send({ error: "No cover photo set for this species yet" });
       }
+      coverClipsLater(userId);
       await pool.query(
         `UPDATE photos SET card_crop_x = NULL, card_crop_y = NULL, card_crop_size = NULL
          WHERE id = $1 AND card_crop_x IS NOT NULL`,

@@ -58,6 +58,17 @@ export const CollectionItem = Open({
   referenceFocalX: Percent,
   referenceFocalY: Percent,
   coverVolumeLabel: Nullable(Type.String()),
+  coverVideo: Type.Optional(
+    Nullable(
+      Type.Object({
+        duration: Nullable(Type.Number()),
+        clipStart: Nullable(Type.Number()),
+        clipEnd: Nullable(Type.Number()),
+        sound: Type.Boolean({ description: "The loop keeps its audio, for the species page; cards play it silent" }),
+        clipKey: Nullable(Type.String({ description: "The rendered loop, at /cover-clips/{key}/video and /poster" })),
+      }),
+    ),
+  ),
   isOtherTaxa: Type.Boolean(),
   kind: Type.Optional(
     Type.Union([Type.Literal("hybrid"), Type.Literal("custom")], { description: "Absent for a species" }),

@@ -36,6 +36,7 @@ import { scheduleVersionGrouping } from "./uploads/versionGrouping.js";
 import { scheduleHdrRenditions } from "./photos/hdr/renditions.js";
 import { scheduleSmartTagSuggestions } from "./smartTags/suggestionPass.js";
 import { preferEditedCoversLater } from "./collection/defaultCardCrop.js";
+import { coverClipsLater } from "./collection/coverClip.js";
 import { foldNestedPackCopies, seedCatalogIfEmpty } from "./species/catalogSeedUpdate.js";
 import { topUpOtherTaxaGalleries } from "./species/otherTaxaSpecies.js";
 import { ensureRegionRollup } from "./regions/rollup.js";
@@ -324,6 +325,8 @@ scheduleHdrRenditions();
 scheduleSmartTagSuggestions();
 // Automatic covers still on a RAW's preview move to an edit made since (lib/autoCovers.ts).
 preferEditedCoversLater(null);
+// Video cover loops still to render, and files no cover uses any more (collection/coverClip.ts).
+coverClipsLater(null);
 // Moves species matching onto a GPU when this machine has a faster one that gives the same answers.
 startAccelerationSelection();
 

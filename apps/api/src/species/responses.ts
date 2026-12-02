@@ -120,6 +120,8 @@ export const SpeciesDetail = Open({
       card_crop_size: NullableNumberLike,
       cover_clip_start: Type.Optional(NullableNumberLike),
       cover_clip_end: Type.Optional(NullableNumberLike),
+      cover_clip_sound: Type.Optional(Type.Boolean()),
+      cover_clip_key: Type.Optional(Nullable(Type.String())),
       best_quality: Nullable(Type.Integer()),
     }),
   ),

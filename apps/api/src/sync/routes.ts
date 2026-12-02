@@ -40,6 +40,7 @@ import {
   applyPushedUserSpecies,
   PushReplySchema,
 } from "./pushServer.js";
+import { coverClipsLater } from "../collection/coverClip.js";
 import { pushJob, startPush, waitingCounts } from "./push.js";
 import {
   AlbumPageSchema,
@@ -278,7 +279,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const userId = request.user!.id;
       const { captures, userSpecies = [], deleted = {} } = request.body;
-      return withTransaction(async (client) => {
+      const out = await withTransaction(async (client) => {
         // Deletions first: a photo deleted on the desktop and imported again isn't its old copy.
         const trashed = await applyPushedCaptureDeletions(client, userId, deleted.captures ?? []);
         const pushed = await applyPushedCaptures(client, userId, captures);
@@ -294,6 +295,9 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
           library,
         };
       });
+      // After the commit, so the pass sees the new loops and covers.
+      coverClipsLater(userId);
+      return out;
     },
   );
 

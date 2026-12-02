@@ -11,6 +11,7 @@ import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import type { Pool, PoolClient } from "pg";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
+import { coverClipsLater } from "../collection/coverClip.js";
 import { handBackShownVersionsTx } from "../uploads/versionGrouping.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { pool, withTransaction } from "@lifer/core/db.js";
@@ -474,6 +475,7 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
   if (us.ok) {
     const rows = parseRemoteJson(UserSpeciesListSchema, await us.json(), "server's species marks");
     totals.userSpecies = await withTransaction((client) => applyUserSpecies(client, userId, rows.items));
+    coverClipsLater(userId);
   }
   log.info(
     `[sync] mirror: ${totals.library} albums, trips and album photos, ${totals.applied} captures applied, ${totals.removed} removed, ${totals.kept} kept for the push (edited here), ${totals.skippedSpecies} skipped (species not in this catalog), ${totals.userSpecies} species marks`,

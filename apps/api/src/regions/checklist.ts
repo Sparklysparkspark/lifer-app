@@ -8,6 +8,7 @@ import { isUuid } from "../lib/validate.js";
 import { requireAuth } from "../auth/session.js";
 import { IdParams, Open, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { photoCountJoin, rawOnlySql, toCollectionItem } from "../collection/collectionItem.js";
+import { COVER_CLIP_COLUMNS, coverClipJoin } from "../collection/coverClipSql.js";
 import { AggregateSpecies, RegionSpecies } from "./responses.js";
 import { markNameChanged } from "../species/speciesSplits.js";
 import { outlineOf } from "../collection/map.js";
@@ -336,6 +337,7 @@ const checklistItemColumns = (
            us.card_crop_size,
            p.thumb_path IS NOT NULL AS has_cover_photo,
            sv.label AS cover_volume_label,
+           ${COVER_CLIP_COLUMNS},
            ${userAddedColumns},
            (us.state = 'seen' AND EXISTS (SELECT 1 FROM captures ch JOIN photos hp ON hp.id = ch.current_photo_id
               WHERE ch.user_id = ${userParam} AND ch.species_id = s.id AND hp.kind = 'audio')) AS heard,
@@ -351,6 +353,7 @@ const checklistItemJoins = (userParam: string) => `LEFT JOIN species_traits t ON
          LEFT JOIN photos p ON p.id = us.cover_photo_id
          LEFT JOIN originals o ON o.capture_id = p.capture_id AND o.kind = 'jpeg'
          LEFT JOIN storage_volumes sv ON sv.id = o.volume_id
+         ${coverClipJoin(userParam)}
          LEFT JOIN user_archived_species uas ON uas.user_id = ${userParam} AND uas.species_id = s.id
          ${photoCountJoin(userParam)}`;
 

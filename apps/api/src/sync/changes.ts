@@ -8,6 +8,7 @@ import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { Type, type Static } from "typebox";
 import { APPEARANCE_TEXT_MAX, LIFE_STAGES, SEXES } from "@lifer/shared";
 import { Nullable, Uuid } from "../lib/schema.js";
+import { COVER_CLIP_WANT } from "../collection/coverClipSql.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 
@@ -256,6 +257,12 @@ export const UserSpeciesSchema = Type.Object({
   isTarget: Type.Boolean(),
   /** Optional so a sender that leaves it out keeps the mark as it is here. */
   needsBetterPhoto: Type.Optional(Type.Boolean()),
+  /** A video cover's loop in seconds; left out or null keeps this side's. */
+  coverClipStart: Type.Optional(Num),
+  coverClipEnd: Type.Optional(Num),
+  coverClipSound: Type.Optional(Type.Boolean()),
+  /** The sending hub's rendered loop (/cover-clips/{key}/video), for its phone; never written. */
+  coverClipKey: Type.Optional(Nullable(Type.String({ maxLength: 64 }))),
   /** The sender's version of the mark, to the microsecond (isoStamp). */
   updatedAt: Type.Optional(Type.String({ format: "date-time" })),
 });
@@ -264,7 +271,10 @@ export const UserSpeciesListSchema = Type.Object({ items: Type.Array(UserSpecies
 
 /** The columns userSpeciesFromRow reads, over user_species us and species s. */
 export const USER_SPECIES_COLUMNS = `s.scientific_name, us.state, us.cover_photo_id, us.first_collected, us.best_quality,
-  us.card_crop_x, us.card_crop_y, us.card_crop_size, us.is_target, us.needs_better_photo, ${isoStamp("us.updated_at")} AS updated_at`;
+  us.card_crop_x, us.card_crop_y, us.card_crop_size, us.is_target, us.needs_better_photo, ${isoStamp("us.updated_at")} AS updated_at,
+  us.cover_clip_start, us.cover_clip_end, us.cover_clip_sound,
+  (SELECT ccr.key FROM cover_clip_renders ccr LEFT JOIN photos p ON p.id = us.cover_photo_id
+    WHERE ccr.user_id = us.user_id AND ccr.species_id = us.species_id AND ccr.key = ${COVER_CLIP_WANT}) AS cover_clip_key`;
 
 export function userSpeciesFromRow(r: QueryResultRow): UserSpeciesRow {
   return {
@@ -278,6 +288,10 @@ export function userSpeciesFromRow(r: QueryResultRow): UserSpeciesRow {
     cardCropSize: num(r.card_crop_size),
     isTarget: r.is_target,
     needsBetterPhoto: r.needs_better_photo,
+    coverClipStart: num(r.cover_clip_start),
+    coverClipEnd: num(r.cover_clip_end),
+    coverClipSound: r.cover_clip_sound,
+    coverClipKey: r.cover_clip_key ?? null,
     updatedAt: r.updated_at,
   };
 }
@@ -341,7 +355,8 @@ export async function upsertUserSpeciesDetailed(
   const col = <K extends keyof PushedUserSpecies>(k: K) => unique.map((r) => r[k] ?? null);
   const res = await db.query(
     `INSERT INTO user_species (user_id, species_id, state, cover_photo_id, cover_chosen_photo_id, first_collected, best_quality,
-       card_crop_x, card_crop_y, card_crop_size, is_target, needs_better_photo, pushed_at, remote_updated_at)
+       card_crop_x, card_crop_y, card_crop_size, is_target, needs_better_photo, cover_clip_start, cover_clip_end, cover_clip_sound,
+       pushed_at, remote_updated_at)
      SELECT $1, s.id,
        -- Photographed follows from a photo here: a sender without one (the phone's stale copy) can
        -- only say the species was seen.
@@ -353,11 +368,17 @@ export async function upsertUserSpeciesDetailed(
        v.best_quality, v.x, v.y, v.size, v.is_target,
        -- Left out by the sender: keep this side's mark.
        COALESCE(v.needs_better, (SELECT x.needs_better_photo FROM user_species x WHERE x.user_id = $1 AND x.species_id = s.id), false),
+       -- A loop comes as a whole valid range, or this side's stays.
+       CASE WHEN v.clip_start >= 0 AND v.clip_end > v.clip_start THEN v.clip_start
+         ELSE (SELECT x.cover_clip_start FROM user_species x WHERE x.user_id = $1 AND x.species_id = s.id) END,
+       CASE WHEN v.clip_start >= 0 AND v.clip_end > v.clip_start THEN v.clip_end
+         ELSE (SELECT x.cover_clip_end FROM user_species x WHERE x.user_id = $1 AND x.species_id = s.id) END,
+       COALESCE(v.clip_sound, (SELECT x.cover_clip_sound FROM user_species x WHERE x.user_id = $1 AND x.species_id = s.id), false),
        ${mirrored ? "now()" : "NULL::timestamptz"},
        ${mirrored ? "v.stamp" : "NULL::timestamptz"}
      FROM unnest($2::text[], $3::text[], $4::uuid[], $5::date[], $6::int[], $7::numeric[], $8::numeric[],
-                 $9::numeric[], $10::bool[], $11::timestamptz[], $12::bool[])
-       AS v(name, state, cover, first_collected, best_quality, x, y, size, is_target, stamp, needs_better)
+                 $9::numeric[], $10::bool[], $11::timestamptz[], $12::bool[], $14::numeric[], $15::numeric[], $16::bool[])
+       AS v(name, state, cover, first_collected, best_quality, x, y, size, is_target, stamp, needs_better, clip_start, clip_end, clip_sound)
      JOIN (SELECT DISTINCT ON (scientific_name) id, scientific_name FROM species
            WHERE scientific_name = ANY($2) ORDER BY scientific_name, id) s ON s.scientific_name = v.name
      ON CONFLICT (user_id, species_id) DO UPDATE SET state = EXCLUDED.state,
@@ -367,7 +388,8 @@ export async function upsertUserSpeciesDetailed(
        first_collected = EXCLUDED.first_collected, best_quality = EXCLUDED.best_quality,
        card_crop_x = EXCLUDED.card_crop_x, card_crop_y = EXCLUDED.card_crop_y,
        card_crop_size = EXCLUDED.card_crop_size, is_target = EXCLUDED.is_target,
-       needs_better_photo = EXCLUDED.needs_better_photo
+       needs_better_photo = EXCLUDED.needs_better_photo, cover_clip_start = EXCLUDED.cover_clip_start,
+       cover_clip_end = EXCLUDED.cover_clip_end, cover_clip_sound = EXCLUDED.cover_clip_sound
        ${mirrored ? `, pushed_at = now(), remote_updated_at = EXCLUDED.remote_updated_at ${force ? "" : "WHERE user_species.pushed_at IS NOT NULL AND user_species.updated_at <= user_species.pushed_at"}` : ""}
      RETURNING (SELECT scientific_name FROM species WHERE id = user_species.species_id) AS name,
        ${isoStamp("user_species.updated_at")} AS stamp`,
@@ -385,6 +407,9 @@ export async function upsertUserSpeciesDetailed(
       col("updatedAt"),
       col("needsBetterPhoto"),
       photoRequired,
+      col("coverClipStart"),
+      col("coverClipEnd"),
+      col("coverClipSound"),
     ],
   );
   return { written: res.rows.map((r) => ({ name: r.name, updatedAt: r.stamp })), conflicts };

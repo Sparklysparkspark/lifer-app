@@ -484,6 +484,73 @@ export async function generateVideoDerivatives(
   };
 }
 
+/** A species card's video loop: square, silent, small enough for hundreds on one page. */
+export const COVER_CLIP_SIDE = 480;
+
+export interface CoverClipRange {
+  start: number;
+  end: number;
+  /** Percent of the upright width, as card crops are; null is the centred square. */
+  crop: { x: number; y: number; size: number } | null;
+  /** Keep the audio (the species page can play it on a tap); off leaves no audio track at all. */
+  sound?: boolean;
+}
+
+/** ffmpeg's arguments for a cover loop. Exported for tests. */
+export function coverClipArgs(input: string, output: string, { start, end, crop, sound = false }: CoverClipRange): string[] {
+  // iw and ih are the upright size here: ffmpeg rotates a phone's portrait clip before the filters.
+  const square = crop
+    ? `crop=w='min(iw*${crop.size}/100,ih)':h='min(iw*${crop.size}/100,ih)':x='min(iw*${crop.x}/100,iw-ow)':y='min(iw*${crop.y}/100,ih-oh)'`
+    : "crop='min(iw,ih)':'min(iw,ih)'";
+  return [
+    "-y",
+    // Before -i: a fast seek, so a frame 9 minutes into a 4K clip doesn't decode everything before it.
+    ...seekTo(start),
+    "-t",
+    String(Math.max(0.1, end - start)),
+    ...FFMPEG_INPUT_RESTRICTIONS,
+    "-i",
+    input,
+    ...(sound ? ["-c:a", "aac", "-b:a", "96k", "-ac", "2"] : ["-an"]),
+    "-sn",
+    "-dn",
+    "-vf",
+    `${square},scale=${COVER_CLIP_SIDE}:${COVER_CLIP_SIDE}:flags=bicubic,setsar=1`,
+    "-fpsmax",
+    "30",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "28",
+    "-maxrate",
+    "800k",
+    "-bufsize",
+    "1600k",
+    "-pix_fmt",
+    "yuv420p",
+    "-profile:v",
+    "main",
+    "-movflags",
+    "+faststart",
+    "-f",
+    "mp4",
+    output,
+  ];
+}
+
+/** Renders a cover loop and its poster (the loop's first frame, WebP like every derivative). */
+export async function renderCoverClip(input: string, mp4: string, poster: string, range: CoverClipRange): Promise<void> {
+  if (!ffmpegPath) throw new Error("ffmpeg binary not found: reinstall dependencies");
+  await ensureDir(path.dirname(mp4));
+  // shortcut: an HDR clip loops without tone mapping (slightly flat), as the playback preview does.
+  await runFfmpeg(coverClipArgs(input, mp4, range), TRANSCODE_TIMEOUT_MS);
+  await sharp(await extractVideoFrame(mp4, 0, true))
+    .webp({ quality: 82 })
+    .toFile(poster);
+}
+
 // The shared species-reference cache, keyed by species or gallery-photo id. Width-only resize: the
 // crop is stored as data (reference_focal_x/y) and applied at render time.
 export async function generateReferenceDerivatives(

@@ -1,4 +1,5 @@
 // The species page: GET /species/:id and the per-species lists and marks around it.
+import { COVER_CLIP_WANT } from "../collection/coverClipSql.js";
 import { monthlyFromWeekly } from "@lifer/core/species/seasonality.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -238,7 +239,13 @@ export async function speciesDetailRoutes(fastify: FastifyInstance): Promise<voi
              ORDER BY c.taken_at DESC NULLS LAST, c.created_at DESC`,
           [userId, id],
         ),
-        pool.query(`SELECT * FROM user_species WHERE user_id = $1 AND species_id = $2`, [userId, id]),
+        // cover_clip_key: the video cover's loop, when its render matches the mark (coverClip.ts).
+        pool.query(
+          `SELECT us.*, (SELECT ccr.key FROM cover_clip_renders ccr LEFT JOIN photos p ON p.id = us.cover_photo_id
+             WHERE ccr.user_id = us.user_id AND ccr.species_id = us.species_id AND ccr.key = ${COVER_CLIP_WANT}) AS cover_clip_key
+           FROM user_species us WHERE us.user_id = $1 AND us.species_id = $2`,
+          [userId, id],
+        ),
         pool.query(`SELECT 1 FROM user_archived_species WHERE user_id = $1 AND species_id = $2`, [userId, id]),
         pool.query(
           // is_main: the species' own reference photo, which the page shows first already. Flagged

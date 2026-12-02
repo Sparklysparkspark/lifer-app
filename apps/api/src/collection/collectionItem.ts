@@ -55,6 +55,13 @@ export interface CollectionRow {
   card_crop_y: string | number | null;
   card_crop_size: string | number | null;
   has_cover_photo: boolean;
+  /** A video cover's length and loop, and the loop's render when it matches (coverClip.ts). */
+  cover_kind?: string | null;
+  cover_duration?: string | number | null;
+  cover_clip_start?: string | number | null;
+  cover_clip_end?: string | number | null;
+  cover_clip_sound?: boolean | null;
+  cover_clip_key?: string | null;
   /** Focal point for the shared reference photo, used only when there is no cover photo. */
   reference_focal_x?: string | number | null;
   reference_focal_y?: string | number | null;
@@ -177,6 +184,16 @@ export function toCollectionItem(row: CollectionRow, maxDepthM: number = TECHNIC
     referenceFocalX: hasOwnCover ? null : numOrNull(row.reference_focal_x),
     referenceFocalY: hasOwnCover ? null : numOrNull(row.reference_focal_y),
     coverVolumeLabel: hasOwnCover ? (row.cover_volume_label ?? null) : null,
+    coverVideo:
+      hasOwnCover && row.cover_kind === "video"
+        ? {
+            duration: numOrNull(row.cover_duration),
+            clipStart: numOrNull(row.cover_clip_start),
+            clipEnd: numOrNull(row.cover_clip_end),
+            sound: row.cover_clip_sound === true,
+            clipKey: row.cover_clip_key ?? null,
+          }
+        : null,
     isOtherTaxa: row.is_other_taxa === true,
     ...(row.kind && row.kind !== "species" ? { kind: row.kind } : {}),
     inatIconicTaxon: row.inat_iconic_taxon ?? null,

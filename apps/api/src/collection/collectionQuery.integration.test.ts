@@ -204,7 +204,7 @@ describe.skipIf(!url)("collection query rewrite", () => {
         await db.query(collectionQuerySql(maxDepthM), [USER, taxa, hideObscure]),
       ];
       expect(newRes.rows.length).toBe(oldRes.rows.length);
-      // `heard`, `needs_better_photo`, `suggested`, `raw_only`, `photo_count` and `kind` are new since the old query.
+      // `heard`, `needs_better_photo`, `suggested`, `raw_only`, `photo_count`, `kind` and the video cover fields are new since the old query.
       expect(newRes.rows.every((r) => r.heard === false && r.suggested === false && !r.raw_only)).toBe(true);
       expect(newRes.rows.every((r) => !r.needs_better_photo)).toBe(true);
       expect(
@@ -216,6 +216,11 @@ describe.skipIf(!url)("collection query rewrite", () => {
             raw_only: _r,
             photo_count: _pc,
             kind: _k,
+            cover_kind: _ck,
+            cover_duration: _cd,
+            cover_clip_start: _cs,
+            cover_clip_end: _ce,
+            cover_clip_key: _key,
             ...rest
           }) => rest,
         ),

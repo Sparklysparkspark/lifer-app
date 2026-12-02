@@ -3097,6 +3097,33 @@
                           "referenceFocalX": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "coverVideo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["duration", "clipStart", "clipEnd", "sound", "clipKey"],
+                                "properties": {
+                                  "duration": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "sound": {
+                                    "type": "boolean",
+                                    "description": "The loop keeps its audio, for the species page; cards play it silent"
+                                  },
+                                  "clipKey": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The rendered loop, at /cover-clips/{key}/video and /poster"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "isOtherTaxa": { "type": "boolean" },
                           "kind": {
                             "anyOf": [
@@ -8924,6 +8951,33 @@
                           "referenceFocalX": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "coverVideo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["duration", "clipStart", "clipEnd", "sound", "clipKey"],
+                                "properties": {
+                                  "duration": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "sound": {
+                                    "type": "boolean",
+                                    "description": "The loop keeps its audio, for the species page; cards play it silent"
+                                  },
+                                  "clipKey": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The rendered loop, at /cover-clips/{key}/video and /poster"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "isOtherTaxa": { "type": "boolean" },
                           "kind": {
                             "anyOf": [
@@ -11189,6 +11243,58 @@
           },
           "401": {
             "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/cover-clips/{key}/poster": {
+      "get": {
+        "summary": "GET /cover-clips/{key}/poster",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.read",
+        "parameters": [
+          { "name": "key", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9a-f]{32}$" } }
+        ],
+        "responses": {
+          "200": { "description": "Not described yet" },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/cover-clips/{key}/video": {
+      "get": {
+        "summary": "GET /cover-clips/{key}/video",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.read",
+        "parameters": [
+          { "name": "key", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9a-f]{32}$" } }
+        ],
+        "responses": {
+          "200": { "description": "Not described yet" },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.read scope",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {
@@ -26934,6 +27040,33 @@
                           "referenceFocalX": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "coverVideo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["duration", "clipStart", "clipEnd", "sound", "clipKey"],
+                                "properties": {
+                                  "duration": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "sound": {
+                                    "type": "boolean",
+                                    "description": "The loop keeps its audio, for the species page; cards play it silent"
+                                  },
+                                  "clipKey": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The rendered loop, at /cover-clips/{key}/video and /poster"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "isOtherTaxa": { "type": "boolean" },
                           "kind": {
                             "anyOf": [
@@ -27414,6 +27547,33 @@
                           "referenceFocalX": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "coverVideo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["duration", "clipStart", "clipEnd", "sound", "clipKey"],
+                                "properties": {
+                                  "duration": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "sound": {
+                                    "type": "boolean",
+                                    "description": "The loop keeps its audio, for the species page; cards play it silent"
+                                  },
+                                  "clipKey": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The rendered loop, at /cover-clips/{key}/video and /poster"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "isOtherTaxa": { "type": "boolean" },
                           "kind": {
                             "anyOf": [
@@ -38214,6 +38374,8 @@
                             "cover_clip_end": {
                               "anyOf": [{ "anyOf": [{ "type": "number" }, { "type": "string" }] }, { "type": "null" }]
                             },
+                            "cover_clip_sound": { "type": "boolean" },
+                            "cover_clip_key": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "best_quality": { "anyOf": [{ "type": "integer" }, { "type": "null" }] }
                           },
                           "additionalProperties": true
@@ -38394,7 +38556,10 @@
                   "y": { "type": "number", "minimum": 0, "maximum": 100 },
                   "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
                   "reset": { "type": "boolean" },
-                  "photoId": { "type": "string", "format": "uuid" }
+                  "photoId": { "type": "string", "format": "uuid" },
+                  "clipStart": { "type": "number", "minimum": 0 },
+                  "clipEnd": { "type": "number", "exclusiveMinimum": 0 },
+                  "clipSound": { "type": "boolean" }
                 },
                 "additionalProperties": false
               }
@@ -42670,6 +42835,10 @@
                         "cardCropSize": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                         "isTarget": { "type": "boolean" },
                         "needsBetterPhoto": { "type": "boolean" },
+                        "coverClipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "coverClipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "coverClipSound": { "type": "boolean" },
+                        "coverClipKey": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
                         "updatedAt": { "type": "string", "format": "date-time" },
                         "baseUpdatedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
                       }
@@ -43053,6 +43222,10 @@
                           "cardCropSize": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "isTarget": { "type": "boolean" },
                           "needsBetterPhoto": { "type": "boolean" },
+                          "coverClipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "coverClipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "coverClipSound": { "type": "boolean" },
+                          "coverClipKey": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
                           "updatedAt": { "type": "string", "format": "date-time" }
                         }
                       }
@@ -44930,6 +45103,10 @@
                           "cardCropSize": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "isTarget": { "type": "boolean" },
                           "needsBetterPhoto": { "type": "boolean" },
+                          "coverClipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "coverClipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "coverClipSound": { "type": "boolean" },
+                          "coverClipKey": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
                           "updatedAt": { "type": "string", "format": "date-time" }
                         }
                       }
@@ -45006,6 +45183,10 @@
                         "cardCropSize": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                         "isTarget": { "type": "boolean" },
                         "needsBetterPhoto": { "type": "boolean" },
+                        "coverClipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "coverClipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                        "coverClipSound": { "type": "boolean" },
+                        "coverClipKey": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
                         "updatedAt": { "type": "string", "format": "date-time" },
                         "baseUpdatedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
                       }
@@ -45070,6 +45251,10 @@
                           "cardCropSize": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "isTarget": { "type": "boolean" },
                           "needsBetterPhoto": { "type": "boolean" },
+                          "coverClipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "coverClipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                          "coverClipSound": { "type": "boolean" },
+                          "coverClipKey": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
                           "updatedAt": { "type": "string", "format": "date-time" }
                         }
                       },
@@ -47464,6 +47649,33 @@
                           "referenceFocalX": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "coverVideo": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["duration", "clipStart", "clipEnd", "sound", "clipKey"],
+                                "properties": {
+                                  "duration": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipStart": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "clipEnd": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                                  "sound": {
+                                    "type": "boolean",
+                                    "description": "The loop keeps its audio, for the species page; cards play it silent"
+                                  },
+                                  "clipKey": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "description": "The rendered loop, at /cover-clips/{key}/video and /poster"
+                                      },
+                                      { "type": "null" }
+                                    ]
+                                  }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "isOtherTaxa": { "type": "boolean" },
                           "kind": {
                             "anyOf": [

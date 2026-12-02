@@ -42,6 +42,7 @@ import {
 } from "./libraryMirror.js";
 import { PushReplySchema, type PushedCapture, type PushedDeletions, type PushOutcome } from "./pushServer.js";
 import { assertStillLinked, linkedServer, serverFetch, type LinkedServer } from "./serverLink.js";
+import { coverClipsLater } from "../collection/coverClip.js";
 
 const BATCH = 100;
 const TOMBSTONE_BATCH = 1000;
@@ -378,6 +379,7 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
         await asSyncApply(client);
         await upsertUserSpecies(client, userId, conflicts, { mirrored: true, force: true });
       });
+      coverClipsLater(userId);
     }
   }
   log.info(

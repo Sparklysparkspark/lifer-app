@@ -38,6 +38,7 @@ import { referenceRoutes } from "./companion/references.js";
 import { phoneSuggestRoutes } from "./companion/phoneSuggest.js";
 import { phoneLibraryRoutes } from "./companion/phoneLibrary.js";
 import { squareRoutes } from "./companion/squares.js";
+import { coverClipRoutes } from "./collection/coverClip.js";
 import { archiveRoutes } from "./archive/routes.js";
 import { tripsRoutes } from "./trips/routes.js";
 import { libraryRoutes } from "./library/routes.js";
@@ -134,6 +135,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(phoneSuggestRoutes);
   await api.register(phoneLibraryRoutes);
   await api.register(squareRoutes);
+  await api.register(coverClipRoutes);
   await api.register(integrationRoutes);
   await api.register(assistantSetupRoutes);
   await api.register(lightroomRoutes);
