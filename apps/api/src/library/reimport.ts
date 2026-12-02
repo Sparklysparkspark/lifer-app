@@ -62,7 +62,10 @@ export interface LibraryFiles {
 }
 
 // Depth-agnostic walk: files are bucketed by type, so any folder layout works.
-export async function listManagedFiles(originalsDir: string): Promise<LibraryFiles> {
+export async function listManagedFiles(
+  originalsDir: string,
+  found?: (count: number) => Promise<void> | void,
+): Promise<LibraryFiles> {
   const jpegs: string[] = [];
   const raws: string[] = [];
   // Upload scratch files and app data (WebP derivatives) are never library photos.
@@ -73,6 +76,7 @@ export async function listManagedFiles(originalsDir: string): Promise<LibraryFil
     // A TIFF is a RAW only when it holds sensor data; an edited TIFF is a photo.
     if (await isRawFile(absolutePath)) raws.push(absolutePath);
     else jpegs.push(absolutePath);
+    await found?.(jpegs.length + raws.length);
   }
   return { jpegs, raws };
 }

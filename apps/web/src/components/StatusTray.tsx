@@ -12,6 +12,7 @@ import MovedPhotosTray from "./MovedPhotosTray";
 import FilingQueueTray from "./FilingQueueTray";
 import SetupImportTray from "./SetupImportTray";
 import ImportMatchingTray from "./ImportMatchingTray";
+import ImportJobsTray from "./ImportJobsTray";
 
 // The sidebar's slot for the trays, while a sidebar is on screen (AppSidebar renders it).
 let dock: HTMLElement | null = null;
@@ -42,6 +43,7 @@ export default function StatusTray() {
       <MovedPhotosTray />
       <FilingQueueTray />
       <SetupImportTray />
+      <ImportJobsTray />
       <ImportMatchingTray />
       <UploadQueueBanner />
     </>

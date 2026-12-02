@@ -24,6 +24,7 @@ import { tierRoutes } from "./species/tierRoutes.js";
 import { splitRoutes } from "./species/splitRoutes.js";
 import { importRoutes } from "./imports/routes.js";
 import { folderImportRoutes } from "./imports/folderRoutes.js";
+import { importJobsRoutes } from "./imports/importJobsRoutes.js";
 import { settingsRoutes } from "./settings/routes.js";
 import { metadataSettingsRoutes } from "./settings/metadataRoutes.js";
 import { fileWriteRoutes } from "./settings/fileWriteRoutes.js";
@@ -100,6 +101,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(splitRoutes);
   await api.register(importRoutes);
   await api.register(folderImportRoutes);
+  await api.register(importJobsRoutes);
   await api.register(settingsRoutes);
   await api.register(metadataSettingsRoutes);
   await api.register(fileWriteRoutes);

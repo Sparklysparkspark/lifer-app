@@ -1,6 +1,7 @@
 // Library reimport. Reading every file's EXIF and rebuilding derivatives takes minutes, so it's a
 // single background job the client polls.
 import { CULL_MARKS_OPTIONS, idleJobStatus, outermostFolders, type CullMarksOption } from "@lifer/shared";
+import { randomUUID } from "node:crypto";
 import { cp } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -84,6 +85,9 @@ interface ReimportExtra {
   /** Several folders imported together: which one is being read (1-based), and each one's counts. */
   currentFolder: number;
   folders: ReimportFolder[];
+  /** Photos found so far while the folders are listed. */
+  found: number;
+  paused: boolean;
 }
 
 interface ReimportFolder {
@@ -127,10 +131,30 @@ function freshExtra(): ReimportExtra {
     rawsUnmatched: 0,
     currentFolder: 0,
     folders: [],
+    found: 0,
+    paused: false,
   };
 }
 
 const reimportJob = createJob<ReimportResult, ReimportExtra>("library-reimport", freshExtra());
+
+// The run's row in import_jobs (imports/importJobs.ts), listed with the other imports. Pause holds
+// new files back until Resume; the ones being read finish.
+let currentJob: { id: string; kind: "library" | "watched"; paths: string[] } | null = null;
+// Its row being written, so a reply waits until the list has it.
+let listing: Promise<unknown> = Promise.resolve();
+let unpause: (() => void) | null = null;
+async function whilePaused(signal: AbortSignal): Promise<void> {
+  while (reimportJob.status.paused && !signal.aborted) await new Promise<void>((r) => (unpause = r));
+}
+function setPaused(paused: boolean): void {
+  reimportJob.status.paused = paused;
+  if (!paused) unpause?.();
+  if (currentJob)
+    void pool
+      .query(`UPDATE import_jobs SET state = $2 WHERE id = $1`, [currentJob.id, paused ? "paused" : "running"])
+      .catch((err: unknown) => log.warn({ err }, "[import-jobs] couldn't save a pause"));
+}
 
 /** A connected app's folder import: the key that asked, and each file filed or already in Lifer
  *  with its capture, relative to the folder. */
@@ -168,6 +192,7 @@ async function suggestSpecies(
   const byName = new Map<string, SpeciesSuggestion | null>();
   let offline = false;
   for (const [i, file] of pending.entries()) {
+    await whilePaused(ctx.signal);
     if (ctx.signal.aborted || offline) break;
     for (const name of candidateNames(file.relativePath, tagsByPath.get(file.relativePath) ?? [])) {
       if (!byName.has(name)) {
@@ -231,7 +256,12 @@ async function runReimportJob(
         folder.missing = true;
         continue;
       }
-      const listed = await listManagedFiles(dir);
+      const before = job.found;
+      const listed = await listManagedFiles(dir, async (n) => {
+        ctx.update({ found: before + n });
+        await whilePaused(ctx.signal);
+        ctx.throwIfCancelled();
+      });
       const root = roots.push({ dir, entry: folder }) - 1;
       folder.files = listed.jpegs.length + listed.raws.length;
       for (const file of listed.jpegs) jpegs.push({ root, file });
@@ -277,6 +307,7 @@ async function runReimportJob(
 
     // JPEGs first, in full: RAW recovery matches against already committed JPEG captures.
     await mapWithConcurrency(jpegs, CONCURRENCY, async ({ root, file: absolutePath }) => {
+      await whilePaused(ctx.signal);
       if (ctx.signal.aborted) return;
       const folder = roots[root].entry;
       if (folder.missing) return void ctx.update({ processed: ++job.processedJpegs });
@@ -343,6 +374,7 @@ async function runReimportJob(
 
     ctx.update({ phase: "raws", processed: 0, total: raws.length });
     await mapWithConcurrency(raws, CONCURRENCY, async ({ root, file: absolutePath }) => {
+      await whilePaused(ctx.signal);
       if (ctx.signal.aborted) return;
       const folder = roots[root].entry;
       if (folder.missing) return void ctx.update({ processed: ++job.processedRaws });
@@ -417,6 +449,7 @@ function startScan(
   app: AppImport | null = null,
   mergeRecord = false,
   goneAlready: string[] = [],
+  record: JobRecord = { kind: "library", params: null },
 ): boolean {
   const started = reimportJob.start(
     (ctx) =>
@@ -437,14 +470,139 @@ function startScan(
   if (!started) return false;
   appImport = app;
   jobUserId = userId;
+  track(userId, [walkDir].flat(), record);
   return true;
+}
+
+/** What starts a library import again after a restart. */
+interface ResumeParams {
+  walkDirs: string[];
+  volumeId: string | null;
+  organize: boolean;
+  foreign: boolean;
+  cullOption: CullMarksOption;
+  mergeRecord: boolean;
+  goneAlready: string[];
+}
+/** `params` null: not started again after a restart (setup's kept folders restart themselves, and
+ *  a connected app's import has no one waiting for it any more). */
+interface JobRecord {
+  kind: "library" | "watched";
+  params: ResumeParams | null;
+  id?: string;
+  paused?: boolean;
+}
+
+// Lists the run with the other imports, and keeps its outcome there until cleared.
+function track(userId: string, paths: string[], record: JobRecord): void {
+  const id = record.id ?? randomUUID();
+  currentJob = { id, kind: record.kind, paths };
+  if (record.paused) reimportJob.status.paused = true;
+  const saved = (listing = pool
+    .query(
+      `INSERT INTO import_jobs (id, user_id, kind, paths, state, params) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (id) DO UPDATE SET state = EXCLUDED.state, error = NULL`,
+      [id, userId, record.kind, paths, record.paused ? "paused" : "running", record.params],
+    )
+    .catch((err: unknown) => log.warn({ err }, "[import-jobs] couldn't list a library import")));
+  void reimportJob
+    .settled()
+    .then(() => saved)
+    .then(() => {
+      const s = reimportJob.status;
+      return s.cancelled
+        ? pool.query(`DELETE FROM import_jobs WHERE id = $1`, [id])
+        : pool.query(`UPDATE import_jobs SET state = $2, error = $3 WHERE id = $1`, [
+            id,
+            s.error ? "failed" : "done",
+            s.error,
+          ]);
+    })
+    .catch((err: unknown) => log.warn({ err }, "[import-jobs] couldn't save a library import's outcome"));
+}
+
+function cancelReimport(): boolean {
+  const cancelled = reimportJob.cancel();
+  unpause?.();
+  return cancelled;
+}
+
+/** The current run's progress, when `id` is it. */
+export function libraryJobProgress(id: string) {
+  if (currentJob?.id !== id) return null;
+  const s = reimportJob.status;
+  return {
+    running: s.running,
+    paused: s.paused,
+    // Still listing its folders: nothing is being read yet.
+    listing: s.running && !s.phase,
+    found: s.found,
+    processed: s.processedJpegs + s.processedRaws,
+    total: s.totalJpegs + s.totalRaws,
+  };
+}
+
+/** Pause, Resume or Cancel from the list of imports. False when `id` isn't running. */
+export function controlLibraryJob(id: string, action: "pause" | "resume" | "cancel"): boolean {
+  if (currentJob?.id !== id || !reimportJob.status.running) return false;
+  if (action === "cancel") return cancelReimport();
+  setPaused(action === "pause");
+  return true;
+}
+
+/** On startup: a library import or watched folder cut short by a quit starts again (photos already
+ *  in are skipped quickly), paused if it was. Finished ones from before are cleared. */
+export async function resumeLibraryJobs(): Promise<void> {
+  const { rows } = await pool.query<{
+    id: string;
+    user_id: string;
+    kind: "library" | "watched";
+    state: string;
+    params: ResumeParams | null;
+  }>(`SELECT id, user_id, kind, state, params FROM import_jobs WHERE kind <> 'folder' ORDER BY created_at`);
+  for (const row of rows) {
+    const p = row.params;
+    if (!p || (row.state !== "running" && row.state !== "paused") || reimportJob.status.running) {
+      await pool.query(`DELETE FROM import_jobs WHERE id = $1`, [row.id]);
+      continue;
+    }
+    const volumeContext = p.volumeId ? await resolveChosenVolumeDestination(row.user_id, p.volumeId) : null;
+    if (p.volumeId && !volumeContext) {
+      await pool.query(`UPDATE import_jobs SET state = 'failed', error = $2 WHERE id = $1`, [
+        row.id,
+        "That drive isn't connected right now",
+      ]);
+      continue;
+    }
+    startScan(
+      row.user_id,
+      p.walkDirs,
+      volumeContext,
+      p.organize,
+      p.foreign,
+      p.cullOption,
+      null,
+      p.mergeRecord,
+      p.goneAlready,
+      { kind: row.kind, params: p, id: row.id, paused: row.state === "paused" },
+    );
+  }
 }
 
 /** The library folder scanned in place, after a merge into a folder that held another library: its
  *  photos Lifer doesn't know yet join as library files (not foreign), culling rejects hidden, and
  *  that library's record (archived, hidden, targets, card covers) is added to this one's. */
 export function startLibraryRescan(userId: string): boolean {
-  return startScan(userId, DATA_DIR, null, false, false, "hide", null, true);
+  const params: ResumeParams = {
+    walkDirs: [DATA_DIR],
+    volumeId: null,
+    organize: false,
+    foreign: false,
+    cullOption: "hide",
+    mergeRecord: true,
+    goneAlready: [],
+  };
+  return startScan(userId, DATA_DIR, null, false, false, "hide", null, true, [], { kind: "library", params });
 }
 
 // Folders kept as they are in setup ("Keep my structure"), imported in place one after another once
@@ -505,7 +663,16 @@ export function pumpInPlace(): void {
 
 /** The scan a watched folder triggers: in place, culling rejects left out, like a folder import. */
 export function startWatchedFolderScan(userId: string, folder: string): boolean {
-  return startScan(userId, folder, null, false, true, "skip");
+  const params: ResumeParams = {
+    walkDirs: [folder],
+    volumeId: null,
+    organize: false,
+    foreign: true,
+    cullOption: "skip",
+    mergeRecord: false,
+    goneAlready: [],
+  };
+  return startScan(userId, folder, null, false, true, "skip", null, false, [], { kind: "watched", params });
 }
 
 /** A folder import a connected app asked for: files stay where they are (`copy` false) or a copy is
@@ -524,6 +691,7 @@ export function startFolderImport(userId: string, folder: string, copy: boolean,
   if (!started) return false;
   appImport = app;
   jobUserId = userId;
+  track(userId, [folder], { kind: "library", params: null });
   return true;
 }
 
@@ -731,9 +899,24 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       // Background job, polled via /status.
       const foreign = asked.length > 0;
       const cullOption = request.body.cullMarks ?? (foreign ? "skip" : "hide");
-      if (!startScan(userId, walkDirs, volumeContext, organize, foreign, cullOption, null, false, gone))
+      const params: ResumeParams = {
+        walkDirs,
+        volumeId: volumeContext ? (request.body.volumeId ?? null) : null,
+        organize,
+        foreign,
+        cullOption,
+        mergeRecord: false,
+        goneAlready: gone,
+      };
+      if (
+        !startScan(userId, walkDirs, volumeContext, organize, foreign, cullOption, null, false, gone, {
+          kind: "library",
+          params,
+        })
+      )
         return reply.code(409).send({ error: "A reimport is already running" });
 
+      await listing;
       return { started: true };
     },
   );
@@ -811,7 +994,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     { preValidation: requireAuth, schema: { response: replies(Ok) } },
     async (request, reply) => {
       if (!isJobOwner(request.user!.id)) return reply.code(409).send({ error: "No reimport is running" });
-      if (!reimportJob.cancel()) return reply.code(409).send({ error: "No reimport is running" });
+      if (!cancelReimport()) return reply.code(409).send({ error: "No reimport is running" });
       return { ok: true };
     },
   );

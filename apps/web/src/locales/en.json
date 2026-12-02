@@ -1392,7 +1392,6 @@
       "more": "{count, plural, one {Show # more} other {Show {formatted} more}}",
       "fewer": "Show fewer",
       "readFailed": "Couldn't read that folder. Check that its drive is connected.",
-      "reading": "Reading folder {index} of {total}: {name}",
       "skipped": "Skipped {name}: couldn't read it. Check that its drive is connected."
     },
     "skippedManager": {
@@ -1614,6 +1613,23 @@
       "notNow": "Not now",
       "added": "{count, plural, one {This photo goes into {name}.} other {These {formatted} photos go into {name}.}}",
       "remove": "Remove from trip"
+    },
+    "jobs": {
+      "title": "Running imports",
+      "running": "{count, plural, one {# import running} other {{formatted} imports running}}",
+      "library": "Library",
+      "andMore": "{name} and {count, plural, one {# more} other {{formatted} more}}",
+      "found": "{count, plural, one {# photo found so far} other {{formatted} photos found so far}}",
+      "reading": "Reading {processed} of {total}",
+      "paused": "Paused",
+      "pausedAt": "Paused at {processed} of {total}",
+      "offline": "Waiting for its drive",
+      "done": "Done",
+      "failed": "Couldn't finish",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel",
+      "clear": "Clear"
     },
     "matchingTray": {
       "label": "Matching species",

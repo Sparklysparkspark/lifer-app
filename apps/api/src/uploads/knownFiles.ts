@@ -108,11 +108,19 @@ export interface FolderFile {
 
 /** Every importable file in `folder` and whether it's new. `hash: false` is the stat-only look for
  *  the Import page's count: a file whose size and mtime match the last look reuses its hash, and
- *  anything else counts as new without being read. */
-export async function lookAtFolder(userId: string, folder: string, { hash }: { hash: boolean }): Promise<FolderFile[]> {
+ *  anything else counts as new without being read. `found` hears the count as the walk goes, and
+ *  may wait (a paused import) or throw (a cancelled one). */
+export async function lookAtFolder(
+  userId: string,
+  folder: string,
+  { hash, found }: { hash: boolean; found?: (count: number) => Promise<void> | void },
+): Promise<FolderFile[]> {
   const seen: Array<{ path: string; name: string }> = [];
   for await (const f of walkFiles(folder))
-    if (isImportableName(f.name)) seen.push({ path: f.absolutePath, name: f.name });
+    if (isImportableName(f.name)) {
+      seen.push({ path: f.absolutePath, name: f.name });
+      await found?.(seen.length);
+    }
   const stats = await mapWithConcurrency(seen, 16, (f) =>
     stat(f.path).then(
       (s) => ({ ...f, size: s.size, mtimeMs: s.mtimeMs }),
@@ -140,7 +148,10 @@ export async function lookAtFolder(userId: string, folder: string, { hash }: { h
     const cached = cache.get(f.path);
     const unchanged = cached && Number(cached.size) === f.size && cached.mtime_ms === f.mtimeMs;
     let fingerprint = unchanged ? cached.quick_hash : null;
-    if (!fingerprint && hash) fingerprint = await quickHash(f.path, f.size).catch(() => null);
+    if (!fingerprint && hash) {
+      await found?.(seen.length);
+      fingerprint = await quickHash(f.path, f.size).catch(() => null);
+    }
     return {
       ...f,
       fingerprint,

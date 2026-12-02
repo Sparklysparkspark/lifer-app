@@ -1,0 +1,216 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
+// Imports in the background: an Import page folder is listed and checked by the job, several run at
+// once, each pauses, resumes and cancels on its own, and a restart finds them as they were.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import pg from "pg";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const LOCAL_EMAIL = "local@lifer.app";
+const LAUNCH_TOKEN = "import-jobs-test-launch-token";
+
+interface Job {
+  id: string;
+  kind: string;
+  paths: string[];
+  state: string;
+  found: number;
+  processed: number;
+  total: number;
+}
+
+describe.skipIf(!url)("import jobs", () => {
+  let app: FastifyInstance;
+  let db: pg.Pool;
+  let dir: string;
+  let userId: string;
+  let localUserExisted = false;
+  let jobs: typeof import("./importJobs.js");
+
+  const call = (method: "GET" | "POST" | "DELETE", u: string, payload?: object) =>
+    app.inject({ method, url: `/api${u}`, headers: { "x-lifer-launch-token": LAUNCH_TOKEN }, payload });
+  const list = async () => (await call("GET", "/imports/jobs")).json<{ jobs: Job[] }>().jobs;
+  const job = async (id: string) => (await list()).find((j) => j.id === id);
+  const until = async (id: string, ok: (j: Job | undefined) => boolean, ms = 20_000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const j = await job(id);
+      if (ok(j)) return j;
+      if (Date.now() > end) throw new Error(`job ${id} stuck: ${JSON.stringify(j)}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+
+  async function folder(name: string, count: number): Promise<string> {
+    const at = path.join(dir, name);
+    mkdirSync(path.join(at, "day 2"), { recursive: true });
+    for (let i = 0; i < count; i++)
+      await sharp({
+        create: { width: 24, height: 16, channels: 3, background: { r: i % 255, g: 80, b: (i * 7) % 255 } },
+      })
+        .jpeg()
+        .toFile(path.join(at, i % 2 ? "day 2" : "", `IMG_${i}.jpg`));
+    return at;
+  }
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "lifer-import-jobs-"));
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = path.join(dir, "library");
+    process.env.APP_DATA_DIR = path.join(dir, "app-data");
+    process.env.SINGLE_USER_MODE = "1";
+    process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
+    process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
+    mkdirSync(process.env.DATA_DIR, { recursive: true });
+    db = new pg.Pool({ connectionString: url });
+    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
+    jobs = await import("./importJobs.js");
+    const { importJobsRoutes } = await import("./importJobsRoutes.js");
+    const { libraryRoutes } = await import("../library/routes.js");
+    app = Fastify();
+    await app.register(importJobsRoutes, { prefix: "/api" });
+    await app.register(libraryRoutes, { prefix: "/api" });
+    await app.ready();
+    await call("GET", "/imports/jobs");
+    userId = (await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows[0].id;
+  });
+
+  afterAll(async () => {
+    jobs?.forgetRunsForTests();
+    await app?.close();
+    if (db) {
+      for (const t of ["import_jobs", "import_source_folders", "import_source_files"])
+        await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
+      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
+      await db.end();
+    }
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("lists a folder at once, checks every photo, and keeps the results for the review", async () => {
+    const at = await folder("trip", 6);
+    const { id } = (await call("POST", "/imports/jobs/folder", { path: at })).json<{ id: string }>();
+    expect((await job(id))?.kind).toBe("folder");
+    const done = await until(id, (j) => j?.state === "done");
+    expect(done).toMatchObject({ found: 6, processed: 6, total: 6, paths: [at] });
+
+    const res = (await call("GET", `/imports/jobs/${id}/files`)).json<{
+      files: Array<{ idx: number; name: string; wanted: boolean; quick: object | null; result: object | null }>;
+      version: string;
+    }>();
+    expect(res.files).toHaveLength(6);
+    expect(res.files.every((f) => f.wanted && f.quick && f.result)).toBe(true);
+    // Nothing changed since: an empty answer.
+    expect((await call("GET", `/imports/jobs/${id}/files?after=${res.version}`)).json().files).toEqual([]);
+
+    // Imported or removed on the page: gone from the job, and the job once none is left.
+    await call("POST", `/imports/jobs/${id}/forget`, { idx: [0, 1] });
+    expect((await call("GET", `/imports/jobs/${id}/files`)).json().files).toHaveLength(4);
+    await call("POST", `/imports/jobs/${id}/forget`, { idx: [2, 3, 4, 5] });
+    expect(await job(id)).toBeUndefined();
+  });
+
+  it("runs several at once, each paused and cancelled on its own", async () => {
+    const big = await folder("big", 40);
+    const small = await folder("small", 4);
+    const a = (await call("POST", "/imports/jobs/folder", { path: big })).json<{ id: string }>().id;
+    await call("POST", `/imports/jobs/${a}/pause`);
+    const b = (await call("POST", "/imports/jobs/folder", { path: small })).json<{ id: string }>().id;
+    expect((await list()).filter((j) => j.kind === "folder").map((j) => j.id)).toEqual([a, b]);
+
+    // The paused one waits (mid-listing or mid-check) while the other finishes.
+    await until(b, (j) => j?.state === "done");
+    const held = await job(a);
+    expect(held?.state).toBe("paused");
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await job(a))?.processed).toBe(held?.processed);
+
+    await call("POST", `/imports/jobs/${a}/resume`);
+    await until(a, (j) => (j?.processed ?? 0) > 0 || j?.state === "done");
+    // Cancelled: gone, its work stops, the other stays.
+    await call("DELETE", `/imports/jobs/${a}`);
+    expect(await job(a)).toBeUndefined();
+    expect((await db.query(`SELECT 1 FROM import_job_files WHERE job_id = $1`, [a])).rows).toHaveLength(0);
+    expect((await job(b))?.state).toBe("done");
+    await call("DELETE", `/imports/jobs/${b}`);
+  });
+
+  it("puts the photos on screen first", async () => {
+    const at = await folder("focus", 30);
+    const last = path.join(at, "day 2", "IMG_29.jpg");
+    await call("POST", "/imports/jobs/focus", { paths: [last] });
+    const id = (await call("POST", "/imports/jobs/folder", { path: at })).json<{ id: string }>().id;
+    const seen = async () =>
+      (await call("GET", `/imports/jobs/${id}/files`))
+        .json<{ files: Array<{ path: string; result: object | null }> }>()
+        .files.some((f) => f.path === last && f.result);
+    const end = Date.now() + 20_000;
+    while (!(await seen()) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    // The last photo in the folder, matched among the first few of 30.
+    expect((await job(id))!.processed).toBeLessThan(10);
+    await call("POST", "/imports/jobs/focus", { paths: [] });
+    await call("DELETE", `/imports/jobs/${id}`);
+  });
+
+  it("finds a running job after a restart, and keeps a paused one paused", async () => {
+    const running = await folder("again", 8);
+    const waiting = await folder("later", 8);
+    const r = (await call("POST", "/imports/jobs/folder", { path: running })).json<{ id: string }>().id;
+    const w = (await call("POST", "/imports/jobs/folder", { path: waiting })).json<{ id: string }>().id;
+    await call("POST", `/imports/jobs/${w}/pause`);
+    await call("POST", `/imports/jobs/${r}/pause`);
+    await until(r, (j) => j?.state === "paused");
+    await call("POST", `/imports/jobs/${r}/resume`);
+
+    // A quit: the jobs live only in the database, then start again from it.
+    jobs.forgetRunsForTests();
+    await new Promise((r) => setTimeout(r, 100));
+    await jobs.resumeFolderJobs();
+    expect((await job(w))?.state).toBe("paused");
+    await until(r, (j) => j?.state === "done");
+    const files = (await call("GET", `/imports/jobs/${r}/files`)).json<{ files: Array<{ result: object | null }> }>();
+    expect(files.files).toHaveLength(8);
+    expect(files.files.every((f) => f.result)).toBe(true);
+
+    await call("POST", `/imports/jobs/${w}/resume`);
+    await until(w, (j) => j?.state === "done");
+    for (const id of [r, w]) await call("DELETE", `/imports/jobs/${id}`);
+  });
+
+  it("waits for a folder whose drive goes, and carries on once it's back", async () => {
+    const at = await folder("unplugged", 3);
+    const moved = `${at}-away`;
+    const { renameSync } = await import("node:fs");
+    const id = (await call("POST", "/imports/jobs/folder", { path: at })).json<{ id: string }>().id;
+    await call("POST", `/imports/jobs/${id}/pause`);
+    await until(id, (j) => j?.state === "paused");
+    renameSync(at, moved);
+    await call("POST", `/imports/jobs/${id}/resume`);
+    await until(id, (j) => j?.state === "offline");
+    renameSync(moved, at);
+    await until(id, (j) => j?.state === "done", 30_000);
+    await call("DELETE", `/imports/jobs/${id}`);
+  }, 40_000);
+
+  it("lists a library import with the others, paused and resumed from the list", async () => {
+    const at = await folder("library import", 6);
+    expect((await call("POST", "/library/reimport", { paths: [at] })).statusCode).toBe(200);
+    const lib = (await list()).find((j) => j.kind === "library");
+    expect(lib?.paths).toEqual([at]);
+    expect((await call("POST", `/imports/jobs/${lib!.id}/pause`)).statusCode).toBe(200);
+    expect((await job(lib!.id))?.state).toBe("paused");
+    expect((await db.query(`SELECT state FROM import_jobs WHERE id = $1`, [lib!.id])).rows[0].state).toBe("paused");
+    await call("POST", `/imports/jobs/${lib!.id}/resume`);
+    const done = await until(lib!.id, (j) => j?.state === "done");
+    expect(done?.processed).toBe(6);
+    // Cleared from the list once seen.
+    await call("DELETE", `/imports/jobs/${lib!.id}`);
+    expect(await job(lib!.id)).toBeUndefined();
+  });
+});

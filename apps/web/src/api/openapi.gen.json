@@ -16109,6 +16109,419 @@
         }
       }
     },
+    "/imports/jobs": {
+      "get": {
+        "summary": "GET /imports/jobs",
+        "tags": ["imports"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["jobs"],
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "kind", "paths", "state", "found", "processed", "total", "error", "scope"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "kind": {
+                            "enum": ["folder", "library", "watched"],
+                            "description": "An Import page folder, a library import, or a watched folder's run"
+                          },
+                          "paths": { "type": "array", "items": { "type": "string" } },
+                          "state": {
+                            "enum": ["scanning", "running", "paused", "offline", "done", "failed"],
+                            "description": "scanning: its photos are being found; offline: its drive is gone, it carries on once back"
+                          },
+                          "found": { "type": "integer", "description": "Photos found so far" },
+                          "processed": { "type": "integer" },
+                          "total": { "type": "integer" },
+                          "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "scope": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "Where on the page an Import page folder was started (a trip, an album, the Import page)"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        }
+                      },
+                      "description": "Oldest first"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/{id}": {
+      "delete": {
+        "summary": "DELETE /imports/jobs/{id}",
+        "tags": ["imports"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/{id}/files": {
+      "get": {
+        "summary": "GET /imports/jobs/{id}/files",
+        "tags": ["imports"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "after", "in": "query", "required": false, "schema": { "type": "string", "pattern": "^[0-9]+$" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["files", "version", "more"],
+                  "properties": {
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "idx",
+                          "path",
+                          "name",
+                          "size",
+                          "mtimeMs",
+                          "fingerprint",
+                          "status",
+                          "match",
+                          "edited",
+                          "wanted",
+                          "quick",
+                          "result"
+                        ],
+                        "properties": {
+                          "idx": { "type": "integer" },
+                          "path": { "type": "string" },
+                          "name": { "type": "string" },
+                          "size": { "type": "number" },
+                          "mtimeMs": { "type": "number" },
+                          "fingerprint": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "status": { "enum": ["new", "imported", "skipped"] },
+                          "match": {
+                            "anyOf": [
+                              { "type": "object", "properties": {}, "additionalProperties": true },
+                              { "type": "null" }
+                            ]
+                          },
+                          "edited": { "type": "boolean" },
+                          "wanted": {
+                            "type": "boolean",
+                            "description": "Checked by the job; false for files the page picks from first"
+                          },
+                          "quick": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": true,
+                                "description": "What POST /uploads/inspect answers for it, less the preview, plus the region it ranked for"
+                              },
+                              { "type": "null" }
+                            ]
+                          },
+                          "result": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": true,
+                                "description": "What POST /uploads/inspect answers for it, less the preview, plus the region it ranked for"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        }
+                      },
+                      "description": "Up to 5,000; ask again from version"
+                    },
+                    "version": { "type": "string", "description": "Pass as after for the next answer" },
+                    "more": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/{id}/forget": {
+      "post": {
+        "summary": "POST /imports/jobs/{id}/forget",
+        "tags": ["imports"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["idx"],
+                "properties": {
+                  "idx": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "maxItems": 60000 }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/{id}/pause": {
+      "post": {
+        "summary": "POST /imports/jobs/{id}/pause",
+        "tags": ["imports"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/{id}/resume": {
+      "post": {
+        "summary": "POST /imports/jobs/{id}/resume",
+        "tags": ["imports"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/focus": {
+      "post": {
+        "summary": "POST /imports/jobs/focus",
+        "tags": ["imports"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["paths"],
+                "properties": {
+                  "paths": { "type": "array", "items": { "type": "string", "maxLength": 4096 }, "maxItems": 200 },
+                  "regionId": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/jobs/folder": {
+      "post": {
+        "summary": "POST /imports/jobs/folder",
+        "tags": ["imports"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "description": "A folder on this computer"
+                  },
+                  "regionId": {
+                    "anyOf": [
+                      { "type": "string", "description": "The region its photos are matched for" },
+                      { "type": "null" }
+                    ]
+                  },
+                  "pickFirst": {
+                    "type": "boolean",
+                    "description": "Only list its files: the page picks which to check"
+                  },
+                  "scope": { "type": "string", "maxLength": 200, "description": "Where on the page it was started" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/imports/v1/folders": {
       "post": {
         "summary": "Import a folder of photos (desktop app)",

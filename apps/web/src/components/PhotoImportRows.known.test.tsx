@@ -103,39 +103,76 @@ function renderRows() {
 function desktopFolder(extra: (path: string, body: unknown) => Promise<unknown> | undefined = () => undefined) {
   mode.value = "desktop";
   const folder = "/Users/me/Pictures/Tofino";
-  get.mockImplementation((path: string) =>
-    path === "/uploads/source-folders"
+  // Import jobs on the local API: each folder read is one, listing its files with their checks.
+  const jobs: Array<{ id: string; path: string }> = [];
+  const check = { possibleDuplicate: null, suggestions: [heron], region: null };
+  const files = (at: string) => [
+    {
+      idx: 0,
+      path: `${at}/old.jpg`,
+      name: "old.jpg",
+      size: 3,
+      mtimeMs: 1,
+      fingerprint: "a".repeat(40),
+      status: "imported",
+      match: null,
+      edited: false,
+      wanted: false,
+      quick: null,
+      result: null,
+    },
+    {
+      idx: 1,
+      path: `${at}/new.jpg`,
+      name: "new.jpg",
+      size: 3,
+      mtimeMs: 2,
+      fingerprint: "b".repeat(40),
+      status: "new",
+      match: null,
+      edited: true,
+      wanted: true,
+      quick: check,
+      result: check,
+    },
+  ];
+  get.mockImplementation((path: string) => {
+    if (path === "/imports/jobs")
+      return Promise.resolve({
+        jobs: jobs.map((j) => ({
+          id: j.id,
+          kind: "folder",
+          paths: [j.path],
+          state: "done",
+          found: 2,
+          processed: 1,
+          total: 1,
+          error: null,
+          scope: "import",
+        })),
+      });
+    const listed = /^\/imports\/jobs\/([^/]+)\/files\?after=(\d+)$/.exec(path);
+    if (listed) {
+      const job = jobs.find((j) => j.id === listed[1])!;
+      return Promise.resolve({ files: listed[2] === "0" ? files(job.path) : [], version: "9", more: false });
+    }
+    return path === "/uploads/source-folders"
       ? Promise.resolve({ folders: [{ path: folder, lastImportedAt: "2026-11-01T00:00:00Z", photoCount: 1 }] })
       : path === "/settings"
         ? Promise.resolve({ deploymentMode: "desktop", dataDir: "/data", libraryRoots: [] })
-        : Promise.reject(new Error(`unexpected GET ${path}`)),
-  );
+        : Promise.reject(new Error(`unexpected GET ${path}`));
+  });
   const base = post.getMockImplementation()!;
   post.mockImplementation((path: string, body: unknown) => {
     if (path === "/uploads/source-folders/new-count") return Promise.resolve({ available: true, newCount: 1 });
-    if (path === "/uploads/source-folders/scan")
-      return Promise.resolve({
-        files: [
-          {
-            path: `${folder}/old.jpg`,
-            name: "old.jpg",
-            size: 3,
-            mtimeMs: 1,
-            fingerprint: "a".repeat(40),
-            status: "imported",
-            edited: false,
-          },
-          {
-            path: `${folder}/new.jpg`,
-            name: "new.jpg",
-            size: 3,
-            mtimeMs: 2,
-            fingerprint: "b".repeat(40),
-            status: "new",
-            edited: true,
-          },
-        ],
-      });
+    if (path === "/imports/jobs/folder") {
+      const at = (body as { path: string }).path;
+      if (at.startsWith("/Volumes/")) return Promise.reject(new Error("ENOENT"));
+      jobs.push({ id: `job-${jobs.length + 1}`, path: at });
+      return Promise.resolve({ id: jobs.at(-1)!.id });
+    }
+    if (path === "/imports/jobs/focus" || /^\/imports\/jobs\/.+\/forget$/.test(path))
+      return Promise.resolve({ ok: true });
     // The local API copies a folder's file for matching and import; the page never reads it.
     if (path === "/uploads/source-folders/stage") {
       staged.push((body as { path: string }).path);
@@ -202,11 +239,12 @@ describe("PhotoImportRows, picking a folder again", () => {
 
     fireEvent.click(chip);
     expect(await screen.findByText("new.jpg")).toBeTruthy();
-    // Checked where it is, then copied by the local API once matching reaches it: never read here.
-    await waitFor(() => expect(staged).toEqual([`${folder}/new.jpg`]));
+    // An import job on the local API reads and checks it: nothing is read, copied or checked here.
+    expect(post.mock.calls.find((c) => c[0] === "/imports/jobs/folder")![1]).toMatchObject({ path: folder });
+    expect(await screen.findByRole("button", { name: /Great Blue Heron.*match/ })).toBeTruthy();
+    expect(staged).toEqual([]);
     expect(fetched).toEqual([]);
-    const quick = post.mock.calls.find((c) => c[0] === "/uploads/inspect")![1] as FormData;
-    expect([quick.get("sourcePath"), quick.get("stage")]).toEqual([`${folder}/new.jpg`, "quick"]);
+    expect(post.mock.calls.some((c) => c[0] === "/uploads/inspect")).toBe(false);
     expect(screen.getByText("1 of 2 files is already in Lifer, 1 is new")).toBeTruthy();
     expect(screen.getByText("1 looks like an edited copy of a photo you imported")).toBeTruthy();
     vi.unstubAllGlobals();
@@ -425,23 +463,19 @@ describe("PhotoImportRows, picking a folder again", () => {
     expect(screen.queryByText(/already in Lifer, /)).toBeNull();
   });
 
-  it("reads several picked folders one after another, a nested one once, skipping one that's gone", async () => {
+  it("reads several picked folders at once, a nested one once, skipping one that's gone", async () => {
+    // Every folder lists the same; only which ones were read matters here. The drive's is gone.
     const { folder } = desktopFolder();
-    // Every folder scans the same; only which ones were scanned matters here. The drive's is gone.
-    const scan = post.getMockImplementation()!;
-    post.mockImplementation((path: string, body: unknown) =>
-      path === "/uploads/source-folders/scan" && (body as { path: string }).path.startsWith("/Volumes/")
-        ? Promise.reject(new Error("ENOENT"))
-        : scan(path, body),
-    );
     pickedFolders.value = [folder, `${folder}/Day 2`, "/Volumes/Unplugged/Birds"];
     renderRows();
     fireEvent.click(screen.getByRole("button", { name: "Choose a folder" }));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("Skipped Birds: couldn't read it. Check that its drive is connected."),
     );
-    const scanned = post.mock.calls.filter((c) => c[0] === "/uploads/source-folders/scan").map((c) => c[1]);
-    expect(scanned).toEqual([{ path: folder }, { path: "/Volumes/Unplugged/Birds" }]);
+    const read = post.mock.calls
+      .filter((c) => c[0] === "/imports/jobs/folder")
+      .map((c) => (c[1] as { path: string }).path);
+    expect(read).toEqual([folder, "/Volumes/Unplugged/Birds"]);
     expect(await screen.findByText("new.jpg")).toBeTruthy();
     vi.unstubAllGlobals();
   });
