@@ -98,10 +98,11 @@ export default function ImportReviewRow({
 
   return (
     // Rows off screen skip style and layout (content-visibility), so a change in a 500-photo import
-    // costs what the screen shows, not the whole list.
+    // costs what the screen shows, not the whole list. Off while focus is in it: its paint
+    // containment would clip the species list opening below.
     <div
       data-import-row={row.key}
-      className={`p-3 [contain-intrinsic-size:auto_9rem] [content-visibility:auto] first:rounded-t-panel last:rounded-b-panel ${isActive ? "ring-2 ring-inset ring-accent" : ""}`}
+      className={`p-3 [contain-intrinsic-size:auto_9rem] [content-visibility:auto] focus-within:[content-visibility:visible] first:rounded-t-panel last:rounded-b-panel ${isActive ? "ring-2 ring-inset ring-accent" : ""}`}
     >
       {/* Wraps at narrow widths, so the status moves under the name instead of over it. */}
       <div className="flex flex-wrap items-center gap-3">
