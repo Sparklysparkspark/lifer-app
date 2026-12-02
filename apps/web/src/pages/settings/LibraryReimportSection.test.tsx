@@ -149,7 +149,9 @@ describe("LibraryReimportSection, several folders", () => {
       });
     renderSection();
     drop();
-    expect(await screen.findByText("Dropping folders works in the desktop app. Here, use Choose folders.")).toBeTruthy();
+    expect(
+      await screen.findByText("Dropping folders works in the desktop app. Here, use Choose folders."),
+    ).toBeTruthy();
 
     const invoke = vi.fn(async () => ["/Volumes/NAS/2022 Animals", "/Volumes/NAS/2023 Animals"]);
     (window as unknown as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };

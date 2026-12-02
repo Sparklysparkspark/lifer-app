@@ -83,7 +83,9 @@ export default function RecentImportFolders({
         const key = e.paths.join("\n");
         const counted = e.paths.map((p) => counts[p]);
         // Shown once every folder is counted.
-        const count = counted.some((n) => n === undefined) ? undefined : counted.reduce<number>((a, n) => a + (n ?? 0), 0);
+        const count = counted.some((n) => n === undefined)
+          ? undefined
+          : counted.reduce<number>((a, n) => a + (n ?? 0), 0);
         const name =
           e.paths.length === 1
             ? nameOf(e.paths[0])
