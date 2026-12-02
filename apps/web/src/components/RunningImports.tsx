@@ -23,14 +23,15 @@ export default function RunningImports({ jobs, compact = false }: { jobs: Import
       </h2>
       <ul className="space-y-3">
         {jobs.map((job) => (
-          <JobLine key={job.id} job={job} />
+          <JobLine key={job.id} job={job} compact={compact} />
         ))}
       </ul>
     </section>
   );
 }
 
-function JobLine({ job }: { job: ImportJob }) {
+// Compact (the narrow tray): the buttons go under the words rather than beside them.
+function JobLine({ job, compact }: { job: ImportJob; compact: boolean }) {
   const { t } = useTranslation();
   const nameId = useId();
   const n = (v: number) => formatNumber(v);
@@ -64,7 +65,7 @@ function JobLine({ job }: { job: ImportJob }) {
   const toggle = act(job.state === "paused" ? "resume" : "pause");
   const cancel = act("cancel");
   return (
-    <li className="flex items-start gap-3">
+    <li className={compact ? "space-y-2" : "flex items-start gap-3"}>
       <div className="min-w-0 flex-1 space-y-1">
         <p id={nameId} className="truncate text-callout text-ink" title={job.paths.join("\n")}>
           {name}
@@ -74,6 +75,8 @@ function JobLine({ job }: { job: ImportJob }) {
           <ProgressBar
             size="xs"
             label={name}
+            // Only finding photos has no end to measure against.
+            determinate={job.state !== "scanning"}
             value={job.state === "scanning" || job.total === 0 ? null : job.processed / job.total}
           />
         )}
