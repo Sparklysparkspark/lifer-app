@@ -78,6 +78,7 @@ export default tseslint.config(
       "apps/api/src/albums/albumIndex.ts",
       "apps/api/src/albums/export.ts",
       "apps/api/src/captures/suggest.ts",
+      "apps/api/src/collection/coverClip.ts",
       "apps/api/src/companion/squares.ts",
       "apps/api/src/crashReports/report.ts",
       "apps/api/src/integrations/ebird/routes.ts",
