@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTabClearance } from "../navigation/clearance";
 import { useTheme } from "../theme/useTheme";
 import { usePullRefresh } from "./usePullRefresh";
 
@@ -28,6 +29,9 @@ export function Screen({
 }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  // iOS's automatic inset clears the tab bar; Android's scroll views have none.
+  const clearance = useTabClearance();
+  const tabBar = Platform.OS === "android" ? clearance : 0;
   const pull = usePullRefresh(onRefresh, refreshing);
   const scroll = (
     <ScrollView
@@ -46,7 +50,7 @@ export function Screen({
       contentContainerStyle={{
         flexGrow: 1,
         paddingTop: safeTop ? insets.top + 8 : 0,
-        paddingBottom: Math.max(insets.bottom, 16) + 8,
+        paddingBottom: Math.max(insets.bottom, 16, tabBar) + 8,
       }}
     >
       {padded ? (

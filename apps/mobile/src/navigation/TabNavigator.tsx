@@ -15,7 +15,7 @@ import { regionKeysByHubId, regionProgress } from "../store/regions";
 import { tripCovers } from "../store/browse";
 import { useTheme } from "../theme/useTheme";
 import { ICONS, TripAccessory, showActions, type AccessoryTrip } from "../ui";
-import { TAB_BAR, TRIP_BAR, TabClearanceContext } from "./clearance";
+import { TRIP_BAR, TabClearanceContext, useTabBarCover } from "./clearance";
 import { TABS } from "./tabs";
 import { useNav, type RootParams, type TabName } from "./types";
 
@@ -58,11 +58,13 @@ const STACKS: Record<TabName, () => React.JSX.Element> = {
   Gallery: () => <TabStack name="Gallery" component={GalleryScreen} />,
   Albums: () => <TabStack name="Albums" component={AlbumsScreen} />,
   // The camera has the screen to itself: no trip bar, so only the tab bar to clear.
-  Identify: () => (
-    <TabClearanceContext.Provider value={Platform.OS === "ios" ? TAB_BAR : 0}>
-      <TabStack name="Identify" component={IdentifyScreen} />
-    </TabClearanceContext.Provider>
-  ),
+  Identify: function IdentifyStack() {
+    return (
+      <TabClearanceContext.Provider value={useTabBarCover()}>
+        <TabStack name="Identify" component={IdentifyScreen} />
+      </TabClearanceContext.Provider>
+    );
+  },
 };
 
 /** The active trip, with how far through its region's list the person is, for the bar above the tabs. */
@@ -122,7 +124,8 @@ export function Tabs() {
       )
     : undefined;
 
-  const clearance = Platform.OS === "ios" ? TAB_BAR + (showBar ? TRIP_BAR : 0) : 0;
+  // The trip bar is an iOS bottom accessory; Android has none to clear.
+  const clearance = useTabBarCover() + (Platform.OS === "ios" && showBar ? TRIP_BAR : 0);
   return (
     <TabClearanceContext.Provider value={clearance}>
       <Tab.Navigator
