@@ -106,7 +106,8 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         const changes = await readCatalog(file, userId, scope);
         await checkCopies(ctx, userId, changes);
         cached = { path: file, userId, changes };
-        return { path: file, preview: buildPreview(changes) };
+        // The path as chosen, which the page matches on: `file` is resolved (macOS's /var is /private/var).
+        return { path: request.body.path, preview: buildPreview(changes) };
       });
       if (!started) return reply.code(409).send({ error: "A catalogue is already being read" });
       return { ok: true };

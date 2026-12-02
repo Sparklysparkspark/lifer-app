@@ -1,7 +1,16 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Reads fixture catalogues built here with the tables and columns Lightroom Classic 12 and 13 share.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -420,6 +429,24 @@ describe.skipIf(!url)("readCatalog", () => {
     expect((await db.query(`SELECT 1 FROM album_captures WHERE capture_id = $1`, [first])).rowCount).toBe(0);
     expect((await db.query(`SELECT 1 FROM capture_species WHERE capture_id = $1`, [first])).rowCount).toBe(0);
     expect((await read()).double).toBe(1);
+  });
+
+  it("answers a preview with the catalogue path as chosen, through a symlinked folder too", async () => {
+    build(path.join(dir, "linked.lrcat"));
+    const link = path.join(dir, "..", `${path.basename(dir)}-link`);
+    symlinkSync(dir, link);
+    try {
+      const chosen = path.join(link, "linked.lrcat");
+      expect((await call("POST", "/api/lightroom/preview", { path: chosen })).statusCode).toBe(200);
+      let status: { running: boolean; result?: { path: string } } = { running: true };
+      for (let i = 0; i < 100 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        status = (await call("GET", "/api/lightroom/preview")).json();
+      }
+      expect(status.result?.path).toBe(chosen);
+    } finally {
+      rmSync(link);
+    }
   });
 
   it("reads a 100,000-photo catalogue well inside a minute", async () => {
