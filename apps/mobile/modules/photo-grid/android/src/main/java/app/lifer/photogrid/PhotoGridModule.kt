@@ -1,6 +1,5 @@
 package app.lifer.photogrid
 
-import android.graphics.Color
 import android.view.View
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -35,11 +34,12 @@ class LayoutRecord : Record {
   @Field val widths: List<Double> = emptyList()
 }
 
+/** Colours arrive from processColor, which on Android is already a signed ARGB int. */
 class StyleRecord : Record {
-  @Field val canvas: Color? = null
-  @Field val placeholder: Color? = null
-  @Field val ink: Color? = null
-  @Field val muted: Color? = null
+  @Field val canvas: Int? = null
+  @Field val placeholder: Int? = null
+  @Field val ink: Int? = null
+  @Field val muted: Int? = null
   @Field val titleSize: Double = 20.0
   @Field val placeSize: Double = 15.0
   @Field val padding: Double = 20.0
@@ -67,10 +67,10 @@ class PhotoGridModule : Module() {
       Prop("gridStyle") { v: PhotoGridView, s: StyleRecord ->
         val g = GridStyle()
         v.style = GridStyle(
-          canvas = s.canvas?.toArgb() ?: g.canvas,
-          placeholder = s.placeholder?.toArgb() ?: g.placeholder,
-          ink = s.ink?.toArgb() ?: g.ink,
-          muted = s.muted?.toArgb() ?: g.muted,
+          canvas = s.canvas ?: g.canvas,
+          placeholder = s.placeholder ?: g.placeholder,
+          ink = s.ink ?: g.ink,
+          muted = s.muted ?: g.muted,
           titleSize = s.titleSize,
           placeSize = s.placeSize,
           padding = s.padding,
