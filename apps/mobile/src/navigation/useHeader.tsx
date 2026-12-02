@@ -229,7 +229,16 @@ export function useHeader(opts: HeaderOpts): void {
 
   // Rebuild the bar only when something visible changed.
   const signature = JSON.stringify(
-    [opts.title, opts.search?.placeholder, opts.search?.hideWhenScrolling, colors.ink, items, leading, opts.options, onPhoto],
+    [
+      opts.title,
+      opts.search?.placeholder,
+      opts.search?.hideWhenScrolling,
+      colors.ink,
+      items,
+      leading,
+      opts.options,
+      onPhoto,
+    ],
     (_k, v) => (typeof v === "function" ? undefined : v),
   );
   useLayoutEffect(() => {
