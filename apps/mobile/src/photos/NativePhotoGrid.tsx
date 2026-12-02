@@ -73,12 +73,26 @@ export function NativePhotoGrid({
     aspect: aspectGrid,
     keys: new Set<number>(),
   });
+  // Android can mount the native view after the first calls, which then find no view: send it all again a
+  // frame later. iOS mounts in time, so its calls never fail.
+  const [attempt, setAttempt] = useState(0);
+  const retrying = useRef(false);
   useEffect(() => {
     const g = native.current;
     if (!g) return;
     const s = sent.current;
+    const retry = () => {
+      s.items = null;
+      // About a second of frames: past that the view is not coming.
+      if (retrying.current || attempt > 60) return;
+      retrying.current = true;
+      setTimeout(() => {
+        retrying.current = false;
+        setAttempt((n) => n + 1);
+      }, 16);
+    };
     if (s.items !== items) {
-      void g.setItems(items);
+      g.setItems(items).catch(retry);
       Object.assign(s, { items, grids: gridFor, aspect: aspectGrid, keys: new Set<number>() });
     }
     if (s.grids !== gridFor) Object.assign(s, { grids: gridFor, keys: new Set<number>() });
@@ -90,7 +104,7 @@ export function NativePhotoGrid({
       const grid = key === 0 ? aspectGrid : gridFor(key);
       if (s.keys.has(key) || !grid) return;
       s.keys.add(key);
-      void g.setLayout(gridLayout(grid, key, width, monthIndex));
+      g.setLayout(gridLayout(grid, key, width, monthIndex)).catch(retry);
     };
     send(aspect ? 0 : columns);
     if (!onPinch) return;
@@ -103,7 +117,7 @@ export function NativePhotoGrid({
     };
     timer = setTimeout(() => next(0), 50);
     return () => clearTimeout(timer);
-  }, [items, monthIndex, gridFor, aspectGrid, aspect, columns, width, onPinch]);
+  }, [items, monthIndex, gridFor, aspectGrid, aspect, columns, width, onPinch, attempt]);
 
   // Thumbnails not saved yet: the native side asks for those it shows and lets go of those scrolled away.
   const waiting = useRef(new Map<number, () => void>());
