@@ -519,7 +519,10 @@ export function coverClipArgs(
     "-sn",
     "-dn",
     "-vf",
-    `${square},scale=${COVER_CLIP_SIDE}:${COVER_CLIP_SIDE}:flags=bicubic,setsar=1`,
+    `${square},scale=${COVER_CLIP_SIDE}:${COVER_CLIP_SIDE}:flags=bicubic`,
+    // Square pixels, without the setsar filter Lifer's own FFmpeg builds leave out.
+    "-aspect",
+    "1:1",
     "-fpsmax",
     "30",
     "-c:v",
