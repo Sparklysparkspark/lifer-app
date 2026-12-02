@@ -385,7 +385,11 @@ test.describe("menus and popovers", () => {
         seen.reduce<{ i: number; r: DOMRect } | null>((a, b) => (!a || score(b.r) < score(a.r) ? b : a), null)?.i;
       const picks = [best((r) => r.top), best((r) => -r.bottom), best((r) => r.left), best((r) => -r.right)];
       const unique = [...new Set(picks.filter((i): i is number => i !== undefined))];
-      for (const i of unique) els[i].setAttribute("data-e2e-edge", String(i));
+      for (const i of unique) {
+        const r = els[i].getBoundingClientRect();
+        els[i].setAttribute("data-e2e-edge", String(i));
+        els[i].setAttribute("data-e2e-at", `${r.left + r.width / 2},${r.top + r.height / 2}`);
+      }
       return unique;
     });
   }
@@ -399,13 +403,39 @@ test.describe("menus and popovers", () => {
       let previous: { label: string; panel: ElementHandle<HTMLElement> } | null = null;
 
       for (const scrollTo of ["top", "bottom"] as const) {
+        // Nobody scrolls a whole long page with a menu open; closed, the jump doesn't carry it along.
+        if (previous) {
+          await page.keyboard.press("Escape");
+          previous = null;
+        }
         await page.evaluate(
           (to) => window.scrollTo(0, to === "top" ? 0 : document.documentElement.scrollHeight),
           scrollTo,
         );
         await settleLayout(page, pending);
-        for (const index of await edgeTriggers(page)) {
+        const picks = await edgeTriggers(page);
+        const at = new Map<number, string | null>();
+        for (const index of picks)
+          at.set(index, await page.locator(`[data-e2e-edge="${index}"]`).getAttribute("data-e2e-at"));
+        for (const index of picks) {
           const trigger = page.locator(`[data-e2e-edge="${index}"]`);
+          // The Gallery can re-render a tile's button when another menu opens: the same button, a new
+          // element. Found again where it was.
+          if ((await trigger.count()) === 0)
+            await page.evaluate(
+              ([i, point]) => {
+                const [x, y] = (point ?? "").split(",").map(Number);
+                document
+                  .elementFromPoint(x, y)
+                  ?.closest('button[aria-haspopup="menu"]')
+                  ?.setAttribute("data-e2e-edge", String(i));
+              },
+              [index, at.get(index) ?? null] as const,
+            );
+          if ((await trigger.count()) === 0) {
+            failures.push(`${scrollTo} trigger ${index}: re-rendered and moved after another menu opened`);
+            continue;
+          }
           const label = `${scrollTo} trigger ${index} (${(await trigger.textContent())?.trim() || "dots"})`;
           // Measured after Playwright scrolls the trigger in, so only the panel's own scrolling counts.
           await trigger.scrollIntoViewIfNeeded();
