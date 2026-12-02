@@ -225,6 +225,10 @@ export const MIGRATIONS: string[] = [
   `
   DELETE FROM meta WHERE key = 'cursor.captures';
   `,
+  // A hybrid or custom entry (null: a species), from the search vocabulary every sync pulls.
+  `
+  ALTER TABLE species ADD COLUMN kind TEXT;
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

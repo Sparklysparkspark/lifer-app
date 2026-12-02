@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { memo } from "react";
 import { Platform, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
-import { tierPills, type Pill } from "../collection/tiers";
+import { kindPills, tierPills, type Pill } from "../collection/tiers";
 import { useFeatured } from "../photos/CachedTile";
 import type { CollectionSpecies } from "../store/browse";
 import { groupOf } from "../theme/groups";
@@ -19,8 +19,9 @@ export const statusWord = (s: CollectionSpecies["status"]) =>
   s === "photographed" ? "species.statusPhotographed" : s === "seen" ? "species.statusSeen" : "species.statusNone";
 
 /** The rarity pills a card or row shows, or none when Show rarity tags is off. */
-export const cardPills = (t: T, row: CollectionSpecies, region: string | null, show = true): Pill[] =>
-  show
+export const cardPills = (t: T, row: CollectionSpecies, region: string | null, show = true): Pill[] => [
+  ...kindPills(t, row.kind),
+  ...(show
     ? tierPills(
         t,
         {
@@ -31,7 +32,8 @@ export const cardPills = (t: T, row: CollectionSpecies, region: string | null, s
         },
         region,
       )
-    : [];
+    : []),
+];
 
 /** What VoiceOver says for a species: names, status with photo count, then the pills with the region named. */
 export function speciesLabel(t: T, row: CollectionSpecies, pills: Pill[] = []): string {

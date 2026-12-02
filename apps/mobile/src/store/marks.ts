@@ -136,6 +136,8 @@ export interface SpeciesRow {
   scientificName: string;
   commonName: string | null;
   taxonClass: string | null;
+  /** "hybrid" or "custom"; null for a species. */
+  kind?: string | null;
   tier: string | null;
   /** Why the worldwide tier is missing or how it was set; thin data reads Unrated. */
   tierReason?: string | null;
@@ -159,7 +161,7 @@ const STATUS = `CASE WHEN COALESCE(c.n, 0) > 0 OR m.state = 'collected' THEN 'ph
 const COVER_OK = `m.cover_photo_id IS NOT NULL AND EXISTS (SELECT 1 FROM captures v WHERE v.photo_id = m.cover_photo_id
     AND v.scientific_name = sp.scientific_name AND v.hidden = 0 AND v.kind = 'image')`;
 
-export const SPECIES_SQL = `SELECT sp.scientific_name, sp.common_name, sp.taxon_class, sp.tier, sp.tier_reason, sp.sensitive,
+export const SPECIES_SQL = `SELECT sp.scientific_name, sp.common_name, sp.taxon_class, sp.kind, sp.tier, sp.tier_reason, sp.sensitive,
     sp.taxon_order, sp.family, sp.sort_order, m.needs_better_photo,
     ${STATUS} AS status, COALESCE(m.is_target, 0) AS is_target, COALESCE(c.n, 0) AS photos, c.last_at,
     CASE WHEN ${COVER_OK} THEN m.cover_photo_id ELSE c.best_photo END AS cover,
@@ -186,6 +188,7 @@ export interface RawSpecies {
   scientific_name: string;
   common_name: string | null;
   taxon_class: string | null;
+  kind?: string | null;
   tier: string | null;
   tier_reason?: string | null;
   sensitive: number;
@@ -203,6 +206,7 @@ export const speciesFrom = (r: RawSpecies): SpeciesRow => ({
   scientificName: r.scientific_name,
   commonName: r.common_name,
   taxonClass: r.taxon_class,
+  kind: r.kind ?? null,
   tier: r.tier,
   tierReason: r.tier_reason ?? null,
   sensitive: !!r.sensitive,

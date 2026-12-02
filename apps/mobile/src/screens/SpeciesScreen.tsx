@@ -19,7 +19,7 @@ import { Button, Icon, Note, SeasonChart, SectionHeader, showActions, type IconN
 import { dateText } from "../format/dates";
 import { useSpeciesActions } from "./parts/useSpeciesActions";
 import { useSpeciesAbout } from "./parts/useSpeciesAbout";
-import { tierPills } from "../collection/tiers";
+import { kindPills, tierPills } from "../collection/tiers";
 import { TierLabel } from "../ui/TierLabel";
 
 const HERO = 340;
@@ -143,16 +143,19 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
   const sensitive = !!species && app.isSensitive(scientificName, species.sensitive);
   const region = view.region ? data.regions.find((r) => r.key === view.region)?.name : null;
   // The region's tier named in full ("Uncommon in British Columbia"), then the worldwide one (U2).
-  const pills = tierPills(
-    t,
-    {
-      localTier: data.localTier?.tier ?? null,
-      localTierReason: data.localTier?.reason,
-      worldTier: species?.tier ?? null,
-      worldTierReason: species?.tierReason,
-    },
-    region ?? null,
-  ).map((p) => (region ? { text: p.label, label: p.label } : p));
+  const pills = [
+    ...kindPills(t, species?.kind),
+    ...tierPills(
+      t,
+      {
+        localTier: data.localTier?.tier ?? null,
+        localTierReason: data.localTier?.reason,
+        worldTier: species?.tier ?? null,
+        worldTierReason: species?.tierReason,
+      },
+      region ?? null,
+    ).map((p) => (region ? { text: p.label, label: p.label } : p)),
+  ];
   // The card photo leads, as the hub's square of it; the others follow by rating.
   const cover =
     species?.coverPhotoId && photos.some((p) => p.photoId === species.coverPhotoId) ? species.coverPhotoId : null;

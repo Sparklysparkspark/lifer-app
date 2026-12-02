@@ -5,6 +5,12 @@ import { TIER_LABEL } from "../labels";
 
 type T = TFunction;
 
+/** The Hybrid or Custom tag, as the desktop shows it; none for a species. */
+export function kindPills(t: T, kind: string | null | undefined): Pill[] {
+  const text = kind === "hybrid" ? t("species.kind.hybrid") : kind === "custom" ? t("species.kind.custom") : null;
+  return text ? [{ text, label: text }] : [];
+}
+
 export interface Tiers {
   localTier: string | null;
   localTierReason?: string | null;

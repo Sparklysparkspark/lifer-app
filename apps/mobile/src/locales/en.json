@@ -105,6 +105,7 @@
     "keyRefused": "Your Lifer no longer recognises this phone. Connect again in Settings."
   },
   "species": {
+    "kind": { "hybrid": "Hybrid", "custom": "Custom" },
     "statusPhotographed": "Photographed",
     "statusSeen": "Seen",
     "statusNone": "Not yet seen",
