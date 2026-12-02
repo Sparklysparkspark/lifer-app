@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ApiResponse } from "../../api/client";
-import Button from "../../components/Button";
+import Button, { IconButton } from "../../components/Button";
 import Checkbox from "../../components/Checkbox";
 import Chevron from "../../components/Chevron";
 import SearchInput from "../../components/SearchInput";
@@ -120,7 +120,7 @@ function ScopeTree({
         aria-label={t("lightroom.scope.filter")}
         size="md"
       />
-      <ul aria-label={label} className="max-h-96 overflow-y-auto rounded-md border border-line py-1">
+      <ul aria-label={label} className="max-h-96 overflow-y-auto rounded-control border border-line py-1">
         {rows.length === 0 && <li className="px-3 py-2 text-callout text-muted">{t("lightroom.scope.noMatch")}</li>}
         {rows.slice(0, shown).map(({ node, depth, trail }) => {
           const hasChildren = !query.trim() && (index.children.get(node.key)?.length ?? 0) > 0;
@@ -132,15 +132,15 @@ function ScopeTree({
               style={{ paddingLeft: `${8 + Math.min(depth, MAX_INDENT) * 20}px` }}
             >
               {hasChildren ? (
-                <button
-                  type="button"
+                <IconButton
+                  tone="plain"
                   onClick={() => toggleOpen(node.key)}
                   aria-expanded={open.has(node.key)}
                   aria-label={t("lightroom.scope.expand", { name: node.name })}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface-muted"
+                  className="w-6 shrink-0"
                 >
                   <Chevron open={open.has(node.key)} />
-                </button>
+                </IconButton>
               ) : (
                 <span className="w-6 shrink-0" aria-hidden="true" />
               )}
