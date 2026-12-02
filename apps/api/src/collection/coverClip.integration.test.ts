@@ -84,7 +84,7 @@ describe.skipIf(!url)("video cover loops", () => {
     const clip = path.join(env.base, "portrait.mp4");
     ffmpeg = createRequire(import.meta.url)("ffmpeg-static") as string;
     execFileSync(ffmpeg, [
-      ...["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=360x640:rate=30"],
+      ...["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=360x640:rate=30"],
       ...["-f", "lavfi", "-i", "sine=frequency=440", "-t", "8"],
       ...["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", clip],
     ]);
@@ -119,9 +119,11 @@ describe.skipIf(!url)("video cover loops", () => {
   afterAll(async () => {
     await app?.close();
     await idle?.();
-    await cleanup();
-    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
-    await db.end();
+    if (db) {
+      await cleanup();
+      await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+      await db.end();
+    }
     const { pool } = await import("@lifer/core/db.js");
     await pool.end();
     rmSync(env.base, { recursive: true, force: true });

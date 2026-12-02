@@ -221,6 +221,7 @@ describe.skipIf(!url)("collection query rewrite", () => {
             cover_clip_start: _cs,
             cover_clip_end: _ce,
             cover_clip_key: _key,
+            cover_clip_sound: _snd,
             ...rest
           }) => rest,
         ),
