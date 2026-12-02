@@ -39,6 +39,8 @@ export function SwitchRow({ label, hint, value, onChange, separator }: Props) {
         value={value}
         onValueChange={onChange}
         trackColor={{ true: colors.accent, false: colors["control-line"] }}
+        // Material's off thumb is the outline colour; the default near-white one vanished on the pale track.
+        thumbColor={Platform.OS === "android" ? (value ? colors["accent-fg"] : colors.muted) : undefined}
       />
     </View>
   );
