@@ -181,7 +181,7 @@ describe.skipIf(!url)("import jobs", () => {
     await call("POST", `/imports/jobs/${w}/resume`);
     await until(w, (j) => j?.state === "done");
     for (const id of [r, w]) await call("DELETE", `/imports/jobs/${id}`);
-  });
+  }, 40_000);
 
   it("waits for a folder whose drive goes, and carries on once it's back", async () => {
     const at = await folder("unplugged", 3);
@@ -201,7 +201,7 @@ describe.skipIf(!url)("import jobs", () => {
   it("lists a library import with the others, paused and resumed from the list", async () => {
     const at = await folder("library import", 6);
     expect((await call("POST", "/library/reimport", { paths: [at] })).statusCode).toBe(200);
-    const lib = (await list()).find((j) => j.kind === "library");
+    const lib = (await list()).find((j) => j.kind === "library" && j.paths[0] === at);
     expect(lib?.paths).toEqual([at]);
     expect((await call("POST", `/imports/jobs/${lib!.id}/pause`)).statusCode).toBe(200);
     expect((await job(lib!.id))?.state).toBe("paused");

@@ -54,6 +54,8 @@ interface FolderRun {
 }
 
 const runs = new Map<string, FolderRun>();
+// Cancelled, or replaced after a restart: its late answers are dropped.
+const live = (run: FolderRun) => runs.get(run.id) === run;
 // Per user: the paths on the person's screen, the first one first.
 const focus = new Map<string, string[]>();
 const MAX_FOCUS = 200;
@@ -184,7 +186,8 @@ async function scan(run: FolderRun): Promise<void> {
                 fingerprint text, status text, match jsonb, edited boolean, wanted boolean)`,
         [run.id, JSON.stringify(rows.slice(i, i + 2000))],
       );
-    if (!runs.has(run.id)) return void (await pool.query(`DELETE FROM import_jobs WHERE id = $1`, [run.id]));
+    // Cancelled meanwhile (its row is gone), or superseded.
+    if (!live(run)) return;
     setFiles(
       run,
       rows.map((r) => ({
@@ -201,7 +204,7 @@ async function scan(run: FolderRun): Promise<void> {
     await save(run, run.left === 0 ? "done" : run.state === "paused" ? "paused" : "running");
     pump();
   } catch (err) {
-    if (ctl.signal.aborted || !runs.has(run.id)) return;
+    if (ctl.signal.aborted || !live(run)) return;
     if (!(await isDirectory(run.root))) return void (await goOffline(run));
     log.warn({ err, folder: run.root }, "[import-jobs] couldn't read a folder");
     await save(run, "failed", describeError(err));
@@ -316,7 +319,7 @@ async function check(run: FolderRun, file: JobFile, step: Step, onScreen: boolea
         job: { priority: onScreen ? "interactive" : "background" },
       },
     );
-    if (!runs.has(run.id)) return;
+    if (!live(run)) return;
     const region = (regionId && res.gps?.regionId) || regionId;
     await pool.query(
       `UPDATE import_job_files SET ${quick ? "quick" : "result"} = $3, version = nextval('import_job_file_version')
@@ -329,7 +332,7 @@ async function check(run: FolderRun, file: JobFile, step: Step, onScreen: boolea
       if (res.burst) await poolBurst(run, res.burst);
     }
   } catch (err) {
-    if (!runs.has(run.id)) return;
+    if (!live(run)) return;
     // The drive went: the file is tried again once it's back.
     if (!(await isDirectory(run.root))) return void (await goOffline(run));
     log.warn({ err, file: file.path }, "[import-jobs] couldn't check a photo");
