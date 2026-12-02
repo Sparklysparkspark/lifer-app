@@ -68,7 +68,7 @@ COPY package.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/data-pipeline/package.json packages/data-pipeline/package.json
 COPY --from=deps /app/node_modules node_modules
-# Packages npm keeps in a workspace's own node_modules (tar, typescript).
+# Packages npm keeps in a workspace's own node_modules (typescript).
 COPY --from=deps /app/apps/api/node_modules apps/api/node_modules
 COPY --from=deps /app/packages/data-pipeline/node_modules packages/data-pipeline/node_modules
 # The API finds ffmpeg through require("ffmpeg-static"), so ours takes that binary's place.
