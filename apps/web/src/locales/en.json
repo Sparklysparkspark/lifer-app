@@ -3239,7 +3239,7 @@
         "whyUnknown": "Tagged {tags}, not a species Lifer knows",
         "choose": "Choose species",
         "more": "Show {count, number} more",
-        "groupWhy": "{count, number} photos. {why}",
+        "groupWhy": "{count, plural, one {# photo} other {# photos}}. {why}",
         "pickHint": "Import {count, plural, one {this photo} other {these # photos}} as {species}",
         "ignoreAll": "Ignore all {count, number}",
         "photosIn": "Photos in {folder}"

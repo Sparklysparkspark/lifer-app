@@ -1218,9 +1218,7 @@
       "review": {
         "imported": "Toast. {species} is the species name the photos were imported as.",
         "looksLike": "Under an unmatched photo: iNaturalist's confident species suggestion. {species} is a species name.",
-        "maybe": "Under an unmatched photo: iNaturalist's less certain species suggestion. {species} is a species name.",
-        "matchedMany": "{names} is a list of scientific names found in the photo's tags.",
-        "importAll": "Button: import every listed photo with this same suggested species. {count} is how many."
+        "maybe": "Under an unmatched photo: iNaturalist's less certain species suggestion. {species} is a species name."
       },
       "importConfirm": {
         "message": "{folder} is a folder path. {files} picks whether photos are moved into the library or left in place; {library} adds a sentence when the folder is another Lifer library."
@@ -1241,9 +1239,6 @@
         "added": "After an import. {known} photos were already in the library; {raws} RAW files were matched to photos.",
         "relinked": "Files whose drive or folder path changed, so Lifer updated where they are.",
         "missingReferenceData": "<a> wraps a link to the downloadable regions that include those species."
-      },
-      "unmatched": {
-        "description": "{suggested} is how many of the unmatched photos have an iNaturalist species suggestion."
       }
     },
     "retry": "Button to try loading again after an error.",

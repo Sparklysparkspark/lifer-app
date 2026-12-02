@@ -21,7 +21,14 @@ import { useStorageVolumes, type StorageVolume } from "../../hooks/useStorageVol
 import { errorMessage } from "../../lib/errorMessage";
 import { formatBytes } from "../../lib/format";
 import { matches } from "../../lib/keymap";
-import { FILING_KIND_ORDER, levelLabel, whereSegments } from "../../lib/filingRules";
+import {
+  FILING_KIND_ORDER,
+  KIND_HINT,
+  KIND_LABEL,
+  PRESET_LABEL,
+  levelLabel,
+  whereSegments,
+} from "../../lib/filingRules";
 import OrderedChecklist from "./OrderedChecklist";
 import { SettingRow } from "./shared";
 
@@ -131,11 +138,11 @@ function KindRow({
 
   return (
     <SettingRow
-      label={t(`filing.kinds.${kind}`)}
-      description={t(`filing.kindHints.${kind}`)}
+      label={t(KIND_LABEL[kind])}
+      description={t(KIND_HINT[kind])}
       control={
         <Select
-          aria-label={t("filing.whereLabel", { kind: t(`filing.kinds.${kind}`) })}
+          aria-label={t("filing.whereLabel", { kind: t(KIND_LABEL[kind]) })}
           value={where}
           disabled={saving}
           onChange={(e) => chooseWhere(e.target.value)}
@@ -173,7 +180,7 @@ function KindRow({
             >
               {PRESETS.map((p) => (
                 <option key={p} value={p}>
-                  {t(`settings.library.folderLayout.presets.${p}`)}
+                  {t(PRESET_LABEL[p])}
                 </option>
               ))}
             </Select>

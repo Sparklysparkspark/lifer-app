@@ -5,6 +5,7 @@ import { setLocalSettings, useSettings } from "../hooks/useSettings";
 import { errorMessage } from "../lib/errorMessage";
 import {
   BROWSE,
+  DETECTED_KIND_LABEL,
   chooseFolder,
   followed,
   keepDetected,
@@ -117,7 +118,7 @@ export default function FilingSummary({
   const pieces = kinds.map((k) => (
     <>
       {t("filing.piece", {
-        kind: t(`filing.detectedKinds.${k.kind}`),
+        kind: t(DETECTED_KIND_LABEL[k.kind]),
         levels: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(levelWords(k.levels, t)),
       })}{" "}
       {t(k.driveLabel ? "filing.on" : "filing.in")} <strong className="font-semibold">{where(k)}</strong>
