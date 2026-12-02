@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Reads fixture catalogues built here with the tables and columns Lightroom Classic 12 and 13 share.
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -288,6 +288,138 @@ describe.skipIf(!url)("readCatalog", () => {
     const other = path.join(dir, "other.lrcat");
     build(other);
     expect((await call("POST", "/api/lightroom/tree", { path: other })).json().scope).toBeNull();
+  });
+
+  it("sorts photos in both into same file, copy, unsure, offline and double, and fixes each undoably", async () => {
+    const lr = path.join(dir, "lr");
+    const lib = path.join(dir, "lib");
+    mkdirSync(lr);
+    mkdirSync(lib);
+    const bytes = (name: string) => `bytes of ${name}`;
+    const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+    for (const name of ["SAME", "COPY", "TWICE"]) writeFileSync(path.join(lr, `${name}.CR3`), bytes(name));
+    writeFileSync(path.join(lr, "PROB.CR3"), "Lightroom's edit");
+    for (const name of ["COPY", "PROB", "TWICE"]) writeFileSync(path.join(lib, `${name}.CR3`), bytes(name));
+    const OTHER_SPECIES = "eeeeeeee-0000-4000-8000-000000000923";
+    await db.query(`DELETE FROM species WHERE id = $1`, [OTHER_SPECIES]);
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, 915923, 'Lrcatia nigra', 'Dark Heron', 'aves')`,
+      [OTHER_SPECIES],
+    );
+    const add = async (name: string, ref: string, managed: boolean, species = SPECIES) => {
+      const c = await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, species_id, fingerprint, taken_at, tags)
+         VALUES ($1, $2, $3, '2024-07-01T10:00:00Z', $4) RETURNING id`,
+        [USER, species, `both-${name}-${ref}`, [name.toLowerCase()]],
+      );
+      await db.query(
+        `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+         VALUES ($1, $2, 'raw', 'path', $3, $4, $5, 1)`,
+        [USER, c.rows[0].id, ref, managed, hash(bytes(name))],
+      );
+      return c.rows[0].id;
+    };
+    await add("SAME", path.join(lr, "SAME.CR3"), false);
+    const copy = await add("COPY", path.join(lib, "COPY.CR3"), true);
+    const prob = await add("PROB", path.join(lib, "PROB.CR3"), true);
+    const gone = await add("GONE", path.join(lib, "GONE.CR3"), true);
+    const first = await add("TWICE", path.join(lr, "TWICE.CR3"), false);
+    const second = await add("TWICE", path.join(lib, "TWICE.CR3"), true, OTHER_SPECIES);
+    const album = (
+      await db.query<{ id: string }>(`INSERT INTO albums (user_id, name) VALUES ($1, 'Both') RETURNING id`, [USER])
+    ).rows[0].id;
+    await db.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2), ($1, $3)`, [
+      album,
+      copy,
+      second,
+    ]);
+
+    const file = path.join(dir, "both.lrcat");
+    build(file, (cat) => {
+      cat.exec(
+        `INSERT INTO AgLibraryRootFolder VALUES (2, '${lr}/', 'lr'); INSERT INTO AgLibraryFolder VALUES (9, '', 2);`,
+      );
+      ["SAME", "COPY", "PROB", "GONE", "TWICE"].forEach((name, i) => {
+        cat.exec(`INSERT INTO AgLibraryFile VALUES (${20 + i}, '${name}', 'CR3', 9)`);
+        cat.exec(`INSERT INTO Adobe_images VALUES (${20 + i}, 3, 0, NULL, '2024-07-01T10:00:00', ${20 + i}, NULL)`);
+      });
+      // A virtual copy counts as its master.
+      cat.exec(`INSERT INTO Adobe_images VALUES (30, 3, 0, NULL, '2024-07-01T10:00:00', 21, 21)`);
+    });
+    const scope = { folders: [`${lr}/`], subfolders: true, collections: [] };
+    const wait = async (url: string) => {
+      let status: { running: boolean; result?: Record<string, unknown>; error?: string } = { running: true };
+      for (let i = 0; i < 200 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        status = (await call("GET", url)).json();
+      }
+      expect(status.error ?? null).toBeNull();
+      return status.result!;
+    };
+    type InBoth = { same: number; copy: number; offline: number; unsure: number; double: number; kept: number };
+    const read = async () => {
+      expect((await call("POST", "/api/lightroom/preview", { path: file, scope })).statusCode).toBe(200);
+      return ((await wait("/api/lightroom/preview")) as { preview: { inBoth: InBoth & { lists: never } } }).preview
+        .inBoth;
+    };
+    const fix = async (action: string, captureIds?: string[]) => {
+      expect((await call("POST", "/api/lightroom/in-both", { path: file, action, captureIds })).statusCode).toBe(200);
+      return (await wait("/api/lightroom/in-both")) as { count: number; batchId: string };
+    };
+    const undo = (batchId: string) => call("POST", "/api/lightroom/in-both/undo", { batchId });
+    const original = async (captureId: string) =>
+      (
+        await db.query<{ ref: string; managed: boolean }>(`SELECT ref, managed FROM originals WHERE capture_id = $1`, [
+          captureId,
+        ])
+      ).rows[0];
+
+    expect(await read()).toMatchObject({ total: 5, same: 1, copy: 1, offline: 1, unsure: 1, double: 1, kept: 0 });
+
+    // Use Lightroom's file: the photo keeps its species and albums; Lifer's copy waits out the Trash window.
+    const linked = await fix("useLightroom");
+    expect(linked.count).toBe(1);
+    expect(await original(copy)).toEqual({ ref: path.join(lr, "COPY.CR3"), managed: false });
+    expect((await db.query(`SELECT 1 FROM album_captures WHERE capture_id = $1`, [copy])).rowCount).toBe(1);
+    expect(existsSync(path.join(lib, "COPY.CR3"))).toBe(true);
+    expect((await undo(linked.batchId)).statusCode).toBe(200);
+    expect(await original(copy)).toEqual({ ref: path.join(lib, "COPY.CR3"), managed: true });
+
+    // Past the window Lifer's copy goes, never Lightroom's, and Undo has nothing left to put back.
+    const again = await fix("useLightroom", [copy]);
+    const { purgeRedundantCopies } = await import("./inBoth.js");
+    expect(await purgeRedundantCopies(new Date(Date.now() + 1000), USER)).toBe(1);
+    expect(existsSync(path.join(lib, "COPY.CR3"))).toBe(false);
+    expect(existsSync(path.join(lr, "COPY.CR3"))).toBe(true);
+    expect((await undo(again.batchId)).statusCode).toBe(404);
+
+    // "Not the same" leaves Lightroom's photo out of Lifer; confirming makes it a copy; keeping
+    // Lifer's copy stops asking.
+    const notSame = await fix("different", [prob]);
+    expect(await read()).toMatchObject({ copy: 0, unsure: 0 });
+    expect((await undo(notSame.batchId)).statusCode).toBe(200);
+    await fix("same", [prob]);
+    await fix("keepLifer", [gone]);
+    expect(await read()).toMatchObject({ same: 2, copy: 1, offline: 0, unsure: 0, double: 1, kept: 1 });
+
+    // Merge keeps one capture with every species and album; Undo brings the double back.
+    const merged = await fix("merge");
+    expect(merged.count).toBe(1);
+    const trashed = await db.query(`SELECT 1 FROM captures_all WHERE id = $1 AND deleted_at IS NOT NULL`, [second]);
+    expect(trashed.rowCount).toBe(1);
+    expect((await db.query(`SELECT 1 FROM album_captures WHERE capture_id = $1`, [first])).rowCount).toBe(1);
+    expect((await db.query(`SELECT species_id FROM capture_species WHERE capture_id = $1`, [first])).rows).toEqual([
+      { species_id: OTHER_SPECIES },
+    ]);
+    expect(
+      (await db.query<{ tags: string[] }>(`SELECT tags FROM captures_all WHERE id = $1`, [first])).rows[0].tags,
+    ).toEqual(["twice"]);
+    expect((await read()).double).toBe(0);
+    expect((await undo(merged.batchId)).statusCode).toBe(200);
+    expect((await db.query(`SELECT 1 FROM captures WHERE id = $1`, [second])).rowCount).toBe(1);
+    expect((await db.query(`SELECT 1 FROM album_captures WHERE capture_id = $1`, [first])).rowCount).toBe(0);
+    expect((await db.query(`SELECT 1 FROM capture_species WHERE capture_id = $1`, [first])).rowCount).toBe(0);
+    expect((await read()).double).toBe(1);
   });
 
   it("reads a 100,000-photo catalogue well inside a minute", async () => {

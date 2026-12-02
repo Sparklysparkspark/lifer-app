@@ -9,7 +9,17 @@ import { pool } from "@lifer/core/db.js";
 import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
 import { mapSmartRules } from "./smartRules.js";
-import type { AlbumChange, CatalogTree, ChangeSet, LightroomFlag, PhotoChange, Scope, Unmapped } from "./types.js";
+import type {
+  AlbumChange,
+  CatalogTree,
+  ChangeSet,
+  InBoth,
+  InBothFile,
+  LightroomFlag,
+  PhotoChange,
+  Scope,
+  Unmapped,
+} from "./types.js";
 
 const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the server room to answer
 
@@ -42,7 +52,7 @@ export function imagePath(row: Pick<ImageRow, "absolutePath" | "pathFromRoot" | 
 }
 
 // Case and separators ignored, since a catalogue can come from another system or a case-insensitive drive.
-const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+export const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
 async function openReadOnly(file: string): Promise<{ db: DatabaseSync; cleanup: () => Promise<void> }> {
   // Lightroom writes a lock file beside the catalogue while it has it open, and a journal mid-write.
@@ -68,8 +78,15 @@ async function* rowsOf<T>(db: DatabaseSync, sql: string): AsyncGenerator<T> {
 const flagOf = (pick: number | null): LightroomFlag | null => (pick === 1 ? "pick" : pick === -1 ? "reject" : null);
 const ratingOf = (r: number | null) => (r && r >= 1 ? Math.min(5, Math.round(r)) : null);
 
-interface Lifer {
+/** One of Lifer's originals and its capture's values. */
+export interface Lifer {
   captureId: string;
+  originalId: string;
+  photoId: string | null;
+  ref: string;
+  managed: boolean;
+  contentHash: string;
+  quickHash: string | null;
   takenAtMs: number | null;
   rating: number | null;
   flag: LightroomFlag | null;
@@ -78,7 +95,14 @@ interface Lifer {
   tags: string[];
 }
 
-interface LiferIndex {
+const fileOf = (l: Lifer): InBothFile => ({
+  captureId: l.captureId,
+  originalId: l.originalId,
+  photoId: l.photoId,
+  path: l.ref,
+});
+
+export interface LiferIndex {
   byPath: Map<string, Lifer>;
   byName: Map<string, Lifer[]>;
 }
@@ -88,15 +112,51 @@ const nameKey = (p: string) => path.basename(pathKey(p));
 // photo of that name was taken within a day (the widest zone gap) of it.
 const SAME_PHOTO_WINDOW_MS = 14 * 3600_000;
 
-function matchOf(index: LiferIndex, filePath: string, takenAt: string | null): Lifer | null {
-  const exact = index.byPath.get(pathKey(filePath));
-  if (exact) return exact;
-  const wall = takenAt ? Date.parse(`${takenAt.slice(0, 19)}Z`) : NaN;
-  if (Number.isNaN(wall)) return null;
-  const near = (index.byName.get(nameKey(filePath)) ?? []).filter(
-    (l) => l.takenAtMs !== null && Math.abs(l.takenAtMs - wall) <= SAME_PHOTO_WINDOW_MS,
+/** The user's answers about a Lightroom file ("lr path|capture id"), so they aren't asked again. */
+export type Choices = Map<string, "keep" | "same" | "different" | "separate">;
+export const choiceKey = (lrPath: string, captureId: string) => `${pathKey(lrPath)}|${captureId}`;
+
+export async function loadChoices(userId: string): Promise<Choices> {
+  const res = await pool.query<{ lr_path: string; capture_id: string; choice: "keep" }>(
+    `SELECT lr_path, capture_id, choice FROM lightroom_in_both_choices WHERE user_id = $1`,
+    [userId],
   );
-  return near.length === 1 ? near[0] : null;
+  return new Map(res.rows.map((r) => [`${r.lr_path}|${r.capture_id}`, r.choice]));
+}
+
+export interface Match {
+  lifer: Lifer;
+  /** By the very path, or only by file name and time. */
+  byPath: boolean;
+  /** Other captures of the same file (same content hash): Lifer has the photo more than once. */
+  others: Lifer[];
+}
+
+export function matchOf(
+  index: LiferIndex,
+  filePath: string,
+  takenAt: string | null,
+  choices: Choices = new Map(),
+): Match | null {
+  const said = (l: Lifer) => choices.get(choiceKey(filePath, l.captureId));
+  const exact = index.byPath.get(pathKey(filePath));
+  const wall = takenAt ? Date.parse(`${takenAt.slice(0, 19)}Z`) : NaN;
+  const near = Number.isNaN(wall)
+    ? []
+    : (index.byName.get(nameKey(filePath)) ?? []).filter(
+        (l) =>
+          l.takenAtMs !== null &&
+          Math.abs(l.takenAtMs - wall) <= SAME_PHOTO_WINDOW_MS &&
+          l.captureId !== exact?.captureId &&
+          said(l) !== "different",
+      );
+  const lead = exact ?? near[0];
+  if (!lead) return null;
+  const rest = exact ? near : near.slice(1);
+  const twins = rest.filter((l) => l.contentHash === lead.contentHash);
+  // Several photos of that name and time that aren't one file: no way to tell which it is.
+  if (!exact && twins.length < rest.length) return null;
+  return { lifer: lead, byPath: !!exact, others: twins.filter((l) => said(l) !== "separate") };
 }
 
 /** Lifer's photos by file path and by file name: every file Lifer holds an original of, for this user. */
@@ -104,6 +164,11 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
   const res = await pool.query<{
     ref: string;
     id: string;
+    original_id: string;
+    photo_id: string | null;
+    managed: boolean;
+    content_hash: string;
+    fp_quick_hash: string | null;
     quality_rating: number | null;
     cull_verdict: LightroomFlag | null;
     lat: number | null;
@@ -111,9 +176,13 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
     tags: string[];
     taken_at: Date | null;
   }>(
-    `SELECT o.ref, c.id, c.taken_at, c.quality_rating, c.cull_verdict, c.lat::float8 AS lat, c.lon::float8 AS lon, c.tags
+    // Oldest first, so a photo in Lifer twice keeps its first capture.
+    `SELECT o.ref, c.id, o.id AS original_id, c.current_photo_id AS photo_id, o.managed, o.content_hash,
+            o.fp_quick_hash, c.taken_at, c.quality_rating, c.cull_verdict,
+            c.lat::float8 AS lat, c.lon::float8 AS lon, c.tags
      FROM originals o JOIN captures c ON c.id = o.capture_id
-     WHERE o.user_id = $1`,
+     WHERE o.user_id = $1
+     ORDER BY c.created_at, c.id`,
     [userId],
   );
   const byPath = new Map<string, Lifer>();
@@ -121,6 +190,12 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
   for (const r of res.rows) {
     const entry: Lifer = {
       captureId: r.id,
+      originalId: r.original_id,
+      photoId: r.photo_id,
+      ref: r.ref,
+      managed: r.managed,
+      contentHash: r.content_hash,
+      quickHash: r.fp_quick_hash,
       takenAtMs: r.taken_at ? r.taken_at.getTime() : null,
       rating: r.quality_rating,
       flag: r.cull_verdict,
@@ -128,7 +203,8 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
       lon: r.lon,
       tags: r.tags,
     };
-    byPath.set(pathKey(r.ref), entry);
+    // Two captures of one file: the older one is the photo.
+    if (!byPath.has(pathKey(r.ref))) byPath.set(pathKey(r.ref), entry);
     byName.set(nameKey(r.ref), [...(byName.get(nameKey(r.ref)) ?? []), entry]);
   }
   return { byPath, byName };
@@ -359,6 +435,8 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
 
     const photos: PhotoChange[] = [];
     const notInLifer: string[] = [];
+    const inBoth: InBoth[] = [];
+    const choices = await loadChoices(userId);
     const byImage = new Map<number, { path: string; captureId: string | null }>();
     // Virtual copies share their master's file and are left out.
     for await (const row of rowsOf<ImageRow>(
@@ -377,8 +455,22 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       if (scoped && !fromCollections.has(row.id) && !inFolders(`${row.absolutePath ?? ""}${row.pathFromRoot ?? ""}`))
         continue;
       const filePath = imagePath(row);
-      const match = matchOf(lifer, filePath, row.captureTime);
-      if (!match) notInLifer.push(filePath);
+      const found = matchOf(lifer, filePath, row.captureTime, choices);
+      const match = found?.lifer;
+      if (!found) notInLifer.push(filePath);
+      else {
+        const kind = found.others.length > 0 ? "double" : found.byPath ? "same" : "pending";
+        inBoth.push({
+          ...fileOf(found.lifer),
+          kind,
+          lrPath: filePath,
+          managed: found.lifer.managed,
+          others: found.others.map(fileOf),
+          ...(kind === "pending" && {
+            check: { quickHash: found.lifer.quickHash, contentHash: found.lifer.contentHash },
+          }),
+        });
+      }
       byImage.set(row.id, { path: filePath, captureId: match?.captureId ?? null });
       const tags = keywordsByImage.get(row.id) ?? [];
       photos.push({
@@ -393,7 +485,9 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         lat: row.lat ?? null,
         lon: row.lon ?? null,
         takenAt: row.captureTime,
-        current: match && { rating: match.rating, flag: match.flag, lat: match.lat, lon: match.lon, tags: match.tags },
+        current: match
+          ? { rating: match.rating, flag: match.flag, lat: match.lat, lon: match.lon, tags: match.tags }
+          : null,
       });
     }
 
@@ -403,6 +497,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     const waiting = notInLifer.filter((p) => !leftOut.has(stemKey(p)));
     return {
       photos,
+      inBoth,
       albums,
       unmapped,
       notInLifer: waiting,

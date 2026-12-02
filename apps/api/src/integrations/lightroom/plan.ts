@@ -1,6 +1,6 @@
 // What a Lightroom catalogue would change in Lifer, as the preview shows it and as the apply job
 // writes it. Pure: nothing here touches the database, so both read the same plan.
-import type { AlbumChange, ChangeSet, LightroomFlag, PhotoChange } from "./types.js";
+import type { AlbumChange, ChangeSet, InBoth, InBothKind, LightroomFlag, PhotoChange } from "./types.js";
 
 export const GROUPS = ["ratings", "flags", "keywords", "locations", "albums", "smartAlbums"] as const;
 export type Group = (typeof GROUPS)[number];
@@ -16,9 +16,32 @@ export interface GroupPreview {
   samples: string[];
 }
 
+export interface InBothItem {
+  captureId: string;
+  photoId: string | null;
+  path: string;
+  lrPath: string;
+  /** Lifer wrote its file, so it goes once Lightroom's is used. */
+  managed: boolean;
+  others: { captureId: string; photoId: string | null; path: string }[];
+}
+
+export interface InBothPreview {
+  total: number;
+  same: number;
+  copy: number;
+  offline: number;
+  unsure: number;
+  double: number;
+  kept: number;
+  /** The first of each to act on; the actions cover all of them. */
+  lists: Record<"copy" | "offline" | "unsure" | "double", InBothItem[]>;
+}
+
 export interface Preview {
   total: number;
   matched: number;
+  inBoth: InBothPreview;
   notInLifer: number;
   /** Folders to add so those photos come into Lifer. */
   addFolders: string[];
@@ -53,6 +76,36 @@ const newTags = (p: PhotoChange) => {
   }
   return add;
 };
+
+// Enough to look through; tens of thousands stay counted, not listed.
+export const IN_BOTH_LISTED = 200;
+
+function inBothPreview(all: InBoth[]): InBothPreview {
+  const count = (kinds: InBothKind[]) => all.filter((b) => kinds.includes(b.kind)).length;
+  const list = (kind: InBothKind) =>
+    all
+      .filter((b) => b.kind === kind)
+      .slice(0, IN_BOTH_LISTED)
+      .map((b) => ({
+        captureId: b.captureId,
+        photoId: b.photoId,
+        path: b.path,
+        lrPath: b.lrPath,
+        managed: b.managed,
+        others: b.others.map((o) => ({ captureId: o.captureId, photoId: o.photoId, path: o.path })),
+      }));
+  return {
+    total: all.length,
+    same: count(["same"]),
+    copy: count(["copy"]),
+    offline: count(["offline"]),
+    // Not checked yet counts as unsure.
+    unsure: count(["unsure", "pending"]),
+    double: count(["double"]),
+    kept: count(["kept"]),
+    lists: { copy: list("copy"), offline: list("offline"), unsure: list("unsure"), double: list("double") },
+  };
+}
 
 export function buildPreview(cs: ChangeSet): Preview {
   const here = cs.photos.filter((p) => p.captureId && p.current);
@@ -113,6 +166,7 @@ export function buildPreview(cs: ChangeSet): Preview {
   return {
     total: cs.total,
     matched: here.length,
+    inBoth: inBothPreview(cs.inBoth),
     notInLifer: cs.notInLifer.length,
     addFolders: cs.addFolders,
     noWildlife: cs.noWildlife,

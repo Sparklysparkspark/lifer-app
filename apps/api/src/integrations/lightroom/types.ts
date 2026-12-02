@@ -47,8 +47,35 @@ export interface Unmapped {
   reason: string;
 }
 
+/** How a Lightroom photo Lifer already has is held: "same" is the very file; "copy" is Lifer's own
+ *  file with the same content; "offline" can't be checked while Lightroom's drive is away; "unsure"
+ *  matched by name and time only; "double" is in Lifer twice; "kept" means the user keeps Lifer's
+ *  copy. "pending" is a copy not checked yet. */
+export type InBothKind = "same" | "copy" | "offline" | "unsure" | "double" | "kept" | "pending";
+
+export interface InBothFile {
+  captureId: string;
+  originalId: string;
+  photoId: string | null;
+  /** Lifer's file. */
+  path: string;
+}
+
+export interface InBoth extends InBothFile {
+  kind: InBothKind;
+  lrPath: string;
+  /** Lifer wrote its file (store mode), so it can go once Lightroom's file is used. */
+  managed: boolean;
+  /** "double": Lifer's other captures of the same file, merged into this one. */
+  others: InBothFile[];
+  /** "pending": Lifer's hashes of its file, to compare Lightroom's with. */
+  check?: { quickHash: string | null; contentHash: string };
+}
+
 export interface ChangeSet {
   photos: PhotoChange[];
+  /** Every photo in scope Lifer already has, and how. */
+  inBoth: InBoth[];
   albums: AlbumChange[];
   unmapped: Unmapped[];
   /** Lightroom photos whose files aren't in Lifer, for in-place import. */

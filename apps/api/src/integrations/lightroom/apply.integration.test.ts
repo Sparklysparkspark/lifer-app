@@ -77,6 +77,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
 
   it("writes new values, keeps Lifer's own, makes albums, and undoes it all", async () => {
     const cs: ChangeSet = {
+      inBoth: [],
       photos: [
         photo(a, {
           rating: 4,
@@ -114,6 +115,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
 
   it("lets Lightroom win a conflict when asked", async () => {
     const cs: ChangeSet = {
+      inBoth: [],
       photos: [photo(b, { rating: 5, current: { rating: 2, flag: null, lat: null, lon: null, tags: ["pond"] } })],
       albums: [],
       unmapped: [],

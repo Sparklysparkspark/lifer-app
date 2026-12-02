@@ -9,8 +9,9 @@ import { log } from "@lifer/core/lib/log.js";
 import { requireAuth } from "../../auth/session.js";
 import { desktopOnly } from "../../settings/requireDesktopMode.js";
 import { createJob } from "../../lib/job.js";
-import { Nullable, Ok, Open, replies, withSchemas } from "../../lib/schema.js";
+import { Nullable, Ok, Open, Uuid, replies, withSchemas } from "../../lib/schema.js";
 import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./apply.js";
+import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { readCatalog, readCatalogTree } from "./catalog.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
@@ -20,6 +21,7 @@ type Read = { path: string; preview: Preview };
 
 const readJob = createJob<Read, { processed: number | null }>("lightroom-read", { processed: null });
 const applyJob = createJob<ApplyResult, { processed: number | null }>("lightroom-apply", { processed: null });
+const inBothJob = createJob<InBothResult, { processed: number | null }>("lightroom-in-both", { processed: null });
 
 // The last catalogue read, kept so Apply doesn't read it twice; dropped once applied.
 let cached: { path: string; userId: string; changes: ChangeSet } | null = null;
@@ -102,6 +104,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const started = readJob.start(async (ctx) => {
         ctx.update({ phase: "reading" });
         const changes = await readCatalog(file, userId, scope);
+        await checkCopies(ctx, userId, changes);
         cached = { path: file, userId, changes };
         return { path: file, preview: buildPreview(changes) };
       });
@@ -132,6 +135,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const file = catalogPath(request.body.path);
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
+      if (inBothJob.status.running) return reply.code(409).send({ error: "Wait for the fix to finish" });
       const groups = new Set<Group>(request.body.groups);
       const started = applyJob.start(async (ctx) => {
         const changes =
@@ -147,6 +151,66 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   app.get("/lightroom/apply", { ...guard, schema: { response: replies(Job) } }, async () => applyJob.status);
+
+  app.post(
+    "/lightroom/in-both",
+    {
+      ...guard,
+      schema: {
+        description: "Fixes photos in both Lifer and the catalogue; runs in the background",
+        body: Type.Object(
+          {
+            path: Type.String({ minLength: 1 }),
+            action: Type.Union(IN_BOTH_ACTIONS.map((a) => Type.Literal(a))),
+            captureIds: Type.Optional(
+              Type.Array(Uuid(), { maxItems: 100_000, description: "Only these photos; all it is for when left out" }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const file = catalogPath(request.body.path);
+      if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
+      const userId = request.user!.id;
+      if (readJob.status.running || applyJob.status.running)
+        return reply.code(409).send({ error: "Wait for the catalogue to finish" });
+      const { action, captureIds } = request.body;
+      const started = inBothJob.start(async (ctx) => {
+        let changes = cached && cached.path === file && cached.userId === userId ? cached.changes : null;
+        if (!changes) {
+          ctx.update({ phase: "reading" });
+          changes = await readCatalog(file, userId, await savedScope(userId, file));
+          await checkCopies(ctx, userId, changes);
+        }
+        // Which photos match what changes with the fix, so the next read starts afresh.
+        cached = null;
+        ctx.update({ phase: "fixing", processed: null });
+        return actOnInBoth(userId, changes, action, captureIds);
+      });
+      if (!started) return reply.code(409).send({ error: "Another fix is still running" });
+      return { ok: true };
+    },
+  );
+
+  app.get("/lightroom/in-both", { ...guard, schema: { response: replies(Job) } }, async () => inBothJob.status);
+
+  app.post(
+    "/lightroom/in-both/undo",
+    {
+      ...guard,
+      schema: { body: Type.Object({ batchId: Uuid() }, { additionalProperties: false }), response: replies(Ok) },
+    },
+    async (request, reply) => {
+      if (inBothJob.status.running) return reply.code(409).send({ error: "Wait for the fix to finish" });
+      if (!(await undoInBoth(request.user!.id, request.body.batchId)))
+        return reply.code(404).send({ error: "Nothing to undo" });
+      cached = null;
+      return { ok: true };
+    },
+  );
 
   app.get(
     "/lightroom/undo",

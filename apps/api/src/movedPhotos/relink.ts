@@ -579,6 +579,8 @@ export async function undoBatch(userId: string, batchId: string): Promise<boolea
     }>(
       `UPDATE relink_batches SET undone_at = now(), announced = true
         WHERE id = $1 AND user_id = $2 AND undone_at IS NULL
+          -- Lifer's old copy is gone once a Lightroom batch is past the Trash window.
+          AND NOT EXISTS (SELECT 1 FROM lightroom_in_both_batches l WHERE l.relink_batch_id = $1 AND l.purged_at IS NOT NULL)
         RETURNING trip_id, old_source_folder, old_destination_folder, new_source_folder, new_destination_folder`,
       [batchId, userId],
     );

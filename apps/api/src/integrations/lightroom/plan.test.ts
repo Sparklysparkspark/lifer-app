@@ -18,6 +18,7 @@ const photo = (over: Partial<PhotoChange>): PhotoChange => ({
   ...over,
 });
 const set = (photos: PhotoChange[], over: Partial<ChangeSet> = {}): ChangeSet => ({
+  inBoth: [],
   photos,
   albums: [],
   unmapped: [],

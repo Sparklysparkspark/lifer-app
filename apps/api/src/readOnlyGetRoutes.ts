@@ -92,6 +92,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/lightroom/preview",
   "/api/lightroom/apply",
   "/api/lightroom/undo",
+  "/api/lightroom/in-both",
   "/api/ebird/checklists",
   "/api/trips/:id/ebird-checklists",
   "/api/captures/:id/ebird",

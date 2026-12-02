@@ -518,6 +518,8 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
         userId,
         res.rows.map((r) => ({ id: r.id, deleteRaw: r.pending_delete_raw })),
       );
+      const { purgeRedundantCopies } = await import("../integrations/lightroom/inBoth.js");
+      await purgeRedundantCopies(new Date(), userId);
       return { purged };
     },
   );
@@ -537,6 +539,9 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     }
     for (const [userId, items] of byUser) await purgeManyCaptures(userId, items);
     if (res.rows.length > 0) app.log.info(`[trash] purged ${res.rows.length} expired capture(s)`);
+    // Lifer's own copies of photos now linked to Lightroom's files wait out the same window.
+    const { purgeRedundantCopies } = await import("../integrations/lightroom/inBoth.js");
+    await purgeRedundantCopies(cutoff);
   }
   const TRASH_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
   sweepExpiredTrash().catch((err) => app.log.warn({ err }, "Initial trash sweep failed"));
