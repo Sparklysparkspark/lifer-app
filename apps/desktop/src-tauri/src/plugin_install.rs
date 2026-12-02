@@ -48,6 +48,9 @@ struct Install {
     feed: String,
     #[serde(default)]
     channel: Option<String>,
+    /// Tried in order; a channel whose feed answers 404 falls through to the next one.
+    #[serde(default)]
+    channels: Vec<String>,
     /// Exact hosts the feed and installer (after redirects) may be on.
     hosts: Vec<String>,
     minisign_keys: Vec<String>,
@@ -67,6 +70,10 @@ struct Target {
     /// macOS Team ID, or the Windows certificate subject.
     #[serde(default)]
     signer: Option<String>,
+    /// Windows only, with no `signer`: the publisher has no Authenticode certificate yet, so only
+    /// the minisign signature vouches for the installer.
+    #[serde(default)]
+    unsigned: bool,
     /// Windows only: allowed issuers; empty allows any issuer Windows trusts.
     #[serde(default)]
     issuers: Vec<String>,
@@ -76,7 +83,39 @@ struct Target {
     minisign_keys: Vec<String>,
 }
 
+impl Install {
+    /// The channels to try, in order.
+    fn channels(&self) -> Vec<&str> {
+        if self.channels.is_empty() {
+            vec![self.channel.as_deref().unwrap_or("stable")]
+        } else {
+            self.channels.iter().map(String::as_str).collect()
+        }
+    }
+
+    /// Each channel with its feed address.
+    fn feeds(&self) -> Vec<(String, String)> {
+        self.channels()
+            .into_iter()
+            .map(|c| (c.to_string(), self.feed.replace("{channel}", c)))
+            .collect()
+    }
+}
+
 impl Target {
+    /// The OS code signer to pin: Some(signer), or None for Linux and for a Windows target marked
+    /// unsigned. A declared signer is always checked, whatever `unsigned` says.
+    fn os_signer(&self, target: &str) -> Result<Option<&str>, &'static str> {
+        if !(target.starts_with("darwin") || target.starts_with("windows")) {
+            return Ok(None);
+        }
+        match self.signer.as_deref() {
+            Some(s) => Ok(Some(s)),
+            None if self.unsigned && target.starts_with("windows") => Ok(None),
+            None => Err(NOT_SET_UP),
+        }
+    }
+
     fn keys<'a>(&'a self, install: &'a Install) -> &'a [String] {
         if self.minisign_keys.is_empty() {
             &install.minisign_keys
@@ -182,9 +221,7 @@ fn resolve<'a>(
         return Err(NOT_SET_UP);
     }
     // macOS and Windows installers also carry the OS's own code signature, pinned here.
-    if (target.starts_with("darwin") || target.starts_with("windows")) && anchor.signer.is_none() {
-        return Err(NOT_SET_UP);
-    }
+    anchor.os_signer(target)?;
     Ok((entry, install, anchor))
 }
 
@@ -288,7 +325,8 @@ struct Plan<'a> {
     name: &'a str,
     target: &'a str,
     format: &'a str,
-    feed: String,
+    /// (channel, feed address), tried in order.
+    feeds: Vec<(String, String)>,
     hosts: &'a [String],
     keys: &'a [String],
 }
@@ -310,11 +348,17 @@ fn client(hosts: &[String]) -> Result<reqwest::Client, &'static str> {
         .map_err(|_| FAILED)
 }
 
+// Internal: a channel that isn't published (404); the next channel is tried, else UNAVAILABLE.
+const MISSING: &str = "missing";
+
 async fn get(client: &reqwest::Client, url: url::Url) -> Result<reqwest::Response, &'static str> {
     let response = client.get(url).send().await.map_err(|_| OFFLINE)?;
     if response.status().is_redirection() {
         // A redirect off the allowed hosts.
         return Err(VERIFICATION);
+    }
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(MISSING);
     }
     if !response.status().is_success() {
         return Err(UNAVAILABLE);
@@ -322,12 +366,27 @@ async fn get(client: &reqwest::Client, url: url::Url) -> Result<reqwest::Respons
     Ok(response)
 }
 
+/// The first channel whose feed is published, with that feed's response.
+async fn first_feed(
+    client: &reqwest::Client,
+    feeds: &[(String, String)],
+    hosts: &[String],
+) -> Result<(String, reqwest::Response), &'static str> {
+    for (channel, feed) in feeds {
+        let url = allowed(feed, hosts).ok_or(NOT_SET_UP)?;
+        match get(client, url).await {
+            Err(MISSING) => continue,
+            other => return other.map(|r| (channel.clone(), r)),
+        }
+    }
+    Err(UNAVAILABLE)
+}
+
 async fn read_feed(
     client: &reqwest::Client,
     plan: &Plan<'_>,
-) -> Result<FeedInstaller, &'static str> {
-    let url = allowed(&plan.feed, plan.hosts).ok_or(NOT_SET_UP)?;
-    let mut response = get(client, url).await?;
+) -> Result<(String, FeedInstaller), &'static str> {
+    let (channel, mut response) = first_feed(client, &plan.feeds, plan.hosts).await?;
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|_| OFFLINE)? {
         if body.len() + chunk.len() > MAX_FEED_BYTES {
@@ -345,17 +404,18 @@ async fn read_feed(
     if found.format != plan.format {
         return Err(NO_INSTALLER);
     }
-    Ok(found)
+    Ok((channel, found))
 }
 
 /// Fetches the feed, downloads this target's installer into `dir` and checks it: allowed hosts,
 /// exact size, sha256 and minisign (with id, target and version in the signed comment), all on
-/// the bytes as they stream in. Returns the checked file; on any failure `dir` is deleted.
+/// the bytes as they stream in. Returns the checked file and its channel; on any failure `dir`
+/// is deleted.
 async fn fetch_verified(
     plan: &Plan<'_>,
     dir: &Path,
     state: &Download,
-) -> Result<PathBuf, &'static str> {
+) -> Result<(PathBuf, String), &'static str> {
     let result = fetch_inner(plan, dir, state).await;
     if result.is_err() {
         let _ = fs::remove_dir_all(dir);
@@ -367,10 +427,10 @@ async fn fetch_inner(
     plan: &Plan<'_>,
     dir: &Path,
     state: &Download,
-) -> Result<PathBuf, &'static str> {
+) -> Result<(PathBuf, String), &'static str> {
     use sha2::Digest;
     let client = client(plan.hosts)?;
-    let found = read_feed(&client, plan).await?;
+    let (channel, found) = read_feed(&client, plan).await?;
     let url = allowed(&found.url, plan.hosts).ok_or(VERIFICATION)?;
     if found.size > MAX_INSTALLER_BYTES {
         return Err(TOO_LARGE);
@@ -455,15 +515,18 @@ async fn fetch_inner(
     let stem = if stem.is_empty() { "Installer" } else { &stem };
     let file = dir.join(format!("{stem}.{ext}"));
     fs::rename(&part, &file).map_err(|_| FAILED)?;
-    Ok(file)
+    Ok((file, channel))
 }
 
 /// The OS code signature on macOS and Windows: the pinned signer, and on macOS notarisation too.
 /// Linux packages carry only the minisign signature, already checked.
-fn platform_check(file: &Path, anchor: &Target) -> Result<(), &'static str> {
+fn platform_check(file: &Path, anchor: &Target, target: &str) -> Result<(), &'static str> {
     #[cfg(any(target_os = "macos", windows))]
     {
-        let expected = anchor.signer.as_deref().ok_or(NOT_SET_UP)?;
+        // Only a Windows target marked unsigned has none; its minisign check already passed.
+        let Some(expected) = anchor.os_signer(target)? else {
+            return Ok(());
+        };
         let found = crate::plugins::signer_of(file).ok_or(VERIFICATION)?;
         if !signer_matches(&found, expected, &anchor.issuers) {
             return Err(VERIFICATION);
@@ -486,7 +549,7 @@ fn platform_check(file: &Path, anchor: &Target) -> Result<(), &'static str> {
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
-        let _ = (file, anchor);
+        let _ = (file, anchor, target);
         Ok(())
     }
 }
@@ -524,7 +587,7 @@ async fn install(
     anchor: &'static Target,
     target: &str,
     state: &Download,
-) -> Result<(), &'static str> {
+) -> Result<String, &'static str> {
     let base = fresh_base(window, &entry.id)?;
     let result = async {
         let dir = private_dir(&base)?;
@@ -533,15 +596,14 @@ async fn install(
             name: &entry.name,
             target,
             format: &anchor.format,
-            feed: install
-                .feed
-                .replace("{channel}", install.channel.as_deref().unwrap_or("stable")),
+            feeds: install.feeds(),
             hosts: &install.hosts,
             keys: anchor.keys(install),
         };
-        let file = fetch_verified(&plan, &dir, state).await?;
+        let (file, channel) = fetch_verified(&plan, &dir, state).await?;
         let checked = file.clone();
-        tauri::async_runtime::spawn_blocking(move || platform_check(&checked, anchor))
+        let target = target.to_string();
+        tauri::async_runtime::spawn_blocking(move || platform_check(&checked, anchor, &target))
             .await
             .map_err(|_| FAILED)??;
         state.stage.store(2, Ordering::SeqCst);
@@ -551,7 +613,8 @@ async fn install(
             .app_handle()
             .opener()
             .open_path(file.to_string_lossy(), None::<&str>)
-            .map_err(|_| BLOCKED)
+            .map_err(|_| BLOCKED)?;
+        Ok(channel)
     }
     .await;
     if result.is_err() {
@@ -561,9 +624,13 @@ async fn install(
 }
 
 /// Downloads, checks and opens one suggested app's installer. The page names only the app; every
-/// address, key and signer comes from the compiled-in list. Errors are codes the page words.
+/// address, key and signer comes from the compiled-in list. Answers the channel it installed
+/// from; errors are codes the page words.
 #[tauri::command]
-pub(crate) async fn plugin_install(window: WebviewWindow, app_id: String) -> Result<(), String> {
+pub(crate) async fn plugin_install(
+    window: WebviewWindow,
+    app_id: String,
+) -> Result<String, String> {
     if !crate::security::is_app_page(&window) {
         return Err("not allowed".into());
     }
@@ -585,6 +652,23 @@ pub(crate) async fn plugin_install(window: WebviewWindow, app_id: String) -> Res
     let result = install(&window, entry, install_block, anchor, &target, &state).await;
     state.done.store(true, Ordering::SeqCst);
     result.map_err(String::from)
+}
+
+/// The first channel whose feed is published right now, so a copy from a later channel can move
+/// to an earlier one (beta to stable) once it exists. Reads the feed only; downloads nothing.
+#[tauri::command]
+pub(crate) async fn plugin_channel(
+    window: WebviewWindow,
+    app_id: String,
+) -> Result<String, String> {
+    if !crate::security::is_app_page(&window) {
+        return Err("not allowed".into());
+    }
+    let (_, install, _) = resolve(entries(), &app_id, &this_target())?;
+    let client = client(&install.hosts)?;
+    Ok(first_feed(&client, &install.feeds(), &install.hosts)
+        .await?
+        .0)
 }
 
 #[tauri::command]
@@ -664,13 +748,15 @@ fn find_installed(locations: &[String], anchor: Option<&Target>) -> Option<PathB
         #[cfg(any(target_os = "macos", windows))]
         {
             let anchor = anchor?;
-            let expected = anchor
-                .signer
-                .as_deref()
-                .filter(|s| !s.contains(PLACEHOLDER))?;
-            let found = crate::plugins::signer_of(&real)?;
-            if !signer_matches(&found, expected, &anchor.issuers) {
-                return None;
+            // A Windows target marked unsigned has no signer to check its copy against.
+            if let Some(expected) = anchor.os_signer(&this_target()).ok()? {
+                if expected.contains(PLACEHOLDER) {
+                    return None;
+                }
+                let found = crate::plugins::signer_of(&real)?;
+                if !signer_matches(&found, expected, &anchor.issuers) {
+                    return None;
+                }
             }
         }
         #[cfg(not(any(target_os = "macos", windows)))]
@@ -746,6 +832,11 @@ mod tests {
     const SIG_B: &str = "untrusted comment: test\nRUQJCgsMDQ4PEHUdR8RKjvCnYJ36Thuvr6Pb9ysDlAdb4gv54eeyXazReu/7IEAIEa0RFGVQC2o368WzgQ7TFaSBt7gu0bSXlws=\ntrusted comment: id:com.example.app target:linux-x86_64 version:1.0.0\nqT1Q12wqL+2J7MXCBfd/eEpIx1qpQ51xdAmYQEw48oTX7JMz2KsMPXCjnzg6knOfQshUiCuaiNQW6AKFWf/tBw==";
     const SHA: &str = "b50bf7a25768a3f69353f23e7430493816445571026bb49b12567c9f5cff291a";
     const TARGET: &str = "linux-x86_64";
+    const WIN: &str = "windows-x86_64";
+    // A second test key pair, made with the minisign tool; its secret half was deleted.
+    const KEY_W: &str = "RWSaM3NhLeil4lsRDicSmBWTzhT67vA4z6RKSBzip0giZk+D3RzC5/K4";
+    // The same fixture bytes, signed by KEY_W for the Windows target.
+    const SIG_W: &str = "untrusted comment: test\nRUSaM3NhLeil4geaRjbFD59bAUU8eFCJjW3RhTCY+DsBJVLUMV6rVX0GYHmuTVNMjHFwcWWD3B84MlhYV6KQ/CoJ0KkK8dK/ww8=\ntrusted comment: id:com.example.app target:windows-x86_64 version:1.0.0\nF4yt1lVF54nbQW/uXlVAu4O3KN8ErZvWxajh7OKrxX1I1ad6Mwn3ubH3HLv0h1gTSt/4FkWk1dmxYXwEtlheDQ==";
 
     fn fixture() -> Vec<u8> {
         b"lifer fixture installer\n".repeat(100)
@@ -787,8 +878,22 @@ mod tests {
     }
 
     fn feed(port: u16, path: &str, size: usize, sha: &str, sig: &str, version: &str) -> Vec<u8> {
-        let body = serde_json::json!({ "installers": { TARGET: {
-            "version": version, "format": "deb",
+        feed_for(TARGET, "deb", port, path, size, sha, sig, version)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn feed_for(
+        target: &str,
+        format: &str,
+        port: u16,
+        path: &str,
+        size: usize,
+        sha: &str,
+        sig: &str,
+        version: &str,
+    ) -> Vec<u8> {
+        let body = serde_json::json!({ "installers": { target: {
+            "version": version, "format": format,
             "url": format!("http://localhost:{port}{path}"),
             "size": size, "sha256": sha, "minisign": sig,
         }}});
@@ -796,12 +901,33 @@ mod tests {
     }
 
     struct Run {
-        result: Result<PathBuf, &'static str>,
+        result: Result<(PathBuf, String), &'static str>,
         dir: PathBuf,
     }
 
     /// One install against a fixture server whose feed is built by `make_feed(port)`.
     fn run(name: &str, extra: Vec<(&str, Vec<u8>)>, make_feed: impl Fn(u16) -> Vec<u8>) -> Run {
+        run_with(
+            name,
+            TARGET,
+            "deb",
+            KEY_A,
+            &[("stable", "/feed.json")],
+            extra,
+            make_feed,
+        )
+    }
+
+    /// `feeds` are (channel, path) tried in order; only /feed.json is served, the rest answer 404.
+    fn run_with(
+        name: &str,
+        target: &str,
+        format: &str,
+        key: &str,
+        feeds: &[(&str, &str)],
+        extra: Vec<(&str, Vec<u8>)>,
+        make_feed: impl Fn(u16) -> Vec<u8>,
+    ) -> Run {
         let (port, routes) = serve();
         {
             let mut r = lock(&routes);
@@ -812,13 +938,16 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let hosts = vec!["localhost".to_string()];
-        let keys = vec![KEY_A.to_string()];
+        let keys = vec![key.to_string()];
         let plan = Plan {
             id: "com.example.app",
             name: "Example",
-            target: TARGET,
-            format: "deb",
-            feed: format!("http://localhost:{port}/feed.json"),
+            target,
+            format,
+            feeds: feeds
+                .iter()
+                .map(|(c, p)| (c.to_string(), format!("http://localhost:{port}{p}")))
+                .collect(),
             hosts: &hosts,
             keys: &keys,
         };
@@ -841,11 +970,151 @@ mod tests {
         let r = run("good", vec![installer()], |p| {
             feed(p, "/Example.deb", 2400, SHA, SIG_A, "1.0.0")
         });
-        let file = r.result.unwrap();
+        let (file, channel) = r.result.unwrap();
+        assert_eq!(channel, "stable");
         assert_eq!(file.file_name().unwrap(), "Example.deb");
         assert_eq!(fs::read(&file).unwrap(), fixture());
         assert!(!r.dir.join("download.part").exists());
         fs::remove_dir_all(r.dir).unwrap();
+    }
+
+    #[test]
+    fn a_missing_stable_feed_falls_back_to_beta() {
+        let r = run_with(
+            "beta",
+            TARGET,
+            "deb",
+            KEY_A,
+            &[("stable", "/stable.json"), ("beta", "/feed.json")],
+            vec![installer()],
+            |p| feed(p, "/Example.deb", 2400, SHA, SIG_A, "1.0.0"),
+        );
+        let (_, channel) = r.result.unwrap();
+        assert_eq!(channel, "beta");
+        fs::remove_dir_all(r.dir).unwrap();
+        // No channel published at all.
+        let r = run_with(
+            "nochannel",
+            TARGET,
+            "deb",
+            KEY_A,
+            &[("stable", "/stable.json"), ("beta", "/beta.json")],
+            vec![installer()],
+            |p| feed(p, "/Example.deb", 2400, SHA, SIG_A, "1.0.0"),
+        );
+        refused(r, UNAVAILABLE);
+    }
+
+    #[test]
+    fn a_windows_installer_with_only_a_minisign_signature_downloads_and_verifies() {
+        let r = run_with(
+            "win",
+            WIN,
+            "nsis",
+            KEY_W,
+            &[("stable", "/feed.json")],
+            vec![("/Example.exe", ok(&fixture(), "application/octet-stream"))],
+            |p| feed_for(WIN, "nsis", p, "/Example.exe", 2400, SHA, SIG_W, "1.0.0"),
+        );
+        let (file, _) = r.result.unwrap();
+        assert_eq!(file.file_name().unwrap(), "Example.exe");
+        fs::remove_dir_all(r.dir).unwrap();
+        // The entry marks it unsigned, so the OS signer check is skipped for it alone.
+        let list = unsigned_windows(None);
+        let (_, _, anchor) = resolve(&list, "com.example.app", WIN).unwrap();
+        assert_eq!(anchor.os_signer(WIN), Ok(None));
+    }
+
+    #[test]
+    fn a_bad_minisign_signature_is_refused_on_every_platform() {
+        // One character inside the signature itself: the key id and trusted comment still match.
+        let mut lines: Vec<String> = SIG_W.lines().map(String::from).collect();
+        let flipped = if lines[1].as_bytes()[40] == b'A' {
+            "B"
+        } else {
+            "A"
+        };
+        lines[1].replace_range(40..41, flipped);
+        let tampered = lines.join("\n");
+        for (name, target, format, path, key, sig) in [
+            (
+                "badwin",
+                WIN,
+                "nsis",
+                "/Example.exe",
+                KEY_W,
+                tampered.as_str(),
+            ),
+            ("wrongkeywin", WIN, "nsis", "/Example.exe", KEY_A, SIG_W),
+            (
+                "badmac",
+                "darwin-aarch64",
+                "dmg",
+                "/Example.dmg",
+                KEY_W,
+                SIG_W,
+            ),
+            ("badlinux", TARGET, "deb", "/Example.deb", KEY_W, SIG_A),
+        ] {
+            let sig = sig.to_string();
+            let r = run_with(
+                name,
+                target,
+                format,
+                key,
+                &[("stable", "/feed.json")],
+                vec![(path, ok(&fixture(), "application/octet-stream"))],
+                move |p| feed_for(target, format, p, path, 2400, SHA, &sig, "1.0.0"),
+            );
+            refused(r, VERIFICATION);
+        }
+    }
+
+    fn unsigned_windows(signer: Option<&str>) -> Vec<Entry> {
+        let signer = signer.map_or("null".to_string(), |s| format!("\"{s}\""));
+        serde_json::from_str(&format!(
+            r#"[{{"id":"com.example.app","name":"Example","install":{{
+                "feed":"https://dl.example.com/{{channel}}/latest.json","hosts":["dl.example.com"],
+                "minisignKeys":["{KEY_W}"],
+                "platforms":{{"windows-x86_64":{{"format":"nsis","signer":{signer},"unsigned":true}},
+                              "darwin-aarch64":{{"format":"dmg","signer":null,"unsigned":true}}}}}}}}]"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn unsigned_is_windows_only_and_never_overrides_a_declared_signer() {
+        let list = unsigned_windows(Some("CN=Example Ltd"));
+        let (_, _, anchor) = resolve(&list, "com.example.app", WIN).unwrap();
+        assert_eq!(anchor.os_signer(WIN), Ok(Some("CN=Example Ltd")));
+        // macOS always needs its signer.
+        assert_eq!(
+            resolve(&list, "com.example.app", "darwin-aarch64").err(),
+            Some(NOT_SET_UP)
+        );
+        // Windows with neither a signer nor the marker can't install.
+        let t: Target = serde_json::from_str(r#"{"format":"nsis"}"#).unwrap();
+        assert_eq!(t.os_signer(WIN), Err(NOT_SET_UP));
+    }
+
+    // A declared signer is checked even with the marker: an unsigned file is refused.
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn a_declared_signer_that_does_not_match_is_refused() {
+        let dir = std::env::temp_dir().join(format!("lifer-signer-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Example.exe");
+        fs::write(&file, fixture()).unwrap();
+        let list = unsigned_windows(Some("CN=Example Ltd"));
+        let (_, _, anchor) = resolve(&list, "com.example.app", WIN).unwrap();
+        assert_eq!(platform_check(&file, anchor, WIN), Err(VERIFICATION));
+        let mac: Target =
+            serde_json::from_str(r#"{"format":"dmg","signer":"ABCDE12345"}"#).unwrap();
+        assert_eq!(
+            platform_check(&file, &mac, "darwin-aarch64"),
+            Err(VERIFICATION)
+        );
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -72,6 +72,7 @@ commands.allow = [
   "plugin_install_progress",
   "plugin_install_cancel",
   "plugin_target",
+  "plugin_channel",
   "plugin_detect",
   "plugin_open_installed",
   # menu.rs: the embedded app's menus in the menu bar; checks is_app_page and the main window.
