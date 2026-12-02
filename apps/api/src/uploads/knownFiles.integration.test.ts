@@ -61,7 +61,12 @@ describe.skipIf(!url)("importing a folder again", () => {
     await app?.close();
     if (db) {
       await db.query(`DELETE FROM originals WHERE user_id = $1`, [userId]);
-      for (const t of ["import_skipped_files", "import_source_folders", "import_source_files"])
+      for (const t of [
+        "import_skipped_files",
+        "import_source_folders",
+        "import_source_files",
+        "import_source_folder_sets",
+      ])
         await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
       if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
@@ -190,5 +195,32 @@ describe.skipIf(!url)("importing a folder again", () => {
       `/uploads/source-folders/file?path=${encodeURIComponent(path.join(dir, "folder", "..", "elsewhere.jpg"))}`,
     );
     expect(sneaky.statusCode).toBe(403);
+  });
+
+  it("remembers folders read together as one set, in any order, hiding them as single folders", async () => {
+    const a = path.join(dir, "Animals 2022");
+    const b = path.join(dir, "Animals 2023");
+    for (const f of [a, b]) {
+      mkdirSync(f, { recursive: true });
+      expect((await call("POST", "/uploads/source-folders/scan", { path: f })).statusCode).toBe(200);
+    }
+    expect((await call("POST", "/uploads/source-folders/sets", { paths: [a, b] })).statusCode).toBe(200);
+    expect((await call("POST", "/uploads/source-folders/sets", { paths: [b, a, b] })).statusCode).toBe(200);
+    expect((await call("POST", "/uploads/source-folders/sets", { paths: ["relative", a] })).statusCode).toBe(400);
+    const listed = (await call("GET", "/uploads/source-folders")).json();
+    expect(listed.sets).toEqual([{ paths: [b, a], lastImportedAt: expect.any(String) }]);
+    expect(listed.folders.map((f: { path: string }) => f.path)).not.toContain(a);
+
+    // Read alone later: offered alone too.
+    await call("POST", "/uploads/source-folders/scan", { path: a });
+    const again = (await call("GET", "/uploads/source-folders")).json();
+    expect(again.folders.map((f: { path: string }) => f.path)).toContain(a);
+    expect(again.folders.map((f: { path: string }) => f.path)).not.toContain(b);
+
+    for (let i = 0; i < 10; i++) await call("POST", "/uploads/source-folders/sets", { paths: [a, `${b}-${i}`] });
+    const kept = await db.query(`SELECT count(*)::int AS n FROM import_source_folder_sets WHERE user_id = $1`, [
+      userId,
+    ]);
+    expect(kept.rows[0].n).toBe(8);
   });
 });

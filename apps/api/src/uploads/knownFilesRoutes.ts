@@ -1,6 +1,7 @@
 // Importing a folder again (knownFiles.ts): the batch lookup the Import page runs before uploading,
 // the memory of photos left out, and on the desktop the folders imported from.
 import { createReadStream } from "node:fs";
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
@@ -22,6 +23,9 @@ const Fingerprint = Type.String({
 const Reason = Type.Enum(["removed", "not_wildlife", "no_animal"], {
   description: "Why it was left out: removed by hand, not wildlife, or marked No animal",
 });
+// Sets of folders past this many are forgotten, oldest first.
+const SETS_KEPT = 8;
+
 const PathBody = Type.Object(
   { path: Type.String({ minLength: 1, description: "A folder on this computer" }) },
   { additionalProperties: false },
@@ -198,8 +202,11 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
           Type.Object({
             folders: Type.Array(
               Type.Object({ path: Type.String(), lastImportedAt: DateTime(), photoCount: Type.Integer() }),
-              { description: "The 8 most recently imported from" },
+              { description: "The 8 most recently imported from, leaving out those last read as part of a set" },
             ),
+            sets: Type.Array(Type.Object({ paths: Type.Array(Type.String()), lastImportedAt: DateTime() }), {
+              description: `The ${SETS_KEPT} most recent sets of folders read into one import`,
+            }),
           }),
         ),
       },
@@ -207,8 +214,17 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
     async (request, reply) => {
       if (!SINGLE_USER_MODE) return reply.code(404).send({ error: "Not found" });
       const res = await pool.query<{ path: string; last_imported_at: Date; photo_count: number }>(
-        `SELECT path, last_imported_at, photo_count FROM import_source_folders
-          WHERE user_id = $1 ORDER BY last_imported_at DESC LIMIT 8`,
+        `SELECT path, last_imported_at, photo_count FROM import_source_folders f
+          WHERE user_id = $1
+            AND NOT EXISTS (SELECT 1 FROM import_source_folder_sets s
+                             WHERE s.user_id = f.user_id AND f.path = ANY(s.paths)
+                               AND s.last_imported_at >= f.last_imported_at)
+          ORDER BY last_imported_at DESC LIMIT 8`,
+        [request.user!.id],
+      );
+      const sets = await pool.query<{ paths: string[]; last_imported_at: Date }>(
+        `SELECT paths, last_imported_at FROM import_source_folder_sets
+          WHERE user_id = $1 ORDER BY last_imported_at DESC LIMIT ${SETS_KEPT}`,
         [request.user!.id],
       );
       return {
@@ -217,7 +233,43 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
           lastImportedAt: r.last_imported_at.toISOString(),
           photoCount: r.photo_count,
         })),
+        sets: sets.rows.map((r) => ({ paths: r.paths, lastImportedAt: r.last_imported_at.toISOString() })),
       };
+    },
+  );
+
+  // Several folders read into one import, remembered as one Recent folders entry.
+  app.post(
+    "/uploads/source-folders/sets",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          {
+            paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 2, maxItems: 100 }),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      if (!SINGLE_USER_MODE) return reply.code(404).send({ error: "Not found" });
+      const paths = [...new Set(request.body.paths)];
+      if (paths.some((p) => !path.isAbsolute(p))) return reply.code(400).send({ error: "Pick folders" });
+      if (paths.length < 2) return { ok: true };
+      const userId = request.user!.id;
+      await pool.query(
+        `INSERT INTO import_source_folder_sets (user_id, key, paths) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, key) DO UPDATE SET paths = EXCLUDED.paths, last_imported_at = now()`,
+        [userId, [...paths].sort().join("\n"), paths],
+      );
+      await pool.query(
+        `DELETE FROM import_source_folder_sets WHERE user_id = $1 AND key NOT IN
+           (SELECT key FROM import_source_folder_sets WHERE user_id = $1 ORDER BY last_imported_at DESC LIMIT ${SETS_KEPT})`,
+        [userId],
+      );
+      return { ok: true };
     },
   );
 

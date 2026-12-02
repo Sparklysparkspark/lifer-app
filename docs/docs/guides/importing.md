@@ -242,7 +242,7 @@ Videos aren't checked for duplicates.
 
 On the desktop app, the **Move photos into my library** switch beside the drop area tidies up as you import: once each photo is safely in your library, its original goes to your computer's Trash, so a folder of scattered photos is emptied as they're filed. It's off until you turn it on, and Lifer remembers your choice.
 
-- It works for files you pick with **Choose files** and folders you pick with **Choose a folder** (or a recent folder). Files you drag in are copied and left where they are, since Lifer can't see where they came from.
+- It works for files you pick with **Choose files** and folders you pick with **Choose a folder** (or a recent folder). Files you drag in are copied and left where they are, since Lifer can't see where they came from. On a Mac, a folder you drag onto the drop area is read like a picked one.
 - A file goes only after its photo is saved and Lifer has checked its copy. If anything fails, the original stays where it is and its row says why. When only one stays, the import's note gives the reason too.
 - Skipped photos, duplicates and files already in Lifer aren't moved by the import. With the switch on, the files already in Lifer from that folder are cleared in the same pass.
 - A RAW and its JPG go together or not at all. If you import only the JPG, like `6F9A9774.jpg` with `6F9A9774.CR3` beside it, both stay and the note says its partner wasn't imported. Pick both to move both. Files inside your library's own folders are never touched.
@@ -270,7 +270,7 @@ On the desktop app, for a folder you chose with **Choose a folder**, **Clear out
 
 **Photos you leave out stay out.** When you import, the photos you removed from the list, marked as not wildlife, or that Lifer judged not wildlife are remembered, so picking the folder again doesn't offer them. **Review skipped** on the **Import photos** page lists them; **Forget** one to have it offered again next time.
 
-**Recent folders (desktop app).** Folders you've imported from appear under the drop area, each with a count of new photos, such as "12 new photos". The count only compares file names, sizes and dates, so it's quick. Click a folder to import its new photos; Lifer never imports from it until you do.
+**Recent folders (desktop app).** Folders you've imported from appear under the drop area, each with a count of new photos, such as "12 new photos". The count only compares file names, sizes and dates, so it's quick. Click a folder to import its new photos; Lifer never imports from it until you do. Folders you read in together come back as one entry, like "Animals 2022, Animals 2023" or "12 folders" (the arrow beside it lists them), and one click reads them all again.
 
 On a server opened over plain `http://` (not `https://`), your browser can't fingerprint files, so every photo is uploaded and the usual [duplicate check](#duplicates) sets the known ones aside instead.
 
@@ -319,7 +319,7 @@ A small banner in the bottom-left corner shows progress. When saving to an exter
 Have a library organized some other way? Lifer can bring it in by reading the species tags already in the files, and from file and folder names.
 
 1. Open **Settings > Library** and find the **Import a library** panel.
-2. Click **Choose…** and pick one folder or several (hold Command or Ctrl), then **Add folder…** for more. A folder inside another one you picked is read once. If a single folder is another Lifer library, the panel says its seen species, targets, card covers, trips and albums come too.
+2. Click **Choose folders…** and pick one folder or several (hold Command or Ctrl), then **Add folders…** for more, or drag folders onto the row (desktop app on a Mac). On a server, tick folders in the folder list to add several at once. A folder inside another one you picked is read once. Reloading the page during an import brings the folders and their progress back. If a single folder is another Lifer library, the panel says its seen species, targets, card covers, trips and albums come too.
 3. Leave **Move photos into my library** off to add photos where they are, or turn it on to move them in. You can import the same folder again with it on later.
 4. To have Lifer pick up new photos in them later too, tick **Keep watching these folders for new photos**.
 5. Click **Import** and confirm.

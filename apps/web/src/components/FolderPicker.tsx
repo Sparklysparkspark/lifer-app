@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
 import { api } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
+import { formatNumber } from "../lib/format";
 import { matches } from "../lib/keymap";
 import Button from "./Button";
+import Checkbox from "./Checkbox";
 import FolderPath from "./FolderPath";
 import FormMessage from "./FormMessage";
 import TextField from "./TextField";
@@ -16,12 +18,15 @@ interface DirectoryListing {
   entries: Array<{ name: string; path: string }>;
 }
 
-interface FolderBrowserProps {
-  onChoose: (path: string) => void;
+type FolderBrowserProps = {
   onCancel: () => void;
   /** Where to open; a folder that's gone falls back to the top level. */
   initialPath?: string;
-}
+} & (
+  | { multiple?: false; onChoose: (path: string) => void }
+  /** Folders ticked across any number of levels, added together; none ticked adds the one shown. */
+  | { multiple: true; onChoose: (paths: string[]) => void }
+);
 
 // Directory listing of the API's filesystem (GET /settings/browse-directory). A server starts at
 // its allowed roots and refuses anything outside them, with the message shown here. Inline, with
@@ -46,7 +51,7 @@ export function FolderBrowser(props: FolderBrowserProps) {
 
 /** The folder browser split for a dialog: `body` goes in the Modal's content and `footer` (Cancel,
  *  New folder, Use this folder) in its `footer`, where a dialog's buttons belong. */
-export function useFolderBrowser({ onChoose, onCancel, initialPath }: FolderBrowserProps): {
+export function useFolderBrowser({ onCancel, initialPath, ...pick }: FolderBrowserProps): {
   body: ReactNode;
   footer: ReactNode;
 } {
@@ -57,6 +62,10 @@ export function useFolderBrowser({ onChoose, onCancel, initialPath }: FolderBrow
   const [rooted, setRooted] = useState(false);
   // The name typed for "New folder", or null while not making one.
   const [newName, setNewName] = useState<string | null>(null);
+  // Ticked folders, in the order ticked.
+  const [ticked, setTicked] = useState<string[]>([]);
+  const choose = (path: string) =>
+    pick.multiple ? pick.onChoose(ticked.length > 0 ? ticked : [path]) : pick.onChoose(path);
 
   useEffect(() => {
     browse(initialPath, true);
@@ -132,17 +141,32 @@ export function useFolderBrowser({ onChoose, onCancel, initialPath }: FolderBrow
             {t("folderPicker.upOneLevel")}
           </button>
         )}
-        {browsing.entries.map((entry) => (
-          // raw-control: a row of the folder list.
-          <button
-            key={entry.path}
-            type="button"
-            onClick={() => browse(entry.path)}
-            className="block w-full rounded-control px-2 py-1 text-left text-callout text-ink hover:bg-surface-muted"
-          >
-            {entry.name}
-          </button>
-        ))}
+        {browsing.entries.map((entry) => {
+          const row = (
+            // raw-control: a row of the folder list.
+            <button
+              key={entry.path}
+              type="button"
+              onClick={() => browse(entry.path)}
+              className="block w-full min-w-0 rounded-control px-2 py-1 text-left text-callout wrap-anywhere text-ink hover:bg-surface-muted"
+            >
+              {entry.name}
+            </button>
+          );
+          if (!pick.multiple) return row;
+          return (
+            <div key={entry.path} className="flex items-center gap-1 pl-2">
+              <Checkbox
+                aria-label={t("folderPicker.pick", { name: entry.name })}
+                checked={ticked.includes(entry.path)}
+                onChange={(on) =>
+                  setTicked((prev) => (on ? [...prev, entry.path] : prev.filter((p) => p !== entry.path)))
+                }
+              />
+              {row}
+            </div>
+          );
+        })}
       </div>
       {newName !== null && currentPath !== null && (
         <div className="flex gap-2">
@@ -187,8 +211,14 @@ export function useFolderBrowser({ onChoose, onCancel, initialPath }: FolderBrow
       >
         {t("folderPicker.newFolder")}
       </Button>
-      <Button size="sm" onClick={() => currentPath && onChoose(currentPath)} disabled={currentPath === null}>
-        {t("folderPicker.use")}
+      <Button
+        size="sm"
+        onClick={() => (ticked.length > 0 || currentPath) && choose(currentPath ?? "")}
+        disabled={currentPath === null && ticked.length === 0}
+      >
+        {ticked.length > 0
+          ? t("folderPicker.addPicked", { count: ticked.length, formatted: formatNumber(ticked.length) })
+          : t("folderPicker.use")}
       </Button>
     </>
   );

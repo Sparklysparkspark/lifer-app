@@ -16,6 +16,8 @@ import Switch from "../../components/Switch";
 import { useConfirm } from "../../hooks/useConfirm";
 import { useServerInfo } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
+import { useFolderDrop } from "../../hooks/useFolderDrop";
+import FolderDropHint from "../../components/FolderDropHint";
 import { useStorageVolumes } from "../../hooks/useStorageVolumes";
 import { REIMPORT_PHASES } from "./phases";
 import SetAsideRow, { OPEN_LEFT_OUT } from "./SetAsideReview";
@@ -50,7 +52,14 @@ type ReimportStatus = JobStatus<{ missingReferenceData: string[] }> & {
   rawsMoved: number;
   rawsUnmatched: number;
   currentFolder: number;
-  folders: { path: string; files: number; added: number; alreadyKnown: number; leftOut: number; missing: boolean }[];
+  folders: {
+    path: string;
+    files: number | null;
+    added: number;
+    alreadyKnown: number;
+    leftOut: number;
+    missing: boolean;
+  }[];
 };
 
 const trimmed = (p: string) => p.replace(/[\\/]+$/, "");
@@ -84,6 +93,13 @@ export default function LibraryReimportSection() {
     if (asked) sectionRef.current?.scrollIntoView?.({ block: "start" });
   }, [asked, location.key]);
   const addFolders = (paths: string[]) => setFolders((prev) => outermostFolders([...prev, ...paths]));
+  const folderDrop = useFolderDrop(null, (paths) => !status?.running && addFolders(paths));
+  // A reload mid-import (or after it) rebuilds the list and its notes from the run on the server.
+  const [restored, setRestored] = useState(false);
+  if (status && !restored) {
+    setRestored(true);
+    if (!asked && folders.length === 0 && status.folders?.length) setFolders(status.folders.map((f) => f.path));
+  }
   // Off by default: a one-off import. On, the folders also join watched folders.
   const [watch, setWatch] = useState(false);
   const [watchError, setWatchError] = useState<string | null>(null);
@@ -188,7 +204,9 @@ export default function LibraryReimportSection() {
     const f = several ? status.folders.find((r) => trimmed(r.path) === trimmed(path)) : undefined;
     if (!f) return undefined;
     if (f.missing) return t("settings.reimport.folder.skipped");
+    if (f.files === null) return status.running ? t("settings.reimport.folder.waiting") : undefined;
     return metaLine([
+      status.running && status.folders.indexOf(f) + 1 === status.currentFolder && t("settings.reimport.folder.reading"),
       t("settings.reimport.folder.files", { count: f.files, formatted: formatNumber(f.files) }),
       (finished || f.added > 0) &&
         t("settings.reimport.folder.added", { count: f.added, formatted: formatNumber(f.added) }),
@@ -197,6 +215,7 @@ export default function LibraryReimportSection() {
       f.leftOut > 0 && t("settings.reimport.folder.leftOut", { count: f.leftOut, formatted: formatNumber(f.leftOut) }),
     ]);
   };
+  const chooseLabel = t(folders.length > 0 ? "settings.reimport.folder.add" : "settings.reimport.folder.choose");
   // Opens Photos without wildlife below, at that group.
   const seeLeftOut = (kind: "notWildlife" | "maybeWildlife") => (
     <Link to="" state={{ [OPEN_LEFT_OUT]: kind }} className="text-accent underline" />
@@ -205,40 +224,50 @@ export default function LibraryReimportSection() {
   return (
     <div ref={sectionRef}>
       <SettingsGroup title={t("settings.reimport.title")}>
-        <SettingRow
-          label={t("settings.reimport.folder.label", { count: folders.length })}
-          description={t(liferLibrary ? "settings.reimport.folder.liferLibrary" : "settings.reimport.folder.anyLayout")}
+        {/* Folders dropped here join the list (by their path: the desktop app on a Mac). */}
+        <div
+          {...folderDrop.dropProps}
+          className={`transition-colors first:rounded-t-panel ${folderDrop.dragging ? "bg-accent/10 ring-2 ring-accent ring-inset" : ""}`}
         >
-          {/* Picked, never typed: the folder browser reaches every folder this Lifer can. */}
-          {folders.length > 0 && (
-            <FolderList
-              label={t("settings.reimport.folder.ariaLabel")}
-              folders={folders.map((path) => ({ path, note: folderNote(path) }))}
-              onRemove={busy ? undefined : (path) => setFolders((prev) => prev.filter((f) => f !== path))}
-            />
-          )}
-          {folders.length > 0 && (
-            <Checkbox checked={watch} onChange={setWatch} disabled={busy}>
-              {t("settings.reimport.folder.watch", { count: folders.length })}
-            </Checkbox>
-          )}
-          <FormMessage error={watchError} />
-          <Button size="sm" variant="secondary" onClick={chooseFolder} disabled={busy}>
-            {t(folders.length > 0 ? "settings.reimport.folder.add" : "settings.reimport.folder.choose")}
-          </Button>
-          {isServer && serverInfo.libraryRoots.length === 0 && (
-            <p className="text-footnote text-muted">{t("settings.reimport.folder.serverRootsHint")}</p>
-          )}
-          {browsing && (
-            <FolderBrowser
-              onChoose={(p) => {
-                addFolders([p]);
-                setBrowsing(false);
-              }}
-              onCancel={() => setBrowsing(false)}
-            />
-          )}
-        </SettingRow>
+          <SettingRow
+            label={t("settings.reimport.folder.label", { count: folders.length })}
+            description={t(
+              liferLibrary ? "settings.reimport.folder.liferLibrary" : "settings.reimport.folder.anyLayout",
+            )}
+          >
+            {/* Picked, never typed: the folder browser reaches every folder this Lifer can. */}
+            {folders.length > 0 && (
+              <FolderList
+                label={t("settings.reimport.folder.ariaLabel")}
+                folders={folders.map((path) => ({ path, note: folderNote(path) }))}
+                onRemove={busy ? undefined : (path) => setFolders((prev) => prev.filter((f) => f !== path))}
+              />
+            )}
+            {folders.length > 0 && (
+              <Checkbox checked={watch} onChange={setWatch} disabled={busy}>
+                {t("settings.reimport.folder.watch", { count: folders.length })}
+              </Checkbox>
+            )}
+            <FormMessage error={watchError} />
+            <Button size="sm" variant="secondary" onClick={chooseFolder} disabled={busy}>
+              {chooseLabel}
+            </Button>
+            <FolderDropHint hint={folderDrop.hint} button={chooseLabel} />
+            {isServer && serverInfo.libraryRoots.length === 0 && (
+              <p className="text-footnote text-muted">{t("settings.reimport.folder.serverRootsHint")}</p>
+            )}
+            {browsing && (
+              <FolderBrowser
+                multiple
+                onChoose={(paths) => {
+                  addFolders(paths);
+                  setBrowsing(false);
+                }}
+                onCancel={() => setBrowsing(false)}
+              />
+            )}
+          </SettingRow>
+        </div>
         <SettingRow
           label={t("settings.reimport.moveIn.label")}
           description={t("settings.reimport.moveIn.description")}

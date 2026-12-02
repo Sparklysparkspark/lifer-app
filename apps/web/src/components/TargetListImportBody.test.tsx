@@ -70,7 +70,9 @@ function renderModal() {
 
 async function dropFile() {
   const file = new File(["Scientific Name\nTestus 1\n"], "Costa Rica trip.csv", { type: "text/csv" });
-  fireEvent.drop(screen.getByText("Drop a CSV of species here").parentElement!, { dataTransfer: { files: [file] } });
+  fireEvent.drop(screen.getByText("Drop a CSV of species here").parentElement!, {
+    dataTransfer: { types: ["Files"], files: [file], items: [] },
+  });
   await screen.findByText(/matched, 1 to pick, 1 not found/);
 }
 
@@ -120,7 +122,9 @@ describe("TargetListImportBody", () => {
     post.mockRejectedValueOnce(new Error('The file needs a "Scientific Name" or "Common Name" column.'));
     renderModal();
     const file = new File(["a,b"], "x.csv");
-    fireEvent.drop(screen.getByText("Drop a CSV of species here").parentElement!, { dataTransfer: { files: [file] } });
+    fireEvent.drop(screen.getByText("Drop a CSV of species here").parentElement!, {
+      dataTransfer: { types: ["Files"], files: [file], items: [] },
+    });
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
 });

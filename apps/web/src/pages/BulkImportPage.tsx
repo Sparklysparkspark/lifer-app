@@ -68,7 +68,7 @@ export default function BulkImportPage() {
       .catch(() => {});
   }, []);
 
-  function handleRawFiles(fileList: FileList) {
+  function handleRawFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList).filter((f) => RAW_EXTENSIONS.has(extname(f.name)));
     setRawError(null);
     if (files.length === 0) {

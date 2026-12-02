@@ -43,7 +43,7 @@ describe("RecentImportFolders", () => {
     expect(onImport).not.toHaveBeenCalled();
 
     fireEvent.click(tofino);
-    expect(onImport).toHaveBeenCalledWith("/Users/me/Pictures/Tofino 2026");
+    expect(onImport).toHaveBeenCalledWith(["/Users/me/Pictures/Tofino 2026"]);
   });
 
   it("is desktop only", () => {
@@ -56,9 +56,13 @@ describe("RecentImportFolders", () => {
   it("names same-named folders by their parent too, and keeps a long list short", async () => {
     get.mockResolvedValue({
       folders: [
-        { path: "/Volumes/A/DCIM", lastImportedAt: null, photoCount: 1 },
-        { path: "/Volumes/B/DCIM", lastImportedAt: null, photoCount: 1 },
-        ...Array.from({ length: 6 }, (_, i) => ({ path: `/Users/me/Trip ${i}`, lastImportedAt: null, photoCount: 1 })),
+        { path: "/Volumes/A/DCIM", lastImportedAt: "2026-09-01T00:00:00Z", photoCount: 1 },
+        { path: "/Volumes/B/DCIM", lastImportedAt: "2026-09-01T00:00:00Z", photoCount: 1 },
+        ...Array.from({ length: 6 }, (_, i) => ({
+          path: `/Users/me/Trip ${i}`,
+          lastImportedAt: "2026-09-01T00:00:00Z",
+          photoCount: 1,
+        })),
       ],
     });
     post.mockResolvedValue({ available: true, newCount: 1 });
@@ -69,5 +73,30 @@ describe("RecentImportFolders", () => {
     expect(screen.queryByRole("button", { name: "Import new photos from Trip 5" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
     expect(screen.getByRole("button", { name: "Import new photos from Trip 5" })).toBeTruthy();
+  });
+
+  it("offers folders read together as one entry, named by count past three, listed on expand", async () => {
+    const years = Array.from({ length: 40 }, (_, i) => `/Volumes/NAS/Animals ${1950 + i}`);
+    get.mockResolvedValue({
+      folders: [{ path: "/Users/me/Old", lastImportedAt: "2026-09-01T00:00:00Z", photoCount: 3 }],
+      sets: [
+        { paths: years, lastImportedAt: "2026-11-02T00:00:00Z" },
+        { paths: ["/P/Animals 2022", "/P/Animals 2023", "/Volumes/Gone/X"], lastImportedAt: "2026-11-01T00:00:00Z" },
+      ],
+    });
+    post.mockImplementation(async (_p: string, body: { path: string }) =>
+      body.path.startsWith("/Volumes/Gone") ? { available: false, newCount: 0 } : { available: true, newCount: 1 },
+    );
+    const onImport = vi.fn();
+    render(<RecentImportFolders onImport={onImport} busyPath={null} />);
+    const big = await screen.findByRole("button", { name: "Import new photos from 40 folders" });
+    await waitFor(() => expect(big.textContent).toContain("40 new photos"));
+    // A folder that's gone drops out of its set; the rest are still offered together.
+    const pair = await screen.findByRole("button", { name: "Import new photos from Animals 2022, Animals 2023" });
+    fireEvent.click(pair);
+    expect(onImport).toHaveBeenCalledWith(["/P/Animals 2022", "/P/Animals 2023"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the folders in 40 folders" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(40);
   });
 });

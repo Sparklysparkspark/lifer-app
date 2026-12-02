@@ -88,8 +88,8 @@ interface ReimportExtra {
 
 interface ReimportFolder {
   path: string;
-  /** Photos and RAWs found in it. */
-  files: number;
+  /** Photos and RAWs found in it; null until counted. */
+  files: number | null;
   added: number;
   alreadyKnown: number;
   /** No wildlife, or probably none: left out. */
@@ -213,21 +213,30 @@ async function runReimportJob(
     const roots: { dir: string; entry: ReimportFolder }[] = [];
     const jpegs: { root: number; file: string }[] = [];
     const raws: { root: number; file: string }[] = [];
-    for (const dir of walkDirs) {
-      const entry: ReimportFolder = { path: dir, files: 0, added: 0, alreadyKnown: 0, leftOut: 0, missing: false };
-      job.folders.push(entry);
+    // The whole list up front, so a page reloaded mid-run rebuilds every folder from the status. A
+    // rescan of the library lists none: there's no folder of the user's to rebuild.
+    const entry = (dir: string, missing: boolean): ReimportFolder => ({
+      path: dir,
+      files: null,
+      added: 0,
+      alreadyKnown: 0,
+      leftOut: 0,
+      missing,
+    });
+    const entries = walkDirs.map((dir) => entry(dir, false));
+    if (foreign) job.folders.push(...entries, ...goneAlready.map((dir) => entry(dir, true)));
+    for (const [i, dir] of walkDirs.entries()) {
+      const folder = entries[i];
       if (multi && !(await isDirectory(dir))) {
-        entry.missing = true;
+        folder.missing = true;
         continue;
       }
       const listed = await listManagedFiles(dir);
-      const root = roots.push({ dir, entry }) - 1;
-      entry.files = listed.jpegs.length + listed.raws.length;
+      const root = roots.push({ dir, entry: folder }) - 1;
+      folder.files = listed.jpegs.length + listed.raws.length;
       for (const file of listed.jpegs) jpegs.push({ root, file });
       for (const file of listed.raws) raws.push({ root, file });
     }
-    for (const dir of goneAlready)
-      job.folders.push({ path: dir, files: 0, added: 0, alreadyKnown: 0, leftOut: 0, missing: true });
     // Relative to its own folder, under that folder's name when there are several.
     const relativeOf = (root: number, file: string) => {
       const rel = path.relative(roots[root].dir, file);

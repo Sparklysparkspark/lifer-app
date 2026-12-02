@@ -215,7 +215,7 @@ describe.skipIf(!url)("reimport and culling marks", () => {
       expect(status.folders).toMatchObject([
         { files: 2, added: 2, missing: false },
         { files: 1, added: 1, missing: false },
-        { files: 0, added: 0, missing: true },
+        { files: null, added: 0, missing: true },
       ]);
     } finally {
       await app.close();

@@ -485,14 +485,18 @@ export default function PhotoImportRows({
     const paths = outermostFolders(picked);
     if (settings?.filingRules && isDefaultFiling(settings.filingRules)) setFilingOffer(paths);
     folderQueue.current = folderQueue.current.then(async () => {
+      const read: string[] = [];
       for (const [i, path] of paths.entries()) {
         if (paths.length > 1) setFolderTurn({ index: i + 1, total: paths.length });
-        await importFolder(path, paths.length > 1);
+        if (await importFolder(path, paths.length > 1)) read.push(path);
       }
       setFolderTurn(null);
+      // Offered again together under Recent folders.
+      if (read.length > 1)
+        void api.post("/uploads/source-folders/sets", { paths: read }).catch(ignore("Couldn't remember the folders"));
     });
   }
-  async function importFolder(path: string, several: boolean) {
+  async function importFolder(path: string, several: boolean): Promise<boolean> {
     setReadingFolder(path);
     try {
       const { files } = await api.post("/uploads/source-folders/scan", { path });
@@ -519,6 +523,7 @@ export default function PhotoImportRows({
         );
         addRowsLatest.current(batch.filter((f): f is File => f != null));
       }
+      return true;
     } catch (err) {
       // One of several gone (its drive unplugged): noted, and the rest carry on.
       toast.error(
@@ -526,6 +531,7 @@ export default function PhotoImportRows({
           ? t("import.recentFolders.skipped", { name: folderName(path) })
           : errorMessage(err, t("import.recentFolders.readFailed")),
       );
+      return false;
     } finally {
       setReadingFolder(null);
     }
@@ -1440,6 +1446,7 @@ export default function PhotoImportRows({
         hint={t("import.rows.pickHint")}
         accept={`${PHOTO_ACCEPT},${VIDEO_ACCEPT},${[...VENDOR_RAW_EXTENSIONS].join(",")}`}
         onFiles={(files, fromFolder) => addFiles(files, fromFolder)}
+        onFolders={desktop ? importFolders : undefined}
         onChooseFiles={
           desktop
             ? async () => {
@@ -1490,7 +1497,7 @@ export default function PhotoImportRows({
       {filingOffer && (
         <FilingOffer key={filingOffer.join("\n")} folders={filingOffer} onDone={() => setFilingOffer(null)} />
       )}
-      <RecentImportFolders onImport={(path) => importFolders([path])} busyPath={readingFolder} />
+      <RecentImportFolders onImport={importFolders} busyPath={readingFolder} />
       <KnownFiles
         known={known}
         fresh={freshCount}

@@ -1,11 +1,14 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "./Button";
+import FolderDropHint from "./FolderDropHint";
+import { useFolderDrop } from "../hooks/useFolderDrop";
 
 /** The one way to add files: a drop area with Choose files / Choose a folder. `onFiles` gets
  *  whether the files came from a folder pick, for callers that treat the two differently.
  *  `compact` is a single row for a secondary drop target, so it doesn't read as a second copy of
- *  the page's main one. `single` takes one file and has no folder choice (a CSV import). */
+ *  the page's main one. `single` takes one file and has no folder choice (a CSV import).
+ *  `onFolders` takes dropped folders by their path (the desktop app on a Mac). */
 export default function FilePickArea({
   prompt,
   hint,
@@ -13,18 +16,20 @@ export default function FilePickArea({
   onFiles,
   onChooseFolder,
   onChooseFiles,
+  onFolders,
   compact = false,
   single = false,
 }: {
   prompt: string;
   hint?: string;
   accept?: string;
-  onFiles: (files: FileList, fromFolder: boolean) => void;
+  onFiles: (files: FileList | File[], fromFolder: boolean) => void;
   /** Takes over Choose a folder (the desktop's own dialog, which knows the folder's path). Resolves
    *  false to fall back to the standard folder picker. */
   onChooseFolder?: () => Promise<boolean>;
   /** The same for Choose files (the desktop's own dialog, which knows each file's path). */
   onChooseFiles?: () => Promise<boolean>;
+  onFolders?: (paths: string[]) => void;
   compact?: boolean;
   single?: boolean;
 }) {
@@ -32,7 +37,7 @@ export default function FilePickArea({
   const filesRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   // Highlighted while files are dragged over, so it reads as a place to drop them.
-  const [dragging, setDragging] = useState(false);
+  const { dragging, hint: dropHint, dropProps } = useFolderDrop((files) => onFiles(files, false), onFolders);
 
   function chooseFiles() {
     if (!onChooseFiles) filesRef.current?.click();
@@ -67,23 +72,7 @@ export default function FilePickArea({
         onChange={(e) => take(e.target, true)}
       />
       <div
-        onDragEnter={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        // Moving onto a child fires dragleave on this element too; only leaving it entirely counts.
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
-        }}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          if (e.dataTransfer.files.length) onFiles(e.dataTransfer.files, false);
-        }}
+        {...dropProps}
         onClick={compact ? undefined : chooseFiles}
         className={
           compact
@@ -130,6 +119,7 @@ export default function FilePickArea({
         </div>
         {!compact && hint && <p className="mx-auto mt-3 max-w-prose text-footnote text-muted">{hint}</p>}
       </div>
+      {!single && <FolderDropHint hint={dropHint} button={t("upload.pick.chooseFolder")} />}
     </>
   );
 }

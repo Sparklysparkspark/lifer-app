@@ -52215,12 +52215,18 @@ export interface paths {
           };
           content: {
             "application/json": {
-              /** @description The 8 most recently imported from */
+              /** @description The 8 most recently imported from, leaving out those last read as part of a set */
               folders: {
                 path: string;
                 /** Format: date-time */
                 lastImportedAt: string;
                 photoCount: number;
+              }[];
+              /** @description The 8 most recent sets of folders read into one import */
+              sets: {
+                paths: string[];
+                /** Format: date-time */
+                lastImportedAt: string;
               }[];
             };
           };
@@ -52536,6 +52542,77 @@ export interface paths {
                 /** @description Imported before at this path, changed since */
                 edited: boolean;
               }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/uploads/source-folders/sets": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /uploads/source-folders/sets */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            paths: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
             };
           };
         };

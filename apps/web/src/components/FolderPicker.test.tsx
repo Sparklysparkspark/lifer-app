@@ -84,4 +84,44 @@ describe("FolderBrowser", () => {
     fireEvent.keyDown(use, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledOnce();
   });
+
+  it("with multiple, adds the folders ticked across levels, or the one shown when none are", async () => {
+    get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("Archive")
+          ? {
+              path: "/photos/Archive",
+              parent: "/photos",
+              entries: [{ name: "Animals 2019", path: "/photos/Archive/Animals 2019" }],
+            }
+          : {
+              path: "/photos",
+              parent: null,
+              entries: [
+                { name: "Animals 2022", path: "/photos/Animals 2022" },
+                { name: "Archive", path: "/photos/Archive" },
+              ],
+            },
+      ),
+    );
+    const onChoose = vi.fn();
+    render(<FolderBrowser multiple initialPath="/photos" onChoose={onChoose} onCancel={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Use this folder" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose Animals 2022" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Choose Animals 2019" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 folders" }));
+    expect(onChoose).toHaveBeenCalledWith(["/photos/Animals 2022", "/photos/Archive/Animals 2019"]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose Animals 2019" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose Animals 2019" }));
+    expect(screen.getByRole("button", { name: "Add 2 folders" })).toBeTruthy();
+  });
+
+  it("without multiple, has no checkboxes", async () => {
+    get.mockResolvedValue({ path: "/photos", parent: null, entries: [{ name: "A", path: "/photos/A" }] });
+    render(<FolderBrowser onChoose={() => {}} onCancel={() => {}} />);
+    expect(await screen.findByRole("button", { name: "A" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
 });

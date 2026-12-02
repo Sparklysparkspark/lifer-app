@@ -49465,7 +49465,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["folders"],
+                  "required": ["folders", "sets"],
                   "properties": {
                     "folders": {
                       "type": "array",
@@ -49478,7 +49478,19 @@
                           "photoCount": { "type": "integer" }
                         }
                       },
-                      "description": "The 8 most recently imported from"
+                      "description": "The 8 most recently imported from, leaving out those last read as part of a set"
+                    },
+                    "sets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["paths", "lastImportedAt"],
+                        "properties": {
+                          "paths": { "type": "array", "items": { "type": "string" } },
+                          "lastImportedAt": { "type": "string", "format": "date-time" }
+                        }
+                      },
+                      "description": "The 8 most recent sets of folders read into one import"
                     }
                   }
                 }
@@ -49727,6 +49739,55 @@
                     }
                   }
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/uploads/source-folders/sets": {
+      "post": {
+        "summary": "POST /uploads/source-folders/sets",
+        "tags": ["uploads"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["paths"],
+                "properties": {
+                  "paths": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 2,
+                    "maxItems": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
               }
             }
           },

@@ -819,7 +819,13 @@
     "newFolder": "New folder",
     "newFolderName": "Folder name, like Wildlife",
     "create": "Create",
-    "newFolderFailed": "Couldn't make that folder"
+    "newFolderFailed": "Couldn't make that folder",
+    "pick": "Choose {name}",
+    "addPicked": "{count, plural, one {Add # folder} other {Add {formatted} folders}}"
+  },
+  "folderDrop": {
+    "browser": "Dropping folders works in the desktop app. Here, use {button}.",
+    "desktop": "Lifer can't take dropped folders here. Use {button}."
   },
   "gallery": {
     "adjustTime": {
@@ -1381,6 +1387,8 @@
       "importNew": "Import new photos from {name}",
       "newCount": "{count, plural, one {{formatted} new photo} other {{formatted} new photos}}",
       "nothingNew": "Nothing new",
+      "setOf": "{count, plural, other {{formatted} folders}}",
+      "showFolders": "Show the folders in {name}",
       "more": "{count, plural, one {Show # more} other {Show {formatted} more}}",
       "fewer": "Show fewer",
       "readFailed": "Couldn't read that folder. Check that its drive is connected.",
@@ -3216,11 +3224,13 @@
         "liferLibrary": "This is a Lifer library. Its seen species, targets, card covers, trips and albums come back with the photos.",
         "anyLayout": "Photos from any folder layout, matched by their species tags and folder names.",
         "ariaLabel": "Folder to import",
-        "choose": "Choose…",
-        "add": "Add folder…",
+        "choose": "Choose folders…",
+        "add": "Add folders…",
         "watch": "{count, plural, one {Keep watching this folder for new photos} other {Keep watching these folders for new photos}}",
         "watchFailed": "Imported, but couldn't add every folder to watched folders.",
         "skipped": "Skipped: not connected",
+        "waiting": "Waiting",
+        "reading": "Reading now",
         "files": "{count, plural, one {{formatted} file} other {{formatted} files}}",
         "added": "{formatted} added",
         "known": "{formatted} already in Lifer",

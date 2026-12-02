@@ -77,7 +77,7 @@ describe("LibraryReimportSection, several folders", () => {
     renderSection(["/Photos/2023 Animals", "/Photos/2023 Animals/Spring", "/Photos/2025 Animals"]);
     const list = screen.getByRole("list", { name: "Folder to import" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "Add folder…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add folders…" }));
     await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(3));
     fireEvent.click(screen.getByRole("button", { name: "Remove /Photos/2025 Animals" }));
 
@@ -116,7 +116,51 @@ describe("LibraryReimportSection, several folders", () => {
     renderSection(["/Photos/2023 Animals", "/Photos/2024 Animals", "/Volumes/Gone/Birds"]);
     expect(screen.getByText(/Folder 2 of 3, Photos: 1,240 of 3,800/)).toBeTruthy();
     expect(screen.getByText("2,400 files, 2,100 added, 280 already in Lifer, 20 without wildlife")).toBeTruthy();
-    expect(screen.getByText("1,400 files")).toBeTruthy();
+    expect(screen.getByText("Reading now, 1,400 files")).toBeTruthy();
     expect(screen.getByText("Skipped: not connected")).toBeTruthy();
+  });
+
+  it("rebuilds the folders and their notes from the run after a reload", () => {
+    status.value = {
+      ...idle,
+      running: true,
+      phase: "jpegs",
+      currentFolder: 1,
+      folders: [
+        { path: "/Photos/2023 Animals", files: 2400, added: 10, alreadyKnown: 0, leftOut: 0, missing: false },
+        { path: "/Photos/2024 Animals", files: null, added: 0, alreadyKnown: 0, leftOut: 0, missing: false },
+      ],
+    };
+    renderSection();
+    const list = screen.getByRole("list", { name: "Folder to import" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByText("Reading now, 2,400 files, 10 added")).toBeTruthy();
+    expect(screen.getByText("Waiting")).toBeTruthy();
+  });
+
+  it("adds dropped folders by their path, or says to use the button where it can't know it", async () => {
+    const drop = () =>
+      fireEvent.drop(screen.getByText("Folder").closest("div[class*=transition]")!, {
+        dataTransfer: {
+          types: ["Files"],
+          files: [new File([], "2022 Animals")],
+          items: [{ kind: "file", webkitGetAsEntry: () => ({ isDirectory: true }) }],
+        },
+      });
+    renderSection();
+    drop();
+    expect(await screen.findByText("Dropping folders works in the desktop app. Here, use Choose folders.")).toBeTruthy();
+
+    const invoke = vi.fn(async () => ["/Volumes/NAS/2022 Animals", "/Volumes/NAS/2023 Animals"]);
+    (window as unknown as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } };
+    try {
+      drop();
+      const list = await screen.findByRole("list", { name: "Folder to import" });
+      await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+      expect(invoke).toHaveBeenCalledWith("dropped_folders");
+      expect(screen.queryByText(/Dropping folders/)).toBeNull();
+    } finally {
+      delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+    }
   });
 });
