@@ -332,27 +332,70 @@ test.describe("menus and popovers", () => {
       })
     ).asElement();
 
-  /** One trigger nearest each window edge, so every edge is covered by something real. */
+  /** Waits until the page stops changing: images arriving re-lay the photo rows, the Gallery loads
+   *  more photos as the bottom comes into view, and the windowed grid mounts and unmounts rows after a
+   *  scroll, so a trigger found by position can move or be replaced. Settled means no request in
+   *  flight and the same height, scroll and trigger count for half a second. */
+  async function settleLayout(page: Page, pending: () => number): Promise<void> {
+    await settle(page);
+    let last = "";
+    let since = Date.now();
+    for (const end = Date.now() + 30_000; Date.now() < end; await page.waitForTimeout(100)) {
+      const key = await page.evaluate(() =>
+        [
+          document.documentElement.scrollHeight,
+          window.scrollY,
+          document.querySelectorAll('button[aria-haspopup="menu"]').length,
+        ].join(":"),
+      );
+      if (key !== last || pending() > 0) {
+        last = key;
+        since = Date.now();
+      } else if (Date.now() - since >= 500) return;
+    }
+    throw new Error("The page never settled");
+  }
+
+  /** Counts the page's API requests in flight. */
+  function trackRequests(page: Page): () => number {
+    const open = new Set<unknown>();
+    page.on("request", (r) => {
+      if (r.resourceType() === "fetch" || r.resourceType() === "xhr") open.add(r);
+    });
+    page.on("requestfinished", (r) => open.delete(r));
+    page.on("requestfailed", (r) => open.delete(r));
+    return () => open.size;
+  }
+
+  /** One trigger nearest each window edge, so every edge is covered by something real. Each pick is
+   *  tagged (data-e2e-edge), so it is clicked by identity rather than by a position that can shift. */
   async function edgeTriggers(page: Page): Promise<number[]> {
     return page.locator(TRIGGERS).evaluateAll((els) => {
+      for (const el of Array.from(document.querySelectorAll("[data-e2e-edge]"))) el.removeAttribute("data-e2e-edge");
       const seen = els.flatMap((el, i) => {
         const r = el.getBoundingClientRect();
         const inside = r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0;
-        return inside && r.bottom <= innerHeight && r.right <= innerWidth ? [{ i, r }] : [];
+        if (!inside || r.bottom > innerHeight || r.right > innerWidth) return [];
+        // Under the sticky header a photo's button is in the window but can't be clicked: clicking
+        // it would scroll the page first. An open panel over it is closed before its click.
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return hit && (el.contains(hit) || hit.closest("[data-menu-layer]")) ? [{ i, r }] : [];
       });
       const best = (score: (r: DOMRect) => number) =>
         seen.reduce<{ i: number; r: DOMRect } | null>((a, b) => (!a || score(b.r) < score(a.r) ? b : a), null)?.i;
       const picks = [best((r) => r.top), best((r) => -r.bottom), best((r) => r.left), best((r) => -r.right)];
-      return [...new Set(picks.filter((i): i is number => i !== undefined))];
+      const unique = [...new Set(picks.filter((i): i is number => i !== undefined))];
+      for (const i of unique) els[i].setAttribute("data-e2e-edge", String(i));
+      return unique;
     });
   }
 
   for (const entry of PAGES) {
     test(`${entry.name}: menus stay in the window, one at a time`, async ({ page }) => {
+      const pending = trackRequests(page);
       await page.goto(await entry.url(page));
       await settle(page);
       const failures: string[] = [];
-      const triggers = page.locator(TRIGGERS);
       let previous: { label: string; panel: ElementHandle<HTMLElement> } | null = null;
 
       for (const scrollTo of ["top", "bottom"] as const) {
@@ -360,8 +403,9 @@ test.describe("menus and popovers", () => {
           (to) => window.scrollTo(0, to === "top" ? 0 : document.documentElement.scrollHeight),
           scrollTo,
         );
+        await settleLayout(page, pending);
         for (const index of await edgeTriggers(page)) {
-          const trigger = triggers.nth(index);
+          const trigger = page.locator(`[data-e2e-edge="${index}"]`);
           const label = `${scrollTo} trigger ${index} (${(await trigger.textContent())?.trim() || "dots"})`;
           // Measured after Playwright scrolls the trigger in, so only the panel's own scrolling counts.
           await trigger.scrollIntoViewIfNeeded();
