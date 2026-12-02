@@ -150,6 +150,6 @@ describe("Photos without wildlife", () => {
     expect(options.actions[0].label).toBe("Undo");
     options.actions[0].onClick();
     await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway/b1/undo"));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("2 photos left out again"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("2 photos skipped again"));
   });
 });

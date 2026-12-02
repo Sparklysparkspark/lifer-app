@@ -3298,7 +3298,7 @@
         "importShown": "Import {count, number} shown",
         "queued": "{count, plural, one {# photo} other {# photos}} sent to import",
         "failed": "Couldn't import those photos",
-        "undone": "{count, plural, one {# photo} other {# photos}} left out again",
+        "undone": "{count, plural, one {# photo} other {# photos}} skipped again",
         "undoFailed": "Couldn't undo that import",
         "none": "No photos match",
         "looksLike": "Looks like {what}"
