@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
+import sharp from "sharp";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -222,5 +223,27 @@ describe.skipIf(!url)("importing a folder again", () => {
       userId,
     ]);
     expect(kept.rows[0].n).toBe(8);
+  });
+
+  it("serves a small picture of a photo in a remembered folder, for the pick grid", async () => {
+    const big = await sharp({ create: { width: 2400, height: 1600, channels: 3, background: "#4a7" } })
+      .jpeg()
+      .toBuffer();
+    const inside = photo("big.jpg", big);
+    const ok = await call("GET", `/uploads/source-folders/thumb?path=${encodeURIComponent(inside)}`);
+    expect([ok.statusCode, ok.headers["content-type"]]).toEqual([200, "image/jpeg"]);
+    const { width, height } = await sharp(ok.rawPayload).metadata();
+    expect([width, height]).toEqual([360, 240]);
+    const outside = await call(
+      "GET",
+      `/uploads/source-folders/thumb?path=${encodeURIComponent(path.join(dir, "elsewhere.jpg"))}`,
+    );
+    expect(outside.statusCode).toBe(403);
+    // Not a picture at all: no thumbnail rather than an error page.
+    const broken = await call(
+      "GET",
+      `/uploads/source-folders/thumb?path=${encodeURIComponent(photo("x.jpg", Buffer.from("no")))}`,
+    );
+    expect(broken.statusCode).toBe(404);
   });
 });

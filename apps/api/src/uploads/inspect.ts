@@ -59,6 +59,7 @@ import { prepareWorkingImage, previewDataUrlFor, type WorkingImage } from "./wor
 import { receiveMultipartFile, type ReceivedFile } from "./uploadSource.js";
 import { readCullMarks } from "./cullMarks.js";
 import { log } from "@lifer/core/lib/log.js";
+import { matchPace, noteMatchTime } from "./matchPace.js";
 
 // A broken model fails every photo the same way, so the fallback is logged once per run.
 let suggestionFallbackLogged = false;
@@ -113,6 +114,10 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
         // Optional vectors the desktop app computed on its own machine (species/clientVectors.ts).
         let clientVectors: string | null = null;
         let uploadId: string | null = null;
+        // "quick": everything but the models (preview, EXIF, an identical file, keywords), so the
+        // import screen can list and sort every photo before matching the first.
+        let quick = false;
+        const started = performance.now();
         try {
           for await (const part of request.parts()) {
             if (part.type === "file") {
@@ -125,6 +130,7 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
             else if (part.fieldname === "cameraRegion") cameraRegion = String(part.value) === "1";
             else if (part.fieldname === "clientVectors") clientVectors = String(part.value);
             else if (part.fieldname === "uploadId") uploadId = String(part.value) || null;
+            else if (part.fieldname === "stage") quick = String(part.value) === "quick";
           }
         } catch (err) {
           await received?.finish(false);
@@ -187,7 +193,8 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
                 const preview = await extractEmbeddedPreview(file.path);
                 return preview ? { image: preview, key: contentHash(preview), buffer: preview } : null;
               }
-              if (!format) return null;
+              // The quick check only needs a copy for a preview the browser can't make itself.
+              if (!format || (quick && PHOTO_FORMATS[format].browserViewable)) return null;
               working = await prepareWorkingImage(file.path, format);
               return { image: { path: working.inferencePath }, key: fingerprint, buffer: null };
             })().catch(() => null),
@@ -227,10 +234,10 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
           // One worker job computes both the whole-photo and cropped vectors, so the photo is decoded
           // once. The commit reuses both from memory.
           const suggestionModel =
-            !dup && regionId && embedSource ? await suggestionVectorKind(pool).catch(() => null) : null;
+            !quick && !dup && regionId && embedSource ? await suggestionVectorKind(pool).catch(() => null) : null;
           const photoKey = embedSource?.key ?? null;
           const analysis =
-            !dup && embedSource
+            !quick && !dup && embedSource
               ? photoVectors(embedSource.image, {
                   key: photoKey,
                   kinds: suggestionModel ? ["clip", suggestionModel.kind, WHOLE_KIND[suggestionModel.kind]] : ["clip"],
@@ -459,14 +466,16 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
           // A nearly full drive keeps no copy of a checked photo: the import sends it again.
           const roomy = (await currentImportTier()) === "ok";
           let stagedId: string | null = null;
-          if (received && roomy) {
+          // The quick check keeps nothing and starts nothing: the full check that follows does.
+          if (received && roomy && !quick) {
             kept = await stageUpload(userId, fingerprint, received.path);
             stagedId = kept ? fingerprint : null;
           }
-          if (!received && uploadId && !roomy) await removeTusUpload(uploadId).catch(() => {});
+          if (!received && uploadId && !roomy && !quick) await removeTusUpload(uploadId).catch(() => {});
           // A photo headed for import gets its previews and card crop made while the user picks.
           const keptPath = received ? (kept ? stagedPath(userId, fingerprint) : null) : roomy ? file.path : null;
-          if (keptPath && format && !possibleDuplicate) prepareAhead(userId, fingerprint, keptPath, format);
+          if (keptPath && format && !possibleDuplicate && !quick) prepareAhead(userId, fingerprint, keptPath, format);
+          if (analysis && !usedClientVectors) noteMatchTime(performance.now() - started);
 
           return {
             takenAt: exif.takenAt,
@@ -478,6 +487,7 @@ export async function inspectUploadRoutes(fastify: FastifyInstance): Promise<voi
             suggestions,
             burst,
             matchingMs,
+            pace: matchPace(),
             previewDataUrl,
             stagedId,
             uploadId: received || !roomy ? null : uploadId,

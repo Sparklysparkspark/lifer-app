@@ -71,6 +71,9 @@ export const UploadInspection = Open({
   suggestions: Type.Array(SpeciesSuggestion),
   burst: Nullable(Open({ uploadIds: Type.Array(Type.String()), suggestions: Type.Array(SpeciesSuggestion) })),
   matchingMs: Nullable(Type.Number()),
+  pace: Type.Enum(["slow", "normal"], {
+    description: "This machine's speed at matching: slow asks the import screen to send one photo at a time",
+  }),
   previewDataUrl: Nullable(Type.String()),
   stagedId: Nullable(Type.String()),
   uploadId: Nullable(Type.String()),

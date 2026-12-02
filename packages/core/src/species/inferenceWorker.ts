@@ -203,7 +203,13 @@ export type WorkerMessage =
 // Loading a session takes seconds, so it stays loaded while in use and is released when idle.
 const IDLE_UNLOAD_MS = 15 * 60 * 1000;
 // One model runs at a time, so it gets every core but one, leaving one for the API thread.
-const INTRA_OP_THREADS = Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1);
+const CORES = os.availableParallelism?.() ?? os.cpus().length;
+const INTRA_OP_THREADS = Math.max(1, CORES - 1);
+// On a few cores, threads waiting for work sleep instead of spinning, which would take the cores
+// the API and the screen need between steps.
+const SPIN_CONFIG = CORES <= 4 ? { session: { intra_op: { allow_spinning: "0" } } } : undefined;
+// Models run below the API's priority, so a long import never makes the app itself slow.
+const BACKGROUND_NICE = 10;
 
 type Ort = typeof import("onnxruntime-node");
 let ortModule: Promise<Ort> | null = null;
@@ -231,6 +237,7 @@ async function createSession(
     intraOpNumThreads: INTRA_OP_THREADS,
     interOpNumThreads: 1,
     graphOptimizationLevel: "all",
+    ...(SPIN_CONFIG && { extra: SPIN_CONFIG }),
     // The CPU is always listed last, so a step the GPU can't run falls back to it.
     executionProviders: [...providers.filter((p) => p !== "cpu"), "cpu"] as never,
     ...extra,
@@ -905,6 +912,14 @@ export function transferablesOf(result: InferenceResult): ArrayBuffer[] {
   return out;
 }
 
+function lowerPriority(): void {
+  try {
+    os.setPriority(BACKGROUND_NICE);
+  } catch {
+    // Not allowed here (a locked-down container): models run at the API's priority.
+  }
+}
+
 // Serve requests only when started by inference.ts, not in a test runner's own worker thread.
 export const WORKER_MARKER = "lifer-inference-worker";
 if (process.send && process.env.LIFER_INFERENCE_CHILD === WORKER_MARKER) {
@@ -923,9 +938,13 @@ if (process.send && process.env.LIFER_INFERENCE_CHILD === WORKER_MARKER) {
   });
   // Exits with the API: a leftover process would hold the GPU.
   process.on("disconnect", () => process.exit(0));
+  lowerPriority();
   send({ type: "ready" });
 } else if (parentPort && (workerData as { marker?: string } | null)?.marker === WORKER_MARKER) {
   const port = parentPort;
+  // Linux sets priority per thread, so this lowers only this one and the model threads it starts.
+  // Elsewhere it would lower the whole API, so the worker thread keeps the API's priority there.
+  if (process.platform === "linux") lowerPriority();
   port.on("message", async (msg: { id: number; request: InferenceRequest }) => {
     const hooks: RunHooks = {
       runStarted: (label) => port.postMessage({ type: "run-start", id: msg.id, label } satisfies WorkerMessage),

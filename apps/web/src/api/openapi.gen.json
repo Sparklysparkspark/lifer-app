@@ -48899,6 +48899,7 @@
                     "suggestions",
                     "burst",
                     "matchingMs",
+                    "pace",
                     "previewDataUrl",
                     "stagedId",
                     "uploadId",
@@ -49058,6 +49059,10 @@
                       ]
                     },
                     "matchingMs": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "pace": {
+                      "enum": ["slow", "normal"],
+                      "description": "This machine's speed at matching: slow asks the import screen to send one photo at a time"
+                    },
                     "previewDataUrl": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                     "stagedId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                     "uploadId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -49921,6 +49926,37 @@
             "content": {
               "application/json": {
                 "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/uploads/source-folders/thumb": {
+      "get": {
+        "summary": "GET /uploads/source-folders/thumb",
+        "tags": ["uploads"],
+        "parameters": [
+          { "name": "path", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "string", "format": "binary", "description": "A JPEG about 360 px across" }
               }
             }
           },

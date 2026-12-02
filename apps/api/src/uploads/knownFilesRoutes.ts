@@ -3,6 +3,9 @@
 import { createReadStream } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
+import sharp from "sharp";
+import { originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
+import { extractEmbeddedPreview } from "./exif.js";
 import { Type } from "typebox";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";
@@ -15,6 +18,10 @@ import { TrashReason } from "./responses.js";
 import { isShellRequest, rememberPicked, wasPicked } from "./pickedFiles.js";
 
 const MAX_BATCH = 2000;
+// Pick grid thumbnails: about a tile's width on a high-density screen.
+const THUMB_PX = 360;
+// Formats sharp reads itself; anything else (RAW, HEIC) shows the preview inside it.
+const DECODES_DIRECTLY = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 const MAX_PICKED = 20_000;
 const Fingerprint = Type.String({
   pattern: "^[0-9a-f]{40}$",
@@ -347,6 +354,35 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
       if (!isImportableName(file) || !(wasPicked(file) || (await inSourceFolder(request.user!.id, file))))
         return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
       return reply.type("application/octet-stream").send(createReadStream(file));
+    },
+  );
+
+  // A small picture of the same files, for the import's pick grid, so thousands show without
+  // reading them whole: the camera's own preview inside a RAW or HEIC, else the photo shrunk
+  // while it's decoded.
+  app.get(
+    "/uploads/source-folders/thumb",
+    {
+      preValidation: requireAuth,
+      schema: {
+        querystring: Type.Object({ path: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
+        response: replies(Type.String({ format: "binary", description: "A JPEG about 360 px across" })),
+      },
+    },
+    async (request, reply) => {
+      if (!SINGLE_USER_MODE) return reply.code(404).send({ error: "Not found" });
+      const file = request.query.path;
+      if (!isImportableName(file) || !(wasPicked(file) || (await inSourceFolder(request.user!.id, file))))
+        return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
+      const embedded = DECODES_DIRECTLY.test(file) ? null : await extractEmbeddedPreview(file).catch(() => null);
+      const jpeg = await sharp(embedded ?? file, { ...originalSharpOptions(), failOn: "none" })
+        .rotate()
+        .resize(THUMB_PX, THUMB_PX, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 75 })
+        .toBuffer()
+        .catch(() => null);
+      if (!jpeg) return reply.code(404).send({ error: "No preview for that file" });
+      return reply.type("image/jpeg").header("cache-control", "private, max-age=3600").send(jpeg);
     },
   );
 
