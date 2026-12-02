@@ -8,12 +8,20 @@ import { DatabaseSync } from "node:sqlite";
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance, type LightMyRequestResponse } from "fastify";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000921";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000922";
 const TOKEN = "lifer_test_lrcat_scope_921";
+
+// Desktop mode signs the app's own local user in; this test's user stands in for it.
+vi.mock("../../auth/session.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  requireAuth: async (request: { user?: unknown }) => {
+    request.user = { id: USER, email: "lrcat@test" };
+  },
+}));
 
 // Two years of folders beside the pond, and a People collection; Pond also holds a bird photo.
 const MORE = `
