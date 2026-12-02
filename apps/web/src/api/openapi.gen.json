@@ -11254,7 +11254,7 @@
     },
     "/cover-clips/{key}/poster": {
       "get": {
-        "summary": "GET /cover-clips/{key}/poster",
+        "summary": "A video cover's poster frame",
         "tags": ["photos"],
         "security": [{ "apiKey": [] }],
         "x-required-scope": "photos.read",
@@ -11262,7 +11262,10 @@
           { "name": "key", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9a-f]{32}$" } }
         ],
         "responses": {
-          "200": { "description": "Not described yet" },
+          "200": {
+            "description": "The file",
+            "content": { "image/jpeg": { "schema": { "type": "string", "format": "binary" } } }
+          },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
@@ -11280,7 +11283,7 @@
     },
     "/cover-clips/{key}/video": {
       "get": {
-        "summary": "GET /cover-clips/{key}/video",
+        "summary": "A video cover's short loop (supports Range requests)",
         "tags": ["photos"],
         "security": [{ "apiKey": [] }],
         "x-required-scope": "photos.read",
@@ -11288,7 +11291,10 @@
           { "name": "key", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9a-f]{32}$" } }
         ],
         "responses": {
-          "200": { "description": "Not described yet" },
+          "200": {
+            "description": "The file",
+            "content": { "video/mp4": { "schema": { "type": "string", "format": "binary" } } }
+          },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }

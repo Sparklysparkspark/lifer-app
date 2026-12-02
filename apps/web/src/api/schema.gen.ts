@@ -11999,7 +11999,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** GET /cover-clips/{key}/poster */
+    /** A video cover's poster frame */
     get: {
       parameters: {
         query?: never;
@@ -12011,12 +12011,14 @@ export interface paths {
       };
       requestBody?: never;
       responses: {
-        /** @description Not described yet */
+        /** @description The file */
         200: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "image/jpeg": string;
+          };
         };
         /** @description The request doesn't match this operation's parameters or body */
         400: {
@@ -12062,7 +12064,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** GET /cover-clips/{key}/video */
+    /** A video cover's short loop (supports Range requests) */
     get: {
       parameters: {
         query?: never;
@@ -12074,12 +12076,14 @@ export interface paths {
       };
       requestBody?: never;
       responses: {
-        /** @description Not described yet */
+        /** @description The file */
         200: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "video/mp4": string;
+          };
         };
         /** @description The request doesn't match this operation's parameters or body */
         400: {
