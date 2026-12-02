@@ -7,6 +7,8 @@ import type { SearchBarCommands } from "react-native-screens";
 import { useTranslation } from "react-i18next";
 import { useApp } from "../app/AppContext";
 import { useTheme } from "../theme/useTheme";
+import { ON_BACKDROP } from "../theme/theme";
+import { Glass } from "../ui/Glass";
 import { Icon, ICONS, type IconName } from "../ui/Icon";
 import { showActions } from "../ui/actionMenu";
 import { Tap } from "../ui/Tap";
@@ -64,6 +66,8 @@ export interface HeaderOpts {
     ref?: RefObject<SearchBarCommands | null>;
     onCancel?: () => void;
   };
+  /** The bar sits over a photo: on Android its buttons and Back get the dark glass iOS gives them. */
+  overPhoto?: boolean;
   /** Anything else the native stack takes (back button text, large title off, and so on). */
   options?: NativeStackNavigationOptions;
 }
@@ -86,6 +90,7 @@ const flatten = (items: MenuEntry[]): MenuEntry[] =>
   items.flatMap((i) => (i.type === "submenu" ? flatten(i.items) : [i]));
 
 export function useHeader(opts: HeaderOpts): void {
+  const { t } = useTranslation();
   const nav = useNav();
   const { colors } = useTheme();
   const account = useAccountState();
@@ -175,8 +180,29 @@ export function useHeader(opts: HeaderOpts): void {
       } as NativeStackHeaderItem;
     });
 
+  const onPhoto = !!opts.overPhoto;
+  const ink = onPhoto ? ON_BACKDROP : colors.ink;
+  // Over a photo the buttons share one dark glass capsule, so they read on any picture.
+  const Bar = ({ children }: { children: ReactNode }) =>
+    onPhoto ? (
+      <Glass onPhoto style={{ flexDirection: "row", borderRadius: 24, overflow: "hidden" }}>
+        {children}
+      </Glass>
+    ) : (
+      <View style={{ flexDirection: "row" }}>{children}</View>
+    );
+  const androidBack = () => (
+    <Bar>
+      <Tap label={t("common.back")} onPress={() => nav.goBack()}>
+        <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="back" color={ink} />
+        </View>
+      </Tap>
+    </Bar>
+  );
+
   const androidBar = (list: BarItem[]) => (): ReactNode => (
-    <View style={{ flexDirection: "row" }}>
+    <Bar>
       {list.map((i) => (
         <Tap
           key={i.key}
@@ -194,16 +220,16 @@ export function useHeader(opts: HeaderOpts): void {
           }
         >
           <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
-            {i.icon ? <Icon name={i.icon} color={colors.ink} /> : null}
+            {i.icon ? <Icon name={i.icon} color={(i.type === "button" && i.tint) || ink} /> : null}
           </View>
         </Tap>
       ))}
-    </View>
+    </Bar>
   );
 
   // Rebuild the bar only when something visible changed.
   const signature = JSON.stringify(
-    [opts.title, opts.search?.placeholder, opts.search?.hideWhenScrolling, colors.ink, items, leading, opts.options],
+    [opts.title, opts.search?.placeholder, opts.search?.hideWhenScrolling, colors.ink, items, leading, opts.options, onPhoto],
     (_k, v) => (typeof v === "function" ? undefined : v),
   );
   useLayoutEffect(() => {
@@ -213,7 +239,8 @@ export function useHeader(opts: HeaderOpts): void {
       unstable_headerRightItems: Platform.OS === "ios" ? () => native(items) : undefined,
       headerRight: Platform.OS === "ios" ? undefined : androidBar(items),
       unstable_headerLeftItems: Platform.OS === "ios" && leading.length ? () => native(leading, "L") : undefined,
-      headerLeft: Platform.OS === "ios" || !leading.length ? undefined : androidBar(leading),
+      headerLeft:
+        Platform.OS === "ios" ? undefined : leading.length ? androidBar(leading) : onPhoto ? androidBack : undefined,
       headerSearchBarOptions: o.search
         ? {
             placeholder: o.search.placeholder,

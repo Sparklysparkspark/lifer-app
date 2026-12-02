@@ -70,6 +70,7 @@ export function SpeciesScreen({ route }: { route: { params: RootParams["Species"
 
   useHeader({
     noAccount: true,
+    overPhoto: true,
     options: {
       title: "",
       headerTransparent: true,

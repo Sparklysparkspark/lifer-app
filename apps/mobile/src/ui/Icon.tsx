@@ -27,6 +27,7 @@ export const ICONS = {
   sync: { ios: "arrow.triangle.2.circlepath", android: "sync" },
   offline: { ios: "wifi.slash", android: "wifi_off" },
   close: { ios: "xmark", android: "close" },
+  back: { ios: "chevron.left", android: "arrow_back" },
   download: { ios: "arrow.down.circle", android: "download_for_offline" },
   retry: { ios: "arrow.counterclockwise", android: "refresh" },
   pinch: { ios: "arrow.up.left.and.arrow.down.right", android: "open_in_full" },

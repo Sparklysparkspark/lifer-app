@@ -54,6 +54,7 @@
   },
   "common": {
     "close": "Close",
+    "back": "Back",
     "charactersLeft": "{n, plural, one {# character left} other {# characters left}}",
     "cancel": "Cancel",
     "done": "Done",
