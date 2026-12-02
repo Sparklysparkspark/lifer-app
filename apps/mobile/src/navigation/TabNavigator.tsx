@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { createNativeBottomTabNavigator } from "@react-navigation/bottom-tabs/unstable";
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { unstable_getMaterialSymbolSourceAsync } from "expo-symbols";
@@ -14,7 +14,7 @@ import { listTrips } from "../store/library";
 import { regionKeysByHubId, regionProgress } from "../store/regions";
 import { tripCovers } from "../store/browse";
 import { useTheme } from "../theme/useTheme";
-import { ICONS, TripAccessory, showActions, type AccessoryTrip } from "../ui";
+import { Glass, ICONS, TripAccessory, showActions, type AccessoryTrip } from "../ui";
 import { TRIP_BAR, TabClearanceContext, useTabBarCover } from "./clearance";
 import { TABS } from "./tabs";
 import { useNav, type RootParams, type TabName } from "./types";
@@ -108,6 +108,7 @@ export function Tabs() {
   const trip = useActiveTrip();
   const androidIcons = useAndroidTabIcons(colors.muted);
   const showBar = trip && app.settings.hiddenTripBar !== trip.id;
+  const [focused, setFocused] = useState<string>("");
 
   const accessory = showBar
     ? ({ placement }: { placement: "regular" | "inline" }) => (
@@ -124,39 +125,61 @@ export function Tabs() {
       )
     : undefined;
 
-  // The trip bar is an iOS bottom accessory; Android has none to clear.
-  const clearance = useTabBarCover() + (Platform.OS === "ios" && showBar ? TRIP_BAR : 0);
+  // iOS shows the trip bar as the tab bar's bottom accessory; Android has none, so it floats the same bar
+  // just above the navigation bar. Either way tab screens clear it (the camera has its own clearance).
+  const cover = useTabBarCover();
+  const clearance = cover + (showBar ? TRIP_BAR : 0);
+  const androidBar = Platform.OS === "android" && accessory && focused !== "Identify";
   return (
     <TabClearanceContext.Provider value={clearance}>
-      <Tab.Navigator
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.link,
-          tabBarInactiveTintColor: colors.muted,
-          tabBarActiveIndicatorColor: colors.accentTint,
-          tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
-        }}
-      >
-        {TABS.map((tab) => (
-          <Tab.Screen
-            key={tab.name}
-            name={tab.name}
-            component={STACKS[tab.name]}
-            options={{
-              title: t(tab.label),
-              tabBarLabel: t(tab.label),
-              tabBarIcon:
-                Platform.OS === "ios"
-                  ? { type: "sfSymbol", name: ICONS[tab.icon].ios }
-                  : androidIcons[tab.name]
-                    ? { type: "image", source: androidIcons[tab.name] as never }
-                    : undefined,
-              tabBarMinimizeBehavior: tab.name === "Gallery" || tab.name === "Albums" ? "onScrollDown" : "none",
-              bottomAccessory: tab.name === "Identify" ? undefined : accessory,
+      <View style={{ flex: 1 }}>
+        <Tab.Navigator
+          screenListeners={({ route }) => ({ focus: () => setFocused(route.name) })}
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: colors.link,
+            tabBarInactiveTintColor: colors.muted,
+            tabBarActiveIndicatorColor: colors.accentTint,
+            tabBarLabelStyle: { fontSize: 10, fontWeight: "600" },
+          }}
+        >
+          {TABS.map((tab) => (
+            <Tab.Screen
+              key={tab.name}
+              name={tab.name}
+              component={STACKS[tab.name]}
+              options={{
+                title: t(tab.label),
+                tabBarLabel: t(tab.label),
+                tabBarIcon:
+                  Platform.OS === "ios"
+                    ? { type: "sfSymbol", name: ICONS[tab.icon].ios }
+                    : androidIcons[tab.name]
+                      ? { type: "image", source: androidIcons[tab.name] as never }
+                      : undefined,
+                tabBarMinimizeBehavior: tab.name === "Gallery" || tab.name === "Albums" ? "onScrollDown" : "none",
+                bottomAccessory: tab.name === "Identify" ? undefined : accessory,
+              }}
+            />
+          ))}
+        </Tab.Navigator>
+        {androidBar ? (
+          <Glass
+            style={{
+              position: "absolute",
+              left: 12,
+              right: 12,
+              bottom: cover + 4,
+              height: TRIP_BAR - 8,
+              borderRadius: (TRIP_BAR - 8) / 2,
+              overflow: "hidden",
+              flexDirection: "row",
             }}
-          />
-        ))}
-      </Tab.Navigator>
+          >
+            {accessory({ placement: "regular" })}
+          </Glass>
+        ) : null}
+      </View>
     </TabClearanceContext.Provider>
   );
 }
