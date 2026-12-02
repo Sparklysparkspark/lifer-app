@@ -405,7 +405,7 @@ cargo	tao	Apache-2.0
 cargo	tao-macros	MIT OR Apache-2.0
 cargo	tar	MIT OR Apache-2.0
 cargo	target-lexicon	Apache-2.0 WITH LLVM-exception
-cargo	target-triple	MIT OR Apache-2.0
+cargo	target-tuple	MIT OR Apache-2.0
 cargo	tauri	Apache-2.0 OR MIT
 cargo	tauri-build	Apache-2.0 OR MIT
 cargo	tauri-codegen	Apache-2.0 OR MIT
@@ -550,7 +550,6 @@ cargo	zvariant_derive	MIT
 cargo	zvariant_utils	MIT
 npm	2g	MIT
 npm	@asamuzakjp/css-color	MIT
-npm	@asamuzakjp/dom-selector	MIT
 npm	@babel/code-frame	MIT
 npm	@babel/compat-data	MIT
 npm	@babel/core	MIT
@@ -639,14 +638,12 @@ npm	@babel/template	MIT
 npm	@babel/traverse	MIT
 npm	@babel/types	MIT
 npm	@bcoe/v8-coverage	MIT
-npm	@bramus/specificity	MIT
 npm	@cacheable/memory	MIT
 npm	@cacheable/utils	MIT
 npm	@csstools/color-helpers	MIT-0
 npm	@csstools/css-calc	MIT
 npm	@csstools/css-color-parser	MIT
 npm	@csstools/css-parser-algorithms	MIT
-npm	@csstools/css-syntax-patches-for-csstree	MIT-0
 npm	@csstools/css-tokenizer	MIT
 npm	@derhuerst/http-basic	MIT
 npm	@emnapi/core	MIT
@@ -722,6 +719,7 @@ npm	@expo/schema-utils	MIT
 npm	@expo/sdk-runtime-versions	MIT
 npm	@expo/spawn-async	MIT
 npm	@expo/sudo-prompt	MIT
+npm	@expo/ui	MIT
 npm	@expo/ws-tunnel	MIT
 npm	@expo/xcpretty	MIT
 npm	@fast-csv/format	MIT
@@ -1129,6 +1127,8 @@ npm	barcode-detector	MIT
 npm	base64-js	MIT
 npm	baseline-browser-mapping	Apache-2.0
 npm	batch-cluster	MIT
+npm	bcp-47	MIT
+npm	bcp-47-match	MIT
 npm	bidi-js	MIT
 npm	big-integer	Unlicense
 npm	binary	MIT
@@ -1198,7 +1198,6 @@ npm	cors	MIT
 npm	crc-32	Apache-2.0
 npm	crc32-stream	MIT
 npm	cross-spawn	MIT
-npm	css-tree	MIT
 npm	cssstyle	MIT
 npm	csstype	MIT
 npm	custom-error-instance	ISC
@@ -1295,6 +1294,7 @@ npm	expo	MIT
 npm	expo-asset	MIT
 npm	expo-camera	MIT
 npm	expo-constants	MIT
+npm	expo-device	MIT
 npm	expo-file-system	MIT
 npm	expo-font	MIT
 npm	expo-glass-effect	MIT
@@ -1315,6 +1315,8 @@ npm	expo-sharing	MIT
 npm	expo-sqlite	MIT
 npm	expo-status-bar	MIT
 npm	expo-symbols	MIT
+npm	expo-system-ui	MIT
+npm	expo-video	MIT
 npm	exponential-backoff	Apache-2.0
 npm	express	MIT
 npm	express-rate-limit	MIT
@@ -1418,8 +1420,11 @@ npm	invariant	MIT
 npm	ioredis	MIT
 npm	ip-address	MIT
 npm	ipaddr.js	MIT
+npm	is-alphabetical	MIT
+npm	is-alphanumerical	MIT
 npm	is-arrayish	MIT
 npm	is-core-module	MIT
+npm	is-decimal	MIT
 npm	is-docker	MIT
 npm	is-extglob	MIT
 npm	is-fullwidth-code-point	MIT
@@ -1553,7 +1558,6 @@ npm	makeerror	BSD-3-Clause
 npm	maplibre-gl	BSD-3-Clause
 npm	matcher	MIT
 npm	math-intrinsics	MIT
-npm	mdn-data	CC0-1.0
 npm	media-typer	MIT
 npm	memoize-one	MIT
 npm	merge-descriptors	MIT
@@ -1643,6 +1647,7 @@ npm	parse-json	MIT
 npm	parse-ms	MIT
 npm	parse-png	MIT
 npm	parse5	MIT
+npm	parse5-parser-stream	MIT
 npm	parseurl	MIT
 npm	path-exists	MIT
 npm	path-is-absolute	MIT
@@ -1870,6 +1875,7 @@ npm	typed-rest-client	MIT
 npm	typedarray	MIT
 npm	typescript	Apache-2.0
 npm	typescript-eslint	MIT
+npm	ua-parser-js	MIT
 npm	underscore	MIT
 npm	undici	MIT
 npm	undici-types	MIT
