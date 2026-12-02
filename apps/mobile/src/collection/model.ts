@@ -12,6 +12,8 @@ export type CardSize = "large" | "small" | "list";
 export type Trait = "any" | "only" | "hide";
 /** Narrows photographed species by where their photos were taken. */
 export type PhotosTaken = "anywhere" | "here" | "elsewhere";
+/** The desktop's Include photos from: where a photo must be taken for its species to count as photographed. */
+export type PhotographedIn = "anywhere" | "country" | "province";
 
 export interface CollectionView {
   /** A kept region's key; null is Everywhere (the whole life list). */
@@ -26,6 +28,8 @@ export interface CollectionView {
   tiers: string[];
   vagrant: Trait;
   photosTaken: PhotosTaken;
+  /** Saved as a level, not a place, so it follows the region: on a country, "province" reads as the country. */
+  photographedIn: PhotographedIn;
   needsBetter: boolean;
   year: string | null;
   /** Animal groups shown, any combination; empty shows all. */
@@ -46,6 +50,7 @@ export const DEFAULT_VIEW: CollectionView = {
   tiers: [],
   vagrant: "any",
   photosTaken: "anywhere",
+  photographedIn: "province",
   needsBetter: false,
   year: null,
   animals: [],

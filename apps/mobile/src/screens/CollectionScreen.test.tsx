@@ -5,7 +5,8 @@ import type { Db } from "../store/db";
 import { getMeta, setMeta } from "../store/meta";
 import { saveRegion } from "../store/regions";
 import { harness, barItem, nav, renderApp, setWindow, typeInSearch } from "../testing/harness";
-import { NOW, seedLife } from "../testing/seed";
+import { capture, NOW, seedLife } from "../testing/seed";
+import { applyCaptureChanges } from "../store/library";
 import { CollectionScreen } from "./CollectionScreen";
 
 describe("CollectionScreen", () => {
@@ -134,6 +135,62 @@ describe("CollectionScreen", () => {
     const cards = await screen.findAllByRole("button", { name: /Extremely long common name/ });
     expect(cards.length).toBeGreaterThan(0);
     expect(cards.length).toBeLessThan(200);
+  });
+
+  it("counts only photos taken in the province shown by default; Include photos from widens it", async () => {
+    const bird = (scientificName: string, commonName: string) => ({
+      scientificName,
+      commonName,
+      taxonClass: "aves",
+      tier: null,
+      vagrant: false,
+      sensitive: false,
+    });
+    const h = await harness({
+      mode: "standalone",
+      seed: async (db) => {
+        await setMeta(db, "regionTree", [
+          { id: "w", name: "World", parentId: null, depth: 0, speciesCount: 0 },
+          { id: "na", name: "North America", parentId: "w", depth: 1, speciesCount: 0 },
+          { id: "ca", name: "Canada", parentId: "na", depth: 2, speciesCount: 9 },
+          { id: "ab", name: "Alberta", parentId: "ca", depth: 3, speciesCount: 3 },
+          { id: "bc", name: "British Columbia", parentId: "ca", depth: 3, speciesCount: 3 },
+        ]);
+        for (const [id, name, parent] of [
+          ["ca", "Canada", "na"],
+          ["ab", "Alberta", "ca"],
+          ["bc", "British Columbia", "ca"],
+          ["uk", "United Kingdom", "eu"],
+        ])
+          await db.run("INSERT INTO search_regions (id, name, parent_id) VALUES (?, ?, ?)", [id, name, parent]);
+        await saveRegion(
+          db,
+          { key: "hub:ab", name: "Alberta", source: "hub", hubRegionId: "ab" },
+          [bird("Cygnus olor", "Mute Swan"), bird("Tyto alba", "Barn Owl"), bird("Grus grus", "Common Crane")],
+          NOW,
+        );
+        await applyCaptureChanges(
+          db,
+          [
+            capture("1", "Cygnus olor", undefined, { regionId: "ab" }),
+            capture("2", "Tyto alba", undefined, { regionId: "bc" }),
+            capture("3", "Grus grus", undefined, { regionId: "uk" }),
+          ],
+          [],
+        );
+        await setMeta(db, "collectionView", { region: "hub:ab" });
+      },
+    });
+    await renderApp(<CollectionScreen />, h);
+    expect(await screen.findByRole("button", { name: /Mute Swan.*Photographed/ })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: /Barn Owl.*Not yet seen/ })).toBeOnTheScreen();
+    expect(screen.getByText(/1 of 3 species photographed/)).toBeOnTheScreen();
+    await barItem("Canada").press();
+    await waitFor(() => expect(screen.getByText(/2 of 3 species photographed/)).toBeOnTheScreen());
+    expect(screen.getByRole("button", { name: /Common Crane.*Not yet seen/ })).toBeOnTheScreen();
+    await barItem("Anywhere").press();
+    await waitFor(() => expect(screen.getByText(/3 of 3 species photographed/)).toBeOnTheScreen());
+    expect((await getMeta<{ photographedIn: string }>(h.db, "collectionView"))?.photographedIn).toBe("anywhere");
   });
 });
 

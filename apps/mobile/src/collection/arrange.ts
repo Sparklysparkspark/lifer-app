@@ -1,9 +1,9 @@
 // Pure rules for the Collection: filter, order and group the species rows. No React, so it is unit tested.
 import { compareFieldGuideOrder, TIER_ORDER } from "@lifer/shared";
 import { GROUP_ORDER, groupById, groupOf, type GroupId } from "../theme/groups";
-import type { CollectionSpecies } from "../store/browse";
+import type { CollectionSpecies, PhotoPlaces } from "../store/browse";
 import { familyGroup } from "./families";
-import type { Arrange, CollectionView, GroupBy, PhotosTaken } from "./model";
+import type { Arrange, CollectionView, GroupBy, PhotographedIn, PhotosTaken } from "./model";
 
 const STATUS_RANK = { photographed: 0, seen: 1, none: 2 } as const;
 // Species with no tier sort after every tiered one.
@@ -31,6 +31,22 @@ const ORDER: Record<Arrange, (a: CollectionSpecies, b: CollectionSpecies) => num
 
 /** Where each photographed species' photos were taken, for Photos taken; null when no region narrows it. */
 export type Places = Map<string, "here" | "elsewhere"> | null;
+
+/** The region whose photos count under Include photos from: the province, else the country; null is anywhere. */
+export const photoScopeId = (places: PhotoPlaces | null | undefined, level: PhotographedIn): string | null =>
+  !places || level === "anywhere"
+    ? null
+    : level === "province"
+      ? (places.province ?? places.country).id
+      : places.country.id;
+
+/** Include photos from, as the desktop: a photographed species with no photo in scope counts as not seen. */
+export const scopeCounting = (rows: CollectionSpecies[], inScope: Places): CollectionSpecies[] =>
+  inScope
+    ? rows.map((r) =>
+        r.status === "photographed" && inScope.get(r.scientificName) !== "here" ? { ...r, status: "none" as const } : r,
+      )
+    : rows;
 
 /** Whether a row counts as photographed under Photos taken (photos with no place count only under Anywhere). */
 export const countsAsPhotographed = (r: CollectionSpecies, taken: PhotosTaken, places: Places): boolean =>

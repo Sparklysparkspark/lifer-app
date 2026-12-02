@@ -5,6 +5,10 @@ import type { Db, Param } from "./db";
 import type { GridPhoto } from "./library";
 import { toCrop, type Crop } from "../photos/crop";
 import { FEATURED_SQL, SPECIES_SQL, speciesFrom, type RawSpecies, type SpeciesRow } from "./marks";
+import { getRegionTree, type TreeNode } from "../sync/regionTree";
+
+/** World 0, continent 1, country 2 in the hub's region tree. */
+const COUNTRY_DEPTH = 2;
 
 export interface CollectionSpecies extends SpeciesRow {
   vagrant: boolean;
@@ -64,6 +68,31 @@ export async function photographedWhere(db: Db, hubRegionId: string): Promise<Ma
     [hubRegionId],
   );
   return new Map(rows.map((r) => [r.scientific_name, r.here ? "here" : "elsewhere"]));
+}
+
+export interface PhotoPlaces {
+  country: { id: string; name: string };
+  /** The region itself when it is a province: below its country with no regions under it (not a group). */
+  province: { id: string; name: string } | null;
+}
+
+/** The places Include photos from offers for a hub region, as the desktop's: its country (a province shown under
+ *  its continent has its home country) and the province. Null above country level or before the region tree syncs. */
+export async function photoPlaces(db: Db, hubRegionId: string): Promise<PhotoPlaces | null> {
+  const tree = await getRegionTree(db);
+  const byId = new Map(tree.map((n) => [n.id, n]));
+  const node = byId.get(hubRegionId);
+  if (!node) return null;
+  let up: TreeNode | undefined = node;
+  while (up && up.depth > COUNTRY_DEPTH) up = up.parentId ? byId.get(up.parentId) : undefined;
+  const home = await db.get<{ id: string; name: string }>(
+    "SELECT h.id, h.name FROM search_regions r JOIN search_regions h ON h.id = r.home_country_id WHERE r.id = ?",
+    [hubRegionId],
+  );
+  const country = home ?? (up?.depth === COUNTRY_DEPTH ? { id: up.id, name: up.name } : null);
+  if (!country) return null;
+  const leaf = country.id !== node.id && !tree.some((n) => n.parentId === node.id);
+  return { country, province: leaf ? { id: node.id, name: node.name } : null };
 }
 
 /** A species' own tier in one kept region and why it is missing; null when it is not on that list. */

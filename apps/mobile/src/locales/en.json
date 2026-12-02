@@ -431,6 +431,8 @@
     "arrange": "Arrange",
     "group": "Group",
     "cardSize": "Species card size",
+    "countPhotosFrom": "Include photos from",
+    "countPhotosAnywhere": "Anywhere",
     "arrangeBy": {
       "fieldGuide": "Field guide order",
       "common": "Common name",

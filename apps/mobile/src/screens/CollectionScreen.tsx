@@ -4,13 +4,22 @@ import { FlashList, type FlashListRef, type ViewToken } from "@shopify/flash-lis
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal } from "../app/AppContext";
 import { groupById } from "../theme/groups";
-import { activeFilterCount, useCollectionView, type Arrange, type CardSize, type GroupBy } from "../collection/view";
+import {
+  activeFilterCount,
+  useCollectionView,
+  type Arrange,
+  type CardSize,
+  type GroupBy,
+  type PhotographedIn,
+} from "../collection/view";
 import {
   countsAsPhotographed,
   filterSpecies,
   firstSpecies,
   groupSpecies,
   indexOfSpecies,
+  photoScopeId,
+  scopeCounting,
   sortSpecies,
   type Section,
 } from "../collection/arrange";
@@ -20,7 +29,13 @@ import { useHeader, type MenuEntry } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
 import { Scrubber, type ScrubberHandle } from "../photos/Scrubber";
 import { matchSpecies } from "../search/species";
-import { listCollection, photographedWhere, speciesPhotographedIn, type CollectionSpecies } from "../store/browse";
+import {
+  listCollection,
+  photographedWhere,
+  photoPlaces,
+  speciesPhotographedIn,
+  type CollectionSpecies,
+} from "../store/browse";
 import { listRegions } from "../store/regions";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -66,7 +81,7 @@ export function CollectionScreen() {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
 
-  const { data: all, loading } = useLocal((db) => listCollection(db, view.region), [view.region]);
+  const { data: listed, loading } = useLocal((db) => listCollection(db, view.region), [view.region]);
   const { data: regions } = useLocal(listRegions);
   const { data: inYear } = useLocal(
     async (db) => (view.year ? speciesPhotographedIn(db, view.year) : null),
@@ -79,6 +94,15 @@ export function CollectionScreen() {
   const { data: places } = useLocal(
     async (db) => (hubRegion && taken !== "anywhere" ? photographedWhere(db, hubRegion) : null),
     [hubRegion, taken],
+  );
+  // Include photos from: by default only photos taken in the region shown count (its country on a country).
+  const { data: photoPlace } = useLocal(async (db) => (hubRegion ? photoPlaces(db, hubRegion) : null), [hubRegion]);
+  const scopeId = photoScopeId(photoPlace, view.photographedIn);
+  const { data: inScope } = useLocal(async (db) => (scopeId ? photographedWhere(db, scopeId) : null), [scopeId]);
+  const scoping = !!scopeId && !inScope;
+  const all = useMemo(
+    () => (listed && !scoping ? scopeCounting(listed, scopeId ? (inScope ?? null) : null) : undefined),
+    [listed, scoping, scopeId, inScope],
   );
 
   // A region that was removed is no longer chosen.
@@ -164,6 +188,16 @@ export function CollectionScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
+  const levels: PhotographedIn[] = photoPlace
+    ? ["anywhere", "country", ...(photoPlace.province ? ["province" as const] : [])]
+    : [];
+  const level = view.photographedIn === "province" && !photoPlace?.province ? "country" : view.photographedIn;
+  const levelLabel = (v: PhotographedIn) =>
+    v === "anywhere"
+      ? t("collection.countPhotosAnywhere")
+      : v === "province"
+        ? (photoPlace?.province?.name ?? "")
+        : (photoPlace?.country.name ?? "");
   const viewMenu: MenuEntry[] = [
     {
       type: "submenu",
@@ -198,6 +232,16 @@ export function CollectionScreen() {
         (s) => update({ size: s }),
       ),
     },
+    ...(photoPlace
+      ? [
+          {
+            type: "submenu" as const,
+            label: t("collection.countPhotosFrom"),
+            description: levelLabel(level),
+            items: choices(levels, level, levelLabel, (photographedIn) => update({ photographedIn })),
+          },
+        ]
+      : []),
     {
       // Unnamed inline section: the switches sit under a separator, as on the desktop.
       type: "submenu",
@@ -334,7 +378,7 @@ export function CollectionScreen() {
   );
 
   const empty =
-    !all?.length && !loading ? (
+    !all?.length && !loading && !scoping ? (
       <EmptyState
         icon="collection"
         title={t("collection.emptyTitle")}

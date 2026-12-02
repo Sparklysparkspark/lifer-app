@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { CollectionSpecies } from "../store/browse";
 import {
   countsAsPhotographed,
+  photoScopeId,
+  scopeCounting,
   filterSpecies,
   firstSpecies,
   groupSpecies,
@@ -76,6 +78,30 @@ describe("filterSpecies", () => {
     ]);
     expect(countsAsPhotographed(rows[3], "anywhere", places)).toBe(true);
     expect(countsAsPhotographed(rows[3], "here", places)).toBe(false);
+  });
+});
+
+describe("Include photos from", () => {
+  const places = { country: { id: "ca", name: "Canada" }, province: { id: "ab", name: "Alberta" } };
+  it("counts the province by default, the country on a country, and anything under Anywhere", () => {
+    expect(DEFAULT_VIEW.photographedIn).toBe("province");
+    expect(loadView({}).photographedIn).toBe("province");
+    expect(loadView({ photographedIn: "anywhere" }).photographedIn).toBe("anywhere");
+    expect(photoScopeId(places, "province")).toBe("ab");
+    expect(photoScopeId({ ...places, province: null }, "province")).toBe("ca");
+    expect(photoScopeId(places, "country")).toBe("ca");
+    expect(photoScopeId(places, "anywhere")).toBeNull();
+    expect(photoScopeId(null, "province")).toBeNull();
+    // A view option, not a filter.
+    expect(activeFilterCount({ ...DEFAULT_VIEW, photographedIn: "anywhere" })).toBe(0);
+  });
+
+  it("a photographed species with no photo in scope counts as not seen; others are untouched", () => {
+    const inScope = new Map<string, "here" | "elsewhere">([["Bubo scandiacus", "here"]]);
+    const scoped = scopeCounting(rows, inScope);
+    expect(scoped.map((r) => r.status)).toEqual(["photographed", "seen", "none", "none"]);
+    expect(scoped[3].isTarget).toBe(rows[3].isTarget);
+    expect(scopeCounting(rows, null)).toBe(rows);
   });
 });
 
