@@ -161,7 +161,10 @@ describe("client-computed vectors", () => {
         text_embedding: null,
       }));
       const pool = {
-        query: async (sql: string) => ({ rows: sql.includes("FROM region_species") ? catalog : [] }),
+        // The catalog query passes a config object (text, values, types).
+        query: async (q: string | { text: string }) => ({
+          rows: (typeof q === "string" ? q : q.text).includes("FROM region_species") ? catalog : [],
+        }),
       } as never;
       const rank = async (v: Float32Array) => {
         embeddings.invalidateSuggestionCache();

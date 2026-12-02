@@ -8,6 +8,7 @@ import type { Pool, PoolClient } from "pg";
 import { ID_MODEL_VERSION } from "../config.js";
 import { log } from "../lib/log.js";
 import { promiseMemo } from "../lib/promiseMemo.js";
+import { realArrayTypes } from "../lib/realArrays.js";
 import { clipModel, isModelDownloaded } from "./clipModel.js";
 import { idModel } from "./idModel.js";
 import { warmModels, type Priority, type TextModelSpec } from "./inference.js";
@@ -104,12 +105,10 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
-const toVec = (v: number[] | null): Float32Array | null => (v ? Float32Array.from(v) : null);
-
 // A species' gallery vectors with their photos' licences, aggregated together so the two arrays line up.
 // The identification model's gallery has no licence column; its vectors count as not open.
 const galleryJoin = (space: VectorSpace) =>
-  `LEFT JOIN LATERAL (SELECT array_agg(ge.embedding) AS gallery_embeddings,
+  `LEFT JOIN LATERAL (SELECT array_send(array_agg(ge.embedding)) AS gallery_embeddings,
                              array_agg(${space.galleryTable === "species_reference_gallery_embeddings" ? "ge.license" : "NULL::text"}) AS gallery_licenses
                         FROM ${space.galleryTable} ge
                        WHERE ge.species_id = s.id AND ge.model_version = $1) g ON true`;
@@ -132,22 +131,23 @@ async function fetchSpeciesVectors(
     species_id: string;
     common_name: string | null;
     scientific_name: string;
-    ref_embedding: number[] | null;
-    gallery_embeddings: number[][] | null;
+    ref_embedding: Float32Array | null;
+    gallery_embeddings: Float32Array[] | null;
     gallery_licenses: (string | null)[] | null;
     ref_license: string | null;
-    text_embedding: number[] | null;
+    text_embedding: Float32Array | null;
     genus: string | null;
     family: string | null;
     taxon_class: string | null;
     taxon_order: string | null;
     is_other_taxa: boolean;
-  }>(
+  }>({
     // Every gallery photo's vector, so a photo at a different angle than the main one still matches.
-    `SELECT s.id AS species_id, s.common_name, s.scientific_name, s.genus, s.family, s.taxon_class, s.taxon_order, s.is_other_taxa,
-            sre.embedding AS ref_embedding, s.reference_license AS ref_license,
+    // Vectors come as array_send bytes that realArrayTypes decodes, which keeps the heap small.
+    text: `SELECT s.id AS species_id, s.common_name, s.scientific_name, s.genus, s.family, s.taxon_class, s.taxon_order, s.is_other_taxa,
+            array_send(sre.embedding) AS ref_embedding, s.reference_license AS ref_license,
             g.gallery_embeddings, g.gallery_licenses,
-            ste.embedding AS text_embedding
+            array_send(ste.embedding) AS text_embedding
        FROM species s
        ${galleryJoin(space)}
        LEFT JOIN ${space.referenceTable} sre ON sre.species_id = s.id AND sre.model_version = $1
@@ -155,8 +155,9 @@ async function fetchSpeciesVectors(
       WHERE s.id = ANY($3::uuid[])
         -- A species with no photo to show would render as a blank suggestion card.
         AND (s.reference_display_path IS NOT NULL OR s.reference_photo IS NOT NULL)`,
-    [space.modelVersion, space.textModelVersion, ids],
-  );
+    values: [space.modelVersion, space.textModelVersion, ids],
+    types: realArrayTypes,
+  });
   return new Map(
     res.rows.map((r) => [
       r.species_id,
@@ -164,9 +165,9 @@ async function fetchSpeciesVectors(
         species_id: r.species_id,
         common_name: r.common_name,
         scientific_name: r.scientific_name,
-        ref_embedding: toVec(r.ref_embedding),
-        gallery_embeddings: r.gallery_embeddings?.map((g) => Float32Array.from(g)) ?? null,
-        text_embedding: toVec(r.text_embedding),
+        ref_embedding: r.ref_embedding,
+        gallery_embeddings: r.gallery_embeddings,
+        text_embedding: r.text_embedding,
         ref_license: r.ref_license,
         gallery_licenses: r.gallery_licenses,
         genus: r.genus,
@@ -266,27 +267,27 @@ function regionCandidateSet(
         species_id: string;
         common_name: string | null;
         scientific_name: string;
-        ref_embedding: number[] | null;
-        gallery_embeddings: number[][] | null;
+        ref_embedding: Float32Array | null;
+        gallery_embeddings: Float32Array[] | null;
         gallery_licenses: (string | null)[] | null;
         ref_license: string | null;
         is_vagrant: boolean | null;
         local_tier: string | null;
         weekly_frequency: number[] | null;
-        text_embedding: number[] | null;
+        text_embedding: Float32Array | null;
         genus: string | null;
         family: string | null;
         taxon_class: string | null;
         taxon_order: string | null;
         is_other_taxa: boolean;
-      }>(
+      }>({
         // DISTINCT ON: a species in more than one of the regions counts once, keeping a row
         // where it isn't a vagrant if there is one (a resident in either country is no rarity).
-        `SELECT DISTINCT ON (s.id) s.id AS species_id, s.common_name, s.scientific_name, s.genus, s.family, s.taxon_class, s.taxon_order, s.is_other_taxa,
-              sre.embedding AS ref_embedding, s.reference_license AS ref_license,
+        text: `SELECT DISTINCT ON (s.id) s.id AS species_id, s.common_name, s.scientific_name, s.genus, s.family, s.taxon_class, s.taxon_order, s.is_other_taxa,
+              array_send(sre.embedding) AS ref_embedding, s.reference_license AS ref_license,
               g.gallery_embeddings, g.gallery_licenses,
               rs.is_vagrant, rs.local_tier, rs.weekly_frequency,
-              ste.embedding AS text_embedding
+              array_send(ste.embedding) AS text_embedding
          FROM region_species rs
          JOIN species s ON s.id = rs.species_id
          ${galleryJoin(space)}
@@ -298,8 +299,9 @@ function regionCandidateSet(
           -- When borrowing ($4 is the groups already held): only whole groups, never an unclassed species.
           AND ($4::text[] IS NULL OR (s.taxon_class IS NOT NULL AND NOT s.taxon_class = ANY($4::text[])))
         ORDER BY s.id, rs.is_vagrant IS TRUE`,
-        [space.modelVersion, space.textModelVersion, ids, skipClasses],
-      );
+        values: [space.modelVersion, space.textModelVersion, ids, skipClasses],
+        types: realArrayTypes,
+      });
     const rows = (await rowsFor(regionIds, null)).rows;
     // A place below a province can list only some groups (just the nearby sea, say), and a photo
     // of a missing group would then have no right answer: each group it lacks comes from the
@@ -331,9 +333,9 @@ function regionCandidateSet(
           species_id: r.species_id,
           common_name: r.common_name,
           scientific_name: r.scientific_name,
-          ref_embedding: toVec(r.ref_embedding),
-          gallery_embeddings: r.gallery_embeddings?.map((g) => Float32Array.from(g)) ?? null,
-          text_embedding: toVec(r.text_embedding),
+          ref_embedding: r.ref_embedding,
+          gallery_embeddings: r.gallery_embeddings,
+          text_embedding: r.text_embedding,
           ref_license: r.ref_license,
           gallery_licenses: r.gallery_licenses,
           genus: r.genus,

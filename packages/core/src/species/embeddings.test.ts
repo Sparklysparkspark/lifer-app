@@ -170,7 +170,9 @@ describe("rankSpeciesByEmbedding", () => {
     yours: Array<{ capture_id: string; species_id: string; embedding: number[] }> = [],
   ) {
     const calls: Array<{ sql: string; params: unknown[] }> = [];
-    const query = async (sql: string, params: unknown[]) => {
+    // Vector queries pass a config object (text, values, types); the rest pass text and params.
+    const query = async (q: string | { text: string; values: unknown[] }, args: unknown[] = []) => {
+      const [sql, params] = typeof q === "string" ? [q, args] : [q.text, q.values];
       calls.push({ sql, params });
       if (sql.includes("FROM region_species")) return { rows: catalog };
       if (sql.includes("JOIN captures c ON c.id = ce.capture_id"))

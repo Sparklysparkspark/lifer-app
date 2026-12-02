@@ -26,7 +26,9 @@ const { ID_SPACE, CLIP_SPACE } = await import("./vectorSpaces.js");
 
 // Answers a no-region ranking: the user's one species, its reference vector, no own photos.
 function fakePool(failOn?: (params: unknown[]) => boolean) {
-  const query = async (sql: string, params: unknown[] = []) => {
+  // Vector queries pass a config object (text, values, types); the rest pass text and params.
+  const query = async (q: string | { text: string; values: unknown[] }, args: unknown[] = []) => {
+    const [sql, params] = typeof q === "string" ? [q, args] : [q.text, q.values];
     if (sql.includes("FROM id_model_text_embeddings")) return { rows: [{ ok: true }] };
     if (sql.includes("FROM user_species")) return { rows: [{ species_id: "a" }] };
     if (sql.includes("WHERE s.id = ANY")) {
