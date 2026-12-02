@@ -14,6 +14,7 @@ import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { detectDefaultCardCrop } from "../species/detectAndCrop.js";
 import {
   obscureSpeciesSql,
+  WIDELY_LISTED_COLUMN_SQL,
   ALREADY_OWNED_SQL,
   NOT_ARCHIVED_SQL,
   getObscurityPreferences,
@@ -188,6 +189,7 @@ export function collectionQuerySql(maxDepthM: number): string {
       t.endemic_country_iso3,
       t.endemic_region_label,
       t.occurrence_count,
+      ${WIDELY_LISTED_COLUMN_SQL} AS widely_listed,
       t.last_occurrence_year,
       t.depth_min_m,
       us.state,

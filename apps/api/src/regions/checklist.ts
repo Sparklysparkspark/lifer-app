@@ -15,6 +15,7 @@ import { outlineOf } from "../collection/map.js";
 import { NEAR_KM, inOutline, nearOutline, prefilterBoxes } from "../collection/pinOutline.js";
 import {
   obscureSpeciesSql,
+  WIDELY_LISTED_COLUMN_SQL,
   REGION_VAGRANT_SQL,
   ALREADY_OWNED_SQL,
   NOT_ARCHIVED_SQL,
@@ -324,6 +325,7 @@ const checklistItemColumns = (
            t.endemic_country_iso3,
            t.endemic_region_label,
            t.occurrence_count,
+           ${WIDELY_LISTED_COLUMN_SQL} AS widely_listed,
            t.last_occurrence_year,
            t.depth_min_m,
            ${stateSql} AS state,

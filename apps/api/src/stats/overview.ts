@@ -2,6 +2,7 @@
 // doesn't take a pool slot per query.
 import type { PoolClient } from "pg";
 import { isGhostSpecies, isLostSpecies, type CollectionRow } from "../collection/collectionItem.js";
+import { WIDELY_LISTED_COLUMN_SQL } from "../species/obscurity.js";
 import { parseShutterSeconds, shutterSecondsSql } from "./shutter.js";
 
 type Db = Pick<PoolClient, "query">;
@@ -380,11 +381,15 @@ async function loadGhostLost(db: Db, userId: string, maxDepthM: number) {
     occurrence_count: number | null;
     last_occurrence_year: number | null;
     depth_min_m: string | number | null;
+    has_reference_thumb: boolean;
+    widely_listed: boolean | null;
     was_ghost_when_collected: boolean | null;
     was_lost_when_collected: boolean | null;
   }>(
     `SELECT s.id AS species_id, s.scientific_name, s.common_name, s.taxon_class, s.reference_photo,
+            s.reference_thumb_path IS NOT NULL AS has_reference_thumb,
             t.occurrence_count, t.last_occurrence_year, t.depth_min_m,
+            ${WIDELY_LISTED_COLUMN_SQL} AS widely_listed,
             us.was_ghost_when_collected, us.was_lost_when_collected
      FROM user_species us
      JOIN species s ON s.id = us.species_id

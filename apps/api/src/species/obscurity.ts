@@ -12,16 +12,35 @@ export const TECHNICAL_MAX_DEPTH_M = 120; // technical (trimix) diving, not the 
 // well known species lack catalog photos. Shared with collectionItem.ts's isGhostSpecies.
 export const WELL_DOCUMENTED_MIN_OCCURRENCES = 1000;
 
+// A species on this many country checklists is plainly findable whatever GBIF says: a stale
+// GBIF key can leave a common species with a tiny count. Countries are regions whose parent has
+// no external codes, so provinces and groups don't inflate the count. Needs `s` in scope.
+export const WIDELY_LISTED_MIN_COUNTRIES = 10;
+export const WIDELY_LISTED_SQL = `((SELECT count(*) FROM (
+    SELECT 1 FROM region_species wl
+    JOIN regions wr ON wr.id = wl.region_id
+    JOIN regions wp ON wp.id = wr.parent_id
+    WHERE wl.species_id = s.id AND NOT wl.is_vagrant
+      AND cardinality(wr.external_codes) > 0 AND cardinality(wp.external_codes) = 0
+    LIMIT ${WIDELY_LISTED_MIN_COUNTRIES}) wl) >= ${WIDELY_LISTED_MIN_COUNTRIES})`;
+
+// The widely-listed probe for card rows, run only when the count could make a species Ghost.
+// Needs `s` and `t` (species_traits) in scope.
+export const WIDELY_LISTED_COLUMN_SQL = `CASE WHEN t.occurrence_count BETWEEN 1 AND ${WELL_DOCUMENTED_MIN_OCCURRENCES - 1}
+  THEN ${WIDELY_LISTED_SQL} ELSE false END`;
+
 export function obscureSpeciesSql(maxDepthM: number): string {
   // Other Taxa species never get occurrence or depth enrichment, so every branch below would
-  // hide them. Excluded up front.
+  // hide them. Excluded up front. An occurrence_count of 0 means GBIF had no data, like NULL.
+  // CASE keeps the widely-listed probe off rows the cheap checks already settle.
   return `(
   s.is_other_taxa = false AND (
     (s.taxon_class = 'actinopterygii' AND t.depth_min_m IS NOT NULL AND t.depth_min_m >= ${maxDepthM})
-    OR (t.occurrence_count IS NOT NULL AND t.occurrence_count < 20)
     OR (t.last_occurrence_year IS NOT NULL AND t.last_occurrence_year < 1950)
-    OR (s.reference_photo IS NULL AND s.reference_display_path IS NULL
-        AND (t.occurrence_count IS NULL OR t.occurrence_count < ${WELL_DOCUMENTED_MIN_OCCURRENCES}))
+    OR CASE WHEN t.occurrence_count BETWEEN 1 AND 19 THEN NOT ${WIDELY_LISTED_SQL} ELSE false END
+    OR CASE WHEN s.reference_photo IS NULL AND s.reference_display_path IS NULL
+        AND COALESCE(t.occurrence_count, 0) < ${WELL_DOCUMENTED_MIN_OCCURRENCES}
+      THEN NOT ${WIDELY_LISTED_SQL} ELSE false END
   )
 )`;
 }

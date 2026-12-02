@@ -43,6 +43,8 @@ export interface CollectionRow {
   occurrence_count?: number | null;
   last_occurrence_year?: number | null;
   depth_min_m?: string | number | null;
+  /** On many country checklists (obscurity.ts WIDELY_LISTED_COLUMN_SQL), so never Ghost by count. */
+  widely_listed?: boolean | null;
   /** Snapshot set by a DB trigger when first collected, so a since-rediscovered species can
    *  still show that it was Ghost/Lost at the time. */
   was_ghost_when_collected?: boolean | null;
@@ -122,7 +124,9 @@ const LOST_MIN_YEAR = 1950;
 
 // maxDepthM: the user's diving depth cutoff; fish beyond it never count as Ghost.
 export function isGhostSpecies(row: CollectionRow, maxDepthM: number): boolean {
-  if (row.occurrence_count == null) return false; // no data yet, never guess
+  // No data yet, never guess. 0 means GBIF had nothing, usually a stale key, not a rare species.
+  if (row.occurrence_count == null || row.occurrence_count === 0) return false;
+  if (row.widely_listed === true) return false;
   const depthDisqualified =
     row.taxon_class === "actinopterygii" && row.depth_min_m != null && Number(row.depth_min_m) >= maxDepthM;
   if (depthDisqualified) return false;

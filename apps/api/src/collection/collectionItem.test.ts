@@ -131,3 +131,28 @@ describe("toCollectionItem", () => {
     expect("userAddedRegion" in toCollectionItem(baseRow())).toBe(false);
   });
 });
+
+describe("isGhost", () => {
+  const ghost = (o: Partial<CollectionRow>) => toCollectionItem(baseRow(o)).isGhost;
+
+  it("flags a genuinely rare species", () => {
+    expect(ghost({ occurrence_count: 7 })).toBe(true);
+    expect(ghost({ occurrence_count: 500, reference_photo: null })).toBe(true);
+  });
+
+  it("treats a zero count as no data, like a missing one", () => {
+    expect(ghost({ occurrence_count: 0 })).toBe(false);
+    expect(ghost({ occurrence_count: null })).toBe(false);
+  });
+
+  it("never flags a widely listed species by its count", () => {
+    expect(ghost({ occurrence_count: 7, widely_listed: true })).toBe(false);
+    expect(ghost({ occurrence_count: 500, reference_photo: null, widely_listed: true })).toBe(false);
+  });
+
+  it("reads a Ghost snapshot as rediscovered once the species is no longer Ghost", () => {
+    const item = (o: Partial<CollectionRow>) => toCollectionItem(baseRow({ was_ghost_when_collected: true, ...o }));
+    expect(item({ occurrence_count: 7 }).rediscoveredGhost).toBe(false);
+    expect(item({ occurrence_count: 5000 }).rediscoveredGhost).toBe(true);
+  });
+});
