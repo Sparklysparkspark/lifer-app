@@ -1643,9 +1643,9 @@
     "connectedAs": "Connected as <a>{username}</a>",
     "loadFailed": "Couldn't load your iNaturalist observations",
     "notConnected": {
-      "title": "Connect iNaturalist",
-      "description": "Link your iNaturalist account in Settings to send sightings from Lifer.",
-      "action": "Open Settings"
+      "title": "Not signed in",
+      "description": "Lifer only sends the sightings you choose.",
+      "action": "Sign in to iNaturalist"
     },
     "tabs": {
       "label": "Observations",
@@ -3114,7 +3114,7 @@
       "finishSignIn": "Finish signing in on iNaturalist, then come back to Lifer.",
       "disconnect": "Disconnect",
       "openInat": "Open iNaturalist",
-      "connect": "Connect",
+      "connect": "Sign in",
       "assistantTitle": "Assistants",
       "assistantLabel": "Connect an assistant",
       "assistantDescription": "Let an assistant such as Claude search your library and organise albums. Make a read-only or album key on the <a>API keys</a> page, paste it below and add this to the assistant's MCP settings. Every change it makes can be undone.",

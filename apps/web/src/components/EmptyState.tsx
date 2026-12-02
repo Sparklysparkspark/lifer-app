@@ -21,7 +21,7 @@ export default function EmptyState({
   icon?: ReactNode;
   title: string;
   description?: ReactNode;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; loading?: boolean };
   /** A quieter alternative beside the action, for a page with nothing else on it. */
   secondaryAction?: { label: string; onClick: () => void };
   compact?: boolean;
@@ -51,7 +51,12 @@ export default function EmptyState({
       {(action || secondaryAction) && (
         <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
           {action && (
-            <Button variant={compact ? "secondary" : "primary"} size={compact ? "sm" : "md"} onClick={action.onClick}>
+            <Button
+              variant={compact ? "secondary" : "primary"}
+              size={compact ? "sm" : "md"}
+              onClick={action.onClick}
+              loading={action.loading}
+            >
               {action.label}
             </Button>
           )}

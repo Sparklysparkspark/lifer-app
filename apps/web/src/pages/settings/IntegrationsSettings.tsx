@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
-import { useConfirm } from "../../hooks/useConfirm";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
-import { useRefreshInatStatus } from "../../hooks/useInatStatus";
+import { useInatStatus, useRefreshInatStatus, type InatStatus } from "../../hooks/useInatStatus";
+import { useInatConnect } from "../../hooks/useInatConnect";
 import ConnectedAppsSettings from "./ConnectedAppsSettings";
 import ImmichSettings from "./ImmichSettings";
 import PhonesSettings from "./PhonesSettings";
@@ -15,38 +15,18 @@ import Modal from "../../components/Modal";
 import { formatDate } from "../../lib/format";
 import { SettingLinkRow, SettingRow, SettingsGroup } from "./shared";
 
-interface InaturalistStatus {
-  available: boolean;
-  connected: boolean;
-  username: string | null;
-}
-
 // iNaturalist linking stays hidden until the API has a client ID, since Connect would only 501 without one.
+// Status comes from the shared cache, so this row, the sidebar and the iNaturalist page always agree.
 export default function IntegrationsSettings() {
   const { t } = useTranslation();
-  const [status, setStatus] = useState<InaturalistStatus | null>(null);
-
-  const load = useCallback(() => {
-    api
-      .get("/inaturalist/status")
-      .then(setStatus)
-      .catch(() => setStatus(null));
-  }, []);
-
-  useEffect(load, [load]);
-  // Sign-in finishes in the system browser; re-checking on focus notices it without polling.
-  useEffect(() => {
-    window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
-  }, [load]);
-
+  const status = useInatStatus();
   const available = !!status?.available;
 
   return (
     <>
       {available && status && (
         <SettingsGroup title="iNaturalist">
-          <InaturalistRow status={status} onChanged={load} />
+          <InaturalistRow status={status} />
         </SettingsGroup>
       )}
       <ImmichSettings />
@@ -228,64 +208,25 @@ function AssistantSetup() {
   );
 }
 
-function InaturalistRow({ status, onChanged }: { status: InaturalistStatus; onChanged: () => void }) {
+function InaturalistRow({ status }: { status: InatStatus }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const confirm = useConfirm();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   // Sign-in continues on iNaturalist's site; the focus re-check flips the row once it's done.
-  const [waiting, setWaiting] = useState(false);
+  const { connect, busy, waiting, setWaiting, error } = useInatConnect();
   const navigate = useNavigate();
   const refreshStatus = useRefreshInatStatus();
 
-  async function connect() {
-    setError(null);
-    setBusy(true);
-    try {
-      let reply = await api.post<{ authorizeUrl?: string; needsTrust?: boolean; address?: string }>(
-        "/inaturalist/connect",
-      );
-      // A web address Lifer hasn't used for this before: say where iNaturalist's reply goes, once.
-      if (reply.needsTrust && reply.address) {
-        const ok = await confirm({
-          title: t("settings.integrations.trustTitle"),
-          message: t("settings.integrations.trustMessage", { address: reply.address }),
-          confirmLabel: t("settings.integrations.trustConfirm"),
-        });
-        if (!ok) return;
-        await api.post("/inaturalist/trust", { address: reply.address });
-        reply = await api.post("/inaturalist/connect");
-      }
-      const authorizeUrl = reply.authorizeUrl;
-      if (!authorizeUrl) throw new Error(t("settings.integrations.connectFailed"));
-      // window.open in the desktop shell goes through a plugin this app isn't granted; the opener plugin is.
-      if (window.liferSetup) {
-        const { openUrl } = await import("@tauri-apps/plugin-opener");
-        await openUrl(authorizeUrl);
-      } else {
-        // eslint-disable-next-line no-restricted-syntax -- baseline, migrate to openExternal() or a shared link component
-        window.open(authorizeUrl, "_blank", "noopener");
-      }
-      setWaiting(true);
-    } catch (err) {
-      setError(errorMessage(err, t("settings.integrations.connectFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function disconnect() {
-    setBusy(true);
+    setDisconnecting(true);
     try {
       await api.post("/inaturalist/disconnect");
       setWaiting(false);
-      onChanged();
       refreshStatus();
     } catch (err) {
       toast.error(errorMessage(err, t("settings.integrations.disconnectFailed")));
     } finally {
-      setBusy(false);
+      setDisconnecting(false);
     }
   }
 
@@ -305,12 +246,12 @@ function InaturalistRow({ status, onChanged }: { status: InaturalistStatus; onCh
             <Button variant="secondary" size="sm" onClick={() => navigate("/inaturalist")}>
               {t("settings.integrations.openInat")}
             </Button>
-            <Button variant="secondary" size="sm" onClick={disconnect} loading={busy}>
+            <Button variant="secondary" size="sm" onClick={disconnect} loading={disconnecting}>
               {t("settings.integrations.disconnect")}
             </Button>
           </div>
         ) : (
-          <Button variant="secondary" size="sm" onClick={connect} loading={busy}>
+          <Button variant="secondary" size="sm" onClick={() => void connect()} loading={busy}>
             {t("settings.integrations.connect")}
           </Button>
         )

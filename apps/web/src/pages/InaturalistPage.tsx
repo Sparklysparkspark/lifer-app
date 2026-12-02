@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api, apiPath } from "../api/client";
 import { usePersistedState } from "../hooks/usePersistedState";
@@ -13,6 +13,8 @@ import EmptyState from "../components/EmptyState";
 import Button from "../components/Button";
 import { openExternal } from "../lib/openExternal";
 import { useInatStatus } from "../hooks/useInatStatus";
+import { useInatConnect } from "../hooks/useInatConnect";
+import FormMessage from "../components/FormMessage";
 import { useToast } from "../hooks/useToast";
 import SightingsTab, { type Sighting } from "./inaturalist/SightingsTab";
 import ObservationsTab, { type ObservationSummary } from "./inaturalist/ObservationsTab";
@@ -69,9 +71,9 @@ onAccountReset(() => (lastLists = null));
 export default function InaturalistPage() {
   const { t } = useTranslation();
   const toast = useToast();
-  const navigate = useNavigate();
   const sidebarLayout = useSidebarLayout();
   const inat = useInatStatus();
+  const signIn = useInatConnect();
   const [params, setParams] = useSearchParams();
   const [lists, setLists] = useState<Lists | null>(lastLists);
   const [loadError, setLoadError] = useState(false);
@@ -202,12 +204,25 @@ export default function InaturalistPage() {
   let body: ReactNode;
   if (inat && !inat.connected) {
     body = (
-      <EmptyState
-        icon={linkIcon}
-        title={t("inaturalist.notConnected.title")}
-        description={t("inaturalist.notConnected.description")}
-        action={{ label: t("inaturalist.notConnected.action"), onClick: () => navigate("/settings/integrations") }}
-      />
+      <>
+        <EmptyState
+          icon={linkIcon}
+          title={t("inaturalist.notConnected.title")}
+          description={t(
+            signIn.waiting ? "settings.integrations.finishSignIn" : "inaturalist.notConnected.description",
+          )}
+          action={
+            inat.available
+              ? {
+                  label: t("inaturalist.notConnected.action"),
+                  onClick: () => void signIn.connect(),
+                  loading: signIn.busy,
+                }
+              : undefined
+          }
+        />
+        {signIn.error && <FormMessage error={signIn.error} className="mx-auto max-w-md" />}
+      </>
     );
   } else if (loadError && !lists) {
     body = (

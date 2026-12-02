@@ -753,9 +753,9 @@
     "connectedAs": "Under the page intro. {username} is the person's iNaturalist username; <a> opens their iNaturalist profile.",
     "loadFailed": "Shown with a Retry button when the page's lists can't load.",
     "notConnected": {
-      "title": "Empty state heading when no iNaturalist account is connected.",
-      "description": "Explains where to connect the account.",
-      "action": "Button: opens Settings > Integrations."
+      "title": "Empty state heading on the iNaturalist page when no iNaturalist account is signed in.",
+      "description": "Reassurance under the heading: nothing is sent without the person choosing it.",
+      "action": "Button: starts the iNaturalist sign-in in the browser, the same as Sign in in Settings > Integrations."
     },
     "completed": {
       "locationInat": "Row detail: the person placed the location on iNaturalist and Lifer copied it back.",
@@ -1216,6 +1216,7 @@
       "assistantKeyNote": "Note under the setup text: the key can't be shown again. API keys is the name of a Settings page.",
       "connectedAs": "{username} is the user's iNaturalist username.",
       "openInat": "Button next to Disconnect: opens Lifer's iNaturalist page.",
+      "connect": "Button in Settings > Integrations: starts the iNaturalist sign-in in the browser.",
       "finishSignIn": "Shown after Connect while the person signs in on iNaturalist's site."
     },
     "library": {

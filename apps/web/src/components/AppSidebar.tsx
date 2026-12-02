@@ -360,7 +360,7 @@ export function AppSidebar() {
         </div>
         {/* Services and apps beside Lifer's own pages; the divider goes when none is showing. */}
         <div className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5 empty:hidden">
-          {inat?.connected && <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />}
+          {inat?.available && <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />}
           <PluginLinks />
           <SuggestedLinks />
         </div>

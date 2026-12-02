@@ -84,7 +84,7 @@ export default function AppNav() {
               {reviewCount > 0 && <span className="ml-1.5 tabular-nums text-muted">{formatNumber(reviewCount)}</span>}
             </NavLink>
           )}
-          {inat?.connected && (
+          {inat?.available && (
             <NavLink to="/inaturalist" state={from} className={linkClass}>
               {t("nav.inaturalist")}
             </NavLink>

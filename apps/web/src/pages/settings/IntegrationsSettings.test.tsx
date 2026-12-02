@@ -85,3 +85,21 @@ describe("assistant setup on a server", () => {
     expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
   });
 });
+
+describe("iNaturalist under Integrations", () => {
+  it("signs in with the same flow as the iNaturalist page", async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === "/inaturalist/status") return { available: true, connected: false, username: null };
+      return { available: false, command: null, script: null, url: null };
+    });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    post.mockResolvedValueOnce({ authorizeUrl: "https://www.inaturalist.org/oauth/authorize?x=1" });
+    show();
+    // The status is shared and cached; focus re-reads it, as after signing in on iNaturalist's site.
+    fireEvent(window, new Event("focus"));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Finish signing in on iNaturalist, then come back to Lifer.")).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/inaturalist/connect");
+    open.mockRestore();
+  });
+});

@@ -60,14 +60,13 @@ Link your iNaturalist account, then pick photos of one sighting and send them as
 
 ### Link your account {#link-account}
 
-1. Open **Settings > Integrations**.
-2. Next to **iNaturalist account**, click **Connect**. iNaturalist opens in your browser.
-3. Sign in to iNaturalist if asked, and click **Authorize**.
-4. iNaturalist sends you back to Lifer, which says which account it linked. Close that tab and return to Lifer. Until then, Settings says to finish signing in on iNaturalist.
+1. Click **iNaturalist** in the sidebar, then **Sign in to iNaturalist**. (Or, in **Settings > Integrations**, click **Sign in** next to **iNaturalist account**.) iNaturalist opens in your browser.
+2. Sign in to iNaturalist if asked, and click **Authorize**.
+3. iNaturalist sends you back to Lifer, which says which account it linked. Close that tab and return to Lifer. Until then, Lifer says to finish signing in on iNaturalist.
 
 This works the same on the desktop app and on a server. On a server, open Lifer at an `https` address, or at a local network address like `http://192.168.1.20:30080`: for your safety, sign-in won't send you back to a public address over plain `http`.
 
-To unlink, click **Disconnect** in the same place. If the sign-in page says the link isn't valid or has expired, go back to Lifer and click **Connect** again.
+To unlink, click **Disconnect** in **Settings > Integrations**. If the sign-in page says the link isn't valid or has expired, go back to Lifer and sign in again.
 
 ### Find photos that aren't on iNaturalist {#find-unsent}
 

@@ -751,11 +751,32 @@ describe("InaturalistPage", () => {
     expect(opened).toHaveBeenCalledWith("https://www.inaturalist.org/observations/1");
   });
 
-  it("points to Settings when no account is connected", async () => {
+  it("starts the iNaturalist sign-in from the page when no account is connected", async () => {
     status.current = { available: true, connected: false, username: null };
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    post.mockResolvedValueOnce({ authorizeUrl: "https://www.inaturalist.org/oauth/authorize?x=1" });
     renderPage();
-    expect(await screen.findByRole("button", { name: "Open Settings" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to iNaturalist" }));
+    expect(await screen.findByText("Finish signing in on iNaturalist, then come back to Lifer.")).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/inaturalist/connect");
+    expect(open).toHaveBeenCalledWith("https://www.inaturalist.org/oauth/authorize?x=1", "_blank", "noopener");
     expect(get).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+
+  it("shows why the sign-in couldn't start", async () => {
+    status.current = { available: true, connected: false, username: null };
+    post.mockRejectedValueOnce(new Error("boom"));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to iNaturalist" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("offers no sign-in when this Lifer can't link iNaturalist", async () => {
+    status.current = { available: false, connected: false, username: null };
+    renderPage();
+    expect(await screen.findByText("Not signed in")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in to iNaturalist" })).toBeNull();
   });
 
   it("lists every observation by default, one card each", async () => {
