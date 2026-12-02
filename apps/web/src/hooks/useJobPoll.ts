@@ -65,11 +65,14 @@ export function useJobPoll<S extends JobStatus<unknown> = JobStatus<unknown>>(
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasRunning = useRef(false);
   const live = enabled && statusUrl != null;
+  // Read at call time: a start() from the render before polling was enabled (both set in one
+  // handler) still polls once it is.
+  const liveRef = useLatest(live);
 
   const poll = useCallback((): Promise<S | null> => {
     // Named so the timer can schedule the next round of this same poll.
     async function run(): Promise<S | null> {
-      if (!live || !statusUrl) return null;
+      if (!liveRef.current || !statusUrl) return null;
       const mySession = session.current;
       const mySeq = ++pollSeq.current;
       if (timer.current) clearTimeout(timer.current);
@@ -96,7 +99,7 @@ export function useJobPoll<S extends JobStatus<unknown> = JobStatus<unknown>>(
       return next;
     }
     return run();
-  }, [live, statusUrl, intervalMs, idleIntervalMs, onFinishRef]);
+  }, [liveRef, statusUrl, intervalMs, idleIntervalMs, onFinishRef]);
 
   useEffect(() => {
     if (!live) return;
