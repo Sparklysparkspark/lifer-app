@@ -30,7 +30,7 @@
   {"region": "Canada", "name": "Accipiter cooperii"},
   {"region": "Canada", "name": "Accipiter gentilis"},
   {"region": "Canada", "name": "Accipiter striatus"},
-  {"region": "Canada", "name": "Grus americana", "tier": "legendary"},
+  {"region": "Canada", "name": "Grus americana", "tier": "epic/legendary", "note": "Maintainer 2026-12-02: Epic is fine since the Epic band was added."},
   {"region": "Canada", "name": "Gulo gulo", "tier": "legendary"},
   {"region": "Canada", "name": "Pandion haliaetus", "tier": "occasional/common", "note": "2026-12-02: frequently logged birds count as Common, and Osprey is logged often enough in its easiest province."},
   {"region": "Canada", "name": "Branta canadensis"},
