@@ -148,8 +148,6 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     paths = thumbDir.isEmpty
       ? [] : ids.map { "\(thumbDir)/\($0.replacingOccurrences(of: "~", with: "_")).img" as NSString }
     models = [:]
-    underModel = nil
-    under?.reloadData()
     if shown != nil { pendingOffset = collection.contentOffset.y }
     shown = nil
     hiddenIndex = -1
@@ -187,6 +185,7 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   func thumbsReady(_ indices: [Int]) {
     let ready = Set(indices)
     asked.subtract(ready)
+    for i in ready { if let p = path(i) { ThumbLoader.shared.forget(p) } }
     var paths = [IndexPath]()
     for ip in collection.indexPathsForVisibleItems where ready.contains(ip.item) { paths.append(ip) }
     if !paths.isEmpty { collection.reconfigureItems(at: paths) }
@@ -261,17 +260,14 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   // MARK: - Data source
 
   func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-    guard let m = model(of: collectionView) else { return 0 }
+    guard let m = shown else { return 0 }
     return min(m.itemCount, ids.count)
   }
-
-  /// The grid a collection view draws: the one on screen, or the one shown behind a shrinking pinch.
-  private func model(of v: UICollectionView) -> GridModel? { v === under ? underModel : shown }
 
   func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: PhotoCell.id, for: indexPath) as! PhotoCell
     let i = indexPath.item
-    let m = model(of: collectionView)
+    let m = shown
     let dense = (m?.key ?? 0) >= denseFrom
     cell.gap = dense ? 0.5 : 1
     cell.edge = style.canvas
@@ -414,58 +410,13 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     onVisible(["first": v.0, "last": v.1])
   }
 
-  // MARK: - The denser grid behind a zoom out
-
-  // While a zoom out draws the grid smaller than the view, the grid it is heading for shows behind it, its anchor
-  // photo at the fingers too, so the screen stays covered until the snap.
-  private var under: UICollectionView?
-  private var underModel: GridModel?
-
-  private func showUnder(_ m: GridModel, _ p: Pinch) {
-    guard p.scale < 1, !p.released,
-      let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: false), let b = models[key]
-    else { return hideUnder() }
-    let v: UICollectionView
-    if let made = under {
-      v = made
-    } else {
-      v = UICollectionView(frame: bounds, collectionViewLayout: GridLayout(model: b, top: top))
-      v.register(PhotoCell.self, forCellWithReuseIdentifier: PhotoCell.id)
-      v.register(HeadingView.self, forSupplementaryViewOfKind: headingKind, withReuseIdentifier: HeadingView.id)
-      v.contentInsetAdjustmentBehavior = .never
-      v.backgroundColor = .clear
-      v.isUserInteractionEnabled = false
-      v.isAccessibilityElement = false
-      v.accessibilityElementsHidden = true
-      v.dataSource = self
-      insertSubview(v, belowSubview: collection)
-      under = v
-    }
-    v.frame = bounds
-    if underModel?.key != b.key || underModel?.itemCount != b.itemCount {
-      underModel = b
-      v.setCollectionViewLayout(GridLayout(model: b, top: top), animated: false)
-      v.reloadData()
-    }
-    v.contentInset = collection.adjustedContentInset
-    let o = GridMath.anchoredOffset(
-      b, item: p.anchor, u: p.u.y, focusY: p.fingersAt.y, top: top, insetTop: inTop, insetBottom: inBottom,
-      viewHeight: viewHeight)
-    if v.contentOffset.y != o { v.contentOffset = CGPoint(x: 0, y: o) }
-    v.isHidden = false
-  }
-
-  private func hideUnder() {
-    under?.isHidden = true
-  }
-
   // MARK: - Pinch
 
   // As in Photos: the whole grid scales with the fingers; past a step it snaps to the next column count at once.
-  // The photo under the midpoint of the fingers when they land is the anchor: zooming in, it stays under the
-  // midpoint through every snap, so pinching in on a bird ends on that bird. Zooming out, the grid shrinks about
-  // the middle of the view so the margins stay even, its anchor row at the fingers. What is left of the scale
-  // springs away (critically damped); letting go springs the grid back to its own size.
+  // The photo under the midpoint of the fingers when they land is the anchor and stays under the midpoint through
+  // every snap, both ways, so pinching in on a bird ends on that bird. Snaps come before the grid would draw
+  // smaller than the view, so nothing ever shows behind it. What is left of the scale springs away (critically
+  // damped); letting go springs the grid back to its own size.
 
   private struct Pinch {
     var start: Int
@@ -487,10 +438,14 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     var released = false
     /// Reduce Motion has taken its one step.
     var stepped = false
+    /// When the scale passed a snap whose thumbnails were not decoded yet.
+    var crossedAt: CFTimeInterval = 0
     var scale: CGFloat { fingers * rest }
   }
 
   private var pinch: Pinch?
+  /// Each neighbouring grid's photos decoded around the anchor, so a snap draws them at once.
+  private var preloads: [Int: ClosedRange<Int>] = [:]
   /// The springs' clock, running from the first snap or the release until the grid is at rest.
   private var settling: CADisplayLink?
   private var lastTick: CFTimeInterval = 0
@@ -546,20 +501,34 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     ticks.prepare()
     applyTransform()
     if was != nil { startClock() }
-    // The neighbouring grids' tiles around the anchor decode now, so a snap draws them at once.
+    preloads = [:]
+    preloadAround(m)
+  }
+
+  /// Decodes both neighbouring grids' tiles around where the anchor will land in them.
+  private func preloadAround(_ m: GridModel) {
+    guard let p = pinch else { return }
     for fewer in [true, false] {
-      guard let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
+      guard let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key],
+        preloads[key] == nil
       else { continue }
       let o = GridMath.anchoredOffset(
-        b, item: i, u: u.y, focusY: p.y, top: top, insetTop: inTop, insetBottom: inBottom, viewHeight: viewHeight)
+        b, item: p.anchor, u: p.u.y, focusY: p.fingersAt.y, top: top, insetTop: inTop, insetBottom: inBottom,
+        viewHeight: viewHeight)
       guard let (first, last) = b.photos(from: o - top, to: o + viewHeight - top) else { continue }
-      for j in first...min(last, first + 1200) {
-        guard let path = path(j) else { continue }
-        let f = b.frame(of: j).size
-        let s = ThumbLoader.step(forPoints: max(f.width, f.height), scale: window?.screen.scale ?? 3)
-        ThumbLoader.shared.load(path, step: s, priority: .normal)
-      }
+      let range = first...min(last, first + 1200)
+      preloads[key] = range
+      for j in range { if let path = path(j) { ThumbLoader.shared.load(path, step: step(j, b), priority: .normal) } }
     }
+  }
+
+  /// Whether every preloaded tile of `b` has some picture in memory or none on disk.
+  private func preloaded(_ b: GridModel) -> Bool {
+    guard let range = preloads[b.key] else { return true }
+    for j in range {
+      if let path = path(j), !ThumbLoader.shared.settled(path, step: step(j, b)) { return false }
+    }
+    return true
   }
 
   private func change(_ scale: CGFloat, at midpoint: CGPoint?) {
@@ -577,17 +546,30 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
       snap(to: b)
       return
     }
-    p.fingers = GridMath.rubber(scale / p.base)
+    let raw = scale / p.base
+    // Only past the end of the ladder does the grid give just a little.
+    let onward = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: raw > 1).flatMap { models[$0] }
+    p.fingers = onward == nil ? GridMath.rubber(raw) : raw
     pinch = p
+    var crossed = false
     for fewer in [true, false] {
-      guard let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
+      guard let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key],
+        GridMath.snaps(scale: p.scale, ratio: GridMath.ratio(a, b, item: p.anchor))
       else { continue }
-      if GridMath.snaps(scale: p.scale, ratio: GridMath.ratio(a, b, item: p.anchor)) {
+      crossed = true
+      // As on Android, wait up to 150 ms for the next grid's thumbnails so it does not land as placeholders.
+      let now = CACurrentMediaTime()
+      if p.crossedAt == 0 { pinch?.crossedAt = now }
+      if preloaded(b) || now - (pinch?.crossedAt ?? now) > 0.15 {
         snap(to: b)
         pinch?.base = scale
-        break
+      } else if !fewer {
+        // Held at the view's width meanwhile, so no bare edge shows.
+        pinch?.fingers = max(p.fingers, 0.98 / p.rest)
       }
+      break
     }
+    if !crossed { pinch?.crossedAt = 0 }
     applyTransform()
   }
 
@@ -600,6 +582,9 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
       viewHeight: viewHeight)
     show(b, offset: o)
     ticks.selectionChanged()
+    p.crossedAt = 0
+    pinch = p
+    preloadAround(b)
     if reduceMotion { return }
     let w = b.frame(of: p.anchor).width
     p.rest = w > 0 ? drawn / w : 1
@@ -688,10 +673,8 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   private func applyTransform() {
     guard let p = pinch, let m = shown else {
       collection.transform = .identity
-      hideUnder()
       return
     }
-    showUnder(m, p)
     let q = anchorAt(m, p)
     let at = drawnAnchor(m, p)
     let s = p.scale
@@ -706,6 +689,7 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     guard let start = pinch?.start else { return }
     stopClock()
     pinch = nil
+    preloads = [:]
     collection.transform = .identity
     collection.isScrollEnabled = true
     guard let m = shown else { return }

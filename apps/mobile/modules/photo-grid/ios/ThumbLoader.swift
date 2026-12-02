@@ -21,6 +21,8 @@ final class ThumbLoader {
   /// Main thread only: decodes on their way and who waits for them.
   private var waiting: [String: [(UIImage?) -> Void]] = [:]
   private var ops: [String: Operation] = [:]
+  /// Files found missing, so a pinch does not wait on them; cleared when JS says they landed.
+  private var missing = Set<NSString>()
 
   private init() {
     cache.totalCostLimit = 160 * 1024 * 1024
@@ -73,6 +75,8 @@ final class ThumbLoader {
           let sizes = self.cache.object(forKey: path) ?? Sizes()
           sizes.images[step] = img
           self.cache.setObject(sizes, forKey: path, cost: sizes.cost)
+        } else {
+          self.missing.insert(path)
         }
         self.ops[k] = nil
         let callbacks = self.waiting.removeValue(forKey: k) ?? []
@@ -82,6 +86,11 @@ final class ThumbLoader {
     ops[k] = op
     queue.addOperation(op)
   }
+
+  /// Whether a pinch has nothing to wait for: some size in memory, or the file known missing.
+  func settled(_ path: NSString, step: Int) -> Bool { missing.contains(path) || cached(path, step: step) != nil }
+
+  func forget(_ path: NSString) { missing.remove(path) }
 
   /// Drops a queued prefetch nobody waits on.
   func cancel(_ path: NSString, step: Int) {

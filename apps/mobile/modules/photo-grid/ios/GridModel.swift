@@ -154,15 +154,12 @@ enum GridMath {
     return ((fb.width * fb.height) / (fa.width * fa.height)).squareRoot()
   }
 
-  /// How far toward a step's size the grid scales before snapping to it, as a power of the step's ratio: a
-  /// little past half way zooming in, sooner zooming out so the shrunken grid shows little. The two add up to
-  /// more than 1, so the grid just after a snap is short of the way back and a wobble does not snap back.
-  static let snapIn: CGFloat = 0.6
-  static let snapOut: CGFloat = 0.45
-
-  /// Whether the grid drawn at `scale` snaps to a neighbour whose photos are `ratio` times the size.
+  /// Whether the grid drawn at `scale` snaps to a neighbour whose photos are `ratio` times the size: zooming in
+  /// once the anchor reaches the neighbour's size, zooming out as soon as the grid would draw smaller than the
+  /// view (as on Android). Either way the grid never draws smaller than the view, so nothing shows past it, and
+  /// each snap leaves 4% before the way back.
   static func snaps(scale: CGFloat, ratio: CGFloat) -> Bool {
-    ratio > 1 ? scale >= pow(ratio, snapIn) : ratio < 1 ? scale <= pow(ratio, snapOut) : false
+    ratio > 1 ? scale >= ratio * 1.02 : ratio < 1 ? scale <= 0.98 : false
   }
 
   /// Where the anchor is drawn sideways (`want`, under the fingers) once the grid is `scale` times its width
@@ -173,7 +170,7 @@ enum GridMath {
     return min(max(want, width - scale * (width - x)), scale * x)
   }
 
-  /// The fingers' scale, followed 1:1 between 0.6x and 1.6x and giving only a little beyond.
+  /// The fingers' scale past the end of the ladder: 1:1 between 0.6x and 1.6x, giving only a little beyond.
   static func rubber(_ x: CGFloat) -> CGFloat {
     x > 1.6 ? 1.6 + (x - 1.6) * 0.25 : x < 0.6 ? 0.6 - (0.6 - x) * 0.25 : x
   }

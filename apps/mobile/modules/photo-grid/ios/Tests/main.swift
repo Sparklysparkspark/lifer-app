@@ -41,12 +41,11 @@ check(near(clamped, -100), "offset never above the top inset")
 let end = GridMath.anchoredOffset(fit, item: 4, u: 1, focusY: 0, top: 0, insetTop: 0, insetBottom: 20, viewHeight: 400)
 check(near(end, fit.total + 20 - 400), "offset never past the bottom")
 
-// Snapping a little past half way, either way, with room so a wobble does not snap back.
-check(near(GridMath.ratio(squares, fit, item: 4), (360.0 * 240 / (120 * 120)).squareRoot()), "ratio by area")
-check(!GridMath.snaps(scale: 1.2, ratio: 1.5) && GridMath.snaps(scale: 1.3, ratio: 1.5), "in snaps past 1.5^0.6")
-check(!GridMath.snaps(scale: 0.81, ratio: 0.6) && GridMath.snaps(scale: 0.78, ratio: 0.6), "out snaps below 0.6^0.45")
-check(!GridMath.snaps(scale: 1.3 / 1.5, ratio: 1 / 1.5), "just after a snap in, the way back is not yet reached")
-check(!GridMath.snaps(scale: 0.79 / 0.6, ratio: 1 / 0.6), "just after a snap out, the way back is not yet reached")
+// Snapping in at the neighbour's size, out as soon as the grid would draw smaller than the view.
+check(!GridMath.snaps(scale: 1.5, ratio: 1.5) && GridMath.snaps(scale: 1.54, ratio: 1.5), "in snaps at 1.5 * 1.02")
+check(!GridMath.snaps(scale: 0.99, ratio: 0.6) && GridMath.snaps(scale: 0.97, ratio: 0.6), "out snaps below 0.98")
+check(!GridMath.snaps(scale: 1.54 / 1.5, ratio: 1 / 1.5), "just after a snap in, the way back is not yet reached")
+check(!GridMath.snaps(scale: 0.97 / 0.6, ratio: 1 / 0.6), "just after a snap out, the way back is not yet reached")
 // Keeping the anchor under the fingers, but never showing past the grid's sides once it fills the width.
 check(GridMath.coveredX(want: 300, x: 100, scale: 2, width: 400) == 200, "pulled in so the left side stays covered")
 check(GridMath.coveredX(want: 150, x: 100, scale: 2, width: 400) == 150, "free where it shows nothing past the sides")
