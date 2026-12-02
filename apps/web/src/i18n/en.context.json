@@ -1095,6 +1095,8 @@
       "keyTooOld": "Error when the app didn't answer: an older version that can't take a key from Lifer. 'Activate licence' is the app's own menu item. {name} is the app's name.",
       "keyClosed": "Error when the app closed before answering. {name} is the app's name.",
       "keyOpenFailed": "Error when Lifer couldn't open the app to hand it the key. {name} is the app's name.",
+      "keyPasteInApp": "Shown after Lifer copied the licence key to the clipboard and opened the app in its own window (on Windows, or when the app didn't connect). {name} is the app's name; Settings, Licence and Activate are the app's own menu names.",
+      "keyCopyFailed": "Error when the clipboard couldn't take the key. {name} is the app's name; Activate licence is the app's own command.",
       "activated": "Success message after the key was accepted. {licensee} is the person or company the licence belongs to.",
       "licensedTo": "Line under the app's name on its offer page. {licensee} is the person or company the licence belongs to.",
       "licensed": "Line under the app's name when it's licensed but didn't say to whom.",

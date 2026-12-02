@@ -302,6 +302,29 @@ describe("PluginOfferPage", () => {
       expect(request).toHaveBeenCalledWith(app.id, "licence.activate", { key: KEY });
     });
 
+    it("on Windows the key is copied and the app opens in its own window to paste it", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      const before = window.liferSetup;
+      window.liferSetup = { ...window.liferSetup, platform: "win32" } as typeof window.liferSetup;
+      detect.mockResolvedValue("C:/Users/me/AppData/Local/Example/example.exe");
+      try {
+        show();
+        await waitFor(() => expect(screen.getByRole("button", { name: "I have a licence key" })).toBeTruthy());
+        enter(KEY);
+        expect(
+          await screen.findByText(
+            "Your key is copied. In Example, open Settings, then Licence, choose Activate and paste it.",
+          ),
+        ).toBeTruthy();
+        expect(writeText).toHaveBeenCalledWith(KEY);
+        expect(openStandalone).toHaveBeenCalledWith(app.id);
+        expect(request).not.toHaveBeenCalled();
+      } finally {
+        window.liferSetup = before;
+      }
+    });
+
     it("a failed install drops the key", async () => {
       install.mockRejectedValue("offline");
       show();

@@ -2746,6 +2746,8 @@
       "keyTooOld": "This version of {name} can't take a key from Lifer yet. Open {name} and choose Activate licence.",
       "keyClosed": "{name} closed before it took your key. Try again.",
       "keyOpenFailed": "Couldn't open {name}. Try again.",
+      "keyPasteInApp": "Your key is copied. In {name}, open Settings, then Licence, choose Activate and paste it.",
+      "keyCopyFailed": "Couldn't copy your key. Open {name}, choose Activate licence and type it in.",
       "activated": "Activated for {licensee}",
       "licensedTo": "Licensed to {licensee}",
       "licensed": "Licensed",

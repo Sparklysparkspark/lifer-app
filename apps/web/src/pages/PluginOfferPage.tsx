@@ -76,6 +76,9 @@ function statusText(t: TFunction, s: LicenceStatus): string | null {
   return s.name ? t("suggestedApps.cull.licensedTo", { licensee: s.name }) : t("suggestedApps.cull.licensed");
 }
 
+// How long the key waits for the app to connect before falling back to a paste.
+const PASTE_FALLBACK_MS = 20_000;
+
 export default function PluginOfferPage() {
   const { id = "" } = useParams();
   const { t } = useTranslation();
@@ -103,6 +106,8 @@ export default function PluginOfferPage() {
   const [status, setStatus] = useState<LicenceStatus | null>(null);
   const [channel, setChannel] = useState(() => installedChannel(id));
   const openedStandalone = useRef(false);
+  // Set when the key was copied for pasting into the app's own window (see pasteInApp).
+  const [pasteNote, setPasteNote] = useState(false);
 
   useEffect(() => {
     if (!installing) return;
@@ -197,11 +202,30 @@ export default function PluginOfferPage() {
       .catch(() => undefined);
   }, [channel, id]);
 
+  // Where Lifer can't show the app inside its window (Windows today), or the app never connects, the
+  // key goes on the clipboard and the app opens in its own window, where the person pastes it once.
+  async function pasteInApp(licenceKey: string) {
+    setWaitingKey(null);
+    try {
+      await navigator.clipboard.writeText(licenceKey);
+      setPasteNote(true);
+    } catch {
+      setLicenceError(t("suggestedApps.cull.keyCopyFailed", { name: app?.name }));
+    }
+    void openInstalled(id).catch(() => undefined);
+  }
+
   // The key waits here while the app installs; once its copy shows up, open it so it connects.
   useEffect(() => {
     if (!waitingKey || manifest || !standalone || openedStandalone.current) return;
     openedStandalone.current = true;
-    void openInstalled(id).catch(() => undefined);
+    // On Windows Lifer can't show the app inside its window, so go straight to the paste.
+    const windows = window.liferSetup?.platform === "win32";
+    if (!windows) void openInstalled(id).catch(() => undefined);
+    const timer = window.setTimeout(() => void pasteInApp(waitingKey), windows ? 0 : PASTE_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+    // pasteInApp reads only state setters and the app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waitingKey, manifest, standalone, id]);
 
   useEffect(() => {
@@ -256,6 +280,7 @@ export default function PluginOfferPage() {
     const clean = cleanLicenceKey(key);
     setLicenceError(null);
     setActivated(null);
+    setPasteNote(false);
     if (!clean.startsWith(app?.licenceKeyPrefix ?? "")) return setKeyHint(true);
     setKeyHint(false);
     if (manifest) return void activate(clean);
@@ -483,6 +508,11 @@ export default function PluginOfferPage() {
                 {keyHint && (
                   <p id="licence-key-hint" className="text-footnote text-ink-muted break-words">
                     {t("suggestedApps.cull.keyHint", { prefix: app.licenceKeyPrefix })}
+                  </p>
+                )}
+                {pasteNote && (
+                  <p className="text-footnote text-ink-muted break-words">
+                    {t("suggestedApps.cull.keyPasteInApp", { name: app.name })}
                   </p>
                 )}
                 {waitingKey && !manifest && (
