@@ -234,6 +234,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE marks ADD COLUMN cover_clip TEXT;
   ALTER TABLE marks ADD COLUMN cover_clip_sound INTEGER NOT NULL DEFAULT 0;
   `,
+  // Hubs called a RAW showing its edit "RAW only", so Hide RAW hid edited photos; read RAW state again.
+  `
+  DELETE FROM meta WHERE key = 'cursor.captures';
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

@@ -223,6 +223,12 @@ describe.skipIf(!url)("photo versions", () => {
     expect(shown.rows[0].capture_id).toBe(ids.raw);
   });
 
+  it("tells the phone a RAW showing its edit is an edited photo with a RAW, not RAW only", async () => {
+    const { capturesById } = await import("../sync/changes.js");
+    const sent = await capturesById(db, USER, [ids.raw]);
+    expect(sent.get(ids.raw)?.photo?.raw).toBe("with");
+  });
+
   it("uses an export as the photo and undoes it", async () => {
     const res = await call("POST", `/api/captures/${ids.raw}/versions/show`, { captureId: ids.fox2 });
     expect(res.json()).toEqual({ shownCaptureId: ids.dng });

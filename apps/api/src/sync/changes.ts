@@ -9,6 +9,7 @@ import { Type, type Static } from "typebox";
 import { APPEARANCE_TEXT_MAX, LIFE_STAGES, SEXES } from "@lifer/shared";
 import { Nullable, Uuid } from "../lib/schema.js";
 import { COVER_CLIP_WANT } from "../collection/coverClipSql.js";
+import { filesCaptureOf } from "../lib/versionFiles.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 
@@ -105,14 +106,16 @@ export type ChangesPage = Static<typeof ChangesPageSchema>;
  *  and Postgres reads back exactly. */
 export const isoStamp = (column: string) => `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-/** The columns captureFromRow reads besides id and updated_at, over captures_all c, species s and photos p. */
+/** The columns captureFromRow reads besides id and updated_at, over captures_all c, species s and photos p.
+ *  RAW state follows the file on show, as the Gallery's RAW filters do: a RAW's capture showing its
+ *  edit is "with", not "only". */
 export const CAPTURE_COLUMNS = `c.deleted_at, c.hidden_at, s.scientific_name,
   c.fingerprint, c.taken_at, c.lat, c.lon, c.camera_model, c.lens, c.focal_length_mm, c.aperture, c.shutter, c.iso,
   c.quality_rating, c.tags, c.location_label, c.location_source, c.location_accuracy_m, c.region_id, c.cull_verdict, c.cull_label, c.trip_id,
   c.life_stage, c.sex, c.plumage, c.morph, c.smart_tags_accepted, c.smart_tags_rejected,
   p.id AS photo_id, p.width, p.height, p.kind AS photo_kind, p.duration_seconds,
-  CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind = 'raw')
-    THEN CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind <> 'raw') THEN 'with' ELSE 'only' END
+  CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id IN (c.id, ${filesCaptureOf("c")}) AND ro.kind = 'raw')
+    THEN CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = ${filesCaptureOf("c")} AND ro.kind <> 'raw') THEN 'with' ELSE 'only' END
   END AS raw_state`;
 
 const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
