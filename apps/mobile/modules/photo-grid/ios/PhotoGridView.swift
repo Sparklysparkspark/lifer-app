@@ -44,6 +44,9 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   private var top: CGFloat = 0
   /// Where to scroll once a grid arrives after the photos changed.
   private var pendingOffset: CGFloat?
+  /// The photo at the top of the view when the photos changed and where it was drawn: a sync that adds photos
+  /// above leaves it there.
+  private var pendingAnchor: (id: String, screenTop: CGFloat)?
   private var hiddenIndex = -1
 
   private let collection: UICollectionView
@@ -129,6 +132,12 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   }
 
   func setItems(_ r: ItemsRecord) {
+    pendingAnchor = nil
+    if let a = shown, a.itemCount > 0, collection.contentOffset.y > -inTop + 1 {
+      let c = collection.contentOffset.y
+      let i = a.photo(near: 0, c + inTop - top)
+      if i >= 0, i < ids.count { pendingAnchor = (ids[i], top + a.frame(of: i).minY - c) }
+    }
     ids = r.ids
     labels = r.labels
     video = r.video
@@ -159,8 +168,17 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     if r.key != wanted { return }
     if shown == nil {
       top = headerHeight
-      show(m, offset: clamp(pendingOffset ?? -inTop, m))
+      if let a = pendingAnchor, let i = ids.firstIndex(of: a.id) {
+        show(
+          m,
+          offset: GridMath.anchoredOffset(
+            m, item: i, u: 0, focusY: a.screenTop, top: top, insetTop: inTop, insetBottom: inBottom,
+            viewHeight: viewHeight))
+      } else {
+        show(m, offset: clamp(pendingOffset ?? -inTop, m))
+      }
       pendingOffset = nil
+      pendingAnchor = nil
     } else if shown?.key == r.key {
       switchKeepingTop(to: m)
     }

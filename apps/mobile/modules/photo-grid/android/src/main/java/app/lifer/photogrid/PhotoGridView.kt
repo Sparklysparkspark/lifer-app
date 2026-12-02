@@ -76,6 +76,9 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
   /** The React header's height in pixels: rows start this far down the content. */
   private var top = 0
   private var pendingScroll: Int? = null
+  /** The photo at the top of the view when the photos changed and where it was drawn: a sync that adds photos
+   *  above leaves it there. */
+  private var pendingAnchor: Pair<String, Int>? = null
   var hiddenIndex = -1
     private set
 
@@ -186,6 +189,12 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
   }
 
   fun setItems(r: ItemsRecord) {
+    pendingAnchor = shown?.let { a ->
+      val y = scrollY()
+      if (y <= 1 || a.itemCount == 0) return@let null
+      val i = a.photoNear(0, y - top)
+      ids.getOrNull(i)?.let { it to recycler.paddingTop + top + a.frame(i).top - y }
+    }
     ids = r.ids
     labels = r.labels
     video = r.video
@@ -216,8 +225,14 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
     if (r.key != wanted) return
     if (shown == null) {
       top = px(headerHeight)
-      show(m, pendingScroll ?: 0)
+      val anchored = pendingAnchor?.let { (id, at) ->
+        val i = ids.indexOf(id)
+        if (i < 0) null
+        else GridMath.anchoredScroll(m, i, 0f, at.toFloat(), top, recycler.paddingTop, recycler.paddingBottom, height)
+      }
+      show(m, anchored ?: pendingScroll ?: 0)
       pendingScroll = null
+      pendingAnchor = null
     } else if (shown?.key == r.key) {
       switchKeepingTop(m)
     }

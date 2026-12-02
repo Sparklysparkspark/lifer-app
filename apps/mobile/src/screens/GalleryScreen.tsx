@@ -15,7 +15,7 @@ import { PhotoGrid } from "../photos/PhotoGrid";
 import type { Columns } from "../photos/pinch";
 import { removeSearchPart, type SearchPart } from "../search/searchParts";
 import { matchSpecies } from "../search/species";
-import { libraryShapes, monthPlaces, type ShapedPhoto } from "../store/browse";
+import { keepSame, libraryShapes, monthPlaces, type ShapedPhoto } from "../store/browse";
 import { photoCount, photosForSpecies, type GridPhoto } from "../store/library";
 import { allSpecies } from "../store/marks";
 import { useTheme } from "../theme/useTheme";
@@ -60,16 +60,25 @@ export function GalleryScreen() {
   const filterKey = JSON.stringify(filter);
   const filtering = galleryFilterCount(view) > 0;
 
-  // First screenful at once, then the rest: a 60,000 photo library paints before it finishes loading.
+  // First screenful at once, then the rest: a 60,000 photo library paints before it finishes loading. A sync
+  // reloads the whole list in one go and keeps the one shown when nothing changed, so the grid stays where it is.
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void libraryShapes(app.db, filter, 300).then(async (first) => {
-      if (!alive) return;
-      setPhotos(first);
-      setLoaded(true);
+    const fresh = loadedFor.current !== filterKey;
+    loadedFor.current = filterKey;
+    void (async () => {
+      if (fresh) {
+        const first = await libraryShapes(app.db, filter, 300);
+        if (!alive) return;
+        setPhotos(first);
+        setLoaded(true);
+      }
       const all = await libraryShapes(app.db, filter);
-      if (alive) setPhotos(all);
-    });
+      if (!alive) return;
+      setPhotos((was) => keepSame(was, all));
+      setLoaded(true);
+    })();
     return () => {
       alive = false;
     };
@@ -130,7 +139,8 @@ export function GalleryScreen() {
       }
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [query, app.db, app.api, app.version, app.smart]);
+    // Not on a sync: an open search keeps its results until the person changes it.
+  }, [query, app.db, app.api, app.smart]);
 
   const empty = loaded && photos.length === 0 && !query && !filtering;
   // With photos, the title and buttons are drawn over them (GalleryHeader), not in the native bar.

@@ -58,6 +58,8 @@ export interface SyncResult {
   pulled: number;
   /** The hub refused the device key: pair again. */
   unauthorized: boolean;
+  /** The hub answered with an error part way: the next sync tries again. */
+  failed?: boolean;
 }
 
 export interface SyncDeps {
@@ -369,7 +371,8 @@ export async function runSync(d: SyncDeps): Promise<SyncResult> {
     if (e instanceof HubError && (e.status === 401 || e.status === 403)) {
       result.reached = true;
       result.unauthorized = true;
-    } else if (!(e instanceof HubUnreachable) && !(e instanceof HubError)) throw e;
+    } else if (e instanceof HubError) result.failed = true;
+    else if (!(e instanceof HubUnreachable)) throw e;
   }
   return result;
 }

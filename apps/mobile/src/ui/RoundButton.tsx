@@ -5,6 +5,7 @@ import { ON_BACKDROP, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Glass } from "./Glass";
 import { Icon, ICONS, type IconName } from "./Icon";
+import { Spinner } from "./Spinner";
 import { Tap } from "./Tap";
 
 interface Props {
@@ -18,6 +19,8 @@ interface Props {
   /** A small count or mark on the corner: sage for information, red (badgeAlert) when it asks for action. */
   badge?: string;
   badgeAlert?: boolean;
+  /** A small spinner in place of the symbol while something runs on its own (a sync). */
+  busy?: boolean;
   /** Opens the platform's own menu (SwiftUI on iOS, Material on Android) instead of calling onPress. */
   menu?: MenuEntry[];
 }
@@ -41,7 +44,18 @@ function toActions(es: MenuEntry[], path: string, calls: Map<string, () => void>
 }
 
 /** A round glass button: the platform's bar button look for our own chrome (viewer, species page, Gallery). */
-export function RoundButton({ icon, label, onPress, size = 44, onPhoto, disabled, badge, badgeAlert, menu }: Props) {
+export function RoundButton({
+  icon,
+  label,
+  onPress,
+  size = 44,
+  onPhoto,
+  disabled,
+  badge,
+  badgeAlert,
+  busy,
+  menu,
+}: Props) {
   const { colors } = useTheme();
   const face = (
     <View>
@@ -51,7 +65,11 @@ export function RoundButton({ icon, label, onPress, size = 44, onPhoto, disabled
         style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden" }}
       >
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <Icon name={icon} size={Math.round(size * 0.42)} color={onPhoto ? ON_BACKDROP : colors.ink} />
+          {busy ? (
+            <Spinner small label={label} color={onPhoto ? ON_BACKDROP : colors.ink} />
+          ) : (
+            <Icon name={icon} size={Math.round(size * 0.42)} color={onPhoto ? ON_BACKDROP : colors.ink} />
+          )}
         </View>
       </Glass>
       {badge ? (

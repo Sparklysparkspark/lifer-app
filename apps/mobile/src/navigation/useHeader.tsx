@@ -11,6 +11,7 @@ import { ON_BACKDROP } from "../theme/theme";
 import { Glass } from "../ui/Glass";
 import { Icon, ICONS, type IconName } from "../ui/Icon";
 import { showActions } from "../ui/actionMenu";
+import { Spinner } from "../ui/Spinner";
 import { Tap } from "../ui/Tap";
 import { useNav } from "./types";
 
@@ -36,6 +37,8 @@ export type BarItem =
       badge?: string;
       /** A badge that asks for action (red); others, like the filter count, are informational. */
       badgeAlert?: boolean;
+      /** A small spinner in place of the icon while something runs on its own (a sync). */
+      busy?: boolean;
       separate?: boolean;
       prominent?: boolean;
       tint?: string;
@@ -74,16 +77,27 @@ export interface HeaderOpts {
 
 const sf = (icon?: IconName) => (icon ? ({ type: "sfSymbol", name: ICONS[icon].ios } as const) : undefined);
 
-/** Account button state in words: one place to read how the phone stands with the Lifer. */
-export function useAccountState(): { label: string; badge: string | undefined } {
+export interface AccountState {
+  label: string;
+  badge?: string;
+  /** Red: the person must act. A sage badge is only news. */
+  badgeAlert?: boolean;
+  busy?: boolean;
+}
+
+/** Account button state in words: one place to read how the phone stands with the Lifer. A sync shows only
+ *  here, as a small spinner, so it never covers what the person is looking at. */
+export function useAccountState(): AccountState {
   const { t } = useTranslation();
   const { sync, mode } = useApp();
-  if (mode === "standalone") return { label: t("account.labelAlone"), badge: undefined };
-  if (sync.keyRefused) return { label: t("account.labelRefused"), badge: "!" };
+  if (mode === "standalone") return { label: t("account.labelAlone") };
+  if (sync.keyRefused) return { label: t("account.labelRefused"), badge: "!", badgeAlert: true };
+  if (sync.syncing) return { label: t("account.labelSyncing"), busy: true };
   const stale = sync.lastSyncAt ? Date.now() - new Date(sync.lastSyncAt).getTime() > 24 * 3600_000 : false;
-  if (!sync.reachable && stale) return { label: t("account.labelStale"), badge: "!" };
-  if (sync.waiting > 0) return { label: t("account.labelWaiting", { n: sync.waiting }), badge: undefined };
-  return { label: t("account.labelUpToDate"), badge: undefined };
+  if (!sync.reachable && stale) return { label: t("account.labelStale"), badge: "!", badgeAlert: true };
+  if (sync.failed) return { label: t("account.labelFailed"), badge: "!" };
+  if (sync.waiting > 0) return { label: t("account.labelWaiting", { n: sync.waiting }) };
+  return { label: t("account.labelUpToDate") };
 }
 
 const flatten = (items: MenuEntry[]): MenuEntry[] =>
@@ -111,7 +125,8 @@ export function useHeader(opts: HeaderOpts): void {
             icon: "account",
             onPress: () => nav.navigate("YourLifer"),
             badge: account.badge,
-            badgeAlert: true,
+            badgeAlert: account.badgeAlert,
+            busy: account.busy,
           } as BarItem,
         ]),
   ];
@@ -131,6 +146,17 @@ export function useHeader(opts: HeaderOpts): void {
     list.map((i, k) => {
       const n = `${side}${k}`;
       const share = i.separate ? { sharesBackground: false } : {};
+      if (i.type === "button" && i.busy)
+        return {
+          type: "custom",
+          element: (
+            <Tap label={i.label} onPress={register(n)}>
+              <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}>
+                <Spinner small label={i.label} color={ink} />
+              </View>
+            </Tap>
+          ),
+        };
       if (i.type === "button")
         return {
           type: "button",
@@ -220,7 +246,11 @@ export function useHeader(opts: HeaderOpts): void {
           }
         >
           <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
-            {i.icon ? <Icon name={i.icon} color={(i.type === "button" && i.tint) || ink} /> : null}
+            {i.type === "button" && i.busy ? (
+              <Spinner small label={i.label} color={ink} />
+            ) : i.icon ? (
+              <Icon name={i.icon} color={(i.type === "button" && i.tint) || ink} />
+            ) : null}
           </View>
         </Tap>
       ))}

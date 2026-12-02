@@ -6,7 +6,7 @@ import { useApp } from "../app/AppContext";
 import { useNav } from "../navigation/types";
 import type { BarItem } from "../navigation/useHeader";
 import type { Columns } from "../photos/pinch";
-import { libraryShapes, type ShapedPhoto } from "../store/browse";
+import { keepSame, libraryShapes, type ShapedPhoto } from "../store/browse";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button } from "../ui";
@@ -37,7 +37,7 @@ export function useScopedPhotos(only: { albumId: string } | { tripId: string }) 
 
   useEffect(() => {
     let alive = true;
-    void libraryShapes(app.db, filter).then((p) => alive && setPhotos(p));
+    void libraryShapes(app.db, filter).then((p) => alive && setPhotos((was) => keepSame(was, p)));
     return () => {
       alive = false;
     };

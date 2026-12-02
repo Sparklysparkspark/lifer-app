@@ -41,6 +41,7 @@ import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button, EmptyState, GroupBand, Icon, ProgressBar, SectionHeader, SpeciesCard, SpeciesRow, Tap } from "../ui";
 import { CARD_MIN, GRID_GAP, GRID_PAD } from "../ui/sizeClass";
+import { usePullRefresh } from "../ui/usePullRefresh";
 import { useSizeClass } from "../ui/useSizeClass";
 import { useSpeciesActions } from "./parts/useSpeciesActions";
 import { SHOW_LABEL } from "./FiltersSheet";
@@ -377,6 +378,7 @@ export function CollectionScreen() {
     </View>
   );
 
+  const pull = usePullRefresh(app.mode === "paired" ? () => void app.sync.run() : undefined, app.sync.syncing);
   const empty =
     !all?.length && !loading && !scoping ? (
       <EmptyState
@@ -422,8 +424,8 @@ export function CollectionScreen() {
         scrollEventThrottle={32}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        onRefresh={app.mode === "paired" ? () => void app.sync.run() : undefined}
-        refreshing={app.sync.syncing}
+        onRefresh={pull.onRefresh}
+        refreshing={pull.refreshing}
         contentContainerStyle={{ paddingBottom: 24 + tripBar }}
         renderItem={({ item }) =>
           item.kind === "header" ? (

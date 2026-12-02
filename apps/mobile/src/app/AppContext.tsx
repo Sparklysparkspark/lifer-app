@@ -45,6 +45,8 @@ export interface SyncState {
   reachable: boolean;
   /** The hub no longer accepts this phone's key. */
   keyRefused: boolean;
+  /** The last sync stopped on an error; the next one tries again. */
+  failed: boolean;
 }
 
 export interface App {
@@ -155,6 +157,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
     waiting: 0,
     reachable: true,
     keyRefused: false,
+    failed: false,
   });
   const syncRef = useRef(sync);
   syncRef.current = sync;
@@ -212,7 +215,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
           onProgress: setSyncProgress,
           onRegion: setSyncRegion,
         });
-        setSync((s) => ({ ...s, reachable: res.reached, keyRefused: res.unauthorized }));
+        setSync((s) => ({ ...s, reachable: res.reached, keyRefused: res.unauthorized, failed: !!res.failed }));
         await refreshMeta();
         bump();
         if (res.reached && !res.unauthorized) {
@@ -224,6 +227,9 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
             .then((n) => n > 0 && bump())
             .catch(() => undefined);
         }
+      } catch (e) {
+        console.warn("Sync failed", e);
+        setSync((s) => ({ ...s, failed: true }));
       } finally {
         running.current = null;
         setSync((s) => ({ ...s, syncing: false }));
@@ -308,7 +314,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
         await saveMode(db, "standalone");
         setPaired(null);
         setMode("standalone");
-        setSync((s) => ({ ...s, reachable: true, keyRefused: false }));
+        setSync((s) => ({ ...s, reachable: true, keyRefused: false, failed: false }));
         bump();
       },
     };

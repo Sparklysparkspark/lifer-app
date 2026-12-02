@@ -7,7 +7,7 @@ import { TAB_BAR, useTabClearance } from "../navigation/clearance";
 import { spacing, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { usePullRefresh } from "../ui/usePullRefresh";
-import { gridItems, gridLayout, monthTitle } from "./gridData";
+import { gridItems, gridLayout, monthTitle, sameItems } from "./gridData";
 import { monthAt, rowOfPhoto } from "./layout";
 import { NativeGridView, type NativeGridHandle } from "./nativeGridView";
 import { COLUMN_STEPS, DENSE_FROM, type Columns } from "./pinch";
@@ -91,6 +91,7 @@ export function NativePhotoGrid({
         setAttempt((n) => n + 1);
       }, 16);
     };
+    if (s.items && s.items !== items && sameItems(s.items, items)) s.items = items;
     if (s.items !== items) {
       g.setItems(items).catch(retry);
       Object.assign(s, { items, grids: gridFor, aspect: aspectGrid, keys: new Set<number>() });

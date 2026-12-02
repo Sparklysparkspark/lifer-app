@@ -9,6 +9,7 @@ import { listAlbums } from "../store/browse";
 import { useTheme } from "../theme/useTheme";
 import { CoverCard, EmptyState, Segmented } from "../ui";
 import { CARD_MIN } from "../ui/sizeClass";
+import { usePullRefresh } from "../ui/usePullRefresh";
 import { useSizeClass } from "../ui/useSizeClass";
 import { TripsScreen } from "./TripsScreen";
 import { ALBUM_ARRANGE_LABEL } from "../labels";
@@ -25,6 +26,7 @@ function AlbumsList({ header }: { header: ReactNode }) {
   const [arrange, setArrange] = useState<Arrange>("name");
   const [query, setQuery] = useState("");
   const { data } = useLocal(listAlbums);
+  const pull = usePullRefresh(app.mode === "paired" ? () => void app.sync.run() : undefined, app.sync.syncing);
 
   useHeader({
     title: t("tabs.albums"),
@@ -71,8 +73,8 @@ function AlbumsList({ header }: { header: ReactNode }) {
         ListHeaderComponent={<View style={{ marginHorizontal: -16 }}>{header}</View>}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 0, paddingBottom: 24 + tripBar, gap: 16 }}
         columnWrapperStyle={{ gap: 12 }}
-        onRefresh={app.mode === "paired" ? () => void app.sync.run() : undefined}
-        refreshing={app.sync.syncing}
+        onRefresh={pull.onRefresh}
+        refreshing={pull.refreshing}
         renderItem={({ item }) =>
           item ? (
             <CoverCard

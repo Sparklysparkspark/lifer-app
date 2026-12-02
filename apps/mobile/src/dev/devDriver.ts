@@ -118,6 +118,9 @@ async function run(app: App, c: Command, get: () => App): Promise<void> {
     case "paired":
       await app.connected(PAIRED_DEMO);
       break;
+    case "sync":
+      void app.sync.run();
+      break;
     case "embed":
       await (await import("./embedProbe")).embedProbe(c.dir as string, c.text as string);
       break;

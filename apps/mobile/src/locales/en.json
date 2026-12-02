@@ -403,6 +403,8 @@
     "labelRefused": "Your Lifer. This phone needs to connect again.",
     "labelStale": "Your Lifer. Not synced for over a day.",
     "labelWaiting": "Your Lifer. {n, plural, one {# change is} other {# changes are}} waiting to sync.",
+    "labelSyncing": "Your Lifer. Syncing.",
+    "labelFailed": "Your Lifer. The last sync didn't finish.",
     "upToDate": "Up to date",
     "syncedWith": "Synced with {hub}. {ago}",
     "offlineTitle": "Offline",

@@ -107,7 +107,8 @@ export const GalleryHeader = forwardRef<GalleryHeaderHandle, Props>(function Gal
             icon="account"
             label={account.label}
             badge={account.badge}
-            badgeAlert
+            badgeAlert={account.badgeAlert}
+            busy={account.busy}
             onPhoto={p.onPhotos}
             onPress={() => nav.navigate("YourLifer")}
           />

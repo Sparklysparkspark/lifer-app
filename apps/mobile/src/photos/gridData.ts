@@ -59,6 +59,19 @@ export function gridItems(
   };
 }
 
+/** Whether two sets of photos would draw the same grid: a reload that changed nothing is not sent again. */
+export function sameItems(a: GridItems, b: GridItems): boolean {
+  const same = <T>(x: T[], y: T[]) => x.length === y.length && x.every((v, i) => v === y[i]);
+  return (
+    a.thumbDir === b.thumbDir &&
+    same(a.ids, b.ids) &&
+    same(a.labels, b.labels) &&
+    same(a.video, b.video) &&
+    same(a.titles, b.titles) &&
+    same(a.places, b.places)
+  );
+}
+
 export interface GridLayoutData {
   /** Column count, or 0 for the aspect-ratio grid. */
   key: number;

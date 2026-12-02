@@ -136,6 +136,18 @@ export interface ShapedPhoto extends GridPhoto {
   name: string | null;
 }
 
+/** `prev` when every photo in `next` is the same, else `next`: a sync that changed nothing hands a grid the
+ *  list it already has, so nothing is sent again and nothing moves. */
+export function keepSame<T extends object>(prev: T[] | null, next: T[]): T[] {
+  if (!prev || prev.length !== next.length) return next;
+  for (let i = 0; i < next.length; i++) {
+    const a = prev[i] as Record<string, unknown>;
+    const b = next[i] as Record<string, unknown>;
+    for (const k in b) if (a[k] !== b[k]) return next;
+  }
+  return prev;
+}
+
 export interface LibraryFilter {
   /** Featured photos: each species' cover, as the desktop's Featured filter. */
   featured?: boolean;
