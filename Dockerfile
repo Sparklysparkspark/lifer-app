@@ -41,7 +41,8 @@ COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/packages/data-pipeline/dist packages/data-pipeline/dist
 COPY docker/prune-node-modules.mjs /tmp/prune/docker/prune-node-modules.mjs
 COPY scripts/runtime-deps.mjs /tmp/prune/scripts/runtime-deps.mjs
-RUN node /tmp/prune/docker/prune-node-modules.mjs /app apps/api/dist packages/data-pipeline/dist
+RUN node /tmp/prune/docker/prune-node-modules.mjs /app apps/api/dist packages/data-pipeline/dist \
+  && mkdir -p apps/api/node_modules packages/data-pipeline/node_modules
 
 # FFmpeg from pinned sources (apps/desktop/scripts/build-ffmpeg-linux.sh): ffmpeg-static's Linux
 # binary crashes on MPEG-TS (AVCHD) clips. Built on the build machine's own platform and
@@ -67,6 +68,9 @@ COPY package.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/data-pipeline/package.json packages/data-pipeline/package.json
 COPY --from=deps /app/node_modules node_modules
+# A workspace's own version of a package (tar 8, while duckdb's build tools keep tar 7 at the root).
+COPY --from=deps /app/apps/api/node_modules apps/api/node_modules
+COPY --from=deps /app/packages/data-pipeline/node_modules packages/data-pipeline/node_modules
 # The API finds ffmpeg through require("ffmpeg-static"), so ours takes that binary's place.
 COPY --from=ffmpeg /out/ node_modules/ffmpeg-static/
 RUN node_modules/ffmpeg-static/ffmpeg -hide_banner -version
