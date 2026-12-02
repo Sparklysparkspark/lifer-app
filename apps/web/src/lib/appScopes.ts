@@ -31,6 +31,7 @@ const APP_SCOPE_KEYS: Record<string, string> = {
   "userdata.read": "connectedApps.scope.yourData",
   "userdata.write": "connectedApps.scope.yourDataWrite",
   "imports.write": "connectedApps.scope.imports",
+  identify: "connectedApps.scope.identify",
   "opendata.read": "connectedApps.scope.openData",
   "host.preference": "connectedApps.scope.hostPreference",
 };

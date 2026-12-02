@@ -11,6 +11,7 @@ import { requireScope } from "../auth/session.js";
 import { Nullable, replies, withSchemas } from "../lib/schema.js";
 import { folderImportProgress, startFolderImport } from "../library/routes.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
+import { identifyRoutes } from "./identifyRoutes.js";
 
 const Started = Type.Object({
   id: Type.String(),
@@ -70,6 +71,7 @@ let currentFolder = "";
 
 export async function folderImportRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
+  await fastify.register(identifyRoutes);
 
   app.post(
     "/imports/v1/folders",

@@ -22,7 +22,7 @@ const POLL_STALE_MS = 10_000;
 export const CLAIM_WAIT_MS = 5_000;
 export const SHOW_WAIT_MS = 30_000;
 // The scopes every paired app holds at least one of.
-const ANY_APP_SCOPE = ["userdata.read", "userdata.write", "imports.write", "opendata.read"];
+const ANY_APP_SCOPE = ["userdata.read", "userdata.write", "imports.write", "identify", "opendata.read"];
 const CALLS_PER_MINUTE = 10;
 
 const PluginId = Type.String({ pattern: "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$", maxLength: 200 });

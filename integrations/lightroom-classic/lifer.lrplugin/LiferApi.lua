@@ -11,7 +11,7 @@ local LiferApi = {}
 
 LiferApi.PLUGIN_ID = "app.lifer.lightroom-classic"
 LiferApi.PLUGIN_NAME = "Lifer for Lightroom Classic"
-LiferApi.SCOPES = { "userdata.read", "imports.write" }
+LiferApi.SCOPES = { "userdata.read", "imports.write", "identify" }
 LiferApi.DEFAULT_ADDRESS = "http://127.0.0.1:4310"
 
 local KEY_NAME = "lifer-api-key"
@@ -52,31 +52,37 @@ local function statusOf(headers)
   return headers and headers.status or 0
 end
 
--- Returns the decoded answer, or nil and a sentence the user can read.
-local function call(method, route, body, withKey)
-  local headers = { { field = "Content-Type", value = "application/json" }, { field = "x-lifer-client", value = "1" } }
-  if withKey then
-    local key = LiferApi.key()
-    if not key or key == "" then return nil, "Connect to Lifer first (Library > Plug-in Extras > Connect to Lifer)." end
-    headers[#headers + 1] = { field = "x-api-key", value = key }
-  end
-  local url = LiferApi.address() .. route
-  local text, info
-  if method == "GET" then
-    text, info = LrHttp.get(url, headers, 30)
-  else
-    text, info = LrHttp.post(url, Json.encode(body or {}), headers, method, 600)
-  end
+LiferApi.NOT_CONNECTED = "Connect to Lifer first (Library > Plug-in Extras > Connect to Lifer)."
+
+-- The decoded answer, or nil, a sentence the user can read, the HTTP status (0 when Lifer didn't
+-- answer) and the error's `code` from Lifer, if any.
+local function answer(text, info)
   local status = statusOf(info)
   if status == 0 or text == nil then
-    return nil, "Lifer didn't answer at " .. LiferApi.address() .. ". Is Lifer open?"
+    return nil, "Lifer didn't answer at " .. LiferApi.address() .. ". Is Lifer open?", 0
   end
   local data = Json.decode(text)
-  if status == 401 then return nil, "Lifer no longer accepts this connection. Connect again." end
+  local code = type(data) == "table" and data.code or nil
+  if status == 401 then return nil, "Lifer no longer accepts this connection. Connect again.", status end
   if status >= 400 then
-    return nil, (type(data) == "table" and data.error) or ("Lifer said no (" .. tostring(status) .. ").")
+    return nil, (type(data) == "table" and data.error) or ("Lifer said no (" .. tostring(status) .. ")."), status, code
   end
   return data or {}
+end
+
+local function keyHeaders(headers)
+  local key = LiferApi.key()
+  if not key or key == "" then return nil end
+  headers[#headers + 1] = { field = "x-api-key", value = key }
+  return headers
+end
+
+local function call(method, route, body, withKey)
+  local headers = { { field = "Content-Type", value = "application/json" }, { field = "x-lifer-client", value = "1" } }
+  if withKey and not keyHeaders(headers) then return nil, LiferApi.NOT_CONNECTED, 401 end
+  local url = LiferApi.address() .. route
+  if method == "GET" then return answer(LrHttp.get(url, headers, 30)) end
+  return answer(LrHttp.post(url, Json.encode(body or {}), headers, method, 600))
 end
 
 LiferApi.call = call
@@ -139,6 +145,36 @@ end
 -- Asks Lifer (desktop only) to import a folder; it copies the files and works in the background.
 function LiferApi.importFolder(path)
   return call("POST", "/api/imports/v1/folders", { path = path, mode = "copy" }, true)
+end
+
+-- Ranks the species in a file Lifer can read on this computer. `hints` (lat, lon, takenAt) fill in
+-- what the file lacks. Nothing is imported.
+function LiferApi.identifyPath(path, hints)
+  local body = { path = path }
+  for k, v in pairs(hints) do body[k] = v end
+  return call("POST", "/api/imports/v1/identify", body, true)
+end
+
+-- The same for a JPEG Lightroom rendered, sent along and deleted by Lifer once ranked.
+function LiferApi.identifyUpload(filePath, hints)
+  local headers = keyHeaders({ { field = "x-lifer-client", value = "1" } })
+  if not headers then return nil, LiferApi.NOT_CONNECTED, 401 end
+  local content = { { name = "file", filePath = filePath, fileName = "photo.jpg", contentType = "image/jpeg" } }
+  for k, v in pairs(hints) do content[#content + 1] = { name = k, value = tostring(v) } end
+  return answer(LrHttp.postMultipart(LiferApi.address() .. "/api/imports/v1/identify/upload", content, headers, 600))
+end
+
+-- Tells Lifer the species confirmed here for photos it already has; it never imports any.
+function LiferApi.confirmSpecies(photos)
+  return call("POST", "/api/imports/v1/identify/confirm", { photos = photos }, true)
+end
+
+-- A species by its scientific name (or a former one), for a name typed into the search.
+function LiferApi.lookUp(name)
+  local found, err = call("POST", "/api/imports/v1/species-lookup", { scientificNames = { name } }, true)
+  if not found then return nil, err end
+  local match = found.matches and found.matches[1]
+  return match and { speciesId = match.speciesId, scientificName = match.scientificName } or nil
 end
 
 return LiferApi

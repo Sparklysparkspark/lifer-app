@@ -782,6 +782,9 @@
       "no_video_frames": "Couldn't read any frames from this video",
       "raw_video": "Lifer can't read the frames of this camera's RAW video, so pick its species yourself.",
       "unplayable": "Lifer can't play this video",
+      "unreadable": "Lifer can't read this file's format.",
+      "file_not_found": "Lifer can't see that file.",
+      "path_not_allowed": "Lifer doesn't have access to that folder.",
       "not_added": "You haven't added that species to this checklist",
       "not_computed": "Only facets Lifer works out from the photo's data can be accepted all at once",
       "pack_index_unavailable": "Couldn't reach the list of downloadable regions. Check your connection and try again.",
@@ -2513,6 +2516,7 @@
       "yourData": "See your life list, targets, seen species and your own photos",
       "yourDataWrite": "Rate and label photos, and choose featured photos",
       "imports": "Import photos into your library",
+      "identify": "Identify species in photos and confirm them in your library",
       "hostPreference": "Ask to open inside Lifer",
       "openData": "Read open reference photos and data"
     },

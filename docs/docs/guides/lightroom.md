@@ -1,16 +1,17 @@
 ---
 title: Lifer for Lightroom Classic
-description: A free Lightroom Classic plugin that tags photos with your Lifer species and sends photos to Lifer.
+description: A free Lightroom Classic plugin that identifies species, tags photos with your Lifer species and sends photos to Lifer.
 ---
 
 # Lifer for Lightroom Classic
 
-The Lifer plugin for Lightroom Classic does two things:
+The Lifer plugin for Lightroom Classic does three things:
 
 - **Tag selection with a Lifer species** adds the species as a keyword to the photos you selected, plus "lifer", "target" and "needs a better photo" keywords where they apply.
+- **Identify with Lifer** asks Lifer which species is in each photo you selected, and adds the ones you confirm as keywords.
 - **Send selection to Lifer** makes full-size JPEG copies of the photos you selected, with your keywords and ratings, and Lifer adds them and works out the species. Your Lightroom photos aren't changed.
 
-The plugin only talks to your own Lifer: the Lifer app on this computer, or your own server. It never contacts anything else, and it can only see your species list and add photos. It can't read your photos' files or change your Lifer library otherwise.
+The plugin only talks to your own Lifer: the Lifer app on this computer, or your own server. It never contacts anything else. It can see your species list, add photos, ask Lifer to identify photos, and tell Lifer the species you confirmed for photos it already has. It can't change your Lifer library otherwise.
 
 ## Install
 
@@ -45,6 +46,21 @@ You can choose how the keywords are filed in **File > Plug-in Manager > Lifer**:
 
 Tick **Give unrated photos Lifer's best star rating for this species** to also copy that rating onto selected photos that have none.
 
+## Identify species
+
+1. Select photos in Lightroom's Library.
+2. Choose **Library > Plug-in Extras > Identify with Lifer**. Lightroom shows the progress, and you can cancel and still review what's done.
+3. Each photo shows Lifer's best match, like **Bald Eagle 92% (new for your life list)**. Pick another from the list, or **Search...** your life list or a scientific name. When Lifer isn't sure it says **Probably a Haliaeetus**, and the photo isn't ticked.
+4. Tick **Apply** for the ones you agree with, then click **Apply**.
+
+With more than 50 photos, Lifer offers to apply its confident matches straight away and lists only the rest.
+
+The keywords follow the way you already file species: if you have **Animals > Birds > Herons > Great Blue Heron**, a Great Egret goes beside it; if you use scientific names, new ones do too. With no species keywords yet, they go under **Species** with the common name, and the scientific name as a synonym.
+
+The Lifer app on this computer reads the original file where it is. A server, or a file Lifer can't read, gets a small JPEG Lightroom makes, which Lifer deletes once it has an answer. Either way Lifer uses the photo's place and time, from the file or from Lightroom. Nothing is imported. For photos Lifer already has, it takes the species you confirmed, unless you chose a different one in Lifer yourself.
+
+Identifying needs Lifer's species-matching model, downloaded in Lifer's Settings. If you connected the plugin before this command existed, connect again so Lifer can also take the species you confirm.
+
 ## Send photos to Lifer
 
 Choose **Library > Plug-in Extras > Send selection to Lifer**. Lightroom prepares the copies and Lifer adds them in the background, so you can carry on working in both apps. This works with the Lifer app on this computer. For a server, use Lifer's own import page.
@@ -52,4 +68,4 @@ Choose **Library > Plug-in Extras > Send selection to Lifer**. Lightroom prepare
 ## Good to know
 
 - Lightroom Classic has no way for a plugin to run after an import, so the plugin runs when you choose it from the menu.
-- Common names aren't added: Lifer's connected-app access covers your own marks and photos, and a species' common name belongs to the catalog.
+- **Tag selection** adds scientific names only: Lifer's connected-app access covers your own marks and photos, and a species' common name belongs to the catalog. **Identify** uses the names in Lifer's answer.

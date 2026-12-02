@@ -1,0 +1,321 @@
+// Species identification for connected apps (the Lightroom Classic plugin): ranks a photo the way an
+// import does, without importing it. The photo is a path on the same computer, or an uploaded copy
+// that is deleted once ranked. Identifying writes no rows; /confirm only settles the species of photos
+// Lifer already has, and never one the user confirmed in Lifer.
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import type { FastifyInstance, FastifyReply } from "fastify";
+import { Type } from "typebox";
+import { pool } from "@lifer/core/db.js";
+import { assertAllowedPath, PathNotAllowedError } from "@lifer/core/lib/allowedPaths.js";
+import { claimedPhotoFormat, isRawFile, sniffPhotoFormat } from "@lifer/core/uploads/formats.js";
+import { computeEmbedding, suggestionVectorKind, suggestSpecies } from "@lifer/core/species/embeddings.js";
+import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
+import { requireScope } from "../auth/session.js";
+import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
+import { regionAt } from "../regions/regionAt.js";
+import { checkSubject, unlessLikelyMatch, unsureWithoutAnimal } from "../species/wildlifeCheck.js";
+import { confirmIdentifications } from "../captures/identification.js";
+import { reassignCaptureSpecies } from "../captures/routes.js";
+import { extractEmbeddedPreview, extractExif, readExifTags } from "../uploads/exif.js";
+import { whileImporting } from "../uploads/preparedAhead.js";
+import { NotWildlife, SpeciesSuggestion } from "../uploads/responses.js";
+import { receiveMultipartFile, type ReceivedFile } from "../uploads/uploadSource.js";
+import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
+
+// The read-only routes also take imports.write, so a plugin paired before `identify` existed works.
+const IDENTIFY = requireScope("identify", ["imports.write"], { missingScope403: true });
+const CONFIRM = requireScope("identify", [], { missingScope403: true });
+
+const WALL_CLOCK = "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?";
+const WallClock = (description = "Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone") =>
+  Type.String({ pattern: WALL_CLOCK, description });
+const Hints = {
+  lat: Type.Optional(Type.Number({ minimum: -90, maximum: 90, description: "Used when the file has no GPS" })),
+  lon: Type.Optional(Type.Number({ minimum: -180, maximum: 180, description: "Used when the file has no GPS" })),
+  takenAt: Type.Optional(
+    WallClock("Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone; used when the file has none"),
+  ),
+};
+type HintValues = { lat?: number; lon?: number; takenAt?: string };
+
+const Identified = Open({
+  suggestions: Type.Array(
+    Open({
+      ...SpeciesSuggestion.properties,
+      newForLifeList: Type.Boolean({ description: "No photo of this species is on your life list yet" }),
+    }),
+    { description: "Best first, up to 5, as an import ranks them" },
+  ),
+  notWildlife: NotWildlife,
+  regionId: Nullable(Uuid({ description: "The region ranked for, from the photo's GPS; null ranks without one" })),
+  takenAt: Nullable(Type.String({ description: "The capture time ranked with (camera clock)" })),
+});
+
+const MAX_CONFIRM = 500;
+const ConfirmBody = Type.Object(
+  {
+    photos: Type.Array(
+      Type.Object(
+        {
+          path: Type.String({ minLength: 1, maxLength: 4096, description: "The photo's file path" }),
+          takenAt: Type.Optional(WallClock()),
+          speciesId: Uuid(),
+        },
+        { additionalProperties: false },
+      ),
+      { minItems: 1, maxItems: MAX_CONFIRM },
+    ),
+  },
+  { additionalProperties: false },
+);
+const ConfirmReply = Open({
+  results: Type.Array(
+    Open({
+      path: Type.String(),
+      status: Type.Enum(["confirmed", "changed", "differs", "not_in_lifer"], {
+        description:
+          "confirmed: Lifer had this species; changed: Lifer's own suggestion was replaced; differs: you confirmed another species in Lifer, left as it is; not_in_lifer: Lifer doesn't have the photo",
+      }),
+      captureId: Nullable(Uuid()),
+      liferSpecies: Nullable(Type.String({ description: "With differs: the species Lifer has, common name first" })),
+    }),
+  ),
+});
+
+// Why a photo can't be identified, sent as { error, code } with the status.
+interface Refusal {
+  status: number;
+  code: string;
+  error: string;
+}
+const MODELS_NOT_READY: Refusal = {
+  status: 409,
+  code: "models_not_ready",
+  error: "Lifer's species-matching model isn't ready. Download it in Lifer's Settings.",
+};
+const UNREADABLE: Refusal = { status: 415, code: "unreadable", error: "Lifer can't read this file's format." };
+const isRefusal = (err: unknown): err is Refusal => err === MODELS_NOT_READY || err === UNREADABLE;
+
+const wallClockDate = (s: string | undefined) => {
+  const d = s ? new Date(`${s.slice(0, 19)}Z`) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+};
+
+/** The photo's bytes as matching reads them: a RAW's embedded preview, else a working copy (inspect.ts). */
+async function openPhoto(file: string, filename: string, mimetype: string | null) {
+  if (await isRawFile(file, filename)) {
+    const preview = await extractEmbeddedPreview(file).catch(() => null);
+    return preview ? { bytes: preview, working: null } : null;
+  }
+  const format = (await sniffPhotoFormat(file)) ?? claimedPhotoFormat(mimetype, filename);
+  if (!format) return null;
+  const working: WorkingImage = await prepareWorkingImage(file, format);
+  try {
+    return { bytes: await readFile(working.inferencePath), working };
+  } catch (err) {
+    await working.release();
+    throw err;
+  }
+}
+
+/** Ranks one photo file. The file's own GPS and time win; the hints fill in what it lacks. */
+export async function identifyFile(
+  userId: string,
+  file: string,
+  filename: string,
+  mimetype: string | null,
+  hints: HintValues,
+) {
+  if (!(await suggestionVectorKind(pool).catch(() => null))) throw MODELS_NOT_READY;
+  const opened = await openPhoto(file, filename, mimetype).catch(() => null);
+  if (!opened) throw UNREADABLE;
+  try {
+    const exif = await extractExif(file, await readExifTags(file)).catch(() => null);
+    const hasGps = exif?.lat != null && exif.lon != null;
+    const lat = hasGps ? exif.lat : (hints.lat ?? null);
+    const lon = hasGps ? exif.lon : (hints.lon ?? null);
+    const takenAt = exif?.localTakenAt ?? wallClockDate(hints.takenAt);
+    const region = lat != null && lon != null ? await regionAt(lat, lon).catch(() => null) : null;
+    let ranked = await suggestSpecies(pool, userId, opened.bytes, region?.id ?? null, 5, takenAt);
+
+    // The import's no-wildlife check: without an animal in view nothing is confident.
+    const subject = isTextModelDownloaded()
+      ? await computeEmbedding(opened.bytes)
+          .then((embedding) => checkSubject(opened.bytes, embedding))
+          .catch(() => null)
+      : null;
+    if (subject) {
+      if (subject.invertebrate) ranked = unlessLikelyMatch(ranked);
+      ranked = unsureWithoutAnimal(ranked, subject);
+    }
+
+    const photographed = new Set(
+      (
+        await pool.query<{ species_id: string }>(
+          `SELECT species_id FROM user_species WHERE user_id = $1 AND species_id = ANY($2) AND state = 'collected'`,
+          [userId, ranked.map((s) => s.id)],
+        )
+      ).rows.map((r) => r.species_id),
+    );
+    return {
+      suggestions: ranked.map((s) => ({ ...s, newForLifeList: !photographed.has(s.id) })),
+      notWildlife: subject?.notWildlife ?? null,
+      regionId: region?.id ?? null,
+      takenAt: takenAt?.toISOString().slice(0, 19) ?? null,
+    };
+  } finally {
+    await opened.working?.release();
+  }
+}
+
+function refuse(reply: FastifyReply, err: unknown) {
+  if (isRefusal(err)) return reply.code(err.status).send({ error: err.error, code: err.code });
+  throw err;
+}
+
+const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+const nameKey = (p: string) => path.posix.basename(pathKey(p));
+// Lightroom's capture time has no zone, so a moved file matches by name within a day (catalog.ts).
+const SAME_PHOTO_WINDOW_MS = 14 * 3600_000;
+
+interface LiferPhoto {
+  ref: string;
+  id: string;
+  taken_at: Date | null;
+  species_id: string;
+  identification_state: string;
+  species_name: string;
+}
+
+/** Lifer's photo for a Lightroom file: the same path, else the one photo of that file name taken
+ *  within a day of it. Hidden and trashed photos are left out. */
+export function matchPhoto(candidates: LiferPhoto[], file: string, takenAt: string | undefined): LiferPhoto | null {
+  const exact = candidates.find((c) => pathKey(c.ref) === pathKey(file));
+  if (exact) return exact;
+  const wall = wallClockDate(takenAt)?.getTime();
+  if (wall === undefined) return null;
+  const near = candidates.filter(
+    (c) =>
+      nameKey(c.ref) === nameKey(file) && c.taken_at && Math.abs(c.taken_at.getTime() - wall) <= SAME_PHOTO_WINDOW_MS,
+  );
+  return near.length === 1 ? near[0] : null;
+}
+
+export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
+  const app = withSchemas(fastify);
+
+  app.post(
+    "/imports/v1/identify",
+    {
+      preValidation: IDENTIFY,
+      schema: {
+        body: Type.Object(
+          { path: Type.String({ minLength: 1, maxLength: 4096, description: "Absolute file path" }), ...Hints },
+          { additionalProperties: false },
+        ),
+        response: replies(Identified),
+      },
+    },
+    async (request, reply) => {
+      const { path: sent, ...hints } = request.body;
+      if (!path.isAbsolute(sent)) return reply.code(400).send({ error: "path must be an absolute file path" });
+      let file: string;
+      try {
+        file = assertAllowedPath(sent);
+      } catch (err) {
+        if (err instanceof PathNotAllowedError)
+          return reply.code(403).send({ error: err.message, code: "path_not_allowed" });
+        throw err;
+      }
+      const info = await stat(file).catch(() => null);
+      if (!info?.isFile()) return reply.code(404).send({ error: "Lifer can't see that file.", code: "file_not_found" });
+      return whileImporting(() => identifyFile(request.user!.id, file, path.basename(file), null, hints)).catch((err) =>
+        refuse(reply, err),
+      );
+    },
+  );
+
+  // Multipart: a `file` part plus optional lat, lon and takenAt fields. The copy is deleted after.
+  app.post(
+    "/imports/v1/identify/upload",
+    { preValidation: IDENTIFY, schema: { response: replies(Identified) } },
+    async (request, reply) => {
+      let received: ReceivedFile | null = null;
+      const fields: Record<string, string> = {};
+      try {
+        for await (const part of request.parts()) {
+          if (part.type === "file") {
+            if (received) part.file.resume();
+            else received = await receiveMultipartFile(part);
+          } else fields[part.fieldname] = String(part.value);
+        }
+        if (!received) return reply.code(400).send({ error: "No file uploaded" });
+        const number = (v: string | undefined, limit: number) => {
+          const n = v === undefined || v === "" ? NaN : Number(v);
+          return Number.isFinite(n) && Math.abs(n) <= limit ? n : undefined;
+        };
+        const hints = {
+          lat: number(fields.lat, 90),
+          lon: number(fields.lon, 180),
+          takenAt: wallClockDate(fields.takenAt) ? fields.takenAt : undefined,
+        };
+        const photo = received;
+        return await whileImporting(() =>
+          identifyFile(request.user!.id, photo.path, photo.filename ?? "", photo.mimetype, hints),
+        ).catch((err) => refuse(reply, err));
+      } finally {
+        await received?.finish(false);
+      }
+    },
+  );
+
+  app.post(
+    "/imports/v1/identify/confirm",
+    { preValidation: CONFIRM, schema: { body: ConfirmBody, response: replies(ConfirmReply) } },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { photos } = request.body;
+      const known = await pool.query<{ id: string }>(`SELECT id FROM species WHERE id = ANY($1)`, [
+        [...new Set(photos.map((p) => p.speciesId))],
+      ]);
+      const knownIds = new Set(known.rows.map((r) => r.id));
+      if (photos.some((p) => !knownIds.has(p.speciesId)))
+        return reply.code(400).send({ error: "Unknown species", code: "unknown_species" });
+
+      const candidates = (
+        await pool.query<LiferPhoto>(
+          `SELECT o.ref, c.id, c.taken_at, c.species_id, c.identification_state,
+                  COALESCE(s.common_name, s.scientific_name) AS species_name
+             FROM originals o JOIN captures c ON c.id = o.capture_id JOIN species s ON s.id = c.species_id
+            WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', '')) = ANY($2)`,
+          [userId, [...new Set(photos.map((p) => nameKey(p.path)))]],
+        )
+      ).rows;
+      const results = [];
+      for (const photo of photos) {
+        const match = matchPhoto(candidates, photo.path, photo.takenAt);
+        if (!match) {
+          results.push({ path: photo.path, status: "not_in_lifer" as const, captureId: null, liferSpecies: null });
+          continue;
+        }
+        let status: "confirmed" | "changed" | "differs" = "confirmed";
+        if (match.species_id === photo.speciesId) await confirmIdentifications(pool, userId, [match.id]);
+        else if (match.identification_state === "suggested") {
+          const moved = await reassignCaptureSpecies(userId, match.id, photo.speciesId, request.log);
+          if (!moved.ok) return reply.code(moved.status).send({ error: moved.error });
+          match.species_id = photo.speciesId;
+          match.identification_state = "confirmed";
+          status = "changed";
+        } else status = "differs";
+        results.push({
+          path: photo.path,
+          status,
+          captureId: match.id,
+          liferSpecies: status === "differs" ? match.species_name : null,
+        });
+      }
+      return { results };
+    },
+  );
+}

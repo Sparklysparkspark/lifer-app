@@ -3232,6 +3232,7 @@ export interface paths {
               | "userdata.read"
               | "userdata.write"
               | "imports.write"
+              | "identify"
               | "opendata.read"
               | "host.preference"
               | "sync"
@@ -15653,6 +15654,321 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/imports/v1/identify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Identify the species in a photo file, without importing it
+     * @description Body `{ path, lat?, lon?, takenAt? }`: an absolute path to a photo Lifer can read (on the desktop app any file on the computer; on a server only inside its library folders, else 403 `path_not_allowed`). Ranks it as an import does, from the file's own GPS region and capture time; `lat`, `lon` and `takenAt` (camera clock, no zone) fill in what the file lacks. `suggestions` are best first, each with `confident`, `matchPercent`, `probably` (genus or family, on an unsure top pick) and `newForLifeList`. Writes nothing. 404 `file_not_found` when Lifer can't see the file, 415 `unreadable` for a format it can't read (send a JPEG to /imports/v1/identify/upload instead), 409 `models_not_ready` until the species-matching model is downloaded. `identify` or `imports.write`.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description Absolute file path */
+            path: string;
+            /** @description Used when the file has no GPS */
+            lat?: number;
+            /** @description Used when the file has no GPS */
+            lon?: number;
+            /** @description Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone; used when the file has none */
+            takenAt?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Best first, up to 5, as an import ranks them */
+              suggestions: ({
+                /** Format: uuid */
+                id: string;
+                scientific_name: string;
+                common_name: string | null;
+                score: number;
+                /** @description your_photos, reference_photo or keyword_tag */
+                source: string;
+                confident?: boolean;
+                matchPercent?: number;
+                /** @description Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog' */
+                probably?: {
+                  /** @enum {unknown} */
+                  rank: "genus" | "family";
+                  /** @description Scientific name of the genus or family */
+                  name: string;
+                  taxonClass: string | null;
+                } & {
+                  [key: string]: unknown;
+                };
+                /** @description No photo of this species is on your life list yet */
+                newForLifeList: boolean;
+              } & {
+                [key: string]: unknown;
+              })[];
+              notWildlife:
+                | ({
+                    looksLike: string;
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
+              regionId: string | null;
+              takenAt: string | null;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the identify scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/v1/identify/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Tell Lifer the species you confirmed for photos it already has
+     * @description Body `{ photos: [{ path, takenAt?, speciesId }] }`, up to 500. Each is matched to Lifer's photo of the same file path, else the one photo of that file name taken within a day of `takenAt`. `status` per photo: `confirmed` (Lifer had that species; a suggestion becomes confirmed), `changed` (Lifer's own suggestion was replaced), `differs` (you confirmed another species in Lifer, which is left as it is; `liferSpecies` names it) or `not_in_lifer`. Never imports a photo. Needs the `identify` scope: 403 `missing_scope` otherwise.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            photos: {
+              /** @description The photo's file path */
+              path: string;
+              /** @description Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone */
+              takenAt?: string;
+              /** Format: uuid */
+              speciesId: string;
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              results: ({
+                path: string;
+                /**
+                 * @description confirmed: Lifer had this species; changed: Lifer's own suggestion was replaced; differs: you confirmed another species in Lifer, left as it is; not_in_lifer: Lifer doesn't have the photo
+                 * @enum {unknown}
+                 */
+                status: "confirmed" | "changed" | "differs" | "not_in_lifer";
+                captureId: string | null;
+                liferSpecies: string | null;
+              } & {
+                [key: string]: unknown;
+              })[];
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the identify scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/v1/identify/upload": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Identify the species in an uploaded photo, without importing it
+     * @description Multipart: a `file` part (a JPEG works everywhere) and optional `lat`, `lon` and `takenAt` fields, used when the file has none. Answers as POST /imports/v1/identify; the upload is deleted once ranked. `identify` or `imports.write`.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Best first, up to 5, as an import ranks them */
+              suggestions: ({
+                /** Format: uuid */
+                id: string;
+                scientific_name: string;
+                common_name: string | null;
+                score: number;
+                /** @description your_photos, reference_photo or keyword_tag */
+                source: string;
+                confident?: boolean;
+                matchPercent?: number;
+                /** @description Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog' */
+                probably?: {
+                  /** @enum {unknown} */
+                  rank: "genus" | "family";
+                  /** @description Scientific name of the genus or family */
+                  name: string;
+                  taxonClass: string | null;
+                } & {
+                  [key: string]: unknown;
+                };
+                /** @description No photo of this species is on your life list yet */
+                newForLifeList: boolean;
+              } & {
+                [key: string]: unknown;
+              })[];
+              notWildlife:
+                | ({
+                    looksLike: string;
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
+              regionId: string | null;
+              takenAt: string | null;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the identify scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/imports/v1/jobs/{id}": {
     parameters: {
       query?: never;
@@ -27122,7 +27438,9 @@ export interface paths {
           "application/json": {
             pluginId: string;
             name: string;
-            scopes: ("userdata.read" | "userdata.write" | "imports.write" | "opendata.read" | "host.preference")[];
+            scopes: (
+              "userdata.read" | "userdata.write" | "imports.write" | "identify" | "opendata.read" | "host.preference"
+            )[];
           };
         };
       };
@@ -27840,7 +28158,9 @@ export interface paths {
         content: {
           "application/json": {
             pluginId: string;
-            scopes: ("userdata.read" | "userdata.write" | "imports.write" | "opendata.read" | "host.preference")[];
+            scopes: (
+              "userdata.read" | "userdata.write" | "imports.write" | "identify" | "opendata.read" | "host.preference"
+            )[];
             ticket?: string;
             code?: string;
             name?: string;
@@ -27984,7 +28304,9 @@ export interface paths {
           "application/json": {
             pluginId: string;
             name: string;
-            scopes: ("userdata.read" | "userdata.write" | "imports.write" | "opendata.read" | "host.preference")[];
+            scopes: (
+              "userdata.read" | "userdata.write" | "imports.write" | "identify" | "opendata.read" | "host.preference"
+            )[];
           };
         };
       };

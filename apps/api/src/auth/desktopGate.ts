@@ -17,6 +17,7 @@ export const PLUGIN_SCOPES: ReadonlySet<string> = new Set([
   "userdata.read",
   "userdata.write",
   "imports.write",
+  "identify",
   "opendata.read",
   "host.preference",
 ]);

@@ -11,6 +11,7 @@ import i18n, { SOURCE_LOCALE } from "../i18n";
  */
 export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   desktop_only: "errors.api.desktop_only",
+  file_not_found: "errors.api.file_not_found",
   folder_unavailable: "errors.api.folder_unavailable",
   immich_too_old: "errors.api.immich_too_old",
   immich_unreachable: "errors.api.immich_unreachable",
@@ -29,6 +30,7 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   not_found: "errors.api.not_found",
   not_imported_by_key: "errors.api.not_imported_by_key",
   pack_index_unavailable: "errors.api.pack_index_unavailable",
+  path_not_allowed: "errors.api.path_not_allowed",
   primary_species: "errors.api.primary_species",
   raw_video: "errors.api.raw_video",
   reorganize_failed: "errors.api.reorganize_failed",
@@ -38,6 +40,7 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   suggestion_failed: "errors.api.suggestion_failed",
   unknown_species: "errors.api.unknown_species",
   unplayable: "errors.api.unplayable",
+  unreadable: "errors.api.unreadable",
   wrong_state: "errors.api.wrong_state",
   version_link_refused: "errors.api.version_link_refused",
 };

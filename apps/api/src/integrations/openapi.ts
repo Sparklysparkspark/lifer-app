@@ -247,6 +247,27 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "For imports: send up to 500 scientific names, get back `matches` (`name` as sent, `speciesId`, current `scientificName`, `match` `exact` or `synonym`) and `unmatched`. Case-insensitive; only current names and superseded names match, and nothing else from the catalog is returned. Use the `speciesId` in POST /uploads.",
     },
   },
+  "/imports/v1/identify": {
+    post: {
+      summary: "Identify the species in a photo file, without importing it",
+      description:
+        "Body `{ path, lat?, lon?, takenAt? }`: an absolute path to a photo Lifer can read (on the desktop app any file on the computer; on a server only inside its library folders, else 403 `path_not_allowed`). Ranks it as an import does, from the file's own GPS region and capture time; `lat`, `lon` and `takenAt` (camera clock, no zone) fill in what the file lacks. `suggestions` are best first, each with `confident`, `matchPercent`, `probably` (genus or family, on an unsure top pick) and `newForLifeList`. Writes nothing. 404 `file_not_found` when Lifer can't see the file, 415 `unreadable` for a format it can't read (send a JPEG to /imports/v1/identify/upload instead), 409 `models_not_ready` until the species-matching model is downloaded. `identify` or `imports.write`.",
+    },
+  },
+  "/imports/v1/identify/upload": {
+    post: {
+      summary: "Identify the species in an uploaded photo, without importing it",
+      description:
+        "Multipart: a `file` part (a JPEG works everywhere) and optional `lat`, `lon` and `takenAt` fields, used when the file has none. Answers as POST /imports/v1/identify; the upload is deleted once ranked. `identify` or `imports.write`.",
+    },
+  },
+  "/imports/v1/identify/confirm": {
+    post: {
+      summary: "Tell Lifer the species you confirmed for photos it already has",
+      description:
+        "Body `{ photos: [{ path, takenAt?, speciesId }] }`, up to 500. Each is matched to Lifer's photo of the same file path, else the one photo of that file name taken within a day of `takenAt`. `status` per photo: `confirmed` (Lifer had that species; a suggestion becomes confirmed), `changed` (Lifer's own suggestion was replaced), `differs` (you confirmed another species in Lifer, which is left as it is; `liferSpecies` names it) or `not_in_lifer`. Never imports a photo. Needs the `identify` scope: 403 `missing_scope` otherwise.",
+    },
+  },
   "/imports/v1/jobs/{id}": {
     get: {
       summary: "Progress of a folder import",

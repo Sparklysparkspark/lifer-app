@@ -2,6 +2,7 @@
 package.path = "./?.lua;" .. package.path
 local Json = require("Json")
 local Keywords = require("Keywords")
+local Suggestions = require("Suggestions")
 
 local function eq(a, b, label)
   assert(a == b, (label or "") .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
@@ -39,4 +40,79 @@ local list = { { scientificName = "Ardea alba" }, { scientificName = "Egretta th
 eq(#Keywords.search(list, "ardea", 10), 2, "prefix")
 eq(Keywords.search(list, "thula", 10)[1].scientificName, "Egretta thula", "contains")
 eq(#Keywords.search(list, "", 2), 2, "limit")
+eq(Keywords.search({ { scientificName = "Haliaeetus leucocephalus", commonName = "Bald Eagle" } }, "bald", 5)[1].commonName, "Bald Eagle", "common name")
+
+-- Keyword placement
+local eagle = { scientificName = "Haliaeetus leucocephalus", commonName = "Bald Eagle" }
+local function placed(entries, known, species, layout)
+  local p = Keywords.place(Keywords.learnLayout(entries, known or {}), species, layout)
+  return table.concat(p.path, "|"), table.concat(p.synonyms, "|")
+end
+local where, syn = placed({}, {}, eagle, "tree")
+eq(where, "Species|Bald Eagle", "default tree")
+eq(syn, "Haliaeetus leucocephalus", "scientific as synonym")
+eq(placed({}, {}, eagle, "flat"), "Bald Eagle", "default flat")
+eq(placed({}, {}, { scientificName = "Testus noname" }, "tree"), "Species|Testus noname", "no common name")
+
+-- A taxonomy tree of common names: a same-genus sibling wins, else what all species keywords share.
+local tree = {
+  { path = { "Animals" } },
+  { path = { "Animals", "Birds" } },
+  { path = { "Animals", "Birds", "Herons" } },
+  { path = { "Animals", "Birds", "Herons", "Great Blue Heron" } },
+  { path = { "Animals", "Birds", "Raptors", "White-tailed Eagle" }, synonyms = { "Haliaeetus albicilla" } },
+  { path = { "Animals", "Mammals", "Deer", "Moose" } },
+}
+local known = {
+  { scientificName = "Ardea herodias", commonName = "Great Blue Heron" },
+  { scientificName = "Alces alces", commonName = "Moose" },
+}
+eq(placed(tree, known, eagle), "Animals|Birds|Raptors|Bald Eagle", "beside its genus")
+eq(placed(tree, known, { scientificName = "Ardea alba", commonName = "Great Egret" }), "Animals|Birds|Herons|Great Egret", "heron genus")
+eq(placed(tree, known, { scientificName = "Vulpes vulpes", commonName = "Red Fox" }), "Animals|Red Fox", "shared start")
+eq(placed(tree, known, { scientificName = "Alces alces", commonName = "Moose" }), "Animals|Mammals|Deer|Moose", "reuse existing")
+eq(placed(tree, known, { scientificName = "Haliaeetus albicilla", commonName = "Sea Eagle" }), "Animals|Birds|Raptors|White-tailed Eagle", "reuse by synonym")
+
+-- Scientific names under one parent: new ones go there, with the common name as synonym.
+local sci = {
+  { path = { "Species" } },
+  { path = { "Species", "Ardea herodias" } },
+  { path = { "Species", "Alces alces" } },
+  { path = { "Places", "Yellowstone" } },
+}
+local w, s2 = placed(sci, {}, eagle)
+eq(w, "Species|Haliaeetus leucocephalus", "scientific layout")
+eq(s2, "Bald Eagle", "common as synonym")
+
+-- Most species keywords under one parent wins over a stray one elsewhere.
+local mostly = {
+  { path = { "Wildlife", "Moose" } },
+  { path = { "Wildlife", "Great Blue Heron" } },
+  { path = { "Trip 2024", "Red Fox" } },
+}
+local foxKnown = { known[1], known[2], { scientificName = "Vulpes vulpes", commonName = "Red Fox" } }
+eq(placed(mostly, foxKnown, eagle), "Wildlife|Bald Eagle", "majority parent")
+
+-- Result rows
+local answer = {
+  suggestions = {
+    { id = "a", scientific_name = "Haliaeetus leucocephalus", common_name = "Bald Eagle", confident = true, matchPercent = 92.4, newForLifeList = true },
+    { id = "b", scientific_name = "Aquila chrysaetos", common_name = "Golden Eagle", matchPercent = 5 },
+  },
+}
+local line, ticked = Suggestions.summary(answer)
+eq(line, "Bald Eagle 92% (new for your life list)", "confident lifer")
+eq(ticked, true, "confident is ticked")
+answer.suggestions[1].newForLifeList = false
+eq((Suggestions.summary(answer)), "Bald Eagle 92%", "already on life list")
+answer.suggestions[1].confident = false
+answer.suggestions[1].probably = { rank = "genus", name = "Haliaeetus" }
+line, ticked = Suggestions.summary(answer)
+eq(line, "Probably a Haliaeetus", "probably")
+eq(ticked, false, "unsure is unticked")
+answer.suggestions[1].probably.name = "Accipitridae"
+eq((Suggestions.summary(answer)), "Probably an Accipitridae", "article")
+eq((Suggestions.summary({ suggestions = {}, notWildlife = { looksLike = "a car" } })), "No wildlife found", "no wildlife")
+eq((Suggestions.summary({ suggestions = {} })), "No match", "no match")
+eq(Suggestions.label(Suggestions.species(answer.suggestions[2])), "Golden Eagle 5%", "label")
 print("ok")

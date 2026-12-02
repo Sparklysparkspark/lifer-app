@@ -3760,6 +3760,7 @@
                         "userdata.read",
                         "userdata.write",
                         "imports.write",
+                        "identify",
                         "opendata.read",
                         "host.preference",
                         "sync",
@@ -16062,6 +16063,351 @@
         }
       }
     },
+    "/imports/v1/identify": {
+      "post": {
+        "summary": "Identify the species in a photo file, without importing it",
+        "description": "Body `{ path, lat?, lon?, takenAt? }`: an absolute path to a photo Lifer can read (on the desktop app any file on the computer; on a server only inside its library folders, else 403 `path_not_allowed`). Ranks it as an import does, from the file's own GPS region and capture time; `lat`, `lon` and `takenAt` (camera clock, no zone) fill in what the file lacks. `suggestions` are best first, each with `confident`, `matchPercent`, `probably` (genus or family, on an unsure top pick) and `newForLifeList`. Writes nothing. 404 `file_not_found` when Lifer can't see the file, 415 `unreadable` for a format it can't read (send a JPEG to /imports/v1/identify/upload instead), 409 `models_not_ready` until the species-matching model is downloaded. `identify` or `imports.write`.",
+        "tags": ["identify"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "identify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Absolute file path" },
+                  "lat": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90,
+                    "description": "Used when the file has no GPS"
+                  },
+                  "lon": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180,
+                    "description": "Used when the file has no GPS"
+                  },
+                  "takenAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?",
+                    "description": "Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone; used when the file has none"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["suggestions", "notWildlife", "regionId", "takenAt"],
+                  "properties": {
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "scientific_name", "common_name", "score", "source", "newForLifeList"],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "scientific_name": { "type": "string" },
+                          "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "score": { "type": "number" },
+                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "confident": { "type": "boolean" },
+                          "matchPercent": { "type": "number" },
+                          "probably": {
+                            "type": "object",
+                            "required": ["rank", "name", "taxonClass"],
+                            "properties": {
+                              "rank": { "enum": ["genus", "family"] },
+                              "name": { "type": "string", "description": "Scientific name of the genus or family" },
+                              "taxonClass": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "The top candidate's catalog class, e.g. amphibia"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "additionalProperties": true,
+                            "description": "Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog'"
+                          },
+                          "newForLifeList": {
+                            "type": "boolean",
+                            "description": "No photo of this species is on your life list yet"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "description": "Best first, up to 5, as an import ranks them"
+                    },
+                    "notWildlife": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["looksLike"],
+                          "properties": { "looksLike": { "type": "string" } },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "regionId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "The region ranked for, from the photo's GPS; null ranks without one"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "takenAt": {
+                      "anyOf": [
+                        { "type": "string", "description": "The capture time ranked with (camera clock)" },
+                        { "type": "null" }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the identify scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/v1/identify/confirm": {
+      "post": {
+        "summary": "Tell Lifer the species you confirmed for photos it already has",
+        "description": "Body `{ photos: [{ path, takenAt?, speciesId }] }`, up to 500. Each is matched to Lifer's photo of the same file path, else the one photo of that file name taken within a day of `takenAt`. `status` per photo: `confirmed` (Lifer had that species; a suggestion becomes confirmed), `changed` (Lifer's own suggestion was replaced), `differs` (you confirmed another species in Lifer, which is left as it is; `liferSpecies` names it) or `not_in_lifer`. Never imports a photo. Needs the `identify` scope: 403 `missing_scope` otherwise.",
+        "tags": ["identify"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "identify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["photos"],
+                "properties": {
+                  "photos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["path", "speciesId"],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096,
+                          "description": "The photo's file path"
+                        },
+                        "takenAt": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?",
+                          "description": "Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone"
+                        },
+                        "speciesId": { "type": "string", "format": "uuid" }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 500
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["results"],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "status", "captureId", "liferSpecies"],
+                        "properties": {
+                          "path": { "type": "string" },
+                          "status": {
+                            "enum": ["confirmed", "changed", "differs", "not_in_lifer"],
+                            "description": "confirmed: Lifer had this species; changed: Lifer's own suggestion was replaced; differs: you confirmed another species in Lifer, left as it is; not_in_lifer: Lifer doesn't have the photo"
+                          },
+                          "captureId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                          "liferSpecies": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "With differs: the species Lifer has, common name first"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the identify scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/v1/identify/upload": {
+      "post": {
+        "summary": "Identify the species in an uploaded photo, without importing it",
+        "description": "Multipart: a `file` part (a JPEG works everywhere) and optional `lat`, `lon` and `takenAt` fields, used when the file has none. Answers as POST /imports/v1/identify; the upload is deleted once ranked. `identify` or `imports.write`.",
+        "tags": ["identify"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "identify",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["suggestions", "notWildlife", "regionId", "takenAt"],
+                  "properties": {
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "scientific_name", "common_name", "score", "source", "newForLifeList"],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "scientific_name": { "type": "string" },
+                          "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "score": { "type": "number" },
+                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "confident": { "type": "boolean" },
+                          "matchPercent": { "type": "number" },
+                          "probably": {
+                            "type": "object",
+                            "required": ["rank", "name", "taxonClass"],
+                            "properties": {
+                              "rank": { "enum": ["genus", "family"] },
+                              "name": { "type": "string", "description": "Scientific name of the genus or family" },
+                              "taxonClass": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "The top candidate's catalog class, e.g. amphibia"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "additionalProperties": true,
+                            "description": "Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog'"
+                          },
+                          "newForLifeList": {
+                            "type": "boolean",
+                            "description": "No photo of this species is on your life list yet"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "description": "Best first, up to 5, as an import ranks them"
+                    },
+                    "notWildlife": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["looksLike"],
+                          "properties": { "looksLike": { "type": "string" } },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "regionId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "The region ranked for, from the photo's GPS; null ranks without one"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "takenAt": {
+                      "anyOf": [
+                        { "type": "string", "description": "The capture time ranked with (camera clock)" },
+                        { "type": "null" }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the identify scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/imports/v1/jobs/{id}": {
       "get": {
         "summary": "Progress of a folder import",
@@ -25170,10 +25516,17 @@
                   "scopes": {
                     "type": "array",
                     "items": {
-                      "enum": ["userdata.read", "userdata.write", "imports.write", "opendata.read", "host.preference"]
+                      "enum": [
+                        "userdata.read",
+                        "userdata.write",
+                        "imports.write",
+                        "identify",
+                        "opendata.read",
+                        "host.preference"
+                      ]
                     },
                     "minItems": 1,
-                    "maxItems": 5
+                    "maxItems": 6
                   }
                 },
                 "additionalProperties": false
@@ -25678,10 +26031,17 @@
                   "scopes": {
                     "type": "array",
                     "items": {
-                      "enum": ["userdata.read", "userdata.write", "imports.write", "opendata.read", "host.preference"]
+                      "enum": [
+                        "userdata.read",
+                        "userdata.write",
+                        "imports.write",
+                        "identify",
+                        "opendata.read",
+                        "host.preference"
+                      ]
                     },
                     "minItems": 1,
-                    "maxItems": 5
+                    "maxItems": 6
                   },
                   "ticket": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                   "code": { "type": "string", "pattern": "^[0-9]{6}$" },
@@ -25777,10 +26137,17 @@
                   "scopes": {
                     "type": "array",
                     "items": {
-                      "enum": ["userdata.read", "userdata.write", "imports.write", "opendata.read", "host.preference"]
+                      "enum": [
+                        "userdata.read",
+                        "userdata.write",
+                        "imports.write",
+                        "identify",
+                        "opendata.read",
+                        "host.preference"
+                      ]
                     },
                     "minItems": 1,
-                    "maxItems": 5
+                    "maxItems": 6
                   }
                 },
                 "additionalProperties": false

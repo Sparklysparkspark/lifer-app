@@ -30,6 +30,9 @@ export const API_KEY_SCOPES = [
   "userdata.read",
   "userdata.write",
   "imports.write",
+  // Naming the species in a photo without importing it, and settling it on photos Lifer already has
+  // (imports/identifyRoutes.ts).
+  "identify",
   "opendata.read",
   // A connected app's "open inside Lifer" preference and asking Lifer to open it (plugins/hostPreference.ts).
   // Not offered on the API keys page.

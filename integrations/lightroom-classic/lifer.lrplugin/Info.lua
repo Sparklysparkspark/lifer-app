@@ -6,6 +6,7 @@ return {
   LrPluginInfoProvider = "PluginInfo.lua",
   LrLibraryMenuItems = {
     { title = "Tag selection with a Lifer species...", file = "TagSelection.lua", enabledWhen = "photosSelected" },
+    { title = "Identify with Lifer...", file = "Identify.lua", enabledWhen = "photosSelected" },
     { title = "Send selection to Lifer...", file = "SendSelection.lua", enabledWhen = "photosSelected" },
     { title = "Connect to Lifer...", file = "Connect.lua" },
   },

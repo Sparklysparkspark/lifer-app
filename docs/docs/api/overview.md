@@ -37,21 +37,22 @@ the header `x-lifer-client: 1` and come from Lifer's own site. Anything else get
 login. Requests with `x-api-key` skip this check entirely, so scripts using a key don't need the
 extra header.
 
-| Scope                        | Allows                                                                                                                                                                                                                           |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `photos.read`                | The photo feed (`GET /captures`), image files (thumbnails, display images, originals, RAWs, videos) and [smart tag suggestions](#smart-tags)                                                                                     |
-| `photos.write`               | Importing photos (`POST /uploads`, [resumable uploads](#large-files)) and editing them: species, extra species, rating, tags, capture time, location, life stage, sex, plumage and morph, and [smart tag](#smart-tags) decisions |
-| `collection.read`            | The life list and its summary counts, and the species you added to checklists yourself                                                                                                                                           |
-| `collection.write`           | Adding species to region checklists yourself, and removing them again                                                                                                                                                            |
-| `gallery.read`               | The gallery listing, content search, similar-photo groups and the map                                                                                                                                                            |
-| `species.read`               | Species search and details, reference photos                                                                                                                                                                                     |
-| `stats.read`                 | Statistics, including the life list as CSV                                                                                                                                                                                       |
-| `trips.read`                 | Trips and their photos                                                                                                                                                                                                           |
-| `album.read` / `album.write` | Reading and managing albums, smart albums and their rules, smart album suggestions and pinned Gallery filters                                                                                                                    |
-| `share.read` / `share.write` | Reading, creating and revoking album share links                                                                                                                                                                                 |
-| `userdata.read`              | Your own data for companion apps: the species you photographed, marked seen or made targets (`GET /userdata/v1/species`), and display images of your own photos. Never catalog data                                              |
-| `imports.write`              | Importing new photos from a companion app, and adding species to the photos that key imported                                                                                                                                    |
-| `opendata.read`              | The species lists of the regions you installed (`/opendata/v1/regions`), your lists from iNaturalist as definitions only (`/opendata/v1/species-lists`), species you added by hand as facts only (`/opendata/v1/added-species`), and reference vectors whose photos are CC0 or CC BY, with attribution   |
+| Scope                        | Allows                                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `photos.read`                | The photo feed (`GET /captures`), image files (thumbnails, display images, originals, RAWs, videos) and [smart tag suggestions](#smart-tags)                                                                                                                                                           |
+| `photos.write`               | Importing photos (`POST /uploads`, [resumable uploads](#large-files)) and editing them: species, extra species, rating, tags, capture time, location, life stage, sex, plumage and morph, and [smart tag](#smart-tags) decisions                                                                       |
+| `collection.read`            | The life list and its summary counts, and the species you added to checklists yourself                                                                                                                                                                                                                 |
+| `collection.write`           | Adding species to region checklists yourself, and removing them again                                                                                                                                                                                                                                  |
+| `gallery.read`               | The gallery listing, content search, similar-photo groups and the map                                                                                                                                                                                                                                  |
+| `species.read`               | Species search and details, reference photos                                                                                                                                                                                                                                                           |
+| `stats.read`                 | Statistics, including the life list as CSV                                                                                                                                                                                                                                                             |
+| `trips.read`                 | Trips and their photos                                                                                                                                                                                                                                                                                 |
+| `album.read` / `album.write` | Reading and managing albums, smart albums and their rules, smart album suggestions and pinned Gallery filters                                                                                                                                                                                          |
+| `share.read` / `share.write` | Reading, creating and revoking album share links                                                                                                                                                                                                                                                       |
+| `userdata.read`              | Your own data for companion apps: the species you photographed, marked seen or made targets (`GET /userdata/v1/species`), and display images of your own photos. Never catalog data                                                                                                                    |
+| `imports.write`              | Importing new photos from a companion app, and adding species to the photos that key imported                                                                                                                                                                                                          |
+| `identify`                   | Naming the species in a photo without importing it (`identify` or `imports.write`), and telling Lifer the species you confirmed for photos it already has. Never imports or changes a species you confirmed in Lifer                                                                                   |
+| `opendata.read`              | The species lists of the regions you installed (`/opendata/v1/regions`), your lists from iNaturalist as definitions only (`/opendata/v1/species-lists`), species you added by hand as facts only (`/opendata/v1/added-species`), and reference vectors whose photos are CC0 or CC BY, with attribution |
 
 ## Conventions
 
@@ -285,6 +286,16 @@ the file for two hours and returns a `stagedId`: import it with `POST /api/uploa
 A `410` means the kept copy has expired; send the file instead.
 
 To check a file you sent as a [resumable upload](#large-files), send `uploadId` instead of `file`, then import it with the same `uploadId`.
+
+### `POST /api/imports/v1/identify` (identify or imports.write): naming a species without importing
+
+Send `{ "path": "/Users/me/Pictures/IMG_0001.CR3" }` for a file on the same computer as the Lifer
+app (on a server, only inside its library folders), or the photo itself as a `file` part to
+`POST /api/imports/v1/identify/upload`. Add `lat`, `lon` and `takenAt` (camera clock, no zone) to fill
+in what the file lacks. The answer's `suggestions` are ranked as an import ranks them, each with
+`confident`, `matchPercent`, `probably` and `newForLifeList`. Nothing is kept.
+`POST /api/imports/v1/identify/confirm` (identify only) then tells Lifer the species you chose for
+photos it already has; it never imports one, and never changes a species you confirmed in Lifer.
 
 ### Uploading large files (photos.write or imports.write) {#large-files}
 
