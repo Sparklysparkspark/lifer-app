@@ -41,7 +41,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, createGzip } from "node:zlib";
 import { parseArgs } from "node:util";
-import duckdb from "duckdb";
+import { DuckDBInstance } from "@duckdb/node-api";
 import sharp from "sharp";
 import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
 import { httpFetch } from "@lifer/core/lib/http.js";
@@ -195,12 +195,15 @@ async function downloadMetadata(name: string, refresh: boolean): Promise<string>
 
 // ---- 2. candidate index --------------------------------------------------------------------
 
-function duck(file: string) {
-  const db = new duckdb.Database(file);
-  const run = (sql: string) => new Promise<void>((ok, fail) => db.exec(sql, (e) => (e ? fail(e) : ok())));
-  const all = <T>(sql: string) =>
-    new Promise<T[]>((ok, fail) => db.all(sql, (e: Error | null, rows: unknown[]) => (e ? fail(e) : ok(rows as T[]))));
-  const close = () => new Promise<void>((ok) => db.close(() => ok()));
+async function duck(file: string) {
+  const instance = await DuckDBInstance.create(file);
+  const conn = await instance.connect();
+  const run = async (sql: string) => void (await conn.run(sql));
+  const all = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJS() as T[];
+  const close = async () => {
+    conn.closeSync();
+    instance.closeSync();
+  };
   return { run, all, close };
 }
 
@@ -211,7 +214,7 @@ async function buildIndex(files: Record<string, string>): Promise<void> {
   if (existsSync(CANDIDATES)) return;
   log("index: building the candidate index (one-time, a few minutes)");
   const dbFile = path.join(OUT_DIR, "index.duckdb");
-  const db = duck(dbFile);
+  const db = await duck(dbFile);
   // Each table survives a crash, so a rerun continues at the first missing one.
   await db.run(`
     SET memory_limit='6GB'; SET threads=4; SET preserve_insertion_order=false;
@@ -464,7 +467,7 @@ async function main() {
       (a, b) => order.indexOf(a.group) - order.indexOf(b.group) || a.scientificName.localeCompare(b.scientificName),
     );
 
-  const db = duck(":memory:");
+  const db = await duck(":memory:");
   const taxa = await db.all<{ taxon_id: number; taxon_name: string }>(
     `SELECT DISTINCT taxon_id, taxon_name FROM '${CANDIDATES}'`,
   );

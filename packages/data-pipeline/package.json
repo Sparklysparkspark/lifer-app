@@ -52,10 +52,10 @@
     "label-smart-tags": "tsx src/scripts/label-smart-tags.ts"
   },
   "dependencies": {
+    "@duckdb/node-api": "^2.0.1-r.1",
     "@lifer/core": "*",
     "@lifer/shared": "*",
     "dotenv": "^18.0.10",
-    "duckdb": "^1.4.4",
     "exceljs": "^4.4.0",
     "onnxruntime-node": "^1.29.0",
     "pg": "^8.23.1",

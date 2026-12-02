@@ -646,6 +646,16 @@ npm	@csstools/css-color-parser	MIT
 npm	@csstools/css-parser-algorithms	MIT
 npm	@csstools/css-tokenizer	MIT
 npm	@derhuerst/http-basic	MIT
+npm	@duckdb/node-api	MIT
+npm	@duckdb/node-bindings	MIT
+npm	@duckdb/node-bindings-darwin-arm64	MIT
+npm	@duckdb/node-bindings-darwin-x64	MIT
+npm	@duckdb/node-bindings-linux-arm64	MIT
+npm	@duckdb/node-bindings-linux-arm64-musl	MIT
+npm	@duckdb/node-bindings-linux-x64	MIT
+npm	@duckdb/node-bindings-linux-x64-musl	MIT
+npm	@duckdb/node-bindings-win32-arm64	MIT
+npm	@duckdb/node-bindings-win32-x64	MIT
 npm	@emnapi/core	MIT
 npm	@emnapi/runtime	MIT
 npm	@emnapi/wasi-threads	MIT
@@ -798,7 +808,6 @@ npm	@inquirer/select	MIT
 npm	@inquirer/type	MIT
 npm	@ioredis/commands	MIT
 npm	@isaacs/cliui	ISC
-npm	@isaacs/fs-minipass	ISC
 npm	@isaacs/nonrecursive-glob-match	BlueOak-1.0.0
 npm	@isaacs/ttlcache	ISC
 npm	@istanbuljs/load-nyc-config	ISC
@@ -835,7 +844,6 @@ npm	@keyv/bigmap	MIT
 npm	@keyv/serialize	MIT
 npm	@lukeed/ms	MIT
 npm	@mapbox/jsonlint-lines-primitives	MIT
-npm	@mapbox/node-pre-gyp	BSD-3-Clause
 npm	@mapbox/point-geometry	ISC
 npm	@mapbox/tiny-sdf	BSD-2-Clause
 npm	@mapbox/unitbezier	BSD-2-Clause
@@ -870,8 +878,6 @@ npm	@noxcturnal/noxcturnal-linux-x64-gnu	MIT
 npm	@noxcturnal/noxcturnal-linux-x64-musl	MIT
 npm	@noxcturnal/noxcturnal-win32-arm64-msvc	MIT
 npm	@noxcturnal/noxcturnal-win32-x64-msvc	MIT
-npm	@npmcli/agent	ISC
-npm	@npmcli/fs	ISC
 npm	@oxc-project/types	MIT
 npm	@parcel/watcher	MIT
 npm	@parcel/watcher-android-arm64	MIT
@@ -1079,7 +1085,6 @@ npm	@vitest/istanbul-lib-report	MIT
 npm	@vitest/mocker	MIT
 npm	@vitest/spy	MIT
 npm	@xmldom/xmldom	MIT
-npm	abbrev	ISC
 npm	abstract-logging	MIT
 npm	accepts	MIT
 npm	acorn	MIT
@@ -1147,7 +1152,6 @@ npm	buffer-from	MIT
 npm	buffer-indexof-polyfill	MIT
 npm	buffers	UNKNOWN
 npm	bytes	MIT
-npm	cacache	ISC
 npm	cacheable	MIT
 npm	call-bind-apply-helpers	MIT
 npm	call-bound	MIT
@@ -1161,7 +1165,6 @@ npm	chalk	MIT
 npm	change-case	MIT
 npm	char-regex	MIT
 npm	chardet	MIT
-npm	chownr	BlueOak-1.0.0
 npm	ci-info	MIT
 npm	cjs-module-lexer	MIT
 npm	cli-cursor	MIT
@@ -1186,7 +1189,6 @@ npm	compression	MIT
 npm	concat-map	MIT
 npm	concat-stream	MIT
 npm	connect	MIT
-npm	consola	MIT
 npm	content-disposition	MIT
 npm	content-type	MIT
 npm	convert-source-map	MIT
@@ -1235,7 +1237,6 @@ npm	diff-match-patch	Apache-2.0
 npm	dnssd-advertise	MIT
 npm	dom-accessibility-api	MIT
 npm	dotenv	BSD-2-Clause
-npm	duckdb	MIT
 npm	dunder-proto	MIT
 npm	duplexer2	BSD-3-Clause
 npm	earcut	ISC
@@ -1246,13 +1247,11 @@ npm	emittery	MIT
 npm	emoji-regex	MIT
 npm	empathic	MIT
 npm	encodeurl	MIT
-npm	encoding	MIT
 npm	end-of-stream	MIT
 npm	enhanced-resolve	MIT
 npm	entities	BSD-2-Clause
 npm	env-paths	MIT
 npm	environment	MIT
-npm	err-code	MIT
 npm	error-ex	MIT
 npm	error-stack-parser	MIT
 npm	es-define-property	MIT
@@ -1357,7 +1356,6 @@ npm	foreground-child	ISC
 npm	forwarded	MIT
 npm	fresh	MIT
 npm	fs-constants	MIT
-npm	fs-minipass	ISC
 npm	fs.realpath	ISC
 npm	fsevents	MIT
 npm	fstream	ISC
@@ -1394,7 +1392,6 @@ npm	hosted-git-info	ISC
 npm	html-encoding-sniffer	MIT
 npm	html-escaper	MIT
 npm	html-parse-stringify	MIT
-npm	http-cache-semantics	BSD-2-Clause
 npm	http-errors	MIT
 npm	http-proxy-agent	MIT
 npm	http-response-object	MIT
@@ -1438,7 +1435,7 @@ npm	is-stream	MIT
 npm	is-unicode-supported	MIT
 npm	is-wsl	MIT
 npm	isarray	MIT
-npm	isexe	BlueOak-1.0.0 ; ISC
+npm	isexe	ISC
 npm	istanbul-lib-coverage	BSD-3-Clause
 npm	istanbul-lib-instrument	BSD-3-Clause
 npm	istanbul-lib-report	BSD-3-Clause
@@ -1553,7 +1550,6 @@ npm	lz-string	MIT
 npm	magic-string	MIT
 npm	magicast	MIT
 npm	make-dir	MIT
-npm	make-fetch-happen	ISC
 npm	makeerror	BSD-3-Clause
 npm	maplibre-gl	BSD-3-Clause
 npm	matcher	MIT
@@ -1585,13 +1581,7 @@ npm	min-indent	MIT
 npm	minimalistic-assert	ISC
 npm	minimatch	BlueOak-1.0.0 ; ISC
 npm	minimist	MIT
-npm	minipass	BlueOak-1.0.0 ; ISC
-npm	minipass-collect	ISC
-npm	minipass-fetch	MIT
-npm	minipass-flush	BlueOak-1.0.0
-npm	minipass-pipeline	ISC
-npm	minipass-sized	ISC
-npm	minizlib	MIT
+npm	minipass	BlueOak-1.0.0
 npm	mkdirp	MIT
 npm	ms	MIT
 npm	multitars	MIT
@@ -1606,12 +1596,9 @@ npm	napi-postinstall	MIT
 npm	natural-compare	MIT
 npm	negotiator	MIT
 npm	node-addon-api	MIT
-npm	node-fetch	MIT
 npm	node-forge	(BSD-3-Clause OR GPL-2.0)
-npm	node-gyp	MIT
 npm	node-int64	MIT
 npm	node-releases	MIT
-npm	nopt	ISC
 npm	normalize-path	MIT
 npm	noxcturnal	MIT
 npm	npm-package-arg	ISC
@@ -1638,7 +1625,6 @@ npm	optionator	MIT
 npm	ora	MIT
 npm	p-limit	MIT
 npm	p-locate	MIT
-npm	p-map	MIT
 npm	p-try	MIT
 npm	package-json-from-dist	BlueOak-1.0.0
 npm	pako	(MIT AND Zlib)
@@ -1695,7 +1681,6 @@ npm	process-nextick-args	MIT
 npm	process-warning	MIT
 npm	progress	MIT
 npm	promise	MIT
-npm	promise-retry	MIT
 npm	prompts	MIT
 npm	proper-lockfile	MIT
 npm	protobufjs	BSD-3-Clause
@@ -1793,9 +1778,6 @@ npm	simple-swizzle	MIT
 npm	sisteransi	MIT
 npm	slash	MIT
 npm	slugify	MIT
-npm	smart-buffer	MIT
-npm	socks	MIT
-npm	socks-proxy-agent	MIT
 npm	sonic-boom	MIT
 npm	source-map	BSD-3-Clause
 npm	source-map-js	BSD-3-Clause
@@ -1803,7 +1785,6 @@ npm	source-map-support	MIT
 npm	split2	ISC
 npm	sprintf-js	BSD-3-Clause
 npm	srvx	MIT
-npm	ssri	ISC
 npm	stack-generator	MIT
 npm	stack-utils	MIT
 npm	stackframe	MIT
@@ -1884,8 +1865,6 @@ npm	unicode-match-property-ecmascript	MIT
 npm	unicode-match-property-value-ecmascript	MIT
 npm	unicode-property-aliases-ecmascript	MIT
 npm	unicorn-magic	MIT
-npm	unique-filename	ISC
-npm	unique-slug	ISC
 npm	unpipe	MIT
 npm	unrs-resolver	MIT
 npm	unzipper	MIT
@@ -1932,7 +1911,7 @@ npm	xmlbuilder	MIT
 npm	xmlchars	MIT
 npm	xtend	MIT
 npm	y18n	ISC
-npm	yallist	BlueOak-1.0.0 ; ISC
+npm	yallist	ISC
 npm	yaml-ast-parser	Apache-2.0
 npm	yargs	MIT
 npm	yargs-parser	ISC

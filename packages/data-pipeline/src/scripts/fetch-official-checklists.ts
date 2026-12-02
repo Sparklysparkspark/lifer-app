@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import duckdb from "duckdb";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { pool } from "@lifer/core/db.js";
 import { httpFetch } from "@lifer/core/lib/http.js";
 
@@ -109,18 +109,21 @@ async function download(version: string, dir: string): Promise<void> {
   }
 }
 
-function duck() {
-  const db = new duckdb.Database(":memory:");
-  const all = <T>(sql: string) =>
-    new Promise<T[]>((ok, fail) => db.all(sql, (e: Error | null, rows: unknown[]) => (e ? fail(e) : ok(rows as T[]))));
-  const close = () => new Promise<void>((ok) => db.close(() => ok()));
+async function duck() {
+  const instance = await DuckDBInstance.create(":memory:");
+  const conn = await instance.connect();
+  const all = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJS() as T[];
+  const close = async () => {
+    conn.closeSync();
+    instance.closeSync();
+  };
   return { all, close };
 }
 
 const truthy = (v: unknown) => v === true || v === -1 || v === 1 || v === "-1" || v === "1";
 
 async function extractCountry(dir: string, cCode: string): Promise<OfficialRow[]> {
-  const db = duck();
+  const db = await duck();
   const p = (t: string) => `read_parquet('${path.join(dir, `${t}.parquet`)}')`;
   // FishBase stores country codes as zero-padded text ('392', '076'); compare as integers.
   const rows = await db.all<Record<string, unknown>>(`
@@ -274,7 +277,7 @@ export function matchOfficial(
 const PUBLISHED_EVIDENCE = "published-2026-10-08";
 
 async function compareCountry(dir: string, cCode: string, rows: OfficialRow[]): Promise<void> {
-  const db = duck();
+  const db = await duck();
   const [ref] = await db.all<{ name: string; iso3: string }>(
     `SELECT PAESE AS name, ISO3Alpha AS iso3 FROM read_parquet('${path.join(dir, "countref.parquet")}')
      WHERE TRY_CAST(C_Code AS INTEGER) = ${Number(cCode)}`,

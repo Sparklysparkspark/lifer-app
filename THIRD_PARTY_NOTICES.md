@@ -121,7 +121,7 @@ app don't include onnxruntime-node's own CUDA or TensorRT provider libraries.
 
 ### DuckDB
 
-- Component: [duckdb](https://github.com/duckdb/duckdb-node) 1.4.4
+- Component: [@duckdb/node-api](https://github.com/duckdb/duckdb-node-neo) 2.0.1
 - License: MIT
 - Used in: the maintainer's data-pipeline scripts (AVONET import, FishBase checks) only. It is not
   included in the Docker image or the desktop app.
