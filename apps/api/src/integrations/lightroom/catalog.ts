@@ -9,7 +9,7 @@ import { pool } from "@lifer/core/db.js";
 import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
 import { mapSmartRules } from "./smartRules.js";
-import type { AlbumChange, ChangeSet, LightroomFlag, PhotoChange, Unmapped } from "./types.js";
+import type { AlbumChange, CatalogTree, ChangeSet, LightroomFlag, PhotoChange, Scope, Unmapped } from "./types.js";
 
 const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the server room to answer
 
@@ -145,11 +145,195 @@ async function leftOutStems(userId: string): Promise<Set<string>> {
   return new Set(res.rows.map((r) => stemKey(r.path)));
 }
 
-/** Reads the catalogue at `file` and works out what it would change for this user's Lifer library. */
-export async function readCatalog(file: string, userId: string): Promise<ChangeSet> {
+interface Collection {
+  id: number;
+  name: string | null;
+  parent: number | null;
+  creationId: string | null;
+  content: string | null;
+}
+
+const kindOf = (c: Collection) => {
+  const id = c.creationId ?? "";
+  if (id.endsWith(".group")) return "set";
+  if (id.endsWith(".smart_collection")) return "smart";
+  if (id.endsWith(".quick_collection")) return "quick";
+  return id.endsWith(".collection") ? "collection" : "other";
+};
+
+async function loadCollections(db: DatabaseSync) {
+  const collections = new Map<number, Collection>();
+  for await (const c of rowsOf<Collection>(
+    db,
+    `SELECT c.id_local AS id, c.name, c.parent, c.creationId, cc.content
+     FROM AgLibraryCollection c
+     LEFT JOIN AgLibraryCollectionContent cc ON cc.collection = c.id_local AND cc.owningModule LIKE '%smart_collection%'`,
+  ))
+    collections.set(c.id, c);
+  // A virtual copy in a collection stands for its master, the photo Lifer knows.
+  const members = new Map<number, number[]>();
+  for await (const m of rowsOf<{ collection: number; image: number }>(
+    db,
+    `SELECT ci.collection, COALESCE(i.masterImage, ci.image) AS image
+     FROM AgLibraryCollectionImage ci LEFT JOIN Adobe_images i ON i.id_local = ci.image`,
+  ))
+    members.set(m.collection, [...(members.get(m.collection) ?? []), m.image]);
+  return { collections, members };
+}
+
+const parentDir = (p: string) => p.replace(/[^/]+\/$/, "");
+
+/** The catalogue's folders and collections with their photo counts, for choosing what a read covers. */
+export async function readCatalogTree(file: string): Promise<CatalogTree> {
+  const { db, cleanup } = await openReadOnly(file);
+  try {
+    const folders = new Map<string, CatalogTree["folders"][number]>();
+    for await (const r of rowsOf<{ path: string; name: string | null }>(
+      db,
+      `SELECT absolutePath AS path, name FROM AgLibraryRootFolder WHERE absolutePath IS NOT NULL`,
+    ))
+      folders.set(pathKey(r.path), {
+        path: r.path,
+        parent: null,
+        name: r.name || r.path.replace(/\/$/, ""),
+        count: 0,
+        total: 0,
+      });
+    for await (const f of rowsOf<{ path: string; count: number }>(
+      db,
+      `SELECT r.absolutePath || COALESCE(fo.pathFromRoot, '') AS path, COUNT(i.id_local) AS count
+       FROM AgLibraryFolder fo
+       JOIN AgLibraryRootFolder r ON r.id_local = fo.rootFolder
+       LEFT JOIN AgLibraryFile f ON f.folder = fo.id_local
+       LEFT JOIN Adobe_images i ON i.rootFile = f.id_local AND i.masterImage IS NULL
+       WHERE r.absolutePath IS NOT NULL
+       GROUP BY fo.id_local`,
+    )) {
+      const known = folders.get(pathKey(f.path));
+      if (known) known.count += f.count;
+      else folders.set(pathKey(f.path), { path: f.path, parent: null, name: "", count: f.count, total: 0 });
+    }
+    // A folder's parent is its nearest listed ancestor: Lightroom can skip a level with no photos.
+    const parentOf = (p: string) => {
+      for (let up = parentDir(p); up && up !== p; p = up, up = parentDir(up)) {
+        const found = folders.get(pathKey(up));
+        if (found) return found;
+      }
+      return undefined;
+    };
+    for (const f of folders.values()) {
+      if (f.name) continue; // a root
+      const parent = parentOf(f.path);
+      f.parent = parent?.path ?? null;
+      f.name = f.path.slice(parent?.path.length ?? 0).replace(/\/$/, "") || f.path;
+    }
+    for (const f of folders.values())
+      for (let at: typeof f | undefined = f, depth = 0; at && depth < 200; depth++) {
+        at.total += f.count;
+        at = at.parent ? folders.get(pathKey(at.parent)) : undefined;
+      }
+
+    const { collections, members } = await loadCollections(db);
+    const masters = new Set<number>();
+    for await (const i of rowsOf<{ id: number }>(
+      db,
+      `SELECT id_local AS id FROM Adobe_images WHERE masterImage IS NULL`,
+    ))
+      masters.add(i.id);
+    const photos = new Map<number, Set<number>>();
+    let smartCollections = 0;
+    for (const c of collections.values()) {
+      if (kindOf(c) === "smart") smartCollections++;
+      if (kindOf(c) !== "collection" || !c.name?.trim()) continue;
+      const own = (members.get(c.id) ?? []).filter((id) => masters.has(id));
+      // Each set up the chain gains the collection's photos, so a set counts a photo once.
+      for (let at: Collection | undefined = c, depth = 0; at && depth < 20; depth++) {
+        const seen = photos.get(at.id) ?? new Set<number>();
+        for (const id of own) seen.add(id);
+        photos.set(at.id, seen);
+        at = at.parent ? collections.get(at.parent) : undefined;
+      }
+    }
+    const tree: CatalogTree["collections"] = [];
+    for (const c of collections.values())
+      if (photos.has(c.id) && (kindOf(c) === "set" || kindOf(c) === "collection"))
+        tree.push({
+          id: c.id,
+          parent: c.parent && photos.has(c.parent) ? c.parent : null,
+          name: c.name?.trim() || "",
+          set: kindOf(c) === "set",
+          count: photos.get(c.id)!.size,
+        });
+
+    const byName = (a: { name: string }, b: { name: string }) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    return { folders: [...folders.values()].sort(byName), collections: tree.sort(byName), smartCollections };
+  } finally {
+    db.close();
+    await cleanup();
+  }
+}
+
+/** Every collection id a chosen collection or set stands for. */
+function chosenCollections(collections: Map<number, Collection>, chosen: number[]): Set<number> {
+  const children = new Map<number, number[]>();
+  for (const c of collections.values()) if (c.parent) children.set(c.parent, [...(children.get(c.parent) ?? []), c.id]);
+  const out = new Set<number>();
+  const queue = [...chosen];
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    if (out.has(id)) continue;
+    out.add(id);
+    queue.push(...(children.get(id) ?? []));
+  }
+  return out;
+}
+
+const within = (outer: string, inner: string) => {
+  const o = pathKey(outer).replace(/\/?$/, "/");
+  return `${pathKey(inner)}/`.startsWith(o);
+};
+
+/** Folders to add for the photos not in Lifer: the chosen folder holding each, else its own, nested ones dropped. */
+export function foldersToAdd(files: string[], chosen: string[]): string[] {
+  const roots = chosen.map((f) => path.normalize(f).replace(/[\\/]+$/, ""));
+  const dirs = [
+    ...new Set(
+      files.map((f) => {
+        const dir = path.dirname(f);
+        return roots.find((r) => within(r, dir)) ?? dir;
+      }),
+    ),
+  ].sort((a, b) => (`${pathKey(a)}/` < `${pathKey(b)}/` ? -1 : 1));
+  // Sorted this way, a folder's subfolders follow it directly.
+  const kept: string[] = [];
+  for (const d of dirs) if (kept.length === 0 || !within(kept[kept.length - 1], d)) kept.push(d);
+  return kept;
+}
+
+/** Reads the catalogue at `file` and works out what it would change for this user's Lifer library,
+ *  for the photos in `scope` only (the whole catalogue when it chooses nothing). */
+export async function readCatalog(file: string, userId: string, scope?: Scope | null): Promise<ChangeSet> {
   const { db, cleanup } = await openReadOnly(file);
   try {
     const lifer = await liferIndex(userId);
+    const scoped = scope && (scope.folders.length > 0 || scope.collections.length > 0) ? scope : null;
+    const loaded = await loadCollections(db);
+    const fromCollections = new Set<number>();
+    if (scoped)
+      for (const id of chosenCollections(loaded.collections, scoped.collections))
+        for (const image of loaded.members.get(id) ?? []) fromCollections.add(image);
+    const folderKeys = (scoped?.folders ?? []).map((f) => pathKey(f).replace(/\/?$/, "/"));
+    const folderIn = new Map<string, boolean>();
+    const inFolders = (folder: string) => {
+      const key = pathKey(folder).replace(/\/?$/, "/");
+      let hit = folderIn.get(key);
+      if (hit === undefined) {
+        hit = folderKeys.some((k) => key === k || (scoped!.subfolders && key.startsWith(k)));
+        folderIn.set(key, hit);
+      }
+      return hit;
+    };
 
     // Keywords: each photo's names and their paths through the hierarchy.
     const keywords = new Map<number, { name: string; parent: number | null }>();
@@ -190,6 +374,8 @@ export async function readCatalog(file: string, userId: string): Promise<ChangeS
        LEFT JOIN AgLibraryIPTC ip ON ip.image = i.id_local
        WHERE i.masterImage IS NULL`,
     )) {
+      if (scoped && !fromCollections.has(row.id) && !inFolders(`${row.absolutePath ?? ""}${row.pathFromRoot ?? ""}`))
+        continue;
       const filePath = imagePath(row);
       const match = matchOf(lifer, filePath, row.captureTime);
       if (!match) notInLifer.push(filePath);
@@ -211,7 +397,7 @@ export async function readCatalog(file: string, userId: string): Promise<ChangeS
       });
     }
 
-    const { albums, unmapped } = await readCollections(db, byImage);
+    const { albums, unmapped } = mapCollections(loaded, byImage, scoped !== null);
     // Photos a folder import left out as not wildlife, and their RAWs, aren't waiting to be added.
     const leftOut = await leftOutStems(userId);
     const waiting = notInLifer.filter((p) => !leftOut.has(stemKey(p)));
@@ -220,6 +406,7 @@ export async function readCatalog(file: string, userId: string): Promise<ChangeS
       albums,
       unmapped,
       notInLifer: waiting,
+      addFolders: foldersToAdd(waiting, scoped?.folders ?? []),
       noWildlife: notInLifer.length - waiting.length,
       total: photos.length,
     };
@@ -229,32 +416,13 @@ export async function readCatalog(file: string, userId: string): Promise<ChangeS
   }
 }
 
-async function readCollections(
-  db: DatabaseSync,
+/** Collections as albums; in a scoped read, only those holding a photo in scope, and no smart ones,
+ *  since which photos those hold isn't in the catalogue. */
+function mapCollections(
+  { collections, members }: Awaited<ReturnType<typeof loadCollections>>,
   byImage: Map<number, { path: string; captureId: string | null }>,
-): Promise<{ albums: AlbumChange[]; unmapped: Unmapped[] }> {
-  interface Collection {
-    id: number;
-    name: string | null;
-    parent: number | null;
-    creationId: string | null;
-    content: string | null;
-  }
-  const collections = new Map<number, Collection>();
-  for await (const c of rowsOf<Collection>(
-    db,
-    `SELECT c.id_local AS id, c.name, c.parent, c.creationId, cc.content
-     FROM AgLibraryCollection c
-     LEFT JOIN AgLibraryCollectionContent cc ON cc.collection = c.id_local AND cc.owningModule LIKE '%smart_collection%'`,
-  ))
-    collections.set(c.id, c);
-  const members = new Map<number, number[]>();
-  for await (const m of rowsOf<{ collection: number; image: number }>(
-    db,
-    `SELECT collection, image FROM AgLibraryCollectionImage`,
-  ))
-    members.set(m.collection, [...(members.get(m.collection) ?? []), m.image]);
-
+  scoped: boolean,
+): { albums: AlbumChange[]; unmapped: Unmapped[] } {
   const setPath = (c: Collection): string[] => {
     const names: string[] = [];
     for (
@@ -270,9 +438,12 @@ async function readCollections(
   const unmapped: Unmapped[] = [];
   for (const c of collections.values()) {
     const name = c.name?.trim();
-    const kind = c.creationId ?? "";
-    if (!name || kind.endsWith(".group") || kind.endsWith(".quick_collection")) continue;
-    if (kind.endsWith(".smart_collection")) {
+    const kind = kindOf(c);
+    if (!name || kind === "set" || kind === "quick") continue;
+    // byImage holds only photos in scope.
+    const images = [...new Set(members.get(c.id))].flatMap((id) => (byImage.has(id) ? [byImage.get(id)!] : []));
+    if (scoped && images.length === 0) continue;
+    if (kind === "smart") {
       try {
         const mapped = c.content ? mapSmartRules(parseLuaTable(c.content)) : { reason: "It has no rules" };
         if ("rules" in mapped) albums.push({ name, path: setPath(c), captureIds: [], missing: 0, rules: mapped.rules });
@@ -280,8 +451,7 @@ async function readCollections(
       } catch (err) {
         unmapped.push({ kind: "smartCollection", name, reason: (err as Error).message });
       }
-    } else if (kind.endsWith(".collection")) {
-      const images = (members.get(c.id) ?? []).flatMap((id) => (byImage.has(id) ? [byImage.get(id)!] : []));
+    } else if (kind === "collection") {
       const captureIds = [...new Set(images.flatMap((i) => (i.captureId ? [i.captureId] : [])))];
       albums.push({ name, path: setPath(c), captureIds, missing: images.length - captureIds.length, rules: null });
     } else

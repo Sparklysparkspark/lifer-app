@@ -94,6 +94,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
       ],
       unmapped: [],
       notInLifer: [],
+      addFolders: [],
       noWildlife: 0,
       total: 2,
     };
@@ -117,6 +118,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
       albums: [],
       unmapped: [],
       notInLifer: [],
+      addFolders: [],
       noWildlife: 0,
       total: 1,
     };

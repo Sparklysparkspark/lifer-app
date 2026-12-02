@@ -5,12 +5,27 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import cookie from "@fastify/cookie";
+import Fastify, { type FastifyInstance, type LightMyRequestResponse } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000921";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000922";
+const TOKEN = "lifer_test_lrcat_scope_921";
+
+// Two years of folders beside the pond, and a People collection; Pond also holds a bird photo.
+const MORE = `
+  INSERT INTO AgLibraryFolder VALUES (2, '', 1), (3, '2025/Animals/', 1), (4, '2025/Animals/birds/', 1), (5, '2025/people/', 1);
+  INSERT INTO AgLibraryFile VALUES (5, 'A1', 'CR3', 3), (6, 'B1', 'CR3', 4), (7, 'P1', 'CR3', 5);
+  INSERT INTO Adobe_images VALUES
+    (5, 4, 0, NULL, '2025-01-01T10:00:00', 5, NULL),
+    (6, 4, 0, NULL, '2025-01-02T10:00:00', 6, NULL),
+    (7, 4, 0, NULL, '2025-01-03T10:00:00', 7, NULL);
+  INSERT INTO AgLibraryCollection VALUES (5, 'People', NULL, 'com.adobe.ag.library.collection');
+  INSERT INTO AgLibraryCollectionImage VALUES (4, 2, 6), (5, 5, 7);
+`;
 
 const SCHEMA = `
   CREATE TABLE AgLibraryRootFolder (id_local INTEGER PRIMARY KEY, absolutePath TEXT, name TEXT);
@@ -33,6 +48,8 @@ describe.skipIf(!url)("readCatalog", () => {
   let db: pg.Pool;
   let dir: string;
   let readCatalog: typeof import("./catalog.js").readCatalog;
+  let readCatalogTree: typeof import("./catalog.js").readCatalogTree;
+  let app: FastifyInstance;
   let capture1: string;
   let capture2: string;
 
@@ -68,10 +85,12 @@ describe.skipIf(!url)("readCatalog", () => {
 
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
+    process.env.SINGLE_USER_MODE = "1";
     dir = mkdtempSync(path.join(tmpdir(), "lifer-lrcat-test-"));
     db = new pg.Pool({ connectionString: url });
-    ({ readCatalog } = await import("./catalog.js"));
+    ({ readCatalog, readCatalogTree } = await import("./catalog.js"));
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_scope:${USER}:%`]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'lrcat@test', 'x')`, [USER]);
     await db.query(
@@ -93,10 +112,27 @@ describe.skipIf(!url)("readCatalog", () => {
     // Same path as Lightroom's (different letter case), and the same file moved to another folder.
     capture1 = await insert("lr-1", "/Photos/2024/pond/img_0001.cr3", "2024-05-01T10:20:30Z", 2);
     capture2 = await insert("lr-2", "/elsewhere/IMG_0002.CR3", "2024-05-01T10:21:00Z", null);
+
+    const { hashToken } = await import("../../auth/session.js");
+    const { SESSION_COOKIE_NAME } = await import("@lifer/core/config.js");
+    const { lightroomRoutes } = await import("./routes.js");
+    await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
+      hashToken(TOKEN),
+      USER,
+    ]);
+    app = Fastify();
+    await app.register(cookie);
+    await app.register(lightroomRoutes, { prefix: "/api" });
+    await app.ready();
+    call = (method, url, payload) =>
+      app.inject({ method, url, payload: payload as object, cookies: { [SESSION_COOKIE_NAME]: TOKEN } });
   });
+  let call: (method: "GET" | "POST", url: string, payload?: unknown) => Promise<LightMyRequestResponse>;
 
   afterAll(async () => {
+    await app?.close();
     if (db) {
+      await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_scope:${USER}:%`]);
       await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
       await db.end();
@@ -168,6 +204,84 @@ describe.skipIf(!url)("readCatalog", () => {
     expect({ hash: sha(file), mtime: statSync(file).mtimeMs }).toEqual(before);
   });
 
+  it("lists folders and collections with photo counts, smart collections only counted", async () => {
+    const file = path.join(dir, "tree.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    const tree = await readCatalogTree(file);
+    const folder = (p: string) => tree.folders.find((f) => f.path === p);
+    expect(tree.folders).toHaveLength(5);
+    expect(folder("/photos/")).toEqual({ path: "/photos/", parent: null, name: "photos", count: 0, total: 6 });
+    expect(folder("/photos/2024/pond/")).toMatchObject({ parent: "/photos/", name: "2024/pond", count: 3, total: 3 });
+    expect(folder("/photos/2025/Animals/")).toMatchObject({ name: "2025/Animals", count: 1, total: 2 });
+    expect(folder("/photos/2025/Animals/birds/")).toMatchObject({ parent: "/photos/2025/Animals/", name: "birds" });
+    expect(tree.collections).toEqual(
+      expect.arrayContaining([
+        { id: 1, parent: null, name: "Trips", set: true, count: 4 },
+        { id: 2, parent: 1, name: "Pond", set: false, count: 4 },
+        { id: 5, parent: null, name: "People", set: false, count: 1 },
+      ]),
+    );
+    expect(tree.collections).toHaveLength(3);
+    expect(tree.smartCollections).toBe(2);
+  });
+
+  it("reads only the chosen folders, with or without their subfolders", async () => {
+    const file = path.join(dir, "folders.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    // Letter case and a missing trailing slash don't matter.
+    const scope = { folders: ["/PHOTOS/2025/animals"], subfolders: true, collections: [] };
+    const set = await readCatalog(file, USER, scope);
+    expect(set.total).toBe(2);
+    expect(set.notInLifer.map((p) => path.basename(p))).toEqual(["A1.CR3", "B1.CR3"]);
+    expect(set.addFolders).toEqual([path.normalize("/PHOTOS/2025/animals")]);
+    // Only collections holding a photo in scope, and no smart ones.
+    expect(set.albums).toEqual([{ name: "Pond", path: ["Trips"], captureIds: [], missing: 1, rules: null }]);
+    expect(set.unmapped).toEqual([]);
+    expect((await readCatalog(file, USER, { ...scope, subfolders: false })).total).toBe(1);
+  });
+
+  it("reads the union of chosen collections and folders", async () => {
+    const file = path.join(dir, "union.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    const set = await readCatalog(file, USER, {
+      folders: ["/photos/2025/people/"],
+      subfolders: false,
+      collections: [1], // the Trips set, so Pond
+    });
+    expect(set.total).toBe(5);
+    expect(set.albums.map((a) => [a.name, a.captureIds.length, a.missing])).toEqual([
+      ["Pond", 2, 2],
+      ["People", 0, 1],
+    ]);
+    expect(set.addFolders).toEqual(
+      ["/photos/2024/pond", "/photos/2025/Animals/birds", "/photos/2025/people"].map((p) => path.normalize(p)),
+    );
+    // Nothing chosen is the whole catalogue.
+    expect((await readCatalog(file, USER, { folders: [], subfolders: true, collections: [] })).total).toBe(6);
+  });
+
+  it("remembers the scope per catalogue and reads with it", async () => {
+    const file = path.join(dir, "remembered.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    expect((await call("POST", "/api/lightroom/tree", { path: file })).json()).toMatchObject({
+      scope: null,
+      smartCollections: 2,
+    });
+    const scope = { folders: ["/photos/2025/people/"], subfolders: true, collections: [] };
+    expect((await call("POST", "/api/lightroom/preview", { path: file, scope })).statusCode).toBe(200);
+    let status: { running: boolean; result?: { preview: { total: number } } } = { running: true };
+    for (let i = 0; i < 100 && status.running; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      status = (await call("GET", "/api/lightroom/preview")).json();
+    }
+    expect(status.result?.preview.total).toBe(1);
+    expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
+    // Another catalogue starts with the whole of it.
+    const other = path.join(dir, "other.lrcat");
+    build(other);
+    expect((await call("POST", "/api/lightroom/tree", { path: other })).json().scope).toBeNull();
+  });
+
   it("reads a 100,000-photo catalogue well inside a minute", async () => {
     const file = path.join(dir, "big.lrcat");
     build(file, (lr) => {
@@ -183,6 +297,7 @@ describe.skipIf(!url)("readCatalog", () => {
     const started = Date.now();
     const set = await readCatalog(file, USER);
     expect(set.total).toBe(100_003);
+    expect((await readCatalogTree(file)).folders[0].total).toBe(100_003);
     expect(Date.now() - started).toBeLessThan(60_000);
   }, 120_000);
 });

@@ -19462,7 +19462,24 @@
               "schema": {
                 "type": "object",
                 "required": ["path"],
-                "properties": { "path": { "type": "string", "minLength": 1 } },
+                "properties": {
+                  "path": { "type": "string", "minLength": 1 },
+                  "scope": {
+                    "type": "object",
+                    "required": ["folders", "subfolders", "collections"],
+                    "properties": {
+                      "folders": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                        "maxItems": 10000
+                      },
+                      "subfolders": { "type": "boolean" },
+                      "collections": { "type": "array", "items": { "type": "integer" }, "maxItems": 10000 }
+                    },
+                    "additionalProperties": false,
+                    "description": "Nothing chosen means the whole catalogue"
+                  }
+                },
                 "additionalProperties": false
               }
             }
@@ -19500,6 +19517,102 @@
             "description": "OK",
             "content": {
               "application/json": { "schema": { "type": "object", "properties": {}, "additionalProperties": true } }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/lightroom/tree": {
+      "post": {
+        "summary": "POST /lightroom/tree",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": { "path": { "type": "string", "minLength": 1 } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["folders", "collections", "smartCollections", "scope"],
+                  "properties": {
+                    "folders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "parent", "name", "count", "total"],
+                        "properties": {
+                          "path": { "type": "string" },
+                          "parent": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "name": { "type": "string" },
+                          "count": { "type": "integer" },
+                          "total": { "type": "integer" }
+                        }
+                      }
+                    },
+                    "collections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "parent", "name", "set", "count"],
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "parent": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
+                          "name": { "type": "string" },
+                          "set": { "type": "boolean" },
+                          "count": { "type": "integer" }
+                        }
+                      }
+                    },
+                    "smartCollections": { "type": "integer" },
+                    "scope": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["folders", "subfolders", "collections"],
+                          "properties": {
+                            "folders": {
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                              "maxItems": 10000
+                            },
+                            "subfolders": { "type": "boolean" },
+                            "collections": { "type": "array", "items": { "type": "integer" }, "maxItems": 10000 }
+                          },
+                          "additionalProperties": false,
+                          "description": "Nothing chosen means the whole catalogue"
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
             }
           },
           "400": {

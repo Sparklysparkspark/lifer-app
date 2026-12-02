@@ -20,6 +20,8 @@ export interface Preview {
   total: number;
   matched: number;
   notInLifer: number;
+  /** Folders to add so those photos come into Lifer. */
+  addFolders: string[];
   /** Left out by a folder import as not wildlife. */
   noWildlife: number;
   groups: GroupPreview[];
@@ -112,6 +114,7 @@ export function buildPreview(cs: ChangeSet): Preview {
     total: cs.total,
     matched: here.length,
     notInLifer: cs.notInLifer.length,
+    addFolders: cs.addFolders,
     noWildlife: cs.noWildlife,
     groups: [
       row("ratings", ratings),

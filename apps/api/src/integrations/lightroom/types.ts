@@ -53,8 +53,29 @@ export interface ChangeSet {
   unmapped: Unmapped[];
   /** Lightroom photos whose files aren't in Lifer, for in-place import. */
   notInLifer: string[];
+  /** The folders to add for them: a chosen folder that holds them, else each one's own. */
+  addFolders: string[];
   /** Lightroom photos a folder import left out because they show no wildlife. */
   noWildlife: number;
-  /** Photos in the catalogue, virtual copies left out. */
+  /** Photos in the catalogue (or its scope), virtual copies left out. */
   total: number;
+}
+
+/** Which photos a read covers: those in any chosen folder or collection. Nothing chosen is the whole catalogue. */
+export interface Scope {
+  /** Lightroom's own folder paths ("/photos/2024/Animals/"). */
+  folders: string[];
+  /** A chosen folder brings its subfolders too. */
+  subfolders: boolean;
+  /** Collection and collection set ids; a set brings every collection in it. */
+  collections: number[];
+}
+
+export interface CatalogTree {
+  /** Root folders have no parent. Count is the folder's own photos; total adds its subfolders'. */
+  folders: { path: string; parent: string | null; name: string; count: number; total: number }[];
+  /** Hand-picked collections and the sets holding them, with photos counted once. */
+  collections: { id: number; parent: number | null; name: string; set: boolean; count: number }[];
+  /** Smart collections keep rules, not photos, in the catalogue, so they can't scope a read. */
+  smartCollections: number;
 }

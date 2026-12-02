@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
+import { pool } from "@lifer/core/db.js";
 import { assertAllowedPath } from "@lifer/core/lib/allowedPaths.js";
 import { log } from "@lifer/core/lib/log.js";
 import { requireAuth } from "../../auth/session.js";
@@ -10,9 +11,10 @@ import { desktopOnly } from "../../settings/requireDesktopMode.js";
 import { createJob } from "../../lib/job.js";
 import { Nullable, Ok, Open, replies, withSchemas } from "../../lib/schema.js";
 import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./apply.js";
-import { readCatalog } from "./catalog.js";
+import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
+import { readCatalog, readCatalogTree } from "./catalog.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
-import type { ChangeSet } from "./types.js";
+import type { ChangeSet, Scope } from "./types.js";
 
 type Read = { path: string; preview: Preview };
 
@@ -24,6 +26,40 @@ let cached: { path: string; userId: string; changes: ChangeSet } | null = null;
 
 const PathBody = Type.Object({ path: Type.String({ minLength: 1 }) }, { additionalProperties: false });
 const Job = Open({});
+const ScopeSchema = Type.Object(
+  {
+    folders: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 10_000 }),
+    subfolders: Type.Boolean(),
+    collections: Type.Array(Type.Integer(), { maxItems: 10_000 }),
+  },
+  { additionalProperties: false, description: "Nothing chosen means the whole catalogue" },
+);
+const Tree = Type.Object({
+  folders: Type.Array(
+    Type.Object({
+      path: Type.String(),
+      parent: Nullable(Type.String()),
+      name: Type.String(),
+      count: Type.Integer(),
+      total: Type.Integer(),
+    }),
+  ),
+  collections: Type.Array(
+    Type.Object({
+      id: Type.Integer(),
+      parent: Nullable(Type.Integer()),
+      name: Type.String(),
+      set: Type.Boolean(),
+      count: Type.Integer(),
+    }),
+  ),
+  smartCollections: Type.Integer(),
+  scope: Nullable(ScopeSchema),
+});
+
+// Remembered per catalogue, so a re-import covers the same photos.
+const scopeKey = (userId: string, file: string) => `lightroom_scope:${userId}:${file.toLowerCase()}`;
+const savedScope = (userId: string, file: string) => getInstallSetting<Scope>(pool, scopeKey(userId, file));
 
 function catalogPath(raw: string): string | null {
   const file = assertAllowedPath(raw);
@@ -35,15 +71,37 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
   const guard = { preValidation: [requireAuth, desktopOnly] };
 
   app.post(
+    "/lightroom/tree",
+    { ...guard, schema: { body: PathBody, response: replies(Tree) } },
+    async (request, reply) => {
+      const file = catalogPath(request.body.path);
+      if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
+      return { ...(await readCatalogTree(file)), scope: await savedScope(request.user!.id, file) };
+    },
+  );
+
+  app.post(
     "/lightroom/preview",
-    { ...guard, schema: { body: PathBody, response: replies(Ok) } },
+    {
+      ...guard,
+      schema: {
+        body: Type.Object(
+          { path: Type.String({ minLength: 1 }), scope: Type.Optional(ScopeSchema) },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
     async (request, reply) => {
       const file = catalogPath(request.body.path);
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
+      if (readJob.status.running) return reply.code(409).send({ error: "A catalogue is already being read" });
+      if (request.body.scope) await setInstallSetting(pool, scopeKey(userId, file), request.body.scope);
+      const scope = request.body.scope ?? (await savedScope(userId, file));
       const started = readJob.start(async (ctx) => {
         ctx.update({ phase: "reading" });
-        const changes = await readCatalog(file, userId);
+        const changes = await readCatalog(file, userId, scope);
         cached = { path: file, userId, changes };
         return { path: file, preview: buildPreview(changes) };
       });
@@ -77,7 +135,9 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const groups = new Set<Group>(request.body.groups);
       const started = applyJob.start(async (ctx) => {
         const changes =
-          cached && cached.path === file && cached.userId === userId ? cached.changes : await readCatalog(file, userId);
+          cached && cached.path === file && cached.userId === userId
+            ? cached.changes
+            : await readCatalog(file, userId, await savedScope(userId, file));
         cached = null;
         return applyChangeSet(ctx, userId, changes, groups, request.body.lightroomWins);
       });

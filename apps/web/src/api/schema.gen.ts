@@ -19857,6 +19857,12 @@ export interface paths {
         content: {
           "application/json": {
             path: string;
+            /** @description Nothing chosen means the whole catalogue */
+            scope?: {
+              folders: string[];
+              subfolders: boolean;
+              collections: number[];
+            };
           };
         };
       };
@@ -19869,6 +19875,96 @@ export interface paths {
           content: {
             "application/json": {
               ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/tree": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /lightroom/tree */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            path: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              folders: {
+                path: string;
+                parent: string | null;
+                name: string;
+                count: number;
+                total: number;
+              }[];
+              collections: {
+                id: number;
+                parent: number | null;
+                name: string;
+                set: boolean;
+                count: number;
+              }[];
+              smartCollections: number;
+              scope: {
+                folders: string[];
+                subfolders: boolean;
+                collections: number[];
+              } | null;
             };
           };
         };

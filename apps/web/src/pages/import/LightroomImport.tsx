@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
-import { api } from "../../api/client";
+import { api, ApiError } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
@@ -14,6 +14,7 @@ import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
 import { SettingRow, SettingsGroup } from "../settings/shared";
 import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
+import LightroomScope, { type CatalogTree, type Scope } from "./LightroomScope";
 
 type Group = "ratings" | "flags" | "keywords" | "locations" | "albums" | "smartAlbums";
 
@@ -29,6 +30,7 @@ interface Preview {
   total: number;
   matched: number;
   notInLifer: number;
+  addFolders: string[];
   noWildlife: number;
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
@@ -37,6 +39,9 @@ interface Preview {
 
 type ReadStatus = JobStatus<{ path: string; preview: Preview }>;
 type ApplyStatus = JobStatus<{ photos: number; albums: number }>;
+
+const WHOLE: Scope = { folders: [], subfolders: true, collections: [] };
+const isWhole = (s: Scope) => s.folders.length === 0 && s.collections.length === 0;
 
 // The most unmapped collections listed; the rest are counted.
 const UNMAPPED_SHOWN = 8;
@@ -47,6 +52,12 @@ export default function LightroomImport() {
   const { t } = useTranslation();
   const mode = useDeploymentMode();
   const [path, setPath] = useState<string | null>(null);
+  const shownPath = useRef<string | null>(null);
+  const [tree, setTree] = useState<CatalogTree | null>(null);
+  const [scope, setScope] = useState<Scope>(WHOLE);
+  const [editingScope, setEditingScope] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addedFolders, setAddedFolders] = useState<{ added: number; missing: number } | null>(null);
   const [off, setOff] = useState<ReadonlySet<Group>>(new Set());
   const [lightroomWins, setLightroomWins] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,11 +105,58 @@ export default function LightroomImport() {
       const chosen = await open({ filters: [{ name: t("lightroom.fileKind"), extensions: ["lrcat"] }] });
       if (typeof chosen !== "string") return;
       setPath(chosen);
+      shownPath.current = chosen;
+      setTree(null);
+      setScope(WHOLE);
+      setEditingScope(false);
+      setAddedFolders(null);
       setOff(new Set());
       setUndone(false);
+      // The folder and collection list loads beside the preview, which reads with the remembered scope.
+      void api
+        .post("/lightroom/tree", { path: chosen })
+        .then((r) => {
+          if (shownPath.current !== chosen) return;
+          setTree(r);
+          setScope(r.scope ?? WHOLE);
+        })
+        .catch((err) => setError(errorMessage(err, t("lightroom.treeFailed"))));
       await read.start("/lightroom/preview", { path: chosen });
     } catch (err) {
       setError(errorMessage(err, t("lightroom.chooseFailed")));
+    }
+  }
+
+  async function changeScope(next: Scope) {
+    if (!path) return;
+    setScope(next);
+    setEditingScope(false);
+    setAddedFolders(null);
+    setOff(new Set());
+    await read.start("/lightroom/preview", { path, scope: next });
+  }
+
+  // Watched folders import what's in them in place; a folder that's gone from this computer is counted, not fatal.
+  async function addFolders(folders: string[]) {
+    setAdding(true);
+    setAddedFolders(null);
+    let added = 0;
+    let missing = 0;
+    try {
+      for (const folder of folders) {
+        try {
+          const res = await api.post("/library/watched-folders", { path: folder, merge: true });
+          if (res.added || res.coveredBy) added++;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 400) missing++;
+          else throw err;
+        }
+      }
+      setAddedFolders({ added, missing });
+    } catch (err) {
+      setError(errorMessage(err, t("lightroom.addFoldersFailed")));
+    } finally {
+      setAdding(false);
     }
   }
 
@@ -135,6 +193,15 @@ export default function LightroomImport() {
   const hasConflicts = preview?.groups.some((g) => g.conflicts > 0) ?? false;
   const anyOn = preview?.groups.some((g) => !off.has(g.group) && g.total > 0) ?? false;
   const running = apply.status?.running ?? false;
+  const reading = read.status?.running ?? false;
+  const scopeSummary = isWhole(scope)
+    ? t("lightroom.scope.whole")
+    : [
+        scope.folders.length > 0 && t("lightroom.scope.folders", { count: scope.folders.length }),
+        scope.collections.length > 0 && t("lightroom.scope.collections", { count: scope.collections.length }),
+      ]
+        .filter(Boolean)
+        .join(", ");
 
   if (mode === "server")
     return (
@@ -153,22 +220,51 @@ export default function LightroomImport() {
       <SettingsGroup title={t("lightroom.catalogue")}>
         <SettingRow
           label={path ? (path.split(/[\\/]/).pop() ?? path) : t("lightroom.noneChosen")}
-          description={path ?? t("lightroom.readOnly")}
+          description={path ? <span className="break-all">{path}</span> : t("lightroom.readOnly")}
           control={
             <Button variant="secondary" onClick={() => void choose()} disabled={read.status?.running || running}>
               {path ? t("lightroom.change") : t("lightroom.choose")}
             </Button>
           }
         />
+        {path && (
+          <SettingRow
+            label={t("lightroom.scope.title")}
+            description={[
+              scopeSummary,
+              preview && !reading && t("lightroom.scope.photos", { count: preview.total }),
+              preview && !reading && t("lightroom.inLifer", { count: preview.matched }),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            control={
+              !editingScope && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setEditingScope(true)}
+                  disabled={!tree || reading || running}
+                >
+                  {t("lightroom.scope.change")}
+                </Button>
+              )
+            }
+          >
+            {editingScope && tree && (
+              <LightroomScope
+                tree={tree}
+                scope={scope}
+                onDone={(next) => void changeScope(next)}
+                onCancel={() => setEditingScope(false)}
+              />
+            )}
+          </SettingRow>
+        )}
       </SettingsGroup>
       <JobProgress status={read.status} phases={phases} error={read.actionError} />
       <FormMessage error={error ?? apply.actionError ?? read.status?.error ?? null} />
 
       {preview && (
         <>
-          <p className="text-subheadline text-muted">
-            {t("lightroom.found", { total: formatNumber(preview.total), matched: formatNumber(preview.matched) })}
-          </p>
           <SettingsGroup title={t("lightroom.changes")}>
             {preview.groups.map((g) => (
               <SettingRow
@@ -226,12 +322,30 @@ export default function LightroomImport() {
               )}
             </SettingsGroup>
           )}
-          {preview.notInLifer > 0 && (
+          {preview.notInLifer > 0 && !addedFolders && (
             <p className="text-footnote text-muted">
               {t("lightroom.notInLifer", { count: preview.notInLifer })}{" "}
-              <Link to="/settings/library" className="text-accent underline">
+              <Button
+                variant="link"
+                size="sm"
+                loading={adding}
+                disabled={running}
+                onClick={() => void addFolders(preview.addFolders)}
+              >
                 {t("lightroom.addFolders")}
-              </Link>
+              </Button>
+            </p>
+          )}
+          {addedFolders && (
+            <p role="status" className="text-footnote text-muted">
+              {addedFolders.added > 0 && (
+                <Trans
+                  i18nKey="lightroom.foldersAdded"
+                  values={{ count: addedFolders.added }}
+                  components={{ a: <Link to="/settings/library" className="text-accent underline" /> }}
+                />
+              )}{" "}
+              {addedFolders.missing > 0 && t("lightroom.foldersMissing", { count: addedFolders.missing })}
             </p>
           )}
           {preview.noWildlife > 0 && (

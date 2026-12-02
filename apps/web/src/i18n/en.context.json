@@ -1022,7 +1022,7 @@
     "uninstallHint": "Lifer opens apps but never deletes them; each app has its own uninstaller."
   },
   "lightroom": {
-    "found": "{total} and {matched} are counts of photos, formatted with digit grouping.",
+    "inLifer": "After a photo count in a summary line, like \"3,775 photos, 1,200 already in Lifer\".",
     "groupCounts": "Under a switch for one kind of change. {total} is the number of items in the catalogue, {change} how many would change something in Lifer, {conflicts} how many have a different value in Lifer already.",
     "leftOut": "{labels} and {captions} are counts.",
     "unmapped": "Heading above a list of Lightroom collections Lifer can't turn into albums.",
@@ -1030,7 +1030,14 @@
     "notInLifer": "{count} is a number of photos in the catalogue that Lifer doesn't have.",
     "done": "Shown after the import. {photos} is a count formatted with digit grouping; {albums} a count.",
     "undo": "Button that reverses the whole Lightroom import.",
-    "noWildlife": "Lightroom catalogue import: photos in the catalogue a folder import left out because they show no wildlife. <a> wraps a link to that list."
+    "noWildlife": "Lightroom catalogue import: photos in the catalogue a folder import left out because they show no wildlife. <a> wraps a link to that list.",
+    "foldersAdded": "Shown after adding the folders of catalogue photos Lifer doesn't have to Settings > Library > Watched folders. <a> wraps a link there.",
+    "scope": {
+      "title": "Heading: which of the Lightroom catalogue's photos the import looks at.",
+      "folders": "Part of a summary line, like \"3 folders, 3,775 photos\".",
+      "expand": "Screen reader label of the arrow that opens a folder or collection set. {name} is its name.",
+      "hint": "Choosing no folders or collections means every photo in the catalogue."
+    }
   },
   "openIn": {
     "item": "Menu item (desktop app): open the photo file in an installed photo editor. {name} is the editor, like Photoshop.",
