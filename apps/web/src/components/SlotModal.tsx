@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import Modal, { type ModalProps } from "./Modal";
 
@@ -46,7 +46,9 @@ export function ModalFooter({ children, start }: { children: React.ReactNode; st
 /** What Enter in a field and a footer type="submit" button do. */
 export function useModalSubmit(onSubmit: (e: FormEvent<HTMLFormElement>) => void) {
   const slots = useContext(SlotsContext);
-  useEffect(() => {
+  // Layout effect: set before the browser can deliver a click, so a button that just turned on
+  // never submits through the previous render's handler.
+  useLayoutEffect(() => {
     if (!slots) return;
     const ref = slots.submitRef;
     ref.current = onSubmit;
