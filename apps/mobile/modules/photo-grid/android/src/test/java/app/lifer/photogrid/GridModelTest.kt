@@ -45,14 +45,17 @@ class GridModelTest {
     assertEquals(100 + fit.total + 50 + 40 - 800, GridMath.anchoredScroll(fit, 3, 1f, 0f, 100, 50, 40, 800))
   }
 
-  @Test fun stepsOnTheDampedLogAxis() {
+  @Test fun stepsWithoutABareEdgeOrAWobble() {
     val r = GridMath.ratio(squares, fit, 3)
     assertEquals(Math.sqrt(360.0 * 360 / (120 * 120)).toFloat(), r, 0.001f)
-    val out = GridMath.stepScale(1.5f)
-    assertTrue(out > Math.sqrt(1.5).toFloat() && out < 1.5f)
-    val back = GridMath.stepScale(1 / 1.5f)
-    // Just after a step out the scale on the new level is 1.5^-0.23, short of the way back: no wobble.
-    assertTrue(out / 1.5f > back)
+    // In: once the photo reaches the next size. Out: as soon as the grid would shrink.
+    assertFalse(GridMath.steps(1.5f, 1.5f))
+    assertTrue(GridMath.steps(1.54f, 1.5f))
+    assertFalse(GridMath.steps(0.99f, 1 / 1.5f))
+    assertTrue(GridMath.steps(0.97f, 1 / 1.5f))
+    // Just after a step either way the drawn scale is short of the way back.
+    assertFalse(GridMath.steps(1.54f / 1.5f, 1 / 1.5f))
+    assertFalse(GridMath.steps(0.97f * 1.5f, 1.5f))
   }
 
   @Test fun ladder() {

@@ -148,12 +148,15 @@ object GridMath {
   }
 
   /**
-   * The finger scale at which a pinch moves one step. As in Immich, the gesture is damped on a log axis and the
-   * grid moves to the nearest level, so a step lands a little past the geometric midpoint of `ratio`.
+   * Whether the grid drawn at `scale` steps to a neighbour whose photos are `ratio` times the size. Zooming in it
+   * steps once the photo under the fingers reaches the neighbour's size; zooming out as soon as the grid would be
+   * drawn smaller than the view. So the grid never shows a bare edge, and each step leaves 4% before stepping back.
    */
-  fun stepScale(ratio: Float): Float = ratio.toDouble().pow(0.5 / DAMPING).toFloat()
+  fun steps(scale: Float, ratio: Float): Boolean =
+    if (ratio > 1f) scale >= ratio * STEP_IN else if (ratio < 1f) scale <= STEP_OUT else false
 
-  private const val DAMPING = 0.65
+  private const val STEP_IN = 1.02f
+  private const val STEP_OUT = 0.98f
 
   /** The column count next to `key` on `ladder`: `fewer` pinches out. An aspect grid (0) sits at `columns`. */
   fun neighbour(key: Int, columns: Int, ladder: List<Int>, fewer: Boolean): Int? {

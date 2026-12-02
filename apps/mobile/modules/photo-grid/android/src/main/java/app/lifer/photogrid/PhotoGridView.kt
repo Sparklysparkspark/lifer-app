@@ -2,6 +2,7 @@ package app.lifer.photogrid
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
@@ -148,6 +149,7 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
       emitVisible()
     }
   }
+
 
   private fun exactly(n: Int) = MeasureSpec.makeMeasureSpec(n, MeasureSpec.EXACTLY)
 
@@ -387,7 +389,9 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
 
   // Pinch
 
-  private class Pinch(val start: Int, val anchor: Int, val u: Float, val ux: Float, val fx: Float, val fy: Float) {
+  private class Pinch(
+    val start: Int, val anchor: Int, val u: Float, val ux: Float, var fx: Float, var fy: Float, val fromTop: Boolean,
+  ) {
     /** The fingers' scale since the pinch began. */
     var total = 1f
     /** The scale at which the grid on screen is drawn at rest. */
@@ -421,6 +425,9 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
         val p = pinch
         if (p != null) {
           p.total = s / beginSpan
+          // The photo follows the fingers if they drift together.
+          p.fx = (ev.getX(0) + ev.getX(1)) / 2
+          p.fy = (ev.getY(0) + ev.getY(1)) / 2
           change()
         } else if (!swallowing && kotlin.math.abs(s - downSpan) > slop &&
           begin((ev.getX(0) + ev.getX(1)) / 2, (ev.getY(0) + ev.getY(1)) / 2)
@@ -468,10 +475,12 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
     val f = a.frame(i)
     val u = if (f.height > 0) ((y - f.top) / f.height).coerceIn(0f, 1f) else 0.5f
     val ux = if (f.width > 0) ((fx - f.left) / f.width).coerceIn(0f, 1f) else 0.5f
-    val p = Pinch(a.key, i, u, ux, fx, fy)
+    val p = Pinch(a.key, i, u, ux, fx, fy, scrollY() <= 1)
     pinch = p
-    recycler.pivotX = fx
-    recycler.pivotY = fy
+    clipTo(p.fromTop)
+    // Transforms are worked out about the view's corner.
+    recycler.pivotX = 0f
+    recycler.pivotY = 0f
     preloadAround(a, p)
     return true
   }
@@ -501,8 +510,13 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
     return true
   }
 
-  private fun landing(b: GridModel, p: Pinch) =
-    GridMath.anchoredScroll(b, p.anchor, p.u, p.fy, top, recycler.paddingTop, recycler.paddingBottom, height)
+  /** Where level `b` is scrolled: the photo under the fingers stays under them, except that a pinch begun at the
+   *  top stays at the top while that photo still shows whole there, so the first heading clears the title. */
+  private fun landing(b: GridModel, p: Pinch): Int {
+    val pt = recycler.paddingTop
+    if (p.fromTop && pt + top + b.frame(p.anchor).bottom <= height - recycler.paddingBottom) return 0
+    return GridMath.anchoredScroll(b, p.anchor, p.u, p.fy, top, pt, recycler.paddingBottom, height)
+  }
 
   /** Fingers holding still past a step while its thumbnails decode: look again shortly. */
   private val recheck = Runnable { change() }
@@ -527,8 +541,7 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
       return transform(p, s.pow(0.15f))
     }
     val ratio = GridMath.ratio(a, b, p.anchor)
-    val threshold = GridMath.stepScale(ratio)
-    if (if (fewer) s >= threshold else s <= threshold) {
+    if (GridMath.steps(s, ratio)) {
       val now = SystemClock.uptimeMillis()
       if (p.crossedAt == 0L) p.crossedAt = now
       // As Immich does, wait briefly for the next level's thumbnails so it does not land as placeholders.
@@ -549,6 +562,7 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
 
   private fun step(p: Pinch, b: GridModel) {
     show(b, landing(b, p))
+    clipTo(scrollY() <= 1)
     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
   }
 
@@ -559,12 +573,20 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
   private fun transform(p: Pinch, scale: Float) {
     val m = shown ?: return
     val f = m.frame(p.anchor)
+    val sy = scrollY()
+    val pt = recycler.paddingTop
     val ax = f.left + p.ux * f.width
-    val ay = recycler.paddingTop + top + f.top + p.u * f.height - scrollY()
-    // Sideways only as far as the scaled grid still covers the width, so no empty edge shows.
-    val reach = max(0f, scale - 1)
-    val tx = (-scale * (ax - p.fx)).coerceIn(-reach * (width - p.fx), reach * p.fx)
-    setTransform(scale, tx, -scale * (ay - p.fy))
+    val ay = pt + top + f.top + p.u * f.height - sy
+    // The photo picked between the fingers stays under them, zooming in or out and through every step, so a
+    // pinch on a bird ends on that bird. Only where that would show empty space past the grid's edges is it held
+    // back. Letting go settles to the grid at rest.
+    val w = width.toFloat()
+    val tx = (p.fx - scale * ax).coerceIn(min(0f, w - scale * w), max(0f, w - scale * w))
+    val above = pt - scale * (pt - sy)
+    val below = height - recycler.paddingBottom - scale * (pt + top + m.total - sy)
+    val want = p.fy - scale * ay
+    val ty = if (below <= above) want.coerceIn(below, above) else want
+    setTransform(scale, tx, ty)
   }
 
   private fun setTransform(scale: Float, tx: Float, ty: Float) {
@@ -582,16 +604,38 @@ class PhotoGridView(context: Context, appContext: AppContext) : ExpoView(context
     for ((m, range) in p.preloads.values) for (i in range) pathOf(i)?.let { ThumbLoader.cancel(it, stepFor(m, i)) }
     if (reduceMotion) {
       setTransform(1f, 0f, 0f)
+      clipTo(false)
     } else {
       recycler.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
         .setDuration(SETTLE_MS).setInterpolator(DecelerateInterpolator(1.5f))
-        .withEndAction { headerHost.alpha = 1f }
+        .withEndAction {
+          headerHost.alpha = 1f
+          clipTo(false)
+        }
         .start()
     }
     emitScroll(true)
     emitVisible()
     val m = shown ?: return
     if (m.key != p.start) onColumns(mapOf("columns" to m.key))
+  }
+
+  /** While a pinch shows a level resting at the top, the scaled grid is kept below the title laid over it. */
+  private var clipTop = false
+
+  private fun clipTo(on: Boolean) {
+    if (on == clipTop) return
+    clipTop = on
+    invalidate()
+  }
+
+  override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+    if (child !== refresh || !clipTop) return super.drawChild(canvas, child, drawingTime)
+    val save = canvas.save()
+    canvas.clipRect(0, recycler.paddingTop, width, height)
+    val drawn = super.drawChild(canvas, child, drawingTime)
+    canvas.restoreToCount(save)
+    return drawn
   }
 
   // Rows
