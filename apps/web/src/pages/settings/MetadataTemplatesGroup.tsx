@@ -374,7 +374,7 @@ export default function MetadataTemplatesGroup({
             : t("settings.metadata.templates.preview.photo", { name: preview.values.original ?? "" }))
         }
         control={
-          <Button variant="secondary" size="sm" onClick={() => void tryAnother()} disabled={preview?.sample}>
+          <Button variant="secondary" size="sm" onClick={() => void tryAnother()} disabled={!preview || preview.sample}>
             {t("settings.metadata.templates.preview.another")}
           </Button>
         }
