@@ -41,13 +41,24 @@ check(near(clamped, -100), "offset never above the top inset")
 let end = GridMath.anchoredOffset(fit, item: 4, u: 1, focusY: 0, top: 0, insetTop: 0, insetBottom: 20, viewHeight: 400)
 check(near(end, fit.total + 20 - 400), "offset never past the bottom")
 
-// Progress follows the photo's scale exactly, then gives a little past the step.
+// Snapping a little past half way, either way, with room so a wobble does not snap back.
 check(near(GridMath.ratio(squares, fit, item: 4), (360.0 * 240 / (120 * 120)).squareRoot()), "ratio by area")
-check(near(GridMath.progress(scale: 1.5, ratio: 2), 0.5), "half way out")
-check(near(GridMath.progress(scale: 0.75, ratio: 0.5), 0.5), "half way in")
-check(GridMath.progress(scale: 0.9, ratio: 2) == 0, "the wrong way stays at 0")
-let past = GridMath.progress(scale: 4, ratio: 2)
-check(past > 1 && past < 1.15, "past the step it gives a little, got \(past)")
+check(!GridMath.snaps(scale: 1.2, ratio: 1.5) && GridMath.snaps(scale: 1.3, ratio: 1.5), "out snaps past 1.5^0.6")
+check(!GridMath.snaps(scale: 0.8, ratio: 0.6) && GridMath.snaps(scale: 0.7, ratio: 0.6), "in snaps below 0.6^0.6")
+let after = 1.3 / 1.5
+check(!GridMath.snaps(scale: after, ratio: 1 / 1.5), "just after a snap out, the way back is not yet reached")
+check(GridMath.rubber(1.2) == 1.2 && GridMath.rubber(2.4) < 1.85 && GridMath.rubber(0.2) > 0.45, "rubber band")
+
+// The transform draws the focus where it was and everything else scaled about it.
+let tf = GridMath.transform(scale: 2, focus: CGPoint(x: 100, y: 300), shift: .zero, centre: CGPoint(x: 200, y: 400))
+let drawn = { (p: CGPoint) in CGPoint(x: 200 + (p.x - 200) * tf.a + tf.tx, y: 400 + (p.y - 400) * tf.d + tf.ty) }
+check(drawn(CGPoint(x: 100, y: 300)) == CGPoint(x: 100, y: 300), "the focus stays put")
+check(drawn(CGPoint(x: 110, y: 300)) == CGPoint(x: 120, y: 300), "a point beside it moves twice as far")
+
+// The spring settles without overshoot.
+var x: CGFloat = 1, v: CGFloat = 0, low: CGFloat = 1
+for _ in 0..<36 { GridMath.spring(&x, &v, dt: 1.0 / 120); low = min(low, x) }
+check(abs(x) < 0.1 && low >= 0, "settles in 0.3 s without crossing, got \(x)")
 
 // The ladder, and an aspect grid sitting at its column count.
 let ladder = [1, 2, 3, 5, 7, 9, 12, 16]

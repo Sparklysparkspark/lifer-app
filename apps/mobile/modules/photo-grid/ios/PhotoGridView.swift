@@ -72,6 +72,8 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     collection.showsVerticalScrollIndicator = false
     collection.backgroundColor = .clear
     collection.keyboardDismissMode = .onDrag
+    // A grid scaled up by a pinch stays inside its own bounds, under the bars around it.
+    clipsToBounds = true
     addSubview(collection)
     collection.addSubview(headerHost)
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
@@ -388,156 +390,221 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
 
   // MARK: - Pinch
 
+  // As in Photos: the whole grid scales with the fingers about where they met; past a step it snaps to the next
+  // column count at once, the photo under the fingers kept under them at the size it was drawn, and what is left
+  // of the scale (and any sideways offset) springs away. Letting go springs the grid back to its own size.
+
   private struct Pinch {
     var start: Int
-    var anchor: Int
-    var u: CGFloat
-    var focusY: CGFloat
-    /// The gesture's scale at which the current grid `blend.a` was drawn at rest.
-    var base: CGFloat
-    var ratio: CGFloat = 1
+    /// Where the fingers met, in view points.
+    var focus: CGPoint
+    /// The gesture's scale when the fingers' part was last reset (the start or a snap).
+    var base: CGFloat = 1
+    var fingers: CGFloat = 1
+    /// Scale and offset left by a snap, springing to 1 and 0.
+    var rest: CGFloat = 1
+    var restV: CGFloat = 0
+    var shift = CGPoint.zero
+    var shiftV = CGPoint.zero
+    var released = false
+    /// Reduce Motion has taken its one step.
     var stepped = false
-    let blend: BlendLayout
+    var scale: CGFloat { fingers * rest }
   }
 
   private var pinch: Pinch?
+  /// The springs' clock, running from the first snap or the release until the grid is at rest.
   private var settling: CADisplayLink?
-  private var settleFrom: CGFloat = 0
-  private var settleTo: CGFloat = 0
-  private var settleStart: CFTimeInterval = 0
+  private var lastTick: CFTimeInterval = 0
   private let ticks = UISelectionFeedbackGenerator()
 
   private var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
   @objc private func pinched(_ g: UIPinchGestureRecognizer) {
     switch g.state {
-    case .began: begin(g as UIPinchGestureRecognizer)
+    case .began: begin(at: g.location(in: self))
     case .changed: if pinch != nil { change(g.scale) }
     case .ended, .cancelled, .failed: if pinch != nil { end(g.scale, g.velocity, keep: g.state == .ended) }
     default: break
     }
   }
 
-  private func begin(_ g: UIPinchGestureRecognizer) { begin(at: g.location(in: collection)) }
-
-  /// Starts a pinch with the fingers meeting at `p`, in the collection view's content.
+  /// Starts a pinch with the fingers meeting at `p`, in view points.
   private func begin(at p: CGPoint) {
     guard pinchEnabled, let m = shown, m.itemCount > 0 else { return }
-    if settling != nil { finishSettle() }
-    guard let a = shown else { return }
-    let c = collection.contentOffset.y
-    collection.setContentOffset(CGPoint(x: 0, y: c), animated: false)
+    if let was = pinch {
+      // A pinch during the settle carries on from what is on screen: the same drawing about the new focus.
+      let k = 1 - was.scale
+      let shift = CGPoint(x: was.shift.x + k * (was.focus.x - p.x), y: was.shift.y + k * (was.focus.y - p.y))
+      pinch = Pinch(start: was.start, focus: p, rest: was.scale, restV: was.restV, shift: shift, shiftV: was.shiftV)
+      return
+    }
+    collection.setContentOffset(collection.contentOffset, animated: false)
     collection.isScrollEnabled = false
-    let i = a.photo(near: p.x, p.y - top)
-    let f = a.frame(of: i)
-    let u = f.height > 0 ? min(1, max(0, (p.y - top - f.minY) / f.height)) : 0.5
-    let size = CGSize(width: collection.contentSize.width, height: max(collection.contentSize.height, c + viewHeight))
-    let blend = BlendLayout(a: a, oa: c, top: top, base: c, size: size)
-    blend.focus = p
-    pinch = Pinch(start: a.key, anchor: i, u: u, focusY: p.y - c, base: 1, blend: blend)
-    if !reduceMotion { collection.setCollectionViewLayout(blend, animated: false) }
+    pinch = Pinch(start: m.key, focus: p)
     ticks.prepare()
+    // The neighbouring grids' tiles around the fingers decode now, so a snap draws them at once.
+    for fewer in [true, false] {
+      if let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key] {
+        let (i, u) = underFingers(m, p)
+        let o = GridMath.anchoredOffset(
+          b, item: i, u: u.y, focusY: p.y, top: top, insetTop: inTop, insetBottom: inBottom, viewHeight: viewHeight)
+        if let (first, last) = b.photos(from: o - top, to: o + viewHeight - top) {
+          for j in first...min(last, first + 1200) {
+            if let path = path(j) {
+              let f = b.frame(of: j).size
+              let s = ThumbLoader.step(forPoints: max(f.width, f.height), scale: window?.screen.scale ?? 3)
+              ThumbLoader.shared.load(path, step: s, priority: .normal)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// The photo drawn under view point `p` now, and where in it (0 to 1 each way), undoing the pinch's transform.
+  private func underFingers(_ m: GridModel, _ p: CGPoint) -> (Int, CGPoint) {
+    let t = pinch ?? Pinch(start: m.key, focus: p)
+    let s = t.scale
+    // The point the transform draws at p, in the untransformed view, then in the content.
+    let qx = t.focus.x + (p.x - t.focus.x - t.shift.x) / s
+    let qy = t.focus.y + (p.y - t.focus.y - t.shift.y) / s + collection.contentOffset.y - top
+    let i = m.photo(near: qx, qy)
+    let f = m.frame(of: i)
+    let u = CGPoint(
+      x: f.width > 0 ? min(1, max(0, (qx - f.minX) / f.width)) : 0.5,
+      y: f.height > 0 ? min(1, max(0, (qy - f.minY) / f.height)) : 0.5)
+    return (i, u)
   }
 
   private func change(_ scale: CGFloat) {
-    guard var p = pinch, !p.stepped else { return }
-    let blend = p.blend
-    let s = scale / p.base
-    let fewer = s >= 1
-    guard let key = GridMath.neighbour(blend.a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
-    else {
-      blend.b = nil
-      blend.progress = 0
-      blend.invalidateLayout()
-      return
-    }
-    if blend.b?.key != key {
-      blend.b = b
-      blend.ob = GridMath.anchoredOffset(
-        b, item: p.anchor, u: p.u, focusY: p.focusY, top: top, insetTop: inTop, insetBottom: inBottom,
-        viewHeight: viewHeight)
-      p.ratio = GridMath.ratio(blend.a, b, item: p.anchor)
-    }
+    guard var p = pinch, !p.released, let a = shown else { return }
     if reduceMotion {
       // No motion: one step at a firm squeeze, landing at once, anchored the same way.
-      if fewer ? s > 1.3 : s < 1 / 1.3 {
-        p.stepped = true
-        pinch = p
-        ticks.selectionChanged()
-        show(b, offset: blend.ob)
-      }
+      let s = scale / p.base
+      guard !p.stepped, s > 1.3 || s < 1 / 1.3,
+        let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: s > 1), let b = models[key]
+      else { return }
+      p.stepped = true
+      pinch = p
+      snap(to: b)
       return
     }
-    let raw = (s - 1) / (p.ratio - 1)
-    if raw >= 1, let next = GridMath.neighbour(key, columns: columns, ladder: ladder, fewer: fewer), models[next] != nil {
-      // Past this step with another beyond: carry on from it in the same pinch.
-      blend.a = b
-      blend.oa = blend.ob
-      blend.b = nil
-      p.base *= p.ratio
-      pinch = p
-      ticks.selectionChanged()
-      return change(scale)
-    }
+    p.fingers = GridMath.rubber(scale / p.base)
     pinch = p
-    blend.progress = GridMath.progress(scale: s, ratio: p.ratio)
-    blend.invalidateLayout()
+    for fewer in [true, false] {
+      guard let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
+      else { continue }
+      let (i, _) = underFingers(a, p.focus)
+      if GridMath.snaps(scale: p.scale, ratio: GridMath.ratio(a, b, item: i)) {
+        snap(to: b)
+        pinch?.base = scale
+        pinch?.fingers = 1
+        break
+      }
+    }
+    applyTransform()
+  }
+
+  /// Switches to grid `b` at once: the photo under the fingers stays under them at the size it was drawn.
+  private func snap(to b: GridModel) {
+    guard var p = pinch, let a = shown else { return }
+    let (i, u) = underFingers(a, p.focus)
+    let drawn = p.scale * a.frame(of: i).width
+    let o = GridMath.anchoredOffset(
+      b, item: i, u: u.y, focusY: p.focus.y, top: top, insetTop: inTop, insetBottom: inBottom, viewHeight: viewHeight)
+    show(b, offset: o)
+    ticks.selectionChanged()
+    if reduceMotion { return }
+    let f = b.frame(of: i)
+    let s = f.width > 0 ? drawn / f.width : 1
+    // Where that point of the photo now is before the transform, and the offset that puts it back under the fingers.
+    let at = CGPoint(x: f.minX + u.x * f.width, y: top + f.minY + u.y * f.height - collection.contentOffset.y)
+    p.rest = s
+    p.restV = 0
+    p.fingers = 1
+    p.shift = CGPoint(x: -s * (at.x - p.focus.x), y: -s * (at.y - p.focus.y))
+    p.shiftV = .zero
+    pinch = p
+    startClock()
   }
 
   private func end(_ scale: CGFloat, _ velocity: CGFloat, keep: Bool) {
-    guard let p = pinch else { return }
-    if p.stepped || reduceMotion {
-      return complete(p.stepped ? shown : p.blend.a, offset: collection.contentOffset.y, layoutShown: true)
+    guard var p = pinch, let a = shown else { return }
+    if reduceMotion || p.stepped {
+      return complete()
     }
-    let blend = p.blend
-    var finish = false
-    if keep, blend.b != nil {
-      // Where the fingers were heading: a quick flick finishes a step that is not yet half way.
-      let projected = (scale + velocity * 0.15) / p.base
-      finish = (projected - 1) / (p.ratio - 1) > 0.5
+    // A quick flick snaps a step the fingers were heading for.
+    if keep {
+      let projected = p.scale * (1 + velocity / max(scale, 0.01) * 0.12)
+      for fewer in [true, false] {
+        guard let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
+        else { continue }
+        let (i, _) = underFingers(a, p.focus)
+        if GridMath.snaps(scale: projected, ratio: GridMath.ratio(a, b, item: i)) {
+          snap(to: b)
+          break
+        }
+      }
+      p = pinch ?? p
     }
-    settleFrom = blend.progress
-    settleTo = finish ? 1 : 0
-    settleStart = CACurrentMediaTime()
+    p.rest = p.scale
+    p.fingers = 1
+    p.released = true
+    pinch = p
+    startClock()
+  }
+
+  private func startClock() {
+    guard settling == nil else { return }
+    lastTick = CACurrentMediaTime()
     let link = CADisplayLink(target: self, selector: #selector(tick))
     link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
     link.add(to: .main, forMode: .common)
     settling = link
   }
 
-  private static let settleDuration: CFTimeInterval = 0.3
-
   @objc private func tick() {
-    guard let p = pinch else { return finishSettle() }
-    let t = min(1, (CACurrentMediaTime() - settleStart) / PhotoGridView.settleDuration)
-    let eased = 1 - pow(1 - t, 3)
-    p.blend.progress = settleFrom + (settleTo - settleFrom) * eased
-    p.blend.invalidateLayout()
-    if t >= 1 { finishSettle() }
+    guard var p = pinch else { return stopClock() }
+    let now = CACurrentMediaTime()
+    let dt = CGFloat(min(1.0 / 30, now - lastTick))
+    lastTick = now
+    var r = p.rest - 1
+    GridMath.spring(&r, &p.restV, dt: dt)
+    p.rest = 1 + r
+    GridMath.spring(&p.shift.x, &p.shiftV.x, dt: dt)
+    GridMath.spring(&p.shift.y, &p.shiftV.y, dt: dt)
+    pinch = p
+    applyTransform()
+    let still = abs(r) < 0.002 && abs(p.shift.x) < 0.3 && abs(p.shift.y) < 0.3
+    if still && p.released { complete() }
+    if still && !p.released { stopClock() }
   }
 
-  private func finishSettle() {
+  private func stopClock() {
     settling?.invalidate()
     settling = nil
-    guard let p = pinch else { return }
-    let blend = p.blend
-    if settleTo == 1, let b = blend.b {
-      complete(b, offset: blend.ob, layoutShown: false)
-    } else {
-      complete(blend.a, offset: blend.oa, layoutShown: false)
-    }
   }
 
-  /// Puts the grid a pinch ended on at rest and tells JS when its column count changed.
-  private func complete(_ m: GridModel?, offset: CGFloat, layoutShown: Bool) {
-    guard let start = pinch?.start else { return }
-    pinch = nil
-    collection.isScrollEnabled = true
-    guard let m else { return }
-    if !layoutShown || shown?.key != m.key { show(m, offset: offset) }
-    if m.key != start {
-      if !reduceMotion { ticks.selectionChanged() }
-      onColumns(["columns": m.key])
+  private func applyTransform() {
+    guard let p = pinch else {
+      collection.transform = .identity
+      return
     }
+    collection.transform = GridMath.transform(
+      scale: p.scale, focus: p.focus, shift: p.shift, centre: CGPoint(x: bounds.midX, y: bounds.midY))
+  }
+
+  /// The grid at rest at its own size; JS hears of a new column count.
+  private func complete() {
+    guard let start = pinch?.start else { return }
+    stopClock()
+    pinch = nil
+    collection.transform = .identity
+    collection.isScrollEnabled = true
+    guard let m = shown else { return }
+    emitScroll(force: true)
+    emitVisible()
+    if m.key != start { onColumns(["columns": m.key]) }
   }
 }

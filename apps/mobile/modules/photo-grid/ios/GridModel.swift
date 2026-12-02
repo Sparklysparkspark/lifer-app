@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// One grid layout as JS built it (src/photos/gridData.ts): rows of photos or a month heading, each of known
 /// height, so any photo's frame is arithmetic. Frames are relative to the first row's top.
@@ -153,18 +154,33 @@ enum GridMath {
     return ((fb.width * fb.height) / (fa.width * fa.height)).squareRoot()
   }
 
-  /// The transition's progress for the pinch's scale: the photo under the fingers is drawn at exactly the
-  /// fingers' scale. Past the step it gives a little, then stops.
-  static func progress(scale: CGFloat, ratio: CGFloat) -> CGFloat {
-    guard abs(ratio - 1) > 0.001 else { return 0 }
-    let p = (scale - 1) / (ratio - 1)
-    return p > 1 ? 1 + 0.15 * (1 - 1 / (1 + (p - 1) * 2)) : max(0, p)
+  /// How far past a step's size the grid scales before snapping to it: a little over half way (by ratio), so
+  /// the snapped grid, drawn at the old size, sits inside the way back and a wobble does not snap back.
+  static let snapAt: CGFloat = 0.6
+
+  /// Whether the grid drawn at `scale` snaps to a neighbour whose photos are `ratio` times the size.
+  static func snaps(scale: CGFloat, ratio: CGFloat) -> Bool {
+    let at = pow(ratio, snapAt)
+    return ratio > 1 ? scale >= at : ratio < 1 ? scale <= at : false
   }
 
-  static func lerp(_ a: CGRect, _ b: CGRect, _ t: CGFloat) -> CGRect {
-    CGRect(
-      x: a.minX + (b.minX - a.minX) * t, y: a.minY + (b.minY - a.minY) * t,
-      width: a.width + (b.width - a.width) * t, height: a.height + (b.height - a.height) * t)
+  /// The fingers' scale, followed 1:1 between 0.6x and 1.6x and giving only a little beyond.
+  static func rubber(_ x: CGFloat) -> CGFloat {
+    x > 1.6 ? 1.6 + (x - 1.6) * 0.25 : x < 0.6 ? 0.6 - (0.6 - x) * 0.25 : x
+  }
+
+  /// The view transform that draws the grid `scale` times its size about `focus` and moved by `shift`, for a
+  /// view whose centre is `centre` (a view transform turns about its centre).
+  static func transform(scale: CGFloat, focus: CGPoint, shift: CGPoint, centre: CGPoint) -> CGAffineTransform {
+    CGAffineTransform(
+      a: scale, b: 0, c: 0, d: scale, tx: (1 - scale) * (focus.x - centre.x) + shift.x,
+      ty: (1 - scale) * (focus.y - centre.y) + shift.y)
+  }
+
+  /// One step of a critically damped spring toward 0 (no bounce), settling in about 0.25 s.
+  static func spring(_ x: inout CGFloat, _ v: inout CGFloat, dt: CGFloat, omega: CGFloat = 18) {
+    v += (-2 * omega * v - omega * omega * x) * dt
+    x += v * dt
   }
 
   /// The column count next to `key` on `ladder`: `fewer` pinches out. An aspect grid (0) sits at `columns`.

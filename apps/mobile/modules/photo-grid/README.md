@@ -92,18 +92,25 @@ the download; showing it again asks again.
 
 ## Pinch
 
-The pinch moves between neighbouring counts on `ladder` (an aspect grid sits at `columns`). As the fingers move,
-every photo is drawn part way between where the current grid draws it and where the next grid will, at progress
-`(scale - 1) / (ratio - 1)`, `ratio` being how much bigger the photo under the fingers is in the next grid
-(by area). So that photo grows exactly with the fingers. The next grid is scrolled so the point of that photo
-under the fingers stays under them (clamped to what can scroll):
+As in Photos: scale, then snap. No tile ever moves on its own; the grid moves as one picture.
 
-`offset = top + frame.y + u * frame.height - fingersY`, `u` being where the fingers met within the tile (0 to 1).
-
-Past one step, the next step carries on in the same pinch. Letting go finishes the step when the scale projected
-0.15 s on with the release velocity is past half way, else it goes back; about 0.3 s, ease out. Then the grid
-rests on the new count and `onColumns` reports it. Headings only one side has fade. Reduce Motion: no
-interpolation, one step lands at once at a 1.3x squeeze, anchored the same way. Scrolling is off while pinching.
+- While the fingers move, the whole grid (one transform on the scrolling view) scales about where they met,
+  following them 1:1 between 0.6x and 1.6x and giving only a quarter as much beyond.
+- Neighbours are the counts next to the current one on `ladder` (an aspect grid sits at `columns`). `ratio` is how
+  much bigger the photo under the fingers is in the neighbour (by area). The grid snaps to a neighbour once its
+  drawn scale passes `ratio ^ 0.6` (a little past half way, so a wobble just after a snap does not snap back).
+- A snap switches to the neighbour at once (no animation of tiles), scrolled so the point of the photo under the
+  fingers stays under them:
+  `offset = top + frame.y + u * frame.height - fingersY`, `u` being where the fingers are within the tile (0 to 1),
+  clamped to what can scroll. The grid is then drawn at `drawn / newTileWidth` so that photo keeps its on-screen
+  size, plus a sideways offset that keeps it under the fingers; both spring away (critically damped, no bounce,
+  about 0.25 s) while the fingers keep scaling from where they are. A light haptic tick marks each snap.
+- A long pinch keeps snapping, re-anchoring at each step.
+- Letting go: a flick that would pass a threshold in the next 0.12 s snaps; then the scale springs back to 1.
+  Below the threshold it springs back to 1 on the same count. Then `onColumns` reports any new count.
+- At pinch start the neighbours' tiles around the fingers are decoded, so a snap draws them at once.
+- Reduce Motion: no scaling; one step lands at once at a 1.3x squeeze, anchored the same way.
+- Scrolling is off while pinching; a pinch during the settle carries on from what is on screen.
 
 The iOS math (`GridModel.swift`, `GridMath`) has tests: `cd ios && swiftc -o /tmp/grid-tests GridModel.swift
 Tests/main.swift && /tmp/grid-tests`.
