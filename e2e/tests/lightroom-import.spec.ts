@@ -145,7 +145,7 @@ test("previews a catalogue by kind, applies it in the background and undoes it",
   await expect(page.getByRole("heading", { level: 1, name: "Lightroom Classic catalogue" })).toBeVisible();
   await page.getByRole("button", { name: "Choose catalogue" }).click();
 
-  await expect(page.getByText("Whole catalogue, 2 photos, 1 already in Lifer")).toBeVisible();
+  await expect(page.getByText("Whole catalogue, 2 photos", { exact: true })).toBeVisible();
   await expect(page.getByText("1 photo isn't in Lifer yet.")).toBeVisible();
   const ratings = page.getByRole("switch", { name: "Star ratings" });
   const keywords = page.getByRole("switch", { name: "Keywords as tags" });
