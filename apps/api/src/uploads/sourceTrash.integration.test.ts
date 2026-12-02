@@ -295,6 +295,8 @@ describe.skipIf(!url)("moving imported originals to the Trash", () => {
   it("clears only files whose library copy is there with the same bytes", async () => {
     const kept = await jpeg("e/kept.jpg");
     const res = await importFile(kept);
+    // Placed now, so a queued move can't land mid-test and swap the copy this test damages.
+    await (await import("./filingQueue.js")).processFilingQueue();
     const libraryCopy = (
       await db.query<{ ref: string }>(`SELECT ref FROM originals WHERE capture_id = $1`, [res.json().captureId])
     ).rows[0].ref;
