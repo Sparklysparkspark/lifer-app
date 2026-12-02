@@ -154,14 +154,23 @@ enum GridMath {
     return ((fb.width * fb.height) / (fa.width * fa.height)).squareRoot()
   }
 
-  /// How far past a step's size the grid scales before snapping to it: a little over half way (by ratio), so
-  /// the snapped grid, drawn at the old size, sits inside the way back and a wobble does not snap back.
-  static let snapAt: CGFloat = 0.6
+  /// How far toward a step's size the grid scales before snapping to it, as a power of the step's ratio: a
+  /// little past half way zooming in, sooner zooming out so the shrunken grid shows little. The two add up to
+  /// more than 1, so the grid just after a snap is short of the way back and a wobble does not snap back.
+  static let snapIn: CGFloat = 0.6
+  static let snapOut: CGFloat = 0.45
 
   /// Whether the grid drawn at `scale` snaps to a neighbour whose photos are `ratio` times the size.
   static func snaps(scale: CGFloat, ratio: CGFloat) -> Bool {
-    let at = pow(ratio, snapAt)
-    return ratio > 1 ? scale >= at : ratio < 1 ? scale <= at : false
+    ratio > 1 ? scale >= pow(ratio, snapIn) : ratio < 1 ? scale <= pow(ratio, snapOut) : false
+  }
+
+  /// Where the anchor is drawn sideways (`want`, under the fingers) once the grid is `scale` times its width
+  /// `width`, the anchor `x` points from its left: moved only as far as keeps a grid at least as wide as the view
+  /// from showing past its sides.
+  static func coveredX(want: CGFloat, x: CGFloat, scale: CGFloat, width: CGFloat) -> CGFloat {
+    guard scale >= 1 else { return want }
+    return min(max(want, width - scale * (width - x)), scale * x)
   }
 
   /// The fingers' scale, followed 1:1 between 0.6x and 1.6x and giving only a little beyond.

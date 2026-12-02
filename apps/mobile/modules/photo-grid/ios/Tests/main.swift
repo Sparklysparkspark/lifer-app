@@ -43,10 +43,14 @@ check(near(end, fit.total + 20 - 400), "offset never past the bottom")
 
 // Snapping a little past half way, either way, with room so a wobble does not snap back.
 check(near(GridMath.ratio(squares, fit, item: 4), (360.0 * 240 / (120 * 120)).squareRoot()), "ratio by area")
-check(!GridMath.snaps(scale: 1.2, ratio: 1.5) && GridMath.snaps(scale: 1.3, ratio: 1.5), "out snaps past 1.5^0.6")
-check(!GridMath.snaps(scale: 0.8, ratio: 0.6) && GridMath.snaps(scale: 0.7, ratio: 0.6), "in snaps below 0.6^0.6")
-let after = 1.3 / 1.5
-check(!GridMath.snaps(scale: after, ratio: 1 / 1.5), "just after a snap out, the way back is not yet reached")
+check(!GridMath.snaps(scale: 1.2, ratio: 1.5) && GridMath.snaps(scale: 1.3, ratio: 1.5), "in snaps past 1.5^0.6")
+check(!GridMath.snaps(scale: 0.81, ratio: 0.6) && GridMath.snaps(scale: 0.78, ratio: 0.6), "out snaps below 0.6^0.45")
+check(!GridMath.snaps(scale: 1.3 / 1.5, ratio: 1 / 1.5), "just after a snap in, the way back is not yet reached")
+check(!GridMath.snaps(scale: 0.79 / 0.6, ratio: 1 / 0.6), "just after a snap out, the way back is not yet reached")
+// Keeping the anchor under the fingers, but never showing past the grid's sides once it fills the width.
+check(GridMath.coveredX(want: 300, x: 100, scale: 2, width: 400) == 200, "pulled in so the left side stays covered")
+check(GridMath.coveredX(want: 150, x: 100, scale: 2, width: 400) == 150, "free where it shows nothing past the sides")
+check(GridMath.coveredX(want: 300, x: 100, scale: 0.8, width: 400) == 300, "a shrunken grid keeps the anchor exact")
 check(GridMath.rubber(1.2) == 1.2 && GridMath.rubber(2.4) < 1.85 && GridMath.rubber(0.2) > 0.45, "rubber band")
 
 // The transform draws the focus where it was and everything else scaled about it.

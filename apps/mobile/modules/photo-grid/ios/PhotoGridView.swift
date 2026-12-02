@@ -91,7 +91,9 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if collection.frame != bounds { collection.frame = bounds }
+    // Size and centre, not frame: a pinch scales the grid with a transform, under which frame is undefined.
+    if collection.bounds.size != bounds.size { collection.bounds.size = bounds.size }
+    collection.center = CGPoint(x: bounds.midX, y: bounds.midY)
     headerHost.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
   }
 
@@ -137,6 +139,8 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     paths = thumbDir.isEmpty
       ? [] : ids.map { "\(thumbDir)/\($0.replacingOccurrences(of: "~", with: "_")).img" as NSString }
     models = [:]
+    underModel = nil
+    under?.reloadData()
     if shown != nil { pendingOffset = collection.contentOffset.y }
     shown = nil
     hiddenIndex = -1
@@ -239,14 +243,18 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   // MARK: - Data source
 
   func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-    guard let m = shown else { return 0 }
+    guard let m = model(of: collectionView) else { return 0 }
     return min(m.itemCount, ids.count)
   }
+
+  /// The grid a collection view draws: the one on screen, or the one shown behind a shrinking pinch.
+  private func model(of v: UICollectionView) -> GridModel? { v === under ? underModel : shown }
 
   func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: PhotoCell.id, for: indexPath) as! PhotoCell
     let i = indexPath.item
-    let dense = (shown?.key ?? 0) >= denseFrom
+    let m = model(of: collectionView)
+    let dense = (m?.key ?? 0) >= denseFrom
     cell.gap = dense ? 0.5 : 1
     cell.edge = style.canvas
     cell.contentView.backgroundColor = style.placeholder
@@ -255,7 +263,7 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     cell.contentView.alpha = i == hiddenIndex ? 0 : 1
     if cell.photo != i { cell.image = nil }
     cell.photo = i
-    loadImage(cell, i)
+    loadImage(cell, i, m)
     return cell
   }
 
@@ -273,14 +281,14 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
 
   private func path(_ i: Int) -> NSString? { i < paths.count ? paths[i] : nil }
 
-  private func step(_ i: Int) -> Int {
-    let f = shown?.frame(of: i).size ?? CGSize(width: 100, height: 100)
+  private func step(_ i: Int, _ m: GridModel? = nil) -> Int {
+    let f = (m ?? shown)?.frame(of: i).size ?? CGSize(width: 100, height: 100)
     return ThumbLoader.step(forPoints: max(f.width, f.height), scale: window?.screen.scale ?? 3)
   }
 
-  private func loadImage(_ cell: PhotoCell, _ i: Int) {
+  private func loadImage(_ cell: PhotoCell, _ i: Int, _ m: GridModel?) {
     guard let p = path(i) else { return }
-    let s = step(i)
+    let s = step(i, m)
     if let got = ThumbLoader.shared.cached(p, step: s) {
       cell.image = got.image
       if got.sharp { return }
@@ -388,24 +396,76 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     onVisible(["first": v.0, "last": v.1])
   }
 
+  // MARK: - The denser grid behind a zoom out
+
+  // While a zoom out draws the grid smaller than the view, the grid it is heading for shows behind it, its anchor
+  // photo at the fingers too, so the screen stays covered until the snap.
+  private var under: UICollectionView?
+  private var underModel: GridModel?
+
+  private func showUnder(_ m: GridModel, _ p: Pinch) {
+    guard p.scale < 1, !p.released,
+      let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: false), let b = models[key]
+    else { return hideUnder() }
+    let v: UICollectionView
+    if let made = under {
+      v = made
+    } else {
+      v = UICollectionView(frame: bounds, collectionViewLayout: GridLayout(model: b, top: top))
+      v.register(PhotoCell.self, forCellWithReuseIdentifier: PhotoCell.id)
+      v.register(HeadingView.self, forSupplementaryViewOfKind: headingKind, withReuseIdentifier: HeadingView.id)
+      v.contentInsetAdjustmentBehavior = .never
+      v.backgroundColor = .clear
+      v.isUserInteractionEnabled = false
+      v.isAccessibilityElement = false
+      v.accessibilityElementsHidden = true
+      v.dataSource = self
+      insertSubview(v, belowSubview: collection)
+      under = v
+    }
+    v.frame = bounds
+    if underModel?.key != b.key || underModel?.itemCount != b.itemCount {
+      underModel = b
+      v.setCollectionViewLayout(GridLayout(model: b, top: top), animated: false)
+      v.reloadData()
+    }
+    v.contentInset = collection.adjustedContentInset
+    let o = GridMath.anchoredOffset(
+      b, item: p.anchor, u: p.u.y, focusY: p.fingersAt.y, top: top, insetTop: inTop, insetBottom: inBottom,
+      viewHeight: viewHeight)
+    if v.contentOffset.y != o { v.contentOffset = CGPoint(x: 0, y: o) }
+    v.isHidden = false
+  }
+
+  private func hideUnder() {
+    under?.isHidden = true
+  }
+
   // MARK: - Pinch
 
-  // As in Photos: the whole grid scales with the fingers about where they met; past a step it snaps to the next
-  // column count at once, the photo under the fingers kept under them at the size it was drawn, and what is left
-  // of the scale (and any sideways offset) springs away. Letting go springs the grid back to its own size.
+  // As in Photos: the whole grid scales with the fingers; past a step it snaps to the next column count at once.
+  // The photo under the midpoint of the fingers when they land is the anchor: zooming in, it stays under the
+  // midpoint through every snap, so pinching in on a bird ends on that bird. Zooming out, the grid shrinks about
+  // the middle of the view so the margins stay even, its anchor row at the fingers. What is left of the scale
+  // springs away (critically damped); letting go springs the grid back to its own size.
 
   private struct Pinch {
     var start: Int
-    /// Where the fingers met, in view points.
-    var focus: CGPoint
-    /// The gesture's scale when the fingers' part was last reset (the start or a snap).
+    /// The anchor photo and the point of it the fingers met (0 to 1 each way).
+    var anchor: Int
+    var u: CGPoint
+    /// The midpoint of the fingers now, in view points.
+    var fingersAt: CGPoint
+    /// The gesture's scale when the fingers' part was last reset (the start or a snap), and now.
     var base: CGFloat = 1
+    var gesture: CGFloat = 1
     var fingers: CGFloat = 1
-    /// Scale and offset left by a snap, springing to 1 and 0.
+    /// Scale left by a snap or a release, springing to 1.
     var rest: CGFloat = 1
     var restV: CGFloat = 0
-    var shift = CGPoint.zero
-    var shiftV = CGPoint.zero
+    /// Once let go: how far the anchor is drawn from where the grid will rest, springing to 0.
+    var off = CGPoint.zero
+    var offV = CGPoint.zero
     var released = false
     /// Reduce Motion has taken its one step.
     var stepped = false
@@ -423,70 +483,79 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
   @objc private func pinched(_ g: UIPinchGestureRecognizer) {
     switch g.state {
     case .began: begin(at: g.location(in: self))
-    case .changed: if pinch != nil { change(g.scale) }
+    case .changed:
+      // The midpoint jumps when a finger lifts; only follow it while both are down.
+      if pinch != nil { change(g.scale, at: g.numberOfTouches >= 2 ? g.location(in: self) : nil) }
     case .ended, .cancelled, .failed: if pinch != nil { end(g.scale, g.velocity, keep: g.state == .ended) }
     default: break
     }
   }
 
-  /// Starts a pinch with the fingers meeting at `p`, in view points.
+  /// The anchor point's place in the view before the pinch's transform.
+  private func anchorAt(_ m: GridModel, _ p: Pinch) -> CGPoint {
+    let f = m.frame(of: p.anchor)
+    return CGPoint(
+      x: f.minX + p.u.x * f.width, y: top + f.minY + p.u.y * f.height - collection.contentOffset.y)
+  }
+
+  /// The photo drawn under view point `p` now, undoing any transform, and where in it the point is.
+  private func photo(under p: CGPoint, in m: GridModel) -> (Int, CGPoint) {
+    // A view transform turns about the view's centre.
+    let c = CGPoint(x: bounds.midX, y: bounds.midY)
+    let d = CGPoint(x: p.x - c.x, y: p.y - c.y).applying(collection.transform.inverted())
+    let qx = c.x + d.x
+    let qy = c.y + d.y + collection.contentOffset.y - top
+    let i = m.photo(near: qx, qy)
+    let f = m.frame(of: i)
+    return (
+      i,
+      CGPoint(
+        x: f.width > 0 ? min(1, max(0, (qx - f.minX) / f.width)) : 0.5,
+        y: f.height > 0 ? min(1, max(0, (qy - f.minY) / f.height)) : 0.5)
+    )
+  }
+
+  /// Starts a pinch with the fingers' midpoint at `p`, in view points.
   private func begin(at p: CGPoint) {
     guard pinchEnabled, let m = shown, m.itemCount > 0 else { return }
-    if let was = pinch {
-      // A pinch during the settle carries on from what is on screen: the same drawing about the new focus.
-      let k = 1 - was.scale
-      let shift = CGPoint(x: was.shift.x + k * (was.focus.x - p.x), y: was.shift.y + k * (was.focus.y - p.y))
-      pinch = Pinch(start: was.start, focus: p, rest: was.scale, restV: was.restV, shift: shift, shiftV: was.shiftV)
-      return
-    }
+    let (i, u) = photo(under: p, in: m)
+    // A pinch during the settle carries on from what is on screen, about the photo now under the fingers.
+    let was = pinch
+    stopClock()
     collection.setContentOffset(collection.contentOffset, animated: false)
     collection.isScrollEnabled = false
-    pinch = Pinch(start: m.key, focus: p)
+    pinch = Pinch(start: was?.start ?? m.key, anchor: i, u: u, fingersAt: p, rest: was?.scale ?? 1)
     ticks.prepare()
-    // The neighbouring grids' tiles around the fingers decode now, so a snap draws them at once.
+    applyTransform()
+    if was != nil { startClock() }
+    // The neighbouring grids' tiles around the anchor decode now, so a snap draws them at once.
     for fewer in [true, false] {
-      if let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key] {
-        let (i, u) = underFingers(m, p)
-        let o = GridMath.anchoredOffset(
-          b, item: i, u: u.y, focusY: p.y, top: top, insetTop: inTop, insetBottom: inBottom, viewHeight: viewHeight)
-        if let (first, last) = b.photos(from: o - top, to: o + viewHeight - top) {
-          for j in first...min(last, first + 1200) {
-            if let path = path(j) {
-              let f = b.frame(of: j).size
-              let s = ThumbLoader.step(forPoints: max(f.width, f.height), scale: window?.screen.scale ?? 3)
-              ThumbLoader.shared.load(path, step: s, priority: .normal)
-            }
-          }
-        }
+      guard let key = GridMath.neighbour(m.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
+      else { continue }
+      let o = GridMath.anchoredOffset(
+        b, item: i, u: u.y, focusY: p.y, top: top, insetTop: inTop, insetBottom: inBottom, viewHeight: viewHeight)
+      guard let (first, last) = b.photos(from: o - top, to: o + viewHeight - top) else { continue }
+      for j in first...min(last, first + 1200) {
+        guard let path = path(j) else { continue }
+        let f = b.frame(of: j).size
+        let s = ThumbLoader.step(forPoints: max(f.width, f.height), scale: window?.screen.scale ?? 3)
+        ThumbLoader.shared.load(path, step: s, priority: .normal)
       }
     }
   }
 
-  /// The photo drawn under view point `p` now, and where in it (0 to 1 each way), undoing the pinch's transform.
-  private func underFingers(_ m: GridModel, _ p: CGPoint) -> (Int, CGPoint) {
-    let t = pinch ?? Pinch(start: m.key, focus: p)
-    let s = t.scale
-    // The point the transform draws at p, in the untransformed view, then in the content.
-    let qx = t.focus.x + (p.x - t.focus.x - t.shift.x) / s
-    let qy = t.focus.y + (p.y - t.focus.y - t.shift.y) / s + collection.contentOffset.y - top
-    let i = m.photo(near: qx, qy)
-    let f = m.frame(of: i)
-    let u = CGPoint(
-      x: f.width > 0 ? min(1, max(0, (qx - f.minX) / f.width)) : 0.5,
-      y: f.height > 0 ? min(1, max(0, (qy - f.minY) / f.height)) : 0.5)
-    return (i, u)
-  }
-
-  private func change(_ scale: CGFloat) {
+  private func change(_ scale: CGFloat, at midpoint: CGPoint?) {
     guard var p = pinch, !p.released, let a = shown else { return }
+    if let midpoint { p.fingersAt = midpoint }
+    p.gesture = scale
     if reduceMotion {
       // No motion: one step at a firm squeeze, landing at once, anchored the same way.
       let s = scale / p.base
+      pinch = p
       guard !p.stepped, s > 1.3 || s < 1 / 1.3,
         let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: s > 1), let b = models[key]
       else { return }
-      p.stepped = true
-      pinch = p
+      pinch?.stepped = true
       snap(to: b)
       return
     }
@@ -495,64 +564,74 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     for fewer in [true, false] {
       guard let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
       else { continue }
-      let (i, _) = underFingers(a, p.focus)
-      if GridMath.snaps(scale: p.scale, ratio: GridMath.ratio(a, b, item: i)) {
+      if GridMath.snaps(scale: p.scale, ratio: GridMath.ratio(a, b, item: p.anchor)) {
         snap(to: b)
         pinch?.base = scale
-        pinch?.fingers = 1
         break
       }
     }
     applyTransform()
   }
 
-  /// Switches to grid `b` at once: the photo under the fingers stays under them at the size it was drawn.
+  /// Switches to grid `b` at once, the anchor photo drawn at the size it was, its row at the fingers.
   private func snap(to b: GridModel) {
     guard var p = pinch, let a = shown else { return }
-    let (i, u) = underFingers(a, p.focus)
-    let drawn = p.scale * a.frame(of: i).width
+    let drawn = p.scale * a.frame(of: p.anchor).width
     let o = GridMath.anchoredOffset(
-      b, item: i, u: u.y, focusY: p.focus.y, top: top, insetTop: inTop, insetBottom: inBottom, viewHeight: viewHeight)
+      b, item: p.anchor, u: p.u.y, focusY: p.fingersAt.y, top: top, insetTop: inTop, insetBottom: inBottom,
+      viewHeight: viewHeight)
     show(b, offset: o)
     ticks.selectionChanged()
     if reduceMotion { return }
-    let f = b.frame(of: i)
-    let s = f.width > 0 ? drawn / f.width : 1
-    // Where that point of the photo now is before the transform, and the offset that puts it back under the fingers.
-    let at = CGPoint(x: f.minX + u.x * f.width, y: top + f.minY + u.y * f.height - collection.contentOffset.y)
-    p.rest = s
+    let w = b.frame(of: p.anchor).width
+    p.rest = w > 0 ? drawn / w : 1
     p.restV = 0
     p.fingers = 1
-    p.shift = CGPoint(x: -s * (at.x - p.focus.x), y: -s * (at.y - p.focus.y))
-    p.shiftV = .zero
     pinch = p
     startClock()
   }
 
   private func end(_ scale: CGFloat, _ velocity: CGFloat, keep: Bool) {
     guard var p = pinch, let a = shown else { return }
-    if reduceMotion || p.stepped {
-      return complete()
-    }
+    if reduceMotion || p.stepped { return complete() }
     // A quick flick snaps a step the fingers were heading for.
     if keep {
       let projected = p.scale * (1 + velocity / max(scale, 0.01) * 0.12)
       for fewer in [true, false] {
         guard let key = GridMath.neighbour(a.key, columns: columns, ladder: ladder, fewer: fewer), let b = models[key]
         else { continue }
-        let (i, _) = underFingers(a, p.focus)
-        if GridMath.snaps(scale: projected, ratio: GridMath.ratio(a, b, item: i)) {
+        if GridMath.snaps(scale: projected, ratio: GridMath.ratio(a, b, item: p.anchor)) {
           snap(to: b)
           break
         }
       }
       p = pinch ?? p
     }
+    guard let m = shown else { return complete() }
+    // Rest with the anchor's row at the fingers (as far as the grid scrolls), then spring there from what is drawn.
+    let drawnAt = drawnAnchor(m, p)
+    let o = GridMath.anchoredOffset(
+      m, item: p.anchor, u: p.u.y, focusY: p.fingersAt.y, top: top, insetTop: inTop, insetBottom: inBottom,
+      viewHeight: viewHeight)
+    collection.contentOffset.y = o
     p.rest = p.scale
     p.fingers = 1
     p.released = true
+    let target = anchorAt(m, p)
+    p.off = CGPoint(x: drawnAt.x - target.x, y: drawnAt.y - target.y)
+    p.offV = .zero
     pinch = p
+    applyTransform()
     startClock()
+  }
+
+  /// Where the anchor point is drawn now: under the fingers while they are down, both ways, except that a grid
+  /// as wide as the view never shows past its sides.
+  private func drawnAnchor(_ m: GridModel, _ p: Pinch) -> CGPoint {
+    let q = anchorAt(m, p)
+    if p.released { return CGPoint(x: q.x + p.off.x, y: q.y + p.off.y) }
+    return CGPoint(
+      x: GridMath.coveredX(want: p.fingersAt.x, x: q.x, scale: p.scale, width: bounds.width), y: p.fingersAt.y)
   }
 
   private func startClock() {
@@ -572,13 +651,14 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     var r = p.rest - 1
     GridMath.spring(&r, &p.restV, dt: dt)
     p.rest = 1 + r
-    GridMath.spring(&p.shift.x, &p.shiftV.x, dt: dt)
-    GridMath.spring(&p.shift.y, &p.shiftV.y, dt: dt)
+    if p.released {
+      GridMath.spring(&p.off.x, &p.offV.x, dt: dt)
+      GridMath.spring(&p.off.y, &p.offV.y, dt: dt)
+    }
     pinch = p
     applyTransform()
-    let still = abs(r) < 0.002 && abs(p.shift.x) < 0.3 && abs(p.shift.y) < 0.3
-    if still && p.released { complete() }
-    if still && !p.released { stopClock() }
+    let still = abs(r) < 0.002 && (!p.released || (abs(p.off.x) < 0.3 && abs(p.off.y) < 0.3))
+    if still && p.released { complete() } else if still { stopClock() }
   }
 
   private func stopClock() {
@@ -586,13 +666,21 @@ final class PhotoGridView: ExpoView, UICollectionViewDataSource, UICollectionVie
     settling = nil
   }
 
+  /// Draws the grid at the pinch's scale with the anchor point where `drawnAnchor` puts it.
   private func applyTransform() {
-    guard let p = pinch else {
+    guard let p = pinch, let m = shown else {
       collection.transform = .identity
+      hideUnder()
       return
     }
+    showUnder(m, p)
+    let q = anchorAt(m, p)
+    let at = drawnAnchor(m, p)
+    let s = p.scale
+    let c = CGPoint(x: bounds.midX, y: bounds.midY)
+    // Scaled by s about q, then moved so q lands on `at`.
     collection.transform = GridMath.transform(
-      scale: p.scale, focus: p.focus, shift: p.shift, centre: CGPoint(x: bounds.midX, y: bounds.midY))
+      scale: s, focus: q, shift: CGPoint(x: at.x - q.x, y: at.y - q.y), centre: c)
   }
 
   /// The grid at rest at its own size; JS hears of a new column count.

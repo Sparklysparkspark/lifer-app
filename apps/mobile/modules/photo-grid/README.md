@@ -94,31 +94,36 @@ the download; showing it again asks again.
 
 As in Photos: scale, then snap. No tile ever moves on its own; the grid moves as one picture.
 
-- While the fingers move, the whole grid (one transform on the scrolling view) scales about where they met,
-  following them 1:1 between 0.6x and 1.6x and giving only a quarter as much beyond.
-- Neighbours are the counts next to the current one on `ladder` (an aspect grid sits at `columns`). `ratio` is how
-  much bigger the photo under the fingers is in the neighbour (by area). The grid snaps to a neighbour once its
-  drawn scale passes `ratio ^ 0.6` (a little past half way, so a wobble just after a snap does not snap back).
-- A snap switches to the neighbour at once (no animation of tiles), scrolled so the point of the photo under the
-  fingers stays under them:
-  `offset = top + frame.y + u * frame.height - fingersY`, `u` being where the fingers are within the tile (0 to 1),
-  clamped to what can scroll. The grid is then drawn at `drawn / newTileWidth` so that photo keeps its on-screen
-  size, plus a sideways offset that keeps it under the fingers; both spring away (critically damped, no bounce,
-  about 0.25 s) while the fingers keep scaling from where they are. A light haptic tick marks each snap.
-- A long pinch keeps snapping, re-anchoring at each step.
-- Letting go: a flick that would pass a threshold in the next 0.12 s snaps; then the scale springs back to 1.
-  Below the threshold it springs back to 1 on the same count. Then `onColumns` reports any new count.
-- At pinch start the neighbours' tiles around the fingers are decoded, so a snap draws them at once.
+- **Anchor**: the photo under the midpoint of the two fingers when they land (by row, then column), and the point
+  of it they are over (`u`, 0 to 1 each way). It stays the anchor for the whole pinch, through every snap, so
+  pinching in on a bird ends on that bird at 1 across.
+- **Scale**: the whole grid (one transform on the scrolling view) is drawn at the fingers' scale, 1:1 between 0.6x
+  and 1.6x and a quarter as much beyond, with the anchor point drawn under the fingers' midpoint, both ways,
+  following it if the fingers drift. Zooming in or out alike. The one exception: a grid drawn at least as wide as
+  the view is moved sideways only as far as keeps it from showing past its left or right side.
+- **Snap**: `ratio` is how much bigger the anchor is in the neighbouring count on `ladder` (by area; an aspect grid
+  sits at `columns`). Zooming in (fewer columns) snaps once the drawn scale passes `ratio ^ 0.6`; zooming out
+  (more columns) sooner, below `ratio ^ 0.45`, so the shrunken grid shows little. The two powers add up to more
+  than 1, so a wobble just after a snap does not snap back. A snap switches to the neighbour at once (tiles do not
+  animate), scrolled so the anchor's row is at the fingers:
+  `offset = top + frame.y + u * frame.height - fingersY` (clamped to what can scroll), and drawn at
+  `drawnWidth / newTileWidth` so the anchor keeps its size and place; that leftover scale springs to 1 (critically
+  damped, no bounce, about 0.25 s) while the fingers keep scaling. A light haptic tick marks each snap.
+- **Zooming out, the screen stays covered**: while the grid is drawn smaller than the view, the denser grid it is
+  heading for is shown behind it (its anchor row at the fingers too), until the snap replaces it.
+- **Letting go**: a flick that would pass a threshold within the next 0.12 s snaps. The grid then scrolls so the
+  anchor's row rests at the fingers (as far as it can scroll) and springs from what is drawn to rest: scale 1,
+  anchor in its own column. Then `onColumns` reports any new count.
+- At pinch start the neighbours' tiles around the anchor are decoded, so a snap draws them at once.
 - Reduce Motion: no scaling; one step lands at once at a 1.3x squeeze, anchored the same way.
 - Scrolling is off while pinching; a pinch during the settle carries on from what is on screen.
 
-Android pinches the way Immich's timeline does: the photo under the fingers is found when they land; the grid on
-screen scales around the fingers; both neighbouring counts' thumbnails around that photo (about a screen and a
-half) are decoded at their size; the step happens where the damped log of the scale (0.65) passes half way, after
-those thumbnails land or 150 ms; the new grid is scrolled so the photo stays under the fingers and is drawn scaled
-by what is left of the pinch, shifted sideways only as far as it still covers the width. A long pinch chains steps.
-Letting go settles the scale to 1 in 0.3 s. Remove animations (animator duration scale 0): one step at a 1.3x
-squeeze, no scaling. Android's `automaticInsets` does nothing: JS sends the bars' room as insets.
+Android (Kotlin, after Immich's timeline) anchors the same way, the anchor photo under the finger midpoint both
+ways, with these differences: it steps at x1.02 zooming in and x0.98 zooming out, as soon as the grid would draw
+smaller than the view, so no bare strip shows (no denser grid behind); it waits up to 150 ms for the next
+level's thumbnails before a step; while resting at the top, the scaled grid is clipped below the title, and a
+pinch begun at the top lands at the top when the anchor still shows whole there. `automaticInsets` does nothing
+on Android: JS sends the bars' room as insets.
 
 The iOS math (`GridModel.swift`, `GridMath`) has tests: `cd ios && swiftc -o /tmp/grid-tests GridModel.swift
 Tests/main.swift && /tmp/grid-tests`. Android (`GridModel.kt`): `cd ../../android && ./gradlew :photo-grid:testDebugUnitTest` from
