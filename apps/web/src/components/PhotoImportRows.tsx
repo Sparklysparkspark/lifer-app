@@ -1423,16 +1423,28 @@ export default function PhotoImportRows({
     }
     anchor.current =
       el && activeKey ? { key: activeKey, top: el.getBoundingClientRect().top, skipped: skippedRows.length } : null;
-  });
+    // Only when either changes: measuring forces a layout of the whole list, which after every
+    // render made each confirm in a long import take a fraction of a second. Scrolling keeps the
+    // anchor current between them (below).
+  }, [activeKey, skippedRows.length]);
   useEffect(() => {
-    // Scrolling by hand moves the anchor with it.
-    const onScroll = () => {
+    // Scrolling by hand moves the anchor with it. Measured once a frame, when the page lays out
+    // anyway: per scroll event, a smooth scroll forced a full layout of a long list dozens of times.
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
       const a = anchor.current;
       const el = a && document.querySelector(`[data-import-row="${CSS.escape(a.key)}"]`);
       if (a && el) a.top = el.getBoundingClientRect().top;
     };
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("scroll", onScroll, { capture: true });
+    };
   }, []);
 
   // "Import anyway" puts each back in the list (a duplicate filed under its earlier species).
