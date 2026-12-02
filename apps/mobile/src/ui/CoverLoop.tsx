@@ -9,6 +9,7 @@ import { useThumb } from "../photos/CachedTile";
 import { coverLoops, loopVideoId } from "../media/coverLoops";
 import { isSaving } from "../media/expoMedia";
 import { useReduceMotion } from "../photos/viewerChrome";
+import { BACKDROP_GLASS, ON_BACKDROP } from "../theme/theme";
 import { Icon } from "./Icon";
 import { Tap } from "./Tap";
 
@@ -114,13 +115,12 @@ export function CoverSoundButton({ loopKey }: { loopKey: string }) {
             width: 44,
             height: 44,
             borderRadius: 22,
-            // design-token: a scrim over the photo, dark in every appearance.
-            backgroundColor: "rgba(0,0,0,0.6)",
+            backgroundColor: BACKDROP_GLASS,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name={on ? "sound" : "soundOff"} size={20} color="#fff" />
+          <Icon name={on ? "sound" : "soundOff"} size={20} color={ON_BACKDROP} />
         </View>
       </Tap>
     </>
