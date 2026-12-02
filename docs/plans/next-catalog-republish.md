@@ -245,6 +245,18 @@ this order, so the republish carries it all. Ask the maintainer before running a
 
 ## Already applied to the `lifer` database (not yet published)
 
+- **GBIF keys re-matched by name (2026-12-02)**, run as `rematch-gbif-keys.ts --apply` (a one-off
+  exception to reusing the last GBIF data, approved for this fix).
+  - 130,556 species matched by name; 130,193 certain matches, of which 2 had a stale key: Long-tailed
+    Tit (was "Pipra europaea", now 3,557,855 records) and Masked Bowerbird (was "Coracias aurea", now
+    460). 294 unsure matches (170 higher rank, 118 GBIF synonyms such as Common Gallinule lumped into
+    Moorhen, 6 fuzzy) were left unchanged; all are in `data/review/gbif-key-rematch.tsv`.
+  - Fresh occurrence stats only for the 2 changed keys and the 14,090 species with no records: 195 now
+    have records, 13,895 still have none on GBIF (mostly fossils and old names). Every other count is
+    the reused data.
+  - Placeholder negative keys (3,397 species added from iNaturalist or eBird) were left alone.
+  - Backup taken before it ran: `data/backups/lifer-db-before-gbif-rematch-2026-12-02T23-37-39-985Z.dump`.
+
 - **Borrowed main photos (2026-12-01)**, run as `fix-borrowed-main-photos.ts --apply`.
   - 19 species showed another species' main photo; 15 now use their own first gallery photo and 4 with
     no gallery have none until enrichment finds one.

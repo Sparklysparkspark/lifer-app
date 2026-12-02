@@ -1,0 +1,297 @@
+action	scientific_name	common_name	group	old_key	old_gbif_name	old_count	new_key	new_gbif_name	new_count	note
+changed	Aegithalos caudatus	Long-Tailed Tit	aves	10495715	Pipra europaea Hermann, 1804	0	2495000	Aegithalos caudatus (Linnaeus, 1758)	3557855	
+changed	Sericulus aureus	Masked Bowerbird	aves	9107621	Coracias aurea Linnaeus, 1758	0	2494815	Sericulus aureus (Linnaeus, 1758)	460	
+kept, unsure	Abantennarius coccineus	Freckled Anglerfish	actinopterygii	7193714		935	11954282	Abantennarius coccineus (Lesson, 1831)		status SYNONYM
+kept, unsure	Agriornis albicauda	White-Tailed Shrike-Tyrant	aves	2483467		1365	7341519	Agriornis albicauda (Philippi & Landbeck, 1863)		status SYNONYM
+kept, unsure	Anas smithii	Cape Shoveler	aves	9360401		89851	2498119	Anas smithi (E.Hartert, 1891)		match FUZZY
+kept, unsure	Aphaniops dispar	Arabian Toothcarp	actinopterygii	2348092		1499	4353685	Aphaniops dispar (Rüppell, 1829)		status SYNONYM
+kept, unsure	Aprion virescens	Green Jobfish	actinopterygii	2385226		8728	1	Animalia		match HIGHERRANK
+kept, unsure	Ardenna carneipes	Flesh-Footed Shearwater	aves	5229378		54398	8601090	Ardenna carneipes (Gould, 1844)		status SYNONYM
+kept, unsure	Ardenna creatopus	Pink-Footed Shearwater	aves	5229358		190042	8475930	Ardenna creatopus (Coues, 1864)		status SYNONYM
+kept, unsure	Ardenna grisea	Sooty Shearwater	aves	5739277		435123	8249990	Ardenna grisea (J.F.Gmelin, 1789)		status SYNONYM
+kept, unsure	Ardenna pacifica	Wedge-Tailed Shearwater	aves	5229344		168972	7763948	Ardenna pacifica (J.F.Gmelin, 1789)		status SYNONYM
+kept, unsure	Ardenna tenuirostris	Short-Tailed Shearwater	aves	5229359		125288	7456133	Ardenna tenuirostris (Temminck, 1836)		status SYNONYM
+kept, unsure	Arundinax aedon	Thick-Billed Warbler	aves	6101024		24353	9793968	Arundinax aedon (Pallas, 1776)		status SYNONYM
+kept, unsure	Asterias longicauda		echinodermata	8269763		0	50	Echinodermata		match HIGHERRANK
+kept, unsure	Bradornis comitatus	Dusky-Blue Flycatcher	aves	2492559		5516	9326742	Bradornis comitatus (Cassin, 1857)		status SYNONYM
+kept, unsure	Bryconamericus lethostigmus		actinopterygii	2354105		360	10205796	Bryconamericus lethostigmus (Gomes, 1947)		status SYNONYM
+kept, unsure	Bubo capensis	Cape Eagle-Owl	aves	5959148		10845	1	Animalia		match HIGHERRANK
+kept, unsure	Calliope calliope	Siberian Rubythroat	aves	2492537		92011	6090081	Calliope calliope (Pallas, 1776)		status SYNONYM
+kept, unsure	Calliope obscura	Black-Throated Blue Robin	aves	5231263		79	6090086	Calliope obscura (Berezowski & Bianchi, 1891)		status SYNONYM
+kept, unsure	Calliope pectardens	Firethroat	aves	5231261		835	6090093	Calliope pectardens A.David, 1877		status SYNONYM
+kept, unsure	Calliope pectoralis	Himalayan Rubythroat	aves	5231257		5370	7341137	Calliope pectoralis Gould, 1837		status SYNONYM
+kept, unsure	Canthidermis rotundata	Pelagic Triggerfish	actinopterygii	2407101		39	2407102	Canthidermis rotundatus (Marion de Procé, 1822)		match FUZZY
+kept, unsure	Characithecium chascomusensis		actinopterygii	8682539		0	1	Animalia		match HIGHERRANK
+kept, unsure	Chromileptes altivelis	Humpback Grouper	actinopterygii	2387947		1725	2387953	Chromileptes altivelis (Valenciennes, 1828)		status SYNONYM
+kept, unsure	Chrysocolaptes validus	Orange-Backed Woodpecker	aves	2478588		4694	8767545	Chrysocolaptes validus (Temminck, 1825)		status SYNONYM
+kept, unsure	Cincloramphus bivittatus	Buff-Banded Bushbird	aves	2493046		691	11096829	Cincloramphus bivittatus (Bonaparte, 1850)		status SYNONYM
+kept, unsure	Cincloramphus llaneae	Bougainville Thicketbird	aves	2493365		29	11065196	Cincloramphus llaneae (Hadden, 1983)		status SYNONYM
+kept, unsure	Cincloramphus macrurus	Papuan Grassbird	aves	6100826		1647	10939463	Cincloramphus macrurus (Salvadori, 1876)		status SYNONYM
+kept, unsure	Cincloramphus mariae	New Caledonian Grassbird	aves	5789187		263	10907765	Cincloramphus mariae (J.Verreaux, 1869)		status SYNONYM
+kept, unsure	Cincloramphus rubiginosus	Rusty Thicketbird	aves	2493361		67	10954909	Cincloramphus rubiginosus (P.L.Sclater, 1881)		status SYNONYM
+kept, unsure	Cincloramphus rufus	Long-Legged Warbler	aves	6100828		129	10946522	Cincloramphus rufus (Reichenow, 1891)		status SYNONYM
+kept, unsure	Cincloramphus timoriensis	Tawny Grassbird	aves	9787200		102952	11008435	Cincloramphus timoriensis (Wallace, 1864)		status SYNONYM
+kept, unsure	Cincloramphus whitneyi	Santo Thicketbird	aves	2493364		50	10933417	Cincloramphus whitneyi (Mayr, 1933)		status SYNONYM
+kept, unsure	Copsychus fulicatus	Indian Robin	aves	5788893		493085	7341809	Copsychus fulicatus (Linnaeus, 1766)		status SYNONYM
+kept, unsure	Copsychus pyrropygus	Rufous-Tailed Shama	aves	5788884		1814	6092712	Copsychus pyrropygus (R.P.Lesson, 1839)		status SYNONYM
+kept, unsure	Curruca conspicillata	Spectacled Warbler	aves	2492959		52172	9868071	Curruca conspicillata (Temminck, 1820)		status SYNONYM
+kept, unsure	Cyornis brunneatus	Brown-Chested Jungle-Flycatcher	aves	5788870		1928	6092004	Cyornis brunneatus (H.H.Slater, 1897)		status SYNONYM
+kept, unsure	Cyornis colonus	Henna-Tailed Jungle-Flycatcher	aves	2492661		181	7341583	Cyornis colonus (Hartert & Ejo, 1898)		status SYNONYM
+kept, unsure	Cyornis nicobaricus	Nicobar Jungle-Flycatcher	aves	6100852		78	6091992	Cyornis nicobaricus (Richmond, 1902)		status SYNONYM
+kept, unsure	Cyornis olivaceus	Fulvous-Chested Jungle-Flycatcher	aves	5788871		2853	7341619	Cyornis olivaceus Hume, 1877		status SYNONYM
+kept, unsure	Cyornis umbratilis	Gray-Chested Jungle-Flycatcher	aves	2492663		2372	6091986	Cyornis umbratilis (Strickland, 1849)		status SYNONYM
+kept, unsure	Dasyscopelus brachygnathos		actinopterygii	2405867		312	11022266	Dasyscopelus brachygnathos (Bleeker, 1856)		status SYNONYM
+kept, unsure	Delphinus spec		mammalia	9694741		20	2440326	Delphinus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Dessonornis archeri	Archer's Robin-Chat	aves	2492591		2354	10990306	Dessonornis archeri (Sharpe, 1902)		status SYNONYM
+kept, unsure	Diodon spec		actinopterygii	9721048		63	44	Chordata		match HIGHERRANK
+kept, unsure	Doboatherina duodecimalis	Tropical Silverside	actinopterygii	2411830		1433	11293155	Doboatherina duodecimalis (Valenciennes, 1835)		status SYNONYM
+kept, unsure	Doris minuta		nudibranchs	7882642		4	1	Animalia		match HIGHERRANK
+kept, unsure	Doryrhina spec		mammalia	11449959		0	4826459	Doryrhina Peters, 1871		match HIGHERRANK
+kept, unsure	Echeneis spec		actinopterygii	9694498		11	2375298	Echeneis Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Edolisoma schisticeps	Gray-Headed Cicadabird	aves	2486781		1703	7866062	Edolisoma schisticeps (G.R.Gray, 1846)		status SYNONYM
+kept, unsure	Eekaulostomus spec		actinopterygii	11663728		0	8980910	Eekaulostomus Cantalice & Alvarado-Ortega, 2016		match HIGHERRANK
+kept, unsure	Egertonia spec		actinopterygii	11650298		0	4840391	Egertonia Cocchi, 1866		match HIGHERRANK
+kept, unsure	Eidolon spec		mammalia	11796861		5	2432849	Eidolon Rafinesque, 1815		match HIGHERRANK
+kept, unsure	Emberiza spec		aves	11631728		22	2491468	Emberiza Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Eoespina spec		mammalia	11501858		0	8598579	Eoespina Frailey & Campbell, 2004		match HIGHERRANK
+kept, unsure	Eoincamys spec		mammalia	11718037		0	8533263	Eoincamys Frailey & Campbell, 2004		match HIGHERRANK
+kept, unsure	Epomops spec		mammalia	11644188		7	2432800	Epomops Gray, 1870		match HIGHERRANK
+kept, unsure	Eqvus spec		mammalia	9659361		1389	4830527	Eqvus Linnæus, 1758		match HIGHERRANK
+kept, unsure	Erythrospiza spec		aves	11726280		0	3241510	Erythrospiza Bonaparte, 1831		match HIGHERRANK
+kept, unsure	Eugerres axillari		actinopterygii	11904679		0	2369360	Eugerres axillaris (Günther, 1864)		match FUZZY
+kept, unsure	Eumyias additus	Buru Jungle-Flycatcher	aves	5788872		257	6091641	Eumyias additus (Hartert & Ejo, 1900)		status SYNONYM
+kept, unsure	Eumyias hoevelli	Blue-Fronted Flycatcher	aves	2492425		953	12294812	Eumyias hoevelli (A.B.Meyer, 1903)		status SYNONYM
+kept, unsure	Eumyias hyacinthinus	Timor Blue Flycatcher	aves	2492432		1462	12351352	Eumyias hyacinthinus (Temminck, 1820)		status SYNONYM
+kept, unsure	Eumyias oscillans	Flores Jungle-Flycatcher	aves	2492664		745	12329999	Eumyias oscillans (Hartert & Ejo, 1897)		status SYNONYM
+kept, unsure	Eumyias sanfordi	Matinan Flycatcher	aves	2492435		218	12316242	Eumyias sanfordi (Stresemann, 1931)		status SYNONYM
+kept, unsure	Euptilotus eutilotus	Puff-Backed Bulbul	aves	2486142		259	10923473	Euptilotus eutilotus (Jardine & Selby, 1837)		status SYNONYM
+kept, unsure	Eutrichiurides spec		actinopterygii	11497496		0	4840714	Eutrichiurides Casier, 1944		match HIGHERRANK
+kept, unsure	Felis spec		mammalia	9668525		80	2435022	Felis Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Ficedula ruficauda	Rusty-Tailed Flycatcher	aves	2492558		9402	9574669	Ficedula ruficauda (Swainson, 1838)		status SYNONYM
+kept, unsure	Foa spec		actinopterygii	10137005		10	2397601	Foa Jordan & Evermann, 1905		match HIGHERRANK
+kept, unsure	Fowlerichthys avaloni		actinopterygii	11622183		0	7193723	Fowlerichthys avalonis (Jordan & Starks, 1907)		match FUZZY
+kept, unsure	Fraseria griseigularis	Gray-Throated Tit-Flycatcher	aves	2492456		4310	9316230	Fraseria griseigularis (F.J.Jackson, 1906)		status SYNONYM
+kept, unsure	Fraseria lendu	Chapin's Flycatcher	aves	2492573		905	9543444	Fraseria lendu (Chapin, 1932)		status SYNONYM
+kept, unsure	Fraseria olivascens	Olivaceous Flycatcher	aves	2492574		427	9351159	Fraseria olivascens (Cassin, 1859)		status SYNONYM
+kept, unsure	Fringilla spec		aves	11969741		4	2494421	Fringilla Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Galeocerdo spec		actinopterygii	11425513		47	7563837	Galeocerdo Müller & Henle, 1837		match HIGHERRANK
+kept, unsure	Galeorhinus recticonus		actinopterygii	4964555		2	44	Chordata		match HIGHERRANK
+kept, unsure	Galeorhinus spec		actinopterygii	11578387		44	2418258	Galeorhinus de Blainville, 1816		match HIGHERRANK
+kept, unsure	Gallinula galeata	Common Gallinule	aves	9653676		2	7340222	Gallinula galeata (Lichtenstein & Mhc, 1818)		status SYNONYM
+kept, unsure	Gallirex porphyreolophus	Purple-Crested Turaco	aves	2475239		44432	10994356	Gallirex porphyreolophus (Vigors, 1831)		status SYNONYM
+kept, unsure	Garrulus spec		aves	11741078		1	2482462	Garrulus Brisson, 1760		match HIGHERRANK
+kept, unsure	Gasterosteus spec		actinopterygii	9748116		19	2333602	Gasterosteus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Geranoaetus albicaudatus	White-Tailed Hawk	aves	2480519		161025	7787493	Geranoaetus albicaudatus (Vieillot, 1816)		status SYNONYM
+kept, unsure	Ginglymostoma spec		actinopterygii	11736258		10	2417509	Ginglymostoma Müller & Henle, 1837		match HIGHERRANK
+kept, unsure	Glauconycteris spec		mammalia	11880732		0	4266152	Glauconycteris Dobson, 1875		match HIGHERRANK
+kept, unsure	Gnathophis spec		actinopterygii	11556007		6	2403284	Gnathophis Kaup, 1859		match HIGHERRANK
+kept, unsure	Gobius spec		actinopterygii	9745311		82	2376483	Gobius Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Haematopus spec		aves	9763816		2	2480260	Haematopus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Helopsaltes amnicola	Sakhalin Grasshopper-Warbler	aves	5845927		1052	9878825	Helopsaltes amnicola (Stepanyan, 1972)		status SYNONYM
+kept, unsure	Helopsaltes certhiola	Pallas's Grasshopper-Warbler	aves	2493556		19170	10273344	Helopsaltes certhiola (Pallas, 1811)		status SYNONYM
+kept, unsure	Helopsaltes ochotensis	Middendorff's Grasshopper-Warbler	aves	2493553		5300	10655227	Helopsaltes ochotensis (Middendorff, 1853)		status SYNONYM
+kept, unsure	Helopsaltes pleskei	Pleske's Grasshopper-Warbler	aves	2493555		1018	10904731	Helopsaltes pleskei (Taczanowski, 1890)		status SYNONYM
+kept, unsure	Helopsaltes pryeri	Marsh Grassbird	aves	5789168		1417	9864279	Helopsaltes pryeri (Seebohm, 1884)		status SYNONYM
+kept, unsure	Hemipristis spec		actinopterygii	11488875		29	1	Animalia		match HIGHERRANK
+kept, unsure	Herpestes spec		mammalia	11735293		44	2434243	Herpestes Illiger, 1811		match HIGHERRANK
+kept, unsure	Hollardia hollardi	Reticulated Spikefish	actinopterygii	9451338		138	1	Animalia		match HIGHERRANK
+kept, unsure	Hoplobrotula spec		actinopterygii	11803022		13	2345951	Hoplobrotula Gill, 1863		match HIGHERRANK
+kept, unsure	Hypotodus spec		actinopterygii	11583481		16	4824646	Hypotodus Jaekel, 1895		match HIGHERRANK
+kept, unsure	Hypsignathus spec		mammalia	11422998		0	2432957	Hypsignathus H.Allen, 1861		match HIGHERRANK
+kept, unsure	Hypsugo spec		mammalia	11827316		40	4266275	Hypsugo Kolenati, 1856		match HIGHERRANK
+kept, unsure	Icelinus tenui		actinopterygii	11503397		0	2334355	Icelinus tenuis Gilbert, 1890		match FUZZY
+kept, unsure	Isurus spec		actinopterygii	11519963		149	44	Chordata		match HIGHERRANK
+kept, unsure	Ixos spec		aves	11820421		0	2486074	Ixos Temminck, 1825		match HIGHERRANK
+kept, unsure	Jacquhermania spec		actinopterygii	11600672		2	7727266	Jacquhermania Cappetta, 1982		match HIGHERRANK
+kept, unsure	Jefitchia spec		actinopterygii	11722491		3	4840790	Jefitchia Frizzell & Dante, 1965		match HIGHERRANK
+kept, unsure	Jynx spec		aves	9697534		1	2478152	Jynx Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Kempiella flavovirescens	Olive Flyrobin	aves	2489295		1463	10718764	Kempiella flavovirescens (G.R.Gray, 1858)		status SYNONYM
+kept, unsure	Kerivoula spec		mammalia	11697918		28	2432534	Kerivoula Gray, 1842		match HIGHERRANK
+kept, unsure	Labrus spec		actinopterygii	9664038		10	2356955	Labrus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Lactarius spec		actinopterygii	11628054		4	2390501	Lactarius Valenciennes, 1833		match HIGHERRANK
+kept, unsure	Lacustricola hutereaui	Meshscaled Topminnow	actinopterygii	2349925		715	4284420	Lacustricola hutereaui (Boulenger, 1913)		status SYNONYM
+kept, unsure	Laephotis spec		mammalia	11521980		0	2432303	Laephotis Thomas, 1901		match HIGHERRANK
+kept, unsure	Lamna ditropi		actinopterygii	11446999		0	5216246	Lamna ditropis Hubbs & Follett, 1947		match FUZZY
+kept, unsure	Lamna spec		actinopterygii	9745101		98	2418232	Lamna Cuvier, 1816		match HIGHERRANK
+kept, unsure	Larus spec		aves	9803885		1558	2481126	Larus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Larvivora akahige	Japanese Robin	aves	2492461		4454	7341264	Larvivora akahige (Temminck, 1835)		status SYNONYM
+kept, unsure	Larvivora brunnea	Indian Blue Robin	aves	5231264		22214	7341256	Larvivora brunnea Hodgson, 1837		status SYNONYM
+kept, unsure	Larvivora cyane	Siberian Blue Robin	aves	2492543		23791	7341250	Larvivora cyane (Pallas, 1776)		status SYNONYM
+kept, unsure	Larvivora komadori	Ryukyu Robin	aves	2492463		3175	7341260	Larvivora komadori (Temminck, 1835)		status SYNONYM
+kept, unsure	Larvivora ruficeps	Rufous-Headed Robin	aves	5231262		101	6090592	Larvivora ruficeps Hartert & Ejo, 1907		status SYNONYM
+kept, unsure	Laterallus rogersi	Inaccessible Island Rail	aves	5228134		115	10958429	Laterallus rogersi (Lowe, 1923)		status SYNONYM
+kept, unsure	Leidybatis spec		actinopterygii	11619586		0	4824811	Leidybatis Cappetta, 1986		match HIGHERRANK
+kept, unsure	Lemur spec		mammalia	9777222		7	1	Animalia		match HIGHERRANK
+kept, unsure	Leonhardtina spec		mammalia	11489846		0	4834333	Leonhardtina Matthes, 1952		match HIGHERRANK
+kept, unsure	Lepidion spec		actinopterygii	11208340		4	1	Animalia		match HIGHERRANK
+kept, unsure	Lepophidium spec		actinopterygii	10767483		6	2345591	Lepophidium Gill, 1895		match HIGHERRANK
+kept, unsure	Lestrolepis pofi	Luetken's Eyespot Barracudina	actinopterygii	2401547		78	2401539	Lestrolepis pofi (Harry, 1953)		status SYNONYM
+kept, unsure	Leucoptilon concretum	White-Tailed Flycatcher	aves	2492424		1934	11981118	Leucoptilon concretum (S.Müller, 1836)		status SYNONYM
+kept, unsure	Lewinia striata	Slaty-Breasted Rail	aves	2474525		16298	10956418	Lewinia striata (Linnaeus, 1766)		status SYNONYM
+kept, unsure	Locustella alfredi	Bamboo Warbler	aves	5231351		164	11080713	Locustella alfredi (Hartlaub, 1890)		status SYNONYM
+kept, unsure	Lophiomys spec		mammalia	12266605		0	5219728	Lophiomys Milne-Edwards, 1867		match HIGHERRANK
+kept, unsure	Lophius spec		actinopterygii	9667229		6	2350830	Lophius Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Luscinia phaenicuroides	White-Bellied Redstart	aves	5845317		4040	7341243	Luscinia phaenicuroides (J.E.Gray & G.R.Gray, 1847)		status SYNONYM
+kept, unsure	Machetornis spec		aves	9740971		0	2482933	Machetornis G.R.Gray, 1841		match HIGHERRANK
+kept, unsure	Macronycteris spec		mammalia	11907595		0	4825638	Macronycteris Gray, 1866		match HIGHERRANK
+kept, unsure	Macrorhizodus spec		actinopterygii	11883245		5	4964664	Macrorhizodus Glikman, 1964		match HIGHERRANK
+kept, unsure	Makaira spec		actinopterygii	11614634		2	2397866	Makaira Lacepède, 1802		match HIGHERRANK
+kept, unsure	Malacanthus spec		actinopterygii	11370533		1	2387400	Malacanthus Cuvier, 1829		match HIGHERRANK
+kept, unsure	Maugei spec		aves	11726163		0	11493845	Maugei		match HIGHERRANK
+kept, unsure	Megaloglossus spec		mammalia	11764494		5	2432798	Megaloglossus Pagenstecher, 1885		match HIGHERRANK
+kept, unsure	Melaenornis brunneus	Angola Slaty-Flycatcher	aves	2492416		195	7342040	Melaenornis brunneus (Cabanis, 1886)		status SYNONYM
+kept, unsure	Melaenornis chocolatinus	Abyssinian Slaty-Flycatcher	aves	2492415		3081	7342027	Melaenornis chocolatinus (Rüppell, 1840)		status SYNONYM
+kept, unsure	Melaenornis fischeri	White-Eyed Slaty-Flycatcher	aves	2492414		35036	7342033	Melaenornis fischeri (Reichenow, 1884)		status SYNONYM
+kept, unsure	Meleagris spec		aves	9674358		24	1	Animalia		match HIGHERRANK
+kept, unsure	Mergus spec		aves	9803466		11	2498368	Mergus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Meridiania spec		actinopterygii	10735898		3	4825034	Meridiania Case, 1994		match HIGHERRANK
+kept, unsure	Merops spec		aves	9759231		13	2475391	Merops Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Michin spec		actinopterygii	11650485		0	8671234	Michin Alvarado-Ortega, de Mayrinck & Brito, 2008		match HIGHERRANK
+kept, unsure	Microspizias collaris	Semicollared Hawk	aves	2480593		1169	12152602	Microspizias collaris (P.L.Sclater, 1860)		status SYNONYM
+kept, unsure	Microstonyx spec		mammalia	11920998		2	4835183	Microstonyx Pilgrim, 1926		match HIGHERRANK
+kept, unsure	Mimetillus spec		mammalia	11427654		3	2432526	Mimetillus Thomas, 1904		match HIGHERRANK
+kept, unsure	Miniopterus spec		mammalia	11728614		130	2432501	Miniopterus Bonaparte, 1837		match HIGHERRANK
+kept, unsure	Monodon spec		mammalia	9809734		1	1	Animalia		match HIGHERRANK
+kept, unsure	Mops spec		mammalia	11890876		32	2433065	Mops Lesson, 1842		match HIGHERRANK
+kept, unsure	Mormyrus spec		actinopterygii	9772527		10	2402694	Mormyrus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Morphnarchus princeps	Barred Hawk	aves	2480401		23222	8298810	Morphnarchus princeps (P.L.Sclater, 1865)		status SYNONYM
+kept, unsure	Motacilla bocagii	Sao Tome Short-Tail	aves	2493386		158	10981326	Motacilla bocagii (Sharpe, 1892)		status SYNONYM
+kept, unsure	Muraena spec		actinopterygii	9817528		24	2352074	Muraena Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Myliobatis spec		actinopterygii	11847305		115	10779164	Myliobatis Cuvier, 1816		match HIGHERRANK
+kept, unsure	Myomimus spec		mammalia	11521676		10	2439661	Myomimus Ognev, 1924		match HIGHERRANK
+kept, unsure	Myonycteris spec		mammalia	11702587		3	2432940	Myonycteris Matschie, 1899		match HIGHERRANK
+kept, unsure	Myopterus spec		mammalia	11710847		0	5218708	Myopterus E.Geoffroy, 1818		match HIGHERRANK
+kept, unsure	Nanonycteris spec		mammalia	11822691		1	2432792	Nanonycteris Matschie, 1899		match HIGHERRANK
+kept, unsure	Nebrius spec		actinopterygii	11483697		14	2417485	Nebrius Rüppell, 1837		match HIGHERRANK
+kept, unsure	Negaprion spec		actinopterygii	11672518		16	2417904	Negaprion Whitley, 1940		match HIGHERRANK
+kept, unsure	Neoromicia spec		mammalia	11634050		101	4265901	Neoromicia Roberts, 1926		match HIGHERRANK
+kept, unsure	Neotrygon spec		actinopterygii	9918073		0	2419591	Neotrygon Castelnau, 1873		match HIGHERRANK
+kept, unsure	Nhanulepisosteus spec		actinopterygii	11556194		0	9274803	Nhanulepisosteus Brito, Alvarado-Ortega & Meunier, 2017		match HIGHERRANK
+kept, unsure	Ninox fusca	Timor Boobook	aves	9490123		0	8895067	Ninox fusca (Vieillot, 1817)		status SYNONYM
+kept, unsure	Nycteris spec		mammalia	11786721		160	2432739	Nycteris E.Geoffroy & G.Cuvier, 1795		match HIGHERRANK
+kept, unsure	Nycticeinops spec		mammalia	11616581		8	4265956	Nycticeinops Hill & Harrison, 1987		match HIGHERRANK
+kept, unsure	Odontaspis spec		actinopterygii	11636548		227	2418250	Odontaspis Agassiz, 1838		match HIGHERRANK
+kept, unsure	Oedipina complex	Gamboa Worm Salamander	amphibia	2431639		71	2431613	Oedipina Keferstein, 1868		match HIGHERRANK
+kept, unsure	Oioceros spec		mammalia	11580235		7	4835027	Oioceros Gaillard, 1902		match HIGHERRANK
+kept, unsure	Opsarius bendelisis	Indian Hill Trout	actinopterygii	2363257		473	5962623	Opsarius bendelisis (Hamilton, 1807)		status SYNONYM
+kept, unsure	Orectolobus spec		actinopterygii	11731111		0	2417540	Orectolobus Bonaparte, 1834		match HIGHERRANK
+kept, unsure	Oroanassa magnifica	White-Eared Night-Heron	aves	2480838		207	10755829	Oroanassa magnifica (Ogilvie Grant, 1899)		status SYNONYM
+kept, unsure	Ortalis guttata	Speckled Chachalaca	aves	2482254		93812	1	Animalia		match HIGHERRANK
+kept, unsure	Orthopristis spec		actinopterygii	11592140		9	2382792	Orthopristis Girard, 1858		match HIGHERRANK
+kept, unsure	Oxyaenoides spec		mammalia	11730149		0	4834314	Oxyaenoides Matthes, 1967		match HIGHERRANK
+kept, unsure	Pachyamia spec		actinopterygii	11452832		0	4577253	Pachyamia Chalifa & Tchernov, 1982		match HIGHERRANK
+kept, unsure	Pachycynodon spec		mammalia	10885472		3	4575757	Pachycynodon Schlosser, 1887		match HIGHERRANK
+kept, unsure	Palaeocybium spec		actinopterygii	11439196		0	4840312	Palaeocybium Monsch, 2005		match HIGHERRANK
+kept, unsure	Palaeoreas spec		mammalia	11427363		6	4834991	Palaeoreas Gaudry, 1861		match HIGHERRANK
+kept, unsure	Paleoserranus spec		actinopterygii	11497679		0	9971429	Paleoserranus Cantalice, Alvarado-Ortega & Alaniz-Galvan, 2018		match HIGHERRANK
+kept, unsure	Panthera uncia	Snow Leopard	mammalia	2435238		831	5787213	Panthera uncia (Schreber, 1775)		status SYNONYM
+kept, unsure	Pantosteus platyrhynchus	Mountain Sucker	actinopterygii	2359047		1828	9419007	Pantosteus platyrhynchus (Cope, 1874)		status SYNONYM
+kept, unsure	Paraconger spec		actinopterygii	11910594		9	2403399	Paraconger Kanazawa, 1961		match HIGHERRANK
+kept, unsure	Paragaleus longicaudatus	Slender Weasel Shark	actinopterygii	2418767		9	12059500	Paragaleus longicaudatus (Bessednov, 1966)		status SYNONYM
+kept, unsure	Perca spec		actinopterygii	9725939		7	2334781	Perca Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Phalanger spec		mammalia	11633416		6	2440256	Phalanger Storr, 1780		match HIGHERRANK
+kept, unsure	Philesturnus rufusater	North Island Saddleback	aves	12213457		0	4846969	Philesturnus rufusater (R.P.Lesson, 1828)		status SYNONYM
+kept, unsure	Phoca spec		mammalia	9670985		221	2433485	Phoca Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Phoenicurus bicolor	Luzon Redstart	aves	2492411		444	6089327	Phoenicurus bicolor (Ogilvie-Grant, 1894)		status SYNONYM
+kept, unsure	Phoenicurus leucocephalus	White-Capped Redstart	aves	2492482		59429	6089319	Phoenicurus leucocephalus Vigors, 1831		status SYNONYM
+kept, unsure	Phyllodus spec		actinopterygii	11511178		0	4839688	Phyllodus Agassiz, 1839		match HIGHERRANK
+kept, unsure	Phylloscopus burkii	Golden-Spectacled Warbler	aves	2493019		4270	10489018	Phylloscopus burkii (Burton, 1836)		status SYNONYM
+kept, unsure	Phylloscopus castaniceps	Chestnut-Crowned Warbler	aves	2493016		22220	10582700	Phylloscopus castaniceps (Hodgson, 1845)		status SYNONYM
+kept, unsure	Phylloscopus grammiceps	Sunda Warbler	aves	2493021		3222	10952865	Phylloscopus grammiceps (Strickland, 1849)		status SYNONYM
+kept, unsure	Phylloscopus montis	Yellow-Breasted Warbler	aves	2493018		7595	11099650	Phylloscopus montis (Sharpe, 1887)		status SYNONYM
+kept, unsure	Phylloscopus omeiensis	Martens's Warbler	aves	9606404		4624	10431139	Phylloscopus omeiensis (J.Martens, Eck, Päckert & Sun, 1999)		status SYNONYM
+kept, unsure	Phylloscopus poliogenys	Gray-Cheeked Warbler	aves	2493020		11980	10337417	Phylloscopus poliogenys (Blyth, 1847)		status SYNONYM
+kept, unsure	Phylloscopus soror	Plain-Tailed Warbler	aves	5789177		4007	10093205	Phylloscopus soror (Alström & Olsson, 1999)		status SYNONYM
+kept, unsure	Phylloscopus tephrocephalus	Gray-Crowned Warbler	aves	5789178		4719	10244132	Phylloscopus tephrocephalus (Anderson, 1871)		status SYNONYM
+kept, unsure	Phylloscopus valentini	Bianchi's Warbler	aves	7341366		3917	10403439	Phylloscopus valentini (Hartert & Ejo, 1907)		status SYNONYM
+kept, unsure	Phylloscopus whistleri	Whistler's Warbler	aves	7341371		25461	10279813	Phylloscopus whistleri (Ticehurst, 1925)		status SYNONYM
+kept, unsure	Physeter spec		mammalia	9725674		31	2440349	Physeter Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Physogaleus spec		actinopterygii	11919161		31	4824365	Physogaleus Cappetta, 1980		match HIGHERRANK
+kept, unsure	Picus spec		aves	12107555		8	2478487	Picus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Pipistrellus spec		mammalia	11832845		1227	1	Animalia		match HIGHERRANK
+kept, unsure	Platalea spec		aves	9776087		1	2480798	Platalea Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Plectroglyphidodon marginatus	Hawaiian Gregory	actinopterygii	2398851		22729	12027223	Plectroglyphidodon marginatus (Jenkins, 1901)		status SYNONYM
+kept, unsure	Plerotes spec		mammalia	11711734		0	2432959	Plerotes K.Andersen, 1910		match HIGHERRANK
+kept, unsure	Plesiaddax spec		mammalia	11639871		0	4834864	Plesiaddax Schlosser, 1903		match HIGHERRANK
+kept, unsure	Pleuronectes spec		actinopterygii	9706609		4	2408270	Pleuronectes Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Pliospalax spec		mammalia	11768870		3	4828495	Pliospalax Kormos, 1932		match HIGHERRANK
+kept, unsure	Poodytes carteri	Spinifexbird	aves	8157789		8651	11089619	Poodytes carteri (North, 1900)		status SYNONYM
+kept, unsure	Poodytes gramineus	Little Grassbird	aves	5231388		164705	4846099	Poodytes gramineus (Gould, 1845)		status SYNONYM
+kept, unsure	Premontreia spec		actinopterygii	11852453		3	4824396	Premontreia Cappetta, 1992		match HIGHERRANK
+kept, unsure	Preophidion spec		actinopterygii	10814982		1	4838770	Preophidion Frizzell & Dante, 1965		match HIGHERRANK
+kept, unsure	Propristis spec		actinopterygii	11924327		0	4824904	Propristis Dames, 1883		match HIGHERRANK
+kept, unsure	Prostrepsiceros spec		mammalia	11792575		4	4834966	Prostrepsiceros Major, 1891		match HIGHERRANK
+kept, unsure	Protoryx spec		mammalia	11827013		10	4834890	Protoryx Major, 1891		match HIGHERRANK
+kept, unsure	Psalidodon fasciatus	Banded Astyanax	actinopterygii	5204200		30990	10788254	Psalidodon fasciatus (Cuvier, 1819)		status SYNONYM
+kept, unsure	Pseudabdounia spec		actinopterygii	11475197		0	10824689	Pseudabdounia Ebersole, Cicimurri & Stringer, 2019		match HIGHERRANK
+kept, unsure	Pseudaetobatus spec		actinopterygii	11447793		0	4824943	Pseudaetobatus Cappetta, 1986		match HIGHERRANK
+kept, unsure	Pseudastur albicollis	White Hawk	aves	2480403		60164	8357600	Pseudastur albicollis (Latham, 1790)		status SYNONYM
+kept, unsure	Pseudomeriones spec		mammalia	11850608		3	4828567	Pseudomeriones Schaub, 1934		match HIGHERRANK
+kept, unsure	Ptiloxena atroviolacea	Cuban Blackbird	aves	2484435		37111	9225592	Ptiloxena atroviolacea (d'Orbigny, 1839)		status SYNONYM
+kept, unsure	Puffinus elegans	Subantarctic Shearwater	aves	8946331		0	5817150	Puffinus elegans Giglioli & Salvadori, 1869		status SYNONYM
+kept, unsure	Pythonichthys spec		actinopterygii	11708730		0	2404413	Pythonichthys Poey, 1868		match HIGHERRANK
+kept, unsure	Quetzalichthys spec		actinopterygii	11803205		0	4837518	Quetzalichthys Alvarado-Ortega & Espinosa-Arrubarrena, 2008		match HIGHERRANK
+kept, unsure	Ramphastos spec		aves	9819345		21	2478764	Ramphastos Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Ranulfoichthys spec		actinopterygii	11897148		0	9633522	Ranulfoichthys Alvarado-Ortega, 2014		match HIGHERRANK
+kept, unsure	Recurvirostra spec		aves	9739121		12	2480255	Recurvirostra Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Rhinobatus latus		actinopterygii	11217928		2	1	Animalia		match HIGHERRANK
+kept, unsure	Rhinocerodon spec		mammalia	11862902		0	4829003	Rhinocerodon Zazhigan, 2004		match HIGHERRANK
+kept, unsure	Rhinolophus spec		mammalia	10773407		643	2432611	Rhinolophus Lacépède, 1799		match HIGHERRANK
+kept, unsure	Rhizoprionodon spec		actinopterygii	11794402		29	2417853	Rhizoprionodon Whitley, 1929		match HIGHERRANK
+kept, unsure	Rousettus spec		mammalia	11669972		64	2432946	Rousettus Gray, 1821		match HIGHERRANK
+kept, unsure	Rubigula melanictera	Black-Capped Bulbul	aves	2486145		9039	11090608	Rubigula melanictera (J.F.Gmelin, 1789)		status SYNONYM
+kept, unsure	Saccolaimus spec		mammalia	11864116		14	2433080	Saccolaimus Temminck, 1838		match HIGHERRANK
+kept, unsure	Saxicola spec		aves	11682599		0	2492516	Saxicola Bechstein, 1802		match HIGHERRANK
+kept, unsure	Schoenicola striatus	Bristled Grassbird	aves	5789152		2502	11024523	Schoenicola striatus (Jerdon, 1841)		status SYNONYM
+kept, unsure	Schoeniparus brunneus	Dusky Fulvetta	aves	5231372		82023	7597544	Schoeniparus brunneus (Gould, 1863)		status SYNONYM
+kept, unsure	Schoeniparus cinereus	Yellow-Throated Fulvetta	aves	5231374		7950	8231245	Schoeniparus cinereus (Blyth, 1847)		status SYNONYM
+kept, unsure	Schoeniparus dubius	Rusty-Capped Fulvetta	aves	5231368		4647	8425923	Schoeniparus dubius (Hume, 1874)		status SYNONYM
+kept, unsure	Sciaena spec		actinopterygii	9645366		18	2356691	Sciaena Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Scoliodon spec		actinopterygii	11825209		26	2418223	Scoliodon Müller & Henle, 1837		match HIGHERRANK
+kept, unsure	Scomberomorus spec		actinopterygii	11686388		17	2374232	Scomberomorus Lacepède, 1801		match HIGHERRANK
+kept, unsure	Scops spec		aves	11552245		0	7237081	Scops Savigny, 1809		match HIGHERRANK
+kept, unsure	Scotoecus spec		mammalia	11485824		0	2432333	Scotoecus Thomas, 1901		match HIGHERRANK
+kept, unsure	Scotonycteris spec		mammalia	11916664		0	2432777	Scotonycteris Matschie, 1894		match HIGHERRANK
+kept, unsure	Scotophilus spec		mammalia	11545180		92	1	Animalia		match HIGHERRANK
+kept, unsure	Sheppardia polioptera	Gray-Winged Robin-Chat	aves	2492594		2893	11098464	Sheppardia polioptera (Reichenow, 1892)		status SYNONYM
+kept, unsure	Sholicola major	Nilgiri Blue Robin	aves	5788901		1963	9586221	Sholicola major (Jerdon, 1841)		status SYNONYM
+kept, unsure	Signata spec		actinopterygii	11416909		0	4838759	Signata Frizzell & Dante, 1965		match HIGHERRANK
+kept, unsure	Sillago spec		actinopterygii	11181776		13	8146631	Sillago Cuvier, 1816		match HIGHERRANK
+kept, unsure	Silvicultrix pulchella	Golden-Browed Chat-Tyrant	aves	2483190		902	2483191	Silvicultrix pulchella (P.L.Sclater & Salvin, 1876)		status SYNONYM
+kept, unsure	Simia spec		mammalia	9810032		0	1	Animalia		match HIGHERRANK
+kept, unsure	Sitta spec		aves	12124204		13	2484878	Sitta Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Squalus spec		actinopterygii	9703170		112	2420869	Squalus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Stenonycteris spec		mammalia	11755358		0	8424502	Stenonycteris Gray, 1871		match HIGHERRANK
+kept, unsure	Sterna spec		aves	9719579		279	1	Animalia		match HIGHERRANK
+kept, unsure	Striatolamia spec		actinopterygii	11677741		5	4824629	Striatolamia Glikman, 1964		match HIGHERRANK
+kept, unsure	Struthio spec		aves	9707677		57	2495148	Struthio Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Sus spec		mammalia	9706634		1932	2441213	Sus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Suttonia spec		actinopterygii	11907277		1	1	Animalia		match HIGHERRANK
+kept, unsure	Sylvia spec		aves	12005067		4	1	Animalia		match HIGHERRANK
+kept, unsure	Tantalus spec		aves	9727079		0	7787520	Tantalus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Tapatia spec		actinopterygii	11708904		0	10064371	Tapatia Álvarez & Arriola-Longoria, 1972		match HIGHERRANK
+kept, unsure	Taphozous spec		mammalia	12018095		29	2433105	Taphozous E.Geoffroy, 1818		match HIGHERRANK
+kept, unsure	Tethylamna spec		actinopterygii	11542152		0	10763781	Tethylamna Cappetta & Case, 2016		match HIGHERRANK
+kept, unsure	Tlalocbatos spec		actinopterygii	11919327		0	10468477	Tlalocbatos Brito et al., 2019		match HIGHERRANK
+kept, unsure	Trachinocephalus myops	Snakefish	actinopterygii	5212618		7093	2401159	Trachinocephalus myops (Forster, 1801)		status SYNONYM
+kept, unsure	Tragoportax spec		mammalia	11674355		11	4834828	Tragoportax Pilgrim, 1937		match HIGHERRANK
+kept, unsure	Trichechus spec		mammalia	9718502		25	2435291	Trichechus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Trichiurides spec		actinopterygii	11896963		8	4841262	Trichiurides Winkler, 1876		match HIGHERRANK
+kept, unsure	Trichogaster fasciata	Banded Gourami	actinopterygii	5788257		369	1	Animalia		match HIGHERRANK
+kept, unsure	Trichoglossus moluccanus	Rainbow Lorikeet	aves	9570597		1	2479694	Trichoglossus moluccanus (Gmelin, 1788)		status SYNONYM
+kept, unsure	Trichonotus setiger	Spotted Sand Diver	actinopterygii	5210846		344	1	Animalia		match HIGHERRANK
+kept, unsure	Trochilus spec		aves	9734931		0	5429300	Trochilus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Turdinus macrodactylus	Large Wren-Babbler	aves	5231406		1249	7341226	Turdinus macrodactylus (Strickland, 1844)		status SYNONYM
+kept, unsure	Turdus spec		aves	11115896		166	2490714	Turdus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Tychaedon barbata	Miombo Scrub-Robin	aves	5788859		1796	11092279	Tychaedon barbata (Hartlaub & Finsch, 1870)		status SYNONYM
+kept, unsure	Tychaedon leucosticta	Forest Scrub-Robin	aves	5788865		711	10987295	Tychaedon leucosticta (Sharpe, 1883)		status SYNONYM
+kept, unsure	Typhlias pearsei	Mexican Blind Brotula	actinopterygii	2346208		139	5203064	Typhlias pearsei Hubbs, 1938		status SYNONYM
+kept, unsure	Upupa spec		aves	9743777		4	8349133	Upupa Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Urobatis halleri	Haller's Round Ray	actinopterygii	2420478		95553	2420476	Urobatis halleri (Cooper, 1863)		status SYNONYM
+kept, unsure	Ursus spec		mammalia	9750180		189	2433406	Ursus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Vauriella albigularis	Negros Jungle-Flycatcher	aves	2492669		161	6090793	Vauriella albigularis (Bourns & Worcester, 1894)		status SYNONYM
+kept, unsure	Vauriella gularis	Eyebrowed Jungle-Flycatcher	aves	2492665		3532	6090805	Vauriella gularis (Sharpe, 1888)		status SYNONYM
+kept, unsure	Vermetus annulatus		marine_mollusks	7487436		2	1	Animalia		match HIGHERRANK
+kept, unsure	Verreauxia africana	African Piculet	aves	2478210		1205	11020607	Verreauxia africana (J.Verreaux & É.Verreaux, 1855)		status SYNONYM
+kept, unsure	Vespertilio spec		mammalia	9645396		10	1	Animalia		match HIGHERRANK
+kept, unsure	Viverra spec		mammalia	9804973		3	2434641	Viverra Linnaeus, 1758		match HIGHERRANK
