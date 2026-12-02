@@ -310,6 +310,7 @@ const checklistItemColumns = (
            s.reference_focal_x,
            s.reference_focal_y,
            s.is_other_taxa,
+           s.kind,
            s.inat_iconic_taxon,
            r.tier,
            r.tier_reason,

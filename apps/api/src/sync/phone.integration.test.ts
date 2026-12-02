@@ -466,6 +466,9 @@ describe.skipIf(!url)("phone sync routes", () => {
           family: "Zzfamily",
           aliases: ["Alpha Alias", "Zzphone oldname"],
           codes: ["alpbir"],
+          commonName: expect.any(String),
+          taxonClass: expect.any(String),
+          kind: "species",
         },
       ]);
       expect((await get("/sync/search-vocab", OTHER_DEVICE)).json().species).toEqual([]);

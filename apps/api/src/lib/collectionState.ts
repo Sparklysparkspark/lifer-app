@@ -169,7 +169,7 @@ export async function currentCollectionState(userId: string): Promise<UserCollec
     ),
     pool.query<{ inat_taxon_id: number; scientific_name: string; common_name: string | null }>(
       `SELECT s.inat_taxon_id, s.scientific_name, s.common_name FROM species s
-        WHERE s.is_other_taxa AND s.inat_taxon_id IS NOT NULL AND (
+        WHERE (s.is_other_taxa OR s.kind = 'hybrid') AND s.inat_taxon_id IS NOT NULL AND (
           EXISTS (SELECT 1 FROM user_species us WHERE us.user_id = $1 AND us.species_id = s.id)
           OR EXISTS (SELECT 1 FROM captures_all c WHERE c.user_id = $1 AND c.species_id = s.id)
           OR EXISTS (SELECT 1 FROM region_species_user_added a WHERE a.user_id = $1 AND a.species_id = s.id AND NOT a.via_list)

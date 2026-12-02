@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { isUuid } from "../lib/validate.js";
-import { IdParams, Nullable, Ok, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
+import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireAuth } from "../auth/session.js";
 import { createJob, describeError } from "../lib/job.js";
 import { addToRegionChecklist, findChecklistRegion, noChecklistError } from "../regions/checklistAdditions.js";
@@ -16,6 +16,44 @@ import { statFile } from "../lib/cachedFile.js";
 import { deleteUnreferencedFiles } from "../offlinePacks/remove.js";
 import { syncInatDistribution } from "./inatDistribution.js";
 import { INAT_TAXA_API, LOOKUP, resolveOrCreateOtherTaxaSpecies, titleCaseCommonName } from "./otherTaxaSpecies.js";
+
+interface InatHit {
+  inatTaxonId: number;
+  scientificName: string;
+  commonName: string | null;
+  iconicTaxon: string | null;
+  thumbnailUrl: string | null;
+  rank: string | null;
+}
+
+/** iNaturalist's taxa matching `q` at the given ranks, or null when the lookup failed. */
+async function searchInat(query: string, ranks: string): Promise<InatHit[] | null> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const res = await httpFetch(
+    `${INAT_TAXA_API}?q=${encodeURIComponent(q)}&rank=${ranks}&is_active=true&per_page=15`,
+    LOOKUP,
+  ).catch(() => null);
+  if (!res?.ok) return null;
+  const data = (await res.json()) as {
+    results: Array<{
+      id: number;
+      name: string;
+      rank?: string;
+      preferred_common_name?: string;
+      iconic_taxon_name?: string;
+      default_photo?: { square_url?: string } | null;
+    }>;
+  };
+  return data.results.map((t) => ({
+    inatTaxonId: t.id,
+    scientificName: t.name,
+    commonName: t.preferred_common_name ? titleCaseCommonName(t.preferred_common_name) : null,
+    iconicTaxon: t.iconic_taxon_name ?? null,
+    thumbnailUrl: t.default_photo?.square_url ?? null,
+    rank: t.rank ?? null,
+  }));
+}
 
 export async function requireAnyTaxaSearchEnabled(request: FastifyRequest, reply: FastifyReply): Promise<boolean> {
   const res = await pool.query<{ any_taxa_search_enabled: boolean }>(
@@ -180,33 +218,64 @@ export async function otherTaxaRoutes(fastify: FastifyInstance): Promise<void> {
   };
   app.get("/species/inat-search", inatSearchOptions, async (request, reply) => {
     if (!(await requireAnyTaxaSearchEnabled(request, reply))) return;
-    const q = (request.query.q ?? "").trim();
-    if (q.length < 2) return { results: [] };
-    const res = await httpFetch(
-      `${INAT_TAXA_API}?q=${encodeURIComponent(q)}&rank=species&is_active=true&per_page=15`,
-      LOOKUP,
-    ).catch(() => null);
-    if (!res) return reply.code(502).send({ error: "iNaturalist search failed" });
-    if (!res.ok) return reply.code(502).send({ error: "iNaturalist search failed" });
-    const data = (await res.json()) as {
-      results: Array<{
-        id: number;
-        name: string;
-        preferred_common_name?: string;
-        iconic_taxon_name?: string;
-        default_photo?: { square_url?: string } | null;
-      }>;
-    };
-    return {
-      results: data.results.map((t) => ({
-        inatTaxonId: t.id,
-        scientificName: t.name,
-        commonName: t.preferred_common_name ? titleCaseCommonName(t.preferred_common_name) : null,
-        iconicTaxon: t.iconic_taxon_name ?? null,
-        thumbnailUrl: t.default_photo?.square_url ?? null,
-      })),
-    };
+    const found = await searchInat(request.query.q ?? "", "species,hybrid");
+    if (!found) return reply.code(502).send({ error: "iNaturalist search failed" });
+    return { results: found };
   });
+
+  // Hybrids only, without the Other Taxa opt-in: a hybrid of a group you already photograph
+  // (Little Egret x Western Reef-Heron) has nowhere else to come from. Rank already says hybrid,
+  // so the word itself is dropped from the query.
+  const hybridSearchOptions = {
+    preValidation: requireAuth,
+    schema: {
+      querystring: Type.Object({ q: Type.Optional(Type.String()) }),
+      response: replies(
+        Type.Object({
+          results: Type.Array(
+            Type.Object({
+              inatTaxonId: Type.Integer(),
+              scientificName: Type.String(),
+              commonName: Nullable(Type.String()),
+              iconicTaxon: Nullable(Type.String()),
+              thumbnailUrl: Nullable(Type.String()),
+              rank: Nullable(Type.String()),
+            }),
+          ),
+        }),
+      ),
+    },
+  };
+  app.get("/species/hybrid-search", hybridSearchOptions, async (request, reply) => {
+    const q = (request.query.q ?? "").replace(/\bhybrids?\b/gi, " ");
+    const found = await searchInat(q, "hybrid");
+    if (!found) return reply.code(502).send({ error: "iNaturalist search failed" });
+    return { results: found };
+  });
+
+  // Adds an iNaturalist hybrid as its own entry, filed with its parents' group. No checklist:
+  // hybrids aren't on any, and count like any off-list species once photographed.
+  app.post(
+    "/species/hybrid",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object({ inatTaxonId: Type.Integer({ minimum: 1 }) }, { additionalProperties: false }),
+        response: replies(Type.Object({ speciesId: Uuid(), kind: Type.String() })),
+      },
+    },
+    async (request, reply) => {
+      try {
+        const { speciesId } = await resolveOrCreateOtherTaxaSpecies(request.body.inatTaxonId, { enrichLater: true });
+        const kind = await pool.query<{ kind: string }>(`SELECT kind FROM species WHERE id = $1`, [speciesId]);
+        if (kind.rows[0]?.kind !== "hybrid") return reply.code(400).send({ error: "That isn't a hybrid" });
+        return { speciesId, kind: "hybrid" };
+      } catch (err) {
+        request.log.warn({ err }, "Couldn't add the hybrid");
+        return reply.code(502).send({ error: describeError(err) });
+      }
+    },
+  );
 
   app.post(
     "/species/other-taxa",

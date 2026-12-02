@@ -204,12 +204,20 @@ describe.skipIf(!url)("collection query rewrite", () => {
         await db.query(collectionQuerySql(maxDepthM), [USER, taxa, hideObscure]),
       ];
       expect(newRes.rows.length).toBe(oldRes.rows.length);
-      // `heard`, `needs_better_photo`, `suggested`, `raw_only` and `photo_count` are new since the old query.
+      // `heard`, `needs_better_photo`, `suggested`, `raw_only`, `photo_count` and `kind` are new since the old query.
       expect(newRes.rows.every((r) => r.heard === false && r.suggested === false && !r.raw_only)).toBe(true);
       expect(newRes.rows.every((r) => !r.needs_better_photo)).toBe(true);
       expect(
         newRes.rows.map(
-          ({ heard: _heard, needs_better_photo: _nb, suggested: _s, raw_only: _r, photo_count: _pc, ...rest }) => rest,
+          ({
+            heard: _heard,
+            needs_better_photo: _nb,
+            suggested: _s,
+            raw_only: _r,
+            photo_count: _pc,
+            kind: _k,
+            ...rest
+          }) => rest,
         ),
       ).toEqual(oldRes.rows);
     }

@@ -1,5 +1,5 @@
 // Per-user card state shared by GET /collection and GET /regions/:id/species.
-import type { RarityTier } from "@lifer/shared";
+import type { RarityTier, SpeciesKind } from "@lifer/shared";
 import { MEDIA_CACHE_BUST } from "@lifer/core/config.js";
 import { monthlyFromWeekly } from "@lifer/core/species/seasonality.js";
 import { TECHNICAL_MAX_DEPTH_M, WELL_DOCUMENTED_MIN_OCCURRENCES } from "../species/obscurity.js";
@@ -62,6 +62,7 @@ export interface CollectionRow {
   cover_volume_label?: string | null;
   /** See CollectionItem in packages/shared/src/collection.ts. */
   is_other_taxa?: boolean;
+  kind?: SpeciesKind;
   inat_iconic_taxon?: string | null;
   /** Every year with a non-trashed capture, not just the first, so "big year" filters work. */
   captured_years?: number[] | null;
@@ -177,6 +178,7 @@ export function toCollectionItem(row: CollectionRow, maxDepthM: number = TECHNIC
     referenceFocalY: hasOwnCover ? null : numOrNull(row.reference_focal_y),
     coverVolumeLabel: hasOwnCover ? (row.cover_volume_label ?? null) : null,
     isOtherTaxa: row.is_other_taxa === true,
+    ...(row.kind && row.kind !== "species" ? { kind: row.kind } : {}),
     inatIconicTaxon: row.inat_iconic_taxon ?? null,
     capturedYears: row.captured_years ?? null,
     heard: row.heard === true,

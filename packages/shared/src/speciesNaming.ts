@@ -76,12 +76,14 @@ export function speciesNameParts(
   const names = namesOf(species);
   const common = localisedCommonName(names.scientificName, locale) || names.commonName;
   const scientific: NamePart = { text: names.scientificName, kind: "scientific" };
+  // A custom entry's one name is both: shown once, as a common name.
   const commonPart: NamePart | null = common ? { text: common, kind: "common" } : null;
+  const oneName = !!common && common === names.scientificName;
   // No common name: scientific leads and is never repeated below it.
-  const primary = prefs.main === "scientific" || !commonPart ? scientific : commonPart;
+  const primary = (prefs.main === "scientific" && !oneName) || !commonPart ? scientific : commonPart;
   const code = (text: string | null): NamePart | null => (text ? { text, kind: "code" } : null);
   const byChoice: Record<AlsoShow, NamePart | null> = {
-    other: !commonPart ? null : primary === scientific ? commonPart : scientific,
+    other: !commonPart || oneName ? null : primary === scientific ? commonPart : scientific,
     aba: code(names.abaCode),
     ebird: code(names.ebirdCode),
   };

@@ -2525,6 +2525,8 @@ export interface paths {
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
                 isOtherTaxa: boolean;
+                /** @description Absent for a species */
+                kind?: "hybrid" | "custom";
                 inatIconicTaxon: string | null;
                 userAddedRegion?:
                   | ({
@@ -9491,6 +9493,8 @@ export interface paths {
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
                 isOtherTaxa: boolean;
+                /** @description Absent for a species */
+                kind?: "hybrid" | "custom";
                 inatIconicTaxon: string | null;
                 userAddedRegion?:
                   | ({
@@ -28808,6 +28812,8 @@ export interface paths {
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
                 isOtherTaxa: boolean;
+                /** @description Absent for a species */
+                kind?: "hybrid" | "custom";
                 inatIconicTaxon: string | null;
                 userAddedRegion?:
                   | ({
@@ -29338,6 +29344,8 @@ export interface paths {
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
                 isOtherTaxa: boolean;
+                /** @description Absent for a species */
+                kind?: "hybrid" | "custom";
                 inatIconicTaxon: string | null;
                 userAddedRegion?:
                   | ({
@@ -38509,6 +38517,7 @@ export interface paths {
                 gbif_key?: number;
                 inat_taxon_id?: number | null;
                 taxon_class?: string | null;
+                kind?: "species" | "hybrid" | "custom";
                 /** @description Higher is better */
                 rank?: number;
               }[];
@@ -39633,6 +39642,7 @@ export interface paths {
                 iucn_note: string | null;
                 tier: string | null;
                 is_other_taxa: boolean;
+                kind: "species" | "hybrid" | "custom";
                 family: string | null;
                 taxon_order: string | null;
                 genus: string | null;
@@ -39744,6 +39754,8 @@ export interface paths {
                     card_crop_x: (number | string) | null;
                     card_crop_y: (number | string) | null;
                     card_crop_size: (number | string) | null;
+                    cover_clip_start?: (number | string) | null;
+                    cover_clip_end?: (number | string) | null;
                     best_quality: number | null;
                   } & {
                     [key: string]: unknown;
@@ -40187,6 +40199,130 @@ export interface paths {
     };
     trace?: never;
   };
+  "/species/{id}/custom": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /species/{id}/custom */
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    /** PATCH /species/{id}/custom */
+    patch: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            name: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
   "/species/{id}/encounters": {
     parameters: {
       query?: never;
@@ -40279,6 +40415,81 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/species/{id}/merge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /species/{id}/merge */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            speciesId: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+              moved: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -41264,6 +41475,232 @@ export interface paths {
           };
         };
         /** @description Missing key, or the key lacks the species.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/species/custom": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /species/custom */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            name: string;
+            /** @description The group it's filed under, e.g. aves */
+            taxonClass?: string;
+            /**
+             * Format: uuid
+             * @description Filed beside this species, in its group and family
+             */
+            nearSpeciesId?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              speciesId: string;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/species/hybrid": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /species/hybrid */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            inatTaxonId: number;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              speciesId: string;
+              kind: string;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/species/hybrid-search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /species/hybrid-search */
+    get: {
+      parameters: {
+        query?: {
+          q?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              results: {
+                inatTaxonId: number;
+                scientificName: string;
+                commonName: string | null;
+                iconicTaxon: string | null;
+                thumbnailUrl: string | null;
+                rank: string | null;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
         401: {
           headers: {
             [name: string]: unknown;
@@ -45653,6 +46090,9 @@ export interface paths {
                 family: string | null;
                 aliases: string[];
                 codes: string[];
+                commonName?: string | null;
+                taxonClass?: string;
+                kind?: "species" | "hybrid" | "custom";
               } & {
                 [key: string]: unknown;
               })[];
@@ -49160,6 +49600,8 @@ export interface paths {
                 referenceFocalY: number | null;
                 coverVolumeLabel: string | null;
                 isOtherTaxa: boolean;
+                /** @description Absent for a species */
+                kind?: "hybrid" | "custom";
                 inatIconicTaxon: string | null;
                 userAddedRegion?:
                   | ({

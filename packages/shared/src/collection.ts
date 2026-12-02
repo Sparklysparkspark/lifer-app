@@ -1,7 +1,7 @@
 // Response shape for GET /api/collection: one row per species, with the viewing user's state
 // computed server-side.
 
-import type { RarityTier, TaxonClass } from "./species.js";
+import type { RarityTier, SpeciesKind, TaxonClass } from "./species.js";
 import type { CollectionState } from "./user.js";
 
 export interface CollectionItem {
@@ -93,6 +93,8 @@ export interface CollectionItem {
   /** Added via Settings > Species & Import's "any taxa" search (insects, plants, fungi, ...).
    *  Shown in an "Other Taxa" section and never has rarity data (see migration 089). */
   isOtherTaxa: boolean;
+  /** A hybrid or custom entry shows its tag; absent means a species. */
+  kind?: SpeciesKind;
   /** iNaturalist's coarse grouping (e.g. "Insecta") for an isOtherTaxa species, used as a
    *  sub-heading. Null for ordinary species. */
   inatIconicTaxon: string | null;

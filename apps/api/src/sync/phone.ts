@@ -112,6 +112,10 @@ const SearchVocab = Open({
       family: Nullable(Type.String()),
       aliases: Type.Array(Type.String({ description: "Other common names and old scientific names" })),
       codes: Type.Array(Type.String()),
+      // A species off every checklist (a hybrid, a custom entry) is named and tagged from here.
+      commonName: Type.Optional(Nullable(Type.String())),
+      taxonClass: Type.Optional(Type.String()),
+      kind: Type.Optional(Type.Union([Type.Literal("species"), Type.Literal("hybrid"), Type.Literal("custom")])),
     }),
   ),
 });
@@ -195,6 +199,7 @@ export async function phoneSyncRoutes(fastify: FastifyInstance): Promise<void> {
         ),
         pool.query(
           `SELECT s.scientific_name, s.taxon_order, s.family, s.common_name_aliases, s.aba_code, s.ebird_code,
+                  s.common_name, s.taxon_class, s.kind,
                   COALESCE((SELECT array_agg(ss.synonym_name) FROM species_synonyms ss WHERE ss.species_id = s.id), '{}') AS synonyms
              FROM species s WHERE s.id IN (SELECT DISTINCT species_id FROM captures WHERE user_id = $1)
             ORDER BY s.scientific_name`,
@@ -214,6 +219,9 @@ export async function phoneSyncRoutes(fastify: FastifyInstance): Promise<void> {
           family: r.family,
           aliases: [...(r.common_name_aliases ?? []), ...r.synonyms],
           codes: [r.aba_code, r.ebird_code].filter((c): c is string => typeof c === "string" && c.length > 0),
+          commonName: r.common_name,
+          taxonClass: r.taxon_class,
+          kind: r.kind,
         })),
       };
     },

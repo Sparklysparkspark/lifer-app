@@ -59,6 +59,9 @@ export const CollectionItem = Open({
   referenceFocalY: Percent,
   coverVolumeLabel: Nullable(Type.String()),
   isOtherTaxa: Type.Boolean(),
+  kind: Type.Optional(
+    Type.Union([Type.Literal("hybrid"), Type.Literal("custom")], { description: "Absent for a species" }),
+  ),
   inatIconicTaxon: Nullable(Type.String()),
   userAddedRegion: Type.Optional(
     Nullable(Open({ id: Uuid(), name: Type.String(), kind: Type.Enum(["region", "seaZone"]) })),

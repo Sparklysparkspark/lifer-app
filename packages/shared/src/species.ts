@@ -12,6 +12,9 @@
 //     the same marine gastropod orders, minus nudibranchs).
 //   - "cephalopoda", "crustacea" (Decapoda only: crabs/lobsters/shrimp), "sponges_tunicates_other",
 //     and "echinodermata" (sea stars and urchins).
+/** A real species, an iNaturalist hybrid, or an entry the person named themselves. */
+export type SpeciesKind = "species" | "hybrid" | "custom";
+
 export type TaxonClass =
   | "aves"
   | "mammalia"

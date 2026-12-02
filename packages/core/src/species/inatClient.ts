@@ -233,7 +233,8 @@ async function findReclassifiedTaxon(
 }
 
 // A species in a split taxonomy can be a subspecies on iNaturalist (Anas carolinensis is Anas
-// crecca carolinensis), which a species-rank search never finds.
+// crecca carolinensis), which a species-rank search never finds. A hybrid (Egretta garzetta ×
+// gularis) is found here too, by its exact name.
 async function fetchINaturalistSubspecies(scientificName: string): Promise<FoundTaxon | null> {
   const url = `${INAT_API}/taxa?q=${encodeURIComponent(scientificName)}&is_active=true&per_page=10`;
   const data = await fetchInatJson(url, isTaxaResponse, "taxon search");
@@ -241,6 +242,7 @@ async function fetchINaturalistSubspecies(scientificName: string): Promise<Found
   const [genus, epithet] = scientificName.toLowerCase().split(" ");
   const exactMatch = data.results.find((r) => {
     const name = r.name.toLowerCase();
+    if (r.rank === "hybrid") return name === scientificName.toLowerCase();
     return r.rank === "subspecies" && name.startsWith(`${genus} `) && name.endsWith(` ${epithet}`);
   });
   return exactMatch ? { id: exactMatch.id, defaultPhoto: exactMatch.default_photo ?? null } : null;

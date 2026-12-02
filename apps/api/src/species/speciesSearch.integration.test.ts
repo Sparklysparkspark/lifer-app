@@ -101,6 +101,7 @@ describe.skipIf(!url)("GET /species search", () => {
       "gbif_key",
       "id",
       "inat_taxon_id",
+      "kind",
       "rank",
       "scientific_name",
       "taxon_class",

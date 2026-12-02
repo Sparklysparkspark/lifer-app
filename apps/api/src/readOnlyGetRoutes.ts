@@ -46,6 +46,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/species/:id/reference-photo/thumb",
   "/api/species/reference-gallery-photo/:photoId/thumb",
   "/api/species/inat-search",
+  "/api/species/hybrid-search",
   "/api/species/other-taxa/bulk/status",
   "/api/species/matching-hardware",
   "/api/species/matching-info",

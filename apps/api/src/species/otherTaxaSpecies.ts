@@ -21,12 +21,22 @@ export function titleCaseCommonName(name: string): string {
   return name.replace(/(^|[\s-])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
 }
 
+// The iNaturalist groups Lifer tracks as one of its own classes. A hybrid in one is filed with its
+// parents (a heron hybrid under Birds); any other taxon stays under Other Taxa.
+const TRACKED_ICONIC: Record<string, string> = {
+  Aves: "aves",
+  Mammalia: "mammalia",
+  Amphibia: "amphibia",
+  Actinopterygii: "actinopterygii",
+  Reptilia: "squamata",
+};
+
 export async function resolveOrCreateOtherTaxaSpecies(
   inatTaxonId: number,
   { enrichLater = false }: { enrichLater?: boolean } = {},
 ): Promise<{ speciesId: string; scientificName: string }> {
   const existing = await pool.query<{ id: string; scientific_name: string }>(
-    `SELECT id, scientific_name FROM species WHERE inat_taxon_id = $1 AND is_other_taxa = true`,
+    `SELECT id, scientific_name FROM species WHERE inat_taxon_id = $1 AND (is_other_taxa OR kind = 'hybrid')`,
     [inatTaxonId],
   );
   if (existing.rows[0]) return { speciesId: existing.rows[0].id, scientificName: existing.rows[0].scientific_name };
@@ -38,6 +48,7 @@ export async function resolveOrCreateOtherTaxaSpecies(
     results: Array<{
       id: number;
       name: string;
+      rank?: string;
       preferred_common_name?: string;
       iconic_taxon_name?: string;
       // The singular `conservation_status` is place-aware and null without a place, so the
@@ -84,20 +95,31 @@ export async function resolveOrCreateOtherTaxaSpecies(
     // Best effort: the synthetic key works, and family/order just stay empty.
   }
 
+  const hybrid = taxon.rank === "hybrid";
+  // A hybrid's GBIF match is one of its parents (or their genus): keep only its family and order.
+  if (hybrid) gbifKey = -taxon.id;
+  const trackedClass = hybrid ? TRACKED_ICONIC[taxon.iconic_taxon_name ?? ""] : undefined;
+  const taxonClass =
+    trackedClass === "squamata" && order === "Testudines"
+      ? "testudines"
+      : (trackedClass ?? (taxon.iconic_taxon_name ?? "other").toLowerCase());
+
   const inserted = await pool.query<{ id: string }>(
-    `INSERT INTO species (gbif_key, scientific_name, common_name, taxon_class, is_other_taxa, inat_taxon_id, inat_iconic_taxon, family, taxon_order)
-     VALUES ($1, $2, $3, $4, true, $5, $6, $7, $8)
+    `INSERT INTO species (gbif_key, scientific_name, common_name, taxon_class, is_other_taxa, inat_taxon_id, inat_iconic_taxon, family, taxon_order, kind)
+     VALUES ($1, $2, $3, $4, $9, $5, $6, $7, $8, $10)
      ON CONFLICT (gbif_key) DO UPDATE SET gbif_key = species.gbif_key
      RETURNING id`,
     [
       gbifKey,
       taxon.name,
       taxon.preferred_common_name ? titleCaseCommonName(taxon.preferred_common_name) : null,
-      (taxon.iconic_taxon_name ?? "other").toLowerCase(),
+      taxonClass,
       taxon.id,
       taxon.iconic_taxon_name ?? null,
       family,
       order,
+      !trackedClass,
+      hybrid ? "hybrid" : "species",
     ],
   );
   const speciesId = inserted.rows[0].id;

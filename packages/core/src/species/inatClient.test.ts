@@ -90,4 +90,14 @@ describe("iNaturalist response shapes", () => {
     fetchMock.mockImplementation(async () => new Response("busy", { status: 500 }));
     await expect(fetchINaturalistTaxon("Anas crecca")).resolves.toBeNull();
   });
+
+  it("finds a hybrid by its exact name, which the species-rank search never lists", async () => {
+    const hybrid = { id: 624969, name: "Egretta garzetta × gularis", rank: "hybrid", default_photo: null };
+    fetchMock.mockImplementation(async (url) =>
+      json({ results: String(url).includes("rank=species") ? [] : [hybrid] }),
+    );
+    const found = fetchINaturalistTaxon("Egretta garzetta × gularis");
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(found).resolves.toEqual({ id: 624969, defaultPhoto: null });
+  });
 });

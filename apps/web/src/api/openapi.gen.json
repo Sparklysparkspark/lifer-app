@@ -3098,6 +3098,13 @@
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "isOtherTaxa": { "type": "boolean" },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ],
+                            "description": "Absent for a species"
+                          },
                           "inatIconicTaxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "userAddedRegion": {
                             "anyOf": [
@@ -8917,6 +8924,13 @@
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "isOtherTaxa": { "type": "boolean" },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ],
+                            "description": "Absent for a species"
+                          },
                           "inatIconicTaxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "userAddedRegion": {
                             "anyOf": [
@@ -26441,6 +26455,13 @@
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "isOtherTaxa": { "type": "boolean" },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ],
+                            "description": "Absent for a species"
+                          },
                           "inatIconicTaxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "userAddedRegion": {
                             "anyOf": [
@@ -26914,6 +26935,13 @@
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "isOtherTaxa": { "type": "boolean" },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ],
+                            "description": "Absent for a species"
+                          },
                           "inatIconicTaxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "userAddedRegion": {
                             "anyOf": [
@@ -36036,6 +36064,13 @@
                           "gbif_key": { "type": "integer", "description": "GBIF backbone taxon key" },
                           "inat_taxon_id": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                           "taxon_class": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "species" },
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ]
+                          },
                           "rank": { "type": "number", "description": "Higher is better" }
                         }
                       }
@@ -37420,6 +37455,7 @@
                         "iucn_note",
                         "tier",
                         "is_other_taxa",
+                        "kind",
                         "family",
                         "taxon_order",
                         "genus",
@@ -37455,6 +37491,13 @@
                         "iucn_note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "tier": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "is_other_taxa": { "type": "boolean" },
+                        "kind": {
+                          "anyOf": [
+                            { "type": "string", "const": "species" },
+                            { "type": "string", "const": "hybrid" },
+                            { "type": "string", "const": "custom" }
+                          ]
+                        },
                         "family": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "taxon_order": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                         "genus": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
@@ -37683,6 +37726,12 @@
                               "anyOf": [{ "anyOf": [{ "type": "number" }, { "type": "string" }] }, { "type": "null" }]
                             },
                             "card_crop_size": {
+                              "anyOf": [{ "anyOf": [{ "type": "number" }, { "type": "string" }] }, { "type": "null" }]
+                            },
+                            "cover_clip_start": {
+                              "anyOf": [{ "anyOf": [{ "type": "number" }, { "type": "string" }] }, { "type": "null" }]
+                            },
+                            "cover_clip_end": {
                               "anyOf": [{ "anyOf": [{ "type": "number" }, { "type": "string" }] }, { "type": "null" }]
                             },
                             "best_quality": { "anyOf": [{ "type": "integer" }, { "type": "null" }] }
@@ -38015,6 +38064,79 @@
         }
       }
     },
+    "/species/{id}/custom": {
+      "patch": {
+        "summary": "PATCH /species/{id}/custom",
+        "tags": ["species"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 120 } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "delete": {
+        "summary": "DELETE /species/{id}/custom",
+        "tags": ["species"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/species/{id}/encounters": {
       "get": {
         "summary": "Your encounters with a species",
@@ -38107,6 +38229,54 @@
           },
           "401": {
             "description": "Missing key, or the key lacks the species.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/species/{id}/merge": {
+      "post": {
+        "summary": "POST /species/{id}/merge",
+        "tags": ["species"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["speciesId"],
+                "properties": { "speciesId": { "type": "string", "format": "uuid" } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "moved"],
+                  "properties": { "ok": { "type": "boolean" }, "moved": { "type": "integer" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {
@@ -38681,6 +38851,162 @@
           },
           "401": {
             "description": "Missing key, or the key lacks the species.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/species/custom": {
+      "post": {
+        "summary": "POST /species/custom",
+        "tags": ["species"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+                  "taxonClass": { "type": "string", "description": "The group it's filed under, e.g. aves" },
+                  "nearSpeciesId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Filed beside this species, in its group and family"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["speciesId"],
+                  "properties": { "speciesId": { "type": "string", "format": "uuid" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/species/hybrid": {
+      "post": {
+        "summary": "POST /species/hybrid",
+        "tags": ["species"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["inatTaxonId"],
+                "properties": { "inatTaxonId": { "type": "integer", "minimum": 1 } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["speciesId", "kind"],
+                  "properties": { "speciesId": { "type": "string", "format": "uuid" }, "kind": { "type": "string" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/species/hybrid-search": {
+      "get": {
+        "summary": "GET /species/hybrid-search",
+        "tags": ["species"],
+        "parameters": [{ "name": "q", "in": "query", "required": false, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["results"],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "inatTaxonId",
+                          "scientificName",
+                          "commonName",
+                          "iconicTaxon",
+                          "thumbnailUrl",
+                          "rank"
+                        ],
+                        "properties": {
+                          "inatTaxonId": { "type": "integer" },
+                          "scientificName": { "type": "string" },
+                          "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "iconicTaxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "thumbnailUrl": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "rank": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {
@@ -43459,7 +43785,16 @@
                             "type": "array",
                             "items": { "type": "string", "description": "Other common names and old scientific names" }
                           },
-                          "codes": { "type": "array", "items": { "type": "string" } }
+                          "codes": { "type": "array", "items": { "type": "string" } },
+                          "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "taxonClass": { "type": "string" },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "species" },
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ]
+                          }
                         },
                         "additionalProperties": true
                       }
@@ -46650,6 +46985,13 @@
                           "referenceFocalY": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
                           "coverVolumeLabel": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "isOtherTaxa": { "type": "boolean" },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "hybrid" },
+                              { "type": "string", "const": "custom" }
+                            ],
+                            "description": "Absent for a species"
+                          },
                           "inatIconicTaxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "userAddedRegion": {
                             "anyOf": [

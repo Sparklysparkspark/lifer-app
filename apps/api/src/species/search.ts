@@ -26,6 +26,7 @@ const SearchResults = Type.Object({
       gbif_key: Type.Optional(Type.Integer({ description: "GBIF backbone taxon key" })),
       inat_taxon_id: Type.Optional(Nullable(Type.Integer())),
       taxon_class: Type.Optional(Nullable(Type.String())),
+      kind: Type.Optional(Type.Union([Type.Literal("species"), Type.Literal("hybrid"), Type.Literal("custom")])),
       rank: Type.Optional(Type.Number({ description: "Higher is better" })),
     }),
   ),
@@ -89,7 +90,7 @@ const SPECIES_SEARCH_SQL = `
     WHERE score > 0
     GROUP BY species_id
   )
-  SELECT s.id, s.scientific_name, s.common_name, s.aba_code, s.ebird_code, s.gbif_key, s.inat_taxon_id, s.taxon_class, h.literal,
+  SELECT s.id, s.scientific_name, s.common_name, s.aba_code, s.ebird_code, s.gbif_key, s.inat_taxon_id, s.taxon_class, s.kind, h.literal,
          ((h.score
            + CASE us.state WHEN 'collected' THEN 6 WHEN 'seen' THEN 3 ELSE 0 END
            + CASE WHEN $4::uuid IS NOT NULL AND EXISTS (
@@ -101,6 +102,8 @@ const SPECIES_SEARCH_SQL = `
   LEFT JOIN species_traits t ON t.species_id = s.id
   LEFT JOIN user_species us ON us.user_id = $3 AND us.species_id = s.id
   WHERE COALESCE(t.fully_extinct, false) = false
+    -- Someone else's custom entries are theirs alone.
+    AND (s.owner_user_id IS NULL OR s.owner_user_id = $3)
     AND (h.literal OR NOT EXISTS (SELECT 1 FROM hits WHERE literal))
   ORDER BY rank DESC, s.common_name IS NULL, length(COALESCE(s.common_name, s.scientific_name)), s.sort_order NULLS LAST, s.scientific_name
   LIMIT 20`;
@@ -232,7 +235,7 @@ export async function speciesSearchRoutes(fastify: FastifyInstance): Promise<voi
       if (!q) {
         // No query yet: pin the user's most recently photographed species first.
         const recent = await pool.query(
-          `SELECT s.id, s.scientific_name, s.common_name, s.aba_code, s.ebird_code, s.gbif_key, s.inat_taxon_id, s.taxon_class, u.last_used
+          `SELECT s.id, s.scientific_name, s.common_name, s.aba_code, s.ebird_code, s.gbif_key, s.inat_taxon_id, s.taxon_class, s.kind, u.last_used
          FROM (
            SELECT species_id, MAX(created_at) AS last_used
            FROM captures
@@ -273,7 +276,7 @@ export async function speciesSearchRoutes(fastify: FastifyInstance): Promise<voi
       // scientific names and aliases, prefix match on codes, genus and family (ranked lower).
       // Fully extinct species can't be photographed, so they're left out.
       const res = await pool.query(
-        `SELECT s.id, s.scientific_name, s.common_name, s.aba_code, s.ebird_code, s.gbif_key, s.inat_taxon_id, s.taxon_class,
+        `SELECT s.id, s.scientific_name, s.common_name, s.aba_code, s.ebird_code, s.gbif_key, s.inat_taxon_id, s.taxon_class, s.kind,
               GREATEST(
                 similarity(s.common_name, $1),
                 similarity(s.scientific_name, $1),
@@ -292,9 +295,10 @@ export async function speciesSearchRoutes(fastify: FastifyInstance): Promise<voi
          OR s.aba_code ILIKE $1 || '%' OR s.ebird_code ILIKE $1 || '%'
        )
          AND COALESCE(t.fully_extinct, false) = false
+         AND (s.owner_user_id IS NULL OR s.owner_user_id = $2)
        ORDER BY rank DESC
        LIMIT 20`,
-        [q],
+        [q, userId],
       );
       return { results: res.rows };
     },
