@@ -1,16 +1,25 @@
-import { Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { type } from "../theme/theme";
+import { radius, type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Button, Screen } from "../ui";
+import logo from "../../assets/logo.png";
+import logoDark from "../../assets/logo-dark.png";
 
 /** First run: connect to a Lifer, or use the app on its own. Both can change later. */
 export function WelcomeScreen({ onConnect, onStandalone }: { onConnect: () => void; onStandalone: () => void }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { appearance, colors } = useTheme();
   return (
     <Screen safeTop padded={false}>
       <View style={{ flexGrow: 1, justifyContent: "center", paddingHorizontal: 24, gap: 12 }}>
+        <Image
+          // Decorative: the heading below names the app.
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          source={appearance === "dark" ? logoDark : logo}
+          style={{ width: 96, height: 96, borderRadius: radius.group, marginBottom: 12 }}
+        />
         <Text
           accessibilityRole="header"
           style={{ color: colors.ink, fontSize: type["large-title"].size, fontWeight: "700" }}
