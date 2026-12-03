@@ -79,6 +79,9 @@ export const UploadInspection = Open({
   uploadId: Nullable(Type.String()),
   notWildlife: NotWildlife,
   maybeNotWildlife: Type.Optional(MaybeNotWildlife),
+  waitingForSpecies: Type.Optional(
+    Type.Boolean({ description: "Matched while species were still being set up: worth checking again once they are" }),
+  ),
   invertebrate: Invertebrate,
   /** A RAW whose JPEG is already imported: the import files it with that photo, under its species. */
   rawMatch: Nullable(

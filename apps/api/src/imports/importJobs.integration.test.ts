@@ -7,7 +7,14 @@ import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Whether species packs are still being set up, as the first-run download reports it.
+const setup = vi.hoisted(() => ({ pending: false }));
+vi.mock("../offlinePacks/download.js", async (orig) => ({
+  ...(await orig<typeof import("../offlinePacks/download.js")>()),
+  packSetupPending: () => setup.pending,
+}));
 
 const url = process.env.TEST_DATABASE_URL;
 const LOCAL_EMAIL = "local@lifer.app";
@@ -197,6 +204,31 @@ describe.skipIf(!url)("import jobs", () => {
     await until(id, (j) => j?.state === "offline");
     renameSync(moved, at);
     await until(id, (j) => j?.state === "done", 30_000);
+    await call("DELETE", `/imports/jobs/${id}`);
+  }, 40_000);
+
+  it("matches photos again once species packs finish setting up", async () => {
+    type Files = { files: Array<{ result: { waitingForSpecies?: boolean } | null }>; version: string };
+    const at = await folder("first run", 3);
+    setup.pending = true;
+    const id = (
+      await call("POST", "/imports/jobs/folder", { path: at, regionId: "00000000-0000-4000-8000-000000000001" })
+    ).json<{ id: string }>().id;
+    await until(id, (j) => j?.state === "done");
+    const first = (await call("GET", `/imports/jobs/${id}/files`)).json<Files>();
+    expect(first.files.map((f) => f.result?.waitingForSpecies)).toEqual([true, true, true]);
+
+    // Setup done: each is matched again by itself, no longer waiting.
+    setup.pending = false;
+    const end = Date.now() + 20_000;
+    let again: Files["files"] = [];
+    while (Date.now() < end) {
+      again = (await call("GET", `/imports/jobs/${id}/files?after=${first.version}`)).json<Files>().files;
+      if (again.length === 3 && again.every((f) => f.result?.waitingForSpecies === false)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(again.map((f) => f.result?.waitingForSpecies)).toEqual([false, false, false]);
+    expect(await until(id, (j) => j?.state === "done")).toMatchObject({ processed: 3, total: 3 });
     await call("DELETE", `/imports/jobs/${id}`);
   }, 40_000);
 

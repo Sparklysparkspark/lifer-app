@@ -69,6 +69,12 @@ import path from "node:path";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { isAllowedSource } from "./knownFilesRoutes.js";
 import { matchPace, noteMatchTime } from "./matchPace.js";
+import { packSetupPending } from "../offlinePacks/download.js";
+import { modelDownload } from "../species/modelDownloadJob.js";
+
+/** Species packs, or the matching model, still being set up: a match now may miss its species. */
+export const speciesSetupPending = (hasModel: boolean): boolean =>
+  packSetupPending() || (!hasModel && modelDownload.status.running);
 
 // A broken model fails every photo the same way, so the fallback is logged once per run.
 let suggestionFallbackLogged = false;
@@ -443,6 +449,15 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
       }
     }
 
+    // Matched before its species are installed: checked again once they are (imports/importJobs.ts).
+    const waitingForSpecies =
+      !quick &&
+      !possibleDuplicate &&
+      !knownPhoto &&
+      !!regionId &&
+      !!embedSource &&
+      speciesSetupPending(!!suggestionModel);
+
     // Where the animal sits, for the import screen's compare view. Only after matching ran the
     // detector here, so this reuses its detection; client vectors mean it never ran, so none.
     const subjectRead =
@@ -560,6 +575,7 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
       notWildlife,
       maybeNotWildlife: maybeNotWildlife ?? null,
       invertebrate: insectHint,
+      waitingForSpecies,
       rawMatch: rawMatch && {
         captureId: rawMatch.id,
         speciesId: rawMatch.species_id,

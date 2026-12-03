@@ -42,3 +42,11 @@ const idleLane = (): PackLane => ({
 export function idlePackLanes(): PackDownloadLanes {
   return { download: idleLane(), setup: { ...idleLane(), step: null }, photos: idleLane() };
 }
+
+/** Whether packs are still being set up, so suggestions made now can miss their species. A total
+ *  of 0 is the catalog load before the first pack. Photos still coming don't count. */
+export function isPackSetupPending(status: Pick<PackDownloadStatus, "running" | "lanes"> | null): boolean {
+  if (!status?.running) return false;
+  const { setup } = status.lanes;
+  return setup.total === 0 || setup.processed < setup.total;
+}

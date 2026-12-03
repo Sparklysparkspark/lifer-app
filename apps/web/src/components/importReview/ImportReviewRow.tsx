@@ -147,6 +147,13 @@ export default function ImportReviewRow({
                   {t("import.review.matching")}
                 </span>
               )}
+              {/* Matched before its species were installed: it is matched again by itself. */}
+              {!row.isInspecting && !row.speciesId && row.waitingForSpecies && row.suggestions.length === 0 && (
+                <span role="status" className="inline-flex items-center gap-1 text-footnote text-muted">
+                  <InlineSpinner size="xs" />
+                  {t("import.review.waitingForSpecies")}
+                </span>
+              )}
               {/* A RAW or an edit of a photo you already have, or the partner of one in this import,
                   takes that photo's species: nothing to compare. */}
               {!locked &&

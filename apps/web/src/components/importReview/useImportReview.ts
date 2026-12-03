@@ -34,6 +34,8 @@ export interface ReviewRowBase {
   isInspecting?: boolean;
   /** Suggestions couldn't be computed at all, so the row doesn't read as "no species matched". */
   suggestError?: string;
+  /** Matched while species were still being set up: matched again once they are. */
+  waitingForSpecies?: boolean;
   /** What a culling app marked the photo (CullMarksChoice). `undefined` = not read yet. */
   cull?: CullMarks | null;
   /** The animal's box in percent of the shown photo, which compare mode opens zoomed on. */

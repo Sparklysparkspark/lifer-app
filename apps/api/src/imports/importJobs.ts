@@ -13,7 +13,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { ACCEPTED_VIDEO_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { lookAtFolder } from "../uploads/knownFiles.js";
-import { inspectFile } from "../uploads/inspect.js";
+import { inspectFile, speciesSetupPending } from "../uploads/inspect.js";
 import { matchPace } from "../uploads/matchPace.js";
 import { hashFile } from "../lib/stagedUploads.js";
 import { describeError } from "../lib/job.js";
@@ -66,6 +66,7 @@ const MATCH_SLOTS = { slow: 1, normal: 2 } as const;
 // so a folder of 60,000 never walks its whole list for each pick.
 const LOOK_AHEAD = 500;
 const OFFLINE_CHECK_MS = 10_000;
+const SPECIES_CHECK_MS = 5_000;
 let quickBusy = 0;
 let matchBusy = 0;
 let turn = 0;
@@ -330,6 +331,7 @@ async function check(run: FolderRun, file: JobFile, step: Step, onScreen: boolea
     else {
       settle(run, file);
       if (res.burst) await poolBurst(run, res.burst);
+      if (res.waitingForSpecies) waitForSpecies();
     }
   } catch (err) {
     if (!live(run)) return;
@@ -359,6 +361,38 @@ function settle(run: FolderRun, file: JobFile): void {
   file.done = true;
   run.left--;
   if (run.left === 0 && run.state === "running") void save(run, "done");
+}
+
+// Photos matched while species were still being set up are matched again once setup is done.
+// The page keeps a species the person picked; only the suggestions change.
+let speciesTimer: NodeJS.Timeout | null = null;
+function waitForSpecies(): void {
+  speciesTimer ??= setInterval(() => {
+    if (speciesSetupPending(false)) return;
+    clearInterval(speciesTimer!);
+    speciesTimer = null;
+    void rematchWaiting().catch((err: unknown) => log.warn({ err }, "[import-jobs] couldn't match photos again"));
+  }, SPECIES_CHECK_MS);
+  speciesTimer.unref?.();
+}
+
+async function rematchWaiting(): Promise<void> {
+  for (const run of runs.values()) {
+    const { rows } = await pool.query<{ idx: number }>(
+      `SELECT idx FROM import_job_files WHERE job_id = $1 AND (result->>'waitingForSpecies')::boolean`,
+      [run.id],
+    );
+    if (!live(run)) continue;
+    for (const { idx } of rows) {
+      const file = run.files[idx];
+      if (!file?.wanted || !file.done || run.busy.has(idx)) continue;
+      file.done = false;
+      run.left++;
+      run.next.match = Math.min(run.next.match, idx);
+    }
+    if (rows.length > 0 && run.state === "done") await save(run, "running");
+  }
+  pump();
 }
 
 type Suggestion = { id: string; source?: string };
@@ -479,7 +513,9 @@ export async function resumeFolderJobs(): Promise<void> {
         quick: boolean;
         done: boolean;
       }>(
-        `SELECT idx, path, name, wanted, quick IS NOT NULL AS quick, result IS NOT NULL AS done
+        // One matched while species were being set up is matched again.
+        `SELECT idx, path, name, wanted, quick IS NOT NULL AS quick,
+                result IS NOT NULL AND (result->>'waitingForSpecies') IS DISTINCT FROM 'true' AS done
            FROM import_job_files WHERE job_id = $1 ORDER BY idx`,
         [row.id],
       );
@@ -517,4 +553,6 @@ export function forgetRunsForTests(): void {
   }
   runs.clear();
   focus.clear();
+  if (speciesTimer) clearInterval(speciesTimer);
+  speciesTimer = null;
 }

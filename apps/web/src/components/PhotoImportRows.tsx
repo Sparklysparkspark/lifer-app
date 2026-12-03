@@ -1,4 +1,16 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { isPackSetupPending } from "@lifer/shared";
+import { getPackDownloadState, subscribePackDownload } from "../lib/packDownloadStore";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -553,13 +565,16 @@ export default function PhotoImportRows({
     return () => clearTimeout(timer);
   }, [suggestEnabled, regionId]);
 
-  // Species matching downloads by itself after setup. Photos added before it's ready got no
-  // suggestions, so they're checked again the moment it finishes.
+  // Species matching and the species themselves download by themselves after setup. Photos added
+  // before they're ready are checked again the moment they finish; a job checks its own again.
   const modelJob = useJobPoll<JobStatus & { downloaded?: boolean }>("/settings/embedding-model/status", {
     intervalMs: 3000,
     idleIntervalMs: 15000,
   });
-  const matchingDownloading = suggestEnabled && !!modelJob.status?.running;
+  const packSetupPending = useSyncExternalStore(subscribePackDownload, () =>
+    isPackSetupPending(getPackDownloadState().status),
+  );
+  const matchingDownloading = suggestEnabled && (!!modelJob.status?.running || packSetupPending);
   const matchingPercent =
     modelJob.status?.running && modelJob.status.totalBytes
       ? Math.min(99, Math.round(((modelJob.status.downloadedBytes ?? 0) / modelJob.status.totalBytes) * 100))
@@ -572,7 +587,14 @@ export default function PhotoImportRows({
     // Forgetting their region makes the re-check effect below rank them again.
     const waiting = new Set(
       rowsRef.current
-        .filter((r) => !r.captureId && !r.speciesId && !r.isInspecting && r.suggestions.length === 0)
+        .filter(
+          (r) =>
+            !r.captureId &&
+            !r.speciesId &&
+            !r.isInspecting &&
+            !isJobRow(r.key) &&
+            (r.waitingForSpecies || r.suggestions.length === 0),
+        )
         .map((r) => r.key),
     );
     setRows((prev) => prev.map((r) => (waiting.has(r.key) ? { ...r, inspectedRegion: null } : r)));
@@ -894,7 +916,7 @@ export default function PhotoImportRows({
         if (!r.isInspecting)
           return c.quick || r.chosenBox || r.inspectedRegion !== c.res.region
             ? r
-            : { ...r, suggestions: c.res.suggestions };
+            : { ...r, suggestions: c.res.suggestions, waitingForSpecies: c.res.waitingForSpecies ?? false };
         return checkedRow(r, c.res, c.quick, c.res.region ?? null, r.rawPreviewUrl);
       }),
     );
@@ -1166,6 +1188,7 @@ export default function PhotoImportRows({
       ...r,
       possibleDuplicate: res.possibleDuplicate,
       suggestions: res.suggestions,
+      waitingForSpecies: res.waitingForSpecies ?? false,
       rawPreviewUrl,
       notWildlife: res.notWildlife ?? null,
       maybeNotWildlife: res.maybeNotWildlife ?? null,

@@ -37,7 +37,13 @@ import { downloadPhotos, fetchPhotoStoreIndex, missingPhotos, type PhotoStoreInd
 import { applyPack, applyPackHotspots, prefetchPackProvinces, type RegionHotspots } from "./apply.js";
 import { startWithheldPhotoFetch } from "../species/withheldPhotos.js";
 import { log } from "@lifer/core/lib/log.js";
-import { idlePackLanes, TAXON_CLASS_LABEL, type PackDownloadLanes, type TaxonClass } from "@lifer/shared";
+import {
+  idlePackLanes,
+  isPackSetupPending,
+  TAXON_CLASS_LABEL,
+  type PackDownloadLanes,
+  type TaxonClass,
+} from "@lifer/shared";
 
 // `packIds` lets a remounting client show which packs are updating. Packs set up before a
 // cancel stay set up (each commits on its own).
@@ -54,6 +60,8 @@ const downloadJob = createJob<{ packsApplied: number }, DownloadJobExtra>("pack-
 
 /** Whether a pack download is running: removing packs meanwhile could delete photos it needs. */
 export const isPackDownloadRunning = (): boolean => downloadJob.status.running;
+
+export const packSetupPending = (): boolean => isPackSetupPending(downloadJob.status);
 
 // The running job's work list: the routes append to `queue`, the job shifts from it. Node runs
 // one handler at a time, so an append can't interleave with a shift.

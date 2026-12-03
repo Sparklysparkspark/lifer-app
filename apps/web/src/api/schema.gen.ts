@@ -52385,6 +52385,8 @@ export interface paths {
                     [key: string]: unknown;
                   })
                 | null;
+              /** @description Matched while species were still being set up: worth checking again once they are */
+              waitingForSpecies?: boolean;
               invertebrate:
                 | ({
                     looksLike: string;

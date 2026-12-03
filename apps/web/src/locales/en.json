@@ -1438,6 +1438,7 @@
       "changeSpecies": "Click to change, or see other suggestions again",
       "findingSuggestions": "Finding species suggestions",
       "matching": "Matching…",
+      "waitingForSpecies": "Matches once species finish setting up",
       "suggestError": "Couldn't suggest a species for this one. Pick it by hand.",
       "remove": "Remove",
       "importAnyway": "Import anyway",
