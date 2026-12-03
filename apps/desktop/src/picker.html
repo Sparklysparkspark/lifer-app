@@ -268,7 +268,10 @@
     <main>
       <!-- Step 1: what Lifer is. -->
       <section id="step-welcome">
-        <img class="app-icon" src="app-icon.png" alt="" />
+        <picture>
+          <source srcset="app-icon-dark.png" media="(prefers-color-scheme: dark)" />
+          <img class="app-icon" src="app-icon.png" alt="" />
+        </picture>
         <h1>Welcome to Lifer</h1>
         <p class="lead">
           Your wildlife photos, organised by species, with a checklist of everything there is to find

@@ -114,14 +114,21 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
         resolve(paths.app_log_dir())?,
     ];
     let home = paths.home_dir().ok();
-    // WKWebView keeps the window's own storage here, named after the bundle identifier.
+    // WKWebView keeps the window's own storage here: named after the bundle identifier, or after
+    // the executable when run outside a bundle (a dev build).
     if let (Some(home), true) = (&home, cfg!(target_os = "macos")) {
-        roots.push(
-            home.join("Library")
-                .join("WebKit")
-                .join(&app.config().identifier),
-        );
+        let webkit = home.join("Library").join("WebKit");
+        roots.push(webkit.join(&app.config().identifier));
+        if let Some(exe) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_stem().map(|s| s.to_owned()))
+        {
+            roots.push(webkit.join(exe));
+        }
     }
+    // The live webview holds its storage in memory and writes it back on quit, which would bring
+    // back a saved theme or remembered view after the files go.
+    let _ = window.clear_all_browsing_data();
 
     // Photo libraries stay: the default one (inside app data) and any the user chose.
     let mut keep = vec![app_data.join("data")];
