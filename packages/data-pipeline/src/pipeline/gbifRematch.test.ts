@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planKeyChanges, readMatch, type GbifMatch } from "./gbifRematch.js";
+import { planKeyChanges, readMatch, resolveNoRecords, type GbifMatch, type NameFacts } from "./gbifRematch.js";
 
 const tit: GbifMatch = {
   usageKey: 2495000,
@@ -78,5 +78,43 @@ describe("planKeyChanges", () => {
     );
     expect(changes).toEqual([]);
     expect(conflicts).toHaveLength(2);
+  });
+});
+
+describe("resolveNoRecords", () => {
+  const facts = (f: Partial<NameFacts>): NameFacts => ({
+    storedKey: 1,
+    storedCount: 0,
+    extinctBy: null,
+    catalogHidden: false,
+    living: true,
+    candidates: [],
+    ...f,
+  });
+  const own = { name: "Amazilia julie", source: "own name", key: 1, count: 0, heldBy: null };
+
+  it("moves to the name GBIF files the records under, and never back on a rerun", () => {
+    const ebird = { name: "Chlorestes julie", source: "eBird", key: 2, count: 5000, heldBy: null };
+    expect(resolveNoRecords(facts({ candidates: [own, ebird] }))).toMatchObject({ action: "fix", key: 2 });
+    const rerun = facts({ storedKey: 2, storedCount: 5000, candidates: [own, ebird] });
+    expect(resolveNoRecords(rerun)).toMatchObject({ action: "keep", kind: "has records" });
+  });
+
+  it("leaves a key another catalog species holds: GBIF lumps the two", () => {
+    const lump = {
+      name: "Ninox boobook",
+      source: "GBIF accepted name",
+      key: 3,
+      count: 900,
+      heldBy: "Southern Boobook",
+    };
+    expect(resolveNoRecords(facts({ candidates: [own, lump] }))).toMatchObject({ action: "keep", kind: "lumped" });
+  });
+
+  it("names extinct, fossil and unrecorded species", () => {
+    expect(resolveNoRecords(facts({ extinctBy: "eBird marks it extinct" })).kind).toBe("extinct");
+    expect(resolveNoRecords(facts({ living: false })).kind).toBe("fossil or old name");
+    expect(resolveNoRecords(facts({ catalogHidden: true })).kind).toBe("fossil or old name");
+    expect(resolveNoRecords(facts({ candidates: [own] })).kind).toBe("unrecorded");
   });
 });

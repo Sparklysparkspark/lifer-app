@@ -1,6 +1,7 @@
 action	scientific_name	common_name	group	old_key	old_gbif_name	old_count	new_key	new_gbif_name	new_count	note
-changed	Aegithalos caudatus	Long-Tailed Tit	aves	10495715	Pipra europaea Hermann, 1804	0	2495000	Aegithalos caudatus (Linnaeus, 1758)	3557855	
-changed	Sericulus aureus	Masked Bowerbird	aves	9107621	Coracias aurea Linnaeus, 1758	0	2494815	Sericulus aureus (Linnaeus, 1758)	460	
+changed	Amazilia julie	Violet-Bellied Hummingbird	aves	10977524	Amazilia julie (Bourcier, 1842)	0	10977524	Amazilia julie (Bourcier, 1842)	22444	
+changed	Eurochelidon sirintarae	White-Eyed River-Martin	aves	5789231	Eurochelidon sirintarae (Kitti, 1968)	0	5789231	Eurochelidon sirintarae (Kitti, 1968)	5	
+changed	Hylophilus griseiventris	Lemon-Chested Greenlet	aves	10673170	Hylophilus griseiventris von Berlepsch & Hartert, 1902	0	10673170	Hylophilus griseiventris von Berlepsch & Hartert, 1902	8905	
 kept, unsure	Abantennarius coccineus	Freckled Anglerfish	actinopterygii	7193714		935	11954282	Abantennarius coccineus (Lesson, 1831)		status SYNONYM
 kept, unsure	Agriornis albicauda	White-Tailed Shrike-Tyrant	aves	2483467		1365	7341519	Agriornis albicauda (Philippi & Landbeck, 1863)		status SYNONYM
 kept, unsure	Anas smithii	Cape Shoveler	aves	9360401		89851	2498119	Anas smithi (E.Hartert, 1891)		match FUZZY
@@ -83,7 +84,7 @@ kept, unsure	Garrulus spec		aves	11741078		1	2482462	Garrulus Brisson, 1760		mat
 kept, unsure	Gasterosteus spec		actinopterygii	9748116		19	2333602	Gasterosteus Linnaeus, 1758		match HIGHERRANK
 kept, unsure	Geranoaetus albicaudatus	White-Tailed Hawk	aves	2480519		161025	7787493	Geranoaetus albicaudatus (Vieillot, 1816)		status SYNONYM
 kept, unsure	Ginglymostoma spec		actinopterygii	11736258		10	2417509	Ginglymostoma Müller & Henle, 1837		match HIGHERRANK
-kept, unsure	Glauconycteris spec		mammalia	11880732		0	4266152	Glauconycteris Dobson, 1875		match HIGHERRANK
+kept, unsure	Glauconycteris spec		mammalia	11880732		1	4266152	Glauconycteris Dobson, 1875		match HIGHERRANK
 kept, unsure	Gnathophis spec		actinopterygii	11556007		6	2403284	Gnathophis Kaup, 1859		match HIGHERRANK
 kept, unsure	Gobius spec		actinopterygii	9745311		82	2376483	Gobius Linnaeus, 1758		match HIGHERRANK
 kept, unsure	Haematopus spec		aves	9763816		2	2480260	Haematopus Linnaeus, 1758		match HIGHERRANK
@@ -165,7 +166,7 @@ kept, unsure	Nanonycteris spec		mammalia	11822691		1	2432792	Nanonycteris Matsch
 kept, unsure	Nebrius spec		actinopterygii	11483697		14	2417485	Nebrius Rüppell, 1837		match HIGHERRANK
 kept, unsure	Negaprion spec		actinopterygii	11672518		16	2417904	Negaprion Whitley, 1940		match HIGHERRANK
 kept, unsure	Neoromicia spec		mammalia	11634050		101	4265901	Neoromicia Roberts, 1926		match HIGHERRANK
-kept, unsure	Neotrygon spec		actinopterygii	9918073		0	2419591	Neotrygon Castelnau, 1873		match HIGHERRANK
+kept, unsure	Neotrygon spec		actinopterygii	9918073		2	2419591	Neotrygon Castelnau, 1873		match HIGHERRANK
 kept, unsure	Nhanulepisosteus spec		actinopterygii	11556194		0	9274803	Nhanulepisosteus Brito, Alvarado-Ortega & Meunier, 2017		match HIGHERRANK
 kept, unsure	Ninox fusca	Timor Boobook	aves	9490123		0	8895067	Ninox fusca (Vieillot, 1817)		status SYNONYM
 kept, unsure	Nycteris spec		mammalia	11786721		160	2432739	Nycteris E.Geoffroy & G.Cuvier, 1795		match HIGHERRANK
@@ -241,7 +242,7 @@ kept, unsure	Rhizoprionodon spec		actinopterygii	11794402		29	2417853	Rhizoprion
 kept, unsure	Rousettus spec		mammalia	11669972		64	2432946	Rousettus Gray, 1821		match HIGHERRANK
 kept, unsure	Rubigula melanictera	Black-Capped Bulbul	aves	2486145		9039	11090608	Rubigula melanictera (J.F.Gmelin, 1789)		status SYNONYM
 kept, unsure	Saccolaimus spec		mammalia	11864116		14	2433080	Saccolaimus Temminck, 1838		match HIGHERRANK
-kept, unsure	Saxicola spec		aves	11682599		0	2492516	Saxicola Bechstein, 1802		match HIGHERRANK
+kept, unsure	Saxicola spec		aves	11682599		4	2492516	Saxicola Bechstein, 1802		match HIGHERRANK
 kept, unsure	Schoenicola striatus	Bristled Grassbird	aves	5789152		2502	11024523	Schoenicola striatus (Jerdon, 1841)		status SYNONYM
 kept, unsure	Schoeniparus brunneus	Dusky Fulvetta	aves	5231372		82023	7597544	Schoeniparus brunneus (Gould, 1863)		status SYNONYM
 kept, unsure	Schoeniparus cinereus	Yellow-Throated Fulvetta	aves	5231374		7950	8231245	Schoeniparus cinereus (Blyth, 1847)		status SYNONYM
@@ -280,7 +281,7 @@ kept, unsure	Trichiurides spec		actinopterygii	11896963		8	4841262	Trichiurides 
 kept, unsure	Trichogaster fasciata	Banded Gourami	actinopterygii	5788257		369	1	Animalia		match HIGHERRANK
 kept, unsure	Trichoglossus moluccanus	Rainbow Lorikeet	aves	9570597		1	2479694	Trichoglossus moluccanus (Gmelin, 1788)		status SYNONYM
 kept, unsure	Trichonotus setiger	Spotted Sand Diver	actinopterygii	5210846		344	1	Animalia		match HIGHERRANK
-kept, unsure	Trochilus spec		aves	9734931		0	5429300	Trochilus Linnaeus, 1758		match HIGHERRANK
+kept, unsure	Trochilus spec		aves	9734931		43	5429300	Trochilus Linnaeus, 1758		match HIGHERRANK
 kept, unsure	Turdinus macrodactylus	Large Wren-Babbler	aves	5231406		1249	7341226	Turdinus macrodactylus (Strickland, 1844)		status SYNONYM
 kept, unsure	Turdus spec		aves	11115896		166	2490714	Turdus Linnaeus, 1758		match HIGHERRANK
 kept, unsure	Tychaedon barbata	Miombo Scrub-Robin	aves	5788859		1796	11092279	Tychaedon barbata (Hartlaub & Finsch, 1870)		status SYNONYM

@@ -158,7 +158,11 @@ count as one for the gate's freshness check, and nothing else needs to rerun.
 - `rematch-gbif-keys.ts`: re-matches every species' GBIF key by scientific name (exact, accepted
   or doubtful, in the expected phylum and class; never a synonym), then fetches occurrence stats
   only for species whose key changed or that have no records. Changed, held-back and unsure
-  matches go to `data/review/gbif-key-rematch.tsv`. Preview by default; `--apply`, or
+  matches go to `data/review/gbif-key-rematch.tsv`. Birds with no records, unsure synonyms, tiny
+  counts on 10+ country lists and every moving key then take the key with the most records
+  among their own, eBird's and iNaturalist's names, never one another species holds (a lump,
+  whose few records are set to 0); every decision is in `data/review/gbif-no-records-review.tsv`.
+  Preview by default; `--apply`, or
   `refresh --rematch-gbif-keys`. `--limit=`, `--concurrency=` (4), `--cache-days=` (30),
   `--recheck-after-days=` (30).
 - `merge-duplicate-species.ts`: folds the reviewed pairs in
