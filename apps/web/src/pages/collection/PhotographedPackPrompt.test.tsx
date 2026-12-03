@@ -26,14 +26,30 @@ vi.mock("../../hooks/useSettings", async (importOriginal) => ({
   useSettings: () => ({ settings: { speciesNamingStyles: [] }, error: null }),
 }));
 
+let jobStatus: { running: boolean } | null = null;
 vi.mock("../../hooks/usePackDownloadStatus", () => ({
-  usePackDownloadJob: () => ({ status: null, starting: false, cancelling: false, actionError: null, start }),
+  usePackDownloadJob: () => ({ status: jobStatus, starting: false, cancelling: false, actionError: null, start }),
 }));
 
 const { PhotographedPackPrompt } = await import("./PackPrompts");
 
 describe("PhotographedPackPrompt", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    jobStatus = null;
+  });
+
+  it("offers nothing while another download, such as setup's, is still bringing lists in", async () => {
+    jobStatus = { running: true };
+    render(
+      <MemoryRouter>
+        <PhotographedPackPrompt onDownloaded={() => {}} />
+      </MemoryRouter>,
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText(/species in your photos aren't on any species list/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Download Canada/ })).toBeNull();
+  });
 
   it("offers the pack covering photographed species, until Not now", async () => {
     const { unmount } = render(

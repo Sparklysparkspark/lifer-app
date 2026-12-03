@@ -438,7 +438,7 @@ export default function CollectionPage() {
 
         {desktopFirstRun ? (
           <Navigate to="/onboarding" replace />
-        ) : firstRunPrompt ? (
+        ) : firstRunPrompt && packDownload?.running === false && tree.downloadedCountryNames?.size === 0 ? (
           <Panel className="py-12 text-center">
             <h2 className="text-title-1 font-bold text-ink">{t("collection.firstRun.title")}</h2>
             <p className="mx-auto mt-2 max-w-md text-body text-muted">{t("collection.firstRun.description")}</p>

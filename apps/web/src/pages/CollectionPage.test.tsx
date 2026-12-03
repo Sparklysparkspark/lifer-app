@@ -147,11 +147,12 @@ describe("CollectionPage", () => {
     await waitFor(() => expect(screen.getByTestId("location-path").textContent).toBe("/onboarding"));
   });
 
-  it("stays on the collection while a download is putting its first pack in", async () => {
+  it("stays on the collection while a download is putting its first pack in, without the welcome", async () => {
     serve("desktop", true);
     renderAt("/collection");
-    expect(await screen.findByText("Welcome to Lifer")).toBeTruthy();
     await waitFor(() => expect(get).toHaveBeenCalledWith("/offline-packs/download/status"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("Welcome to Lifer")).toBeNull();
     expect(screen.getByTestId("location-path").textContent).toBe("/collection");
   });
 

@@ -418,15 +418,19 @@ export function PhotographedPackPrompt({ onDownloaded }: { onDownloaded: () => v
       .then(setFound)
       .catch(() => setFound(null));
   }, []);
-  useEffect(load, [load]);
   const { job, download, running, startedHere } = usePackDownloadAndWait(() => {
     load();
     onDownloaded();
   });
+  // Checked again after any download, which may cover these species by itself.
+  useEffect(() => {
+    if (!running) load();
+  }, [running, load]);
 
   const offered = found?.recommended.filter((p) => !dismissed.includes(p.id)) ?? [];
   const pack = offered[0];
-  if (!found || !pack) return null;
+  // Another download (setup's own) may be bringing these lists in already.
+  if (!found || !pack || (running && !startedHere)) return null;
   // The picks cover different species, so their counts add up.
   const allSize = offered.reduce((sum, p) => sum + p.sizeBytes, 0);
   const name = pack.taxon
