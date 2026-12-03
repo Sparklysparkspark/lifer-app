@@ -187,178 +187,184 @@ export default function LightroomImport() {
 
   if (mode === "server")
     return (
-      <div className="mx-auto max-w-3xl space-y-4 p-page">
-        <PageHeader title={t("lightroom.title")} backFallbackTo="/import" />
-        <p className="text-subheadline text-muted">{t("lightroom.desktopOnly")}</p>
+      <div className="flex-1 bg-canvas">
+        <PageHeader sticky title={t("lightroom.title")} backFallbackTo="/import" />
+        <main className="mx-auto max-w-3xl p-page">
+          <p className="text-subheadline text-muted">{t("lightroom.desktopOnly")}</p>
+        </main>
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-page">
-      <PageHeader title={t("lightroom.title")} backFallbackTo="/import">
-        <p className="text-subheadline text-muted">{t("lightroom.intro")}</p>
+    <div className="flex-1 bg-canvas">
+      {/* Full width above the reading column, as on every other page (ux-rules C8). */}
+      <PageHeader sticky title={t("lightroom.title")} backFallbackTo="/import">
+        <p className="mt-1 max-w-2xl text-subheadline text-muted">{t("lightroom.intro")}</p>
       </PageHeader>
-
-      <SettingsGroup title={t("lightroom.catalogue")}>
-        <SettingRow
-          label={path ? (path.split(/[\\/]/).pop() ?? path) : t("lightroom.noneChosen")}
-          description={path ? <span className="break-all">{path}</span> : t("lightroom.readOnly")}
-          control={
-            <Button variant="secondary" onClick={() => void choose()} disabled={read.status?.running || running}>
-              {path ? t("lightroom.change") : t("lightroom.choose")}
-            </Button>
-          }
-        />
-        {path && (
+      <main className="mx-auto max-w-3xl space-y-6 p-page">
+        <SettingsGroup title={t("lightroom.catalogue")}>
           <SettingRow
-            label={t("lightroom.scope.title")}
-            description={[scopeSummary, preview && !reading && t("lightroom.scope.photos", { count: preview.total })]
-              .filter(Boolean)
-              .join(", ")}
+            label={path ? (path.split(/[\\/]/).pop() ?? path) : t("lightroom.noneChosen")}
+            description={path ? <span className="break-all">{path}</span> : t("lightroom.readOnly")}
             control={
-              !editingScope && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setEditingScope(true)}
-                  disabled={!tree || reading || running}
-                >
-                  {t("lightroom.scope.change")}
-                </Button>
-              )
+              <Button variant="secondary" onClick={() => void choose()} disabled={read.status?.running || running}>
+                {path ? t("lightroom.change") : t("lightroom.choose")}
+              </Button>
             }
-          >
-            {editingScope && tree && (
-              <LightroomScope
-                tree={tree}
-                scope={scope}
-                onDone={(next) => void changeScope(next)}
-                onCancel={() => setEditingScope(false)}
-              />
-            )}
-          </SettingRow>
-        )}
-      </SettingsGroup>
-      <JobProgress status={read.status} phases={phases} error={read.actionError} />
-      <FormMessage error={error ?? apply.actionError ?? read.status?.error ?? null} />
-
-      {preview && (
-        <>
-          <LightroomInBoth
-            path={path!}
-            inBoth={preview.inBoth}
-            busy={reading || running}
-            onChanged={() => {
-              setStale(preview);
-              void read.start("/lightroom/preview", { path });
-            }}
           />
-          <SettingsGroup title={t("lightroom.changes")}>
-            {preview.groups.map((g) => (
-              <SettingRow
-                key={g.group}
-                label={groupLabel[g.group]}
-                description={
-                  g.total === 0
-                    ? t("lightroom.nothing")
-                    : t("lightroom.groupCounts", {
-                        total: formatNumber(g.total),
-                        change: formatNumber(g.willChange),
-                        conflicts: g.conflicts,
-                      })
-                }
-                control={
-                  <Switch
-                    label={groupLabel[g.group]}
-                    checked={g.total > 0 && !off.has(g.group)}
-                    disabled={g.total === 0 || running}
-                    onChange={(on) => toggle(g.group, on)}
-                  />
-                }
-              >
-                {g.samples.length > 0 && <p className="truncate text-footnote text-muted">{g.samples.join(" · ")}</p>}
-              </SettingRow>
-            ))}
-            {hasConflicts && (
-              <SettingRow
-                label={t("lightroom.wins")}
-                description={t("lightroom.winsDescription")}
-                control={
-                  <Switch
-                    label={t("lightroom.wins")}
-                    checked={lightroomWins}
-                    disabled={running}
-                    onChange={setLightroomWins}
-                  />
-                }
-              />
-            )}
-          </SettingsGroup>
-
-          {(preview.leftOut.labels > 0 || preview.leftOut.captions > 0) && (
-            <p className="text-footnote text-muted">
-              {t("lightroom.leftOut", { labels: preview.leftOut.labels, captions: preview.leftOut.captions })}
-            </p>
+          {path && (
+            <SettingRow
+              label={t("lightroom.scope.title")}
+              description={[scopeSummary, preview && !reading && t("lightroom.scope.photos", { count: preview.total })]
+                .filter(Boolean)
+                .join(", ")}
+              control={
+                !editingScope && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setEditingScope(true)}
+                    disabled={!tree || reading || running}
+                  >
+                    {t("lightroom.scope.change")}
+                  </Button>
+                )
+              }
+            >
+              {editingScope && tree && (
+                <LightroomScope
+                  tree={tree}
+                  scope={scope}
+                  onDone={(next) => void changeScope(next)}
+                  onCancel={() => setEditingScope(false)}
+                />
+              )}
+            </SettingRow>
           )}
-          {preview.unmapped.length > 0 && (
-            <SettingsGroup title={t("lightroom.unmapped", { count: preview.unmapped.length })}>
-              {preview.unmapped.slice(0, UNMAPPED_SHOWN).map((u, i) => (
-                <SettingRow key={i} label={<span className="break-words">{u.name}</span>} description={u.reason} />
+        </SettingsGroup>
+        <JobProgress status={read.status} phases={phases} error={read.actionError} />
+        <FormMessage error={error ?? apply.actionError ?? read.status?.error ?? null} />
+
+        {preview && (
+          <>
+            <LightroomInBoth
+              path={path!}
+              inBoth={preview.inBoth}
+              busy={reading || running}
+              onChanged={() => {
+                setStale(preview);
+                void read.start("/lightroom/preview", { path });
+              }}
+            />
+            <SettingsGroup title={t("lightroom.changes")}>
+              {preview.groups.map((g) => (
+                <SettingRow
+                  key={g.group}
+                  label={groupLabel[g.group]}
+                  description={
+                    g.total === 0
+                      ? t("lightroom.nothing")
+                      : t("lightroom.groupCounts", {
+                          total: formatNumber(g.total),
+                          change: formatNumber(g.willChange),
+                          conflicts: g.conflicts,
+                        })
+                  }
+                  control={
+                    <Switch
+                      label={groupLabel[g.group]}
+                      checked={g.total > 0 && !off.has(g.group)}
+                      disabled={g.total === 0 || running}
+                      onChange={(on) => toggle(g.group, on)}
+                    />
+                  }
+                >
+                  {g.samples.length > 0 && <p className="truncate text-footnote text-muted">{g.samples.join(" · ")}</p>}
+                </SettingRow>
               ))}
-              {preview.unmapped.length > UNMAPPED_SHOWN && (
-                <SettingRow label={t("lightroom.unmappedMore", { count: preview.unmapped.length - UNMAPPED_SHOWN })} />
+              {hasConflicts && (
+                <SettingRow
+                  label={t("lightroom.wins")}
+                  description={t("lightroom.winsDescription")}
+                  control={
+                    <Switch
+                      label={t("lightroom.wins")}
+                      checked={lightroomWins}
+                      disabled={running}
+                      onChange={setLightroomWins}
+                    />
+                  }
+                />
               )}
             </SettingsGroup>
-          )}
-          {preview.notInLifer > 0 && (
-            <p className="text-footnote text-muted">
-              {t("lightroom.notInLifer", { count: preview.notInLifer })}{" "}
-              {/* One import over all of them, pre-filled: the person can drop some first. */}
-              <Link
-                to="/settings/library"
-                state={{ [IMPORT_FOLDERS]: preview.addFolders }}
-                className="text-accent underline"
-              >
-                {t("lightroom.addFolders")}
-              </Link>
-            </p>
-          )}
-          {preview.noWildlife > 0 && (
-            <p className="text-footnote text-muted">
-              <Trans
-                i18nKey="lightroom.noWildlife"
-                values={{ count: preview.noWildlife }}
-                components={{
-                  a: (
-                    <Link
-                      to="/settings/library"
-                      state={{ [OPEN_LEFT_OUT]: "notWildlife" }}
-                      className="text-accent underline"
-                    />
-                  ),
-                }}
-              />
-            </p>
-          )}
 
-          <JobProgress status={apply.status} phases={phases} />
-          {applied && !running && !undone && (
-            <FormMessage
-              success={t("lightroom.done", { photos: formatNumber(applied.photos), albums: applied.albums })}
-            />
-          )}
-          {undone && <FormMessage success={t("lightroom.undone")} />}
-          <div className="flex items-center gap-2">
-            <Button onClick={() => void startApply()} disabled={!anyOn || running} loading={apply.starting}>
-              {t("lightroom.apply")}
-            </Button>
-            {last && !running && (
-              <Button variant="secondary" onClick={() => void undo()} loading={undoing}>
-                {t("lightroom.undo", { photos: formatNumber(last.photos), albums: last.albums })}
-              </Button>
+            {(preview.leftOut.labels > 0 || preview.leftOut.captions > 0) && (
+              <p className="text-footnote text-muted">
+                {t("lightroom.leftOut", { labels: preview.leftOut.labels, captions: preview.leftOut.captions })}
+              </p>
             )}
-          </div>
-        </>
-      )}
+            {preview.unmapped.length > 0 && (
+              <SettingsGroup title={t("lightroom.unmapped", { count: preview.unmapped.length })}>
+                {preview.unmapped.slice(0, UNMAPPED_SHOWN).map((u, i) => (
+                  <SettingRow key={i} label={<span className="break-words">{u.name}</span>} description={u.reason} />
+                ))}
+                {preview.unmapped.length > UNMAPPED_SHOWN && (
+                  <SettingRow
+                    label={t("lightroom.unmappedMore", { count: preview.unmapped.length - UNMAPPED_SHOWN })}
+                  />
+                )}
+              </SettingsGroup>
+            )}
+            {preview.notInLifer > 0 && (
+              <p className="text-footnote text-muted">
+                {t("lightroom.notInLifer", { count: preview.notInLifer })}{" "}
+                {/* One import over all of them, pre-filled: the person can drop some first. */}
+                <Link
+                  to="/settings/library"
+                  state={{ [IMPORT_FOLDERS]: preview.addFolders }}
+                  className="text-accent underline"
+                >
+                  {t("lightroom.addFolders")}
+                </Link>
+              </p>
+            )}
+            {preview.noWildlife > 0 && (
+              <p className="text-footnote text-muted">
+                <Trans
+                  i18nKey="lightroom.noWildlife"
+                  values={{ count: preview.noWildlife }}
+                  components={{
+                    a: (
+                      <Link
+                        to="/settings/library"
+                        state={{ [OPEN_LEFT_OUT]: "notWildlife" }}
+                        className="text-accent underline"
+                      />
+                    ),
+                  }}
+                />
+              </p>
+            )}
+
+            <JobProgress status={apply.status} phases={phases} />
+            {applied && !running && !undone && (
+              <FormMessage
+                success={t("lightroom.done", { photos: formatNumber(applied.photos), albums: applied.albums })}
+              />
+            )}
+            {undone && <FormMessage success={t("lightroom.undone")} />}
+            <div className="flex items-center gap-2">
+              <Button onClick={() => void startApply()} disabled={!anyOn || running} loading={apply.starting}>
+                {t("lightroom.apply")}
+              </Button>
+              {last && !running && (
+                <Button variant="secondary" onClick={() => void undo()} loading={undoing}>
+                  {t("lightroom.undo", { photos: formatNumber(last.photos), albums: last.albums })}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </main>
     </div>
   );
 }
