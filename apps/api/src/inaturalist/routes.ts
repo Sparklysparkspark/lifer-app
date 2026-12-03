@@ -27,6 +27,7 @@ import {
   SINGLE_USER_MODE,
 } from "@lifer/core/config.js";
 import { escapeHtml } from "../lib/httpFile.js";
+import { CALLBACK_PAGE_CSP, callbackPage } from "./callbackPage.js";
 import { log } from "@lifer/core/lib/log.js";
 import {
   generatePkce,
@@ -361,19 +362,23 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
     },
     async (request, reply) => {
       const { code, state, error } = request.query;
-      const page = (body: string) =>
-        reply.type("text/html").send(`<html><body style="font-family:sans-serif;padding:2rem">${body}</body></html>`);
-      if (error) return page(`<p>iNaturalist sign-in was cancelled or denied. You can close this window.</p>`);
+      const page = (ok: boolean, title: string, message: string) =>
+        reply
+          .type("text/html")
+          .header("Content-Security-Policy", CALLBACK_PAGE_CSP)
+          .send(callbackPage(ok, title, message));
+      const failed = (message: string) => page(false, "Not connected", message);
+      if (error) return failed("iNaturalist sign-in was cancelled or denied. You can close this window.");
       if (!code || !state) return reply.code(400).send({ error: "Missing code or state" });
       const pending = pendingConnects.get(state);
       if (pending) pendingConnects.delete(state);
       // The sweep only runs on new connects, so the TTL is enforced here too.
       if (!pending || Date.now() - pending.createdAt > PENDING_CONNECT_TTL_MS) {
-        return page(`<p>This sign-in link expired. Close this window and click Connect again.</p>`);
+        return failed("This sign-in link expired. Close this window and click Connect again.");
       }
       // A sign-in started in one browser session can't be finished from another.
       if (pending.sessionHash !== null && pending.sessionHash !== sessionHashOf(request)) {
-        return page(`<p>This sign-in was started from a different window. Close this one and click Connect again.</p>`);
+        return failed("This sign-in was started from a different window. Close this one and click Connect again.");
       }
       const { clientId, redirectUri } = await resolveInatConfig(request);
       if (!clientId) return notAvailable(reply);
@@ -402,10 +407,14 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
           });
         }
         return page(
-          `<p>Connected as ${escapeHtml(String(identity.login))}. You can close this window and return to Lifer.</p>`,
+          true,
+          "Connected to iNaturalist",
+          `Connected as <strong>${escapeHtml(String(identity.login))}</strong>. You can close this window and return to Lifer.`,
         );
       } catch (err) {
-        return page(`<p>Connecting to iNaturalist failed: ${escapeHtml((err as Error).message ?? "")}</p>`);
+        // The cause goes to the log; the page says what to do (ux-rules S1).
+        request.log.warn({ err }, "iNaturalist sign-in failed");
+        return failed("Connecting to iNaturalist failed. Close this window and click Connect again.");
       }
     },
   );

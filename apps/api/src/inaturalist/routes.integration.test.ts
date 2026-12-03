@@ -219,7 +219,8 @@ describe.skipIf(!url)("iNaturalist routes input", () => {
       try {
         const query = new URLSearchParams({ code: "c0de", state: params.get("state")! });
         const res = await call("GET", `/api/inaturalist/callback?${query}`);
-        expect(res.body).toContain("Connected as relay-birder");
+        expect(res.body).toContain("Connected as <strong>relay-birder</strong>");
+        expect(res.headers["content-security-policy"]).toContain("default-src 'none'");
         expect(tokenBodies).toHaveLength(1);
         expect(tokenBodies[0].get("redirect_uri")).toBe(RELAY);
         expect(tokenBodies[0].get("code")).toBe("c0de");
