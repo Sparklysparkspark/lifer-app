@@ -99,6 +99,9 @@ export default function ShortcutSheet() {
     importUndo: t("shortcuts.action.importUndo"),
     importClear: t("shortcuts.action.importClear"),
     importNoAnimal: t("shortcuts.action.importNoAnimal"),
+    flagPick: t("shortcuts.action.flagPick"),
+    flagReject: t("shortcuts.action.flagReject"),
+    flagClear: t("shortcuts.action.flagClear"),
   };
   const scopeNames: Record<(typeof SCOPES)[number], string> = {
     global: t("shortcuts.scope.global"),

@@ -35,6 +35,7 @@ function PhotoTile({
   contextMenuOpen,
   onOpenContextMenu,
   contextMenuAnchor,
+  actions,
 }: {
   /** Null shows a placeholder, for an item whose file is gone. */
   photoId: string | null;
@@ -79,6 +80,8 @@ function PhotoTile({
   onOpenContextMenu?: (point: { x: number; y: number }) => void;
   contextMenuOpen?: boolean;
   contextMenuAnchor?: { x: number; y: number } | null;
+  /** Overlay pills in the top-right corner (IconButton `tone="overlay"`), as on MediaCard. */
+  actions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [videoHovering, setVideoHovering] = useState(false);
@@ -198,6 +201,7 @@ function PhotoTile({
           label={t("photoTile.select")}
         />
       )}
+      {actions && <div className="absolute right-2 top-1.5 flex items-center gap-1">{actions}</div>}
       {label}
       {!selectMode && menuContent !== undefined && (
         <Menu open={menuOpen} onToggle={onToggleMenu} menuRef={menuRef}>

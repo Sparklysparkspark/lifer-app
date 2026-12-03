@@ -925,7 +925,9 @@ export default function Lightbox({
               slide.onReassign ||
               slide.frameUrl ||
               (slide.captureId && editors[0])) && (
-              <p className="text-white">
+              // A file name with no spaces breaks anywhere rather than running off the window.
+              // design-token: white on the viewer's dark surround, as before.
+              <p className="text-white wrap-anywhere">
                 {slide.caption}
                 {slide.caption && takenLabel && " · "}
                 {takenLabel && (

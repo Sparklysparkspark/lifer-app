@@ -101,6 +101,9 @@ Keys that work only in the desktop app are marked (desktop app). Letter keys and
 | Undo the last confirm or clear             | `⌘Z`                            | `Ctrl+Z`                        |
 | Clear the photo's species                  | `Backspace`                     | `Backspace`                     |
 | Not wildlife: leave the photo out          | `⌘Backspace`                    | `Ctrl+Backspace`                |
+| Pick the photo and go to the next          | `P`                             | `P`                             |
+| Skip the photo and go to the next          | `X`                             | `X`                             |
+| Unpick the photo                           | `U`                             | `U`                             |
 
 ## Review identifications
 

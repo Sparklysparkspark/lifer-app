@@ -79,6 +79,9 @@ export type KeyAction =
   | "importUndo"
   | "importClear"
   | "importNoAnimal"
+  | "flagPick"
+  | "flagReject"
+  | "flagClear"
   | WidgetAction;
 
 /** Keys a focused control uses for itself (lists, menus, fields, sliders). They follow the
@@ -185,6 +188,10 @@ export const KEYMAP: Record<KeyAction, Entry> = {
   importClear: { scope: "import", chords: ["Backspace"] },
   // Not S: in compare a letter starts the species search.
   importNoAnimal: { scope: "import", chords: ["Mod+Backspace"] },
+  // Lightroom's flags, in the pick-first viewer (importReview/ImportPickGrid.tsx).
+  flagPick: { scope: "import", chords: ["P"] },
+  flagReject: { scope: "import", chords: ["X"] },
+  flagClear: { scope: "import", chords: ["U"] },
   listNext: { scope: "widget", chords: ["ArrowDown"] },
   listPrevious: { scope: "widget", chords: ["ArrowUp"] },
   listFirst: { scope: "widget", chords: ["Home"] },
@@ -219,9 +226,6 @@ export const RESERVED_CHORDS: readonly string[] = [
   "Digit7",
   "Digit8",
   "Digit9",
-  "P",
-  "X",
-  "U",
   "B",
   "Mod+BracketLeft",
   "Mod+BracketRight",

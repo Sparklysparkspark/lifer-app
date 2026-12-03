@@ -617,7 +617,14 @@
       "clear": "Link in the pick grid bar: empties the grid without importing anything.",
       "match": "Primary button in the pick grid bar: runs species matching on the chosen photos and adds them to the review list below.",
       "withRaw": "Caption under a pick grid tile that stands for a JPEG and its RAW of the same shot, e.g. \"IMG_0042.JPG + RAW\".",
-      "video": "Placeholder label on a pick grid tile for a video, which has no thumbnail there."
+      "video": "Placeholder label on a pick grid tile for a video, which has no thumbnail there.",
+      "review": "Button in the pick grid bar: opens the photos full size, one at a time, to pick or skip each.",
+      "preview": "Accessible name of the magnifier button on a pick grid tile. {name} is the file name.",
+      "pick": "Button under a photo in the full-size pick viewer: chooses the photo for import and shows the next one.",
+      "picked": "The same button when the photo on screen is already chosen.",
+      "skip": "Button under a photo in the full-size pick viewer: leaves the photo out and shows the next one.",
+      "pickedCount": "Beside the Pick and Skip buttons in the full-size pick viewer: how many photos of the grid are chosen.",
+      "hidden": "Toast when the Pick photos first switch is turned off while the grid holds photos: they are kept, not matched, and show again when the switch is back on. Has an Undo button."
     },
     "move": {
       "label": "A switch beside the Import drop area, desktop app only. On: originals are moved to the system Trash after they're safely copied into the library.",

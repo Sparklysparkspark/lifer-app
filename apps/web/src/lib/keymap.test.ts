@@ -164,6 +164,6 @@ describe("keymap fingerprint", () => {
     expect(
       fingerprint,
       "The keymap changed: update the copies of it that other apps keep, then this fingerprint.",
-    ).toBe("3472251045715b5a");
+    ).toBe("2e0cf8855bb84a1d");
   });
 });

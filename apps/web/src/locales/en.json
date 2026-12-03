@@ -1588,7 +1588,14 @@
       "clear": "Clear",
       "match": "{count, plural, one {Match {formatted} photo} other {Match {formatted} photos}}",
       "withRaw": "{name} + RAW",
-      "video": "Video"
+      "video": "Video",
+      "review": "Review full size",
+      "preview": "View {name} full size",
+      "pick": "Pick",
+      "picked": "Picked",
+      "skip": "Skip",
+      "pickedCount": "{count, plural, other {{formatted} picked}}",
+      "hidden": "{count, plural, one {{formatted} photo to pick from is kept for when Pick photos first is on again.} other {{formatted} photos to pick from are kept for when Pick photos first is on again.}}"
     },
     "move": {
       "label": "Move photos into my library",
@@ -5429,6 +5436,9 @@
       "importUndo": "Undo the last confirm or clear",
       "importClear": "Clear the photo's species",
       "importNoAnimal": "Not wildlife: leave the photo out",
+      "flagPick": "Pick the photo and go to the next",
+      "flagReject": "Skip the photo and go to the next",
+      "flagClear": "Unpick the photo",
       "versionPrevious": "Previous version of the photo",
       "versionNext": "Next version of the photo"
     }

@@ -683,6 +683,12 @@ export default function PhotoImportRows({
     } catch {
       // Not remembered this time; the switch still applies now.
     }
+    // Off hides the grid; its photos and ticks wait, unmatched, for the switch to come back on.
+    const waiting = pick.items.length;
+    if (!on && waiting > 0)
+      toast.show(t("import.pick.hidden", { count: waiting, formatted: formatNumber(waiting) }), {
+        actions: [{ label: t("common.undo"), onClick: () => choosePickFirst(true) }],
+      });
   }
   const pickScope = tripId ?? albumId ?? "import";
   const [pick, setPick] = useState(() => pickSession(pickScope));
@@ -2143,7 +2149,7 @@ export default function PhotoImportRows({
           ) : null
         }
       />
-      {pick.items.length > 0 && (
+      {pickFirst && pick.items.length > 0 && (
         <ImportPickGrid
           key={pickScope}
           items={pick.items}

@@ -84,7 +84,7 @@ which is the single source of truth: no component listens for its own keys.
 | Clear stars | 0 | 0 | Compare only. Change: add to Lightbox | Lightroom |
 | Rate and move to next | Shift+0 to Shift+5 | Shift+0 to Shift+5 | None. Change: add | Lightroom |
 | Red, yellow, green, blue label | 6, 7, 8, 9 | 6, 7, 8, 9 | Reserved (no labels yet) | Lightroom |
-| Pick, reject, unflag | P, X, U | P, X, U | Reserved; bound only where Lifer shows flags read from XMP | Lightroom |
+| Pick, reject, unflag | P, X, U | P, X, U | Import's pick-first viewer: pick, skip, unpick | Lightroom |
 | Change species | S | S | Lightbox button. Change: add. Gallery S (select mode) moves | Lifer |
 | Mark "needs a better photo" | B | B | Reserved (planned want-list) | Lifer |
 | Feature as species photo | K | K | Compare: F. Change: move | Lifer (decided, choice 1) |
