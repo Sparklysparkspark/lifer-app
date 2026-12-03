@@ -319,7 +319,8 @@ export function AppSidebar() {
   }
 
   return (
-    <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-sidebar/80 backdrop-blur-xl">
+    // Window height and clipped: only the nav list scrolls, so nothing here can make the page taller.
+    <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar/80 backdrop-blur-xl">
       {/* The window controls sit here; the strip drags the window. */}
       <div data-tauri-drag-region="" className="sidebar-window-controls h-[52px] shrink-0" />
       <div className="sidebar-logo px-4 pb-4">
