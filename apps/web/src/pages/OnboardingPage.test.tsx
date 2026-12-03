@@ -222,6 +222,57 @@ describe("OnboardingPage", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: i18n.t("onboarding.continue") }).disabled).toBe(false);
   });
 
+  it("doesn't ask about existing photos while an earlier library's photos come back", async () => {
+    serve({ existing: { found: true, regions: ["Freedonia"], taxa: ["aves"], checked: true } });
+    const lane = { currentItem: null, processed: 1, total: 2, downloadedBytes: null, totalBytes: null };
+    let download: object = { running: false, finishedAt: null, error: null };
+    const served = get.getMockImplementation()!;
+    get.mockImplementation((path: string) =>
+      path === "/offline-packs/download/status" ? Promise.resolve(download) : served(path),
+    );
+    renderPage();
+    await screen.findByText(i18n.t("onboarding.existing.title"));
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>("button", { name: i18n.t("onboarding.continue") }).disabled).toBe(
+        false,
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("onboarding.continue") }));
+    download = {
+      running: true,
+      phase: "applying",
+      processed: 0,
+      total: 2,
+      lanes: { download: lane, setup: { ...lane, step: "checklist" }, photos: lane },
+    };
+    fireEvent.click(await screen.findByRole("button", { name: i18n.t("onboarding.groups.download", { count: 1 }) }));
+    expect(
+      await screen.findByRole("heading", { name: i18n.t("onboarding.done.title") }, { timeout: 3000 }),
+    ).toBeTruthy();
+    expect(screen.getByText(i18n.t("onboarding.done.existingDescription"))).toBeTruthy();
+    expect(screen.queryByText(i18n.t("onboarding.photos.title"))).toBeNull();
+    expect(screen.queryByRole("button", { name: i18n.t("onboarding.photos.yes") })).toBeNull();
+  });
+
+  it("still chooses an earlier library's countries when the country list arrives after it", async () => {
+    serve({ existing: { found: true, regions: ["Freedonia"], taxa: ["aves"], checked: true } });
+    const served = get.getMockImplementation()!;
+    let calls = 0;
+    // A new install's catalog is still loading: the first list has no countries yet.
+    get.mockImplementation((path: string) =>
+      path === "/regions" && calls++ === 0 ? Promise.resolve({ regions: [regions[0]] }) : served(path),
+    );
+    renderPage();
+    await screen.findByText(i18n.t("onboarding.existing.title"));
+    await waitFor(
+      () =>
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: i18n.t("onboarding.continue") }).disabled).toBe(
+          false,
+        ),
+      { timeout: 5000 },
+    );
+  });
+
   it("says it couldn't check an earlier library's countries yet, instead of claiming it had none", async () => {
     serve({ existing: { found: true, regions: [], taxa: [], checked: false } });
     renderPage();

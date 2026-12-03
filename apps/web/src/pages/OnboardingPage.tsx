@@ -229,9 +229,10 @@ export default function OnboardingPage() {
     () => searchCountries(regions ?? [], continents, searchTerm),
     [searchTerm, regions, continents],
   );
-  // Its countries are chosen once the region list is in; the user can add or remove any.
+  // Its countries are chosen once the region list is in; the user can add or remove any. Waits for
+  // the countries themselves: on a new install the list starts empty while the catalog loads.
   const [preselected, setPreselected] = useState(false);
-  if (!preselected && existing?.found && regions && existing.regions.length > 0) {
+  if (!preselected && existing?.found && regions && hasCountries && existing.regions.length > 0) {
     setPreselected(true);
     const ids = regions.filter((r) => r.hasScopedChecklist && existing.regions.includes(r.name)).map((r) => r.id);
     if (ids.length > 0) {
@@ -650,7 +651,8 @@ export default function OnboardingPage() {
                 </Button>
               </div>
             )}
-            <YourPhotos />
+            {/* A library being brought back already says where its photos are. */}
+            {!existing?.found && <YourPhotos />}
             <div className="flex flex-wrap items-center gap-3">
               <Button size="lg" onClick={() => navigate(firstCountry, { replace: true })}>
                 {t("onboarding.done.collection")}

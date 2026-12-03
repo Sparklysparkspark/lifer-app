@@ -2286,7 +2286,7 @@
       "collection": "Go to my collection",
       "description": "Show Lifer where your photos are, or start fresh. Then import some and Lifer suggests the species in each one.",
       "downloadMore": "You can download more any time in <a>Settings > Species and import > Species downloads</a>.",
-      "existingDescription": "Your regions are ready, and Lifer is bringing back the photos already in this folder, with your seen and target species, card covers and crops. You can carry on while it does.",
+      "existingDescription": "Your seen and target species, card covers and crops come back with them.",
       "import": "Import your first photos",
       "importMore": "Import more photos",
       "lightroom": "Use a Lightroom Classic catalogue",
