@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useApp, useLocal, useSmartStatus } from "../app/AppContext";
 import { useGridPinch } from "../collection/scopedPhotos";
-import { galleryFilter, galleryFilterCount, gridContinuous, seamless, useCollectionView } from "../collection/view";
+import { galleryFilter, galleryFilterCount, seamless, useCollectionView } from "../collection/view";
 import { photoViewMenu } from "../collection/viewBar";
 import { useHeader } from "../navigation/useHeader";
 import { useNav } from "../navigation/types";
@@ -19,7 +19,7 @@ import { keepSame, libraryShapes, monthPlaces, type ShapedPhoto } from "../store
 import { photoCount, photosForSpecies, type GridPhoto } from "../store/library";
 import { allSpecies } from "../store/marks";
 import { useTheme } from "../theme/useTheme";
-import { Button, Chip, EmptyState } from "../ui";
+import { Chip, EmptyState } from "../ui";
 import { GalleryHeader, type GalleryHeaderHandle } from "./GalleryHeader";
 
 const SEARCH_DELAY_MS = 250;
@@ -34,7 +34,7 @@ export function GalleryScreen() {
   const nav = useNav();
   const { colors, appearance } = useTheme();
   const insets = useSafeAreaInsets();
-  const { gallery: view, updateGallery: update, clearGalleryFilters } = useCollectionView();
+  const { gallery: view, updateGallery: update } = useCollectionView();
   const [photos, setPhotos] = useState<ShapedPhoto[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState("");
@@ -145,8 +145,7 @@ export function GalleryScreen() {
   const empty = loaded && photos.length === 0 && !query && !filtering;
   // With photos, the title and buttons are drawn over them (GalleryHeader), not in the native bar.
   // Photos behind the title: white status text, as in Photos.
-  const continuousNow = !found && !searchOpen && gridContinuous(view);
-  const lightBar = (continuousNow || !atTop) && !empty;
+  const lightBar = !atTop && !empty;
   useHeader({ title: t("tabs.gallery"), noAccount: !empty, options: { headerShown: empty } });
   // Native tabs take the status bar from the root stack's Tabs screen, not from this tab's own stack, so the
   // Gallery sets it there while it is in front and hands it back when it leaves.
@@ -212,10 +211,8 @@ export function GalleryScreen() {
       </View>
     ) : null;
 
-  // Photos run up behind the title, as in Photos, unless the grid opens on a month heading or a search
-  // message, which would sit under it; those start below the title and scroll up behind it.
-  const continuous = !found && !searchOpen && gridContinuous(view);
-  const onPhotos = continuous || !atTop;
+  // As in Photos, the first row rests below the title at every size and scrolls up behind it.
+  const onPhotos = !atTop;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -228,14 +225,7 @@ export function GalleryScreen() {
         places={facets?.places}
         onOpen={open}
         onPinch={found ? setSearchColumns : pinch}
-        header={
-          filtering && !found ? (
-            <View style={{ paddingHorizontal: 20, paddingVertical: 4, alignItems: "flex-end" }}>
-              <Button variant="plain" compact label={t("collection.clearFilters")} onPress={clearGalleryFilters} />
-            </View>
-          ) : undefined
-        }
-        topInset={continuous ? insets.top : overlay}
+        topInset={overlay}
         onAtTop={setAtTop}
         // The month at the top of the view, under the title; headings scroll with their rows.
         onVisible={(first) => headerRef.current?.setMonth(monthTitle(t, monthOf(first.takenAt)))}
