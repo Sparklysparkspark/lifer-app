@@ -86,13 +86,21 @@ function pick(tripId?: string) {
   fireEvent.change(input, { target: { files } });
 }
 
+// The offer waits 600 ms after the checks settle (PhotoImportRows), more than the default 1 s
+// leaves on a busy machine.
+const SETTLED = { timeout: 5000 };
+
 const imported = () => post.mock.calls.filter((c) => c[0] === "/uploads").map((c) => (c[1] as FormData).get("tripId"));
 
-describe("PhotoImportRows, trip suggestion", () => {
+describe("PhotoImportRows, trip suggestion", { timeout: 20_000 }, () => {
   it("asks about the trip the photos fit, and Add to trip imports them into it", async () => {
     pick();
     expect(
-      await screen.findByText(/These 2 photos look like part of Osa Peninsula \(.+\)\. Add them to that trip\?/),
+      await screen.findByText(
+        /These 2 photos look like part of Osa Peninsula \(.+\)\. Add them to that trip\?/,
+        {},
+        SETTLED,
+      ),
     ).toBeTruthy();
     expect(post.mock.calls.find((c) => c[0] === "/trips/import-suggestions")![1].groups[0]).toMatchObject({
       times: ["2026-05-04T15:00:00Z", "2026-05-04T15:00:00Z"],
@@ -108,7 +116,7 @@ describe("PhotoImportRows, trip suggestion", () => {
 
   it("Remove from trip takes them back out before importing", async () => {
     pick();
-    fireEvent.click(await screen.findByRole("button", { name: "Add to trip" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add to trip" }, SETTLED));
     fireEvent.click(screen.getByRole("button", { name: "Remove from trip" }));
     expect(screen.getByRole("button", { name: "Add to trip" })).toBeTruthy();
     for (const b of await screen.findAllByRole("button", { name: /Great Blue Heron/ })) fireEvent.click(b);
@@ -120,7 +128,7 @@ describe("PhotoImportRows, trip suggestion", () => {
     offers = [osa, peru];
     pick();
     expect(
-      await screen.findByText("These 2 photos look like part of one of your trips. Add them to one?"),
+      await screen.findByText("These 2 photos look like part of one of your trips. Add them to one?", {}, SETTLED),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Add to Osa Peninsula/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Add to Peru/ })).toBeTruthy();
