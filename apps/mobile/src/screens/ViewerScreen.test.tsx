@@ -5,6 +5,7 @@ import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/re
 import { MediaService } from "../media/service";
 import { applyCaptureChanges } from "../store/library";
 import { filmstripSide, useReduceMotion } from "../photos/viewerChrome";
+import { fitRect } from "../photos/zoomFrame";
 import { registerZoomOrigin, zoomOpening, type ZoomTile } from "../photos/zoomOrigin";
 import { harness, nav, renderApp } from "../testing/harness";
 import { capture } from "../testing/seed";
@@ -57,6 +58,32 @@ describe("ViewerScreen immersive mode", () => {
     expect(controlsShown()).toBe(false);
     await fireEvent.scroll(zoom, { nativeEvent: { zoomScale: 1 } });
     expect(controlsShown()).toBe(true);
+  });
+
+  it("zooms only the photo, so pan and zoom stop at its edges and never below fit to screen", async () => {
+    jest.spyOn(MediaService.prototype, "thumb").mockImplementation((id) => `file:///t/${id}.jpg`);
+    await open();
+    const zoom = screen.getByTestId("viewer-zoom");
+    expect(zoom.props.bounces).toBe(false);
+    expect(zoom.props.bouncesZoom).toBe(false);
+    const findImage = (n: unknown): { props: { onLoad: (e: unknown) => void } } | null => {
+      const x = n as { type?: string; props?: { onLoad: (e: unknown) => void }; children?: unknown[] } | null;
+      if (!x || typeof x === "string") return null;
+      if (x.type === "Image" && x.props) return { props: x.props };
+      for (const c of x.children ?? []) {
+        const r = findImage(c);
+        if (r) return r;
+      }
+      return null;
+    };
+    const image = findImage(screen.toJSON())!;
+    await act(() => image.props.onLoad({ source: { width: 3000, height: 2000 } }));
+    const { width, height } = Dimensions.get("window");
+    const fit = fitRect(1.5, { width, height });
+    expect(screen.getByTestId("viewer-zoom").props.contentContainerStyle).toEqual({
+      width: fit.width,
+      height: fit.height,
+    });
   });
 
   it("zooming in does not bring back controls the person hid before zooming", async () => {

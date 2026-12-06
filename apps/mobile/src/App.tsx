@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavigationContainer, DarkTheme, DefaultTheme } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import "./i18n";
@@ -67,6 +68,8 @@ export default function App() {
   const [boot, setBoot] = useState<Boot | null>(null);
   // A failed boot otherwise leaves a blank screen with nothing in the release log.
   useEffect(() => void bootApp().then(setBoot, (e: unknown) => console.error("Boot failed", e)), []);
+  // Portrait everywhere but the photo viewer; on iOS the plugin's Info.plist key already locks it at launch.
+  useEffect(() => void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP), []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>

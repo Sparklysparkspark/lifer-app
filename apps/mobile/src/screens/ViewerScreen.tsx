@@ -13,6 +13,7 @@ import {
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { StatusBar } from "expo-status-bar";
+import * as ScreenOrientation from "expo-screen-orientation";
 import { useIsFocused } from "@react-navigation/native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useTranslation } from "react-i18next";
@@ -137,6 +138,12 @@ function ViewerPage({
   const [uri, setUri] = useState<string | null>(() => media.displayNow(id));
   const [thumb, setThumb] = useState(() => media.thumb(id));
   const [failed, setFailed] = useState(false);
+  // The zoom view's content is the photo alone, so pan and zoom stop at its edges.
+  const [aspect, setAspect] = useState<number | null>(null);
+  const fit = aspect ? fitRect(aspect, { width, height }) : { width, height };
+  const measure = (e: { source: { width: number; height: number } }) => {
+    if (e.source.width > 0 && e.source.height > 0) setAspect(e.source.width / e.source.height);
+  };
   // A purged or undrawable saved copy is dropped and fetched once on its own; after that the person decides.
   const [tries, setTries] = useState(0);
   useEffect(() => media.watch(id, setThumb), [media, id]);
@@ -170,7 +177,7 @@ function ViewerPage({
       // iPhone puts the action on the Tap below; Android has no Tap, so the image carries it.
       accessibilityActions={Platform.OS === "ios" ? undefined : [toggle]}
       onAccessibilityAction={Platform.OS === "ios" ? undefined : onTap}
-      style={{ width, height }}
+      style={Platform.OS === "ios" ? { width: fit.width, height: fit.height } : { width, height }}
     >
       {thumb ? (
         <Image
@@ -179,6 +186,7 @@ function ViewerPage({
           contentFit="contain"
           style={StyleSheet.absoluteFill}
           transition={0}
+          onLoad={measure}
           {...IN_MEMORY}
           accessibilityIgnoresInvertColors
         />
@@ -191,6 +199,7 @@ function ViewerPage({
           style={StyleSheet.absoluteFill}
           transition={SHARPEN_MS}
           {...SHARP}
+          onLoad={measure}
           onError={drawFailed}
           accessibilityIgnoresInvertColors
         />
@@ -201,25 +210,31 @@ function ViewerPage({
     <View style={{ width, height, justifyContent: "center" }}>
       {Platform.OS === "ios" ? (
         // Pinch and double tap to zoom are the platform scroll view's on iPhone.
-        <ScrollView
-          testID="viewer-zoom"
-          maximumZoomScale={5}
-          minimumZoomScale={1}
-          bouncesZoom
-          centerContent
-          // Unzoomed it must not bounce, or it swallows the drag down that closes the viewer.
-          alwaysBounceVertical={false}
-          alwaysBounceHorizontal={false}
-          scrollEventThrottle={16}
-          onScroll={(e) => onZoom(id, (e.nativeEvent.zoomScale ?? 1) > 1.01)}
-          showsHorizontalScrollIndicator={false}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ width, height, justifyContent: "center" }}
+        // The Tap wraps the whole page so a tap on the black around the photo still toggles the controls.
+        <Tap
+          label={label}
+          role="imagebutton"
+          onPress={onTap}
+          actions={[{ ...toggle, onPress: onTap }]}
+          style={{ width, height }}
         >
-          <Tap label={label} role="imagebutton" onPress={onTap} actions={[{ ...toggle, onPress: onTap }]}>
+          <ScrollView
+            testID="viewer-zoom"
+            maximumZoomScale={5}
+            minimumZoomScale={1}
+            // No bounce past the photo's edges or below fit to screen; unzoomed, no drag that swallows the close.
+            bounces={false}
+            bouncesZoom={false}
+            centerContent
+            scrollEventThrottle={16}
+            onScroll={(e) => onZoom(id, (e.nativeEvent.zoomScale ?? 1) > 1.01)}
+            showsHorizontalScrollIndicator={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ width: fit.width, height: fit.height }}
+          >
             {image}
-          </Tap>
-        </ScrollView>
+          </ScrollView>
+        </Tap>
       ) : (
         // Android has no platform zoom view: pinch and drag come from gesture-handler.
         <AndroidZoom width={width} height={height} onTap={onTap} onZoom={(z) => onZoom(id, z)}>
@@ -368,6 +383,11 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const focused = useIsFocused();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // Only the viewer turns to landscape; the rest of the app stays portrait.
+  useEffect(() => {
+    void ScreenOrientation.unlockAsync();
+    return () => void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+  }, []);
   const first = Math.min(start, ids.length - 1);
   const [index, setIndex] = useState(first);
   const indexRef = useRef(index);

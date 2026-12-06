@@ -3,7 +3,7 @@
     "name": "Lifer",
     "slug": "lifer",
     "version": "0.12.2",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.lifer.mobile",
@@ -42,6 +42,7 @@
       "./plugins/withOnnxRuntimeAndroid",
       "./plugins/withAndroidSystemBars",
       "expo-image",
+      ["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }],
       "expo-sharing",
       "expo-video"
     ],

@@ -16,6 +16,11 @@ jest.mock("expo-video", () => ({
   createVideoPlayer: () => ({ play: () => {}, pause: () => {}, replaceAsync: async () => undefined }),
 }));
 jest.mock("expo-status-bar", () => ({ StatusBar: "StatusBar" }));
+jest.mock("expo-screen-orientation", () => ({
+  lockAsync: jest.fn(async () => undefined),
+  unlockAsync: jest.fn(async () => undefined),
+  OrientationLock: { PORTRAIT_UP: 1 },
+}));
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(async () => undefined),
   selectionAsync: jest.fn(async () => undefined),
