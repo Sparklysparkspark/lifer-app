@@ -12,6 +12,8 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 pub const LOCAL_PORT: u16 = 4310;
+/// start_api's error when a newer Lifer already updated this library's database (migrate.ts exit 3).
+pub const NEWER_LIBRARY: &str = "newer-library";
 
 // Unexpected mid-session crashes are restarted at most this many times per window before the
 // crash dialog is shown.
@@ -485,6 +487,10 @@ async fn run_migrations(
                 CommandEvent::Terminated(payload) => {
                     return match payload.code {
                         Some(0) => Ok(()),
+                        Some(3) => {
+                            eprintln!("[migrate] {stderr_output}");
+                            Err(NEWER_LIBRARY.to_string())
+                        }
                         code => Err(format!(
                             "Database migrations failed (exit code {code:?}):\n{stderr_output}"
                         )),

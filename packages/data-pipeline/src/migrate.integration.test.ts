@@ -263,7 +263,8 @@ describe.skipIf(!url)("migrate", () => {
         await db.query(`DELETE FROM schema_migrations WHERE filename = $1`, [lastMigration]);
         await db.query(`INSERT INTO schema_migrations (filename) VALUES ('999_from_a_newer_lifer.sql')`);
         const res = await migrate(name);
-        expect(res.code).not.toBe(0);
+        // The desktop app offers an update on exactly this code.
+        expect(res.code).toBe(3);
         expect(res.output).toContain("This database was updated by a newer version of Lifer");
         expect(res.output).toContain("999_from_a_newer_lifer.sql");
         // Plain message, no stack trace.

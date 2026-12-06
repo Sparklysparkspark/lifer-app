@@ -63,6 +63,56 @@ fn app_data_dir(app: &AppHandle) -> std::path::PathBuf {
         .expect("app data dir must resolve")
 }
 
+/// A newer Lifer already updated this library, so this one can't open it: offer to update in
+/// place rather than show a database error. Returns only when not updating (or it failed).
+async fn offer_update_for_newer_library(app: &AppHandle) {
+    use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app
+        .dialog()
+        .message(
+            "Your library was last opened by a newer version of Lifer. Update Lifer to open it.",
+        )
+        .title("Update Lifer")
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Update".into(),
+            "Not Now".into(),
+        ))
+        .blocking_show();
+    if !update {
+        return;
+    }
+    pg_upgrade::report_setup("Downloading the latest Lifer…", 0.1);
+    let result = async {
+        let found = app
+            .updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| e.to_string())?;
+        let Some(found) = found else { return Ok(false) };
+        found
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok::<bool, String>(true)
+    }
+    .await;
+    match result {
+        Ok(true) => app.restart(),
+        other => {
+            if let Err(e) = &other {
+                eprintln!("[lifer] update for a newer library failed: {e}");
+            }
+            app.dialog()
+                .message("Couldn't update Lifer here. Download the latest version from liferwildlife.com, then open your library again.")
+                .kind(MessageDialogKind::Warning)
+                .blocking_show();
+        }
+    }
+}
+
 async fn apply_config(app: AppHandle, window: WebviewWindow) {
     let config = store::read_config(&app_data_dir(&app));
     match config {
@@ -72,6 +122,10 @@ async fn apply_config(app: AppHandle, window: WebviewWindow) {
                     navigate_or_picker(&window, &format!("http://127.0.0.1:{}", api::LOCAL_PORT));
                     // Phones paired earlier can sync again, with or without the window.
                     companion::reconcile(&app).await;
+                }
+                Err(e) if e == api::NEWER_LIBRARY => {
+                    offer_update_for_newer_library(&app).await;
+                    navigate_or_picker(&window, &bundled_page_url(&app, "picker.html#choose"));
                 }
                 Err(e) => {
                     app.dialog()

@@ -21,6 +21,9 @@ const BACKUPS_KEPT = 3;
 
 // Printed without a stack trace: the person starting Lifer reads it.
 class PlainError extends Error {}
+// Its own exit code, so the desktop app can offer to update instead of showing an error.
+class NewerDatabaseError extends PlainError {}
+const NEWER_DATABASE_EXIT = 3;
 
 async function main() {
   const lockClient = await pool.connect();
@@ -57,7 +60,7 @@ async function runMigrations() {
   const known = new Set(files);
   const unknown = [...applied.keys()].filter((f) => !known.has(f));
   if (unknown.length > 0)
-    throw new PlainError(
+    throw new NewerDatabaseError(
       `This database was updated by a newer version of Lifer, so this version can't open it safely. ` +
         `Install the latest Lifer and open it again. (Unknown updates: ${unknown.sort().join(", ")})`,
     );
@@ -149,5 +152,5 @@ async function backupBeforeMigrating(firstPending: string) {
 
 main().catch((err) => {
   console.error(err instanceof PlainError ? err.message : err);
-  process.exit(1);
+  process.exit(err instanceof NewerDatabaseError ? NEWER_DATABASE_EXIT : 1);
 });
