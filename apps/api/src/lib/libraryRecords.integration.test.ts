@@ -217,6 +217,11 @@ describe.skipIf(!url)("library records: trips and album details", () => {
     await db.query(`DELETE FROM trips WHERE id = $1`, [theirs.rows[0].id]);
     file.trips[tripId].photos = undefined;
     writeFileSync(recordFile(), JSON.stringify(file));
+    // The library keeps its own copy of every trip; break that one too.
+    const libraryRecord = path.join(library, ".lifer", "trip.json");
+    const copy = JSON.parse(readFileSync(libraryRecord, "utf8"));
+    copy.trips[tripId].photos = undefined;
+    writeFileSync(libraryRecord, JSON.stringify(copy));
     expect(await records.restoreLibraryRecords(USER, library)).toMatchObject({ trips: 1, tripPhotos: 1 });
     expect((await db.query(`SELECT id FROM trips WHERE id = $1`, [tripId])).rowCount).toBe(0);
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
@@ -233,6 +238,29 @@ describe.skipIf(!url)("library records: trips and album details", () => {
       records.removeTripRecord(id, tripFolder, path.join(tripFolder, "Wildlife"));
     expect(existsSync(recordFile())).toBe(false);
     expect(records.findTripRecords(library)).toEqual([]);
+  });
+
+  it("brings back a trip whose folder was outside the library and is gone, saved at startup", async () => {
+    const card = mkdtempSync(path.join(tmpdir(), "lifer-card-"));
+    mkdirSync(path.join(card, "Wildlife"));
+    const trip = await db.query<{ id: string }>(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder) VALUES ($1, 'From the card', $2, $3)
+       RETURNING id`,
+      [USER, card, path.join(card, "Wildlife")],
+    );
+    await db.query(`UPDATE captures SET trip_id = $1 WHERE id = $2`, [trip.rows[0].id, captures[0]]);
+    await records.saveTripRecordsOnStartup();
+    rmSync(card, { recursive: true, force: true });
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+
+    expect(await records.restoreLibraryRecords(USER, library)).toMatchObject({ trips: 1, tripPhotos: 1 });
+    // A save before anything is restored (a fresh install) leaves the library's copy alone.
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await records.saveTripRecords(USER);
+    expect(records.findTripRecords(library)).toEqual([library]);
+    records.removeTripRecord(trip.rows[0].id, card, path.join(card, "Wildlife"));
+    expect(records.findTripRecords(library)).toEqual([]);
+    await db.query(`UPDATE captures SET trip_id = NULL WHERE user_id = $1`, [USER]);
   });
 
   it("brings a smart album back with its rules and excluded photos", async () => {

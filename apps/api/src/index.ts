@@ -71,7 +71,7 @@ import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings
 import { startTreeWarming } from "./collection/tree.js";
 import { getOrCreateLocalUser } from "./auth/session.js";
 import { registerCollectionStateSaving, syncCollectionStateOnStartup } from "./lib/collectionState.js";
-import { registerLibraryRecordSaving } from "./lib/libraryRecords.js";
+import { registerLibraryRecordSaving, saveTripRecordsOnStartup } from "./lib/libraryRecords.js";
 import { isBlockedCrossSiteWrite } from "@lifer/core/lib/requestGuard.js";
 import { startMaintenance } from "./lib/maintenance.js";
 import { log } from "@lifer/core/lib/log.js";
@@ -346,6 +346,7 @@ seedCatalogIfEmpty(pool)
     await foldNestedPackCopies(pool).catch((err) => app.log.warn({ err }, "Couldn't fold nested province copies"));
     // The collection-state restore matches species by name, so it needs the catalog in place.
     syncCollectionStateOnStartup().catch((err) => app.log.warn({ err }, "collection state sync failed"));
+    saveTripRecordsOnStartup().catch((err) => app.log.warn({ err }, "trip records save failed"));
     await relinkCachedReferenceFiles(pool)
       .then((n) => {
         if (n) app.log.info({ relinked: n }, "Linked cached reference photos to a fresh database");

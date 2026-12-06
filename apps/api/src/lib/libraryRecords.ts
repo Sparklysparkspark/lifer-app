@@ -157,15 +157,19 @@ export async function saveTripRecords(userId: string): Promise<void> {
        FROM trips t WHERE t.user_id = $1`,
     [userId],
   );
+  // Every trip also goes in the library's own record, so a reimport of the library finds trips
+  // whose folder is outside it (a card, a download folder) or gone.
+  const library = existsSync(ORIGINALS_DIR) ? new Map<string, TripRecord>() : null;
   for (const t of trips.rows) {
     const base = t.destination_folder ?? t.source_folder;
-    if (!existsSync(base)) continue;
+    const inBase = existsSync(base) && path.resolve(base) !== path.resolve(ORIGINALS_DIR);
+    if (!inBase && !library) continue;
     const photos = await pool.query<{ file: string }>(
       `SELECT ${captureFile("c.id")} AS file FROM captures c WHERE c.trip_id = $1 ORDER BY c.taken_at NULLS LAST, c.id`,
       [t.id],
     );
     const quadFiles = await photoFiles((t.quad_photo_ids ?? []).filter((x): x is string => !!x));
-    const record: TripRecord = {
+    const recordAt = (base: string): TripRecord => ({
       owner: user.email,
       name: t.name,
       description: t.description,
@@ -182,9 +186,23 @@ export async function saveTripRecords(userId: string): Promise<void> {
       endDate: t.end_date,
       regionId: t.region_id,
       activeOverride: t.active_override,
-    };
+    });
+    library?.set(t.id, recordAt(ORIGINALS_DIR));
+    if (!inBase) continue;
     if (!byBase.has(base)) byBase.set(base, new Map());
-    byBase.get(base)!.set(t.id, record);
+    byBase.get(base)!.set(t.id, recordAt(base));
+  }
+  if (library?.size) {
+    try {
+      await ensureDir(path.dirname(tripRecordPath(ORIGINALS_DIR)));
+      // Adds and updates only: a fresh install saving before its reimport mustn't drop trips it
+      // hasn't restored yet. A deleted trip leaves through removeTripRecord.
+      const file = readTripRecords(ORIGINALS_DIR) ?? { version: 1 as const, trips: {} };
+      for (const [id, r] of library) file.trips[id] = r;
+      writeFileAtomicSync(tripRecordPath(ORIGINALS_DIR), JSON.stringify(file, null, 2));
+    } catch (err) {
+      log.warn(`[library-records] couldn't save trips in the library: ${(err as Error).message}`);
+    }
   }
   for (const [base, mine] of byBase) {
     try {
@@ -201,14 +219,22 @@ export async function saveTripRecords(userId: string): Promise<void> {
   }
 }
 
+/** Writes every trip's record once at startup, so trips nobody has changed since records began
+ *  still have one. Only users with trips: a fresh install has nothing to write yet. */
+export async function saveTripRecordsOnStartup(): Promise<void> {
+  const users = await pool.query<{ user_id: string }>(`SELECT DISTINCT user_id FROM trips`);
+  for (const { user_id } of users.rows) await saveTripRecords(user_id);
+}
+
 /** Removes a deleted trip's record, so a reimport doesn't bring it back. */
 export function removeTripRecord(tripId: string, sourceFolder: string, destinationFolder: string | null): void {
-  const base = destinationFolder ?? sourceFolder;
-  const file = readTripRecords(base);
-  if (!file?.trips[tripId]) return;
-  delete file.trips[tripId];
-  if (Object.keys(file.trips).length === 0) rmSync(tripRecordPath(base), { force: true });
-  else writeFileAtomicSync(tripRecordPath(base), JSON.stringify(file, null, 2));
+  for (const base of new Set([destinationFolder ?? sourceFolder, ORIGINALS_DIR])) {
+    const file = readTripRecords(base);
+    if (!file?.trips[tripId]) continue;
+    delete file.trips[tripId];
+    if (Object.keys(file.trips).length === 0) rmSync(tripRecordPath(base), { force: true });
+    else writeFileAtomicSync(tripRecordPath(base), JSON.stringify(file, null, 2));
+  }
 }
 
 function readAlbumDetails(): AlbumDetailsFile | null {
