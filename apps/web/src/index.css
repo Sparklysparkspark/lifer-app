@@ -97,6 +97,18 @@ body {
   }
 }
 
+/* A gentle entrance for showcase content; the rule above skips it for reduced motion. */
+@keyframes lifer-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.rise-in {
+  animation: lifer-rise 0.5s ease-out both;
+}
+
 /* Full-window layers (Lightbox, compare views) on the mac desktop get a title-bar row of their own
    for the traffic lights (WindowTitleBar): 52px like the toolbar the lights are centred on (lib.rs),
    with room either side so a centred title never runs under them. The title moves up into it.

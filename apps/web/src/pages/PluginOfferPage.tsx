@@ -10,7 +10,7 @@ import type { LicenceStatus } from "@lifer/shared";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { useSidebarLayout } from "../components/AppSidebar";
+import { AppLogo, useSidebarLayout } from "../components/AppSidebar";
 import Button from "../components/Button";
 import EmptyState from "../components/EmptyState";
 import FormMessage from "../components/FormMessage";
@@ -74,6 +74,23 @@ function statusText(t: TFunction, s: LicenceStatus): string | null {
   if (s.kind === "beta") return t("suggestedApps.cull.beta");
   if (!s.licensed) return null;
   return s.name ? t("suggestedApps.cull.licensedTo", { licensee: s.name }) : t("suggestedApps.cull.licensed");
+}
+
+// Alt text for the offer's screenshots, in the order its data lists them.
+const CULL_SHOT_ALTS = ["suggestedApps.cull.shotLoupe", "suggestedApps.cull.shotScenes"] as const;
+
+function Screenshot({ src, alt, eager }: { src: string; alt: string; eager?: boolean }) {
+  return (
+    <img
+      src={src}
+      alt={alt}
+      width={1600}
+      height={1000}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      className="rise-in h-auto w-full min-w-0 rounded-panel border border-line shadow-xl [animation-delay:120ms]"
+    />
+  );
 }
 
 // How long the key waits for the app to connect before falling back to a paste.
@@ -317,223 +334,259 @@ export default function PluginOfferPage() {
   const beta = channel === "beta" && status?.kind !== "beta";
   // Someone already licensed needs neither the beta nor the shop.
   const offerLicence = licensable && !status?.licensed;
+  const cull = app.offer === "cull";
+  const shots = cull ? (app.screenshots ?? []).slice(0, CULL_SHOT_ALTS.length) : [];
   return (
     <>
       {heading}
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-5 py-6 text-ink">
-        <div className="flex flex-col gap-1">
-          <h2 className="flex flex-wrap items-center gap-2 text-title-3 font-semibold break-words">
-            {app.name}
-            {beta && (
-              <span className="rounded-control border border-line px-1.5 text-footnote font-normal text-ink-muted">
-                {t("suggestedApps.cull.beta")}
-              </span>
-            )}
-          </h2>
-          {licenceLine && <p className="text-callout text-ink-muted break-words">{licenceLine}</p>}
-        </div>
-        <p className="break-words">{app.description}</p>
-        <p className="text-callout text-ink-muted break-words">
-          {t("suggestedApps.madeBy", { publisher: app.publisher })}
-        </p>
-        {app.offer === "cull" && (
-          <>
-            <ul className="list-disc space-y-1 pl-5 break-words">
-              <li>{t("suggestedApps.cull.point1")}</li>
-              <li>{t("suggestedApps.cull.point2")}</li>
-            </ul>
-            {/* Showing it inside Lifer needs the app's hand-off, not built on Windows yet. */}
-            <p className="break-words">
-              {t(platform === "windows" ? "suggestedApps.cull.modesWindows" : "suggestedApps.cull.modes")}{" "}
-              {t("suggestedApps.cull.connect")}
-            </p>
-            <p className="break-words">{t("suggestedApps.cull.free")}</p>
-            <div className="flex flex-col gap-1 break-words">
-              <p className="font-semibold">{t("suggestedApps.cull.trial")}</p>
-              <p className="text-callout">{t(PRICE_KEYS[priceKeyFor(navigator.language)])}</p>
-              <p className="text-callout text-ink-muted">{t("suggestedApps.cull.terms")}</p>
+      <main className="@container mx-auto flex w-full max-w-5xl flex-col gap-10 px-5 py-6 text-ink">
+        <section className="grid items-center gap-8 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="rise-in flex min-w-0 flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <h2 className="flex flex-wrap items-center gap-3 text-title-1 font-semibold break-words">
+                {app.wordmarkSrc ? (
+                  <AppLogo
+                    src={app.wordmarkSrc}
+                    srcDark={app.wordmarkSrcDark}
+                    alt={app.name}
+                    // design-token: the wordmark's own height, as large as a heading needs.
+                    className="h-12 w-auto max-w-full"
+                  />
+                ) : (
+                  app.name
+                )}
+                {beta && (
+                  <span className="rounded-control border border-line px-1.5 text-footnote font-normal text-muted">
+                    {t("suggestedApps.cull.beta")}
+                  </span>
+                )}
+              </h2>
+              {licenceLine && <p className="text-callout text-muted break-words">{licenceLine}</p>}
             </div>
-          </>
-        )}
-        {app.pricingText && <p className="text-callout break-words">{app.pricingText}</p>}
-        {app.licenseUrl && (
-          <div>
-            <Button variant="link" onClick={() => openExternal(app.licenseUrl!)}>
-              {t("suggestedApps.licence")}
-            </Button>
-          </div>
-        )}
-        {manifest ? (
-          <>
-            <p>{t("suggestedApps.installed", { name: app.name })}</p>
-            <div>
-              <Button onClick={() => navigate(pluginPath(app.id))}>
-                {t("suggestedApps.open", { name: app.name })}
-              </Button>
+            <div className="flex flex-col gap-2">
+              {cull && (
+                <p className="text-title-2 font-semibold break-words">
+                  {t("suggestedApps.cull.tagline", { name: app.name })}
+                </p>
+              )}
+              <p className="text-muted break-words">{app.description}</p>
             </div>
-          </>
-        ) : standalone ? (
-          <>
-            <p className="break-words">{t("suggestedApps.alreadyInstalled", { name: app.name })}</p>
-            <p className="text-footnote text-ink-muted break-all">{standalone}</p>
-            <div>
-              <Button onClick={() => void openStandalone()}>{t("suggestedApps.open", { name: app.name })}</Button>
-            </div>
-          </>
-        ) : installer ? (
-          <>
-            {!pending && (
-              <p className="text-callout break-words">
-                {t("suggestedApps.disclosure", { host: installer.host })}
-                {app.offer === "cull" && ` ${t("suggestedApps.cull.counted")}`}
-              </p>
-            )}
-            {!pending && !!app.scopes?.length && (
-              <div className="text-callout break-words">
-                <p>{t("suggestedApps.connects", { name: app.name })}</p>
-                <ul className="mt-1 list-disc space-y-1 pl-5">
-                  {app.scopes.map((s) => (
-                    <li key={s}>
-                      {appScopeLabel(t, s)}
-                      {appScopeDetail(t, s) && (
-                        <span className="block text-footnote text-muted">{appScopeDetail(t, s)}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-1 text-footnote text-ink-muted">{t("pairing.revokeLater")}</p>
+            {cull && (
+              <div className="flex flex-col gap-0.5 break-words">
+                <p className="text-headline font-semibold">{t("suggestedApps.cull.trial")}</p>
+                <p className="text-callout">{t(PRICE_KEYS[priceKeyFor(navigator.language)])}</p>
+                <p className="text-footnote text-muted">{t("suggestedApps.cull.terms")}</p>
               </div>
             )}
-            {installing ? (
+            {app.pricingText && <p className="text-callout break-words">{app.pricingText}</p>}
+            {manifest ? (
               <div className="flex flex-col gap-2">
-                <ol className="list-decimal space-y-1 pl-5 text-callout" aria-label={t("suggestedApps.steps")}>
-                  {STEPS.map(([s, key], i) => (
-                    <li
-                      key={s}
-                      aria-current={i === stageIndex ? "step" : undefined}
-                      className={i === stageIndex ? "font-semibold" : i < stageIndex ? "text-ink-muted" : undefined}
-                    >
-                      {t(key, { name: app.name })}
-                    </li>
-                  ))}
-                </ol>
-                <ProgressBar value={percent} label={t(STEPS[stageIndex][1], { name: app.name })} />
+                <p>{t("suggestedApps.installed", { name: app.name })}</p>
                 <div>
-                  <Button variant="secondary" onClick={() => void cancelInstall(id)}>
-                    {t("suggestedApps.cancel")}
+                  <Button onClick={() => navigate(pluginPath(app.id))}>
+                    {t("suggestedApps.open", { name: app.name })}
                   </Button>
                 </div>
               </div>
-            ) : (
-              <div>
-                <Button disabled={pending} onClick={() => void install()}>
-                  {pending
-                    ? t("suggestedApps.soon")
-                    : app.offer
-                      ? t("suggestedApps.cull.start")
-                      : t("suggestedApps.install")}
-                </Button>
+            ) : standalone ? (
+              <div className="flex flex-col gap-2">
+                <p className="break-words">{t("suggestedApps.alreadyInstalled", { name: app.name })}</p>
+                <p className="text-footnote text-muted break-all">{standalone}</p>
+                <div>
+                  <Button onClick={() => void openStandalone()}>{t("suggestedApps.open", { name: app.name })}</Button>
+                </div>
               </div>
+            ) : installer ? (
+              installing ? (
+                <div className="flex flex-col gap-2">
+                  <ol className="list-decimal space-y-1 pl-5 text-callout" aria-label={t("suggestedApps.steps")}>
+                    {STEPS.map(([s, key], i) => (
+                      <li
+                        key={s}
+                        aria-current={i === stageIndex ? "step" : undefined}
+                        className={i === stageIndex ? "font-semibold" : i < stageIndex ? "text-muted" : undefined}
+                      >
+                        {t(key, { name: app.name })}
+                      </li>
+                    ))}
+                  </ol>
+                  <ProgressBar value={percent} label={t(STEPS[stageIndex][1], { name: app.name })} />
+                  <div>
+                    <Button variant="secondary" onClick={() => void cancelInstall(id)}>
+                      {t("suggestedApps.cancel")}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div>
+                    <Button size="lg" disabled={pending} onClick={() => void install()}>
+                      {pending
+                        ? t("suggestedApps.soon")
+                        : app.offer
+                          ? t("suggestedApps.cull.start")
+                          : t("suggestedApps.install")}
+                    </Button>
+                  </div>
+                  {!pending && (
+                    <p className="text-footnote text-muted break-words">
+                      {t("suggestedApps.disclosure", { host: installer.host })}
+                      {cull && ` ${t("suggestedApps.cull.counted")}`}
+                    </p>
+                  )}
+                </div>
+              )
+            ) : (
+              <p className="text-callout">{t("suggestedApps.noInstaller", { name: app.name })}</p>
             )}
             {opened && !installing && (
               <p className="text-callout break-words">{t("suggestedApps.afterInstall", { name: app.name })}</p>
             )}
-            {!pending && (
-              <p className="text-footnote text-ink-muted break-words">
-                {installer.unsigned
-                  ? t("suggestedApps.noteWindowsUnsigned", { name: app.name })
-                  : t(SYSTEM_NOTE[platform])}
-              </p>
-            )}
-            {!pending && isIntelMac(target) && (
-              <p className="text-footnote text-ink-muted break-words">{t("suggestedApps.noteIntelMac")}</p>
-            )}
-          </>
-        ) : (
-          <p className="text-callout">{t("suggestedApps.noInstaller", { name: app.name })}</p>
-        )}
-        <FormMessage error={error} />
-        <div className="flex flex-wrap gap-x-4">
-          {website && !manifest && !standalone ? (
-            <Button variant="link" onClick={() => openExternal(app.homepage)}>
-              {t("suggestedApps.websiteInstead")}
-            </Button>
-          ) : (
-            <Button variant="link" onClick={() => openExternal(app.homepage)}>
-              {app.offer ? t("suggestedApps.cull.learnMore") : t("suggestedApps.website")}
-            </Button>
-          )}
-          {offerLicence && app.betaUrl && (
-            <Button variant="link" onClick={() => openExternal(app.betaUrl!)}>
-              {t("suggestedApps.cull.joinBeta")}
-            </Button>
-          )}
-          {offerLicence && app.buyUrl && (
-            <Button variant="link" onClick={() => openExternal(app.buyUrl!)}>
-              {t("suggestedApps.cull.buy", { name: app.name })}
-            </Button>
-          )}
-          {licensable && (
-            <Button variant="link" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)}>
-              {t("suggestedApps.cull.haveKey")}
-            </Button>
-          )}
-        </div>
-        {licensable && (
-          <div className="flex flex-col gap-2">
-            {keyOpen && (
-              <form className="flex flex-col gap-2" onSubmit={submitKey}>
-                <label htmlFor="licence-key" className="text-callout font-semibold">
-                  {t("suggestedApps.cull.keyLabel")}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <TextField
-                    id="licence-key"
-                    value={key}
-                    onChange={(e) => {
-                      setKey(e.target.value);
-                      setKeyHint(false);
-                    }}
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-invalid={keyHint || undefined}
-                    aria-describedby={keyHint ? "licence-key-hint" : undefined}
-                    placeholder={app.licenceKeyPrefix ? `${app.licenceKeyPrefix}\u2026` : undefined}
-                    className="min-w-0 flex-1 basis-72 font-mono"
-                  />
-                  <Button type="submit" loading={activating || waitingKey !== null} disabled={!cleanLicenceKey(key)}>
-                    {t("suggestedApps.cull.activate")}
-                  </Button>
-                </div>
-                {keyHint && (
-                  <p id="licence-key-hint" className="text-footnote text-ink-muted break-words">
-                    {t("suggestedApps.cull.keyHint", { prefix: app.licenceKeyPrefix })}
-                  </p>
-                )}
-                {pasteNote && (
-                  <p className="text-footnote text-ink-muted break-words">
-                    {t("suggestedApps.cull.keyPasteInApp", { name: app.name })}
-                  </p>
-                )}
-                {waitingKey && !manifest && (
-                  <p className="text-footnote text-ink-muted break-words">
-                    {t("suggestedApps.cull.keyWaits", { name: app.name })}
-                  </p>
-                )}
-              </form>
-            )}
-            <FormMessage
-              error={licenceError}
-              success={activated === null ? null : t("suggestedApps.cull.activated", { licensee: activated })}
-            />
+            <FormMessage error={error} />
           </div>
+          {shots[0] && <Screenshot src={shots[0]} alt={t(CULL_SHOT_ALTS[0])} eager />}
+        </section>
+        {cull && (
+          <section className="grid items-center gap-8 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            {shots[1] && <Screenshot src={shots[1]} alt={t(CULL_SHOT_ALTS[1])} />}
+            <div className="flex min-w-0 flex-col gap-4">
+              <ul className="flex flex-col divide-y divide-line break-words">
+                {[t("suggestedApps.cull.point1"), t("suggestedApps.cull.point2"), t("suggestedApps.cull.point3")].map(
+                  (point) => (
+                    <li key={point} className="py-3 text-title-3 font-semibold first:pt-0">
+                      {point}
+                    </li>
+                  ),
+                )}
+              </ul>
+              {/* Showing it inside Lifer needs the app's hand-off, not built on Windows yet. */}
+              <p className="text-callout text-muted break-words">
+                {t(platform === "windows" ? "suggestedApps.cull.modesWindows" : "suggestedApps.cull.modes")}{" "}
+                {t("suggestedApps.cull.connect")}
+              </p>
+              <p className="text-callout break-words">{t("suggestedApps.cull.free")}</p>
+            </div>
+          </section>
         )}
-        <div className="border-t border-line pt-3">
-          <Button variant="link" onClick={hide}>
-            {t("suggestedApps.hide")}
-          </Button>
-          <p className="text-footnote text-ink-muted">{t("suggestedApps.hideHint")}</p>
-        </div>
+        <section className="flex max-w-2xl flex-col gap-4 border-t border-line pt-6">
+          <p className="text-callout text-muted break-words">
+            {t("suggestedApps.madeBy", { publisher: app.publisher })}
+          </p>
+          {installer && !manifest && !standalone && !pending && !!app.scopes?.length && (
+            <div className="text-callout break-words">
+              <p>{t("suggestedApps.connects", { name: app.name })}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {app.scopes.map((s) => (
+                  <li key={s}>
+                    {appScopeLabel(t, s)}
+                    {appScopeDetail(t, s) && (
+                      <span className="block text-footnote text-muted">{appScopeDetail(t, s)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-footnote text-muted">{t("pairing.revokeLater")}</p>
+            </div>
+          )}
+          {installer && !manifest && !standalone && !pending && (
+            <p className="text-footnote text-muted break-words">
+              {installer.unsigned
+                ? t("suggestedApps.noteWindowsUnsigned", { name: app.name })
+                : t(SYSTEM_NOTE[platform])}
+            </p>
+          )}
+          {installer && !manifest && !standalone && !pending && isIntelMac(target) && (
+            <p className="text-footnote text-muted break-words">{t("suggestedApps.noteIntelMac")}</p>
+          )}
+          {app.licenseUrl && (
+            <div>
+              <Button variant="link" onClick={() => openExternal(app.licenseUrl!)}>
+                {t("suggestedApps.licence")}
+              </Button>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-x-4">
+            {website && !manifest && !standalone ? (
+              <Button variant="link" onClick={() => openExternal(app.homepage)}>
+                {t("suggestedApps.websiteInstead")}
+              </Button>
+            ) : (
+              <Button variant="link" onClick={() => openExternal(app.homepage)}>
+                {app.offer ? t("suggestedApps.cull.learnMore") : t("suggestedApps.website")}
+              </Button>
+            )}
+            {offerLicence && app.betaUrl && (
+              <Button variant="link" onClick={() => openExternal(app.betaUrl!)}>
+                {t("suggestedApps.cull.joinBeta")}
+              </Button>
+            )}
+            {offerLicence && app.buyUrl && (
+              <Button variant="link" onClick={() => openExternal(app.buyUrl!)}>
+                {t("suggestedApps.cull.buy", { name: app.name })}
+              </Button>
+            )}
+            {licensable && (
+              <Button variant="link" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)}>
+                {t("suggestedApps.cull.haveKey")}
+              </Button>
+            )}
+          </div>
+          {licensable && (
+            <div className="flex flex-col gap-2">
+              {keyOpen && (
+                <form className="flex flex-col gap-2" onSubmit={submitKey}>
+                  <label htmlFor="licence-key" className="text-callout font-semibold">
+                    {t("suggestedApps.cull.keyLabel")}
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <TextField
+                      id="licence-key"
+                      value={key}
+                      onChange={(e) => {
+                        setKey(e.target.value);
+                        setKeyHint(false);
+                      }}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-invalid={keyHint || undefined}
+                      aria-describedby={keyHint ? "licence-key-hint" : undefined}
+                      placeholder={app.licenceKeyPrefix ? `${app.licenceKeyPrefix}\u2026` : undefined}
+                      className="min-w-0 flex-1 basis-72 font-mono"
+                    />
+                    <Button type="submit" loading={activating || waitingKey !== null} disabled={!cleanLicenceKey(key)}>
+                      {t("suggestedApps.cull.activate")}
+                    </Button>
+                  </div>
+                  {keyHint && (
+                    <p id="licence-key-hint" className="text-footnote text-muted break-words">
+                      {t("suggestedApps.cull.keyHint", { prefix: app.licenceKeyPrefix })}
+                    </p>
+                  )}
+                  {pasteNote && (
+                    <p className="text-footnote text-muted break-words">
+                      {t("suggestedApps.cull.keyPasteInApp", { name: app.name })}
+                    </p>
+                  )}
+                  {waitingKey && !manifest && (
+                    <p className="text-footnote text-muted break-words">
+                      {t("suggestedApps.cull.keyWaits", { name: app.name })}
+                    </p>
+                  )}
+                </form>
+              )}
+              <FormMessage
+                error={licenceError}
+                success={activated === null ? null : t("suggestedApps.cull.activated", { licensee: activated })}
+              />
+            </div>
+          )}
+          <div className="border-t border-line pt-3">
+            <Button variant="link" onClick={hide}>
+              {t("suggestedApps.hide")}
+            </Button>
+            <p className="text-footnote text-muted">{t("suggestedApps.hideHint")}</p>
+          </div>
+        </section>
       </main>
     </>
   );

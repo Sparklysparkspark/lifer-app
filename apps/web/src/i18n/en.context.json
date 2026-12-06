@@ -1111,8 +1111,11 @@
     "suggested": "Before a row of quick picks: the region of the photo or page, and the regions picked most recently."
   },
   "suggestedApps": {
-    "disclosure": "Shown just above the download button, whose label varies (Install, Start free trial). {host} is a web address like updates.preenwildlife.com.",
+    "disclosure": "Shown just below the download button, whose label varies (Install, Start free trial). {host} is a web address like updates.preenwildlife.com.",
     "cull": {
+      "tagline": "Preen's brand tagline, the large line under its logo on the Cull offer page. Keep it as short.",
+      "shotLoupe": "Alt text for a screenshot of Preen's single-photo culling view.",
+      "shotScenes": "Alt text for a screenshot of Preen's scenes view, one card per scene.",
       "modes": "Preen, a separate culling app, can show inside Lifer's window or run in its own window.",
       "priceUsd": "Follows the trial line, so it starts with Then.",
       "counted": "Appended to the disclosure sentence. Preen counts trial downloads as a bare total.",

@@ -66,6 +66,11 @@ export interface SuggestedApp {
   /** A picture for the sidebar instead (the app's own logo, in its own colours), and its dark-theme variant. */
   iconSrc?: string;
   iconSrcDark?: string;
+  /** The app's logo with its name, heading its offer page in place of the plain name. */
+  wordmarkSrc?: string;
+  wordmarkSrcDark?: string;
+  /** Real screens of the app at 1600 by 1000, shown on its offer page; the first heads it. */
+  screenshots?: string[];
   /** Price, trial or licence words in the publisher's own terms, shown on the offer page. */
   pricingText?: string;
   licenseUrl?: string;

@@ -118,24 +118,37 @@ function SidebarIcon() {
   );
 }
 
-/** An app's own logo at the 18px of the line icons beside it, with its dark-theme variant if it has one. */
-function AppLogo({ src, srcDark }: { src: string; srcDark?: string }) {
+// design-token: the same 18px as the line icons beside it.
+const LOGO_SIZE = "h-[18px] w-[18px]";
+
+/** An app's own logo, by default at the 18px of the line icons beside it, with its dark-theme variant if it has one. */
+export function AppLogo({
+  src,
+  srcDark,
+  alt = "",
+  className = LOGO_SIZE,
+}: {
+  src: string;
+  srcDark?: string;
+  /** Empty for a logo beside its own name; the name when the logo stands in for it. */
+  alt?: string;
+  className?: string;
+}) {
+  const hidden = alt ? undefined : true;
   return (
     <>
       <img
         src={src}
-        alt=""
-        aria-hidden="true"
-        // design-token: the same 18px as the line icons beside it.
-        className={`h-[18px] w-[18px] shrink-0 object-contain ${srcDark ? "dark:hidden" : ""}`}
+        alt={alt}
+        aria-hidden={hidden}
+        className={`${className} shrink-0 object-contain ${srcDark ? "dark:hidden" : ""}`}
       />
       {srcDark && (
         <img
           src={srcDark}
-          alt=""
-          aria-hidden="true"
-          // design-token: the same 18px as the line icons beside it.
-          className="hidden h-[18px] w-[18px] shrink-0 object-contain dark:block"
+          alt={alt}
+          aria-hidden={hidden}
+          className={`${className} hidden shrink-0 object-contain dark:block`}
         />
       )}
     </>
