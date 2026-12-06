@@ -12,6 +12,8 @@ description = "This app's own Tauri commands that the bundled, local library and
 commands.allow = [
   "get_config",
   "choose_setup",
+  # The setup page's Update button for a library a newer Lifer updated; checks is_trusted_sender.
+  "update_lifer",
   "platform",
   "set_window_theme_background",
   "set_traffic_light_backdrop",

@@ -408,6 +408,39 @@ async fn setup_local(app: &AppHandle, window: &WebviewWindow) -> ChooseSetupResu
     result.into()
 }
 
+/// The setup page's Update button when a newer Lifer already updated this library: installs the
+/// latest release and restarts. Returns only on failure, with what to tell the user.
+#[tauri::command]
+pub(crate) async fn update_lifer(window: WebviewWindow, app: AppHandle) -> String {
+    use tauri_plugin_updater::UpdaterExt;
+    if !is_trusted_sender(&window) {
+        return NOT_ALLOWED.to_string();
+    }
+    let result = async {
+        let found = app
+            .updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| e.to_string())?;
+        let Some(found) = found else { return Ok(false) };
+        found
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok::<bool, String>(true)
+    }
+    .await;
+    match result {
+        Ok(true) => app.restart(),
+        Ok(false) => "There's no newer Lifer to install yet. Open this library with the version that last opened it.".into(),
+        Err(e) => {
+            eprintln!("[lifer] update_lifer failed: {e}");
+            "Couldn't update Lifer. Check the connection, or download the latest version from liferwildlife.com.".into()
+        }
+    }
+}
+
 #[tauri::command]
 pub(crate) async fn choose_setup(
     window: WebviewWindow,

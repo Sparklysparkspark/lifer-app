@@ -20,7 +20,9 @@ function showStep(name) {
 }
 document.getElementById("welcome-continue").addEventListener("click", () => showStep("choose"));
 // Back from onboarding lands on the choice, not the welcome (commands.rs return_to_setup).
-if (location.hash === "#choose") showStep("choose");
+// A library that failed to open at launch lands there too, with why (lib.rs setup_error_url).
+const startupError = new URLSearchParams(location.hash.slice(1)).get("error");
+if (location.hash === "#choose" || startupError) showStep("choose");
 for (const back of document.querySelectorAll("[data-back]")) {
   back.addEventListener("click", () => showStep(back.dataset.back));
 }
@@ -30,6 +32,23 @@ function showError(message, el = errorEl) {
   el.textContent = message;
   el.hidden = false;
 }
+
+// api.rs NEWER_LIBRARY: a newer Lifer already updated this library, so updating is the way in.
+const NEWER_LIBRARY = "newer-library";
+const updateActions = document.getElementById("update-actions");
+function showLibraryError(error) {
+  const newer = error === NEWER_LIBRARY;
+  updateActions.hidden = !newer;
+  showError(newer ? "Your library was last opened by a newer version of Lifer. Update Lifer to open it." : error);
+}
+document.getElementById("update-lifer").addEventListener("click", async () => {
+  updateActions.hidden = true;
+  setBusy("Downloading the latest Lifer…");
+  // Success restarts the app, so a reply is always a failure.
+  const failure = await window.__TAURI__.core.invoke("update_lifer");
+  clearBusy();
+  showError(failure);
+});
 
 function setBusy(message) {
   statusEl.textContent = message;
@@ -60,8 +79,9 @@ localButton.addEventListener("click", async () => {
   const result = await window.liferSetup.choose({ mode: "local" });
   // Success navigates away, so reaching here means canceled or failed.
   clearBusy();
-  if (result && result.error) showError(result.error);
+  if (result && result.error) showLibraryError(result.error);
 });
+if (startupError) showLibraryError(startupError);
 document.getElementById("show-server-form").addEventListener("click", () => {
   showStep("server");
   serverUrlInput.focus();
