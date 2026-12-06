@@ -640,7 +640,8 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   // Every thumbnail is a full touch target, so narrow windows show fewer neighbours instead of squeezing them.
   const thumb = MIN_TOUCH[Platform.OS === "ios" ? "ios" : "android"];
   const side = filmstripSide(width, thumb, THUMB_GAP, FILMSTRIP);
-  const near = ids
+  // No filmstrip for a lone photo, or sideways, where its row would sit across the middle of the photo.
+  const near = (ids.length < 2 || width > height ? [] : ids)
     .slice(Math.max(0, index - side), index + side + 1)
     .map((p, k) => ({ id: p, at: Math.max(0, index - side) + k }));
   const page = width + PAGE_GAP;
