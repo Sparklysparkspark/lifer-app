@@ -61,3 +61,32 @@ export function morph(tile: Rect, fit: Rect) {
     image: Math.max(scaleX, scaleY),
   };
 }
+
+/** What a zoomed photo shows: the zoom scale and scroll offset, over a photo fitted to `fit` in a `box` window. */
+export interface ZoomView {
+  scale: number;
+  x: number;
+  y: number;
+  fit: { width: number; height: number };
+  box: { width: number; height: number };
+}
+
+/**
+ * After a rotation, the rect (in the new fitted photo's unzoomed points) to zoom to so the same spot stays centred
+ * at the same zoom. Null when the photo was not zoomed in.
+ */
+export function zoomAfterResize(
+  was: ZoomView,
+  fit: { width: number; height: number },
+  box: { width: number; height: number },
+): Rect | null {
+  if (was.scale <= 1.01) return null;
+  // An axis where the zoomed photo still fits the window is centred on it, whatever its offset says.
+  const centre = (offset: number, content: number, box: number) =>
+    content <= box ? 0.5 : Math.min(1, Math.max(0, (offset + box / 2) / content));
+  const cx = centre(was.x, was.fit.width * was.scale, was.box.width);
+  const cy = centre(was.y, was.fit.height * was.scale, was.box.height);
+  const width = box.width / was.scale;
+  const height = box.height / was.scale;
+  return { x: cx * fit.width - width / 2, y: cy * fit.height - height / 2, width, height };
+}

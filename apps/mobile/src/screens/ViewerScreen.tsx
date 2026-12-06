@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Animated,
   BackHandler,
@@ -9,6 +9,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type ScrollViewInstance,
 } from "react-native";
 import { Image } from "expo-image";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -33,7 +34,7 @@ import { useLocal } from "../app/AppContext";
 import { getSpecies } from "../store/marks";
 import { BACKDROP, ON_BACKDROP, type } from "../theme/theme";
 import { filmstripSide, reduceMotionNow, useReduceMotion } from "../photos/viewerChrome";
-import { fitRect, morph } from "../photos/zoomFrame";
+import { fitRect, morph, zoomAfterResize, type Rect, type ZoomView } from "../photos/zoomFrame";
 import { endZoom, zoomOriginFor, zoomOriginLive, type ZoomTile } from "../photos/zoomOrigin";
 import { MIN_TOUCH } from "../theme/theme";
 import { Button, RoundButton, Spinner, showActions } from "../ui";
@@ -148,6 +149,16 @@ function ViewerPage({
   const fit = aspect ? fitRect(aspect, { width, height }) : { width, height };
   // A tap anywhere on the page (photo or the black around it) toggles the controls; a pinch or drag does not.
   const touch = useRef<TouchStart | null>(null);
+  // A rotation rebuilds the zoom view at the new size (a live one keeps its old content size and stops panning),
+  // then zooms back to the spot that was centred.
+  const scroller = useRef<ScrollViewInstance>(null);
+  const view = useRef<ZoomView | null>(null);
+  const restore = useRef<Rect | null>(null);
+  useLayoutEffect(() => {
+    const was = view.current;
+    if (was && (was.box.width !== width || was.box.height !== height))
+      restore.current = zoomAfterResize(was, fit, { width, height });
+  }, [width, height]); // eslint-disable-line react-hooks/exhaustive-deps
   const measure = (e: { source: { width: number; height: number } }) => {
     if (e.source.width > 0 && e.source.height > 0) setAspect(e.source.width / e.source.height);
   };
@@ -226,6 +237,8 @@ function ViewerPage({
           style={{ width, height }}
         >
           <ScrollView
+            key={`${width}x${height}`}
+            ref={scroller}
             testID="viewer-zoom"
             maximumZoomScale={5}
             minimumZoomScale={1}
@@ -234,7 +247,17 @@ function ViewerPage({
             bouncesZoom={false}
             centerContent
             scrollEventThrottle={16}
-            onScroll={(e) => onZoom(id, (e.nativeEvent.zoomScale ?? 1) > 1.01)}
+            onLayout={() => {
+              const r = restore.current;
+              restore.current = null;
+              if (r) scroller.current?.scrollResponderZoomTo({ ...r, animated: false });
+            }}
+            onScroll={(e) => {
+              const n = e.nativeEvent;
+              const scale = n.zoomScale ?? 1;
+              view.current = { scale, x: n.contentOffset.x, y: n.contentOffset.y, fit, box: { width, height } };
+              onZoom(id, scale > 1.01);
+            }}
             onTouchStart={(e) => {
               const n = e.nativeEvent;
               touch.current = n.touches.length > 1 ? null : { x: n.pageX, y: n.pageY, at: Date.now() };

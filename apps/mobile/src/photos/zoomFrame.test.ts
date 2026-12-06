@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGrid } from "./layout";
-import { fitRect, morph, tileFrame, type ListPlace } from "./zoomFrame";
+import { fitRect, morph, tileFrame, zoomAfterResize, type ListPlace } from "./zoomFrame";
 
 const photo = (id: string, takenAt: string | null, width: number | null = 100, height: number | null = 100) => ({
   photoId: id,
@@ -154,5 +154,23 @@ describe("morph", () => {
     expect(fit.height * m.image).toBeGreaterThanOrEqual(tile.height);
     // Counter-scaled inside the clip, the drawn size is image both ways.
     expect(m.scaleX * (m.image / m.scaleX)).toBe(m.scaleY * (m.image / m.scaleY));
+  });
+});
+
+describe("zoomAfterResize", () => {
+  const portrait = { width: 400, height: 800 };
+  const landscape = { width: 800, height: 400 };
+  it("keeps the same spot centred at the same zoom", () => {
+    // A 3:2 photo, 400x267 in portrait, zoomed 2x with its centre in view.
+    const was = { scale: 2, x: 200, y: 0, fit: { width: 400, height: 267 }, box: portrait };
+    const r = zoomAfterResize(was, { width: 600, height: 400 }, landscape)!;
+    expect(r.width).toBe(400);
+    expect(r.height).toBe(200);
+    expect(r.x + r.width / 2).toBeCloseTo(300);
+    // 534 tall zoomed in an 800 window: centred vertically, so the middle of the photo.
+    expect(r.y + r.height / 2).toBeCloseTo(200);
+  });
+  it("leaves an unzoomed photo alone", () => {
+    expect(zoomAfterResize({ scale: 1, x: 0, y: 0, fit: portrait, box: portrait }, landscape, landscape)).toBeNull();
   });
 });
