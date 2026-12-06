@@ -334,6 +334,14 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   "/photos/{id}/display": { get: { summary: "Display-size image (WebP)", binary: "image/webp" } },
   "/photos/{id}/medium": { get: { summary: "Grid-size image, 1,024px (WebP)", binary: "image/webp" } },
   "/photos/{id}/phone": { get: { summary: "Phone full-screen image, 2,048px long edge (WebP)", binary: "image/webp" } },
+  "/photos/{id}/large": {
+    get: {
+      summary: "Phone showcase image, 4,096px long edge (WebP)",
+      description:
+        "Made from the original, never larger than it. 409 when its drive is not connected and no copy was made before, 404 when there is nothing to make it from.",
+      binary: "image/webp",
+    },
+  },
   "/photos/{id}/full": {
     get: {
       summary: "Full-resolution JPEG",

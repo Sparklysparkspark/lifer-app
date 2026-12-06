@@ -57,6 +57,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/photos/:id/card",
   "/api/photos/:id/medium",
   "/api/photos/:id/phone",
+  "/api/photos/:id/large",
   "/api/photos/:id/full",
   "/api/photos/:id/hdr",
   "/api/photos/hdr-renditions",

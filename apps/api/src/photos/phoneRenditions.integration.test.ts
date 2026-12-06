@@ -35,6 +35,7 @@ describe.skipIf(!url)("phone renditions", () => {
   let lostPng: string;
   let lostRaw: string;
   let lostBare: string;
+  let bigPhoto: string;
 
   beforeAll(async () => {
     dir = mkdtempSync(path.join(tmpdir(), "lifer-phonerend-"));
@@ -73,6 +74,12 @@ describe.skipIf(!url)("phone renditions", () => {
         .toBuffer(),
     );
     writeFileSync(path.join(dir, "o.nef"), Buffer.alloc(512, 3));
+    writeFileSync(
+      path.join(dir, "big.jpg"),
+      await sharp({ create: { width: 5000, height: 3000, channels: 3, background: "#5a3" } })
+        .jpeg()
+        .toBuffer(),
+    );
     const add = async (fp: string, original: [string, string] | null, display = "d.webp") => {
       const c = await db.query<{ id: string }>(
         `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
@@ -98,6 +105,7 @@ describe.skipIf(!url)("phone renditions", () => {
     lostPng = await add("pr-5", ["jpeg", "o.png"], "gone.webp");
     lostRaw = await add("pr-7", ["raw", "o.nef"], "gone.webp");
     lostBare = await add("pr-8", null, "gone.webp");
+    bigPhoto = await add("pr-9", ["jpeg", "big.jpg"]);
 
     const { photoRoutes } = await import("./routes.js");
     const { desktopRequestGate } = await import("../auth/desktopGate.js");
@@ -181,6 +189,24 @@ describe.skipIf(!url)("phone renditions", () => {
     }
   });
 
+  it("makes a 4,096px large copy from the original, never larger than it", async () => {
+    const big = await get(`/photos/${bigPhoto}/large`);
+    expect([big.statusCode, big.headers["content-type"]]).toEqual([200, "image/webp"]);
+    const meta = await sharp(big.rawPayload).metadata();
+    expect([meta.width, meta.height]).toEqual([4096, 2458]);
+    expect(
+      (await get(`/photos/${bigPhoto}/large`, { ...key, "if-none-match": big.headers.etag as string })).statusCode,
+    ).toBe(304);
+    const png = await get(`/photos/${pngPhoto}/large`);
+    expect(png.statusCode).toBe(200);
+    expect((await sharp(png.rawPayload).metadata()).width).toBe(64);
+    for (const id of [rawPhoto, barePhoto]) {
+      const res = await get(`/photos/${id}/large`);
+      expect(res.statusCode, id).toBe(404);
+      expect(res.headers["x-lifer-reason"]).toBe("no-image");
+    }
+  });
+
   it("answers 404 with a reason, never the thumbnail, when no picture can be made", async () => {
     for (const id of [lostRaw, lostBare]) {
       const res = await get(`/photos/${id}/phone`);
@@ -191,7 +217,7 @@ describe.skipIf(!url)("phone renditions", () => {
 
   it("refuses a key without the companion or photos scope", async () => {
     const narrow = { "x-api-key": NARROW };
-    for (const kind of ["thumb", "display", "phone", "full"]) {
+    for (const kind of ["thumb", "display", "phone", "large", "full"]) {
       expect((await get(`/photos/${jpegPhoto}/${kind}`, narrow)).statusCode, kind).toBe(401);
       expect((await get(`/photos/${jpegPhoto}/${kind}`, {})).statusCode, kind).toBe(401);
     }
@@ -199,7 +225,7 @@ describe.skipIf(!url)("phone renditions", () => {
 
   it("reaches the renditions through the desktop gate with a device key, and not the originals", async () => {
     const hosted = { ...key, host: "127.0.0.1:4311" };
-    for (const kind of ["thumb", "display", "phone", "full"]) {
+    for (const kind of ["thumb", "display", "phone", "large", "full"]) {
       expect((await get(`/photos/${jpegPhoto}/${kind}`, hosted, gated)).statusCode, kind).toBe(200);
     }
     expect((await get(`/photos/${jpegPhoto}/original`, hosted, gated)).statusCode).toBe(401);

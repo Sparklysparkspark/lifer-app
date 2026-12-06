@@ -21,6 +21,7 @@ import { ensureDir } from "@lifer/core/lib/safeFs.js";
 import { applyFileValidators, rangeStillValid, sendCachedImage, statFile } from "../lib/cachedFile.js";
 import { log } from "@lifer/core/lib/log.js";
 import { fullRender, isJpegPath } from "./fullRender.js";
+import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { currentHdrRendition } from "./hdr/renditions.js";
 import { reportMissingFile } from "../movedPhotos/relink.js";
 
@@ -31,10 +32,23 @@ import { reportMissingFile } from "../movedPhotos/relink.js";
 const COPIES = {
   medium: { width: 1024 },
   phone: { width: 2048, height: 2048, fit: "inside" },
+  large: { width: 4096, height: 4096, fit: "inside" },
 } as const;
 type CopyKind = keyof typeof COPIES;
 let mediumSlots = 2;
 const mediumQueue: Array<() => void> = [];
+
+/** Runs one image job within the two shared render slots. */
+async function withSlot<T>(job: () => Promise<T>): Promise<T> {
+  if (mediumSlots === 0) await new Promise<void>((resolve) => mediumQueue.push(resolve));
+  mediumSlots--;
+  try {
+    return await job();
+  } finally {
+    mediumSlots++;
+    mediumQueue.shift()?.();
+  }
+}
 const mediumInFlight = new Map<string, Promise<string>>();
 const copyPath = (kind: CopyKind, photoId: string) => path.join(APP_DATA_DIR, kind, `${photoId}.webp`);
 
@@ -44,9 +58,7 @@ async function mediumDerivative(kind: CopyKind, photoId: string, displayPath: st
   if (tst && dst && tst.mtimeMs >= dst.mtimeMs) return target;
   const pending = mediumInFlight.get(target);
   if (pending) return pending;
-  const job = (async () => {
-    if (mediumSlots === 0) await new Promise<void>((resolve) => mediumQueue.push(resolve));
-    mediumSlots--;
+  const job = withSlot(async () => {
     try {
       await ensureDir(path.dirname(target));
       const tmp = `${target}.${process.pid}.tmp`;
@@ -58,11 +70,8 @@ async function mediumDerivative(kind: CopyKind, photoId: string, displayPath: st
       return target;
     } catch {
       return displayPath; // can't make one: the display image still works
-    } finally {
-      mediumSlots++;
-      mediumQueue.shift()?.();
     }
-  })().finally(() => mediumInFlight.delete(target));
+  }).finally(() => mediumInFlight.delete(target));
   mediumInFlight.set(target, job);
   return job;
 }
@@ -93,9 +102,7 @@ export async function cardImage(
   if (tst && dst && tst.mtimeMs >= dst.mtimeMs) return target;
   const pending = cardInFlight.get(target);
   if (pending) return pending;
-  const job = (async () => {
-    if (mediumSlots === 0) await new Promise<void>((resolve) => mediumQueue.push(resolve));
-    mediumSlots--;
+  const job = withSlot(async () => {
     try {
       const { width = 0, height = 0 } = await sharp(displayPath).metadata();
       if (!width || !height) return null;
@@ -118,11 +125,8 @@ export async function cardImage(
       return target;
     } catch {
       return null;
-    } finally {
-      mediumSlots++;
-      mediumQueue.shift()?.();
     }
-  })().finally(() => cardInFlight.delete(target));
+  }).finally(() => cardInFlight.delete(target));
   cardInFlight.set(target, job);
   return job;
 }
@@ -412,9 +416,73 @@ async function phoneImage(request: FastifyRequest, reply: FastifyReply, photoId:
   return refuse(404, "no-image", "Photo not found");
 }
 
+// What /large answers: a 4,096px copy for a phone that keeps sharper photos offline. The display
+// image is smaller than that, so it is made from the original (a JPEG as it is, anything else
+// through its full render), kept in APP_DATA_DIR/large and remade when the original is newer.
+// With the drive away the copy made before still serves; without one, 409. 404 when nothing can be made.
+const largeInFlight = new Map<string, Promise<string | null>>();
+
+function largeCopy(photoId: string, original: string, originalSt: Stats, raw: boolean): Promise<string | null> {
+  const target = copyPath("large", photoId);
+  const pending = largeInFlight.get(target);
+  if (pending) return pending;
+  const job = (async () => {
+    const current = await statFile(target);
+    if (current && current.mtimeMs >= originalSt.mtimeMs) return target;
+    return withSlot(async () => {
+      const tmp = `${target}.${process.pid}.tmp`;
+      try {
+        const source = !raw && isJpegPath(original) ? original : await fullRender(photoId, original, raw);
+        if (!source) return null;
+        await ensureDir(path.dirname(target));
+        await sharp(await imageInput(source), originalSharpOptions())
+          .rotate()
+          .resize({ ...COPIES.large, withoutEnlargement: true })
+          .webp({ quality: 80 })
+          .toFile(tmp);
+        await rename(tmp, target);
+        return target;
+      } catch {
+        await rm(tmp, { force: true });
+        return null;
+      }
+    });
+  })().finally(() => largeInFlight.delete(target));
+  largeInFlight.set(target, job);
+  return job;
+}
+
+async function largeImage(request: FastifyRequest, reply: FastifyReply, photoId: string, userId: string) {
+  let away: string | undefined;
+  for (const kind of ["jpeg", "raw"] as const) {
+    const original = await resolveOriginal(photoId, userId, kind);
+    if (!original) continue;
+    if (!original.connected) {
+      away ??= original.volumeLabel ?? "";
+      continue;
+    }
+    const st = original.ref ? await statFile(original.ref) : null;
+    if (!original.ref || !st) continue;
+    const made = await largeCopy(photoId, original.ref, st, kind === "raw");
+    const madeSt = made ? await statFile(made) : null;
+    if (made && madeSt) return sendCachedImage(request, reply, made, madeSt, { standIn: false });
+  }
+  const kept = await statFile(copyPath("large", photoId));
+  if (away !== undefined && kept)
+    return sendCachedImage(request, reply, copyPath("large", photoId), kept, { standIn: false });
+  const refuse = (code: 404 | 409, reason: string, error: string, extra: object = {}) =>
+    reply
+      .code(code)
+      .header("X-Lifer-Reason", reason)
+      .send({ error, ...extra });
+  if (away !== undefined)
+    return refuse(409, "drive-disconnected", "This photo's drive isn't connected right now", { volumeLabel: away });
+  return refuse(404, "no-image", "Photo not found");
+}
+
 export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
-  for (const kind of ["display", "medium", "phone", "thumb"] as const) {
+  for (const kind of ["display", "medium", "phone", "large", "thumb"] as const) {
     app.get(
       `/photos/:id/${kind}`,
       {
@@ -426,6 +494,7 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
         const userId = request.user!.id;
         const photoId = request.params.id;
         if (kind === "phone") return phoneImage(request, reply, photoId, userId);
+        if (kind === "large") return largeImage(request, reply, photoId, userId);
         const sourceKind = kind === "medium" ? "display" : kind;
         let filePath = await resolvePhotoPath(photoId, userId, sourceKind);
         let st = filePath ? await statFile(filePath) : null;
