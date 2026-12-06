@@ -127,12 +127,15 @@ const SHOWN = "photo_id IS NOT NULL AND hidden = 0 AND kind = 'image'";
 export interface GridPhoto {
   photoId: string;
   takenAt: string | null;
+  /** The photo's pixel size, so the viewer opens it at its own shape. */
+  width?: number | null;
+  height?: number | null;
 }
 
 /** The whole library, newest first, as light rows (the grid is laid out from these). */
 export const libraryPhotos = (db: Db, limit = -1): Promise<GridPhoto[]> =>
-  db.all<{ photoId: string; takenAt: string | null }>(
-    `SELECT photo_id AS photoId, taken_at AS takenAt FROM captures WHERE ${SHOWN}
+  db.all<GridPhoto>(
+    `SELECT photo_id AS photoId, taken_at AS takenAt, width, height FROM captures WHERE ${SHOWN}
      ORDER BY taken_at IS NULL, taken_at DESC, id LIMIT ?`,
     [limit],
   );
@@ -150,8 +153,8 @@ export const speciesPhotos = (
   sort: PhotoSort = "best",
   limit = 5000,
 ): Promise<GridPhoto[]> =>
-  db.all<{ photoId: string; takenAt: string | null }>(
-    `SELECT photo_id AS photoId, taken_at AS takenAt FROM captures WHERE ${SHOWN} AND scientific_name = ?
+  db.all<GridPhoto>(
+    `SELECT photo_id AS photoId, taken_at AS takenAt, width, height FROM captures WHERE ${SHOWN} AND scientific_name = ?
      ORDER BY ${PHOTO_ORDER[sort]}, id LIMIT ?`,
     [scientificName, limit],
   );
@@ -182,7 +185,7 @@ export async function photosForSpecies(db: Db, names: string[], text: string): P
   parts.push(`tags LIKE ? ESCAPE '\\'`, `location_label LIKE ? ESCAPE '\\'`);
   params.push(like, like);
   return db.all<GridPhoto>(
-    `SELECT photo_id AS photoId, taken_at AS takenAt FROM captures WHERE ${SHOWN} AND (${parts.join(" OR ")})
+    `SELECT photo_id AS photoId, taken_at AS takenAt, width, height FROM captures WHERE ${SHOWN} AND (${parts.join(" OR ")})
      ORDER BY taken_at DESC LIMIT 2000`,
     params,
   );

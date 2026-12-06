@@ -25,7 +25,8 @@ import { useNav, type RootParams } from "../navigation/types";
 import { CachedTile } from "../photos/CachedTile";
 import { INFO_DISTANCE, MIN_SCALE, shouldDismiss } from "../photos/dismiss";
 import { captureByPhoto } from "../store/library";
-import { videoIdsAmong } from "../store/browse";
+import { aspectsAmong, videoIdsAmong } from "../store/browse";
+import { isTap, type TouchStart } from "../photos/isTap";
 import { videoFile } from "../media/video";
 import { MediaHttpError } from "../media/cache";
 import { useLocal } from "../app/AppContext";
@@ -35,7 +36,7 @@ import { filmstripSide, reduceMotionNow, useReduceMotion } from "../photos/viewe
 import { fitRect, morph } from "../photos/zoomFrame";
 import { endZoom, zoomOriginFor, zoomOriginLive, type ZoomTile } from "../photos/zoomOrigin";
 import { MIN_TOUCH } from "../theme/theme";
-import { Button, RoundButton, Spinner, Tap, showActions } from "../ui";
+import { Button, RoundButton, Spinner, showActions } from "../ui";
 
 type FullState = "idle" | "loading" | "offline" | "unavailable" | "done";
 
@@ -121,10 +122,13 @@ function ViewerPage({
   onTap,
   tapLabel,
   onZoom,
+  knownAspect,
 }: {
   id: string;
   width: number;
   height: number;
+  /** The photo's shape from the library, so its frame is right before any picture loads. */
+  knownAspect: number | undefined;
   fullUri: string | undefined;
   label: string;
   onTap: () => void;
@@ -139,8 +143,11 @@ function ViewerPage({
   const [thumb, setThumb] = useState(() => media.thumb(id));
   const [failed, setFailed] = useState(false);
   // The zoom view's content is the photo alone, so pan and zoom stop at its edges.
-  const [aspect, setAspect] = useState<number | null>(null);
+  const [loadedAspect, setAspect] = useState<number | null>(null);
+  const aspect = knownAspect ?? loadedAspect;
   const fit = aspect ? fitRect(aspect, { width, height }) : { width, height };
+  // A tap anywhere on the page (photo or the black around it) toggles the controls; a pinch or drag does not.
+  const touch = useRef<TouchStart | null>(null);
   const measure = (e: { source: { width: number; height: number } }) => {
     if (e.source.width > 0 && e.source.height > 0) setAspect(e.source.width / e.source.height);
   };
@@ -174,7 +181,7 @@ function ViewerPage({
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      // iPhone puts the action on the Tap below; Android has no Tap, so the image carries it.
+      // iPhone puts the action on the page around the scroll view; Android's image carries it.
       accessibilityActions={Platform.OS === "ios" ? undefined : [toggle]}
       onAccessibilityAction={Platform.OS === "ios" ? undefined : onTap}
       style={Platform.OS === "ios" ? { width: fit.width, height: fit.height } : { width, height }}
@@ -209,13 +216,13 @@ function ViewerPage({
   return (
     <View style={{ width, height, justifyContent: "center" }}>
       {Platform.OS === "ios" ? (
-        // Pinch and double tap to zoom are the platform scroll view's on iPhone.
-        // The Tap wraps the whole page so a tap on the black around the photo still toggles the controls.
-        <Tap
-          label={label}
-          role="imagebutton"
-          onPress={onTap}
-          actions={[{ ...toggle, onPress: onTap }]}
+        // Pinch to zoom is the platform scroll view's on iPhone. No Pressable around it: that takes the pinch.
+        <View
+          accessible
+          accessibilityRole="imagebutton"
+          accessibilityLabel={label}
+          accessibilityActions={[toggle]}
+          onAccessibilityAction={onTap}
           style={{ width, height }}
         >
           <ScrollView
@@ -228,13 +235,24 @@ function ViewerPage({
             centerContent
             scrollEventThrottle={16}
             onScroll={(e) => onZoom(id, (e.nativeEvent.zoomScale ?? 1) > 1.01)}
+            onTouchStart={(e) => {
+              const n = e.nativeEvent;
+              touch.current = n.touches.length > 1 ? null : { x: n.pageX, y: n.pageY, at: Date.now() };
+            }}
+            onTouchEnd={(e) => {
+              const start = touch.current;
+              touch.current = null;
+              const n = e.nativeEvent;
+              if (start && isTap(start, { x: n.pageX, y: n.pageY, at: Date.now() })) onTap();
+            }}
             showsHorizontalScrollIndicator={false}
             showsVerticalScrollIndicator={false}
+            style={{ width, height }}
             contentContainerStyle={{ width: fit.width, height: fit.height }}
           >
             {image}
           </ScrollView>
-        </Tap>
+        </View>
       ) : (
         // Android has no platform zoom view: pinch and drag come from gesture-handler.
         <AndroidZoom width={width} height={height} onTap={onTap} onZoom={(z) => onZoom(id, z)}>
@@ -454,6 +472,8 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   // A species' reference photo (not the person's): nothing of theirs to show under Info.
   const isReference = id.startsWith("ref~");
   const { data: videos } = useLocal((db) => videoIdsAmong(db, ids), [ids]);
+  // Every photo's shape, so the open flight and each page are drawn at it from the first frame.
+  const { data: aspects } = useLocal((db) => aspectsAmong(db, ids), [ids]);
   // A fold, unfold or rotation changes the window width: keep the same photo in view (F-3).
   // shortcut: reads the window width directly; swap for useSizeClass when the Wave 2 hook lands.
   const lastWidth = useRef(width);
@@ -679,6 +699,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
                       onTap={toggleChrome}
                       tapLabel={t(chrome ? "viewer.hideControls" : "viewer.showControls")}
                       onZoom={onZoom}
+                      knownAspect={aspects?.[item]}
                     />
                   )}
                 </View>
@@ -689,7 +710,7 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
       </GestureDetector>
       {flight ? (
         <FlightLayer
-          flight={flight}
+          flight={{ ...flight, aspect: aspects?.[flight.id] ?? flight.aspect }}
           width={width}
           height={height}
           progress={progress}

@@ -25,6 +25,13 @@ const open = async (opts: { reduceMotion?: boolean } = {}) => {
 };
 const controlsShown = () => screen.queryByRole("button", { name: "Close" }) !== null;
 const photo = () => screen.getByRole("imagebutton", { name: /of 3/ });
+// A finger down and up in place on the zoom view: the page's tap.
+const tapPhoto = async () => {
+  const zoom = screen.getByTestId("viewer-zoom");
+  const at = { pageX: 50, pageY: 50 };
+  await fireEvent(zoom, "touchStart", { nativeEvent: { ...at, touches: [at] } });
+  await fireEvent(zoom, "touchEnd", { nativeEvent: { ...at, touches: [] } });
+};
 const statusBar = () => {
   const find = (n: unknown): Record<string, unknown> | null => {
     const x = n as { type?: string; props?: Record<string, unknown>; children?: unknown[] } | string | null;
@@ -45,9 +52,9 @@ describe("ViewerScreen immersive mode", () => {
   it("opens with the controls shown, a tap hides them, another tap brings them back", async () => {
     await open();
     expect(controlsShown()).toBe(true);
-    await fireEvent.press(photo());
+    await tapPhoto();
     expect(controlsShown()).toBe(false);
-    await fireEvent.press(photo());
+    await tapPhoto();
     expect(controlsShown()).toBe(true);
   });
 
@@ -60,26 +67,15 @@ describe("ViewerScreen immersive mode", () => {
     expect(controlsShown()).toBe(true);
   });
 
-  it("zooms only the photo, so pan and zoom stop at its edges and never below fit to screen", async () => {
-    jest.spyOn(MediaService.prototype, "thumb").mockImplementation((id) => `file:///t/${id}.jpg`);
+  it("zooms only the photo, at its stored shape, so pan and zoom stop at its edges and never below fit to screen", async () => {
     await open();
+    await act(async () => {});
     const zoom = screen.getByTestId("viewer-zoom");
     expect(zoom.props.bounces).toBe(false);
     expect(zoom.props.bouncesZoom).toBe(false);
-    const findImage = (n: unknown): { props: { onLoad: (e: unknown) => void } } | null => {
-      const x = n as { type?: string; props?: { onLoad: (e: unknown) => void }; children?: unknown[] } | null;
-      if (!x || typeof x === "string") return null;
-      if (x.type === "Image" && x.props) return { props: x.props };
-      for (const c of x.children ?? []) {
-        const r = findImage(c);
-        if (r) return r;
-      }
-      return null;
-    };
-    const image = findImage(screen.toJSON())!;
-    await act(() => image.props.onLoad({ source: { width: 3000, height: 2000 } }));
+    // The library's 100 x 80 size, before any picture has loaded.
     const { width, height } = Dimensions.get("window");
-    const fit = fitRect(1.5, { width, height });
+    const fit = fitRect(100 / 80, { width, height });
     expect(screen.getByTestId("viewer-zoom").props.contentContainerStyle).toEqual({
       width: fit.width,
       height: fit.height,
@@ -88,7 +84,7 @@ describe("ViewerScreen immersive mode", () => {
 
   it("zooming in does not bring back controls the person hid before zooming", async () => {
     await open();
-    await fireEvent.press(photo());
+    await tapPhoto();
     const zoom = screen.getByTestId("viewer-zoom");
     await fireEvent.scroll(zoom, { nativeEvent: { zoomScale: 2 } });
     await fireEvent.scroll(zoom, { nativeEvent: { zoomScale: 1 } });
@@ -97,10 +93,10 @@ describe("ViewerScreen immersive mode", () => {
 
   it("keeps the controls state when swiping to another photo", async () => {
     await open();
-    await fireEvent.press(photo());
+    await tapPhoto();
     await swipeTo(1);
     expect(controlsShown()).toBe(false);
-    await fireEvent.press(screen.getByRole("imagebutton", { name: /2 of 3/ }));
+    await tapPhoto();
     await swipeTo(2);
     expect(controlsShown()).toBe(true);
   });
@@ -108,7 +104,7 @@ describe("ViewerScreen immersive mode", () => {
   it("with Reduce Motion the controls go at once and the status bar does not animate", async () => {
     await open({ reduceMotion: true });
     await act(async () => undefined);
-    await fireEvent.press(photo());
+    await tapPhoto();
     expect(controlsShown()).toBe(false);
     expect(statusBar()).toMatchObject({
       hidden: true,
@@ -127,8 +123,8 @@ describe("ViewerScreen immersive mode", () => {
 
   it("closes from the button even after the controls were hidden and shown again", async () => {
     await open();
-    await fireEvent.press(photo());
-    await fireEvent.press(photo());
+    await tapPhoto();
+    await tapPhoto();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(nav().goBack).toHaveBeenCalled();
   });

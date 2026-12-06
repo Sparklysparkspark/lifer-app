@@ -463,6 +463,16 @@ export async function regionTargets(
 }
 
 /** Which of these photos are videos. */
+/** Width over height of each of these photos whose size is known. */
+export async function aspectsAmong(db: Db, photoIds: string[]): Promise<Record<string, number>> {
+  if (photoIds.length === 0) return {};
+  const rows = await db.all<{ photo_id: string; width: number | null; height: number | null }>(
+    `SELECT photo_id, width, height FROM captures WHERE photo_id IN (${photoIds.map(() => "?").join(",")})`,
+    photoIds,
+  );
+  return Object.fromEntries(rows.filter((r) => r.width && r.height).map((r) => [r.photo_id, r.width! / r.height!]));
+}
+
 export async function videoIdsAmong(db: Db, photoIds: string[]): Promise<Set<string>> {
   if (photoIds.length === 0) return new Set();
   const rows = await db.all<{ photo_id: string }>(
