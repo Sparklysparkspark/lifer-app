@@ -18,6 +18,10 @@ import {
   referenceId,
   squareId,
   showcaseMissing,
+  ESTIMATED_SHOWCASE_BYTES,
+  pruneShowcase,
+  saveShowcase,
+  showcaseEstimates,
   usage,
   type MediaDeps,
   type MediaFs,
@@ -148,12 +152,155 @@ describe("showcase", () => {
   });
 
   it("can be limited to Featured and cleared", async () => {
-    const { deps, db } = await setup({ showcaseFeaturedOnly: true });
+    const { deps, db } = await setup({ showcaseScope: "featured" });
     await applyCaptureChanges(db, [cap("1", "A a", 3)], []);
     expect((await showcaseMissing(deps, ["f"])).ids).toEqual(["f"]);
     await fetchMedia(deps, "phone", "f");
     await clearKind(deps, "phone");
     expect((await usage(db)).phone).toBe(0);
+  });
+});
+
+describe("showcase sizes", () => {
+  const cap = (id: string, name: string, photo = `p-${id}`, rating: number | null = null) => ({
+    id,
+    deletedAt: null,
+    hiddenAt: null,
+    scientificName: name,
+    takenAt: `2026-01-0${id}T00:00:00Z`,
+    tags: [],
+    qualityRating: rating,
+    locationLabel: null,
+    regionId: null,
+    photo: { id: photo, width: 1, height: 1, kind: "image" },
+  });
+
+  it("asks the hub for the large copy or the original, each under its own file name", () => {
+    expect(hubPath("phone", "abc")).toBe("/photos/abc/phone");
+    expect(hubPath("phone", "abc", "large")).toBe("/photos/abc/large");
+    expect(hubPath("phone", "abc", "full")).toBe("/photos/abc/full");
+    const d = { dirs: { thumb: "/t", view: "/v", phone: "/p", full: "/f" } };
+    expect(mediaPath(d, "phone", "abc")).toBe("/p/abc.webp");
+    expect(mediaPath(d, "phone", "abc", "large")).toBe("/p/abc.large.webp");
+    expect(mediaPath(d, "phone", "abc", "full")).toBe("/p/abc.full.jpg");
+  });
+
+  it("swaps a copy only once the new size is saved, and keeps the old one when the download fails", async () => {
+    let fail = false;
+    const { deps, files } = await setup(
+      { showcaseSize: "large" },
+      { download: async (_t, path) => (fail ? Promise.reject(new Error("net")) : (files.set(path, 300), 300)) },
+    );
+    await applyCaptureChanges(deps.db, [cap("1", "A a")], []);
+    await fetchMedia(deps, "phone", "p-1");
+    expect((await showcaseMissing(deps, [])).ids).toEqual(["p-1"]);
+    fail = true;
+    await expect(saveShowcase(deps, "p-1", "large")).rejects.toThrow();
+    expect(files.has("/d/showcase/p-1.webp")).toBe(true);
+    expect(files.has("/d/showcase/p-1.large.webp")).toBe(false);
+    expect(await cached(deps, "phone", "p-1")).toBe("/d/showcase/p-1.webp");
+    fail = false;
+    expect(await saveShowcase(deps, "p-1", "large")).toBe("/d/showcase/p-1.large.webp");
+    expect([...files.keys()]).toEqual(["/d/showcase/p-1.large.webp"]);
+    expect(await cached(deps, "phone", "p-1")).toBe("/d/showcase/p-1.large.webp");
+    expect((await showcaseMissing(deps, [])).ids).toEqual([]);
+    expect((await usage(deps.db)).phone).toBe(300);
+  });
+
+  it("counts every choice and uses measured sizes once enough copies are saved", async () => {
+    const { deps } = await setup();
+    await applyCaptureChanges(deps.db, [cap("1", "A a"), cap("2", "A a"), cap("3", "B b")], []);
+    const est = await showcaseEstimates(deps, ["p-2", "p-feat"]);
+    expect(est.counts).toEqual({ featured: 2, best: 3, all: 4 });
+    expect(est.perPhoto).toEqual(ESTIMATED_SHOWCASE_BYTES);
+    for (let i = 0; i < 20; i++) await saveShowcase(deps, `x${i}`, "full");
+    await fetchMedia(deps, "phone", "sq~species~A_a~p-1~centre");
+    expect((await showcaseEstimates(deps, [])).perPhoto).toEqual({ ...ESTIMATED_SHOWCASE_BYTES, full: 100 });
+  });
+
+  it("every photo is the whole library, newest after covers and Featured, never hidden photos or videos", async () => {
+    const { deps } = await setup({ showcaseScope: "all" });
+    await applyCaptureChanges(
+      deps.db,
+      [cap("1", "A a"), cap("2", "B b"), cap("3", "B b"), { ...cap("4", "B b"), hiddenAt: "2026-02-01T00:00:00Z" }],
+      [],
+    );
+    await applyCaptureChanges(
+      deps.db,
+      [{ ...cap("5", "C c"), photo: { id: "v-5", width: 1, height: 1, kind: "video" } }],
+      [],
+    );
+    const { ids } = await showcaseMissing(deps, []);
+    expect(ids).not.toContain("p-4");
+    expect(ids).not.toContain("v-5");
+    expect(ids).toContain("p-2");
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("narrowing drops photos left out, never the squares", async () => {
+    const { deps, files } = await setup();
+    await fetchMedia(deps, "phone", "keep");
+    await saveShowcase(deps, "gone", "large");
+    await fetchMedia(deps, "phone", "sq~species~A_a~p-1~centre");
+    expect(await pruneShowcase(deps, ["keep"])).toEqual(["gone"]);
+    expect(files.has("/d/showcase/gone.large.webp")).toBe(false);
+    expect(files.size).toBe(2);
+  });
+});
+
+describe("filling the showcase", () => {
+  const featured = async (db: Awaited<ReturnType<typeof migratedDb>>, ids: string[]) =>
+    applyCaptureChanges(
+      db,
+      ids.map((id, i) => ({
+        id: `c${i}`,
+        deletedAt: null,
+        hiddenAt: null,
+        scientificName: "A a",
+        takenAt: "2026-01-01T00:00:00Z",
+        tags: [],
+        qualityRating: 5,
+        locationLabel: null,
+        regionId: null,
+        photo: { id, width: 1, height: 1, kind: "image" },
+      })),
+      [],
+    );
+
+  it("stops when the phone is nearly full, keeping what it has", async () => {
+    const { deps, files } = await setup({ showcaseScope: "all" });
+    await featured(deps.db, ["a", "b"]);
+    const media = new MediaService({ ...deps, freeBytes: () => 10 * 1024 ** 2 }, () => true);
+    await media.fillShowcase();
+    expect(files.size).toBe(0);
+    await new MediaService({ ...deps, freeBytes: () => null }, () => true).fillShowcase();
+    expect(files.has("/d/showcase/a.webp")).toBe(true);
+  });
+
+  it("saves screen size when the hub cannot make the larger one and the phone has none", async () => {
+    const { deps, files } = await setup(
+      { showcaseScope: "all", showcaseSize: "full" },
+      {
+        download: async (t, path) =>
+          t.url.endsWith("/full") ? Promise.reject(new MediaHttpError(409)) : (files.set(path, 100), 100),
+      },
+    );
+    await featured(deps.db, ["a"]);
+    const media = new MediaService(deps, () => true);
+    await media.fillShowcase();
+    expect(files.has("/d/showcase/a.webp")).toBe(true);
+    expect(await media.showcaseStatus()).toMatchObject({ missing: 1 });
+  });
+
+  it("opens a kept original as full size offline, and never shares it", async () => {
+    const { deps } = await setup();
+    await saveShowcase(deps, "a", "full");
+    await fetchMedia(deps, "view", "a");
+    const media = new MediaService(deps, () => false);
+    expect(await media.full("a")).toEqual({ ok: true, path: "/d/showcase/a.full.jpg" });
+    expect(await media.display("a")).toBe("/d/showcase/a.full.jpg");
+    expect(await media.shareable("a")).toBe("/c/view/a.webp");
+    expect(await media.full("b")).toEqual({ ok: false, reason: "offline" });
   });
 });
 

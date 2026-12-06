@@ -17,6 +17,7 @@ import { AddRegionScreen } from "./AddRegionScreen";
 import { RegionPickerSheet } from "./RegionPickerSheet";
 import { RegionsScreen } from "./RegionsScreen";
 import { SettingsScreen } from "./SettingsScreen";
+import { ShowcaseChoiceScreen } from "./ShowcaseChoiceScreen";
 import { StatsScreen } from "./StatsScreen";
 import { ViewerScreen } from "./ViewerScreen";
 import { WelcomeScreen } from "./WelcomeScreen";
@@ -91,6 +92,47 @@ describe("SettingsScreen", () => {
     expect(cap.props.accessibilityValue).toEqual({ text: "1.0 GB" });
     await fireEvent(cap, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
     await waitFor(async () => expect((await loadSettings(h.db)).thumbCapBytes).toBe(2 * 1024 ** 3));
+  });
+});
+
+describe("Showcase choices", () => {
+  it("opens the photo size and which photos lists from Settings", async () => {
+    const h = await harness({ paired: true });
+    await renderApp(<SettingsScreen />, h);
+    await fireEvent.press(await screen.findByRole("button", { name: "Photo size, Screen" }));
+    expect(nav().navigate).toHaveBeenCalledWith("ShowcaseChoice", { choice: "size" });
+    await fireEvent.press(screen.getByRole("button", { name: "Which photos, Best of each species" }));
+    expect(nav().navigate).toHaveBeenCalledWith("ShowcaseChoice", { choice: "scope" });
+  });
+
+  it("shows each size with its estimate, flags one past the free space, and saves the choice", async () => {
+    const h = await harness({ paired: true, seed: seedLife });
+    jest.spyOn(h.boot.media, "showcaseEstimates").mockResolvedValue({
+      counts: { featured: 10, best: 500, all: 20_000 },
+      perPhoto: { screen: 1024 ** 2, large: 3 * 1024 ** 2, full: 20 * 1024 ** 2 },
+      free: 4 * 1024 ** 3,
+    });
+    const fill = jest.spyOn(h.boot.media, "fillShowcase").mockResolvedValue();
+    await renderApp(<ShowcaseChoiceScreen route={{ params: { choice: "size" } }} />, h);
+    expect(await screen.findByText("about 500 MB")).toBeOnTheScreen();
+    expect(screen.getByText("about 1.5 GB")).toBeOnTheScreen();
+    expect(screen.getByText("4096 px")).toBeOnTheScreen();
+    expect(screen.getByText(/Original\sMore than the free space on this phone/)).toBeOnTheScreen();
+    expect(screen.getByText(/Downloads wait for Wi-Fi/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: /^Large/ }));
+    await waitFor(async () => expect((await loadSettings(h.db)).showcaseSize).toBe("large"));
+    expect(fill).toHaveBeenCalled();
+  });
+
+  it("narrows to Featured, dropping the photos left out", async () => {
+    const h = await harness({ paired: true, seed: seedLife });
+    jest.spyOn(h.boot.media, "fillShowcase").mockResolvedValue();
+    const narrow = jest.spyOn(h.boot.media, "narrowShowcase");
+    await renderApp(<ShowcaseChoiceScreen route={{ params: { choice: "scope" } }} />, h);
+    expect(await screen.findByText("Every photo")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: /^Featured/ }));
+    await waitFor(async () => expect((await loadSettings(h.db)).showcaseScope).toBe("featured"));
+    expect(narrow).toHaveBeenCalled();
   });
 });
 

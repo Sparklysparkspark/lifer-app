@@ -5,6 +5,10 @@ import type { AppearancePref } from "../theme/useTheme";
 
 export type { AppearancePref };
 export type Mode = "standalone" | "paired";
+/** Screen: the hub's 2048 px copy; large: 4096 px; full: the original as "View full size" gets it. */
+export type ShowcaseSize = "screen" | "large" | "full";
+/** Featured photos; those plus each species' best; or every photo in the library. */
+export type ShowcaseScope = "featured" | "best" | "all";
 
 export interface Settings {
   appearance: AppearancePref;
@@ -12,8 +16,10 @@ export interface Settings {
   wifiOnly: boolean;
   /** Thumbnail cache cap in bytes (default 1 GB). */
   thumbCapBytes: number;
-  /** Keep only Featured photos in the showcase, not the best photo of every species. */
-  showcaseFeaturedOnly: boolean;
+  /** Which photos the showcase keeps. */
+  showcaseScope: ShowcaseScope;
+  /** The size the showcase keeps them at. */
+  showcaseSize: ShowcaseSize;
   /** Which name leads on cards and rows. */
   nameOrder: "common" | "scientific";
   /** Smart search offline: the hub's text encoder and photo vectors kept on the phone. On until the person removes it. */
@@ -51,7 +57,8 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: "system",
   wifiOnly: true,
   thumbCapBytes: GB,
-  showcaseFeaturedOnly: false,
+  showcaseScope: "best",
+  showcaseSize: "screen",
   nameOrder: "common",
   smartSearch: true,
   offlineId: true,
@@ -63,7 +70,10 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export async function loadSettings(db: Db): Promise<Settings> {
-  const saved = (await getMeta<Partial<Settings>>(db, "settings")) ?? {};
+  const { showcaseFeaturedOnly, ...saved } =
+    (await getMeta<Partial<Settings> & { showcaseFeaturedOnly?: boolean }>(db, "settings")) ?? {};
+  // The old Featured only switch.
+  if (showcaseFeaturedOnly && !saved.showcaseScope) saved.showcaseScope = "featured";
   // Saved before it was on by default, an untouched false was only the old default.
   if (!saved.offlineIdChosen) delete saved.offlineId;
   return { ...DEFAULT_SETTINGS, ...saved };

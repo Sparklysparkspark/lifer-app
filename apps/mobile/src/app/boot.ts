@@ -1,5 +1,5 @@
 import { transportFor, loadHub, saveHub, forgetHub, secureKv } from "../connection";
-import { expoMediaFs, isMetered, mediaDirs } from "../media/expoMedia";
+import { expoMediaFs, freeDiskBytes, isMetered, mediaDirs } from "../media/expoMedia";
 import { MediaService } from "../media/service";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
@@ -38,6 +38,7 @@ export async function bootApp(): Promise<Boot> {
       now: Date.now,
       settings: () => live.settings,
       metered: isMetered,
+      freeBytes: freeDiskBytes,
     },
     () => live.api !== null,
   );

@@ -65,6 +65,15 @@ export const expoMediaFs: MediaFs = {
   },
 };
 
+/** The phone's free space, or null when it cannot tell. */
+export const freeDiskBytes = (): number | null => {
+  try {
+    return Paths.availableDiskSpace;
+  } catch {
+    return null;
+  }
+};
+
 /** True on cellular or Low Data Mode; false when the check itself fails (the person is not blocked by it). */
 export const isMetered = (): Promise<boolean> =>
   native()

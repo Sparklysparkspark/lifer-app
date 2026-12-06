@@ -14,7 +14,7 @@ import { photoCount } from "../store/library";
 import { useNav } from "../navigation/types";
 import { NO_CAP, THUMB_CAPS, type AppearancePref } from "../store/settings";
 import { GroupFooter, GroupHeader, InsetGroup, ListRow, ProgressBar, Screen, StepSliderRow, SwitchRow } from "../ui";
-import { NAME_ORDER_LABEL } from "../labels";
+import { NAME_ORDER_LABEL, SHOWCASE_SCOPE_LABEL, SHOWCASE_SIZE_LABEL } from "../labels";
 
 const APPEARANCES: { id: AppearancePref; label: string }[] = [
   { id: "system", label: "settings.appearanceSystem" },
@@ -339,10 +339,15 @@ export function SettingsScreen() {
           })}
           chevron={false}
         />
-        <SwitchRow
-          label={t("settings.showcaseFeatured")}
-          value={app.settings.showcaseFeaturedOnly}
-          onChange={(v) => void app.updateSettings({ showcaseFeaturedOnly: v }).then(app.bump)}
+        <ListRow
+          title={t("settings.showcaseSize")}
+          value={t(SHOWCASE_SIZE_LABEL[app.settings.showcaseSize])}
+          onPress={() => nav.navigate("ShowcaseChoice", { choice: "size" })}
+        />
+        <ListRow
+          title={t("settings.showcaseScope")}
+          value={t(SHOWCASE_SCOPE_LABEL[app.settings.showcaseScope])}
+          onPress={() => nav.navigate("ShowcaseChoice", { choice: "scope" })}
         />
         <ListRow
           title={t("settings.clearShowcase")}

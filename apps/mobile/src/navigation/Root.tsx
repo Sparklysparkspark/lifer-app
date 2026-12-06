@@ -12,6 +12,7 @@ import { PhotosScreen } from "../screens/PhotosScreen";
 import { RegionPickerSheet } from "../screens/RegionPickerSheet";
 import { RegionsScreen } from "../screens/RegionsScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
+import { ShowcaseChoiceScreen } from "../screens/ShowcaseChoiceScreen";
 import { SpeciesScreen } from "../screens/SpeciesScreen";
 import { ShareSensitiveSheet } from "../screens/ShareSensitiveSheet";
 import { StartTripSheet } from "../screens/StartTripSheet";
@@ -100,6 +101,15 @@ export function Main() {
       <Stack.Screen name="Stats" component={StatsScreen} options={{ ...stack, title: t("stats.title") }} />
       <Stack.Screen name="Regions" component={RegionsScreen} options={{ ...stack, title: t("regions.title") }} />
       <Stack.Screen name="Settings" component={SettingsScreen} options={{ ...stack, title: t("settings.title") }} />
+      <Stack.Screen
+        name="ShowcaseChoice"
+        component={ShowcaseChoiceScreen}
+        options={({ route }) => ({
+          ...stack,
+          title: t(route.params.choice === "size" ? "settings.showcaseSize" : "settings.showcaseScope"),
+          headerLargeTitleEnabled: false,
+        })}
+      />
       <Stack.Screen
         name="Compare"
         component={CompareScreen}

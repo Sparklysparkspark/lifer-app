@@ -35,6 +35,21 @@ export const COUNT_LABEL = {
 export const PART_LABEL = { targets: "trips.part.targets", photos: "trips.part.photos" } as const;
 export const ALBUM_ARRANGE_LABEL = { name: "albums.arrangeBy.name", count: "albums.arrangeBy.count" } as const;
 export const NAME_ORDER_LABEL = { common: "settings.namesCommon", scientific: "settings.namesScientific" } as const;
+export const SHOWCASE_SIZE_LABEL = {
+  screen: "settings.sizeScreen",
+  large: "settings.sizeLarge",
+  full: "settings.sizeFull",
+} as const;
+export const SHOWCASE_SIZE_DETAIL = {
+  screen: "settings.sizeScreenDetail",
+  large: "settings.sizeLargeDetail",
+  full: "settings.sizeFullDetail",
+} as const;
+export const SHOWCASE_SCOPE_LABEL = {
+  featured: "settings.scopeFeatured",
+  best: "settings.scopeBest",
+  all: "settings.scopeAll",
+} as const;
 export const VERDICT_TITLE = {
   none: "identify.verdictTitle.none",
   seen: "identify.verdictTitle.seen",

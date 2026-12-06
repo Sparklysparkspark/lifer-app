@@ -237,6 +237,9 @@ export const MIGRATIONS: string[] = [
   // Hubs called a RAW showing its edit "RAW only", so Hide RAW hid edited photos; read RAW state again.
   `
   DELETE FROM meta WHERE key = 'cursor.captures';
+  `,  // The size a showcase copy was saved at (store/settings.ts ShowcaseSize); copies before it are screen size.
+  `
+  ALTER TABLE media ADD COLUMN size TEXT NOT NULL DEFAULT 'screen';
   `,
 ];
 

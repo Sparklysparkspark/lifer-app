@@ -15,6 +15,8 @@ export type RootParams = {
   Stats: undefined;
   Regions: undefined;
   Settings: undefined;
+  /** Settings, Showcase: the photo size or which photos it keeps. */
+  ShowcaseChoice: { choice: "size" | "scope" };
   Connect: undefined;
   Welcome: undefined;
   // Sheets, presented as native form sheets over whatever is open.

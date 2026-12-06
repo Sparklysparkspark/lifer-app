@@ -2,6 +2,7 @@
 // blocking. Saved copies are remembered in memory so a grid cell knows its picture synchronously.
 import type { Db } from "../store/db";
 import { featuredPhotoIds } from "../store/library";
+import type { ShowcaseSize } from "../store/settings";
 import { SPECIES_SQL } from "../store/marks";
 import { toCrop, type Crop } from "../photos/crop";
 import {
@@ -13,12 +14,20 @@ import {
   fetchFull,
   fetchMedia,
   forgetMedia,
+  MediaHttpError,
   mediaPath,
+  pruneShowcase,
   referenceId,
+  saveShowcase,
+  SHOWCASE_RESERVE_BYTES,
+  showcaseEstimates,
+  showcaseIds,
   showcaseMissing,
+  showcaseSizeOf,
   squareId,
   touch,
   type FullResult,
+  type ShowcaseEstimates,
   type MediaDeps,
   type MediaKind,
   type SquareKind,
@@ -57,10 +66,10 @@ export class MediaService {
 
   /** Remembers every saved thumbnail and display copy, so the first screen and the viewer paint with no waiting. */
   async load(): Promise<void> {
-    const rows = await this.d.db.all<{ photo_id: string; kind: MediaKind; path: string }>(
-      "SELECT photo_id, kind, path FROM media WHERE kind IN ('thumb', 'view', 'phone')",
+    const rows = await this.d.db.all<{ photo_id: string; kind: MediaKind; size: ShowcaseSize }>(
+      "SELECT photo_id, kind, size FROM media WHERE kind IN ('thumb', 'view', 'phone')",
     );
-    for (const r of rows) this.known.set(`${r.kind}:${r.photo_id}`, mediaPath(this.d, r.kind, r.photo_id));
+    for (const r of rows) this.known.set(`${r.kind}:${r.photo_id}`, mediaPath(this.d, r.kind, r.photo_id, r.size));
   }
 
   /** Runs one hub download within MEDIA_SLOTS; `low` ones go only when no own photo is waiting. */
@@ -126,15 +135,19 @@ export class MediaService {
     };
   }
 
-  /** The 2048 px copy for the viewer: the showcase's, a recent one, or a fresh one. Null when not reachable.
-   *  `fresh` drops the saved copy first, for one the system purged or that will not draw. */
-  async display(id: string, fresh = false): Promise<string | null> {
+  /** The copy for the viewer: the showcase's (2048 px or sharper), a recent 2048 px one, or a fresh one. Null when
+   *  not reachable. `fresh` drops the saved copy first, for one the system purged or that will not draw. */
+  async display(
+    id: string,
+    fresh = false,
+    kinds: readonly ("phone" | "view")[] = ["phone", "view"],
+  ): Promise<string | null> {
     if (fresh)
-      for (const kind of ["phone", "view"] as const) {
+      for (const kind of kinds) {
         this.known.delete(`${kind}:${id}`);
         await forgetMedia(this.d, kind, id);
       }
-    for (const kind of ["phone", "view"] as const) {
+    for (const kind of kinds) {
       const have = await cached(this.d, kind, id);
       if (have) {
         void touch(this.d, kind, id);
@@ -188,23 +201,60 @@ export class MediaService {
   hasDisplay = async (id: string): Promise<boolean> =>
     !!(await cached(this.d, "phone", id)) || !!(await cached(this.d, "view", id));
 
-  /** View full size: streamed from the hub, kept an hour. Never kept in the showcase. */
-  full(id: string): Promise<FullResult> {
-    if (!this.hasHub()) return Promise.resolve({ ok: false, reason: "offline" });
+  /** A copy to share, which carries no location: never a kept original (Full keeps the camera's file as it is). */
+  async shareable(id: string): Promise<string | null> {
+    return (await showcaseSizeOf(this.d, id)) === "full" ? this.display(id, false, ["view"]) : this.display(id);
+  }
+
+  /** View full size: the showcase's original when it keeps one, else streamed from the hub and kept an hour. */
+  async full(id: string): Promise<FullResult> {
+    const kept = (await showcaseSizeOf(this.d, id)) === "full" ? await cached(this.d, "phone", id) : null;
+    if (kept) return { ok: true, path: kept };
+    if (!this.hasHub()) return { ok: false, reason: "offline" };
     return fetchFull(this.d, id);
   }
 
-  /** Downloads the showcase: Featured and cover photos not yet saved. One run at a time; resumes where it stopped. */
+  private nearlyFull = () => (this.d.freeBytes?.() ?? Infinity) < SHOWCASE_RESERVE_BYTES;
+
+  private showcaseChoice = () => `${this.d.settings().showcaseScope}:${this.d.settings().showcaseSize}`;
+
+  /**
+   * Downloads the showcase photos not yet at the chosen size, one by one, each replacing its smaller or larger
+   * copy only once saved. One run at a time; it starts over when the choice changes, and stops when the phone
+   * is nearly full. A photo the hub cannot make at that size (its drive away) is saved at screen size if the
+   * phone has no copy yet.
+   */
   async fillShowcase(onProgress?: (left: number) => void): Promise<void> {
     if (this.running || !this.hasHub()) return;
     this.running = true;
     try {
-      const { ids } = await showcaseMissing(this.d, await featuredPhotoIds(this.d.db));
-      for (let i = 0; i < ids.length; i++) {
-        if (!this.hasHub() || !(await this.allowed())) break;
-        onProgress?.(ids.length - i);
-        await settled();
-        await this.slot(() => fetchMedia(this.d, "phone", ids[i]), true).catch(() => undefined);
+      let choice = "";
+      while (choice !== this.showcaseChoice()) {
+        choice = this.showcaseChoice();
+        const size = this.d.settings().showcaseSize;
+        const { ids } = await showcaseMissing(this.d, await featuredPhotoIds(this.d.db));
+        let failedInARow = 0;
+        for (let i = 0; i < ids.length; i++) {
+          if (choice !== this.showcaseChoice() || !this.hasHub() || !(await this.allowed())) break;
+          if (this.nearlyFull() || failedInARow >= 20) break;
+          onProgress?.(ids.length - i);
+          await settled();
+          const id = ids[i];
+          const path = await this.slot(async () => {
+            try {
+              return await saveShowcase(this.d, id, size);
+            } catch (e) {
+              if (size === "screen" || !(e instanceof MediaHttpError) || (await cached(this.d, "phone", id))) throw e;
+              await saveShowcase(this.d, id, "screen").then(
+                (p) => this.known.set(`phone:${id}`, p),
+                () => undefined,
+              );
+              throw e;
+            }
+          }, true).catch(() => null);
+          failedInARow = path ? 0 : failedInARow + 1;
+          if (path) this.known.set(`phone:${id}`, path);
+        }
       }
       // The card squares of photographed species, so the Collection stays sharp offline.
       const cards = await this.d.db.all<{
@@ -217,7 +267,7 @@ export class MediaService {
         `SELECT scientific_name, cover, crop_x, crop_y, crop_size FROM (${SPECIES_SQL}) WHERE cover IS NOT NULL AND photos > 0`,
       );
       for (const c of cards) {
-        if (!this.hasHub()) break;
+        if (!this.hasHub() || this.nearlyFull()) break;
         await settled();
         await this.square(
           "species",
@@ -240,6 +290,20 @@ export class MediaService {
     }
     const gone = kind === "showcase" ? ["phone:"] : ["thumb:", "view:"];
     for (const k of [...this.known.keys()]) if (gone.some((g) => k.startsWith(g))) this.known.delete(k);
+  }
+
+  /** After Which photos changes: drops saved photos it no longer holds. */
+  async narrowShowcase(): Promise<void> {
+    const keep = await showcaseIds(this.d, await featuredPhotoIds(this.d.db), this.d.settings().showcaseScope);
+    for (const id of await pruneShowcase(this.d, keep)) this.known.delete(`phone:${id}`);
+  }
+
+  /** How many photos each choice holds and what one takes at each size, with the phone's free space. */
+  async showcaseEstimates(): Promise<ShowcaseEstimates & { free: number | null }> {
+    return {
+      ...(await showcaseEstimates(this.d, await featuredPhotoIds(this.d.db))),
+      free: this.d.freeBytes?.() ?? null,
+    };
   }
 
   /** How many showcase photos are still to be saved, and how many it holds in all. */

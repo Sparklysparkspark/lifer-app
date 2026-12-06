@@ -122,7 +122,7 @@ const captureFrom = (r: RawCapture): CaptureRow => ({
   height: r.height,
 });
 
-const SHOWN = "photo_id IS NOT NULL AND hidden = 0 AND kind = 'image'";
+export const SHOWN = "photo_id IS NOT NULL AND hidden = 0 AND kind = 'image'";
 
 export interface GridPhoto {
   photoId: string;

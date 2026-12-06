@@ -215,3 +215,18 @@ describe("changing hubs", () => {
     expect(await db.all("SELECT ref FROM outbox")).toEqual([{ ref: "A a" }]);
   });
 });
+
+describe("settings", () => {
+  it("turns the old Featured only switch into the Featured choice", async () => {
+    const { setMeta } = await import("./meta");
+    const { loadSettings } = await import("./settings");
+    const db = await migratedDb();
+    expect(await loadSettings(db)).toMatchObject({ showcaseScope: "best", showcaseSize: "screen" });
+    await setMeta(db, "settings", { showcaseFeaturedOnly: true });
+    const s = await loadSettings(db);
+    expect(s.showcaseScope).toBe("featured");
+    expect("showcaseFeaturedOnly" in s).toBe(false);
+    await setMeta(db, "settings", { showcaseFeaturedOnly: false });
+    expect((await loadSettings(db)).showcaseScope).toBe("best");
+  });
+});
