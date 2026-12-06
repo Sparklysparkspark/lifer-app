@@ -11,7 +11,9 @@ import { replies, withSchemas } from "../lib/schema.js";
 import { BatchStarted, Cancelled, PackDownloadStatus, Started } from "./responses.js";
 // Cross-package import: pure id derivation with no heavy dependencies.
 import { packIdFromFileName } from "@lifer/core/packs/packId.js";
-import { createJob, runningJobNames, type JobContext } from "../lib/job.js";
+import { PackId } from "./schemas.js";
+import { isPackRemovalRunning, packRemovalSettled, packsBeingRemoved } from "./remove.js";
+import { createJob, type JobContext } from "../lib/job.js";
 import {
   catalogFirstBootState,
   catalogLoadProgress,
@@ -147,6 +149,13 @@ export async function resumePendingPackHotspots(): Promise<void> {
   if (res.rows.length > 0) queueOrStart(res.rows.map((r) => r.pack_id));
 }
 
+function aborted(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+}
+
 // A pack can't add species this install's catalog lacks, so a newer published catalog is
 // installed first. Offline, packs still apply and log what they had to leave out.
 async function ensureCatalogCurrent(ctx: JobContext<{ packsApplied: number }, DownloadJobExtra>): Promise<void> {
@@ -168,11 +177,7 @@ async function ensureCatalogCurrent(ctx: JobContext<{ packsApplied: number }, Do
   }
   ctx.update({ phase: "updating_catalog", currentItem: null, downloadedBytes: null, totalBytes: null });
   // Cancelling the pack download stops waiting; the catalog update carries on by itself.
-  const cancelled = new Promise<void>((resolve) => {
-    if (ctx.signal.aborted) resolve();
-    else ctx.signal.addEventListener("abort", () => resolve(), { once: true });
-  });
-  await Promise.race([catalogUpdate.settled(), cancelled]);
+  await Promise.race([catalogUpdate.settled(), aborted(ctx.signal)]);
   ctx.throwIfCancelled();
   if (catalog.error) {
     throw new Error(
@@ -198,6 +203,12 @@ async function runDownloadJob(
   const job = downloadJob.status;
   const lanes = job.lanes;
   let packsApplied = 0;
+  // A region being removed finishes first, so a pack added back mid-removal downloads again after.
+  if (isPackRemovalRunning()) {
+    ctx.update({ phase: "preparing" });
+    await Promise.race([packRemovalSettled(), aborted(ctx.signal)]);
+    ctx.throwIfCancelled();
+  }
   const index = await fetchPackIndex({ fresh: true });
   const byId = new Map(index.packs.map((p) => [p.id, p]));
   // What the progress rows name: "Belize reptiles", not the pack id.
@@ -549,7 +560,6 @@ async function runDownloadJob(
 }
 
 // Pack ids come from the published index (like "united-states-aves"), not the database.
-export const PackId = Type.String({ minLength: 1, maxLength: 200 });
 const PackIds = Type.Array(PackId, { minItems: 1 });
 
 export async function packDownloadRoutes(fastify: FastifyInstance): Promise<void> {
@@ -580,8 +590,6 @@ export async function packDownloadRoutes(fastify: FastifyInstance): Promise<void
       },
     },
     async (request, reply) => {
-      if (runningJobNames.has("pack-removal"))
-        return reply.code(409).send({ error: "Wait for the region removal to finish, then try again" });
       const { packIds, force } = request.body;
       // Runs in the background so a large download doesn't hold an HTTP request open.
       const result = queueOrStart(packIds, force ?? false);
@@ -624,8 +632,6 @@ export async function packDownloadRoutes(fastify: FastifyInstance): Promise<void
       },
     },
     async (request, reply) => {
-      if (runningJobNames.has("pack-removal"))
-        return reply.code(409).send({ error: "Wait for the region removal to finish, then try again" });
       const { regionNames, taxa } = request.body;
       const variant = request.body.variant ?? "full";
       try {
@@ -636,6 +642,7 @@ export async function packDownloadRoutes(fastify: FastifyInstance): Promise<void
           statuses = await computePackStatuses();
         }
         const regionSet = new Set(regionNames);
+        const removing = new Set(packsBeingRemoved());
         const taxaSet = taxa === "all" ? null : new Set(taxa ?? []);
         const packIds = statuses.packs
           .filter((p) => {
@@ -645,7 +652,7 @@ export async function packDownloadRoutes(fastify: FastifyInstance): Promise<void
             if (taxaSet && p.taxon && !taxaSet.has(p.taxon)) return false;
             // Full and small variants both pass the filters above, so keep only one per region/taxon.
             if ((p.variant ?? "full") !== variant) return false;
-            return !p.downloaded || p.updateAvailable;
+            return !p.downloaded || p.updateAvailable || removing.has(p.id);
           })
           // The first chosen country first, then groups in the order picked (Birds first when
           // every group is wanted), so the user can start once the first pack is set up.

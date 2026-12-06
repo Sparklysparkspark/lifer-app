@@ -15,7 +15,8 @@ import { Uuid, replies, withSchemas } from "../lib/schema.js";
 import { createJob, type JobContext } from "../lib/job.js";
 import { DeleteImpact, PackDeleted, PackProvinces, RemovalStarted, RemovalStatus } from "./responses.js";
 import { invalidatePackSizes } from "./index.js";
-import { isPackDownloadRunning, PackId } from "./download.js";
+import { isPackDownloadRunning } from "./download.js";
+import { PackId } from "./schemas.js";
 
 interface DeleteImpact {
   regionIds: string[];
@@ -260,7 +261,8 @@ export async function packRemoveRoutes(fastify: FastifyInstance): Promise<void> 
     "/offline-packs/:packId",
     { preValidation: requireAuth, schema: { params: PackParams, response: replies(PackDeleted) } },
     async (request, reply) => {
-      if (isPackDownloadRunning())
+      // A download waiting on this removal is fine: the new packs join the removal it waits for.
+      if (isPackDownloadRunning() && !removalJob.status.running)
         return reply.code(409).send({ error: "Wait for the region download to finish, then try again" });
 
       try {
@@ -318,7 +320,8 @@ export async function packRemoveRoutes(fastify: FastifyInstance): Promise<void> 
       },
     },
     async (request, reply) => {
-      if (isPackDownloadRunning()) {
+      // A download waiting on this removal is fine: the new packs join the removal it waits for.
+      if (isPackDownloadRunning() && !removalJob.status.running) {
         return reply.code(409).send({ error: "Wait for the region download to finish, then try again" });
       }
 
@@ -405,7 +408,8 @@ export async function packRemoveRoutes(fastify: FastifyInstance): Promise<void> 
     "/offline-packs/offload-batch",
     { preValidation: requireAuth, schema: { body: PackIdsBody, response: replies(RemovalStarted) } },
     async (request, reply) => {
-      if (isPackDownloadRunning())
+      // A download waiting on this removal is fine: the new packs join the removal it waits for.
+      if (isPackDownloadRunning() && !removalJob.status.running)
         return reply.code(409).send({ error: "Wait for the region download to finish, then try again" });
       for (const id of request.body.packIds) if (!removalQueue.includes(id)) removalQueue.push(id);
       removalJob.status.packIds = [...removalQueue];
@@ -424,6 +428,10 @@ export async function packRemoveRoutes(fastify: FastifyInstance): Promise<void> 
 type PackDeletedResult = Static<typeof PackDeleted>;
 const removalQueue: string[] = [];
 const removalJob = createJob<PackDeletedResult, { packIds: string[] }>("pack-removal", { packIds: [] });
+
+export const isPackRemovalRunning = (): boolean => removalJob.status.running;
+export const packRemovalSettled = (): Promise<void> => removalJob.settled();
+export const packsBeingRemoved = (): string[] => [...removalQueue];
 
 async function runRemoval(ctx: JobContext<PackDeletedResult, { packIds: string[] }>): Promise<PackDeletedResult> {
   const total = { deletedSpeciesFiles: 0, keptSpeciesCount: 0, regions: [] as string[] };

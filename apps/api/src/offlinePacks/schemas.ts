@@ -160,3 +160,5 @@ export function parseRemoteJson<T extends TSchema>(schema: T, value: unknown, wh
   const where = first ? ` (${first.instancePath || "/"} ${first.message})` : "";
   throw new Error(`The ${what} isn't in the expected format${where}`);
 }
+
+export const PackId = Type.String({ minLength: 1, maxLength: 200 });
