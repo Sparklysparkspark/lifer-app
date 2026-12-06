@@ -15,6 +15,9 @@ export interface GbifMatch {
   kingdom?: string;
   phylum?: string;
   class?: string;
+  /** For a synonym: the accepted species it belongs to. */
+  speciesKey?: number;
+  species?: string;
 }
 
 const FISH_CLASSES = [
@@ -112,4 +115,58 @@ export function planKeyChanges(
     .filter((c) => !kept.has(c))
     .map((c) => ({ ...c, heldBy: holder.get(c.newKey) ?? "another species matching the same key" }));
   return { changes, conflicts };
+}
+
+/** Another name GBIF may file a species' records under, with what GBIF holds there. */
+export interface NameCandidate {
+  name: string;
+  /** Where the name came from: "own name", "eBird", "iNaturalist" or "GBIF accepted name". */
+  source: string;
+  /** GBIF's certain key for the name (readMatch), or null when GBIF has none. */
+  key: number | null;
+  count: number | null;
+  /** Another catalog species that has this key or name: the records are that species'. */
+  heldBy: string | null;
+}
+
+export interface NameFacts {
+  storedKey: number;
+  storedCount: number | null;
+  /** eBird's or iNaturalist's extinct mark, with who said it. */
+  extinctBy: string | null;
+  /** Hidden by the catalog's extinct rule (6b) though neither source says extinct. */
+  catalogHidden: boolean;
+  /** eBird or iNaturalist knows it as a living species. */
+  living: boolean;
+  candidates: NameCandidate[];
+}
+
+export type Resolution =
+  | { action: "fix"; key: number; kind: "name mismatch"; note: string }
+  | { action: "keep"; kind: "has records" | "extinct" | "fossil or old name" | "lumped" | "unrecorded"; note: string };
+
+/** Which key a species with no or suspect records should have. Candidates are only its own
+ *  name, eBird's name for its code and iNaturalist's name for its taxon, so a fix stays the same
+ *  species concept. The key with the most records wins unless another catalog species holds it
+ *  (then GBIF lumps the two, and the records are that species'). */
+export function resolveNoRecords(f: NameFacts): Resolution {
+  if (f.extinctBy) return { action: "keep", kind: "extinct", note: f.extinctBy };
+  const stored = f.storedCount ?? 0;
+  const usable = f.candidates.filter((c) => c.key != null && (c.count ?? 0) > stored);
+  const best = usable.filter((c) => !c.heldBy).sort((a, b) => b.count! - a.count!)[0];
+  if (best && best.key !== f.storedKey)
+    return {
+      action: "fix",
+      key: best.key!,
+      kind: "name mismatch",
+      note: `GBIF files its records under ${best.name} (${best.source})`,
+    };
+  const lump = usable.filter((c) => c.heldBy).sort((a, b) => b.count! - a.count!)[0];
+  if (!best && lump)
+    return { action: "keep", kind: "lumped", note: `GBIF counts it with ${lump.heldBy} (${lump.count} records)` };
+  if (best || stored > 0) return { action: "keep", kind: "has records", note: "" };
+  if (!f.living) return { action: "keep", kind: "fossil or old name", note: "unknown to eBird and iNaturalist" };
+  if (f.catalogHidden)
+    return { action: "keep", kind: "fossil or old name", note: "hidden by the catalog's extinct rule" };
+  return { action: "keep", kind: "unrecorded", note: "no GBIF records under any of its names" };
 }

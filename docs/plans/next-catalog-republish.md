@@ -52,6 +52,51 @@ second publish waits for the top-up to finish, then carries:
   listings drop or turn vagrant, and spot-check a few fish and herp lists, which lean on museum
   specimens.
 
+## Status (2026-12-05): second publish built and verified, not published
+
+On the Docker `lifer` database, built locally; nothing uploaded.
+
+- **Schema:** migrations 203 to 222 applied (210 Epic, 215 species kind, 221 Ghost snapshot).
+  Backup: `data/backups/lifer-users-before-migrations-203-222-2026-12-02.dump`.
+- **GBIF names for birds with no records** (see Already applied): 3 keys fixed, 2 lumped counts
+  set to 0. Backup: `data/backups/lifer-species-before-gbif-no-records-fixes-2026-12-02.dump`.
+- **`refresh --stages=tiers,vectors,packs,gate`** (snapshot
+  `data/backups/lifer-db-before-refresh-2026-12-03T00-31-00-537Z.dump`). Tiers with Epic and the
+  frequent-bird Common rule; worldwide before and after: common 6,258 to 8,158, occasional 13,266
+  to 11,739, uncommon 2,717 to 2,445, rare 1,927 to 1,656, epic 0 to 751, legendary 956 to 376.
+  Regional rows: 169,034 Epic. Every anchor passes (Long-tailed Tit, Song Thrush, Moorhen Common
+  in France; Whooping Crane, Cougar, Ocelot Epic; Wolverine, Jaguar Legendary; the chicken
+  unrated in Belize). Kingfisher, Nightingale and Cuckoo are Common in France too. Vectors: 15
+  main photos embedded (the borrowed-photo fix; the Eagle-Owl shows its own photo), 46,248 top-up
+  photos scored, 36 main photos swapped for a portrait, no GBIF calls. Packs: 6,002 (1,957
+  changed), photo store 16.1 GB (3.0 GB new).
+- **Gate:** no pack drift against the 2026-11-27 publish, no anchor or shared-taxon failure. One
+  failure, `catalog_gaps`: 1,420 marine invertebrates on iNaturalist lists the catalog lacks
+  (925 marine molluscs, 152 echinoderms, 146 nudibranchs, 115 corals, 82 crustaceans; no
+  vertebrate). They are what the marine widening adds, so the publish passes
+  `--accept-catalog-gaps` for those five groups. Warning: 16,361 listed species have no photo.
+- **Catalog seed:** `data/build/catalog-seed/` version 1796515691422, seed 227,756,998 bytes plus
+  six embedding files; `verifyCatalogSeed` passes and it loads into a freshly migrated database
+  (`catalogSeedLoad`).
+
+Not in this publish:
+
+- **Gallery top-up:** stopped 2026-11-28 in phase 3 of 4 (10,720 of 11,728 reptiles); phase 4 is
+  every other class, days at iNaturalist's pace. What it added is in this publish.
+- **Marine widening:** waits for the top-up (or `--ignore-top-up` if the maintainer drops it),
+  then about 2 days, mostly its photo stage.
+- **Record types rescan:** the raw GBIF downloads are on the NAS (`/Volumes/home/lifer`), not in
+  `data/gbif-country-cache`; the rescan rebuilds every province list, so 6c, 6b and the fish
+  restore would need redoing after it. A maintainer call.
+- **6c yearly counts:** the preview fetched counts for 2,801 regions before iNaturalist throttled
+  and the database went down; the cache keeps them. Rerun the preview, then `--apply`, 6b, tiers.
+- **9b and 9c** (Domestic Dog, the 26 missing vertebrates): no tooling yet; split decisions
+  (Wapiti, Western Cattle-Egret) are taxonomic calls.
+
+Publish, with the maintainer's go: `npm run refresh -w data-pipeline -- --stages=packs,gate,publish
+--publish --accept-catalog-gaps=marine_mollusks,echinodermata,nudibranchs,corals,crustacea`
+(rebuilds packs, the gate and the seed itself).
+
 ## Status (2026-11-25, 09:30): built and verified, not published
 
 Everything up to publishing is done on the Docker `lifer` database and built locally.
@@ -244,6 +289,21 @@ this order, so the republish carries it all. Ask the maintainer before running a
 `lifer` database and before publishing.
 
 ## Already applied to the `lifer` database (not yet published)
+
+- **Birds with no GBIF records checked (2026-12-02)**, `rematch-gbif-keys.ts --apply`, which now
+  checks eBird's and iNaturalist's names; every decision in `data/review/gbif-no-records-review.tsv`.
+  - The 995 birds: 914 fossils or old names (unknown to eBird and iNaturalist, or hidden by 6b's
+    extinct rule), 65 extinct (eBird or iNaturalist says so), 6 lumped by GBIF into another
+    catalog species (Timor Boobook, North Island Saddleback, Subantarctic Shearwater, three old
+    _Megapomatorhinus_ rows of scimitar-babblers the catalog has under _Pomatorhinus_), 7 with no
+    GBIF records under any name (five golden-bulbuls, Wynaad Laughingthrush, Greater Lophorina),
+    3 fixed: Violet-bellied Hummingbird (_Chlorestes julie_, 22,444 records), Lemon-chested
+    Greenlet (_Hylophilus thoracicus_, 8,905) and White-eyed River-Martin (_Pseudochelidon_, 5).
+  - 117 GBIF synonyms: 115 already on the key with the records; 2 lumped (Common Gallinule into
+    Eurasian Moorhen, Rainbow Lorikeet into _T. haematodus_, the catalog's Coconut Lorikeet). Their
+    stray counts (2 and 1) are set to 0, no data, so Rainbow Lorikeet is no longer hidden as rarely
+    recorded. The other 14 tiny counts on 10+ country lists: no better name; the widely-listed rule
+    already keeps them visible.
 
 - **GBIF keys re-matched by name (2026-12-02)**, run as `rematch-gbif-keys.ts --apply` (a one-off
   exception to reusing the last GBIF data, approved for this fix).
