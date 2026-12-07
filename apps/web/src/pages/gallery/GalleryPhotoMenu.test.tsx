@@ -8,7 +8,7 @@ import { GalleryPhotoMenu } from "./GalleryPhotoMenu";
 import type { GalleryEdits } from "./useGalleryEdits";
 import type { GalleryItem } from "./types";
 
-vi.mock("../../hooks/useInatStatus", () => ({ useInatStatus: () => null }));
+vi.mock("../../hooks/useInatStatus", () => ({ useInatStatus: () => null, useRefreshInatStatus: () => () => {} }));
 vi.mock("../../hooks/useOpenInEditors", () => ({ useOpenInEditors: () => ({ editors: [], openIn: () => {} }) }));
 vi.mock("../../hooks/useRevealOriginal", () => ({ useRevealOriginal: () => () => null, useRevealFiles: () => [] }));
 

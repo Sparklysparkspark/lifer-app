@@ -18412,6 +18412,7 @@ export interface paths {
                 maybeOnInat: string[][];
                 editUrl: string | null;
                 error: string | null;
+                code: ("inat_sign_in" | "inat_unreachable" | "inat_send_failed") | null;
               } | null;
             };
           };
@@ -18946,6 +18947,8 @@ export interface paths {
               available: boolean;
               connected: boolean;
               username: string | null;
+              /** @description iNaturalist refused the saved sign-in: sign in again to keep sending */
+              signInLost: boolean;
             } & {
               [key: string]: unknown;
             };

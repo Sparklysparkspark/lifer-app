@@ -38,12 +38,13 @@ import {
   createObservation,
   addObservationPhoto,
   fetchObservationLocation,
+  InatHttpError,
   type RemoteObservationLocation,
 } from "./client.js";
 import { clusterForImport, type ClusterableCapture } from "@lifer/shared";
 import { GalleryFilterQuery, rawFilterSql } from "../gallery/routes.js";
 import { filesCaptureOf } from "../lib/versionFiles.js";
-import { loadInatAccount, saveInatAccount } from "./tokenStore.js";
+import { loadInatAccount, markInatSignInLost, saveInatAccount } from "./tokenStore.js";
 import { observedOnString, observedOnToTakenAt } from "./dates.js";
 import { encodeRelayState, isAllowedReturnOrigin } from "./relayState.js";
 import { recordFoundWrites, snapshotFound, unlinkFound } from "./unlink.js";
@@ -154,7 +155,12 @@ async function resolveInatConfig(request: FastifyRequest): Promise<{ clientId: s
   };
 }
 
-const InatStatus = Open({ available: Type.Boolean(), connected: Type.Boolean(), username: Nullable(Type.String()) });
+const InatStatus = Open({
+  available: Type.Boolean(),
+  connected: Type.Boolean(),
+  username: Nullable(Type.String()),
+  signInLost: Type.Boolean({ description: "iNaturalist refused the saved sign-in: sign in again to keep sending" }),
+});
 const ObservationList = Open({
   observations: Type.Array(
     Open({
@@ -243,6 +249,29 @@ const SentObservation = Open({
   linkedExisting: Type.Boolean({ description: "Already on iNaturalist: linked to that observation, nothing sent" }),
 });
 
+const SendFailureCode = Type.Union([
+  Type.Literal("inat_sign_in"),
+  Type.Literal("inat_unreachable"),
+  Type.Literal("inat_send_failed"),
+]);
+interface SendFailure {
+  code: "inat_sign_in" | "inat_unreachable" | "inat_send_failed";
+  error: string;
+}
+
+/** A failed send in plain words, by cause. iNaturalist's own text goes to the log only. */
+export function sendFailureOf(err: unknown): SendFailure {
+  if (err instanceof InatHttpError && err.status === 401)
+    return { code: "inat_sign_in", error: "Sign in to iNaturalist again to keep sending." };
+  // No answer at all: fetch's own TypeError, or the request timing out.
+  if (
+    (err instanceof TypeError && /fetch failed/i.test(err.message)) ||
+    (err instanceof Error && err.name === "TimeoutError")
+  )
+    return { code: "inat_unreachable", error: "Couldn't reach iNaturalist. Check your connection and try again." };
+  return { code: "inat_send_failed", error: "iNaturalist didn't take this observation. Try again later." };
+}
+
 // Best effort: a desktop that isn't linked, or can't reach its server now, simply keeps its own.
 async function shareAccountWithLinkedServer(account: object): Promise<void> {
   try {
@@ -268,6 +297,7 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
         available: clientId !== null,
         connected: account !== null,
         username: account?.inatUsername ?? null,
+        signInLost: account?.signInLost === true,
       };
     },
   );
@@ -663,6 +693,7 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
         }),
         editUrl: Nullable(Type.String({ description: "The one observation to finish, when exactly one was sent" })),
         error: Nullable(Type.String()),
+        code: Nullable(SendFailureCode),
       }),
     ),
   );
@@ -1486,6 +1517,7 @@ interface SendBatchResult {
   maybeOnInat: string[][];
   editUrl: string | null;
   error: string | null;
+  code: SendFailure["code"] | null;
 }
 const sendJob = createJob<SendBatchResult>("inaturalist-send");
 let sendOwner: string | null = null;
@@ -1569,6 +1601,7 @@ async function runSendBatch(
     maybeOnInat: [],
     editUrl: null,
     error: null,
+    code: null,
   };
   const ok = new Set(sendable.map((r) => r.id));
   const clusters = groups
@@ -1592,6 +1625,12 @@ async function runSendBatch(
     } else {
       result.failed += 1;
       result.error ??= outcome.error;
+      result.code ??= outcome.code === "maybe_on_inaturalist" ? null : (outcome.code ?? null);
+      // Every one left would be refused the same way until the user signs in again.
+      if (outcome.code === "inat_sign_in") {
+        result.failed += clusters.length - i - 1;
+        break;
+      }
     }
     ctx.update({ processed: i + 1 });
   }
@@ -1621,7 +1660,12 @@ type SendResult =
         linkedExisting: boolean;
       };
     }
-  | { ok: false; status: 400 | 404 | 409 | 422 | 502; error: string; code?: "maybe_on_inaturalist" };
+  | {
+      ok: false;
+      status: 400 | 404 | 409 | 422 | 502;
+      error: string;
+      code?: "maybe_on_inaturalist" | SendFailure["code"];
+    };
 
 /** Creates one iNaturalist observation from photos of a single species, or finishes the unfinished
  *  one they already belong to. Only what the photos recorded is sent. */
@@ -1775,7 +1819,10 @@ async function sendObservation(
       },
     };
   } catch (err) {
-    return { ok: false, status: 502, error: (err as Error).message };
+    log.warn(`[inaturalist] couldn't send an observation: ${(err as Error).message}`);
+    const failure = sendFailureOf(err);
+    if (failure.code === "inat_sign_in") await markInatSignInLost(userId);
+    return { ok: false, status: 502, ...failure };
   }
 }
 

@@ -5,6 +5,8 @@ export interface InatStatus {
   available: boolean;
   connected: boolean;
   username: string | null;
+  /** iNaturalist turned down the saved sign-in: sending waits for a fresh one. */
+  signInLost?: boolean;
 }
 
 let cached: InatStatus | null = null;

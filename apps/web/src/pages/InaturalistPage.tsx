@@ -14,6 +14,7 @@ import Button from "../components/Button";
 import { openExternal } from "../lib/openExternal";
 import { useInatStatus } from "../hooks/useInatStatus";
 import { useInatConnect } from "../hooks/useInatConnect";
+import { useSendToInat } from "../hooks/useSendToInat";
 import FormMessage from "../components/FormMessage";
 import { useToast } from "../hooks/useToast";
 import SightingsTab, { type Sighting } from "./inaturalist/SightingsTab";
@@ -129,6 +130,16 @@ export default function InaturalistPage() {
   useEffect(() => {
     if (connected) void load();
   }, [connected, load]);
+  // A send running (or just finished) when the window reloaded is picked up here.
+  const send = useSendToInat();
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!connected || resumed.current) return;
+    resumed.current = true;
+    void send.resume().then((sent) => {
+      if (sent) void load();
+    });
+  }, [connected, load, send]);
 
   // Something unfinished comes first; otherwise the sightings still to send.
   const asked = params.get("tab");
@@ -220,6 +231,7 @@ export default function InaturalistPage() {
                 }
               : undefined
           }
+          secondaryAction={signIn.waiting ? { label: t("common.cancel"), onClick: signIn.cancel } : undefined}
         />
         {signIn.error && <FormMessage error={signIn.error} className="mx-auto max-w-md" />}
       </>
@@ -285,7 +297,22 @@ export default function InaturalistPage() {
             {t("manageList.learnMore")}
           </Button>
         </p>
-        {connected && username && (
+        {connected && inat?.signInLost && (
+          <p className="mt-1 text-footnote text-muted">
+            {t("inaturalist.signInAgain")}{" "}
+            <Button
+              variant="link"
+              size="sm"
+              className="align-baseline text-link!"
+              onClick={() => void signIn.connect()}
+              loading={signIn.busy}
+            >
+              {t("settings.integrations.connect")}
+            </Button>
+          </p>
+        )}
+        {connected && inat?.signInLost && signIn.error && <FormMessage error={signIn.error} className="mt-1" />}
+        {connected && username && !inat?.signInLost && (
           <p className="mt-1 text-footnote text-muted">
             <Trans
               i18nKey="inaturalist.connectedAs"

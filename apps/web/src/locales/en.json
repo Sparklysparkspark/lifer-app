@@ -795,7 +795,10 @@
       "suggestion_failed": "Couldn't suggest a species for this file",
       "server_only": "Immich works with a Lifer server, not the desktop app",
       "version_link_refused": "This photo has versions of its own. Split them out first.",
-      "maybe_on_inaturalist": "This looks like it may already be on iNaturalist."
+      "maybe_on_inaturalist": "This looks like it may already be on iNaturalist.",
+      "inat_sign_in": "Sign in to iNaturalist again to keep sending.",
+      "inat_unreachable": "Couldn't reach iNaturalist. Check your connection and try again.",
+      "inat_send_failed": "iNaturalist didn't take this observation. Try again later."
     },
     "user": {
       "diskFull": "There isn't enough free space on the drive. Free up some space and try again.",
@@ -1673,7 +1676,8 @@
       "linkedExisting": "{count, plural, one {# sighting was already on iNaturalist, so Lifer linked it.} other {# sightings were already on iNaturalist, so Lifer linked them.}}",
       "maybeOnInat": "{count, plural, one {This looks like it may already be on iNaturalist.} other {# sightings look like they may already be on iNaturalist.}}",
       "checkMatches": "Check Maybe on iNaturalist",
-      "sendAnyway": "Send anyway"
+      "sendAnyway": "Send anyway",
+      "sendingCount": "Sending {done, number} of {total, number} to iNaturalist..."
     },
     "import": {
       "summary": "Photos of one species taken close together make one sighting. Click a card or press Enter to open it, or use Select to pick several.",
@@ -1855,7 +1859,8 @@
     "previewCaption": "{name}, {date}",
     "observations": {
       "details": "Details"
-    }
+    },
+    "signInAgain": "Sign in to iNaturalist again to keep sending."
   },
   "iucn": {
     "badge": {
@@ -3184,7 +3189,8 @@
       "assistantCopied": "Copied the setup.",
       "assistantCopyFailed": "Couldn't copy. Select the text and copy it instead.",
       "assistantPathPlaceholder": "/path/to/lifer/packages/mcp/dist/index.js",
-      "assistantKeyPlaceholder": "paste your API key here"
+      "assistantKeyPlaceholder": "paste your API key here",
+      "signInAgain": "Sign in to iNaturalist again to keep sending."
     },
     "library": {
       "pages": {

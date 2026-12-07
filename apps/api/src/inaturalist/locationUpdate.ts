@@ -5,6 +5,7 @@ import { pool } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { placeForSend } from "../places/placePrivacy.js";
 import { getInstallSetting } from "../lib/installSettings.js";
+import { markInatSignInLost } from "./tokenStore.js";
 import {
   fetchJwt,
   fetchObservationLocation,
@@ -168,6 +169,7 @@ export async function flushLocationUpdates(
         }
         const reason: LocationReason = status === 401 ? "reconnect" : status === 404 ? "notFound" : "refused";
         if (reason === "reconnect") {
+          await markInatSignInLost(userId);
           // Every one left would fail the same way until the account is connected again.
           const left = due.slice(due.indexOf(id));
           const at = new Date().toISOString();

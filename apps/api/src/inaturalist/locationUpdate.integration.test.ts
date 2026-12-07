@@ -195,6 +195,8 @@ describe.skipIf(!url)("sending a location set in Lifer to iNaturalist", () => {
     expect(await settled()).toMatchObject({ failed: 1 });
     expect(await listed("7003")).toMatchObject({ locationUpdate: { state: "failed", reason: "reconnect" } });
     expect(client.updateObservationLocation).not.toHaveBeenCalled();
+    // Settings and the iNaturalist page ask for a fresh sign-in.
+    expect((await inject("GET", "/inaturalist/status")).json()).toMatchObject({ connected: true, signInLost: true });
   });
 
   it("never overwrites a location placed on iNaturalist since sending, until the user says Replace", async () => {

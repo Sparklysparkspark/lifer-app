@@ -22,6 +22,9 @@ export class InatHttpError extends Error {
   }
 }
 
+// For the log only: a refusal's body can be a whole HTML page.
+const bodyText = async (res: Response) => (await res.text().catch(() => "")).slice(0, 500);
+
 export interface NetDeps {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
@@ -176,7 +179,11 @@ export async function createObservation(jwt: string, draft: DraftObservation): P
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({ observation: observationFields(draft) }),
   });
-  if (!res.ok) throw new Error(`iNaturalist observation creation failed: ${res.status} ${await res.text()}`);
+  if (!res.ok)
+    throw new InatHttpError(
+      `iNaturalist observation creation failed: ${res.status} ${await bodyText(res)}`,
+      res.status,
+    );
   const data = (await res.json()) as { id: number };
   return String(data.id);
 }
@@ -220,7 +227,11 @@ export async function addObservationPhoto(
     // Photo upload: longer than the plain API calls.
     signal: AbortSignal.timeout(2 * 60_000),
   });
-  if (!res.ok) throw new Error(`iNaturalist observation photo upload failed: ${res.status} ${await res.text()}`);
+  if (!res.ok)
+    throw new InatHttpError(
+      `iNaturalist observation photo upload failed: ${res.status} ${await bodyText(res)}`,
+      res.status,
+    );
 }
 
 export interface RemoteObservationLocation {

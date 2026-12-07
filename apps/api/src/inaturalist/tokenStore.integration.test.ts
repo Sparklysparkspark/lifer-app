@@ -60,18 +60,45 @@ describe.skipIf(!url)("iNaturalist token storage", () => {
     expect(stored.access_token).toMatch(/^lifer-enc:v1:/);
     expect(stored.refresh_token).toMatch(/^lifer-enc:v1:/);
     expect(JSON.stringify(stored)).not.toMatch(/access-abc|refresh-xyz/);
-    expect(await store.loadInatAccount(USER)).toEqual({ accessToken: "access-abc", inatUsername: "naturalist" });
+    expect(await store.loadInatAccount(USER)).toEqual({
+      accessToken: "access-abc",
+      inatUsername: "naturalist",
+      signInLost: false,
+    });
     // The two tokens can't be swapped for each other.
     expect(() => box.secretBox.decrypt(stored.refresh_token, box.SECRET_CONTEXT.inatAccessToken)).toThrow(
       box.SecretUnavailableError,
     );
   });
 
+  it("remembers a refused sign-in until the account is signed in again", async () => {
+    const account = {
+      userId: USER,
+      accessToken: "access-abc",
+      refreshToken: null,
+      inatUserId: "42",
+      inatUsername: "naturalist",
+    };
+    await store.saveInatAccount(account);
+    await store.markInatSignInLost(USER);
+    expect((await store.loadInatAccount(USER))?.signInLost).toBe(true);
+    await store.saveInatAccount(account);
+    expect((await store.loadInatAccount(USER))?.signInLost).toBe(false);
+  });
+
   it("encrypts a plain-text row from an older version on first read", async () => {
     await insertPlain("old-access", null);
-    expect(await store.loadInatAccount(USER)).toEqual({ accessToken: "old-access", inatUsername: "naturalist" });
+    expect(await store.loadInatAccount(USER)).toEqual({
+      accessToken: "old-access",
+      inatUsername: "naturalist",
+      signInLost: false,
+    });
     expect((await row()).access_token).toMatch(/^lifer-enc:v1:/);
-    expect(await store.loadInatAccount(USER)).toEqual({ accessToken: "old-access", inatUsername: "naturalist" });
+    expect(await store.loadInatAccount(USER)).toEqual({
+      accessToken: "old-access",
+      inatUsername: "naturalist",
+      signInLost: false,
+    });
   });
 
   it("encrypts plain-text rows at startup, refresh token included", async () => {

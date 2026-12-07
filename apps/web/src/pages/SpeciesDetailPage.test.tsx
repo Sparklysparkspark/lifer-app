@@ -21,7 +21,10 @@ vi.mock("../api/client", async (importOriginal) => ({
 }));
 const toast = { error: vi.fn(), success: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 vi.mock("../hooks/useToast", () => ({ useToast: () => toast }));
-vi.mock("../hooks/useConfirm", () => ({ useConfirm: () => vi.fn() }));
+vi.mock("../hooks/useConfirm", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../hooks/useConfirm")>()),
+  useConfirm: () => vi.fn(),
+}));
 // maplibre-gl needs WebGL, which jsdom lacks.
 vi.mock("../components/SpeciesHotspotMap", () => ({ default: () => null }));
 

@@ -14,8 +14,14 @@ vi.mock("../hooks/useInatStatus", () => ({ useInatStatus: () => status.current }
 vi.mock("../components/AppSidebar", () => ({ useSidebarLayout: () => false }));
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 vi.mock("../hooks/useToast", () => ({ useToast: () => toast }));
-vi.mock("../hooks/useConfirm", () => ({ useConfirm: () => async () => true }));
-const sendBatch = vi.fn(async (_target: unknown, _opts?: unknown) => true);
+vi.mock("../hooks/useConfirm", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../hooks/useConfirm")>()),
+  useConfirm: () => async () => true,
+}));
+const sendBatch = Object.assign(
+  vi.fn(async (_target: unknown, _opts?: unknown) => true),
+  { resume: vi.fn(async () => false) },
+);
 vi.mock("../hooks/useSendToInat", () => ({ useSendToInat: () => sendBatch }));
 // The place step itself has its own tests (components/PlaceStep.test.tsx).
 const placeStep = vi.fn(async (_request: unknown) => "placed" as const);

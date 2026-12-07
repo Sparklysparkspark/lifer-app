@@ -18378,7 +18378,8 @@
                             "failed",
                             "maybeOnInat",
                             "editUrl",
-                            "error"
+                            "error",
+                            "code"
                           ],
                           "properties": {
                             "sent": { "type": "integer" },
@@ -18409,7 +18410,19 @@
                                 { "type": "null" }
                               ]
                             },
-                            "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                            "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    { "type": "string", "const": "inat_sign_in" },
+                                    { "type": "string", "const": "inat_unreachable" },
+                                    { "type": "string", "const": "inat_send_failed" }
+                                  ]
+                                },
+                                { "type": "null" }
+                              ]
+                            }
                           }
                         },
                         { "type": "null" }
@@ -18875,11 +18888,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["available", "connected", "username"],
+                  "required": ["available", "connected", "username", "signInLost"],
                   "properties": {
                     "available": { "type": "boolean" },
                     "connected": { "type": "boolean" },
-                    "username": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                    "username": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "signInLost": {
+                      "type": "boolean",
+                      "description": "iNaturalist refused the saved sign-in: sign in again to keep sending"
+                    }
                   },
                   "additionalProperties": true
                 }

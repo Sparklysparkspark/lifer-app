@@ -213,7 +213,7 @@ function InaturalistRow({ status }: { status: InatStatus }) {
   const toast = useToast();
   const [disconnecting, setDisconnecting] = useState(false);
   // Sign-in continues on iNaturalist's site; the focus re-check flips the row once it's done.
-  const { connect, busy, waiting, setWaiting, error } = useInatConnect();
+  const { connect, busy, waiting, cancel, setWaiting, error } = useInatConnect();
   const navigate = useNavigate();
   const refreshStatus = useRefreshInatStatus();
 
@@ -234,27 +234,42 @@ function InaturalistRow({ status }: { status: InatStatus }) {
     <SettingRow
       label={t("settings.integrations.inatAccount")}
       description={
-        status.connected
-          ? t("settings.integrations.connectedAs", { username: status.username })
-          : waiting
-            ? t("settings.integrations.finishSignIn")
-            : t("settings.integrations.linkDescription")
+        waiting && (!status.connected || status.signInLost)
+          ? t("settings.integrations.finishSignIn")
+          : status.signInLost
+            ? t("settings.integrations.signInAgain")
+            : status.connected
+              ? t("settings.integrations.connectedAs", { username: status.username })
+              : t("settings.integrations.linkDescription")
       }
       control={
-        status.connected ? (
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          {waiting && (
+            <Button variant="secondary" size="sm" onClick={cancel}>
+              {t("common.cancel")}
+            </Button>
+          )}
+          {status.connected && !status.signInLost && (
             <Button variant="secondary" size="sm" onClick={() => navigate("/inaturalist")}>
               {t("settings.integrations.openInat")}
             </Button>
+          )}
+          {(!status.connected || status.signInLost) && (
+            <Button
+              variant={status.signInLost ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => void connect()}
+              loading={busy}
+            >
+              {t("settings.integrations.connect")}
+            </Button>
+          )}
+          {status.connected && (
             <Button variant="secondary" size="sm" onClick={disconnect} loading={disconnecting}>
               {t("settings.integrations.disconnect")}
             </Button>
-          </div>
-        ) : (
-          <Button variant="secondary" size="sm" onClick={() => void connect()} loading={busy}>
-            {t("settings.integrations.connect")}
-          </Button>
-        )
+          )}
+        </div>
       }
     >
       {error && <FormMessage error={error} />}

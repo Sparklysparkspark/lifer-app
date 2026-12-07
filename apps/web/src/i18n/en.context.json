@@ -281,7 +281,10 @@
       "suggestion_failed": "API error code suggestion_failed: the species suggestion model couldn't analyse a photo or video (often because it isn't downloaded yet).",
       "server_only": "API error code server_only: the Immich photo server link only works on a self-hosted Lifer server, so the single-user desktop app refuses it.",
       "version_link_refused": "API error code version_link_refused: stacking a photo as a version of another failed because the photo already has versions of its own, which must be split out first.",
-      "maybe_on_inaturalist": "Error when a send is held back because the photos may already be on iNaturalist (added there by hand)."
+      "maybe_on_inaturalist": "Error when a send is held back because the photos may already be on iNaturalist (added there by hand).",
+      "inat_sign_in": "Error when sending to iNaturalist: iNaturalist turned down the saved sign-in. The toast offers a Sign in button.",
+      "inat_unreachable": "Error when sending to iNaturalist: no answer from iNaturalist (offline or timed out).",
+      "inat_send_failed": "Error when sending to iNaturalist: iNaturalist refused or failed the request for another reason."
     }
   },
   "folderPicker": {
@@ -674,7 +677,8 @@
       "linkedExisting": "Toast after sending: these sightings were already on iNaturalist (added by hand), so Lifer linked them instead of making a second observation.",
       "maybeOnInat": "Shown when Lifer held a send back: an observation the user made on iNaturalist themselves looks like these photos. Followed by two buttons.",
       "checkMatches": "Button: open the To send tab's Maybe on iNaturalist list to compare the photos.",
-      "sendAnyway": "Button: send these photos as a new observation even so."
+      "sendAnyway": "Button: send these photos as a new observation even so.",
+      "sendingCount": "Toast while sightings are sent to iNaturalist in the background. {done} sent so far, {total} sightings in this send."
     },
     "title": "Page title. iNaturalist is a citizen-science site; keep the name as is.",
     "tabs": {
@@ -854,7 +858,8 @@
     "previewCaption": "Caption under a picture in the preview: the species name and the day it was photographed.",
     "observations": {
       "details": "Observation card menu item: opens its window with all its photos and its actions."
-    }
+    },
+    "signInAgain": "Under the iNaturalist page title when iNaturalist turned down the saved sign-in (revoked or expired). A Sign in button follows."
   },
   "iucn": {
     "badge": {
@@ -1268,7 +1273,8 @@
       "connectedAs": "{username} is the user's iNaturalist username.",
       "openInat": "Button next to Disconnect: opens Lifer's iNaturalist page.",
       "connect": "Button in Settings > Integrations: starts the iNaturalist sign-in in the browser.",
-      "finishSignIn": "Shown after Connect while the person signs in on iNaturalist's site."
+      "finishSignIn": "Shown after Connect while the person signs in on iNaturalist's site.",
+      "signInAgain": "Settings > Integrations, iNaturalist account row, when iNaturalist turned down the saved sign-in (revoked or expired). The Sign in button sits beside it."
     },
     "library": {
       "folderLayout": {

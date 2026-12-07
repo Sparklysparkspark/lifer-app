@@ -11,6 +11,16 @@ type Db = Pick<Pool | PoolClient, "query">;
 export interface InatAccount {
   accessToken: string;
   inatUsername: string;
+  /** iNaturalist refused the saved sign-in: sending waits until the user signs in again. */
+  signInLost: boolean;
+}
+
+/** Remembers that iNaturalist refused the saved sign-in (a 401), until the next sign-in. */
+export async function markInatSignInLost(userId: string, db: Db = pool): Promise<void> {
+  await db.query(
+    `UPDATE user_inaturalist_accounts SET sign_in_lost_at = now() WHERE user_id = $1 AND sign_in_lost_at IS NULL`,
+    [userId],
+  );
 }
 
 export async function saveInatAccount(
@@ -32,7 +42,8 @@ export async function saveInatAccount(
        refresh_token = EXCLUDED.refresh_token,
        inat_user_id = EXCLUDED.inat_user_id,
        inat_username = EXCLUDED.inat_username,
-       connected_at = now()`,
+       connected_at = now(),
+       sign_in_lost_at = NULL`,
     [
       account.userId,
       box.encrypt(account.accessToken, SECRET_CONTEXT.inatAccessToken),
@@ -50,8 +61,9 @@ export async function loadInatAccount(
   db: Db = pool,
   box: SecretBox = secretBox,
 ): Promise<InatAccount | null> {
-  const res = await db.query<{ access_token: string; inat_username: string }>(
-    `SELECT access_token, inat_username FROM user_inaturalist_accounts WHERE user_id = $1`,
+  const res = await db.query<{ access_token: string; inat_username: string; sign_in_lost: boolean }>(
+    `SELECT access_token, inat_username, sign_in_lost_at IS NOT NULL AS sign_in_lost
+     FROM user_inaturalist_accounts WHERE user_id = $1`,
     [userId],
   );
   const row = res.rows[0];
@@ -64,7 +76,7 @@ export async function loadInatAccount(
         [userId, rewrapped, row.access_token],
       );
     }
-    return { accessToken: plaintext, inatUsername: row.inat_username };
+    return { accessToken: plaintext, inatUsername: row.inat_username, signInLost: row.sign_in_lost };
   } catch (err) {
     if (!(err instanceof SecretUnavailableError)) throw err;
     log.warn(

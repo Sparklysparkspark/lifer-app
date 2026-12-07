@@ -39,7 +39,8 @@ const SPECIES_A = "eeeeeeee-0000-4000-8000-000000000822";
 const SPECIES_B = "eeeeeeee-0000-4000-8000-000000000823";
 const SPECIES_C = "eeeeeeee-0000-4000-8000-000000000824";
 const SPECIES_D = "eeeeeeee-0000-4000-8000-000000000825";
-const ALL_SPECIES = [SPECIES_A, SPECIES_B, SPECIES_C, SPECIES_D];
+const SPECIES_E = "eeeeeeee-0000-4000-8000-000000000826";
+const ALL_SPECIES = [SPECIES_A, SPECIES_B, SPECIES_C, SPECIES_D, SPECIES_E];
 
 describe.skipIf(!url)("sending captures to iNaturalist", () => {
   let app: FastifyInstance;
@@ -140,7 +141,11 @@ describe.skipIf(!url)("sending captures to iNaturalist", () => {
     const [first, second] = captures;
     client.addObservationPhoto.mockImplementationOnce(async () => {}).mockRejectedValueOnce(new Error("upload failed"));
     const failed = await send([first, second, first]);
-    expect([failed.statusCode, failed.json()]).toEqual([502, { error: "upload failed" }]);
+    // iNaturalist's own words stay in the log; the answer is a plain reason with a code.
+    expect([failed.statusCode, failed.json()]).toEqual([
+      502,
+      { error: "iNaturalist didn't take this observation. Try again later.", code: "inat_send_failed" },
+    ]);
     expect(client.createObservation).toHaveBeenCalledTimes(1);
     // One photo went up before the failure; both captures are linked to the one observation.
     const afterFailure = await links();
@@ -354,5 +359,56 @@ describe.skipIf(!url)("sending captures to iNaturalist", () => {
     expect(none.clusters).toEqual([]);
     expect(all.totalCount).toBe(all.clusters.length);
     expect(none.totalCount).toBe(all.totalCount);
+  });
+
+  it("stops a batch at a refused sign-in and asks for a fresh one", async () => {
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class, inat_taxon_id)
+       VALUES ($1, 915826, 'Sendia quinta', 'Fifth Sender', 'aves', 826)`,
+      [SPECIES_E],
+    );
+    const ids: string[] = [];
+    for (const i of [0, 1]) {
+      const c = await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
+        [USER, SPECIES_E, `inat-send-signin-${i}`],
+      );
+      ids.push(c.rows[0].id);
+    }
+    const { InatHttpError } = await import("./client.js");
+    client.createObservation.mockClear();
+    client.createObservation.mockRejectedValueOnce(
+      new InatHttpError("iNaturalist observation creation failed: 401", 401),
+    );
+    const started = await app.inject({
+      method: "POST",
+      url: "/api/inaturalist/observations/batch",
+      payload: { groups: [[ids[0]], [ids[1]]] },
+      cookies: { [cookieName]: TOKEN },
+    });
+    expect(started.statusCode).toBe(200);
+    let status;
+    do {
+      await new Promise((r) => setTimeout(r, 20));
+      status = (
+        await app.inject({ url: "/api/inaturalist/observations/batch/status", cookies: { [cookieName]: TOKEN } })
+      ).json();
+    } while (status.running);
+    expect(status.result).toMatchObject({ sent: 0, failed: 2, code: "inat_sign_in" });
+    expect(status.result.error).not.toMatch(/401/);
+    // The second sighting isn't tried: it would be refused the same way.
+    expect(client.createObservation).toHaveBeenCalledTimes(1);
+    const inat = (await app.inject({ url: "/api/inaturalist/status", cookies: { [cookieName]: TOKEN } })).json();
+    expect(inat.signInLost).toBe(true);
+  });
+
+  it("names why a send failed without iNaturalist's own words", async () => {
+    const { sendFailureOf } = await import("./routes.js");
+    const { InatHttpError } = await import("./client.js");
+    expect(sendFailureOf(new InatHttpError("x: 401 {...}", 401)).code).toBe("inat_sign_in");
+    expect(sendFailureOf(new TypeError("fetch failed")).code).toBe("inat_unreachable");
+    expect(sendFailureOf(Object.assign(new Error("aborted"), { name: "TimeoutError" })).code).toBe("inat_unreachable");
+    const refused = sendFailureOf(new InatHttpError('iNaturalist observation creation failed: 422 {"error"}', 422));
+    expect(refused).toEqual({ code: "inat_send_failed", error: expect.not.stringMatching(/422/) });
   });
 });

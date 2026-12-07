@@ -12,6 +12,8 @@ export interface ToastApi {
     options?: { tone?: ToastTone; durationMs?: number | null; actions?: ToastAction[] },
   ) => number;
   dismiss: (id: number) => void;
+  /** Changes a shown toast's words in place, for progress ("Sending 12 of 40"). */
+  update?: (id: number, message: string) => void;
 }
 
 // Provided by components/ToastProvider.tsx.

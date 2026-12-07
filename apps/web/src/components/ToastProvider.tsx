@@ -42,15 +42,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return () => map.forEach(clearTimeout);
   }, []);
 
+  const update = useCallback((id: number, message: string) => {
+    setToasts((list) => list.map((t) => (t.id === id && t.message !== message ? { ...t, message } : t)));
+  }, []);
+
   const api = useMemo<ToastApi>(
     () => ({
       show,
       dismiss,
+      update,
       success: (m) => show(m, { tone: "success" }),
       error: (m) => show(m, { tone: "error" }),
       info: (m) => show(m, { tone: "info" }),
     }),
-    [show, dismiss],
+    [show, dismiss, update],
   );
 
   return (
