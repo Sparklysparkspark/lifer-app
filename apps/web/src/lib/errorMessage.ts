@@ -10,7 +10,8 @@ const NO_ANSWER = /failed to fetch|networkerror|load failed/i;
 
 // A server-side fetch that got no answer, as a job reports it ("Couldn't download x: fetch failed"):
 // the caller's fallback says what to do better than the socket's words.
-const NETWORK_WORDS = /fetch failed|failed to fetch|socket hang up|getaddrinfo|\bE(CONN[A-Z]+|TIMEDOUT|NOTFOUND|AI_AGAIN)\b/i;
+const NETWORK_WORDS =
+  /fetch failed|failed to fetch|socket hang up|getaddrinfo|\bE(CONN[A-Z]+|TIMEDOUT|NOTFOUND|AI_AGAIN)\b/i;
 
 // The runtime's own errors ("x is not a function", "Unexpected token <", an aborted request) are
 // bugs or plumbing, never words for a person. A plain Error is the app's own (often a translated
