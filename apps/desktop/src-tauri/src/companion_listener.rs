@@ -221,6 +221,7 @@ const RULES: &[Rule] = &[
     rule("GET", "/api/photos/:id/medium", 0),
     rule("GET", "/api/photos/:id/display", 0),
     rule("GET", "/api/photos/:id/phone", 0),
+    rule("GET", "/api/photos/:id/large", 0),
     rule("GET", "/api/photos/:id/full", 0),
     // Video playback, with Range so the player can seek.
     rule("GET", "/api/photos/:id/video", 0),
