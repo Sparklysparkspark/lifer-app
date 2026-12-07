@@ -11,7 +11,8 @@ const plugins = vi.fn();
 const startPlugin = vi.fn();
 const offered = vi.fn();
 const exported = vi.fn();
-vi.mock("../../lib/plugins", () => ({
+vi.mock("../../lib/plugins", async (importOriginal) => ({
+  storedIds: (await importOriginal<typeof import("../../lib/plugins")>()).storedIds,
   usePlugins: () => plugins(),
   startPlugin: (...a: unknown[]) => startPlugin(...a),
   offeredImports: (...a: unknown[]) => offered(...a),
@@ -30,7 +31,10 @@ const show = () =>
     </ToastContext.Provider>,
   );
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+});
 afterEach(cleanup);
 
 describe("BringInWorkGroup", () => {
@@ -73,6 +77,27 @@ describe("BringInWorkGroup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bring in" }));
     expect(await screen.findByText("Brought in")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Bring in" })).toBeNull();
+  });
+
+  it("keeps the list and what was brought in after leaving the page", async () => {
+    plugins.mockReturnValue([{ ...app(["offersImports"]), id: "com.example.kept" }]);
+    offered.mockResolvedValue([{ id: "w1", name: "Owl night", date: null, fileCount: 3 }]);
+    let finish: (folder: string) => void = () => undefined;
+    exported.mockReturnValue(new Promise<string>((r) => (finish = r)));
+    post.mockResolvedValue({});
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Show past work" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Bring in" }));
+    // Leave while the app is still exporting; the job carries on.
+    cleanup();
+    finish("/tmp/owl");
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/imports/v1/folders", { path: "/tmp/owl", mode: "in-place" }),
+    );
+    show();
+    expect(screen.getByText("Owl night")).toBeTruthy();
+    expect(await screen.findByText("Brought in")).toBeTruthy();
+    expect(offered).toHaveBeenCalledTimes(1);
   });
 
   it("says so when the app has no past work", async () => {

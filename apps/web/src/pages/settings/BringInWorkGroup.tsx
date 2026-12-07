@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { PluginSummary } from "@lifer/shared";
 import { api } from "../../api/client";
@@ -8,23 +8,47 @@ import SearchInput from "../../components/SearchInput";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatDate } from "../../lib/format";
-import { exportOfferedImport, offeredImports, startPlugin, usePlugins, type OfferedImport } from "../../lib/plugins";
+import {
+  exportOfferedImport,
+  offeredImports,
+  startPlugin,
+  storedIds,
+  usePlugins,
+  type OfferedImport,
+} from "../../lib/plugins";
 import { SettingRow, SettingsGroup } from "./shared";
 
 // Lists longer than this get a filter box.
 const FILTER_AT = 8;
+
+// Outlives this page, like any background job: each app's offered list for this session, the
+// exports still running, and (in this browser's storage) what was brought in, since the app's
+// list can't say what Lifer already has.
+const offered = new Map<string, OfferedImport[]>();
+const running = new Set<string>();
+const broughtIn = storedIds("lifer:broughtInWork");
+let version = 0;
+const listeners = new Set<() => void>();
+const changed = () => {
+  version++;
+  listeners.forEach((fn) => fn());
+};
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+const workKey = (appId: string, workId: string) => `${appId}\n${workId}`;
 
 // Past work a connected app offers. Choosing one has the app write it to a folder, then Lifer
 // imports that folder in the background, so the dialog and this page stay usable meanwhile.
 function AppWork({ app }: { app: PluginSummary }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [work, setWork] = useState<OfferedImport[] | null>(null);
+  useSyncExternalStore(subscribe, () => version);
+  const done = broughtIn.use();
+  const work = offered.get(app.id) ?? null;
   const [error, setError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  // Brought in during this visit; the app's list can't say what Lifer already has.
-  const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const [query, setQuery] = useState("");
 
   async function look() {
@@ -32,7 +56,8 @@ function AppWork({ app }: { app: PluginSummary }) {
     setLooking(true);
     try {
       await startPlugin(app.id);
-      setWork(await offeredImports(app.id));
+      offered.set(app.id, await offeredImports(app.id));
+      changed();
     } catch (err) {
       setError(errorMessage(err, t("settings.library.bringIn.lookFailed", { app: app.name })));
     } finally {
@@ -41,21 +66,20 @@ function AppWork({ app }: { app: PluginSummary }) {
   }
 
   async function bringIn(item: OfferedImport) {
-    setBusy((s) => new Set(s).add(item.id));
+    const key = workKey(app.id, item.id);
+    running.add(key);
+    changed();
     toast.info(t("settings.library.bringIn.started", { work: item.name }));
     try {
       const folder = await exportOfferedImport(app.id, item.id);
       await api.post("/imports/v1/folders", { path: folder, mode: "in-place" });
       toast.success(t("settings.library.bringIn.importing", { work: item.name }));
-      setDone((s) => new Set(s).add(item.id));
+      broughtIn.add(key);
     } catch (err) {
       toast.error(errorMessage(err, t("settings.library.bringIn.failed", { work: item.name })));
     } finally {
-      setBusy((s) => {
-        const next = new Set(s);
-        next.delete(item.id);
-        return next;
-      });
+      running.delete(key);
+      changed();
     }
   }
 
@@ -104,10 +128,15 @@ function AppWork({ app }: { app: PluginSummary }) {
                       .join(", ")}
                   </p>
                 </div>
-                {done.has(item.id) ? (
+                {done.has(workKey(app.id, item.id)) ? (
                   <span className="shrink-0 text-footnote text-muted">{t("settings.library.bringIn.done")}</span>
                 ) : (
-                  <Button size="sm" variant="secondary" disabled={busy.has(item.id)} onClick={() => void bringIn(item)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={running.has(workKey(app.id, item.id))}
+                    onClick={() => void bringIn(item)}
+                  >
                     {t("settings.library.bringIn.action")}
                   </Button>
                 )}

@@ -146,7 +146,7 @@ export function parseHidden(raw: string | null): ReadonlySet<string> {
 }
 
 // A set of app ids kept in this browser's storage, shared by every component that reads it.
-function storedIds(key: string) {
+export function storedIds(key: string) {
   const listeners = new Set<() => void>();
   let raw: string | null = null;
   let ids: ReadonlySet<string> = new Set();
