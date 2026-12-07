@@ -19,6 +19,16 @@ const SCENES = [
     name: "signed-in",
     status: { available: true, connected: true, username: "a_very_long_inaturalist_username_for_layout_checks" },
   },
+  // iNaturalist turned the saved sign-in away: the page and Settings ask for a fresh one.
+  {
+    name: "sign-in-lost",
+    status: {
+      available: true,
+      connected: true,
+      username: "a_very_long_inaturalist_username_for_layout_checks",
+      signInLost: true,
+    },
+  },
 ];
 const SIZES = [
   { width: 1024, height: 700 },
