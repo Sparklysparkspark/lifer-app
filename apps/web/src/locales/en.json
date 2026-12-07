@@ -2337,7 +2337,7 @@
     },
     "setup": {
       "background": "Continue in the background",
-      "description": "Your collection opens as soon as {country} is ready. The rest carries on in the background.",
+      "description": "The last step opens as soon as {country} is ready. The rest carries on in the background.",
       "title": "Setting up your collection"
     },
     "stepOf": "Step {step} of {total}",
