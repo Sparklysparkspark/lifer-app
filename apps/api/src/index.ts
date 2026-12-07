@@ -65,6 +65,7 @@ import { LibraryFolderUnavailableError, watchLibraryFolder } from "@lifer/core/l
 import { startWatchedFolders } from "./library/watchedFolders.js";
 import { startFilingQueue } from "./uploads/filingQueue.js";
 import { pumpInPlace, resumeLibraryJobs, startLibraryRescan } from "./library/routes.js";
+import { applyAfterImport } from "./integrations/lightroom/routes.js";
 import { resumeFolderJobs } from "./imports/importJobs.js";
 import { startSetAsideRetries } from "./library/setAside.js";
 import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
@@ -299,10 +300,13 @@ if (SINGLE_USER_MODE) startWatchedFolders();
 // Files waiting for a drive move onto it once it is connected.
 startFilingQueue();
 // Imports cut short by a quit carry on (paused ones stay paused), then setup's kept folders still to
-// import, once the species lists are in.
+// import, once the species lists are in, and a Lightroom catalogue's marks after its photos.
 void Promise.all([resumeFolderJobs(), resumeLibraryJobs()])
   .catch((err: unknown) => app.log.warn({ err }, "Couldn't carry on with the imports running at quit"))
-  .finally(pumpInPlace);
+  .finally(() => {
+    pumpInPlace();
+    void applyAfterImport();
+  });
 // The first start after merging the library into another library's folder imports that one's photos.
 if (SINGLE_USER_MODE && readLocalSettings().scanLibraryOnStart) {
   void getOrCreateLocalUser()

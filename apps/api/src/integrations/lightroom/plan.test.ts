@@ -71,6 +71,21 @@ describe("planEdits", () => {
 });
 
 describe("buildPreview", () => {
+  it("counts what the catalogue holds when none of its photos are in Lifer yet", () => {
+    const none = { captureId: null, current: null };
+    const cs = set(
+      [
+        photo({ ...none, path: "/p/2024/a.jpg", rating: 3, flag: "pick", keywords: ["Heron"], lat: 1, lon: 2 }),
+        photo({ ...none, path: "/p/2024/b.jpg", rating: 5 }),
+        photo({ ...none, path: "/p/2025/c.jpg" }),
+      ],
+      { albums: [{ name: "Pond", path: [], captureIds: [], missing: 2, rules: null }] },
+    );
+    const p = buildPreview(cs);
+    expect(p.matched).toBe(0);
+    expect(p.holds).toEqual({ folders: 2, ratings: 2, flags: 1, keywords: 1, locations: 1, albums: 1 });
+  });
+
   it("counts conflicts apart from changes and reports what has nowhere to go", () => {
     const cs = set(
       [

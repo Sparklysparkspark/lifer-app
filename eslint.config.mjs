@@ -86,6 +86,7 @@ export default tseslint.config(
       "apps/api/src/integrations/immich/sync.ts",
       "apps/api/src/integrations/lightroom/apply.ts",
       "apps/api/src/integrations/lightroom/catalog.ts",
+      "apps/api/src/integrations/lightroom/plugin.ts",
       "apps/api/src/lib/atomicWrite.ts",
       "apps/api/src/lib/fsCleanup.ts",
       "apps/api/src/lib/libraryRecords.ts",

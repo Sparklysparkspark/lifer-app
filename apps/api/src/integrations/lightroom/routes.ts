@@ -1,6 +1,9 @@
 // Settings > Import > Lightroom Classic catalogue: read it into a preview, then apply the chosen
 // kinds in the background. Desktop only: the catalogue is a file on the user's own computer.
 import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
@@ -13,11 +16,13 @@ import { Nullable, Ok, Open, Uuid, replies, withSchemas } from "../../lib/schema
 import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./apply.js";
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
+import { inPlacePending, queueInPlace } from "../../library/routes.js";
 import { readCatalog, readCatalogTree } from "./catalog.js";
+import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { ChangeSet, Scope } from "./types.js";
 
-type Read = { path: string; preview: Preview };
+type Read = { path: string; preview: Preview & { offlineFolders: string[] } };
 
 const readJob = createJob<Read, { processed: number | null }>("lightroom-read", { processed: null });
 const applyJob = createJob<ApplyResult, { processed: number | null }>("lightroom-apply", { processed: null });
@@ -63,6 +68,58 @@ const Tree = Type.Object({
 const scopeKey = (userId: string, file: string) => `lightroom_scope:${userId}:${file.toLowerCase()}`;
 const savedScope = (userId: string, file: string) => getInstallSetting<Scope>(pool, scopeKey(userId, file));
 
+// "Import everything": the catalogue whose marks follow once its folders are imported. Kept on
+// disk, so a restart mid-import still applies them.
+const FOLLOW_UP = "lightroom_import_all";
+type FollowUp = { userId: string; path: string; at: number };
+const FOLLOW_UP_POLL_MS = 3000;
+let following: Promise<void> | null = null;
+
+/** Applies every kind of mark, Lifer's values winning, once the queued folders are in. Called when
+ *  an import starts and at startup; one waiter at a time. */
+export function applyAfterImport(): Promise<void> {
+  following ??= (async () => {
+    try {
+      for (;;) {
+        const next = await getInstallSetting<FollowUp>(pool, FOLLOW_UP);
+        if (!next) return;
+        if (
+          (await inPlacePending(next.userId)) ||
+          readJob.status.running ||
+          applyJob.status.running ||
+          inBothJob.status.running
+        ) {
+          await sleep(FOLLOW_UP_POLL_MS);
+          continue;
+        }
+        if (existsSync(next.path))
+          applyJob.start(async (ctx) => {
+            ctx.update({ phase: "reading" });
+            const changes = await readCatalog(next.path, next.userId, await savedScope(next.userId, next.path));
+            cached = null;
+            return applyChangeSet(ctx, next.userId, changes, new Set(GROUPS), false);
+          });
+        else log.warn("[lightroom] the catalogue is gone, so its marks weren't applied");
+        await applyJob.settled();
+        // A newer import started meanwhile keeps its own follow-up.
+        if ((await getInstallSetting<FollowUp>(pool, FOLLOW_UP))?.at === next.at)
+          await setInstallSetting(pool, FOLLOW_UP, null);
+      }
+    } catch (err) {
+      log.warn({ err }, "[lightroom] couldn't apply the catalogue after its import");
+    } finally {
+      following = null;
+    }
+  })();
+  return following;
+}
+
+const isFolder = (p: string) =>
+  stat(p).then(
+    (st) => st.isDirectory(),
+    () => false,
+  );
+
 function catalogPath(raw: string): string | null {
   const file = assertAllowedPath(raw);
   return file.toLowerCase().endsWith(".lrcat") && existsSync(file) ? file : null;
@@ -106,8 +163,10 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         const changes = await readCatalog(file, userId, scope);
         await checkCopies(ctx, userId, changes);
         cached = { path: file, userId, changes };
+        const offlineFolders: string[] = [];
+        for (const f of changes.addFolders) if (!(await isFolder(f))) offlineFolders.push(f);
         // The path as chosen, which the page matches on: `file` is resolved (macOS's /var is /private/var).
-        return { path: request.body.path, preview: buildPreview(changes) };
+        return { path: request.body.path, preview: { ...buildPreview(changes), offlineFolders } };
       });
       if (!started) return reply.code(409).send({ error: "A catalogue is already being read" });
       return { ok: true };
@@ -152,6 +211,90 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   app.get("/lightroom/apply", { ...guard, schema: { response: replies(Job) } }, async () => applyJob.status);
+
+  app.post(
+    "/lightroom/import-all",
+    {
+      ...guard,
+      schema: {
+        description:
+          "Imports the catalogue's folders where they are, once the species lists are in, then applies every kind of mark (Lifer's values win). Survives a restart",
+        body: Type.Object(
+          {
+            path: Type.String({ minLength: 1 }),
+            folders: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 10_000 }),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const file = catalogPath(request.body.path);
+      if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
+      const userId = request.user!.id;
+      const folders: string[] = [];
+      for (const folder of request.body.folders) {
+        if (!path.isAbsolute(folder)) return reply.code(400).send({ error: "Pick a folder" });
+        const allowed = assertAllowedPath(folder);
+        // A folder on a drive that isn't connected is left for later rather than waited on.
+        if (await isFolder(allowed)) folders.push(allowed);
+      }
+      if (folders.length === 0)
+        return reply
+          .code(400)
+          .send({ error: "None of the catalogue's folders are there. Connect the drive that holds them." });
+      await setInstallSetting(pool, FOLLOW_UP, { userId, path: file, at: Date.now() } satisfies FollowUp);
+      await queueInPlace(userId, folders);
+      void applyAfterImport();
+      return { ok: true };
+    },
+  );
+
+  app.get(
+    "/lightroom/import-all",
+    {
+      ...guard,
+      schema: {
+        response: replies(
+          Type.Object({ waiting: Type.Boolean({ description: "Marks still to apply once the photos are in" }) }),
+        ),
+      },
+    },
+    async (request) => ({
+      waiting: (await getInstallSetting<FollowUp>(pool, FOLLOW_UP))?.userId === request.user!.id,
+    }),
+  );
+
+  app.get(
+    "/lightroom/plugin",
+    {
+      ...guard,
+      schema: {
+        response: replies(
+          Type.Object({
+            available: Type.Boolean({
+              description: "False on Linux, without Lightroom Classic, or with no plugin bundled",
+            }),
+            installed: Type.Union([Type.Literal("none"), Type.Literal("older"), Type.Literal("current")]),
+            folder: Nullable(Type.String()),
+          }),
+        ),
+      },
+    },
+    async () => pluginState(),
+  );
+
+  app.post("/lightroom/plugin", { ...guard, schema: { response: replies(Ok) } }, async (_request, reply) => {
+    try {
+      await installPlugin();
+    } catch (err) {
+      if (err instanceof PluginFolderError) return reply.code(409).send({ error: err.message });
+      throw err;
+    }
+    log.info("Installed the Lightroom Classic plugin");
+    return { ok: true };
+  });
 
   app.post(
     "/lightroom/in-both",

@@ -32,6 +32,13 @@ vi.mock("../../auth/session.js", async (importOriginal) => ({
   },
 }));
 
+// The folder import itself is the library's; here it reports pending a set number of times.
+const inPlace = vi.hoisted(() => ({ pending: 0, queued: [] as string[][] }));
+vi.mock("../../library/routes.js", () => ({
+  queueInPlace: async (_userId: string, folders: string[]) => void inPlace.queued.push(folders),
+  inPlacePending: async () => inPlace.pending-- > 0,
+}));
+
 // Two years of folders beside the pond, and a People collection; Pond also holds a bird photo.
 const MORE = `
   INSERT INTO AgLibraryFolder VALUES (2, '', 1), (3, '2025/Animals/', 1), (4, '2025/Animals/birds/', 1), (5, '2025/people/', 1);
@@ -150,6 +157,7 @@ describe.skipIf(!url)("readCatalog", () => {
     await app?.close();
     if (db) {
       await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_scope:${USER}:%`]);
+      await db.query(`DELETE FROM install_settings WHERE key = 'lightroom_import_all'`);
       await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
       await db.end();
@@ -448,6 +456,52 @@ describe.skipIf(!url)("readCatalog", () => {
       rmSync(link);
     }
   });
+
+  it("imports the folders, then applies every mark once they're in, after a restart too", async () => {
+    const file = path.join(dir, "all.lrcat");
+    build(file);
+    const verdict = async () =>
+      (
+        await db.query<{ cull_verdict: string | null; quality_rating: number | null }>(
+          `SELECT cull_verdict, quality_rating FROM captures WHERE id = $1`,
+          [capture2],
+        )
+      ).rows[0];
+    const gone = path.join(dir, "unplugged");
+    expect((await call("POST", "/api/lightroom/import-all", { path: file, folders: [gone] })).statusCode).toBe(400);
+
+    inPlace.pending = 1;
+    inPlace.queued = [];
+    expect((await call("POST", "/api/lightroom/import-all", { path: file, folders: [dir, gone] })).statusCode).toBe(
+      200,
+    );
+    expect(inPlace.queued).toEqual([[dir]]);
+    expect((await call("GET", "/api/lightroom/import-all")).json()).toEqual({ waiting: true });
+    // Nothing applied while the import is still going.
+    expect((await verdict()).cull_verdict).toBeNull();
+    const { applyAfterImport } = await import("./routes.js");
+    await applyAfterImport();
+    expect((await call("GET", "/api/lightroom/import-all")).json()).toEqual({ waiting: false });
+    const status = (await call("GET", "/api/lightroom/apply")).json();
+    expect(status.error).toBeNull();
+    // Lightroom's reject lands; capture1's own rating (2) wins over Lightroom's 5.
+    expect((await verdict()).cull_verdict).toBe("reject");
+    expect(
+      (await db.query(`SELECT quality_rating FROM captures WHERE id = $1`, [capture1])).rows[0].quality_rating,
+    ).toBe(2);
+    expect((await call("POST", "/api/lightroom/undo")).statusCode).toBe(200);
+    expect((await verdict()).cull_verdict).toBeNull();
+
+    // As after a restart: the follow-up was saved, and starting again applies it.
+    await db.query(
+      `INSERT INTO install_settings (key, value) VALUES ('lightroom_import_all', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify({ userId: USER, path: file, at: 1 })],
+    );
+    await applyAfterImport();
+    expect((await verdict()).cull_verdict).toBe("reject");
+    expect((await call("POST", "/api/lightroom/undo")).statusCode).toBe(200);
+  }, 30_000);
 
   it("reads a 100,000-photo catalogue well inside a minute", async () => {
     const file = path.join(dir, "big.lrcat");

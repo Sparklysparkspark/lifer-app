@@ -643,6 +643,24 @@ async function nextInPlace(): Promise<boolean> {
   return true;
 }
 
+/** Queues folders to import where they are once the species lists are in (setup's kept folders,
+ *  a Lightroom catalogue's). Callers check each is an allowed folder first. */
+export async function queueInPlace(userId: string, folders: string[]): Promise<void> {
+  for (const folder of new Set(folders))
+    await pool.query(`INSERT INTO in_place_imports (user_id, folder) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+      userId,
+      folder,
+    ]);
+  pumpInPlace();
+}
+
+/** True while this user's queued folders are still waiting or a library import is running. */
+export async function inPlacePending(userId: string): Promise<boolean> {
+  if (reimportJob.status.running) return true;
+  const { rows } = await pool.query(`SELECT 1 FROM in_place_imports WHERE user_id = $1 LIMIT 1`, [userId]);
+  return rows.length > 0;
+}
+
 /** Imports the kept folders still waiting; also on startup, to carry on after a restart. */
 export function pumpInPlace(): void {
   if (inPlaceTimer) return;
@@ -944,12 +962,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         if (!(await isDirectory(allowed))) return reply.code(400).send({ error: "That folder isn't there any more" });
         folders.push(allowed);
       }
-      for (const folder of new Set(folders))
-        await pool.query(`INSERT INTO in_place_imports (user_id, folder) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
-          userId,
-          folder,
-        ]);
-      pumpInPlace();
+      await queueInPlace(userId, folders);
       return { ok: true };
     },
   );

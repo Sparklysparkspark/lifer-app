@@ -491,6 +491,12 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       });
     }
 
+    // Unscoped, each photo imports from its Lightroom root folder, so a deep tree is one import.
+    const roots =
+      scoped?.folders ??
+      (db.prepare(`SELECT absolutePath FROM AgLibraryRootFolder`).all() as { absolutePath: string | null }[]).flatMap(
+        (r) => (r.absolutePath ? [r.absolutePath] : []),
+      );
     const { albums, unmapped } = mapCollections(loaded, byImage, scoped !== null);
     // Photos a folder import left out as not wildlife, and their RAWs, aren't waiting to be added.
     const leftOut = await leftOutStems(userId);
@@ -501,7 +507,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       albums,
       unmapped,
       notInLifer: waiting,
-      addFolders: foldersToAdd(waiting, scoped?.folders ?? []),
+      addFolders: foldersToAdd(waiting, roots),
       noWildlife: notInLifer.length - waiting.length,
       total: photos.length,
     };

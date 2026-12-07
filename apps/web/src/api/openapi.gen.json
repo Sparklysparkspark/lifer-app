@@ -20033,6 +20033,89 @@
         }
       }
     },
+    "/lightroom/import-all": {
+      "post": {
+        "summary": "POST /lightroom/import-all",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path", "folders"],
+                "properties": {
+                  "path": { "type": "string", "minLength": 1 },
+                  "folders": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 1,
+                    "maxItems": 10000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "get": {
+        "summary": "GET /lightroom/import-all",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["waiting"],
+                  "properties": {
+                    "waiting": { "type": "boolean", "description": "Marks still to apply once the photos are in" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/lightroom/in-both": {
       "post": {
         "summary": "POST /lightroom/in-both",
@@ -20136,6 +20219,79 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/lightroom/plugin": {
+      "get": {
+        "summary": "GET /lightroom/plugin",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["available", "installed", "folder"],
+                  "properties": {
+                    "available": {
+                      "type": "boolean",
+                      "description": "False on Linux, without Lightroom Classic, or with no plugin bundled"
+                    },
+                    "installed": {
+                      "anyOf": [
+                        { "type": "string", "const": "none" },
+                        { "type": "string", "const": "older" },
+                        { "type": "string", "const": "current" }
+                      ]
+                    },
+                    "folder": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "post": {
+        "summary": "POST /lightroom/plugin",
+        "tags": ["lightroom"],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -24272,6 +24428,36 @@
           "200": {
             "description": "The file",
             "content": { "image/jpeg": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/photos/{id}/large": {
+      "get": {
+        "summary": "Phone showcase image, 4,096px long edge (WebP)",
+        "description": "Made from the original, never larger than it. 409 when its drive is not connected and no copy was made before, 404 when there is nothing to make it from.",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.read",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": { "image/webp": { "schema": { "type": "string", "format": "binary" } } }
           },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",

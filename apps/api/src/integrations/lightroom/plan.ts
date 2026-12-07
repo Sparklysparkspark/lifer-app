@@ -49,6 +49,8 @@ export interface Preview {
   noWildlife: number;
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
+  /** What the catalogue holds across every photo in scope, in Lifer or not: photos with each mark. */
+  holds: { folders: number; ratings: number; flags: number; keywords: number; locations: number; albums: number };
   /** Colour labels and captions are in the catalogue but have nowhere to go in Lifer. */
   leftOut: { labels: number; captions: number };
 }
@@ -179,6 +181,14 @@ export function buildPreview(cs: ChangeSet): Preview {
       row("smartAlbums", albumRows(true)),
     ],
     unmapped: cs.unmapped,
+    holds: {
+      folders: new Set(cs.photos.map((p) => p.path.replace(/[\\/][^\\/]*$/, ""))).size,
+      ratings: cs.photos.filter((p) => p.rating != null).length,
+      flags: cs.photos.filter((p) => p.flag).length,
+      keywords: cs.photos.filter((p) => p.keywords.length > 0).length,
+      locations: cs.photos.filter((p) => p.lat != null && p.lon != null).length,
+      albums: cs.albums.length,
+    },
     leftOut: {
       labels: here.filter((p) => p.label).length,
       captions: here.filter((p) => p.caption).length,
