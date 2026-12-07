@@ -191,7 +191,14 @@ export async function originalsRoutes(fastify: FastifyInstance): Promise<void> {
           },
           { additionalProperties: false },
         ),
-        response: replies(Type.Object({ paths: Type.Array(Type.String()) })),
+        response: replies(
+          Type.Object({
+            paths: Type.Array(Type.String()),
+            missingDrives: Type.Array(Type.String(), {
+              description: "Names of the drives holding photos that couldn't open because they aren't connected",
+            }),
+          }),
+        ),
       },
     },
     async (request) => {
@@ -206,11 +213,13 @@ export async function originalsRoutes(fastify: FastifyInstance): Promise<void> {
         [request.body.captureIds ?? [], request.body.photoIds ?? [], request.user!.id, request.body.edited === true],
       );
       const paths: string[] = [];
+      const missingDrives = new Set<string>();
       for (const row of res.rows) {
         const resolved = await resolveOriginalPath(row);
         if (resolved.connected && resolved.path && existsSync(resolved.path)) paths.push(resolved.path);
+        else if (!resolved.connected && resolved.volumeLabel) missingDrives.add(resolved.volumeLabel);
       }
-      return { paths };
+      return { paths, missingDrives: [...missingDrives] };
     },
   );
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { api } from "../api/client";
+import { formatList } from "../lib/format";
 import { tauriInvoke } from "../lib/tauri";
 import { useDeploymentMode } from "./useDeploymentMode";
 import { useToast } from "./useToast";
@@ -34,6 +36,34 @@ export function orderEditors(editors: PhotoEditor[], chosen: string | null): Pho
 /** Photos to open: a photo id is one exact version, a capture id the photo it shows. `edited`
  *  opens the edited file of a photo that also has a RAW, rather than the RAW. */
 export type EditorTargets = ({ captureIds: string[] } | { photoIds: string[] }) & { edited?: boolean };
+
+/** The most photos one "Open in" opens, the API's cap, so a huge selection can't flood the editor. */
+export const MAX_OPEN = 200;
+
+/** What to tell the user when not every photo opened, or null when they all did. */
+export function openInOutcome(
+  t: TFunction,
+  editor: string,
+  r: { asked: number; opened: number; missingDrives: string[] },
+): { tone: "error" | "info"; text: string } | null {
+  const notOpened = r.asked - r.opened;
+  if (notOpened <= 0) return null;
+  const over = Math.max(0, r.asked - MAX_OPEN);
+  const missed = notOpened - over;
+  const drives = formatList(r.missingDrives.map((d) => `"${d}"`));
+  if (r.opened === 0 && over === 0)
+    return {
+      tone: "error",
+      text: drives
+        ? t("openIn.connectDrive", { drives, count: r.asked })
+        : t("openIn.notFound", { count: r.asked, name: editor }),
+    };
+  const parts = [t("openIn.partial", { opened: r.opened, total: r.asked, name: editor })];
+  if (missed > 0)
+    parts.push(drives ? t("openIn.onDrive", { drives, count: missed }) : t("openIn.missing", { count: missed }));
+  if (over > 0) parts.push(t("openIn.limit", { max: MAX_OPEN }));
+  return { tone: "info", text: parts.join(" ") };
+}
 
 /** Editors installed on this computer, the chosen one first, and a way to open photos' files in
  *  one. Empty on a server or in a browser, where the files aren't on this computer; also empty
@@ -106,11 +136,19 @@ export function useOpenInEditors(): {
     (editor: PhotoEditor, targets: EditorTargets) => {
       const invoke = tauriInvoke();
       if (!invoke) return;
+      const ids = "captureIds" in targets ? targets.captureIds : targets.photoIds;
+      const first = ids.slice(0, MAX_OPEN);
+      const body =
+        "captureIds" in targets
+          ? { captureIds: first, edited: targets.edited }
+          : { photoIds: first, edited: targets.edited };
       void api
-        .post("/originals/editor-paths", targets)
-        .then(({ paths }) => {
-          if (paths.length === 0) throw new Error("none");
-          return invoke("open_in", { editorId: editor.id, paths });
+        .post("/originals/editor-paths", body)
+        .then(async ({ paths, missingDrives }) => {
+          if (paths.length > 0) await invoke("open_in", { editorId: editor.id, paths });
+          const outcome = openInOutcome(t, editor.name, { asked: ids.length, opened: paths.length, missingDrives });
+          if (outcome?.tone === "error") toast.error(outcome.text);
+          else if (outcome) toast.show(outcome.text, { tone: "info", durationMs: null });
         })
         .catch(() => toast.error(t("openIn.failed", { name: editor.name })));
     },

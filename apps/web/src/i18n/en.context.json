@@ -1111,6 +1111,12 @@
   "openIn": {
     "item": "Menu item (desktop app): open the photo file in an installed photo editor. {name} is the editor, like Photoshop.",
     "failed": "Error toast. {name} is the editor, like Photoshop.",
+    "connectDrive": "Error toast when none of the photos could open because their drive isn't connected. {drives} is one or more quoted drive names, like \"Photos SSD\" and \"Backup\".",
+    "notFound": "Error toast when none of the photos' files could be found. {name} is the editor, like Photoshop.",
+    "partial": "Toast when only some photos opened in an editor; a reason follows. {name} is the editor, like Photoshop.",
+    "onDrive": "Follows openIn.partial: why the rest didn't open. {count} is a number of photos; {drives} is one or more quoted drive names.",
+    "missing": "Follows openIn.partial: why the rest didn't open. {count} is a number of photos.",
+    "limit": "Follows openIn.partial when more photos were selected than Lifer opens at once. {max} is a number, like 200.",
     "edited": "Menu item (desktop app) for a photo with a RAW and an edited file: open the edited file, not the RAW. {name} is the editor.",
     "with": "Menu item (desktop app): open the photo in another installed editor than the chosen one. {name} is the editor, like darktable.",
     "fallback": "Info toast when the editor chosen in Settings was uninstalled. {name} is the editor used instead.",

@@ -2780,6 +2780,12 @@
     "edited": "Open edited file in {name}",
     "with": "Open with {name}",
     "failed": "Couldn't open the photo in {name}",
+    "connectDrive": "Connect {drives} to open {count, plural, one {this photo} other {these photos}}.",
+    "notFound": "{count, plural, one {This photo's file couldn't be found, so it can't open in {name}.} other {These photos' files couldn't be found, so they can't open in {name}.}}",
+    "partial": "{total, plural, one {Opened {opened, number} of # photo in {name}.} other {Opened {opened, number} of # photos in {name}.}}",
+    "onDrive": "{count, plural, one {# is on a drive that isn't connected:} other {# are on a drive that isn't connected:}} {drives}.",
+    "missing": "{count, plural, one {# photo's file couldn't be found.} other {# photos' files couldn't be found.}}",
+    "limit": "{max, plural, other {Lifer opens up to # photos at a time.}}",
     "fallback": "The photo editor you chose isn't on this computer anymore, so photos open in {name}. Choose another in Settings > General.",
     "pickFailed": "Couldn't use that app. Choose another one."
   },

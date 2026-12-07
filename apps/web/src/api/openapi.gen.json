@@ -3882,7 +3882,7 @@
                 "required": ["mode"],
                 "properties": {
                   "mode": { "enum": ["check", "send"] },
-                  "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 20000 },
+                  "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" } },
                   "albumId": { "type": "string", "format": "uuid" }
                 },
                 "additionalProperties": false
@@ -4236,6 +4236,70 @@
         }
       }
     },
+    "/assistant/key": {
+      "post": {
+        "summary": "POST /assistant/key",
+        "tags": ["assistant"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["token"], "properties": { "token": { "type": "string" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/assistant/script": {
+      "get": {
+        "summary": "GET /assistant/script",
+        "tags": ["assistant"],
+        "parameters": [],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": {} } } },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/assistant/setup": {
       "get": {
         "summary": "GET /assistant/setup",
@@ -4248,11 +4312,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["available", "command", "script", "url"],
+                  "required": ["available", "download", "command", "script", "url"],
                   "properties": {
                     "available": {
                       "type": "boolean",
                       "description": "This install ships the assistant server, so setup needs nothing else"
+                    },
+                    "download": {
+                      "type": "boolean",
+                      "description": "The assistant server file can be downloaded (GET /assistant/script)"
                     },
                     "command": {
                       "anyOf": [
@@ -23859,8 +23927,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["paths"],
-                  "properties": { "paths": { "type": "array", "items": { "type": "string" } } }
+                  "required": ["paths", "missingDrives"],
+                  "properties": {
+                    "paths": { "type": "array", "items": { "type": "string" } },
+                    "missingDrives": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "Names of the drives holding photos that couldn't open because they aren't connected"
+                    }
+                  }
                 }
               }
             }
