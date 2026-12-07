@@ -15849,7 +15849,10 @@
                           "type": "integer",
                           "description": "Photos brought in, including ones already in Lifer"
                         },
-                        "unrecognized": { "type": "integer", "description": "Photos waiting for a species" },
+                        "unrecognized": {
+                          "type": "integer",
+                          "description": "Photos waiting for a species, listed with the set-aside photos"
+                        },
                         "skipped": { "type": "integer", "description": "Videos and RAW files, not brought in" }
                       }
                     }

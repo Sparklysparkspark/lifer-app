@@ -1,10 +1,13 @@
 // Brings photos from the user's chosen Immich albums into Lifer by reference: the original stays in
 // Immich, Lifer keeps the capture and its derivatives. Each asset is looked at once (immich_assets);
 // a later sync reads only new assets, and unrecognized ones again when Immich's updated time moves.
+// Unrecognized ones also wait in set_aside_files, so the user can pick their species in Settings,
+// Library, and they're tried again when Lifer's matching or catalog improves (library/setAside.ts).
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";
 import { generateDerivatives } from "@lifer/core/uploads/image.js";
@@ -15,8 +18,9 @@ import { uploadTempDir } from "../../lib/uploadWorkDir.js";
 import { markCollected } from "../../lib/userSpecies.js";
 import { ensureDefaultCardCropLater } from "../../collection/defaultCardCrop.js";
 import { proposeIdentificationForFile } from "../../captures/identification.js";
+import { getAppliedCatalogVersion } from "../../species/catalogSeedUpdate.js";
 import { catchUpPhotoBackfills } from "../../species/embeddingBackfill.js";
-import { groupByScientificName, matchSpeciesByKeywords } from "../../species/matchByKeywords.js";
+import { MATCHER_VERSION, groupByScientificName, matchSpeciesByKeywords } from "../../species/matchByKeywords.js";
 import { matchSpeciesFromFilename } from "../../species/matchByFilename.js";
 import { insertCapture } from "../../uploads/captureRows.js";
 import { derivativeFiles, removeFiles, uploadTempPath } from "../../uploads/common.js";
@@ -28,7 +32,7 @@ import {
   readExifTags,
 } from "../../uploads/exif.js";
 import { computeContentHash } from "../../uploads/fileFingerprint.js";
-import { ImmichClient, type ImmichAsset } from "./client.js";
+import { ImmichClient, ImmichError, type ImmichAsset } from "./client.js";
 
 export interface ImmichLink {
   serverUrl: string;
@@ -109,6 +113,40 @@ export function syncJob(userId: string): Job<SyncResult> {
   return job;
 }
 
+// Albums chosen while a sync runs: synced again once it ends, so none waits for the next hour.
+const again = new Set<string>();
+
+/** Starts a sync for the user unless one is running, in which case another follows it. */
+export function requestSync(userId: string): void {
+  const job = syncJob(userId);
+  if (!job.start((ctx) => runSync(userId, ctx))) {
+    again.add(userId);
+    return;
+  }
+  void job.settled().then(() => {
+    if (again.delete(userId)) requestSync(userId);
+  });
+}
+
+/** One sync for each linked user with albums chosen. An offline Immich only leaves its error on
+ *  the link: nothing already brought in is hidden or removed. */
+export async function syncAllLinked(): Promise<void> {
+  const users = await pool.query<{ user_id: string }>(
+    `SELECT user_id FROM immich_links WHERE cardinality(album_ids) > 0`,
+  );
+  for (const { user_id } of users.rows) if (!syncJob(user_id).status.running) requestSync(user_id);
+}
+
+const SYNC_EVERY_MS = 60 * 60 * 1000;
+
+/** Syncs every linked Immich hourly, on a server only. */
+export function startImmichSync(): void {
+  if (SINGLE_USER_MODE) return;
+  const tick = () => void syncAllLinked().catch((err: unknown) => log.warn({ err }, "[immich] scheduled sync failed"));
+  setInterval(tick, SYNC_EVERY_MS).unref();
+  tick();
+}
+
 export async function runSync(userId: string, ctx: JobContext<SyncResult>): Promise<SyncResult> {
   const link = await loadLink(userId);
   if (!link) throw new Error("Link an Immich server first.");
@@ -136,8 +174,10 @@ export async function runSync(userId: string, ctx: JobContext<SyncResult>): Prom
       ctx.throwIfCancelled();
       ctx.update({ currentItem: asset.originalFileName });
       try {
-        const { outcome, captureId } = await importAsset(userId, client, asset, ctx.signal);
+        const { outcome, captureId, contentHash } = await importAsset(userId, client, asset, ctx.signal);
         await recordAsset(userId, asset, outcome, captureId);
+        if (outcome === "unrecognized" && contentHash) await setAside(userId, asset, contentHash);
+        else await forgetSetAside(userId, asset.id);
         result[outcome === "duplicate" ? "duplicates" : outcome]++;
       } catch (err) {
         if (ctx.signal.aborted || (err as { code?: string }).code === "disk_full") throw err;
@@ -171,12 +211,101 @@ async function recordAsset(userId: string, a: ImmichAsset, outcome: Outcome, cap
   );
 }
 
+async function setAside(userId: string, a: ImmichAsset, contentHash: string): Promise<void> {
+  await forgetSetAside(userId, a.id);
+  const catalog = await getAppliedCatalogVersion(pool);
+  const insert = (label: string) =>
+    pool.query(
+      `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option,
+         matcher_version, catalog_version, immich_asset_id)
+       VALUES ($1, $2, $3, $4, 'unrecognized', false, true, 'skip', $5, $6, $7)
+       ON CONFLICT (user_id, path) DO NOTHING`,
+      [userId, label, `immich:${userId}`, contentHash, MATCHER_VERSION, catalog, a.id],
+    );
+  // Shown as Immich/<file name>; two assets with one name tell apart by their id.
+  const { name, ext } = path.parse(a.originalFileName);
+  if ((await insert(`Immich/${a.originalFileName}`)).rowCount === 0)
+    await insert(`Immich/${name} ${a.id.slice(0, 8)}${ext}`);
+}
+
+async function forgetSetAside(userId: string, assetId: string): Promise<void> {
+  await pool.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND immich_asset_id = $2`, [userId, assetId]);
+}
+
+/** Whether the user's Immich answers now: an unplugged drive's counterpart for set-aside retries. */
+export async function immichReachable(userId: string): Promise<boolean> {
+  const link = await loadLink(userId);
+  if (!link) return false;
+  return new ImmichClient(link.serverUrl, link.apiKey).version().then(
+    () => true,
+    () => false,
+  );
+}
+
+export async function immichThumbnail(userId: string, assetId: string): Promise<{ type: string; body: Buffer } | null> {
+  const link = await loadLink(userId);
+  if (!link) return null;
+  return new ImmichClient(link.serverUrl, link.apiKey).thumbnail(assetId).catch(() => null);
+}
+
+/** Tries a set-aside Immich photo again, as the species the user picked when given. "waiting"
+ *  while Immich can't be reached; "gone" (and forgotten) once Immich no longer has it. */
+export async function retryImmichAsset(
+  userId: string,
+  assetId: string,
+  label: string,
+  forcedSpeciesId: string | null,
+): Promise<"recovered" | "unrecognized" | "waiting" | "gone"> {
+  const link = await loadLink(userId);
+  if (!link) return "waiting";
+  const client = new ImmichClient(link.serverUrl, link.apiKey);
+  const file = await uploadTempPath(label);
+  try {
+    try {
+      await client.downloadOriginal(assetId, file);
+    } catch (err) {
+      if (!(err instanceof ImmichError)) throw err;
+      if (err.status === 404) {
+        await forgetSetAside(userId, assetId);
+        return "gone";
+      }
+      // Unreachable waits; any other answer is a real failure, tried again after the next change.
+      if (err.status === null) return "waiting";
+      throw err;
+    }
+    const contentHash = await computeContentHash(file);
+    const existing = await pool.query<{ id: string }>(
+      `SELECT id FROM captures_all WHERE user_id = $1 AND fingerprint = $2 LIMIT 1`,
+      [userId, contentHash],
+    );
+    const captureId =
+      existing.rows[0]?.id ?? (await fileAsCapture(userId, file, path.basename(label), contentHash, forcedSpeciesId));
+    if (!captureId) {
+      // Not again until the matching or the catalog changes.
+      await pool.query(
+        `UPDATE set_aside_files SET matcher_version = $3, catalog_version = $4, last_tried_at = now()
+          WHERE user_id = $1 AND immich_asset_id = $2`,
+        [userId, assetId, MATCHER_VERSION, await getAppliedCatalogVersion(pool)],
+      );
+      return "unrecognized";
+    }
+    await pool.query(
+      `UPDATE immich_assets SET outcome = $3, capture_id = $4 WHERE user_id = $1 AND immich_asset_id = $2`,
+      [userId, assetId, existing.rows[0] ? "duplicate" : "imported", captureId],
+    );
+    await forgetSetAside(userId, assetId);
+    return "recovered";
+  } finally {
+    await rm(file, { force: true });
+  }
+}
+
 async function importAsset(
   userId: string,
   client: ImmichClient,
   asset: ImmichAsset,
   signal: AbortSignal,
-): Promise<{ outcome: Outcome; captureId: string | null }> {
+): Promise<{ outcome: Outcome; captureId: string | null; contentHash?: string }> {
   // shortcut: videos and RAW originals are skipped; bring them in once Lifer reads RAW previews from Immich.
   if (asset.type !== "IMAGE" || asset.isTrashed) return { outcome: "skipped", captureId: null };
 
@@ -199,29 +328,36 @@ async function importAsset(
     );
     if (existing.rows[0]) return { outcome: "duplicate", captureId: existing.rows[0].id };
     const captureId = await fileAsCapture(userId, file, asset.originalFileName, contentHash);
-    return captureId ? { outcome: "imported", captureId } : { outcome: "unrecognized", captureId: null };
+    return captureId ? { outcome: "imported", captureId } : { outcome: "unrecognized", captureId: null, contentHash };
   } finally {
     await rm(file, { force: true });
   }
 }
 
 /** The library reimport's species matching (keywords, then file name, then a confident suggestion),
- *  and its rows, without an originals row: the original lives in Immich. Null when unrecognized. */
+ *  or the species the user picked, and its rows, without an originals row: the original lives in
+ *  Immich. Null when unrecognized. */
 async function fileAsCapture(
   userId: string,
   file: string,
   fileName: string,
   contentHash: string,
+  forcedSpeciesId: string | null = null,
 ): Promise<string | null> {
   const tags = await readExifTags(file);
   const exif = await extractExif(file, tags);
-  const keywords = await extractKeywordsWithSidecar(file, tags);
-  let matches = [
-    ...(await matchSpeciesByKeywords(pool, keywords)),
-    ...(await matchSpeciesFromFilename(pool, path.basename(fileName, path.extname(fileName)))),
-  ];
+  let matches = forcedSpeciesId
+    ? (
+        await pool.query(`SELECT id, scientific_name, common_name, taxon_class, family FROM species WHERE id = $1`, [
+          forcedSpeciesId,
+        ])
+      ).rows
+    : [
+        ...(await matchSpeciesByKeywords(pool, await extractKeywordsWithSidecar(file, tags))),
+        ...(await matchSpeciesFromFilename(pool, path.basename(fileName, path.extname(fileName)))),
+      ];
   let filing: Awaited<ReturnType<typeof proposeIdentificationForFile>> = null;
-  if (matches.length === 0) {
+  if (matches.length === 0 && !forcedSpeciesId) {
     filing = await proposeIdentificationForFile(userId, file, exif.lat, exif.lon, exif.takenAt);
     if (filing) {
       const res = await pool.query(

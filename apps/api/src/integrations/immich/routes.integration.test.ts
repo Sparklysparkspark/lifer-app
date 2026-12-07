@@ -53,13 +53,23 @@ describe.skipIf(!url)("immich routes", () => {
   const call = (method: "GET" | "POST" | "PUT" | "DELETE", route: string, payload?: object) =>
     app.inject({ method, url: `/api${route}`, payload, cookies: { [cookieName]: TOKEN } });
 
+  // Until no sync runs, including one queued behind another.
+  async function settle() {
+    const { syncJob } = await import("./sync.js");
+    do {
+      await syncJob(USER).settled();
+      await new Promise((r) => setImmediate(r));
+    } while (syncJob(USER).status.running);
+    return { ...(await call("GET", "/immich/status")).json(), job: (await call("GET", "/immich/sync/status")).json() };
+  }
+
   async function syncAndWait() {
     const started = await call("POST", "/immich/sync");
     expect(started.statusCode).toBe(202);
-    const { syncJob } = await import("./sync.js");
-    await syncJob(USER).settled();
-    return { ...(await call("GET", "/immich/status")).json(), job: (await call("GET", "/immich/sync/status")).json() };
+    return settle();
   }
+
+  const albumReads = () => calls.filter((c) => c.path === `/api/albums/${ALBUM}`).length;
 
   beforeAll(async () => {
     dataDir = mkdtempSync(path.join(tmpdir(), "lifer-immich-"));
@@ -149,12 +159,13 @@ describe.skipIf(!url)("immich routes", () => {
     expect(albums.map((a: { name: string }) => a.name)).toEqual(["Birds 2024", "Family"]);
   });
 
-  it("brings in an album by reference, with duplicates and videos handled", async () => {
+  it("syncs as soon as albums are chosen, bringing in by reference with duplicates and videos handled", async () => {
     expect((await call("PUT", "/immich/settings", { albumIds: [ALBUM] })).statusCode).toBe(200);
-    const status = await syncAndWait();
+    const status = await settle();
     expect(status.job.error).toBeNull();
     expect(status.job.result).toMatchObject({ imported: 1, duplicates: 2, unrecognized: 1, skipped: 1, failed: 0 });
     expect(status.counts).toEqual({ imported: 3, unrecognized: 1, skipped: 1 });
+    expect(status.job.result.failed).toBe(0);
     expect(status.lastSyncAt).not.toBeNull();
 
     const links = (
@@ -209,10 +220,55 @@ describe.skipIf(!url)("immich routes", () => {
     for (const w of writes) expect(w.path).toMatch(/^\/api\/tags(\/[^/]+\/assets)?$/);
   });
 
+  it("lists a photo it couldn't name with the set-aside photos, and imports it as the species picked", async () => {
+    const row = (
+      await db.query(`SELECT id, path FROM set_aside_files WHERE user_id = $1 AND immich_asset_id = $2`, [
+        USER,
+        id("d"),
+      ])
+    ).rows[0];
+    expect(row.path).toBe("Immich/IMG_0001.jpg");
+    const { importAs } = await import("../../library/setAside.js");
+    expect(await importAs(USER, [row.id], SPECIES)).toBe(1);
+    const asset = (
+      await db.query(`SELECT outcome, capture_id FROM immich_assets WHERE user_id = $1 AND immich_asset_id = $2`, [
+        USER,
+        id("d"),
+      ])
+    ).rows[0];
+    expect(asset.outcome).toBe("imported");
+    expect(asset.capture_id).not.toBeNull();
+    expect((await call("GET", "/immich/status")).json().counts.unrecognized).toBe(0);
+  });
+
+  it("syncs every linked Immich on schedule, and queues one behind a running sync", async () => {
+    const { requestSync, syncAllLinked } = await import("./sync.js");
+    let before = albumReads();
+    await syncAllLinked();
+    await settle();
+    expect(albumReads()).toBe(before + 1);
+
+    before = albumReads();
+    requestSync(USER);
+    requestSync(USER);
+    await settle();
+    expect(albumReads()).toBe(before + 2);
+  });
+
+  it("keeps everything brought in when Immich can't be reached", async () => {
+    vi.mocked(fetch).mockRejectedValue(new TypeError("fetch failed"));
+    const { syncAllLinked } = await import("./sync.js");
+    await syncAllLinked();
+    const status = await settle();
+    vi.mocked(fetch).mockImplementation(fakeImmich as typeof fetch);
+    expect(status.lastError).toMatch(/Couldn't reach/);
+    expect(status.counts.imported).toBe(4);
+  });
+
   it("unlinks, keeping the photos already brought in", async () => {
     expect((await call("DELETE", "/immich/link")).statusCode).toBe(200);
     expect((await call("GET", "/immich/status")).json().linked).toBe(false);
     const count = await db.query(`SELECT count(*)::int AS n FROM captures_all WHERE user_id = $1`, [USER]);
-    expect(count.rows[0].n).toBe(2);
+    expect(count.rows[0].n).toBe(3);
   });
 });

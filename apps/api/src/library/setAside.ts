@@ -21,6 +21,7 @@ import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { MATCHER_VERSION } from "../species/matchByKeywords.js";
 import { isReadableDir, resolveChosenVolumeDestination, resolveOriginalPath } from "../storageVolumes/resolve.js";
 import { stemOf } from "../trips/rawLink.js";
+import { immichReachable, immichThumbnail, retryImmichAsset } from "../integrations/immich/sync.js";
 import { recoverJpeg, recoverRaw, recoveredVolumeTag, type JpegOutcome, type VolumeContext } from "./reimport.js";
 
 /** How a walk imports, kept with each file it sets aside so a retry or a pick goes the same way. */
@@ -117,12 +118,15 @@ interface Row {
   foreign_folder: boolean;
   cull_option: CullMarksOption;
   import_batch_id: string | null;
+  immich_asset_id: string | null;
 }
-const ROW_COLUMNS = `id, user_id, path, root, volume_id, volume_relative_path, volume_walk, organize, foreign_folder, cull_option, import_batch_id`;
+const ROW_COLUMNS = `id, user_id, path, root, volume_id, volume_relative_path, volume_walk, organize, foreign_folder, cull_option, import_batch_id, immich_asset_id`;
 
 /** Where a row's file is now; null while its drive or folder isn't connected; "gone" when the
  *  drive is there but the file isn't. */
 async function locate(row: Row): Promise<{ path: string; volumeContext: VolumeContext | null } | null | "gone"> {
+  // An Immich photo's file is in Immich: there while the server answers.
+  if (row.immich_asset_id) return (await immichReachable(row.user_id)) ? { path: row.path, volumeContext: null } : null;
   let file = row.path;
   if (row.volume_id) {
     const resolved = await resolveOriginalPath({
@@ -170,6 +174,15 @@ async function tryAgain(
   versions: Versions,
   forcedSpeciesId: string | null = null,
 ): Promise<JpegOutcome["status"] | "waiting" | "gone" | "busy"> {
+  if (row.immich_asset_id) {
+    if (busy.has(row.immich_asset_id)) return "busy";
+    busy.add(row.immich_asset_id);
+    try {
+      return await retryImmichAsset(row.user_id, row.immich_asset_id, row.path, forcedSpeciesId);
+    } finally {
+      busy.delete(row.immich_asset_id);
+    }
+  }
   const where = await locate(row);
   if (where === null) return "waiting";
   if (where === "gone") {
@@ -548,6 +561,12 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         request.params.id,
         request.user!.id,
       ]);
+      const immichId = row.rows[0]?.immich_asset_id;
+      if (immichId) {
+        const thumb = await immichThumbnail(request.user!.id, immichId);
+        if (!thumb) return reply.code(404).send({ error: "Not found" });
+        return reply.type(thumb.type).header("cache-control", "private, max-age=3600").send(thumb.body);
+      }
       const where = row.rows[0] ? await locate(row.rows[0]) : null;
       if (!where || where === "gone") return reply.code(404).send({ error: "Not found" });
       return sendFilePreview(where.path, reply, 300);

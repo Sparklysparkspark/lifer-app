@@ -122,6 +122,14 @@ export class ImmichClient {
     await pipeline(Readable.fromWeb(res.body as WebReadableStream), createWriteStream(dest), { signal });
   }
 
+  /** A small preview of the asset, for the list of photos waiting for a species. */
+  async thumbnail(assetId: string): Promise<{ type: string; body: Buffer }> {
+    const res = await this.request(`/assets/${encodeURIComponent(assetId)}/thumbnail?size=thumbnail`, {
+      headers: { accept: "image/*" },
+    });
+    return { type: res.headers.get("content-type") ?? "image/webp", body: Buffer.from(await res.arrayBuffer()) };
+  }
+
   tags(): Promise<{ id: string; value: string }[]> {
     return this.json("/tags");
   }

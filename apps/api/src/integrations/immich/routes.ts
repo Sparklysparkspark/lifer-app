@@ -1,4 +1,5 @@
-// Settings > Integrations > Immich, server only: link a server, pick albums, sync in the background.
+// Settings > Integrations > Immich, server only: link a server, pick albums, sync in the background
+// (hourly, and right after the albums change).
 // The desktop app answers 404 to all of it. Nothing is sent to Immich until the user links one.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
@@ -14,7 +15,7 @@ import {
   normalizeServerUrl,
   versionText,
 } from "./client.js";
-import { loadLink, runSync, saveLink, syncJob } from "./sync.js";
+import { loadLink, requestSync, runSync, saveLink, syncJob } from "./sync.js";
 
 async function serverOnly(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (SINGLE_USER_MODE) await reply.code(404).send({ error: "Immich is for a Lifer server", code: "server_only" });
@@ -40,7 +41,7 @@ const Status = Type.Object({
   lastError: Nullable(Type.String()),
   counts: Type.Object({
     imported: Type.Integer({ description: "Photos brought in, including ones already in Lifer" }),
-    unrecognized: Type.Integer({ description: "Photos waiting for a species" }),
+    unrecognized: Type.Integer({ description: "Photos waiting for a species, listed with the set-aside photos" }),
     skipped: Type.Integer({ description: "Videos and RAW files, not brought in" }),
   }),
 });
@@ -60,7 +61,9 @@ export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
     const link = await loadLink(userId);
     const counts = await pool.query<{ imported: number; unrecognized: number; skipped: number }>(
       `SELECT count(*) FILTER (WHERE outcome IN ('imported', 'duplicate') AND capture_id IS NOT NULL)::int AS imported,
-              count(*) FILTER (WHERE outcome = 'unrecognized')::int AS unrecognized,
+              (SELECT count(*)::int FROM set_aside_files f WHERE f.user_id = $1 AND f.immich_asset_id IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM ignored_library_files i
+                                   WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)) AS unrecognized,
               count(*) FILTER (WHERE outcome = 'skipped')::int AS skipped
          FROM immich_assets WHERE user_id = $1`,
       [userId],
@@ -169,6 +172,7 @@ export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
         [request.user!.id, albumIds ? [...new Set(albumIds)] : null, writeTags ?? null],
       );
       if (res.rowCount === 0) return reply.code(404).send({ error: "Link an Immich server first." });
+      if (albumIds?.length) requestSync(request.user!.id);
       return { ok: true };
     },
   );

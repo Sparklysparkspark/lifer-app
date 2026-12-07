@@ -15320,7 +15320,7 @@ export interface paths {
               counts: {
                 /** @description Photos brought in, including ones already in Lifer */
                 imported: number;
-                /** @description Photos waiting for a species */
+                /** @description Photos waiting for a species, listed with the set-aside photos */
                 unrecognized: number;
                 /** @description Videos and RAW files, not brought in */
                 skipped: number;
