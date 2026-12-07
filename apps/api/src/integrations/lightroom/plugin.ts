@@ -4,7 +4,6 @@ import { existsSync } from "node:fs";
 import { access, constants, cp, mkdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { WEB_DIST_DIR } from "@lifer/core/config.js";
 
 const PLUGIN = "lifer.lrplugin";
@@ -25,13 +24,11 @@ const APP_DIRS: Partial<Record<NodeJS.Platform, string[]>> = {
 
 /** The plugin as bundled beside the web app (desktop), or in the repo (dev). */
 function bundled(): string | null {
-  const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     process.env.LIFER_LIGHTROOM_PLUGIN_DIR,
     path.join(path.dirname(WEB_DIST_DIR), "lightroom", PLUGIN),
-    // The repo's copy, from apps/api/src/integrations/lightroom or the compiled apps/api/dist.
-    path.resolve(here, "../../../../../integrations/lightroom-classic", PLUGIN),
-    path.resolve(here, "../../../integrations/lightroom-classic", PLUGIN),
+    // The repo's copy in dev, where WEB_DIST_DIR is <repo>/apps/web/dist.
+    path.resolve(WEB_DIST_DIR, "../../..", "integrations/lightroom-classic", PLUGIN),
   ];
   return candidates.find((c): c is string => !!c && existsSync(path.join(c, "Info.lua"))) ?? null;
 }
