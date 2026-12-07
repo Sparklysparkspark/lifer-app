@@ -442,6 +442,12 @@ async function main() {
   stageWorkspace(PIPELINE_DIR, path.join(STAGING, "node_modules", "data-pipeline"));
 
   cpSync(path.join(REPO_ROOT, "apps", "web", "dist"), path.join(STAGING, "web"), { recursive: true });
+  // The Lightroom Classic plugin, which Lifer can install into Lightroom (api integrations/lightroom/plugin.ts).
+  cpSync(
+    path.join(REPO_ROOT, "integrations", "lightroom-classic", "lifer.lrplugin"),
+    path.join(STAGING, "lightroom", "lifer.lrplugin"),
+    { recursive: true, filter: (s) => path.basename(s) !== "tests" },
+  );
   await stageMcpServer();
 
   // Traced against the installed tree, which is the build machine's: in a cross build it has the

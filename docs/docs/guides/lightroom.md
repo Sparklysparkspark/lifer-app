@@ -15,6 +15,12 @@ The plugin only talks to your own Lifer: the Lifer app on this computer, or your
 
 ## Install
 
+In the Lifer app on a Mac or Windows computer, click **Install plugin** in **Settings > Integrations > Connected apps**, or at the bottom of **Import > Lightroom Classic catalogue**. Lifer puts the plugin in Lightroom's own plug-in folder, and updates it there when a newer Lifer brings a newer plugin.
+
+Then restart Lightroom Classic. If **Library > Plug-in Extras** doesn't list Lifer, turn it on in **File > Plug-in Manager**.
+
+If Lifer says it can't write to the folder, that folder belongs to another account on your computer. Give your account access to it and try again, or install the plugin by hand:
+
 1. Download `Lifer-Lightroom-Classic-plugin.zip` from the [latest release](https://github.com/Sparklysparkspark/lifer-app/releases/latest) and unzip it. You get a folder called `lifer.lrplugin`.
 2. In Lightroom Classic, choose **File > Plug-in Manager**, click **Add**, and pick the `lifer.lrplugin` folder.
 
