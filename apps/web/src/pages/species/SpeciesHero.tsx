@@ -114,6 +114,7 @@ export default function SpeciesHero({
         {/* One fixed frame for every slide, so the page never moves while flicking through them:
             each photo whole and as large as fits, with black bars where its shape differs. */}
         <div
+          // design-token: photos sit on black in both themes.
           className={`relative bg-black ${FRAME}`}
           style={FRAME_STYLE}
           onMouseEnter={() => setHovering(true)}
@@ -149,9 +150,9 @@ export default function SpeciesHero({
             />
           )}
           {videoId && !previewing && !sounding && (
-            // design-token: a scrim over photos, dark in both themes.
             <span
               aria-hidden
+              // design-token: a scrim over photos, dark in both themes.
               className="pointer-events-none absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white shadow"
             >
               <svg viewBox="0 0 16 16" className="ml-0.5 h-6 w-6" fill="currentColor">

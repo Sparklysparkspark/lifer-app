@@ -464,12 +464,6 @@
   {
     "file": "apps/web/src/pages/species/SpeciesHero.tsx",
     "kind": "colour",
-    "text": "<div className={`relative bg-black ${FRAME}`} style={FRAME_STYLE}>",
-    "count": 1
-  },
-  {
-    "file": "apps/web/src/pages/species/SpeciesHero.tsx",
-    "kind": "colour",
     "text": "<span className=\"absolute bottom-2 right-2 rounded-badge bg-black/40 px-1.5 py-0.5 text-caption text-white\">",
     "count": 2
   },
