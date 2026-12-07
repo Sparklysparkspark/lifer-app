@@ -38,10 +38,10 @@ describe("works with apps", () => {
     }
   });
 
-  it("hides with Show suggested apps", () => {
+  it("stays when suggested apps are turned off, since it's help", () => {
     os = "mac";
     setShowSuggestedApps(false);
     render(<WorksWithApps />);
-    expect(screen.queryByText("Works with")).toBeNull();
+    expect(screen.getByText("Works with")).toBeTruthy();
   });
 });

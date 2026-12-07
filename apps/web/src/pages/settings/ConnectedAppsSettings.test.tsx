@@ -73,14 +73,17 @@ afterEach(() => {
 });
 
 describe("installed apps on the desktop", () => {
-  it("shows version and place, Open when stopped, Quit when running, and how to uninstall", async () => {
+  it("shows version and what it may do (never its program path), Open when stopped, Quit when running", async () => {
     const { setStartedPlugin } = await import("../../lib/plugins");
     stop.mockResolvedValue(undefined);
     show();
     expect(screen.getByText("Version 2.1.0")).toBeTruthy();
-    expect(screen.getByText(plugin.executable)).toBeTruthy();
+    // Its key's line, and Other's under Connected apps.
+    expect(
+      await screen.findAllByText("See your life list, targets, seen species and your own photos. Never used"),
+    ).toHaveLength(2);
+    expect(screen.queryByText(plugin.executable)).toBeNull();
     expect(screen.getByRole("button", { name: "Open Example Birds" })).toBeTruthy();
-    expect(screen.getByText("How to uninstall")).toBeTruthy();
     cleanup();
     setStartedPlugin(plugin.id, { origin: "http://127.0.0.1:1", pageUrl: "http://127.0.0.1:1/", pageToken: "t" });
     show();
@@ -99,10 +102,21 @@ describe("installed apps on the desktop", () => {
     expect(noticesAllowed(plugin.id)).toBe(true);
   });
 
-  it("Remove confirms, then revokes only that app's keys and hides it", async () => {
+  it("one group per app with one Revoke; other apps' keys stay under Connected apps", async () => {
+    show();
+    await screen.findByText("Other");
+    expect(screen.getAllByRole("heading", { name: "Example Birds" })).toHaveLength(1);
+    // Example Birds' key isn't listed again: its group has the only way to revoke it.
+    expect(screen.getAllByText("Example Birds")).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: /^Revoke/ }).map((b) => b.getAttribute("aria-label") ?? b.textContent),
+    ).toEqual(["Revoke", "Revoke access for Example Birds"]);
+  });
+
+  it("Revoke access confirms, then revokes only that app's keys and hides it", async () => {
     confirm.mockResolvedValue(true);
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Example Birds" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke access for Example Birds" }));
     await waitFor(() => expect(del).toHaveBeenCalledTimes(1));
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }));
     expect(del).toHaveBeenCalledWith("/api-keys/k1");
@@ -110,10 +124,10 @@ describe("installed apps on the desktop", () => {
     await waitFor(() => expect(sidebar.getAttribute("aria-checked")).toBe("false"));
   });
 
-  it("Remove does nothing when cancelled", async () => {
+  it("Revoke access does nothing when cancelled", async () => {
     confirm.mockResolvedValue(false);
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Example Birds" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke access for Example Birds" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(del).not.toHaveBeenCalled();
     const sidebar = screen.getByRole("switch", { name: "Show Example Birds in the sidebar" });

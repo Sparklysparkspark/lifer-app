@@ -249,11 +249,13 @@ test("hiding takes the app out of the sidebar, and Connected apps brings it back
 
 test("revoking in Connected apps ends the app's access", async ({ page }) => {
   await connectedApps(page);
-  await page.getByRole("button", { name: "Revoke" }).first().click();
+  // An installed app has one Revoke, in its own group.
+  await page.getByRole("button", { name: "Revoke access for Example companion" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
-  await expect(page.getByText("No apps are connected")).toBeVisible();
+  await expect(page.getByText("Not connected. Opening it from Lifer connects it.")).toBeVisible();
 
-  await openApp(page);
+  // Revoking also hides it from the sidebar, so go to its page directly.
+  await page.goto(`/apps/${ID}`);
   await appFrame(page).getByRole("button", { name: "Refresh" }).click();
   await expect(appFrame(page).getByRole("status").first()).toHaveText(/^Not connected: Lifer answered 401/);
 });

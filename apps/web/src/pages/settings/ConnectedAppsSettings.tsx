@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, apiPath, type ApiResponse } from "../../api/client";
 import Button from "../../components/Button";
@@ -32,9 +32,6 @@ type Key = ApiResponse<"/api-keys">["keys"][number];
 type AppChange = ApiResponse<"/changes/apps">["changes"][number];
 type Grant = ApiResponse<"/plugins/v1/grants">["grants"][number];
 
-// Rows shown before "Show more"; the API keeps the latest 50.
-const CHANGES_SHOWN = 10;
-
 /** Settings > Connected apps: the apps paired with this library and what each may do, with Revoke;
  *  on the desktop, the installed apps and whether each shows in the sidebar; on a server, the code
  *  an app types to pair. */
@@ -54,7 +51,6 @@ export default function ConnectedAppsSettings() {
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [changes, setChanges] = useState<AppChange[]>([]);
-  const [allChanges, setAllChanges] = useState(false);
   // "Open inside Lifer", per app whose key may ask for it (desktop only).
   const [openInside, setOpenInside] = useState<Record<string, boolean>>({});
   // Apps allowed from Lifer (a suggested app's button) that haven't connected yet.
@@ -133,6 +129,16 @@ export default function ConnectedAppsSettings() {
     await loadChanges();
   }
 
+  // What a key may do, and when it was last used.
+  const keyDescription = (k: Key) =>
+    [
+      formatList(
+        k.permissions.map((s) => appScopeLabel(t, s)),
+        "unit",
+      ),
+      k.lastUsedAt ? t("connectedApps.lastUsed", { date: formatDate(k.lastUsedAt) }) : t("connectedApps.neverUsed"),
+    ].join(". ");
+
   async function revoke(key: Key) {
     const ok = await confirm({
       title: t("connectedApps.revokeTitle", { name: key.name }),
@@ -149,12 +155,12 @@ export default function ConnectedAppsSettings() {
     }
   }
 
-  // Remove only unpairs and hides: the app itself and its files stay where they are.
-  async function remove(p: { id: string; name: string }) {
+  // Revoking an installed app ends its access and hides it; the app itself stays installed.
+  async function revokeApp(p: { id: string; name: string }) {
     const ok = await confirm({
-      title: t("connectedApps.removeTitle", { name: p.name }),
-      message: t("connectedApps.removeMessage"),
-      confirmLabel: t("connectedApps.remove"),
+      title: t("connectedApps.revokeTitle", { name: p.name }),
+      message: t("connectedApps.revokeAppMessage"),
+      confirmLabel: t("connectedApps.revoke"),
       danger: true,
     });
     if (!ok) return;
@@ -164,9 +170,9 @@ export default function ConnectedAppsSettings() {
         all.keys.filter((k) => k.pluginId === p.id).map((k) => api.delete(apiPath("/api-keys/{id}", { id: k.id }))),
       );
       hide(p.id);
-      toast.show(t("connectedApps.removed", { name: p.name }), { tone: "success" });
+      toast.show(t("connectedApps.revokedApp", { name: p.name }), { tone: "success" });
     } catch (err) {
-      toast.error(errorMessage(err, t("connectedApps.removeFailed")));
+      toast.error(errorMessage(err, t("connectedApps.revokeFailed")));
     }
     await load();
   }
@@ -187,142 +193,28 @@ export default function ConnectedAppsSettings() {
     }
   }
 
+  // On the desktop an installed app's key, switches and Revoke sit in its own group; this group
+  // keeps the rest: apps connected by code, apps allowed but not connected yet, and their changes.
+  const ownGroup = (pluginId: string | null) => mode === "desktop" && installed.some((p) => p.id === pluginId);
+  const otherKeys = (keys ?? []).filter((k) => !ownGroup(k.pluginId));
   return (
     <>
       <FormMessage error={error} />
-      {/* One group per app, so each app's rows say whose they are. */}
-      {mode === "desktop" &&
-        installed.map((p) => (
-          <SettingsGroup key={p.id} title={appTitle(p)}>
-            <SettingRow
-              label={<span className="break-words">{t("connectedApps.versionRow", { version: p.version })}</span>}
-              description={<span className="break-all">{p.executable}</span>}
-              control={
-                running.has(p.id) ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-label={t("connectedApps.stopLabel", { name: appTitle(p) })}
-                    onClick={() => void quit(p)}
-                  >
-                    {t("connectedApps.stop")}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-label={t("connectedApps.openLabel", { name: appTitle(p) })}
-                    onClick={() => navigate(pluginPath(p.id))}
-                  >
-                    {t("connectedApps.open")}
-                  </Button>
-                )
-              }
-            />
-            <SettingRow
-              label={t("connectedApps.showInSidebarRow")}
-              control={
-                <Switch
-                  label={t("connectedApps.showInSidebar", { name: appTitle(p) })}
-                  checked={!hidden.has(p.id)}
-                  onChange={(on) => (on ? show(p.id) : hide(p.id))}
-                />
-              }
-              description={t("connectedApps.showInSidebarHint")}
-            />
-            {p.capabilities.includes("background") && (
-              <SettingRow
-                label={t("connectedApps.openInBackground")}
-                control={
-                  <Switch
-                    label={t("connectedApps.openInBackgroundLabel", { name: appTitle(p) })}
-                    checked={opensInBackground(p, off)}
-                    onChange={(on) => setBackground(p.id, on)}
-                  />
-                }
-                description={t("connectedApps.openInBackgroundHint")}
-              />
-            )}
-            {p.capabilities.includes("notifications") && (
-              <SettingRow
-                label={t("connectedApps.notices")}
-                control={
-                  <Switch
-                    label={t("connectedApps.noticesLabel", { name: appTitle(p) })}
-                    checked={!muted.has(p.id)}
-                    onChange={(on) => setNotices(p.id, on)}
-                  />
-                }
-              />
-            )}
-            <SettingRow
-              label={t("connectedApps.removeRow")}
-              description={t("connectedApps.removeHint")}
-              control={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  aria-label={t("connectedApps.removeLabel", { name: appTitle(p) })}
-                  onClick={() => void remove({ id: p.id, name: appTitle(p) })}
-                >
-                  {t("connectedApps.remove")}
-                </Button>
-              }
-            />
-            <UninstallRow id={p.id} name={appTitle(p)} />
-          </SettingsGroup>
-        ))}
-      {mode === "desktop" && SUGGESTED_APPS.length > 0 && (
-        <SettingsGroup title={t("suggestedApps.title")}>
+      <SettingsGroup title={t("connectedApps.paired")}>
+        {keys !== null && otherKeys.length === 0 && grants.length === 0 && installed.length === 0 && (
+          <SettingRow label={t("connectedApps.none")} />
+        )}
+        {otherKeys.map((k) => (
           <SettingRow
-            label={t("suggestedApps.toggle")}
-            description={t("suggestedApps.toggleHint")}
+            key={k.id}
+            label={<span className="break-words">{k.name}</span>}
+            description={keyDescription(k)}
             control={
-              <Switch label={t("suggestedApps.toggle")} checked={showSuggested} onChange={setShowSuggestedApps} />
+              <Button variant="secondary" size="sm" onClick={() => void revoke(k)}>
+                {t("connectedApps.revoke")}
+              </Button>
             }
           />
-        </SettingsGroup>
-      )}
-      <WorksWithApps />
-      <SettingsGroup title={t("connectedApps.paired")}>
-        {keys !== null && keys.length === 0 && grants.length === 0 && <SettingRow label={t("connectedApps.none")} />}
-        {keys?.map((k) => (
-          <Fragment key={k.id}>
-            <SettingRow
-              label={<span className="break-words">{k.name}</span>}
-              description={[
-                formatList(
-                  k.permissions.map((s) => appScopeLabel(t, s)),
-                  "unit",
-                ),
-                k.lastUsedAt
-                  ? t("connectedApps.lastUsed", { date: formatDate(k.lastUsedAt) })
-                  : t("connectedApps.neverUsed"),
-              ].join(". ")}
-              control={
-                <Button variant="secondary" size="sm" onClick={() => void revoke(k)}>
-                  {t("connectedApps.revoke")}
-                </Button>
-              }
-            />
-            {/* For apps that can ask, and any already set to open here so it can be turned off. */}
-            {mode === "desktop" &&
-              k.pluginId &&
-              openInside[k.pluginId] !== undefined &&
-              (openInside[k.pluginId] ||
-                installed.some((p) => p.id === k.pluginId && p.capabilities.includes("host.preference"))) && (
-                <SettingRow
-                  label={t("connectedApps.openInside")}
-                  control={
-                    <Switch
-                      label={t("connectedApps.openInsideLabel", { name: k.name })}
-                      checked={openInside[k.pluginId]}
-                      onChange={(on) => void flipOpenInside(k.pluginId!, on)}
-                    />
-                  }
-                />
-              )}
-          </Fragment>
         ))}
         {grants.map((g) => (
           <SettingRow
@@ -352,66 +244,156 @@ export default function ConnectedAppsSettings() {
             }
           />
         )}
+        {mode === "desktop" && SUGGESTED_APPS.length > 0 && (
+          <SettingRow
+            label={t("suggestedApps.toggle")}
+            description={t("suggestedApps.toggleHint")}
+            control={
+              <Switch label={t("suggestedApps.toggle")} checked={showSuggested} onChange={setShowSuggestedApps} />
+            }
+          />
+        )}
+        {/* What apps with "userdata.write" changed, newest first, each undoable on its own. */}
+        {changes.length > 0 && (
+          <SettingRow label={t("connectedApps.changes")}>
+            <ul aria-label={t("connectedApps.changes")} className="max-h-72 divide-y divide-line overflow-y-auto">
+              {/* The API keeps the latest 50, so the scrolling list holds them all. */}
+              {changes.map((c) => (
+                <li key={c.id} className="flex min-h-9 items-center justify-between gap-item py-1">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-callout break-words text-ink">{c.summary}</p>
+                    <p className="text-footnote break-words text-muted">
+                      {t("connectedApps.changeBy", { name: c.appName, when: formatRelativeTime(c.createdAt) })}
+                    </p>
+                  </div>
+                  {c.undoneAt ? (
+                    <span className="shrink-0 text-footnote text-muted">{t("connectedApps.wasUndone")}</span>
+                  ) : (
+                    <Button variant="secondary" size="sm" onClick={() => void undo(c)}>
+                      {t("connectedApps.undo")}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </SettingRow>
+        )}
       </SettingsGroup>
-      {/* What apps with "userdata.write" changed, newest first, each undoable on its own. */}
-      {changes.length > 0 && (
-        <SettingsGroup title={t("connectedApps.changes")}>
-          {(allChanges ? changes : changes.slice(0, CHANGES_SHOWN)).map((c) => (
-            <SettingRow
-              key={c.id}
-              label={<span className="break-words">{c.summary}</span>}
-              description={
-                <span className="break-words">
-                  {t("connectedApps.changeBy", { name: c.appName, when: formatRelativeTime(c.createdAt) })}
-                </span>
-              }
-              control={
-                c.undoneAt ? (
-                  <span className="text-subheadline text-muted">{t("connectedApps.wasUndone")}</span>
-                ) : (
-                  <Button variant="secondary" size="sm" onClick={() => void undo(c)}>
-                    {t("connectedApps.undo")}
+      {/* One group per installed app, so each app's rows say whose they are. */}
+      {mode === "desktop" &&
+        installed.map((p) => {
+          const name = appTitle(p);
+          const key = keys?.find((k) => k.pluginId === p.id);
+          const canAsk =
+            openInside[p.id] !== undefined && (openInside[p.id] || p.capabilities.includes("host.preference"));
+          const help = SUGGESTED_APPS.find((a) => a.id === p.id)?.uninstallHelp;
+          return (
+            <SettingsGroup key={p.id} title={name}>
+              <SettingRow
+                label={<span className="break-words">{t("connectedApps.versionRow", { version: p.version })}</span>}
+                description={key ? keyDescription(key) : t("connectedApps.notConnected")}
+                control={
+                  running.has(p.id) ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={t("connectedApps.stopLabel", { name })}
+                      onClick={() => void quit(p)}
+                    >
+                      {t("connectedApps.stop")}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      aria-label={t("connectedApps.openLabel", { name })}
+                      onClick={() => navigate(pluginPath(p.id))}
+                    >
+                      {t("connectedApps.open")}
+                    </Button>
+                  )
+                }
+              />
+              <SettingRow
+                label={t("connectedApps.showInSidebarRow")}
+                control={
+                  <Switch
+                    label={t("connectedApps.showInSidebar", { name })}
+                    checked={!hidden.has(p.id)}
+                    onChange={(on) => (on ? show(p.id) : hide(p.id))}
+                  />
+                }
+              />
+              {p.capabilities.includes("background") && (
+                <SettingRow
+                  label={t("connectedApps.openInBackground")}
+                  control={
+                    <Switch
+                      label={t("connectedApps.openInBackgroundLabel", { name })}
+                      checked={opensInBackground(p, off)}
+                      onChange={(on) => setBackground(p.id, on)}
+                    />
+                  }
+                  description={t("connectedApps.openInBackgroundHint")}
+                />
+              )}
+              {p.capabilities.includes("notifications") && (
+                <SettingRow
+                  label={t("connectedApps.notices")}
+                  control={
+                    <Switch
+                      label={t("connectedApps.noticesLabel", { name })}
+                      checked={!muted.has(p.id)}
+                      onChange={(on) => setNotices(p.id, on)}
+                    />
+                  }
+                />
+              )}
+              {/* For apps that can ask, and any already set to open here so it can be turned off. */}
+              {canAsk && (
+                <SettingRow
+                  label={t("connectedApps.openInside")}
+                  control={
+                    <Switch
+                      label={t("connectedApps.openInsideLabel", { name })}
+                      checked={openInside[p.id]}
+                      onChange={(on) => void flipOpenInside(p.id, on)}
+                    />
+                  }
+                />
+              )}
+              <SettingRow
+                label={t("connectedApps.revokeAppRow")}
+                description={
+                  <>
+                    {t("connectedApps.revokeAppHint")}{" "}
+                    {help && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        aria-label={t("connectedApps.uninstallHelpLabel", { name })}
+                        onClick={() => openExternal(help)}
+                      >
+                        {t("connectedApps.uninstallHelp")}
+                      </Button>
+                    )}
+                  </>
+                }
+                control={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={t("connectedApps.revokeAppLabel", { name })}
+                    onClick={() => void revokeApp({ id: p.id, name })}
+                  >
+                    {t("connectedApps.revoke")}
                   </Button>
-                )
-              }
-            />
-          ))}
-          {!allChanges && changes.length > CHANGES_SHOWN && (
-            <SettingRow
-              label={
-                <Button variant="link" size="sm" onClick={() => setAllChanges(true)}>
-                  {t("connectedApps.showMoreChanges", { count: changes.length - CHANGES_SHOWN })}
-                </Button>
-              }
-            />
-          )}
-        </SettingsGroup>
-      )}
+                }
+              />
+            </SettingsGroup>
+          );
+        })}
+      <WorksWithApps />
     </>
-  );
-}
-
-/** Lifer never deletes an app: this says how, and links the publisher's own instructions when the
- *  suggestion has them. */
-function UninstallRow({ id, name }: { id: string; name: string }) {
-  const { t } = useTranslation();
-  const help = SUGGESTED_APPS.find((a) => a.id === id)?.uninstallHelp;
-  return (
-    <SettingRow
-      label={t("connectedApps.uninstallRow")}
-      description={t("connectedApps.uninstallHint")}
-      control={
-        help && (
-          <Button
-            variant="link"
-            size="sm"
-            aria-label={t("connectedApps.uninstallHelpLabel", { name })}
-            onClick={() => openExternal(help)}
-          >
-            {t("connectedApps.uninstallHelp")}
-          </Button>
-        )
-      }
-    />
   );
 }

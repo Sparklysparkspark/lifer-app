@@ -1050,7 +1050,9 @@
     "hide": "Sidebar context menu item. {name} is the app's name.",
     "hidden": "Toast after hiding an app from the sidebar. {name} is the app's name.",
     "stop": "Button that quits a companion app Lifer started, like quitting it from its own menu.",
-    "uninstallHint": "Lifer opens apps but never deletes them; each app has its own uninstaller."
+    "revokeAppHint": "Lifer opens apps but never deletes them; each app has its own uninstaller.",
+    "notConnected": "Under an installed app's version when it has no access to the library yet, or it was revoked.",
+    "uninstallHelp": "Link after the Revoke access description, to the publisher's own uninstall instructions."
   },
   "lightroom": {
     "inBoth": {

@@ -53,11 +53,7 @@
     {
       "use": "Revoke (Disconnect only for the iNaturalist account and connected apps)",
       "avoid": "\\bdisconnects?\\b",
-      "allow": [
-        "settings.integrations.disconnect",
-        "settings.integrations.disconnectFailed",
-        "connectedApps.removeHint"
-      ]
+      "allow": ["settings.integrations.disconnect", "settings.integrations.disconnectFailed"]
     }
   ]
 }

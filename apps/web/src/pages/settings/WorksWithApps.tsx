@@ -5,17 +5,15 @@ import Button from "../../components/Button";
 import { docsUrl } from "../../lib/docs";
 import { openExternal } from "../../lib/openExternal";
 import { platform } from "../../lib/platform";
-import { useShowSuggestedApps } from "../../lib/suggestedApps";
 import { SettingRow, SettingsGroup } from "./shared";
 
 const GUIDE = "/guides/other-apps-and-keywords";
 
-/** Settings > Connected apps: the apps that read the keywords Lifer writes, each with a one-line
- *  how-to and its section of the guide. Hidden with "Show suggested apps"; Apple Photos is Mac only. */
+/** Settings > Integrations: the apps that read the keywords Lifer writes, each with a one-line
+ *  how-to and its section of the guide. Help, not promotion, so "Show suggested apps" leaves it be;
+ *  Apple Photos is Mac only. */
 export default function WorksWithApps() {
   const { t } = useTranslation();
-  const show = useShowSuggestedApps();
-  if (!show) return null;
   const apps = [
     { id: "lightroom-classic", name: t("worksWith.lightroom.name"), how: t("worksWith.lightroom.how") },
     ...(platform === "mac"
