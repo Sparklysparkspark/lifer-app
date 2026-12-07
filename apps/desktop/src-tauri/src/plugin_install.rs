@@ -821,9 +821,142 @@ pub(crate) async fn plugin_open_installed(
     }
 }
 
+// ---- Waiting for an install to finish ----
+
+// Apps whose installer was opened, each with the licence key it should get once installed. Kept
+// on disk, owner-only, so leaving the page or quitting Lifer doesn't lose the key; removed once
+// the hand-off is done.
+const HANDOFFS_FILE: &str = "plugin-handoffs.json";
+const MAX_KEY_LEN: usize = 256;
+
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
+pub(crate) struct Handoff {
+    key: Option<String>,
+}
+
+type Handoffs = std::collections::BTreeMap<String, Handoff>;
+
+fn read_handoffs(dir: &Path) -> Handoffs {
+    fs::read_to_string(dir.join(HANDOFFS_FILE))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// Applies one change under a lock, so two changes at once never drop each other's entry.
+fn change_handoffs(dir: &Path, f: impl FnOnce(&mut Handoffs)) -> Result<(), String> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = lock(&LOCK);
+    let mut all = read_handoffs(dir);
+    f(&mut all);
+    let json = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+    crate::fsutil::write_atomic(&dir.join(HANDOFFS_FILE), json.as_bytes(), Some(0o600))
+        .map_err(|e| e.to_string())
+}
+
+/// A key is printable ASCII with no spaces; the page has already trimmed it.
+fn valid_key(key: &str) -> bool {
+    !key.is_empty() && key.len() <= MAX_KEY_LEN && key.bytes().all(|b| b.is_ascii_graphic())
+}
+
+fn data_dir(window: &WebviewWindow) -> Result<PathBuf, String> {
+    window
+        .app_handle()
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn plugin_handoffs(window: WebviewWindow) -> Result<Handoffs, String> {
+    if !crate::security::is_app_page(&window) {
+        return Err("not allowed".into());
+    }
+    Ok(read_handoffs(&data_dir(&window)?))
+}
+
+/// Remembers that this app's installer was opened, with the key it should get (if any). A later
+/// call without a key keeps one already waiting.
+#[tauri::command]
+pub(crate) fn plugin_handoff_set(
+    window: WebviewWindow,
+    app_id: String,
+    key: Option<String>,
+) -> Result<(), String> {
+    if !crate::security::is_app_page(&window) {
+        return Err("not allowed".into());
+    }
+    if !entries().iter().any(|e| e.id == app_id) {
+        return Err(NOT_SET_UP.into());
+    }
+    if key.as_deref().is_some_and(|k| !valid_key(k)) {
+        return Err("invalid key".into());
+    }
+    change_handoffs(&data_dir(&window)?, |all| {
+        let entry = all.entry(app_id).or_default();
+        if key.is_some() {
+            entry.key = key;
+        }
+    })
+}
+
+#[tauri::command]
+pub(crate) fn plugin_handoff_clear(window: WebviewWindow, app_id: String) -> Result<(), String> {
+    if !crate::security::is_app_page(&window) {
+        return Err("not allowed".into());
+    }
+    change_handoffs(&data_dir(&window)?, |all| {
+        all.remove(&app_id);
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_waiting_key_survives_a_restart_and_is_owner_only() {
+        let dir = std::env::temp_dir().join(format!("lifer-handoffs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        change_handoffs(&dir, |all| {
+            all.insert(
+                "app.example".into(),
+                Handoff {
+                    key: Some("KEY-1".into()),
+                },
+            );
+        })
+        .unwrap();
+        assert_eq!(
+            read_handoffs(&dir).get("app.example"),
+            Some(&Handoff {
+                key: Some("KEY-1".into())
+            })
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join(HANDOFFS_FILE))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        change_handoffs(&dir, |all| {
+            all.remove("app.example");
+        })
+        .unwrap();
+        assert!(read_handoffs(&dir).is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keys_are_checked_before_they_are_kept() {
+        assert!(valid_key("PREEN-C1-ABCD"));
+        assert!(!valid_key(""));
+        assert!(!valid_key("has space"));
+        assert!(!valid_key(&"A".repeat(MAX_KEY_LEN + 1)));
+    }
 
     // A test-only key pair made once with openssl; the secret halves were never kept.
     const KEY_A: &str = "RWQBAgMEBQYHCP30LS0HOc4ntGcRhnKuikypTruGwm0LEMUORx2Mhs/x";

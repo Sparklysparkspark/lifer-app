@@ -9,7 +9,6 @@
     "offer": "cull",
     "capabilities": ["licence"],
     "licenceKeyPrefix": "PREEN-C1-",
-    "betaUrl": "https://preenwildlife.com/beta",
     "buyUrl": "https://preenwildlife.com",
     "scopes": ["userdata.read", "userdata.write", "imports.write", "opendata.read", "host.preference"],
     "icon": "M4 5h16v14H4zM8 9h8v6H8z",

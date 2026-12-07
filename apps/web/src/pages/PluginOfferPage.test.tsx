@@ -29,6 +29,8 @@ const request = vi.fn();
 const attached = vi.fn();
 const channel = vi.fn();
 const liveChannel = vi.fn();
+const awaitInstall = vi.fn();
+let handoffs: Record<string, { key: string | null }> = {};
 vi.mock("../lib/openExternal", () => ({ openExternal: (u: string) => open(u) }));
 vi.mock("../lib/plugins", () => ({
   usePlugins: () => plugins(),
@@ -61,6 +63,11 @@ vi.mock("../lib/suggestedApps", async (importOriginal) => ({
   installProgress: () => progress(),
   cancelInstall: () => Promise.resolve(),
 }));
+vi.mock("../lib/appHandoff", async (importOriginal) => ({
+  activateLicence: (await importOriginal<typeof import("../lib/appHandoff")>()).activateLicence,
+  awaitInstall: (...a: unknown[]) => awaitInstall(...a),
+  useHandoffs: () => handoffs,
+}));
 vi.mock("../components/AppSidebar", () => ({ useSidebarLayout: () => false }));
 
 const { default: PluginOfferPage } = await import("./PluginOfferPage");
@@ -90,6 +97,8 @@ beforeEach(() => {
   channel.mockReturnValue(null);
   liveChannel.mockResolvedValue("stable");
   start.mockResolvedValue({ pageUrl: "http://127.0.0.1:1/", pageToken: "t", origin: "http://127.0.0.1:1" });
+  awaitInstall.mockResolvedValue(undefined);
+  handoffs = {};
 });
 afterEach(cleanup);
 
@@ -106,7 +115,7 @@ describe("PluginOfferPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(install).toHaveBeenCalledWith(app));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(screen.getByText("Finish in the installer, then come back here to open Example.")).toBeTruthy();
+    expect(screen.getByText("Finish in the installer. Lifer tells you when Example is ready.")).toBeTruthy();
   });
 
   it.each([
@@ -184,12 +193,12 @@ describe("PluginOfferPage", () => {
     expect(screen.getByText("This suggestion isn't available")).toBeTruthy();
   });
 
-  it("a live Preen offer starts the trial, names the counting host and says the count is anonymous", async () => {
+  it("a live Preen offer starts the trial and names the host before anything downloads", async () => {
     installer.mockReturnValue({ host: "updates.preenwildlife.com", pending: false });
     suggested.mockReturnValue([{ ...app, offer: "cull" }]);
     install.mockResolvedValue(undefined);
     show();
-    expect(screen.getByText(/through updates\.preenwildlife\.com.*nothing that identifies you/)).toBeTruthy();
+    expect(screen.getByText(/from updates\.preenwildlife\.com.*Nothing downloads until you press/)).toBeTruthy();
     expect(screen.getByText("Free 30-day trial for Lifer users")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start free trial" }));
     await waitFor(() => expect(install).toHaveBeenCalledWith(expect.objectContaining({ offer: "cull" })));
@@ -201,7 +210,7 @@ describe("PluginOfferPage", () => {
     grant.mockResolvedValue({});
     install.mockResolvedValue(undefined);
     show();
-    expect(screen.getByText(/also lets Example connect to Lifer/)).toBeTruthy();
+    expect(screen.getByText("When you first open it, Example can:")).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "See your life list, targets, seen species and your own photos",
       "Import photos into your library",
@@ -248,11 +257,9 @@ describe("PluginOfferPage", () => {
       offer: "cull" as const,
       capabilities: ["licence"],
       licenceKeyPrefix: "EXAMPLE-K1-",
-      betaUrl: "https://example.com/beta",
       buyUrl: "https://example.com/buy",
     };
     const enter = (text: string) => {
-      fireEvent.click(screen.getByRole("button", { name: "I have a licence key" }));
       fireEvent.change(screen.getByLabelText("Licence key"), { target: { value: text } });
       fireEvent.click(screen.getByRole("button", { name: "Activate" }));
     };
@@ -260,11 +267,11 @@ describe("PluginOfferPage", () => {
       suggested.mockReturnValue([licensable]);
     });
 
-    it("opens the beta and buy pages", () => {
+    it("shows the key field without a click, and opens the buy page", () => {
       show();
-      fireEvent.click(screen.getByRole("button", { name: "Join the beta" }));
+      expect(screen.getByLabelText("Licence key")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Get Example" }));
-      expect(open.mock.calls).toEqual([["https://example.com/beta"], ["https://example.com/buy"]]);
+      expect(open.mock.calls).toEqual([["https://example.com/buy"]]);
     });
 
     it("a pasted key loses its spaces and line breaks and reaches the running app", async () => {
@@ -289,48 +296,47 @@ describe("PluginOfferPage", () => {
       expect(start).not.toHaveBeenCalled();
     });
 
-    it("installs the app first when it's missing, then hands the key over once it's there", async () => {
-      install.mockImplementation(async () => {
-        plugins.mockReturnValue([{ id: app.id }]);
-        return "beta";
-      });
-      request.mockResolvedValue({ ok: true, name: "Ada" });
+    it("keeps the key for later and installs the app when it's missing", async () => {
+      install.mockResolvedValue("stable");
       show();
       enter(KEY);
       await waitFor(() => expect(install).toHaveBeenCalled());
-      expect(await screen.findByText("Activated for Ada")).toBeTruthy();
-      expect(request).toHaveBeenCalledWith(app.id, "licence.activate", { key: KEY });
+      expect(awaitInstall).toHaveBeenCalledWith(app.id, KEY);
+      expect(awaitInstall.mock.invocationCallOrder[0]).toBeLessThan(install.mock.invocationCallOrder[0]);
+      // The hand-off itself happens in the background (AppInstallWatcher), not on this page.
+      expect(request).not.toHaveBeenCalled();
     });
 
-    it("on Windows the key is copied and the app opens in its own window to paste it", async () => {
-      const writeText = vi.fn().mockResolvedValue(undefined);
-      Object.assign(navigator, { clipboard: { writeText } });
-      const before = window.liferSetup;
-      window.liferSetup = { ...window.liferSetup, platform: "win32" } as typeof window.liferSetup;
-      detect.mockResolvedValue("C:/Users/me/AppData/Local/Example/example.exe");
-      try {
-        show();
-        await waitFor(() => expect(screen.getByRole("button", { name: "I have a licence key" })).toBeTruthy());
-        enter(KEY);
-        expect(
-          await screen.findByText(
-            "Your key is copied. In Example, open Settings, then Licence, choose Activate and paste it.",
-          ),
-        ).toBeTruthy();
-        expect(writeText).toHaveBeenCalledWith(KEY);
-        expect(openStandalone).toHaveBeenCalledWith(app.id);
-        expect(request).not.toHaveBeenCalled();
-      } finally {
-        window.liferSetup = before;
-      }
+    it("a key for a copy already installed on its own waits without a second install", async () => {
+      detect.mockResolvedValue("/Applications/Example.app/Contents/MacOS/example");
+      show();
+      await screen.findByText("Example is already installed on this computer.");
+      enter(KEY);
+      await waitFor(() => expect(awaitInstall).toHaveBeenCalledWith(app.id, KEY));
+      expect(install).not.toHaveBeenCalled();
     });
 
-    it("a failed install drops the key", async () => {
+    it("says a waiting key is kept, whenever the page is opened", () => {
+      handoffs = { [app.id]: { key: KEY } };
+      show();
+      expect(screen.getByText("Example gets your key once it's installed.")).toBeTruthy();
+    });
+
+    it("a failed install keeps the key, so a copy from the website still gets it", async () => {
       install.mockRejectedValue("offline");
       show();
       enter(KEY);
       expect(await screen.findByText("Couldn't reach the download. Check your connection and try again.")).toBeTruthy();
+      expect(awaitInstall).toHaveBeenCalledWith(app.id, KEY);
       expect(request).not.toHaveBeenCalled();
+    });
+
+    it("says so when the key couldn't be kept, and installs nothing", async () => {
+      awaitInstall.mockRejectedValue(new Error("disk"));
+      show();
+      enter(KEY);
+      expect(await screen.findByText("Couldn't keep your key. Try again.")).toBeTruthy();
+      expect(install).not.toHaveBeenCalled();
     });
 
     it("shows the app's own words when it refuses, and can try again", async () => {
@@ -387,8 +393,8 @@ describe("PluginOfferPage", () => {
     });
 
     it.each([
-      ["en-GB", "Then a £99 one-time licence, VAT included, no subscription"],
-      ["de-DE", "Then a €99 one-time licence, VAT included, no subscription"],
+      ["en-GB", "Then £69 for the first 100 buyers, then £99, VAT included. One-time, no subscription."],
+      ["de-DE", "Then €69 for the first 100 buyers, then €99, VAT included. One-time, no subscription."],
     ])("shows one price for %s", (lang, text) => {
       vi.spyOn(navigator, "language", "get").mockReturnValue(lang);
       show();
@@ -402,8 +408,7 @@ describe("PluginOfferPage", () => {
       expect(install).not.toHaveBeenCalled();
       const soon = screen.getByRole("button", { name: "Available soon" }) as HTMLButtonElement;
       expect(soon.disabled).toBe(true);
-      expect(screen.getByText("Then a $99 one-time licence, no subscription")).toBeTruthy();
-      expect(screen.queryByText(/counts each download/)).toBeNull();
+      expect(screen.getByText("Then $69 for the first 100 buyers, then $99. One-time, no subscription.")).toBeTruthy();
       fireEvent.click(soon);
       expect(install).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Learn more" }));

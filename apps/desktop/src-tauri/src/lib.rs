@@ -222,6 +222,9 @@ pub fn run() {
             plugin_install::plugin_channel,
             plugin_install::plugin_detect,
             plugin_install::plugin_open_installed,
+            plugin_install::plugin_handoffs,
+            plugin_install::plugin_handoff_set,
+            plugin_install::plugin_handoff_clear,
             menu::set_plugin_menu
         ])
         .setup(|app| {

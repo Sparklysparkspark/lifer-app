@@ -15,6 +15,7 @@ import AppNav from "./components/AppNav";
 import { pluginIdFromPath, useDarkChrome } from "./lib/plugins";
 import { useTheme } from "./hooks/useTheme";
 import PluginFrames from "./components/PluginFrames";
+import AppInstallWatcher from "./components/AppInstallWatcher";
 import { AppSidebar, AppToolbar, useSidebarHidden, useSidebarLayout } from "./components/AppSidebar";
 import PairingConsentModal from "./components/PairingConsentModal";
 import HostOpenListener from "./components/HostOpenListener";
@@ -237,6 +238,7 @@ function AppLayout() {
             {page}
             {/* Started apps' frames live here, not in their page, so they survive navigation. */}
             <PluginFrames />
+            <AppInstallWatcher />
           </div>
         </div>
       </CommandPaletteProvider>

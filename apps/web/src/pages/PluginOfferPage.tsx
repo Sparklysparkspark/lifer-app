@@ -2,10 +2,10 @@
 // launcher: the main process downloads the publisher's own installer, checks its signatures and
 // opens it with the system's installer. Leaving this page never loses anything. Once the app is
 // installed (its manifest arrives, or a signed copy sits where the publisher installs it), the
-// page offers Open instead. An app with the "licence" capability also takes a licence key here:
-// Lifer installs and opens the app if needed and hands the key to its page over the host protocol.
-// The key lives in this page's memory only: never stored, logged, put in a URL or sent elsewhere.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+// page offers Open instead. An app with the "licence" capability also takes a licence key here,
+// before or after install: an installed app gets it at once over the host protocol; otherwise it
+// waits with the desktop shell (lib/appHandoff.ts) and AppInstallWatcher hands it over later.
+import { useEffect, useState, type FormEvent } from "react";
 import type { LicenceStatus } from "@lifer/shared";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -17,13 +17,13 @@ import FormMessage from "../components/FormMessage";
 import PageHeader from "../components/PageHeader";
 import ProgressBar from "../components/ProgressBar";
 import TextField from "../components/TextField";
-import { appScopeDetail, appScopeLabel } from "../lib/appScopes";
+import { activateLicence, awaitInstall, useHandoffs } from "../lib/appHandoff";
+import { appScopeLabel } from "../lib/appScopes";
 import { useToast } from "../hooks/useToast";
 import { priceKeyFor } from "../lib/cullPrice";
 import { openExternal } from "../lib/openExternal";
-import { platform } from "../lib/platform";
-import { HostRequestError, pluginHostAttached, requestFromPlugin } from "../lib/pluginHost";
-import { pluginPath, setStartedPlugin, startPlugin, usePlugins } from "../lib/plugins";
+import { pluginHostAttached, requestFromPlugin } from "../lib/pluginHost";
+import { pluginPath, usePlugins } from "../lib/plugins";
 import {
   SUGGESTED_APPS,
   setShowSuggestedApps,
@@ -54,16 +54,17 @@ const PRICE_KEYS = {
   eur: "suggestedApps.cull.priceEur",
   usd: "suggestedApps.cull.priceUsd",
 } as const;
+// Why Lifer couldn't hand the key over, in words.
+const HOST_FAILURE = {
+  closed: "suggestedApps.cull.keyClosed",
+  "too-old": "suggestedApps.cull.keyTooOld",
+  failed: "suggestedApps.cull.keyOpenFailed",
+} as const;
 const STEPS = [
   ["downloading", "suggestedApps.stepDownload"],
   ["verifying", "suggestedApps.stepVerify"],
   ["opening", "suggestedApps.stepOpen"],
 ] as const;
-const SYSTEM_NOTE = {
-  mac: "suggestedApps.noteMac",
-  windows: "suggestedApps.noteWindows",
-  other: "suggestedApps.noteLinux",
-} as const;
 
 /** The licence line: who it's licensed to, Beta, or the trial's days; null when there's nothing to say. */
 function statusText(t: TFunction, s: LicenceStatus): string | null {
@@ -93,9 +94,6 @@ function Screenshot({ src, alt, eager }: { src: string; alt: string; eager?: boo
   );
 }
 
-// How long the key waits for the app to connect before falling back to a paste.
-const PASTE_FALLBACK_MS = 20_000;
-
 export default function PluginOfferPage() {
   const { id = "" } = useParams();
   const { t } = useTranslation();
@@ -112,19 +110,15 @@ export default function PluginOfferPage() {
   const [progress, setProgress] = useState<InstallProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [standalone, setStandalone] = useState<string | null>(null);
-  const [keyOpen, setKeyOpen] = useState(false);
   const [key, setKey] = useState("");
   const [keyHint, setKeyHint] = useState(false);
-  // A checked key waiting for the app to be installed; memory only.
-  const [waitingKey, setWaitingKey] = useState<string | null>(null);
+  // A checked key waiting for the app to be installed, kept by the desktop shell.
+  const waitingKey = useHandoffs()[id]?.key ?? null;
   const [activating, setActivating] = useState(false);
   const [licenceError, setLicenceError] = useState<string | null>(null);
   const [activated, setActivated] = useState<string | null>(null);
   const [status, setStatus] = useState<LicenceStatus | null>(null);
   const [channel, setChannel] = useState(() => installedChannel(id));
-  const openedStandalone = useRef(false);
-  // Set when the key was copied for pasting into the app's own window (see pasteInApp).
-  const [pasteNote, setPasteNote] = useState(false);
 
   useEffect(() => {
     if (!installing) return;
@@ -158,39 +152,21 @@ export default function PluginOfferPage() {
 
   const licensable = app?.capabilities?.includes("licence") === true;
 
-  // Opens the app inside Lifer (its frame loads out of sight) and hands it the key.
+  // The app is installed: hand it the key now and show how that went.
   async function activate(licenceKey: string) {
     if (!app) return;
-    setWaitingKey(null);
     setActivating(true);
-    try {
-      setStartedPlugin(app.id, await startPlugin(app.id));
-      const result = await requestFromPlugin(app.id, "licence.activate", { key: licenceKey });
-      if (result.ok) {
-        setKey("");
-        setKeyOpen(false);
-        setActivated(result.name);
-        setStatus({ licensed: true, name: result.name });
-      } else {
-        // The app's own words; on limit-reached it stays open to free a computer.
-        setLicenceError(result.message);
-      }
-    } catch (err) {
-      const code = err instanceof HostRequestError ? err.code : null;
-      setLicenceError(
-        t(
-          code === "closed"
-            ? "suggestedApps.cull.keyClosed"
-            : code
-              ? "suggestedApps.cull.keyTooOld"
-              : "suggestedApps.cull.keyOpenFailed",
-          {
-            name: app.name,
-          },
-        ),
-      );
-    } finally {
-      setActivating(false);
+    const result = await activateLicence(app.id, licenceKey);
+    setActivating(false);
+    if (result.ok) {
+      setKey("");
+      setActivated(result.name);
+      setStatus({ licensed: true, name: result.name });
+    } else if ("message" in result) {
+      // The app's own words; on limit-reached it stays open to free a computer.
+      setLicenceError(result.message);
+    } else {
+      setLicenceError(t(HOST_FAILURE[result.host], { name: app.name }));
     }
   }
 
@@ -218,41 +194,6 @@ export default function PluginOfferPage() {
       })
       .catch(() => undefined);
   }, [channel, id]);
-
-  // Where Lifer can't show the app inside its window (Windows today), or the app never connects, the
-  // key goes on the clipboard and the app opens in its own window, where the person pastes it once.
-  async function pasteInApp(licenceKey: string) {
-    setWaitingKey(null);
-    try {
-      await navigator.clipboard.writeText(licenceKey);
-      setPasteNote(true);
-    } catch {
-      setLicenceError(t("suggestedApps.cull.keyCopyFailed", { name: app?.name }));
-    }
-    void openInstalled(id).catch(() => undefined);
-  }
-
-  // The key waits here while the app installs; once its copy shows up, open it so it connects.
-  useEffect(() => {
-    if (!waitingKey || manifest || !standalone || openedStandalone.current) return;
-    openedStandalone.current = true;
-    // On Windows Lifer can't show the app inside its window, so go straight to the paste.
-    const windows = window.liferSetup?.platform === "win32";
-    if (!windows) void openInstalled(id).catch(() => undefined);
-    const timer = window.setTimeout(() => void pasteInApp(waitingKey), windows ? 0 : PASTE_FALLBACK_MS);
-    return () => window.clearTimeout(timer);
-    // pasteInApp reads only state setters and the app.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waitingKey, manifest, standalone, id]);
-
-  useEffect(() => {
-    if (!waitingKey || !manifest || activating) return;
-    // Next tick, so a re-run of this effect (cleanup) never hands the key over twice.
-    const timer = window.setTimeout(() => void activate(waitingKey));
-    return () => window.clearTimeout(timer);
-    // activate reads only state setters and the app.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waitingKey, manifest, activating]);
 
   // Titled by the app's own name, like its toolbar and installed page (lib/appName.ts).
   const name = app?.name ?? "";
@@ -284,29 +225,31 @@ export default function PluginOfferPage() {
       setOpened(true);
       toast.success(t("suggestedApps.opened", { name: app.name }));
     } catch (err) {
+      // A waiting key stays: a copy from the publisher's website gets it too.
       const message = installErrorKey(err);
       if (message) setError(t(message, { name: app.name }));
-      setWaitingKey(null);
     } finally {
       setInstalling(false);
     }
   }
 
-  function submitKey(e: FormEvent) {
+  async function submitKey(e: FormEvent) {
     e.preventDefault();
+    if (!app) return;
     const clean = cleanLicenceKey(key);
     setLicenceError(null);
     setActivated(null);
-    setPasteNote(false);
-    if (!clean.startsWith(app?.licenceKeyPrefix ?? "")) return setKeyHint(true);
+    if (!clean.startsWith(app.licenceKeyPrefix ?? "")) return setKeyHint(true);
     setKeyHint(false);
     if (manifest) return void activate(clean);
-    if (standalone || installing) return setWaitingKey(clean);
-    // Nothing Lifer can install here: the publisher's website is the way.
-    if (!installer || installer.pending)
-      return setLicenceError(t("suggestedApps.cull.keyInstallFirst", { name: app?.name }));
-    setWaitingKey(clean);
-    void install();
+    try {
+      await awaitInstall(app.id, clean);
+      setKey("");
+    } catch {
+      return setLicenceError(t("suggestedApps.cull.keySaveFailed"));
+    }
+    // Installs now when Lifer can; otherwise the key waits for a copy from the website.
+    if (!standalone && !installing && installer && !installer.pending) void install();
   }
 
   async function openStandalone() {
@@ -332,7 +275,7 @@ export default function PluginOfferPage() {
   const website = !installer || error !== null;
   const licenceLine = activated === null && status && statusText(t, status);
   const beta = channel === "beta" && status?.kind !== "beta";
-  // Someone already licensed needs neither the beta nor the shop.
+  // Someone already licensed needs neither the key field nor the shop.
   const offerLicence = licensable && !status?.licensed;
   const cull = app.offer === "cull";
   const shots = cull ? (app.screenshots ?? []).slice(0, CULL_SHOT_ALTS.length) : [];
@@ -391,7 +334,6 @@ export default function PluginOfferPage() {
             ) : standalone ? (
               <div className="flex flex-col gap-2">
                 <p className="break-words">{t("suggestedApps.alreadyInstalled", { name: app.name })}</p>
-                <p className="text-footnote text-muted break-all">{standalone}</p>
                 <div>
                   <Button onClick={() => void openStandalone()}>{t("suggestedApps.open", { name: app.name })}</Button>
                 </div>
@@ -428,10 +370,10 @@ export default function PluginOfferPage() {
                           : t("suggestedApps.install")}
                     </Button>
                   </div>
+                  {/* Said before anything is fetched: what downloads, from where, and that nothing runs yet. */}
                   {!pending && (
                     <p className="text-footnote text-muted break-words">
                       {t("suggestedApps.disclosure", { host: installer.host })}
-                      {cull && ` ${t("suggestedApps.cull.counted")}`}
                     </p>
                   )}
                 </div>
@@ -439,10 +381,52 @@ export default function PluginOfferPage() {
             ) : (
               <p className="text-callout">{t("suggestedApps.noInstaller", { name: app.name })}</p>
             )}
-            {opened && !installing && (
+            {opened && !installing && !manifest && !standalone && (
               <p className="text-callout break-words">{t("suggestedApps.afterInstall", { name: app.name })}</p>
             )}
             <FormMessage error={error} />
+            {offerLicence && (
+              <form className="flex flex-col gap-2" onSubmit={(e) => void submitKey(e)}>
+                <label htmlFor="licence-key" className="text-callout font-semibold">
+                  {t("suggestedApps.cull.keyLabel")}
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <TextField
+                    id="licence-key"
+                    value={key}
+                    onChange={(e) => {
+                      setKey(e.target.value);
+                      setKeyHint(false);
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={keyHint || undefined}
+                    aria-describedby={keyHint ? "licence-key-hint" : undefined}
+                    placeholder={app.licenceKeyPrefix ? `${app.licenceKeyPrefix}\u2026` : undefined}
+                    className="min-w-0 flex-1 basis-60 font-mono"
+                  />
+                  <Button type="submit" variant="secondary" loading={activating} disabled={!cleanLicenceKey(key)}>
+                    {t("suggestedApps.cull.activate")}
+                  </Button>
+                </div>
+                {keyHint && (
+                  <p id="licence-key-hint" className="text-footnote text-muted break-words">
+                    {t("suggestedApps.cull.keyHint", { prefix: app.licenceKeyPrefix })}
+                  </p>
+                )}
+                {waitingKey && !manifest && (
+                  <p className="text-footnote text-muted break-words">
+                    {t("suggestedApps.cull.keyWaits", { name: app.name })}
+                  </p>
+                )}
+              </form>
+            )}
+            {licensable && (
+              <FormMessage
+                error={licenceError}
+                success={activated === null ? null : t("suggestedApps.cull.activated", { licensee: activated })}
+              />
+            )}
           </div>
           {shots[0] && <Screenshot src={shots[0]} alt={t(CULL_SHOT_ALTS[0])} eager />}
         </section>
@@ -459,11 +443,6 @@ export default function PluginOfferPage() {
                   ),
                 )}
               </ul>
-              {/* Showing it inside Lifer needs the app's hand-off, not built on Windows yet. */}
-              <p className="text-callout text-muted break-words">
-                {t(platform === "windows" ? "suggestedApps.cull.modesWindows" : "suggestedApps.cull.modes")}{" "}
-                {t("suggestedApps.cull.connect")}
-              </p>
               <p className="text-callout break-words">{t("suggestedApps.cull.free")}</p>
             </div>
           </section>
@@ -472,114 +451,44 @@ export default function PluginOfferPage() {
           <p className="text-callout text-muted break-words">
             {t("suggestedApps.madeBy", { publisher: app.publisher })}
           </p>
+          {/* Pressing the button allows exactly these, so they're listed before it's pressed. */}
           {installer && !manifest && !standalone && !pending && !!app.scopes?.length && (
             <div className="text-callout break-words">
               <p>{t("suggestedApps.connects", { name: app.name })}</p>
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {app.scopes.map((s) => (
-                  <li key={s}>
-                    {appScopeLabel(t, s)}
-                    {appScopeDetail(t, s) && (
-                      <span className="block text-footnote text-muted">{appScopeDetail(t, s)}</span>
-                    )}
-                  </li>
+                  <li key={s}>{appScopeLabel(t, s)}</li>
                 ))}
               </ul>
-              <p className="mt-1 text-footnote text-muted">{t("pairing.revokeLater")}</p>
             </div>
           )}
-          {installer && !manifest && !standalone && !pending && (
+          {installer && !manifest && !standalone && !pending && installer.unsigned && (
             <p className="text-footnote text-muted break-words">
-              {installer.unsigned
-                ? t("suggestedApps.noteWindowsUnsigned", { name: app.name })
-                : t(SYSTEM_NOTE[platform])}
+              {t("suggestedApps.noteWindowsUnsigned", { name: app.name })}
             </p>
           )}
           {installer && !manifest && !standalone && !pending && isIntelMac(target) && (
             <p className="text-footnote text-muted break-words">{t("suggestedApps.noteIntelMac")}</p>
           )}
-          {app.licenseUrl && (
-            <div>
-              <Button variant="link" onClick={() => openExternal(app.licenseUrl!)}>
-                {t("suggestedApps.licence")}
-              </Button>
-            </div>
-          )}
           <div className="flex flex-wrap gap-x-4">
-            {website && !manifest && !standalone ? (
-              <Button variant="link" onClick={() => openExternal(app.homepage)}>
-                {t("suggestedApps.websiteInstead")}
-              </Button>
-            ) : (
-              <Button variant="link" onClick={() => openExternal(app.homepage)}>
-                {app.offer ? t("suggestedApps.cull.learnMore") : t("suggestedApps.website")}
-              </Button>
-            )}
-            {offerLicence && app.betaUrl && (
-              <Button variant="link" onClick={() => openExternal(app.betaUrl!)}>
-                {t("suggestedApps.cull.joinBeta")}
-              </Button>
-            )}
             {offerLicence && app.buyUrl && (
               <Button variant="link" onClick={() => openExternal(app.buyUrl!)}>
                 {t("suggestedApps.cull.buy", { name: app.name })}
               </Button>
             )}
-            {licensable && (
-              <Button variant="link" aria-expanded={keyOpen} onClick={() => setKeyOpen((o) => !o)}>
-                {t("suggestedApps.cull.haveKey")}
+            <Button variant="link" onClick={() => openExternal(app.homepage)}>
+              {website && !manifest && !standalone
+                ? t("suggestedApps.websiteInstead")
+                : app.offer
+                  ? t("suggestedApps.cull.learnMore")
+                  : t("suggestedApps.website")}
+            </Button>
+            {app.licenseUrl && (
+              <Button variant="link" onClick={() => openExternal(app.licenseUrl!)}>
+                {t("suggestedApps.licence")}
               </Button>
             )}
           </div>
-          {licensable && (
-            <div className="flex flex-col gap-2">
-              {keyOpen && (
-                <form className="flex flex-col gap-2" onSubmit={submitKey}>
-                  <label htmlFor="licence-key" className="text-callout font-semibold">
-                    {t("suggestedApps.cull.keyLabel")}
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    <TextField
-                      id="licence-key"
-                      value={key}
-                      onChange={(e) => {
-                        setKey(e.target.value);
-                        setKeyHint(false);
-                      }}
-                      autoComplete="off"
-                      spellCheck={false}
-                      aria-invalid={keyHint || undefined}
-                      aria-describedby={keyHint ? "licence-key-hint" : undefined}
-                      placeholder={app.licenceKeyPrefix ? `${app.licenceKeyPrefix}\u2026` : undefined}
-                      className="min-w-0 flex-1 basis-72 font-mono"
-                    />
-                    <Button type="submit" loading={activating || waitingKey !== null} disabled={!cleanLicenceKey(key)}>
-                      {t("suggestedApps.cull.activate")}
-                    </Button>
-                  </div>
-                  {keyHint && (
-                    <p id="licence-key-hint" className="text-footnote text-muted break-words">
-                      {t("suggestedApps.cull.keyHint", { prefix: app.licenceKeyPrefix })}
-                    </p>
-                  )}
-                  {pasteNote && (
-                    <p className="text-footnote text-muted break-words">
-                      {t("suggestedApps.cull.keyPasteInApp", { name: app.name })}
-                    </p>
-                  )}
-                  {waitingKey && !manifest && (
-                    <p className="text-footnote text-muted break-words">
-                      {t("suggestedApps.cull.keyWaits", { name: app.name })}
-                    </p>
-                  )}
-                </form>
-              )}
-              <FormMessage
-                error={licenceError}
-                success={activated === null ? null : t("suggestedApps.cull.activated", { licensee: activated })}
-              />
-            </div>
-          )}
           <div className="border-t border-line pt-3">
             <Button variant="link" onClick={hide}>
               {t("suggestedApps.hide")}

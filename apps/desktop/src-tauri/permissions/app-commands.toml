@@ -77,6 +77,9 @@ commands.allow = [
   "plugin_channel",
   "plugin_detect",
   "plugin_open_installed",
+  "plugin_handoffs",
+  "plugin_handoff_set",
+  "plugin_handoff_clear",
   # menu.rs: the embedded app's menus in the menu bar; checks is_app_page and the main window.
   "set_plugin_menu",
   # editors.rs: installed photo editors and opening files in one; each checks is_app_page.

@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type ApiBody } from "../api/client";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import suggested from "../data/suggestedApps.json";
+import { awaitInstall } from "./appHandoff";
 import { usePlugins } from "./plugins";
 import { tauriInvoke } from "./tauri";
 
@@ -81,8 +82,7 @@ export interface SuggestedApp {
   capabilities?: string[];
   /** The start every licence key has, the only check Lifer makes on one. */
   licenceKeyPrefix?: string;
-  /** The publisher's beta sign-up and purchase pages. */
-  betaUrl?: string;
+  /** The publisher's purchase page. */
   buyUrl?: string;
 }
 
@@ -184,10 +184,12 @@ const invoke = <T>(cmd: string, args: unknown) => {
 };
 
 /** The shell looks up every address, key and signer itself; the page only names the app. Resolves
- *  to the channel it installed from, which is remembered for the offer page's Beta label. */
+ *  to the channel it installed from, which is remembered for the offer page's Beta label. Once the
+ *  installer is open, Lifer watches for the app in the background (AppInstallWatcher). */
 export const installSuggestedApp = (app: SuggestedApp) =>
   invoke<string>("plugin_install", { appId: app.id }).then((channel) => {
     setInstalledChannel(app.id, channel);
+    void awaitInstall(app.id, null).catch(() => undefined);
     return channel;
   });
 
