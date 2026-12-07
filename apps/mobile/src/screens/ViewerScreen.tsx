@@ -499,10 +499,13 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
   const { data: aspects } = useLocal((db) => aspectsAmong(db, ids), [ids]);
   // A fold, unfold or rotation changes the window width: keep the same photo in view (F-3).
   // shortcut: reads the window width directly; swap for useSizeClass when the Wave 2 hook lands.
+  // Layout effect, so the pager jumps before the first resized frame is drawn instead of sliding from a neighbour.
   const lastWidth = useRef(width);
-  useEffect(() => {
+  const resizedAt = useRef(0);
+  useLayoutEffect(() => {
     if (lastWidth.current === width) return;
     lastWidth.current = width;
+    resizedAt.current = Date.now();
     list.current?.scrollToIndex({ index: indexRef.current, animated: false });
   }, [width]);
   // While the Info sheet is up the photo moves above it.
@@ -532,6 +535,8 @@ export function ViewerScreen({ route }: { route: { params: RootParams["Viewer"] 
 
   const onViewable = useRef(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     const first = viewableItems[0];
+    // Mid-rotation the old offset at the new width points at a neighbour: keep the photo that was open.
+    if (Date.now() - resizedAt.current < 500) return;
     if (first?.index != null) setIndex(first.index);
   }).current;
 
