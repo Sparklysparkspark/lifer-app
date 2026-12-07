@@ -2297,7 +2297,6 @@
       "existingDescription": "Your seen and target species, card covers and crops come back with them.",
       "import": "Import your first photos",
       "importMore": "Import more photos",
-      "lightroom": "Use a Lightroom Classic catalogue",
       "title": "Your photos",
       "descriptionDownloading": "While your species lists download, show Lifer where your photos are."
     },
@@ -2351,7 +2350,9 @@
       "importWaiting": "Your photos import where they are once the species lists finish.",
       "importing": "Importing your photos where they are",
       "importStarted": "Importing your photos where they are. You can keep going meanwhile.",
-      "importFailed": "Couldn't start importing your photos."
+      "importFailed": "Couldn't start importing your photos.",
+      "lightroom": "Yes, in Lightroom Classic",
+      "addingMarks": "Adding your Lightroom ratings, flags, keywords and collections"
     }
   },
   "speciesLists": {
@@ -2620,7 +2621,7 @@
   },
   "lightroom": {
     "title": "Lightroom Classic catalogue",
-    "intro": "Bring over the ratings, flags, keywords, places and collections you set in Lightroom Classic. You see what would change first, and one click undoes it.",
+    "intro": "Bring your Lightroom Classic photos into Lifer, with their ratings, flags, keywords and collections.",
     "desktopOnly": "Importing a catalogue is only available in the desktop app, because the catalogue is a file on your computer.",
     "catalogue": "Catalogue",
     "noneChosen": "No catalogue chosen",
@@ -2632,7 +2633,6 @@
     "reading": "Reading the catalogue",
     "applying": "Importing",
     "changes": "What to bring over",
-    "nothing": "None found",
     "groupCounts": "{total, plural, one {# item} other {# items}}, {change} would change, {conflicts, plural, one {# differs} other {# differ}} from Lifer",
     "group": {
       "ratings": "Star ratings",
@@ -2647,15 +2647,12 @@
     "leftOut": "{labels, plural, one {# colour label} other {# colour labels}} and {captions, plural, one {# caption} other {# captions}} aren't brought over, because Lifer has no place for them.",
     "unmapped": "{count, plural, one {# collection not brought over} other {# collections not brought over}}",
     "unmappedMore": "And {count} more",
-    "notInLifer": "{count, plural, one {# photo isn't} other {# photos aren't}} in Lifer yet.",
-    "addFolders": "Import their folders",
     "treeFailed": "Couldn't read the catalogue's folders and collections",
     "scope": {
       "title": "Which photos",
       "whole": "Whole catalogue",
       "folders": "{count, plural, one {# folder} other {# folders}}",
       "collections": "{count, plural, one {# collection} other {# collections}}",
-      "photos": "{count, plural, one {# photo} other {# photos}}",
       "change": "Change",
       "foldersTab": "Folders",
       "collectionsTab": "Collections",
@@ -2738,6 +2735,39 @@
       "firstOf": "The first {shown} of {total}.",
       "liferFile": "In Lifer:",
       "alsoIn": "{count, plural, one {Also in Lifer:} other {Also in Lifer (#):}}"
+    },
+    "applyFailed": "Couldn't bring over the marks",
+    "summary": {
+      "title": "In this catalogue",
+      "photos": "{count, plural, one {# photo} other {# photos}} in {folders, plural, one {# folder} other {# folders}}",
+      "empty": "{scoped, select, true {No photos in the chosen folders or collections} other {This catalogue has no photos}}",
+      "rated": "{count, plural, other {# rated}}",
+      "flagged": "{count, plural, other {# flagged}}",
+      "keywords": "{count, plural, other {# with keywords}}",
+      "places": "{count, plural, other {# with a place}}",
+      "collections": "{count, plural, one {# collection} other {# collections}}",
+      "noMarks": "No ratings, flags, keywords or collections",
+      "inLifer": "{count, plural, other {# already in Lifer}}"
+    },
+    "bring": {
+      "title": "Not in Lifer yet",
+      "folders": "{count, plural, one {# folder} other {# folders}}",
+      "inPlace": "Photos are read where they are. Nothing is copied or moved.",
+      "label": "Import photos and marks",
+      "marksFollow": "Marks are added once the photos are in. You can leave this page.",
+      "importing": "Importing. The marks are added once the photos are in.",
+      "button": "{count, plural, one {Import # photo} other {Import # photos}}",
+      "failed": "Couldn't start the import"
+    },
+    "plugin": {
+      "title": "Lightroom plugin",
+      "label": "Lifer plugin",
+      "description": "Tag, identify and send photos to Lifer from inside Lightroom.",
+      "installed": "Installed. In Lightroom, choose Library > Plug-in Extras > Connect to Lifer.",
+      "install": "Install plugin",
+      "update": "Update plugin",
+      "done": "Installed. Restart Lightroom, then choose Library > Plug-in Extras > Connect to Lifer. If it isn't there, turn it on in File > Plug-in Manager.",
+      "failed": "Couldn't install the plugin"
     }
   },
   "openIn": {
@@ -5770,7 +5800,7 @@
     "guideLabel": "Guide for {name}",
     "lightroom": {
       "name": "Lightroom Classic",
-      "how": "Import your photos, or choose Read Metadata from File. The Lifer plugin tags and sends photos."
+      "how": "Import your photos, or choose Read Metadata from File."
     },
     "photos": {
       "name": "Apple Photos",

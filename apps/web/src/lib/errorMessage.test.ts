@@ -3,6 +3,14 @@ import { ApiError } from "../api/client";
 import { errorMessage } from "./errorMessage";
 
 describe("errorMessage", () => {
+  it("shows a job's own error, but not raw network wording", () => {
+    expect(errorMessage("Couldn't update the species catalog first", "fallback")).toBe(
+      "Couldn't update the species catalog first",
+    );
+    expect(errorMessage('Couldn\'t download "CA-aves": fetch failed', "fallback")).toBe("fallback");
+    expect(errorMessage("connect ECONNREFUSED 1.2.3.4:443", "fallback")).toBe("fallback");
+  });
+
   it("passes through Tauri string errors", () => {
     expect(errorMessage("signature verification failed", "fallback")).toBe("signature verification failed");
   });

@@ -4,17 +4,20 @@ import { Link } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
 import { api } from "../../api/client";
 import Button from "../../components/Button";
+import { FilingOffer } from "../../components/FilingSummary";
+import FolderList from "../../components/FolderList";
 import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
+import LightroomPluginRow from "../../components/LightroomPluginRow";
 import PageHeader from "../../components/PageHeader";
 import Switch from "../../components/Switch";
 import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatNumber } from "../../lib/format";
+import { formatNumber, metaLine } from "../../lib/format";
+import { showSetupImport } from "../../lib/setupImport";
 import { SettingRow, SettingsGroup } from "../settings/shared";
 import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
-import { IMPORT_FOLDERS } from "../settings/LibraryReimportSection";
 import LightroomInBoth, { type InBothPreview } from "./LightroomInBoth";
 import LightroomScope, { type CatalogTree, type Scope } from "./LightroomScope";
 
@@ -34,10 +37,13 @@ interface Preview {
   inBoth: InBothPreview;
   notInLifer: number;
   addFolders: string[];
+  /** Of addFolders, those on a drive that isn't connected. */
+  offlineFolders: string[];
   noWildlife: number;
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
   leftOut: { labels: number; captions: number };
+  holds: { folders: number; ratings: number; flags: number; keywords: number; locations: number; albums: number };
 }
 
 type ReadStatus = JobStatus<{ path: string; preview: Preview }>;
@@ -48,9 +54,12 @@ const isWhole = (s: Scope) => s.folders.length === 0 && s.collections.length ===
 
 // The most unmapped collections listed; the rest are counted.
 const UNMAPPED_SHOWN = 8;
+// The filing check reads at most this many folders (POST /settings/filing-rules/detect).
+const DETECT_MAX = 20;
 
-/** Reads a Lightroom Classic catalogue, shows what it would change, and applies the kinds the user
- *  keeps switched on. Desktop only: the catalogue is a file on this computer. */
+/** Reads a Lightroom Classic catalogue and shows what it holds. Photos not in Lifer yet import where
+ *  they are, and their marks follow by themselves; with every photo already in, the user picks
+ *  which marks to bring over. Desktop only: the catalogue is a file on this computer. */
 export default function LightroomImport() {
   const { t } = useTranslation();
   const mode = useDeploymentMode();
@@ -74,9 +83,30 @@ export default function LightroomImport() {
         .catch(() => {}),
     [],
   );
+  // Photos importing, with their marks still to follow; kept on the server, so leaving is fine.
+  const [waiting, setWaiting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [filingDone, setFilingDone] = useState(false);
   useEffect(() => {
-    if (mode === "desktop") void loadLast();
-  }, [mode, loadLast]);
+    if (mode !== "desktop") return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () =>
+      api
+        .get("/lightroom/import-all")
+        .then((r) => {
+          if (!live) return;
+          setWaiting(r.waiting);
+          if (r.waiting) timer = setTimeout(look, 3000);
+          else void loadLast();
+        })
+        .catch(() => {});
+    void look();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [mode, waiting, loadLast]);
   // A re-read after fixing photos in both keeps the page as it was until the new preview lands.
   const [stale, setStale] = useState<Preview | null>(null);
   const read = useJobPoll<ReadStatus>("/lightroom/preview", {
@@ -84,9 +114,18 @@ export default function LightroomImport() {
     enabled: path !== null,
     onFinish: () => setStale(null),
   });
+  // Once the photos and their marks are in, the summary reads them as in Lifer.
+  const wasWaiting = useRef(false);
+  useEffect(() => {
+    if (wasWaiting.current && !waiting && path) void read.start("/lightroom/preview", { path });
+    wasWaiting.current = waiting;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the import finishes
+  }, [waiting]);
   const apply = useJobPoll<ApplyStatus>("/lightroom/apply", {
     intervalMs: 1000,
-    enabled: path !== null,
+    // Watched while marks are to follow an import, so their progress and Undo show here too.
+    idleIntervalMs: waiting ? 2000 : null,
+    enabled: mode === "desktop",
     onFinish: () => void loadLast(),
   });
   const preview = (read.status?.result?.path === path ? read.status.result.preview : null) ?? stale;
@@ -119,6 +158,7 @@ export default function LightroomImport() {
       setEditingScope(false);
       setOff(new Set());
       setUndone(false);
+      setFilingDone(false);
       // The folder and collection list loads beside the preview, which reads with the remembered scope.
       void api
         .post("/lightroom/tree", { path: chosen })
@@ -152,6 +192,22 @@ export default function LightroomImport() {
     });
   }
 
+  async function importAll() {
+    if (!path || !preview) return;
+    setImporting(true);
+    setError(null);
+    setUndone(false);
+    try {
+      await api.post("/lightroom/import-all", { path, folders: preview.addFolders });
+      setWaiting(true);
+      showSetupImport();
+    } catch (err) {
+      setError(errorMessage(err, t("lightroom.bring.failed")));
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function undo() {
     setUndoing(true);
     try {
@@ -172,10 +228,12 @@ export default function LightroomImport() {
       else next.add(group);
       return next;
     });
-  const hasConflicts = preview?.groups.some((g) => g.conflicts > 0) ?? false;
-  const anyOn = preview?.groups.some((g) => !off.has(g.group) && g.total > 0) ?? false;
+  const shownGroups = preview?.groups.filter((g) => g.total > 0) ?? [];
+  const hasConflicts = shownGroups.some((g) => g.conflicts > 0);
+  const anyOn = shownGroups.some((g) => !off.has(g.group));
   const running = apply.status?.running ?? false;
   const reading = read.status?.running ?? false;
+  const busy = running || waiting;
   const scopeSummary = isWhole(scope)
     ? t("lightroom.scope.whole")
     : [
@@ -184,6 +242,20 @@ export default function LightroomImport() {
       ]
         .filter(Boolean)
         .join(", ");
+  const offline = new Set(preview?.offlineFolders);
+  const detectFolders = (preview?.addFolders ?? []).filter((f) => !offline.has(f)).slice(0, DETECT_MAX);
+  const holds = preview?.holds;
+  const marks =
+    holds &&
+    metaLine([
+      holds.ratings > 0 && t("lightroom.summary.rated", { count: holds.ratings }),
+      holds.flags > 0 && t("lightroom.summary.flagged", { count: holds.flags }),
+      holds.keywords > 0 && t("lightroom.summary.keywords", { count: holds.keywords }),
+      holds.locations > 0 && t("lightroom.summary.places", { count: holds.locations }),
+      holds.albums > 0 && t("lightroom.summary.collections", { count: holds.albums }),
+    ]);
+  const readError = read.status?.error ? errorMessage(read.status.error, t("lightroom.chooseFailed")) : null;
+  const applyError = apply.status?.error ? errorMessage(apply.status.error, t("lightroom.applyFailed")) : null;
 
   if (mode === "server")
     return (
@@ -207,7 +279,7 @@ export default function LightroomImport() {
             label={path ? (path.split(/[\\/]/).pop() ?? path) : t("lightroom.noneChosen")}
             description={path ? <span className="break-all">{path}</span> : t("lightroom.readOnly")}
             control={
-              <Button variant="secondary" onClick={() => void choose()} disabled={read.status?.running || running}>
+              <Button variant={path ? "secondary" : "primary"} onClick={() => void choose()} disabled={reading || busy}>
                 {path ? t("lightroom.change") : t("lightroom.choose")}
               </Button>
             }
@@ -215,16 +287,10 @@ export default function LightroomImport() {
           {path && (
             <SettingRow
               label={t("lightroom.scope.title")}
-              description={[scopeSummary, preview && !reading && t("lightroom.scope.photos", { count: preview.total })]
-                .filter(Boolean)
-                .join(", ")}
+              description={scopeSummary}
               control={
                 !editingScope && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setEditingScope(true)}
-                    disabled={!tree || reading || running}
-                  >
+                  <Button variant="secondary" onClick={() => setEditingScope(true)} disabled={!tree || reading || busy}>
                     {t("lightroom.scope.change")}
                   </Button>
                 )
@@ -242,9 +308,65 @@ export default function LightroomImport() {
           )}
         </SettingsGroup>
         <JobProgress status={read.status} phases={phases} error={read.actionError} />
-        <FormMessage error={error ?? apply.actionError ?? read.status?.error ?? null} />
+        <FormMessage error={error ?? apply.actionError ?? readError} />
 
-        {preview && (
+        {preview && !reading && (
+          <SettingsGroup title={t("lightroom.summary.title")}>
+            <SettingRow
+              label={
+                preview.total === 0
+                  ? t("lightroom.summary.empty", { scoped: String(!isWhole(scope)) })
+                  : t("lightroom.summary.photos", { count: preview.total, folders: holds?.folders ?? 0 })
+              }
+              description={
+                preview.total === 0
+                  ? undefined
+                  : metaLine([
+                      marks || t("lightroom.summary.noMarks"),
+                      // With all of them in Lifer, the group below says so.
+                      preview.matched > 0 &&
+                        preview.notInLifer > 0 &&
+                        t("lightroom.summary.inLifer", { count: preview.matched }),
+                    ])
+              }
+            />
+          </SettingsGroup>
+        )}
+
+        {preview && preview.notInLifer > 0 && (
+          <>
+            <SettingsGroup title={t("lightroom.bring.title")}>
+              <SettingRow
+                label={t("lightroom.bring.label")}
+                description={waiting ? t("lightroom.bring.importing") : t("lightroom.bring.marksFollow")}
+                control={
+                  <Button
+                    onClick={() => void importAll()}
+                    loading={importing}
+                    disabled={busy || reading || offline.size === preview.addFolders.length}
+                  >
+                    {t("lightroom.bring.button", { count: preview.notInLifer })}
+                  </Button>
+                }
+              />
+              <SettingRow
+                label={t("lightroom.bring.folders", { count: preview.addFolders.length })}
+                description={t("lightroom.bring.inPlace")}
+              >
+                <FolderList
+                  label={t("lightroom.bring.folders", { count: preview.addFolders.length })}
+                  folders={preview.addFolders.map((f) => ({ path: f, available: !offline.has(f) }))}
+                />
+              </SettingRow>
+            </SettingsGroup>
+            {/* How they're filed, offered to keep for new photos; it never holds up the import. */}
+            {detectFolders.length > 0 && !filingDone && (
+              <FilingOffer key={detectFolders.join("\n")} folders={detectFolders} onDone={() => setFilingDone(true)} />
+            )}
+          </>
+        )}
+
+        {preview && preview.notInLifer === 0 && preview.total > 0 && (
           <>
             <LightroomInBoth
               path={path!}
@@ -255,115 +377,109 @@ export default function LightroomImport() {
                 void read.start("/lightroom/preview", { path });
               }}
             />
-            <SettingsGroup title={t("lightroom.changes")}>
-              {preview.groups.map((g) => (
-                <SettingRow
-                  key={g.group}
-                  label={groupLabel[g.group]}
-                  description={
-                    g.total === 0
-                      ? t("lightroom.nothing")
-                      : t("lightroom.groupCounts", {
-                          total: formatNumber(g.total),
-                          change: formatNumber(g.willChange),
-                          conflicts: g.conflicts,
-                        })
-                  }
-                  control={
-                    <Switch
-                      label={groupLabel[g.group]}
-                      checked={g.total > 0 && !off.has(g.group)}
-                      disabled={g.total === 0 || running}
-                      onChange={(on) => toggle(g.group, on)}
-                    />
-                  }
-                >
-                  {g.samples.length > 0 && <p className="truncate text-footnote text-muted">{g.samples.join(" · ")}</p>}
-                </SettingRow>
-              ))}
-              {hasConflicts && (
-                <SettingRow
-                  label={t("lightroom.wins")}
-                  description={t("lightroom.winsDescription")}
-                  control={
-                    <Switch
-                      label={t("lightroom.wins")}
-                      checked={lightroomWins}
-                      disabled={running}
-                      onChange={setLightroomWins}
-                    />
-                  }
-                />
-              )}
-            </SettingsGroup>
-
+            {/* With nothing to bring over, the summary above already says so. */}
+            {shownGroups.length > 0 && (
+              <SettingsGroup title={t("lightroom.changes")}>
+                {shownGroups.map((g) => (
+                  <SettingRow
+                    key={g.group}
+                    label={groupLabel[g.group]}
+                    description={t("lightroom.groupCounts", {
+                      total: g.total,
+                      change: formatNumber(g.willChange),
+                      conflicts: g.conflicts,
+                    })}
+                    control={
+                      <Switch
+                        label={groupLabel[g.group]}
+                        checked={!off.has(g.group)}
+                        disabled={running}
+                        onChange={(on) => toggle(g.group, on)}
+                      />
+                    }
+                  >
+                    {g.samples.length > 0 && (
+                      <p className="truncate text-footnote text-muted">{g.samples.join(" · ")}</p>
+                    )}
+                  </SettingRow>
+                ))}
+                {hasConflicts && (
+                  <SettingRow
+                    label={t("lightroom.wins")}
+                    description={t("lightroom.winsDescription")}
+                    control={
+                      <Switch
+                        label={t("lightroom.wins")}
+                        checked={lightroomWins}
+                        disabled={running}
+                        onChange={setLightroomWins}
+                      />
+                    }
+                  />
+                )}
+              </SettingsGroup>
+            )}
             {(preview.leftOut.labels > 0 || preview.leftOut.captions > 0) && (
               <p className="text-footnote text-muted">
                 {t("lightroom.leftOut", { labels: preview.leftOut.labels, captions: preview.leftOut.captions })}
               </p>
             )}
-            {preview.unmapped.length > 0 && (
-              <SettingsGroup title={t("lightroom.unmapped", { count: preview.unmapped.length })}>
-                {preview.unmapped.slice(0, UNMAPPED_SHOWN).map((u, i) => (
-                  <SettingRow key={i} label={<span className="break-words">{u.name}</span>} description={u.reason} />
-                ))}
-                {preview.unmapped.length > UNMAPPED_SHOWN && (
-                  <SettingRow
-                    label={t("lightroom.unmappedMore", { count: preview.unmapped.length - UNMAPPED_SHOWN })}
-                  />
-                )}
-              </SettingsGroup>
-            )}
-            {preview.notInLifer > 0 && (
-              <p className="text-footnote text-muted">
-                {t("lightroom.notInLifer", { count: preview.notInLifer })}{" "}
-                {/* One import over all of them, pre-filled: the person can drop some first. */}
-                <Link
-                  to="/settings/library"
-                  state={{ [IMPORT_FOLDERS]: preview.addFolders }}
-                  className="text-accent underline"
-                >
-                  {t("lightroom.addFolders")}
-                </Link>
-              </p>
-            )}
-            {preview.noWildlife > 0 && (
-              <p className="text-footnote text-muted">
-                <Trans
-                  i18nKey="lightroom.noWildlife"
-                  values={{ count: preview.noWildlife }}
-                  components={{
-                    a: (
-                      <Link
-                        to="/settings/library"
-                        state={{ [OPEN_LEFT_OUT]: "notWildlife" }}
-                        className="text-accent underline"
-                      />
-                    ),
-                  }}
-                />
-              </p>
-            )}
-
-            <JobProgress status={apply.status} phases={phases} />
-            {applied && !running && !undone && (
-              <FormMessage
-                success={t("lightroom.done", { photos: formatNumber(applied.photos), albums: applied.albums })}
-              />
-            )}
-            {undone && <FormMessage success={t("lightroom.undone")} />}
-            <div className="flex items-center gap-2">
-              <Button onClick={() => void startApply()} disabled={!anyOn || running} loading={apply.starting}>
-                {t("lightroom.apply")}
-              </Button>
-              {last && !running && (
-                <Button variant="secondary" onClick={() => void undo()} loading={undoing}>
-                  {t("lightroom.undo", { photos: formatNumber(last.photos), albums: last.albums })}
-                </Button>
-              )}
-            </div>
           </>
         )}
+
+        {preview && preview.unmapped.length > 0 && (
+          <SettingsGroup title={t("lightroom.unmapped", { count: preview.unmapped.length })}>
+            {preview.unmapped.slice(0, UNMAPPED_SHOWN).map((u, i) => (
+              <SettingRow key={i} label={<span className="break-words">{u.name}</span>} description={u.reason} />
+            ))}
+            {preview.unmapped.length > UNMAPPED_SHOWN && (
+              <SettingRow label={t("lightroom.unmappedMore", { count: preview.unmapped.length - UNMAPPED_SHOWN })} />
+            )}
+          </SettingsGroup>
+        )}
+        {preview && preview.noWildlife > 0 && (
+          <p className="text-footnote text-muted">
+            <Trans
+              i18nKey="lightroom.noWildlife"
+              values={{ count: preview.noWildlife }}
+              components={{
+                a: (
+                  <Link
+                    to="/settings/library"
+                    state={{ [OPEN_LEFT_OUT]: "notWildlife" }}
+                    className="text-accent underline"
+                  />
+                ),
+              }}
+            />
+          </p>
+        )}
+
+        {/* The last import's outcome and Undo, also after leaving and coming back. */}
+        <JobProgress status={apply.status} phases={phases} />
+        <FormMessage error={applyError} />
+        {applied && !running && !undone && !applyError && (
+          <FormMessage
+            success={t("lightroom.done", { photos: formatNumber(applied.photos), albums: applied.albums })}
+          />
+        )}
+        {undone && <FormMessage success={t("lightroom.undone")} />}
+        {((preview && preview.notInLifer === 0 && shownGroups.length > 0) || (last && !busy)) && (
+          <div className="flex items-center gap-2">
+            {preview && preview.notInLifer === 0 && shownGroups.length > 0 && (
+              <Button onClick={() => void startApply()} disabled={!anyOn || busy} loading={apply.starting}>
+                {t("lightroom.apply")}
+              </Button>
+            )}
+            {last && !busy && (
+              <Button variant="secondary" onClick={() => void undo()} loading={undoing}>
+                {t("lightroom.undo", { photos: formatNumber(last.photos), albums: last.albums })}
+              </Button>
+            )}
+          </div>
+        )}
+
+        <LightroomPluginRow group={t("lightroom.plugin.title")} />
       </main>
     </div>
   );

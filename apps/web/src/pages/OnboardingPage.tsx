@@ -570,8 +570,9 @@ export default function OnboardingPage() {
                 )}
                 <p className="text-callout text-muted">{t("onboarding.groups.later")}</p>
                 <FormMessage error={job.actionError} />
-                {/* The job's own error is for the logs; the fix is the same whatever it says. */}
-                {setup === "failed" && status?.error && <FormMessage error={t("onboarding.groups.downloadFailed")} />}
+                {setup === "failed" && status?.error && (
+                  <FormMessage error={errorMessage(status.error, t("onboarding.groups.downloadFailed"))} />
+                )}
                 <div className="flex items-center justify-end gap-3">
                   {taxa.size === 0 && availableTaxa.length > 0 && (
                     <p className="text-callout text-muted">{t("onboarding.groups.chooseOne")}</p>
@@ -615,7 +616,8 @@ export default function OnboardingPage() {
                 />
               </Panel>
             ) : (
-              startedHere && status?.error && <FormMessage error={t("onboarding.groups.downloadFailed")} />
+              startedHere &&
+              status?.error && <FormMessage error={errorMessage(status.error, t("onboarding.groups.downloadFailed"))} />
             )}
             {existing?.found && !reimport.actionError && (
               <Panel>
@@ -650,7 +652,7 @@ export default function OnboardingPage() {
               </div>
             )}
             {/* A library being brought back already says where its photos are. */}
-            {!existing?.found && <YourPhotos />}
+            {!existing?.found && <YourPhotos lightroom={desktop} />}
             <div className="flex flex-wrap items-center gap-3">
               <Button size="lg" onClick={() => navigate(firstCountry, { replace: true })}>
                 {t("onboarding.done.collection")}
@@ -660,12 +662,6 @@ export default function OnboardingPage() {
               </Button>
             </div>
             <div className="-ml-3 flex flex-wrap gap-1">
-              {/* I-04: a Lightroom Classic catalogue as the first source; it reads a file on this computer. */}
-              {desktop && (
-                <Button variant="ghost" onClick={() => navigate("/import/lightroom", { replace: true })}>
-                  {t("onboarding.done.lightroom")}
-                </Button>
-              )}
               <Button variant="ghost" onClick={() => navigate(firstCountry, { replace: true, state: TOUR_STATE })}>
                 {t("tour.start")}
               </Button>
@@ -689,8 +685,9 @@ const FRESH_KINDS: FilingKind[] = ["edit", "raw"];
 /** "Do you already have wildlife photos?", answered while the species lists download: Lifer reads
  *  how the user already files them and keeps it, or they pick a layout. Skippable: the next steps
  *  sit below it either way. */
-function YourPhotos() {
+function YourPhotos({ lightroom }: { lightroom: boolean }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [step, setStep] = useState<PhotosStep>("ask");
   const [first, setFirst] = useState<string | null>(null);
   // The kept folders started importing, or why they couldn't.
@@ -717,6 +714,12 @@ function YourPhotos() {
           <Button variant="secondary" onClick={() => void showMeWhere()}>
             {t("onboarding.photos.yes")}
           </Button>
+          {/* A catalogue brings its folders, layout and marks in one go; it is a file on this computer. */}
+          {lightroom && (
+            <Button variant="secondary" onClick={() => navigate("/import/lightroom", { replace: true })}>
+              {t("onboarding.photos.lightroom")}
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => setStep("fresh")}>
             {t("onboarding.photos.no")}
           </Button>

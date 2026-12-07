@@ -1,4 +1,6 @@
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
+import LightroomPluginRow from "../../components/LightroomPluginRow";
 import Button from "../../components/Button";
 import { docsUrl } from "../../lib/docs";
 import { openExternal } from "../../lib/openExternal";
@@ -28,21 +30,23 @@ export default function WorksWithApps() {
   return (
     <SettingsGroup title={t("worksWith.title")}>
       {apps.map((a) => (
-        <SettingRow
-          key={a.id}
-          label={a.name}
-          description={a.how}
-          control={
-            <Button
-              variant="link"
-              size="sm"
-              aria-label={t("worksWith.guideLabel", { name: a.name })}
-              onClick={() => openExternal(docsUrl(`${GUIDE}#${a.id}`))}
-            >
-              {t("worksWith.guide")}
-            </Button>
-          }
-        />
+        <Fragment key={a.id}>
+          <SettingRow
+            label={a.name}
+            description={a.how}
+            control={
+              <Button
+                variant="link"
+                size="sm"
+                aria-label={t("worksWith.guideLabel", { name: a.name })}
+                onClick={() => openExternal(docsUrl(`${GUIDE}#${a.id}`))}
+              >
+                {t("worksWith.guide")}
+              </Button>
+            }
+          />
+          {a.id === "lightroom-classic" && <LightroomPluginRow />}
+        </Fragment>
       ))}
     </SettingsGroup>
   );

@@ -1,14 +1,29 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.fn();
+const post = vi.fn();
 vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
-  api: { get: (...a: unknown[]) => get(...a), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  api: {
+    get: (...a: unknown[]) => get(...a),
+    post: (...a: unknown[]) => post(...a),
+    put: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+  },
 }));
-vi.mock("../../hooks/useJobPoll", () => ({ useJobPoll: () => ({ status: null }) }));
+// The catalogue read's status, per test.
+const polls = vi.hoisted(() => ({ preview: null as unknown }));
+vi.mock("../../hooks/useJobPoll", () => ({
+  useJobPoll: (url: string) => ({
+    status: url === "/lightroom/preview" ? polls.preview : null,
+    start: vi.fn().mockResolvedValue(true),
+  }),
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn().mockResolvedValue("/c/Cat.lrcat") }));
 
 const { default: LightroomImport } = await import("./LightroomImport");
 const { resetAccountCaches } = await import("../../lib/resource");
@@ -23,6 +38,7 @@ function mode(deploymentMode: "desktop" | "server") {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  polls.preview = null;
   resetAccountCaches();
 });
 
@@ -46,5 +62,53 @@ describe("LightroomImport", () => {
     );
     expect(await screen.findByRole("button", { name: "Choose catalogue" })).toBeTruthy();
     expect(screen.queryByText("What to bring over")).toBeNull();
+  });
+
+  it("with none of the catalogue in Lifer, sums up its marks and imports everything in one go", async () => {
+    mode("desktop");
+    const groups = ["ratings", "flags", "keywords", "locations", "albums", "smartAlbums"].map((group) => ({
+      group,
+      total: 0,
+      willChange: 0,
+      conflicts: 0,
+      samples: [],
+    }));
+    polls.preview = {
+      running: false,
+      result: {
+        path: "/c/Cat.lrcat",
+        preview: {
+          total: 3,
+          matched: 0,
+          inBoth: { total: 0, same: 0, copy: 0, offline: 0, unsure: 0, double: 0, kept: 0, lists: {} },
+          notInLifer: 3,
+          addFolders: ["/photos"],
+          offlineFolders: [],
+          noWildlife: 0,
+          groups,
+          unmapped: [],
+          leftOut: { labels: 0, captions: 0 },
+          holds: { folders: 2, ratings: 2, flags: 1, keywords: 1, locations: 0, albums: 1 },
+        },
+      },
+    };
+    // The filing check stays pending; the import starts.
+    post.mockImplementation((url: string) =>
+      url === "/lightroom/import-all" ? Promise.resolve({ ok: true }) : new Promise(() => {}),
+    );
+    render(
+      <MemoryRouter>
+        <LightroomImport />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
+    expect(await screen.findByText("3 photos in 2 folders")).toBeTruthy();
+    expect(screen.getByText("2 rated, 1 flagged, 1 with keywords, 1 collection")).toBeTruthy();
+    // No page of switches that can't do anything.
+    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Import 3 photos" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/lightroom/import-all", { path: "/c/Cat.lrcat", folders: ["/photos"] }),
+    );
   });
 });

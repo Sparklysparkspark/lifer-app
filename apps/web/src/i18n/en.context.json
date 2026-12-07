@@ -1059,7 +1059,6 @@
     "leftOut": "{labels} and {captions} are counts.",
     "unmapped": "Heading above a list of Lightroom collections Lifer can't turn into albums.",
     "unmappedMore": "{count} is the number of collections not listed.",
-    "notInLifer": "{count} is a number of photos in the catalogue that Lifer doesn't have.",
     "done": "Shown after the import. {photos} is a count formatted with digit grouping; {albums} a count.",
     "undo": "Button that reverses the whole Lightroom import.",
     "noWildlife": "Lightroom catalogue import: photos in the catalogue a folder import left out because they show no wildlife. <a> wraps a link to that list.",
@@ -1068,6 +1067,40 @@
       "folders": "Part of a summary line, like \"3 folders, 3,775 photos\".",
       "expand": "Screen reader label of the arrow that opens a folder or collection set. {name} is its name.",
       "hint": "Choosing no folders or collections means every photo in the catalogue."
+    },
+    "intro": "Line under the Lightroom Classic catalogue page title: what the page does.",
+    "applyFailed": "Error on the Lightroom catalogue page when bringing over ratings, flags, keywords and collections failed for an unknown reason.",
+    "summary": {
+      "title": "Heading of the group summarizing what a chosen Lightroom Classic catalogue (or the chosen part of it) holds.",
+      "photos": "Summary row: how many photos the catalogue holds and in how many folders.",
+      "empty": "Summary row when the catalogue, or the folders and collections the user chose from it ({scoped} is true), has no photos.",
+      "rated": "Part of a comma-separated summary line: how many of the catalogue's photos have a star rating.",
+      "flagged": "Part of a summary line: how many photos have a pick or reject flag in Lightroom.",
+      "keywords": "Part of a summary line: how many photos have keywords.",
+      "places": "Part of a summary line: how many photos have GPS coordinates.",
+      "collections": "Part of a summary line: how many collections the catalogue has.",
+      "noMarks": "Summary line when the catalogue's photos have no ratings, flags, keywords or collections.",
+      "inLifer": "Part of a summary line: how many of the catalogue's photos Lifer already has."
+    },
+    "bring": {
+      "title": "Heading of the group for catalogue photos Lifer doesn't have yet.",
+      "folders": "Row label: how many folders the photos import from; the list of folders sits under it.",
+      "inPlace": "Description under the folder count: the import reads photos in their current folders, without copying or moving.",
+      "label": "Row label beside the import button: imports the catalogue's photos, then adds their Lightroom ratings, flags, keywords and collections.",
+      "marksFollow": "Description under the import row: the marks are added by themselves after the photos import, which runs in the background.",
+      "importing": "Description under the import row while the import runs in the background.",
+      "button": "Button that imports the catalogue's photos Lifer doesn't have yet.",
+      "failed": "Error when the import couldn't be started for an unknown reason."
+    },
+    "plugin": {
+      "title": "Heading of the group holding the Lightroom Classic plugin install row.",
+      "label": "Row label: Lifer's free plugin for Lightroom Classic.",
+      "description": "What the plugin does: tags photos with species, identifies species and sends photos to Lifer, all from Lightroom's menus.",
+      "installed": "Row description when the plugin is already installed: where to find its Connect command in Lightroom's menus (keep Lightroom's English menu names).",
+      "install": "Button that copies the plugin into Lightroom Classic's plug-in folder.",
+      "update": "Button that replaces an older installed copy of the plugin with the newer one.",
+      "done": "Message after installing: Lightroom must restart to load it; then where to find Connect, and where to turn it on if Lightroom left it off (keep Lightroom's English menu names).",
+      "failed": "Error when installing the plugin failed for an unknown reason."
     }
   },
   "openIn": {
@@ -1976,6 +2009,10 @@
     },
     "setup": {
       "description": "{country} is the first country the user chose, like Canada."
+    },
+    "photos": {
+      "lightroom": "Third answer to 'Do you already have wildlife photos?' in setup: yes, and they're in Lightroom Classic. Opens the catalogue import.",
+      "addingMarks": "Status tray line after a Lightroom catalogue's photos imported, while their ratings, flags, keywords and collections are added."
     }
   },
   "movedPhotos": {
