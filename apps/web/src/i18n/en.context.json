@@ -1410,8 +1410,13 @@
       "lastCopied": "{date} is a formatted date and time; the rest are counts of what the last copy of the server's collection brought here.",
       "libraryLastSent": "{date} is a formatted date and time; {count} is how many albums, trips and album photos were sent.",
       "reason": {
-        "failed": "{error} is the server's or the app's English explanation of why the last send stopped."
-      }
+        "failed": "{error} is the server's or the app's English explanation of why the last send stopped.",
+        "signIn": "Settings > Server, Sync rows: the server turned this app's key away (revoked, or signed out). A Sign in again button sits beside it.",
+        "unreachable": "Settings > Server, Sync rows: why the last sync stopped when the server gave no answer."
+      },
+      "signInAgain": "Settings > Server, Sync: button that makes a fresh key for this app on the server after the old one was turned away.",
+      "signInFailed": "Settings > Server, Sync: error when making a fresh key for this app failed.",
+      "sendingSoFar": "Settings > Server, Sync, Photos row while sending, before the total is known. {done} is a formatted number of photos."
     },
     "regions": {
       "more": "Heading over the offline map and missing reference photo downloads, under the region download picker."

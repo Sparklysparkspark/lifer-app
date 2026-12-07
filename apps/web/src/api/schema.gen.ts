@@ -48273,6 +48273,8 @@ export interface paths {
               unpushed: number;
               /** @description The link points at a server this install hasn't synced with: waiting for the user to confirm starting over */
               serverChanged: boolean;
+              /** @description The server turned this app's key away: sign in to it again */
+              signInNeeded: boolean;
               waiting: {
                 /** @description Photos, species marks and deletions of them */
                 photos: number;

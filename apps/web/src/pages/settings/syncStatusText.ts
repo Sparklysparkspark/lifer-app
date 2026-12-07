@@ -3,6 +3,7 @@ import type { TOptions } from "i18next";
 // module only exports a component. Plain words: what is waiting, why, and what the last run did.
 import type { JobStatus } from "@lifer/shared";
 import i18n from "../../i18n";
+import { errorMessage } from "../../lib/errorMessage";
 import { formatDate, formatNumber } from "../../lib/format";
 
 export interface SyncStatus {
@@ -13,6 +14,8 @@ export interface SyncStatus {
   waiting: { photos: number; albums: number; trips: number };
   /** The link points at a server this install hasn't synced with: waiting for the user's answer. */
   serverChanged: boolean;
+  /** The server turned this app's key away: the user signs in to it again. */
+  signInNeeded?: boolean;
   derivative: "thumb" | "medium";
   packs: JobStatus;
   mirror: JobStatus<{
@@ -35,6 +38,10 @@ export interface SyncStatus {
 
 const t = (key: string, options: TOptions = {}) => i18n.t(key, options);
 const when = (ms: number | null) => (ms ? formatDate(ms, "dateTime") : t("settings.sync.never"));
+// Why the last send stopped, in plain words: no answer from the server reads as that, never as
+// the socket's own words.
+const stopped = (s: SyncStatus) =>
+  s.signInNeeded ? t("settings.sync.reason.signIn") : errorMessage(s.push.error, t("settings.sync.reason.unreachable"));
 
 /** "Up to date", or how many changes are waiting. */
 export function describeWaiting(count: number): string {
@@ -43,22 +50,25 @@ export function describeWaiting(count: number): string {
 
 /** Why something is still waiting, or null when nothing is. */
 export function describeReason(s: SyncStatus): string | null {
+  // Nothing gets through until then, waiting or not.
+  if (s.signInNeeded) return t("settings.sync.reason.signIn");
   if (s.unpushed === 0) return null;
   if (s.push.running) return t("settings.sync.reason.running");
   if (s.serverChanged) return t("settings.sync.reason.serverChanged");
-  if (s.push.error) return t("settings.sync.reason.failed", { error: s.push.error });
+  if (s.push.error) return t("settings.sync.reason.failed", { error: stopped(s) });
   return t("settings.sync.reason.later");
 }
 
 /** What the last send of photos did. */
 export function describePush(s: SyncStatus): string {
-  if (s.push.running)
-    return t("settings.sync.sending", {
-      done: formatNumber(s.push.processed ?? 0),
-      total: s.push.total == null ? "?" : formatNumber(s.push.total),
-    });
+  if (s.push.running) {
+    const done = formatNumber(s.push.processed ?? 0);
+    return s.push.total == null
+      ? t("settings.sync.sendingSoFar", { done })
+      : t("settings.sync.sending", { done, total: formatNumber(s.push.total) });
+  }
   const r = s.push.result;
-  if (s.push.error) return t("settings.sync.lastStopped", { date: when(s.push.finishedAt), error: s.push.error });
+  if (s.push.error) return t("settings.sync.lastStopped", { date: when(s.push.finishedAt), error: stopped(s) });
   if (!r) return t("settings.sync.nothingSent");
   const last = t("settings.sync.lastSent", {
     date: when(s.push.finishedAt),

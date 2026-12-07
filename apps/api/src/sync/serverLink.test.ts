@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { linkProof } from "./linkProof.js";
-import { keyMayGoTo, linkedServer } from "./serverLink.js";
+import { keyMayGoTo, linkedServer, serverFetch, serverRefused, signInNeeded } from "./serverLink.js";
 
 describe("keyMayGoTo", () => {
   it("allows https anywhere, and plain http only on this computer or the local network", () => {
@@ -91,5 +91,37 @@ describe("linkedServer proof", () => {
     await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
     expect(await linkedServer({ ...link, urls: [base(silent)] })).toBeNull();
     silent.close();
+  });
+});
+
+describe("a refused key", () => {
+  let server: Server;
+  let status = 401;
+  let base = "";
+  beforeAll(async () => {
+    server = createServer((_req, res) => {
+      res.statusCode = status;
+      res.end("{}");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => server.close());
+
+  it("asks for a fresh sign-in until the server lets the key in again", async () => {
+    const link = { instanceId: "the-server", token: "key-1", urls: [base] };
+    const res = await serverFetch({ ...link, baseUrl: base }, "/sync/push");
+    expect(signInNeeded(link)).toBe(true);
+    // Another key (signed in again) isn't the refused one.
+    expect(signInNeeded({ ...link, token: "key-2" })).toBe(false);
+    expect(serverRefused(res, "push").message).toBe("Sign in to the server again to keep syncing.");
+    status = 200;
+    await serverFetch({ ...link, baseUrl: base }, "/sync/push");
+    expect(signInNeeded(link)).toBe(false);
+  });
+
+  it("never shows the server's status code", () => {
+    for (const code of [400, 404, 500, 502])
+      expect(serverRefused(new Response(null, { status: code }), "push").message).not.toMatch(/\d{3}/);
   });
 });

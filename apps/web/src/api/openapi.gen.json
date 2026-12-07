@@ -45614,6 +45614,7 @@
                     "serverUrl",
                     "unpushed",
                     "serverChanged",
+                    "signInNeeded",
                     "waiting",
                     "derivative",
                     "packs",
@@ -45632,6 +45633,10 @@
                     "serverChanged": {
                       "type": "boolean",
                       "description": "The link points at a server this install hasn't synced with: waiting for the user to confirm starting over"
+                    },
+                    "signInNeeded": {
+                      "type": "boolean",
+                      "description": "The server turned this app's key away: sign in to it again"
                     },
                     "waiting": {
                       "type": "object",

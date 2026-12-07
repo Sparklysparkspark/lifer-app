@@ -31,7 +31,7 @@ import {
   type SpotChange,
   type TripChange,
 } from "./library.js";
-import { assertStillLinked, serverFetch, type LinkedServer } from "./serverLink.js";
+import { assertStillLinked, serverFetch, serverRefused, type LinkedServer } from "./serverLink.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 type RowsName = "albums" | "trips" | "saved_spots";
@@ -194,7 +194,7 @@ async function pullFeed(server: LinkedServer, userId: string, name: FeedName): P
       server,
       `${url}?since=${encodeURIComponent(position.since)}&after=${encodeURIComponent(position.after)}&limit=${PAGE}`,
     );
-    if (!res.ok) throw new Error(`The server's ${name.replace("_", " ")} list answered ${res.status}`);
+    if (!res.ok) throw serverRefused(res, `${name.replace("_", " ")} list`);
     const page = parseRemoteJson(schema, await res.json(), `server's ${name} list`) as unknown as {
       items: unknown[];
       purged: { ref: string }[];

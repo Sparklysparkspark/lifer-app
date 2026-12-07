@@ -41,7 +41,7 @@ import {
   type LibraryBody,
 } from "./libraryMirror.js";
 import { PushReplySchema, type PushedCapture, type PushedDeletions, type PushOutcome } from "./pushServer.js";
-import { assertStillLinked, linkedServer, serverFetch, type LinkedServer } from "./serverLink.js";
+import { assertStillLinked, linkedServer, serverFetch, serverRefused, type LinkedServer } from "./serverLink.js";
 import { coverClipsLater } from "../collection/coverClip.js";
 
 const BATCH = 100;
@@ -129,7 +129,7 @@ async function sendPush(
   body: { captures: PushedCapture[]; userSpecies?: PushedUserSpecies[]; deleted?: PushedDeletions } & LibraryBody,
 ) {
   const res = await serverFetch(server, "/sync/push", { method: "POST", body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`The server's push answered ${res.status}`);
+  if (!res.ok) throw serverRefused(res, "push");
   return parseRemoteJson(PushReplySchema, await res.json(), "server's push answer");
 }
 
@@ -359,7 +359,8 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
       deleted: { userSpecies: unmarked.map((t) => t.ref) },
     }).catch((err: Error) => {
       // The marks stay due, so the next push sends them again.
-      throw new Error(`The server refused ${marks.rows.length} species marks: ${err.message}`);
+      log.warn(`[sync] the server refused ${marks.rows.length} species marks`);
+      throw err;
     });
     totals.userSpecies = marks.rows.length;
     totals.deleted += unmarked.length;

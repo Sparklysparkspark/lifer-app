@@ -35,7 +35,7 @@ import {
   type UserSpeciesRow,
 } from "./changes.js";
 import { forgetLibraryCursors, forgetLibraryPushes, pullLibraryMembers, pullLibraryRows } from "./libraryMirror.js";
-import { assertStillLinked, linkedServer, serverFetch, type LinkedServer } from "./serverLink.js";
+import { assertStillLinked, linkedServer, serverFetch, serverRefused, type LinkedServer } from "./serverLink.js";
 
 type Db = Pick<Pool | PoolClient, "query">;
 
@@ -438,7 +438,7 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
       server,
       `/sync/changes?since=${encodeURIComponent(position.since)}&after=${position.after}&limit=${PAGE}`,
     );
-    if (!res.ok) throw new Error(`The server's change list answered ${res.status}`);
+    if (!res.ok) throw serverRefused(res, "change list");
     const page = parseRemoteJson(ChangesPageSchema, await res.json(), "server's change list");
     if (!page.last) break;
     const files = await fetchDerivatives(pool, userId, page.items, fetchFile, derivative);

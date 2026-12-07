@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { idleJobStatus } from "@lifer/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SyncStatus } from "./syncStatusText";
 
 let status: SyncStatus | null = null;
 vi.mock("../../lib/tauri", () => ({ tauriInvoke: () => async () => status }));
+const relink = vi.hoisted(() => ({ forget: vi.fn(async () => {}), ensure: vi.fn(async () => {}) }));
+vi.mock("../../lib/desktopLink", () => ({ forgetDesktopLink: relink.forget, ensureDesktopLink: relink.ensure }));
 
 const { default: SyncSettings } = await import("./SyncSettings");
 
@@ -47,6 +49,16 @@ describe("SyncSettings", () => {
     render(<SyncSettings onServer />);
     expect(await screen.findByRole("button", { name: "Send my library to it" })).toBeTruthy();
     expect(screen.getByText("Waiting for your answer below.")).toBeTruthy();
+  });
+
+  it("offers Sign in again when the server turned the app's key away, and makes a fresh key", async () => {
+    status = make({ signInNeeded: true });
+    render(<SyncSettings onServer />);
+    expect(await screen.findByText("Sign in to the server again to keep syncing.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    // The refused key goes first, so the page knows to make a new one.
+    await waitFor(() => expect(relink.ensure).toHaveBeenCalled());
+    expect(relink.forget.mock.invocationCallOrder[0]).toBeLessThan(relink.ensure.mock.invocationCallOrder[0]);
   });
 
   it("shows nothing when this app isn't linked", async () => {

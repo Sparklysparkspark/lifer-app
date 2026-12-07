@@ -8,7 +8,7 @@
 import { pool } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { createJob } from "../lib/job.js";
-import { linkedServer, serverFetch } from "./serverLink.js";
+import { linkedServer, serverFetch, serverRefused } from "./serverLink.js";
 
 export interface PackOnServer {
   id: string;
@@ -50,7 +50,7 @@ async function run(): Promise<PackSyncResult> {
   if (!server) throw new Error("The linked server didn't answer");
   const local = await pool.query<{ pack_id: string }>(`SELECT pack_id FROM downloaded_packs`);
   const res = await serverFetch(server, "/offline-packs/index");
-  if (!res.ok) throw new Error(`The server's region list answered ${res.status}`);
+  if (!res.ok) throw serverRefused(res, "region list");
   const remote = (await res.json()) as { packs: PackOnServer[] };
   const diff = diffPacks(
     local.rows.map((r) => r.pack_id),
@@ -64,7 +64,7 @@ async function run(): Promise<PackSyncResult> {
     });
     // 409: the server is already downloading something; these go next time.
     if (started.ok) pushed = diff.localOnly;
-    else if (started.status !== 409) throw new Error(`The server refused the region download (${started.status})`);
+    else if (started.status !== 409) throw serverRefused(started, "region download");
   }
   log.info(`[sync] packs: ${pushed.length} started on the server, ${diff.serverOnly.length} only on the server`);
   return { ...diff, pushed, serverUrl: server.baseUrl };

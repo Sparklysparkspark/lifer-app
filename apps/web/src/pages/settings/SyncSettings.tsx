@@ -8,6 +8,7 @@ import { api } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import Switch from "../../components/Switch";
+import { ensureDesktopLink, forgetDesktopLink } from "../../lib/desktopLink";
 import { errorMessage } from "../../lib/errorMessage";
 import { tauriInvoke } from "../../lib/tauri";
 import { SettingRow, SettingsGroup } from "./shared";
@@ -103,6 +104,22 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
     }
   }
 
+  // The server's own page is signed in there: drop the refused key and make a fresh one. The link
+  // only exists while the window shows that server, so the local page never needs this.
+  async function signInAgain() {
+    setError(null);
+    setBusy(true);
+    try {
+      await forgetDesktopLink(invoke);
+      await ensureDesktopLink(invoke);
+      await refresh();
+    } catch (err) {
+      setError(errorMessage(err, t("settings.sync.signInFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const running = status.push.running || status.mirror.running || status.packs.running;
   return (
     <SettingsGroup title={t("settings.sync.title")}>
@@ -112,9 +129,15 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
           server: status.serverUrl ?? t("settings.sync.yourServer"),
         })}
         control={
-          <Button variant="secondary" size="sm" onClick={syncNow} loading={busy || running}>
-            {running ? t("settings.sync.syncing") : t("settings.sync.syncNow")}
-          </Button>
+          status.signInNeeded && onServer ? (
+            <Button variant="primary" size="sm" onClick={signInAgain} loading={busy}>
+              {t("settings.sync.signInAgain")}
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={syncNow} loading={busy || running}>
+              {running ? t("settings.sync.syncing") : t("settings.sync.syncNow")}
+            </Button>
+          )
         }
       >
         {describeReason(status) && <p className="text-footnote text-muted">{describeReason(status)}</p>}

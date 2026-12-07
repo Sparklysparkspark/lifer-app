@@ -3726,8 +3726,13 @@
         "running": "Sending now.",
         "serverChanged": "Waiting for your answer below.",
         "failed": "The last send stopped: {error}",
-        "later": "It sends when the app connects to the server and every half hour, or when you click Sync now."
-      }
+        "later": "It sends when the app connects to the server and every half hour, or when you click Sync now.",
+        "signIn": "Sign in to the server again to keep syncing.",
+        "unreachable": "Couldn't reach the server. Lifer tries again at the next sync."
+      },
+      "signInAgain": "Sign in again",
+      "signInFailed": "Couldn't sign in to the server again. Try again.",
+      "sendingSoFar": "Sending to the server: {done} so far."
     },
     "title": "Settings",
     "metadata": {

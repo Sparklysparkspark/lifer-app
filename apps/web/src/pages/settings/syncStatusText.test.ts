@@ -45,6 +45,27 @@ describe("what is waiting", () => {
   });
 });
 
+describe("a stopped sync in plain words", () => {
+  it("asks for a fresh sign-in when the server turned the key away, waiting or not", () => {
+    const refused = { ...base, signInNeeded: true, push: { ...base.push, finishedAt: 1, error: "anything" } };
+    expect(describeReason(refused)).toBe("Sign in to the server again to keep syncing.");
+    expect(describePush(refused)).toMatch(/^Last send stopped .*: Sign in to the server again to keep syncing\.$/);
+  });
+
+  it("says the server couldn't be reached instead of the socket's words", () => {
+    const offline = { ...waiting(2), push: { ...base.push, finishedAt: 1, error: "fetch failed" } };
+    expect(describeReason(offline)).toBe(
+      "The last send stopped: Couldn't reach the server. Lifer tries again at the next sync.",
+    );
+  });
+
+  it("counts what's sent so far while the total isn't known yet", () => {
+    expect(describePush({ ...base, push: { ...base.push, running: true, processed: 1200, total: null } })).toBe(
+      "Sending to the server: 1,200 so far.",
+    );
+  });
+});
+
 describe("what the last send of photos did", () => {
   it("covers never sent, running, sent, conflicts and a stop", () => {
     expect(describePush(base)).toBe("Nothing sent yet.");

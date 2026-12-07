@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { BlockList, isIP } from "node:net";
 import path from "node:path";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
+import { log } from "@lifer/core/lib/log.js";
 import { proofMatches } from "./linkProof.js";
 
 export interface ServerLink {
@@ -117,9 +118,28 @@ export function assertStillLinked(server: LinkedServer): void {
   if (readServerLink()?.token !== server.token) throw new Error("This app is no longer linked to that server");
 }
 
+// The key the server last turned away (revoked, or the account signed out), until it is let in again.
+let refusedToken: string | null = null;
+
+/** The server turned this app's key away: Settings asks the user to sign in to the server again. */
+export function signInNeeded(link: ServerLink | null = readServerLink()): boolean {
+  return link !== null && link.token === refusedToken;
+}
+
+/** A refusal from the linked server in plain words; `what` and the status go to the log only. */
+export function serverRefused(res: Response, what: string): Error {
+  log.warn(`[sync] the server's ${what} answered ${res.status}`);
+  if (res.status === 401) return new Error("Sign in to the server again to keep syncing.");
+  return new Error(
+    res.status >= 500
+      ? "The server ran into a problem. Lifer tries again at the next sync."
+      : "The server turned down the sync. Lifer tries again at the next sync.",
+  );
+}
+
 /** A request to the linked server's API with this app's key. */
-export function serverFetch(server: LinkedServer, apiPath: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(`${server.baseUrl}/api${apiPath}`, {
+export async function serverFetch(server: LinkedServer, apiPath: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(`${server.baseUrl}/api${apiPath}`, {
     ...init,
     // The key goes only to the linked address, never on to wherever a redirect points.
     redirect: "error",
@@ -132,4 +152,7 @@ export function serverFetch(server: LinkedServer, apiPath: string, init: Request
     },
     signal: init.signal ?? AbortSignal.timeout(60_000),
   });
+  if (res.status === 401) refusedToken = server.token;
+  else if (res.ok && refusedToken === server.token) refusedToken = null;
+  return res;
 }

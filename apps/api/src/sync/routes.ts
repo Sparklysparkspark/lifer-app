@@ -16,7 +16,7 @@ import { startPackDownload } from "../offlinePacks/download.js";
 import { PackId } from "../offlinePacks/schemas.js";
 import { AnyJobStatus } from "../settings/responses.js";
 import { packSyncJob, startPackSync } from "./packs.js";
-import { linkedServer, readServerLink } from "./serverLink.js";
+import { linkedServer, readServerLink, signInNeeded } from "./serverLink.js";
 import {
   captureFields,
   ChangesPageSchema,
@@ -74,6 +74,7 @@ const SyncStatus = Open({
     description:
       "The link points at a server this install hasn't synced with: waiting for the user to confirm starting over",
   }),
+  signInNeeded: Type.Boolean({ description: "The server turned this app's key away: sign in to it again" }),
   waiting: Type.Object({
     photos: Type.Integer({ description: "Photos, species marks and deletions of them" }),
     albums: Type.Integer({ description: "Albums with their photos, and deletions" }),
@@ -314,6 +315,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       waiting,
       unpushed: waiting.photos + waiting.albums + waiting.trips,
       serverChanged: (await pendingServer(pool)) !== null,
+      signInNeeded: signInNeeded(link),
       derivative: ((await getInstallSetting<string>(pool, DERIVATIVE_KEY)) as MirrorDerivative | null) ?? "thumb",
       packs: packSyncJob.status,
       mirror: mirrorJob.status,
