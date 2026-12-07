@@ -49,7 +49,9 @@ describe("a stopped sync in plain words", () => {
   it("asks for a fresh sign-in when the server turned the key away, waiting or not", () => {
     const refused = { ...base, signInNeeded: true, push: { ...base.push, finishedAt: 1, error: "anything" } };
     expect(describeReason(refused)).toBe("Sign in to the server again to keep syncing.");
-    expect(describePush(refused)).toMatch(/^Last send stopped .*: Sign in to the server again to keep syncing\.$/);
+    // Said once, beside its button: the Photos row only says when it stopped.
+    expect(describePush(refused)).toMatch(/^Last send stopped /);
+    expect(describePush(refused)).not.toMatch(/Sign in/);
   });
 
   it("says the server couldn't be reached instead of the socket's words", () => {

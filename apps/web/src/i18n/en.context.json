@@ -1427,7 +1427,8 @@
       },
       "signInAgain": "Settings > Server, Sync: button that makes a fresh key for this app on the server after the old one was turned away.",
       "signInFailed": "Settings > Server, Sync: error when making a fresh key for this app failed.",
-      "sendingSoFar": "Settings > Server, Sync, Photos row while sending, before the total is known. {done} is a formatted number of photos."
+      "sendingSoFar": "Settings > Server, Sync, Photos row while sending, before the total is known. {done} is a formatted number of photos.",
+      "lastStoppedAt": "Settings > Server, Sync, Photos row when the last send stopped because the server wants a fresh sign-in (said once, beside the Sign in again button). {date} is a date and time."
     },
     "regions": {
       "more": "Heading over the offline map and missing reference photo downloads, under the region download picker."

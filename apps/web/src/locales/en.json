@@ -3741,7 +3741,8 @@
       },
       "signInAgain": "Sign in again",
       "signInFailed": "Couldn't sign in to the server again. Try again.",
-      "sendingSoFar": "Sending to the server: {done} so far."
+      "sendingSoFar": "Sending to the server: {done} so far.",
+      "lastStoppedAt": "Last send stopped {date}."
     },
     "title": "Settings",
     "metadata": {

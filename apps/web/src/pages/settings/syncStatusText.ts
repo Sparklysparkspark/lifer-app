@@ -68,6 +68,8 @@ export function describePush(s: SyncStatus): string {
       : t("settings.sync.sending", { done, total: formatNumber(s.push.total) });
   }
   const r = s.push.result;
+  // The sign-in reason already shows beside its button: said once.
+  if (s.signInNeeded && s.push.error) return t("settings.sync.lastStoppedAt", { date: when(s.push.finishedAt) });
   if (s.push.error) return t("settings.sync.lastStopped", { date: when(s.push.finishedAt), error: stopped(s) });
   if (!r) return t("settings.sync.nothingSent");
   const last = t("settings.sync.lastSent", {
