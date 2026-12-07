@@ -1,4 +1,4 @@
-// AppleScript for adding keywords to photos already in Apple Photos (macOS). PhotoKit can't write
+// AppleScript for setting keywords on photos already in Apple Photos (macOS). PhotoKit can't write
 // keywords; Photos' scripting dictionary can (media item's `keywords`). Every value goes in as an
 // osascript argument, never into the script text, so a name can't change what the script does.
 import { execFile } from "node:child_process";
@@ -31,27 +31,49 @@ export const LOOKUP_SCRIPT = `on run argv
 	return out as text
 end run`;
 
-/** Adds keywords to one media item (argv: id, then keywords), keeping every keyword it has.
- *  Prints how many were new. */
-export const ADD_KEYWORDS_SCRIPT = `on run argv
+/** Sets one media item's keywords (argv: id, how many to remove, those, then the ones it should
+ *  have): removes the given ones it no longer should have, adds the missing ones, and keeps every
+ *  other keyword. Prints how many it removed, then each keyword it added, one per line. */
+export const SET_KEYWORDS_SCRIPT = `on run argv
 	set itemId to item 1 of argv
-	set wanted to rest of argv
+	set removeCount to (item 2 of argv) as integer
+	set toRemove to {}
+	if removeCount > 0 then set toRemove to items 3 thru (2 + removeCount) of argv
+	set wanted to {}
+	if (count of argv) > (2 + removeCount) then set wanted to items (3 + removeCount) thru -1 of argv
 	tell application "Photos"
 		set m to media item id itemId
 		set kw to keywords of m
 		if kw is missing value then set kw to {}
-		set added to 0
-		repeat with k in wanted
+		set kept to {}
+		set removed to 0
+		repeat with k in kw
 			set k to k as text
-			if kw does not contain {k} then
-				set end of kw to k
-				set added to added + 1
+			if toRemove contains {k} and wanted does not contain {k} then
+				set removed to removed + 1
+			else
+				set end of kept to k
 			end if
 		end repeat
-		if added > 0 then set keywords of m to kw
+		set added to {}
+		repeat with k in wanted
+			set k to k as text
+			if kept does not contain {k} then
+				set end of kept to k
+				set end of added to k
+			end if
+		end repeat
+		if removed > 0 or (count of added) > 0 then set keywords of m to kept
 	end tell
-	return added as text
+	set AppleScript's text item delimiters to linefeed
+	return ((removed as text) & linefeed & (added as text))
 end run`;
+
+/** Reads SET_KEYWORDS_SCRIPT's output. */
+export function parseSetKeywords(output: string): { removed: number; added: string[] } {
+  const [first = "0", ...rest] = output.split(/\r?\n/);
+  return { removed: Number(first) || 0, added: rest.filter(Boolean) };
+}
 
 export interface PhotosCandidate {
   name: string;

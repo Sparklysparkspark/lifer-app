@@ -13,6 +13,7 @@ vi.mock("./FilingQueueTray", () => ({ default: card("Connect External SSD") }));
 vi.mock("./SetupImportTray", () => ({ default: none }));
 vi.mock("./UploadQueueBanner", () => ({ default: none }));
 vi.mock("./EbirdImportTray", () => ({ default: none }));
+vi.mock("./ApplePhotosTray", () => ({ default: none }));
 
 const { default: StatusTray, StatusTrayDock } = await import("./StatusTray");
 

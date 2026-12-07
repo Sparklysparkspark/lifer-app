@@ -1,16 +1,18 @@
 // "Send keywords to Apple Photos": finds each chosen photo in the Photos library by its original
-// file name and capture time, then adds Lifer's species names and tags as keywords. Only adds:
-// keywords already there stay, and a photo not in Photos is skipped, never imported.
+// file name and capture time, then sets Lifer's species names and tags as keywords. Keywords Lifer
+// added before and no longer applies (a re-identified species) are replaced; the person's own stay.
+// A photo not in Photos is skipped, never imported.
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pool } from "@lifer/core/db.js";
 import { createJob, type JobContext } from "../../lib/job.js";
 import { readPreservedFileName } from "../../uploads/exif.js";
 import {
-  ADD_KEYWORDS_SCRIPT,
   ApplePhotosError,
   LOOKUP_SCRIPT,
+  SET_KEYWORDS_SCRIPT,
   parseLookup,
+  parseSetKeywords,
   pickMatch,
   runOsascript,
   scriptErrorNumber,
@@ -23,6 +25,7 @@ export interface SendExtra {
   photos: number;
   found: number;
   notFound: number;
+  /** Photos whose keywords changed: some added, or earlier ones of Lifer's replaced. */
   added: number;
   unchanged: number;
   failed: number;
@@ -85,11 +88,33 @@ export async function photosToSend(userId: string, captureIds: string[]): Promis
   );
 }
 
+/** The keywords Lifer added to these Photos items on earlier sends. */
+async function keywordsLiferAdded(userId: string, photosIds: string[]): Promise<Map<string, string[]>> {
+  const res = await pool.query<{ photos_id: string; keywords: string[] }>(
+    `SELECT photos_id, keywords FROM apple_photos_keywords WHERE user_id = $1 AND photos_id = ANY($2::text[])`,
+    [userId, photosIds],
+  );
+  return new Map(res.rows.map((r) => [r.photos_id, r.keywords]));
+}
+
+async function rememberKeywords(userId: string, photosId: string, keywords: string[]): Promise<void> {
+  if (keywords.length === 0) {
+    await pool.query(`DELETE FROM apple_photos_keywords WHERE user_id = $1 AND photos_id = $2`, [userId, photosId]);
+    return;
+  }
+  await pool.query(
+    `INSERT INTO apple_photos_keywords (user_id, photos_id, keywords) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, photos_id) DO UPDATE SET keywords = EXCLUDED.keywords`,
+    [userId, photosId, keywords],
+  );
+}
+
 async function lookUp(names: string[], runner: Runner, ctx: JobContext<null, SendExtra>): Promise<PhotosCandidate[]> {
   const found: PhotosCandidate[] = [];
   for (let i = 0; i < names.length; i += LOOKUP_BATCH) {
     ctx.throwIfCancelled();
     found.push(...parseLookup(await runner.run(LOOKUP_SCRIPT, names.slice(i, i + LOOKUP_BATCH), ctx.signal)));
+    ctx.update({ processed: Math.min(i + LOOKUP_BATCH, names.length), total: names.length });
     await runner.pause(PAUSE_MS);
   }
   return found;
@@ -131,14 +156,22 @@ export async function runApplePhotos(
     if (mode === "check") return null;
 
     ctx.update({ phase: "sending", processed: 0, total: matches.size });
+    const owned = await keywordsLiferAdded(userId, [...matches.values()]);
     let processed = 0;
     for (const p of photos) {
       const id = matches.get(p.captureId);
       if (!id) continue;
       ctx.throwIfCancelled();
       try {
-        const added = Number(await runner.run(ADD_KEYWORDS_SCRIPT, [id, ...p.keywords], ctx.signal));
-        if (added > 0) status.added++;
+        const before = owned.get(id) ?? [];
+        const out = parseSetKeywords(
+          await runner.run(SET_KEYWORDS_SCRIPT, [id, String(before.length), ...before, ...p.keywords], ctx.signal),
+        );
+        // Photos compares keywords ignoring case, so an earlier one still wanted stays Lifer's.
+        const wanted = new Set(p.keywords.map((k) => k.toLowerCase()));
+        const after = [...before.filter((k) => wanted.has(k.toLowerCase())), ...out.added];
+        await rememberKeywords(userId, id, [...new Map(after.map((k) => [k.toLowerCase(), k])).values()]);
+        if (out.removed > 0 || out.added.length > 0) status.added++;
         else status.unchanged++;
       } catch (err) {
         if (err instanceof ApplePhotosError && err.problem) throw err;

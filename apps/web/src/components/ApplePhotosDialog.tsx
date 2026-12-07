@@ -1,27 +1,22 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { JobStatus } from "@lifer/shared";
 import Button from "./Button";
 import FormMessage from "./FormMessage";
 import JobProgress from "./JobProgress";
 import Modal from "./Modal";
+import {
+  APPLE_PHOTOS_CANCEL_URL,
+  APPLE_PHOTOS_STATUS_URL,
+  setApplePhotosDialogOpen,
+  type ApplePhotosStatus,
+} from "./ApplePhotosTray";
 import { useJobPoll } from "../hooks/useJobPoll";
-
-type SendStatus = JobStatus<unknown> & {
-  mode: "check" | "send" | null;
-  photos: number;
-  found: number;
-  notFound: number;
-  added: number;
-  unchanged: number;
-  failed: number;
-  problem: "automation_denied" | "photos_unavailable" | null;
-};
 
 const START = "/apple-photos/send";
 
 /** Send keywords to Apple Photos: first finds the photos in Photos and says how many it found,
- *  then adds keywords only when the user confirms. Closing leaves a running job going. */
+ *  then sets keywords only when the user confirms. Closing stops a check; a send keeps going in
+ *  the status tray. */
 export default function ApplePhotosDialog({
   captureIds,
   albumId,
@@ -32,10 +27,15 @@ export default function ApplePhotosDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const job = useJobPoll<SendStatus>("/apple-photos/send/status");
+  const job = useJobPoll<ApplePhotosStatus>(APPLE_PHOTOS_STATUS_URL);
   const started = useRef(false);
   const selection = albumId ? { albumId } : { captureIds };
   const check = () => void job.start(START, { mode: "check", ...selection });
+
+  useEffect(() => {
+    setApplePhotosDialogOpen(true);
+    return () => setApplePhotosDialogOpen(false);
+  }, []);
 
   useEffect(() => {
     if (started.current) return;
@@ -57,17 +57,23 @@ export default function ApplePhotosDialog({
           : (job.actionError ?? null);
   const checked = ready && !problem && s.mode === "check";
   const sent = ready && !problem && s.mode === "send";
+  const sending = !!s?.running && s.mode === "send";
+  const close = () => {
+    // Only a send is worth finishing unseen; a check is just a look.
+    if (s?.running && s.mode === "check") void job.cancel(APPLE_PHOTOS_CANCEL_URL);
+    onClose();
+  };
 
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={close}
       size="sm"
       title={t("applePhotos.title")}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {t(sent ? "common.done" : "common.cancel")}
+          <Button variant="secondary" onClick={close}>
+            {t(sent ? "common.done" : sending ? "common.close" : "common.cancel")}
           </Button>
           {problem && <Button onClick={check}>{t("applePhotos.tryAgain")}</Button>}
           {checked && (
@@ -84,7 +90,8 @@ export default function ApplePhotosDialog({
           status={s?.running ? s : null}
           phases={{ finding: t("applePhotos.checking"), sending: t("applePhotos.sending") }}
           fallbackLabel={t("applePhotos.checking")}
-          onCancel={() => job.cancel("/apple-photos/send/cancel")}
+          // A check stops with the footer's Cancel; a send needs its own, since closing leaves it running.
+          onCancel={sending ? () => job.cancel(APPLE_PHOTOS_CANCEL_URL) : undefined}
           cancelling={job.cancelling}
         />
       ) : problem ? (

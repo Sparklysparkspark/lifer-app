@@ -11,10 +11,11 @@ vi.mock("../../uploads/exif.js", () => ({
 }));
 
 import {
-  ADD_KEYWORDS_SCRIPT,
   ApplePhotosError,
   LOOKUP_SCRIPT,
+  SET_KEYWORDS_SCRIPT,
   parseLookup,
+  parseSetKeywords,
   pickMatch,
   runOsascript,
   scriptErrorNumber,
@@ -56,6 +57,13 @@ describe("pickMatch", () => {
   });
 });
 
+describe("parseSetKeywords", () => {
+  it("reads how many were removed and which were added", () => {
+    expect(parseSetKeywords("2\nWood Duck\nAix sponsa")).toEqual({ removed: 2, added: ["Wood Duck", "Aix sponsa"] });
+    expect(parseSetKeywords("0\n")).toEqual({ removed: 0, added: [] });
+  });
+});
+
 describe("runOsascript", () => {
   beforeEach(() => execFile.mockReset());
 
@@ -64,11 +72,11 @@ describe("runOsascript", () => {
       const cb = a.at(-1);
       if (typeof cb === "function") cb(null, "1\n", "");
     });
-    await runOsascript(ADD_KEYWORDS_SCRIPT, ["ID/1", 'Bald "Eagle"']);
+    await runOsascript(SET_KEYWORDS_SCRIPT, ["ID/1", "0", 'Bald "Eagle"']);
     const [cmd, args] = execFile.mock.calls.find((c) => c[0] === "/usr/bin/osascript")!;
     expect(cmd).toBe("/usr/bin/osascript");
-    expect(args).toEqual(["-e", ADD_KEYWORDS_SCRIPT, "ID/1", 'Bald "Eagle"']);
-    expect(ADD_KEYWORDS_SCRIPT).not.toContain("Eagle");
+    expect(args).toEqual(["-e", SET_KEYWORDS_SCRIPT, "ID/1", "0", 'Bald "Eagle"']);
+    expect(SET_KEYWORDS_SCRIPT).not.toContain("Eagle");
   });
 
   it("names a denied Automation permission and an unavailable Photos", async () => {
@@ -91,6 +99,21 @@ describe("runApplePhotos", () => {
     { id: CAP_B, taken_at: TAKEN, refs: ["/lib/IMG_9999.CR3"], keywords: ["Osprey"] },
   ];
 
+  // Keywords Lifer added on earlier sends, as the apple_photos_keywords table holds them.
+  let remembered: Map<string, string[]>;
+  beforeEach(() => {
+    remembered = new Map();
+    query.mockReset();
+    query.mockImplementation(async (sql: string, params: unknown[]) => {
+      if (sql.includes("SELECT photos_id"))
+        return { rows: [...remembered].map(([photos_id, keywords]) => ({ photos_id, keywords })) };
+      if (sql.includes("INSERT INTO apple_photos_keywords")) remembered.set(params[1] as string, params[2] as string[]);
+      else if (sql.includes("DELETE FROM apple_photos_keywords")) remembered.delete(params[1] as string);
+      else return { rows: photos };
+      return { rows: [] };
+    });
+  });
+
   function fakePhotos(): { runner: Runner; calls: Array<{ script: string; args: string[] }> } {
     const calls: Array<{ script: string; args: string[] }> = [];
     const runner: Runner = {
@@ -100,14 +123,15 @@ describe("runApplePhotos", () => {
         if (script === LOOKUP_SCRIPT)
           // Only the camera name of photo A is in Photos; photo B isn't there at all.
           return args.includes("IMG_4411.JPG") ? `IMG_4411.JPG\tPH-1\t${daysSecs(TAKEN.getTime())}\ntz\t0` : "tz\t0";
-        return "2";
+        // Photos added every keyword it was asked for and removed none.
+        const removeCount = Number(args[1]);
+        return ["0", ...args.slice(2 + removeCount)].join("\n");
       },
     };
     return { runner, calls };
   }
 
   async function run(mode: "check" | "send", runner: Runner) {
-    query.mockResolvedValue({ rows: photos });
     applePhotosJob.start((ctx) => runApplePhotos(ctx, USER, [CAP_A, CAP_B], mode, runner), { ...SEND_IDLE, mode });
     await applePhotosJob.settled();
     return applePhotosJob.status;
@@ -120,11 +144,36 @@ describe("runApplePhotos", () => {
     expect(calls.every((c) => c.script === LOOKUP_SCRIPT)).toBe(true);
   });
 
-  it("sending after a check reuses its matches and only adds keywords to found photos", async () => {
+  it("sending after a check reuses its matches and only sets keywords on found photos", async () => {
     const { runner, calls } = fakePhotos();
+    await run("check", runner);
+    calls.length = 0;
     const status = await run("send", runner);
     expect(status).toMatchObject({ found: 1, notFound: 1, added: 1, failed: 0 });
-    expect(calls).toEqual([{ script: ADD_KEYWORDS_SCRIPT, args: ["PH-1", "Bald Eagle", "Haliaeetus leucocephalus"] }]);
+    expect(calls).toEqual([
+      { script: SET_KEYWORDS_SCRIPT, args: ["PH-1", "0", "Bald Eagle", "Haliaeetus leucocephalus"] },
+    ]);
+    expect(remembered.get("PH-1")).toEqual(["Bald Eagle", "Haliaeetus leucocephalus"]);
+  });
+
+  it("a re-identified photo has the keywords Lifer added replaced, and only those", async () => {
+    // Sent before as an Osprey, with the person's own "Trip 2026" keyword already on it in Photos.
+    remembered.set("PH-1", ["Osprey", "Pandion haliaetus", "Bald Eagle"]);
+    const { runner, calls } = fakePhotos();
+    await run("send", runner);
+    const send = calls.find((c) => c.script === SET_KEYWORDS_SCRIPT)!;
+    // The earlier keywords go in as the ones to remove; the script keeps any still wanted.
+    expect(send.args).toEqual([
+      "PH-1",
+      "3",
+      "Osprey",
+      "Pandion haliaetus",
+      "Bald Eagle",
+      "Bald Eagle",
+      "Haliaeetus leucocephalus",
+    ]);
+    expect(send.args).not.toContain("Trip 2026");
+    expect(remembered.get("PH-1")).toEqual(["Bald Eagle", "Haliaeetus leucocephalus"]);
   });
 
   it("reports a denied Automation permission as a problem, not a crash", async () => {

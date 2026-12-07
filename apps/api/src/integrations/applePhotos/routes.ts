@@ -10,8 +10,6 @@ import { SEND_IDLE, applePhotosJob, runApplePhotos } from "./send.js";
 
 export const applePhotosAvailable = () => SINGLE_USER_MODE && process.platform === "darwin";
 
-const MAX_PHOTOS = 20_000;
-
 const SendStatus = Open({
   ...jobStatusFields(Type.Unknown()),
   mode: Nullable(Type.Enum(["check", "send"])),
@@ -43,7 +41,7 @@ export async function applePhotosRoutes(fastify: FastifyInstance): Promise<void>
         body: Type.Object(
           {
             mode: Type.Enum(["check", "send"]),
-            captureIds: Type.Optional(Type.Array(Uuid(), { maxItems: MAX_PHOTOS })),
+            captureIds: Type.Optional(Type.Array(Uuid())),
             albumId: Type.Optional(Uuid()),
           },
           { additionalProperties: false },
@@ -59,7 +57,7 @@ export async function applePhotosRoutes(fastify: FastifyInstance): Promise<void>
       if (albumId) {
         const rows = await albumItemRows(albumId, userId).catch(() => null);
         if (!rows) return reply.code(404).send({ error: "Album not found" });
-        ids = rows.map((r) => r.capture_id as string).slice(0, MAX_PHOTOS);
+        ids = rows.map((r) => r.capture_id as string);
       }
       if (ids.length === 0) return reply.code(400).send({ error: "Choose some photos first" });
       if (!applePhotosJob.start((ctx) => runApplePhotos(ctx, userId, ids, mode), { ...SEND_IDLE, mode }))

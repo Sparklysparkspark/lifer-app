@@ -13,6 +13,7 @@ import FilingQueueTray from "./FilingQueueTray";
 import SetupImportTray from "./SetupImportTray";
 import ImportMatchingTray from "./ImportMatchingTray";
 import ImportJobsTray from "./ImportJobsTray";
+import ApplePhotosTray from "./ApplePhotosTray";
 import EbirdImportTray from "./EbirdImportTray";
 
 // The sidebar's slot for the trays, while a sidebar is on screen (AppSidebar renders it).
@@ -47,6 +48,7 @@ export default function StatusTray() {
       <ImportJobsTray />
       <EbirdImportTray />
       <ImportMatchingTray />
+      <ApplePhotosTray />
       <UploadQueueBanner />
     </>
   );

@@ -64,8 +64,25 @@ describe("ApplePhotosDialog", () => {
   it("reports what a send changed", () => {
     jobStatus = finished({ mode: "send", found: 3, added: 2, unchanged: 1, failed: 0 });
     render(<ApplePhotosDialog captureIds={["a", "b", "c"]} onClose={vi.fn()} />);
-    expect(screen.getByText("Keywords added to 2 photos")).toBeTruthy();
+    expect(screen.getByText("Keywords updated on 2 photos")).toBeTruthy();
     expect(screen.getByText("1 photo already had them")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+  });
+
+  it("closing stops a check, but leaves a send running for the status tray", () => {
+    const onClose = vi.fn();
+    jobStatus = { ...finished({}), running: true, finishedAt: null, mode: "check" };
+    render(<ApplePhotosDialog captureIds={["a"]} onClose={onClose} />);
+    // One Cancel: the footer's stops the check.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledWith("/apple-photos/send/cancel");
+    cleanup();
+    cancel.mockClear();
+    jobStatus = { ...finished({}), running: true, finishedAt: null, mode: "send" };
+    render(<ApplePhotosDialog captureIds={["a"]} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(cancel).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
