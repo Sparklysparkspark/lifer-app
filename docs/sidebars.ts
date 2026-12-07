@@ -44,6 +44,7 @@ const sidebars: SidebarsConfig = {
         "guides/trash",
         "guides/inaturalist",
         "guides/ebird-import",
+        "guides/immich",
         "guides/lightroom",
         "guides/culling-with-other-apps",
         "guides/other-apps-and-keywords",

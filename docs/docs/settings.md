@@ -317,7 +317,7 @@ The app stays set to your server: next time it opens, it connects to the server 
 ## Integrations {#integrations}
 
 - **iNaturalist account:** click **Connect** to link your iNaturalist account, so you can [send photos as observations](./guides/inaturalist.md#observations). The row then shows the account it's linked to and a **Disconnect** button.
-- **Immich server** (server only): **Link** with your Immich address and an Immich API key, choose **Albums to bring in**, and Lifer brings in their photos. The originals stay in Immich. **Add species tags in Immich** tags each photo you confirm, like `Lifer/Bald Eagle`.
+- **Immich server** (server only): **Link** with your Immich address and an Immich API key, choose **Albums to bring in**, and Lifer brings in their photos. The originals stay in Immich. **Add species tags in Immich** tags each photo you confirm, like `Lifer/Bald Eagle`. It syncs every hour and right after you change the albums. See [Immich](./guides/immich.md).
 - **Assistants:** **Connect an assistant** sets up Claude Desktop (see [MCP](./api/mcp.md)). **API keys** makes keys for your own scripts (see [API keys](#api-keys)).
 - **Connected apps:** apps that work with your library, and **Suggested apps**. See [Connected apps](./guides/connected-apps.md).
 

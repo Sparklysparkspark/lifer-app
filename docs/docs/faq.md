@@ -69,7 +69,9 @@ Yes, on a server. Create a key under **Settings > Integrations > API keys** and 
 
 ## Can I use Lifer with Immich, Lightroom or digiKam?
 
-Yes, and no API is needed. Point the other app at the folder where Lifer stores your photos (in Immich, add it as an external library). Lifer writes each photo's species into the file as keywords, with a `Species|<group>|<family>|<name>` hierarchy, plus its star rating and your tags, so those apps pick them up from the files. See [Keyword matching from photo tags](./guides/importing.md#keyword-matching). Keep making species changes in Lifer, since it rewrites those keywords when a photo's species changes.
+Yes. Point the other app at the folder where Lifer stores your photos (in Immich, add it as an external library). Lifer writes each photo's species into the file as keywords, with a `Species|<group>|<family>|<name>` hierarchy, plus its star rating and your tags, so those apps pick them up from the files. See [Keyword matching from photo tags](./guides/importing.md#keyword-matching). Keep making species changes in Lifer, since it rewrites those keywords when a photo's species changes.
+
+A Lifer server can also bring in photos from the Immich albums you choose, keeping the originals in Immich. See [Immich](./guides/immich.md).
 
 ## Is there a Windows, Linux or Intel Mac version?
 
