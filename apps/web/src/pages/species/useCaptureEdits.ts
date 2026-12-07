@@ -9,6 +9,7 @@ import type { SpeciesCapture } from "./types";
 import { ignore } from "../../lib/ignore";
 import { useSpeciesName } from "../../lib/speciesName";
 import type { SpeciesResult } from "../../components/SpeciesPicker";
+import { frameVideoCover } from "../../components/VideoCoverFramer";
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -152,11 +153,12 @@ export function useCaptureEdits({
   }
 
   // Null goes back to the automatic choice.
-  async function setCover(photoId: string | null) {
+  async function setCover(photoId: string | null, isVideo = false) {
     closeMenu();
     try {
       await api.patch(apiPath("/species/{id}/cover", { id: speciesId }), { photoId });
       load();
+      if (photoId && isVideo) frameVideoCover({ speciesId, photoId, onSaved: load });
     } catch (err) {
       toast.error(errorText(err, t("species.edits.featuredFailed")));
     }

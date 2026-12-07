@@ -9,6 +9,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { ignore } from "../lib/ignore";
 import { useSpeciesName } from "../lib/speciesName";
 import { useToast } from "./useToast";
+import { frameVideoCover } from "../components/VideoCoverFramer";
 
 /** The fields an edit changes, for the page to apply to its own copy at once. */
 export type PhotoEditPatch = {
@@ -69,10 +70,17 @@ export function usePhotoEdits({
   );
 
   /** Makes the photo its species' featured photo, or goes back to the automatic one. */
-  async function toggleFeatured(captureId: string, speciesId: string, photoId: string, featured: boolean) {
+  async function toggleFeatured(
+    captureId: string,
+    speciesId: string,
+    photoId: string,
+    featured: boolean,
+    isVideo = false,
+  ) {
     update?.(captureId, { isFeatured: !featured });
     try {
       await api.patch(apiPath("/species/{id}/cover", { id: speciesId }), { photoId: featured ? null : photoId });
+      if (!featured && isVideo) frameVideoCover({ speciesId, photoId, onSaved: reload });
     } catch (err) {
       toast.error(errorMessage(err, t("species.edits.featuredFailed")));
     }

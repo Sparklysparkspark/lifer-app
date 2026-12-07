@@ -91,7 +91,14 @@ export default function AlbumPhotoGrid({
               featured={!!item.isFeatured}
               onToggleFeatured={
                 item.speciesId
-                  ? () => void edits.toggleFeatured(item.captureId, item.speciesId!, item.photoId, !!item.isFeatured)
+                  ? () =>
+                      void edits.toggleFeatured(
+                        item.captureId,
+                        item.speciesId!,
+                        item.photoId,
+                        !!item.isFeatured,
+                        item.kind === "video",
+                      )
                   : undefined
               }
               location={[item.locationLabel, item.regionName].filter(Boolean).join(", ")}

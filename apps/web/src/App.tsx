@@ -36,6 +36,7 @@ import CrashBoundary from "./components/CrashBoundary";
 import { SPECIES_DOWNLOADS_PATH } from "./lib/speciesDownloads";
 import { preloadablePage } from "./lib/preloadablePage";
 import { ExplorerPage as TaxaExplorer } from "./pages/explorer/explorerPage";
+import { VideoCoverFramerHost } from "./components/VideoCoverFramer";
 
 // Every page but the collection (where the app opens) and login loads on first visit, so opening
 // Lifer doesn't wait for the code of 20 pages you may never open this session.
@@ -250,6 +251,7 @@ export default function App() {
         <PlaceStepProvider>
           <TitleBarDragRegion />
           <SignedInStatus />
+          <VideoCoverFramerHost />
           <Suspense fallback={<PageLoading />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />

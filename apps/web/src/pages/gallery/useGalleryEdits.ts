@@ -15,6 +15,7 @@ import type { SpeciesResult } from "../../components/SpeciesPicker";
 import type { CaptureEdit } from "../../components/CaptureEditModal";
 import { withFeatured } from "./galleryHelpers";
 import type { GalleryItem } from "./types";
+import { frameVideoCover } from "../../components/VideoCoverFramer";
 
 // Every change the Gallery makes to photos: dates, ratings, tags, featured photo, species, hiding,
 // deleting, downloading, and adding the selection to the album being picked for. Edits update the
@@ -258,6 +259,8 @@ export function useGalleryEdits({
       await api.patch(apiPath("/species/{id}/cover", { id: item.speciesId }), {
         photoId: featuring ? item.photoId : null,
       });
+      if (featuring && item.kind === "video" && item.speciesId)
+        frameVideoCover({ speciesId: item.speciesId, photoId: item.photoId });
     } catch (err) {
       toast.error(errorMessage(err, t("gallery.edits.featuredFailed")));
       loadRef.current({ keepLoaded: true });

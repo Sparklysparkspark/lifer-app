@@ -265,7 +265,7 @@ export default function SpeciesPhotoGrid({
             </MenuItem>
           ) : undefined
         }
-        onToggleFeatured={() => void edits.setCover(isCover ? null : c.photo_id!)}
+        onToggleFeatured={() => void edits.setCover(isCover ? null : c.photo_id!, c.photo_kind === "video")}
         onAddToAlbum={() => setAddingToAlbumCaptureId(c.id)}
         onEditTags={editTags}
         onCorrectId={correctId}
