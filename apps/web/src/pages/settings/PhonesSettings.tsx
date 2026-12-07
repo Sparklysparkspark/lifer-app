@@ -1,8 +1,7 @@
-// Settings > Connect phone: pair a phone with a QR code or its 6 digits, see each paired phone,
-// remove one. On the
-// desktop app's own library the same page also holds the "keep syncing when Lifer is closed" and
-// "Start at login" switches, which live in the shell (companion.rs). The page works against the
-// signed-in user's own routes (companion/routes.ts); a phone's key never reaches it.
+// Settings > Phones: pair a phone with a QR code or its 6 digits, see each paired phone, revoke
+// one. On the desktop app's own library the same group also holds the "keep syncing when Lifer is
+// closed" and "Start at login" switches, which live in the shell (companion.rs). The page works
+// against the signed-in user's own routes (companion/routes.ts); a phone's key never reaches it.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { generate } from "lean-qr";
@@ -13,12 +12,15 @@ import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import InlineSpinner from "../../components/InlineSpinner";
 import Modal from "../../components/Modal";
+import Select from "../../components/Select";
 import Switch from "../../components/Switch";
 import { useConfirm } from "../../hooks/useConfirm";
 import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatDate, formatRelativeTime } from "../../lib/format";
+import { openExternal } from "../../lib/openExternal";
+import { unreachableFromPhone } from "../../lib/privateHost";
 import { tauriInvoke, type TauriInvoke } from "../../lib/tauri";
 import { SettingRow, SettingsGroup } from "./shared";
 
@@ -30,6 +32,9 @@ interface ShellStatus {
   autostart: boolean;
 }
 
+// Where to get Lifer for a phone; null until it's in the app stores.
+const PHONE_APP_URL: string | null = null;
+
 const POLL_MS = 3000;
 const KEEP_SYNCING = "companion_set_keep_syncing";
 const AUTOSTART = "companion_set_autostart";
@@ -38,6 +43,28 @@ const AUTOSTART = "companion_set_autostart";
 function qrDataUrl(payload: string): string {
   // design-token: a QR code must be black on white to scan
   return toSvgDataURL(generate(payload), { on: "#000", off: "#fff", pad: 3 });
+}
+
+/** Addresses of this server a phone may reach, when the page was opened on one it can't: the
+ *  desktop shell's saved server addresses, and this computer's own network address. */
+async function reachableAddresses(here: URL): Promise<string[]> {
+  const bridge = window.liferSetup;
+  if (!bridge) return [];
+  const [config, network] = await Promise.all([
+    bridge.getConfig().catch(() => null),
+    bridge.currentNetworkInfo().catch(() => null),
+  ]);
+  const found = [config?.serverUrl, config?.localUrl, ...(config?.externalUrls ?? [])];
+  if (network?.localIp) found.push(`${here.protocol}//${network.localIp}${here.port ? `:${here.port}` : ""}`);
+  const origins = found.flatMap((raw) => {
+    try {
+      const url = new URL(raw ?? "");
+      return unreachableFromPhone(url.hostname) ? [] : [url.origin];
+    } catch {
+      return [];
+    }
+  });
+  return [...new Set(origins)];
 }
 
 function formatCountdown(ms: number): string {
@@ -143,7 +170,13 @@ export default function PhonesSettings() {
           label={t("settings.phones.pairLabel")}
           description={t(onLinkedServer ? "settings.phones.pairServerDescription" : "settings.phones.pairDescription")}
           control={
-            <Button variant="primary" size="sm" disabled={phones === null} onClick={() => setPairing(true)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={phones === null}
+              aria-label={t("settings.phones.modalTitle")}
+              onClick={() => setPairing(true)}
+            >
               {t("settings.phones.pair")}
             </Button>
           }
@@ -186,36 +219,35 @@ export default function PhonesSettings() {
             }
           />
         ))}
+        {onThisComputer && shell && (
+          <>
+            <SettingRow
+              label={t("settings.phones.keepSyncing")}
+              description={t("settings.phones.keepSyncingDescription")}
+              control={
+                <Switch
+                  label={t("settings.phones.keepSyncing")}
+                  checked={shell.keepSyncing}
+                  onChange={(on) =>
+                    void setShellOption(KEEP_SYNCING, { enabled: on }, (s) => ({ ...s, keepSyncing: on }))
+                  }
+                />
+              }
+            />
+            <SettingRow
+              label={t("settings.phones.autostart")}
+              description={t("settings.phones.autostartDescription")}
+              control={
+                <Switch
+                  label={t("settings.phones.autostart")}
+                  checked={shell.autostart}
+                  onChange={(on) => void setShellOption(AUTOSTART, { enabled: on }, (s) => ({ ...s, autostart: on }))}
+                />
+              }
+            />
+          </>
+        )}
       </SettingsGroup>
-
-      {onThisComputer && shell && (
-        <SettingsGroup title={t("settings.phones.whenClosedTitle")}>
-          <SettingRow
-            label={t("settings.phones.keepSyncing")}
-            description={t("settings.phones.keepSyncingDescription")}
-            control={
-              <Switch
-                label={t("settings.phones.keepSyncing")}
-                checked={shell.keepSyncing}
-                onChange={(on) =>
-                  void setShellOption(KEEP_SYNCING, { enabled: on }, (s) => ({ ...s, keepSyncing: on }))
-                }
-              />
-            }
-          />
-          <SettingRow
-            label={t("settings.phones.autostart")}
-            description={t("settings.phones.autostartDescription")}
-            control={
-              <Switch
-                label={t("settings.phones.autostart")}
-                checked={shell.autostart}
-                onChange={(on) => void setShellOption(AUTOSTART, { enabled: on }, (s) => ({ ...s, autostart: on }))}
-              />
-            }
-          />
-        </SettingsGroup>
-      )}
 
       <PairModal
         open={pairing}
@@ -272,28 +304,58 @@ function PairModalBody({
   // Phones that were already paired when this opened; a new id means this code worked.
   const [knownIds] = useState(() => new Set(phones?.map((p) => p.id)));
   const newPhone = phones?.find((p) => !knownIds.has(p.id));
+  // A server opened as localhost can't put that in the code: offer addresses a phone can reach.
+  const here = new URL(window.location.href);
+  const unreachable = !invoke && unreachableFromPhone(here.hostname);
+  const [choices, setChoices] = useState<string[] | null>(unreachable ? null : []);
+  const [chosen, setChosen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!unreachable) return;
+    let live = true;
+    void reachableAddresses(here).then((found) => {
+      if (!live) return;
+      setChoices(found);
+      setChosen(found[0] ?? null);
+    });
+    return () => {
+      live = false;
+    };
+    // here is this page's own address, fixed while the dialog is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unreachable]);
+  // The chosen address first; the phone tries the others after it.
+  const serverAddresses = unreachable
+    ? chosen
+      ? [chosen, ...(choices ?? []).filter((c) => c !== chosen)]
+      : null
+    : [here.origin];
 
+  const addressKey = serverAddresses?.join("\n") ?? "";
   const newCode = useCallback(async () => {
     setError(null);
     setCode(null);
+    // Nothing a phone can reach: the typed digits still work with an address typed on the phone.
+    const addresses = addressKey ? addressKey.split("\n") : [window.location.origin];
     try {
       // A desktop asks its shell where phones can reach it and for the certificate to trust; a
-      // server's address is the one this page was opened on.
+      // server's address is the one this page was opened on, or the one chosen above.
       const info = invoke
         ? ((await invoke("companion_open_pairing")) as { addresses: string[]; certSha256: string })
-        : { addresses: [window.location.origin], certSha256: undefined };
+        : { addresses, certSha256: undefined };
       const res = await api.post("/companion/v1/pair-codes", info);
       setCode({ code: res.code, payload: res.payload, expiresAt: new Date(res.expiresAt).getTime() });
       setNow(Date.now());
     } catch (err) {
       setError(errorMessage(err, t("settings.phones.codeFailed")));
     }
-  }, [invoke, t]);
+  }, [invoke, t, addressKey]);
 
   useEffect(() => {
+    // Waits for the reachable addresses before making a code that holds them.
+    if (choices === null) return;
     const first = setTimeout(() => void newCode(), 0);
     return () => clearTimeout(first);
-  }, [newCode]);
+  }, [newCode, choices]);
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -306,7 +368,8 @@ function PairModalBody({
 
   const remaining = code ? code.expiresAt - now : 0;
   const expired = code !== null && remaining <= 0;
-  const image = code && !newPhone ? qrDataUrl(code.payload) : null;
+  // No QR when it could only hold an address the phone can't reach.
+  const image = code && !newPhone && serverAddresses !== null ? qrDataUrl(code.payload) : null;
 
   return (
     <Modal
@@ -326,19 +389,54 @@ function PairModalBody({
         </p>
       ) : (
         <div className="space-y-3">
-          <p className="text-subheadline text-muted">{t("settings.phones.modalSteps")}</p>
-          {/* design-token: the QR sits on white in both themes so cameras can read it */}
-          <div className="mx-auto flex aspect-square w-56 items-center justify-center overflow-hidden rounded-panel border border-line bg-white">
-            {image ? (
-              <img
-                src={image}
-                alt={t("settings.phones.qrAlt")}
-                className={`h-full w-full [image-rendering:pixelated] ${expired ? "opacity-20" : ""}`}
-              />
+          <p className="text-subheadline text-muted">
+            {t("settings.phones.modalSteps")}{" "}
+            {PHONE_APP_URL ? (
+              <Button variant="link" size="sm" onClick={() => openExternal(PHONE_APP_URL)}>
+                {t("settings.phones.getApp")}
+              </Button>
             ) : (
-              !error && <InlineSpinner />
+              t("settings.phones.notInStores")
             )}
-          </div>
+          </p>
+          {unreachable && choices !== null && (
+            <div className="space-y-2" role="status">
+              <p className="text-subheadline break-words text-ink">
+                {t("settings.phones.unreachable", { address: here.host })}{" "}
+                {choices.length === 0 && t("settings.phones.unreachableHelp")}
+              </p>
+              {choices.length > 0 && chosen && (
+                <Select
+                  aria-label={t("settings.phones.addressLabel")}
+                  value={chosen}
+                  onChange={(e) => setChosen(e.target.value)}
+                  variant="form"
+                >
+                  {choices.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </div>
+          )}
+          {serverAddresses !== null && (
+            <>
+              {/* design-token: the QR sits on white in both themes so cameras can read it */}
+              <div className="mx-auto flex aspect-square w-56 items-center justify-center overflow-hidden rounded-panel border border-line bg-white">
+                {image ? (
+                  <img
+                    src={image}
+                    alt={t("settings.phones.qrAlt")}
+                    className={`h-full w-full [image-rendering:pixelated] ${expired ? "opacity-20" : ""}`}
+                  />
+                ) : (
+                  !error && <InlineSpinner />
+                )}
+              </div>
+            </>
+          )}
           {code && !expired && (
             <div className="text-center">
               {/* The same code for typing; spaced digits so a screen reader reads them one by one. */}

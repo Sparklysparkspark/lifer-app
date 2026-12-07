@@ -1198,6 +1198,15 @@
     "noteWindowsUnsigned": "Shown before installing on Windows when the app has no Windows code signature, so SmartScreen warns. 'More info' and 'Run anyway' are Windows' own button names. {name} is the app's name."
   },
   "settings": {
+    "phones": {
+      "title": "Settings group for pairing Lifer's phone app with this library.",
+      "pair": "Button that opens the dialog with the pairing code.",
+      "notInStores": "Follows the pairing steps while the phone app isn't published, so people know why they can't find it.",
+      "getApp": "Link to the phone app's store page, shown once it's published.",
+      "unreachable": "Shown in the pairing dialog when the page was opened as localhost or another address only this computer understands. {address} is that address, like localhost:3000.",
+      "unreachableHelp": "Follows unreachable when Lifer knows no other address for the server. The example is a typical home network address.",
+      "addressLabel": "Accessible name of the picker of server addresses to put in the pairing code."
+    },
     "downloads": {
       "back": "Back link at the top of Species downloads, a page inside Settings. {group} is that settings group's name, Species and import.",
       "open": "Row at the top of Settings > Species and import that opens Species downloads, where countries and animal groups are downloaded.",

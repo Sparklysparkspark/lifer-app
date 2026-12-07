@@ -32,3 +32,16 @@ export function isInsecurePublicUrl(raw: string): boolean {
     return false;
   }
 }
+
+/** Hosts that only ever mean the computer itself, so a phone can never reach them. */
+export function unreachableFromPhone(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host === "::" ||
+    /^127\./.test(host)
+  );
+}
