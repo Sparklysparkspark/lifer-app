@@ -1305,7 +1305,16 @@ export function seedCatalogIfEmpty(pool: Pool): Promise<{ seeded: boolean; merge
   const run = (async () => {
     const res = await pool.query(`SELECT 1 FROM species LIMIT 1`);
     if (res.rowCount) return { seeded: false };
-    return seedEmptyCatalog(pool);
+    // Its schema changes can deadlock with a request reading the same tables during setup; the
+    // seed is one transaction, so a deadlocked attempt rolls back whole and is tried again.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await seedEmptyCatalog(pool);
+      } catch (err) {
+        if ((err as { code?: string }).code !== "40P01" || attempt === 3) throw err;
+        log.warn(`[catalog] first-boot seed hit a deadlock, trying again (attempt ${attempt + 1})`);
+      }
+    }
   })().then(
     (result) => {
       firstBootSeedState = null;
