@@ -163,7 +163,7 @@ describe.skipIf(!url)("video cover loops", () => {
     const before = (await mark()).key;
     const crop = { x: 0, y: 30, size: 100 };
     expect(
-      (await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 1, clipEnd: 8 })).statusCode,
+      (await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 0, clipEnd: 16 })).statusCode,
     ).toBe(400);
     expect((await call("PATCH", `/api/species/${SPECIES}/card-crop`, { ...crop, clipStart: 2 })).statusCode).toBe(400);
     expect(

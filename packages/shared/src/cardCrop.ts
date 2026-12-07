@@ -5,7 +5,7 @@ export const MIN_CARD_CROP_PERCENT = 8;
 
 // A video cover loops a short stretch of the video: this long by default, never longer than the cap.
 export const COVER_CLIP_DEFAULT_SECONDS = 4;
-export const COVER_CLIP_MAX_SECONDS = 6;
+export const COVER_CLIP_MAX_SECONDS = 15;
 export const COVER_CLIP_MIN_SECONDS = 1;
 
 /** The loop a video cover starts with: from the poster frame (1 s in, the first on a short clip). */
