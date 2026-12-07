@@ -75,6 +75,13 @@ export default function SpeciesHero({
   // A video cover kept with sound: its loop plays with sound only when the speaker button is pressed.
   const [sounding, setSounding] = useState(false);
   const loudKey = detail.userSpecies?.cover_clip_sound ? (detail.userSpecies.cover_clip_key ?? null) : null;
+  // A video cover plays silently while hovered (not with reduced motion); the play badge says it's a video.
+  const coverVideoId =
+    detail.captures.find((c) => c.photo_id === detail.userSpecies?.cover_photo_id)?.photo_kind === "video"
+      ? detail.userSpecies!.cover_photo_id
+      : null;
+  const [hovering, setHovering] = useState(false);
+  const [still] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 
   // A different set of slides starts over at the first.
   const [slideCount, setSlideCount] = useState(slides.length);
@@ -89,6 +96,8 @@ export default function SpeciesHero({
   const slideKey = `${index}|${slide?.url ?? ""}`;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const failed = failedKey === slideKey;
+  const videoId = slide?.captureId ? coverVideoId : null;
+  const previewing = !!videoId && hovering && !still && !sounding;
 
   const name = speciesName(detail.species);
 
@@ -104,7 +113,12 @@ export default function SpeciesHero({
       <figure>
         {/* One fixed frame for every slide, so the page never moves while flicking through them:
             each photo whole and as large as fits, with black bars where its shape differs. */}
-        <div className={`relative bg-black ${FRAME}`} style={FRAME_STYLE}>
+        <div
+          className={`relative bg-black ${FRAME}`}
+          style={FRAME_STYLE}
+          onMouseEnter={() => setHovering(true)}
+          onMouseLeave={() => setHovering(false)}
+        >
           {/* raw-control: the whole photo frame opens the viewer, so it can't take a sized Button. */}
           <button
             type="button"
@@ -120,6 +134,31 @@ export default function SpeciesHero({
               onError={() => setFailedKey(slideKey)}
             />
           </button>
+          {previewing && (
+            <video
+              src={`/api/photos/${videoId}/video`}
+              poster={slide.url}
+              preload="auto"
+              autoPlay
+              muted
+              loop
+              playsInline
+              disablePictureInPicture
+              aria-hidden
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            />
+          )}
+          {videoId && !previewing && !sounding && (
+            // design-token: a scrim over photos, dark in both themes.
+            <span
+              aria-hidden
+              className="pointer-events-none absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white shadow"
+            >
+              <svg viewBox="0 0 16 16" className="ml-0.5 h-6 w-6" fill="currentColor">
+                <path d="M5 3l8 5-8 5z" />
+              </svg>
+            </span>
+          )}
           {loudKey && slide.captureId && sounding && (
             <video
               src={coverClipUrls(loudKey).video}

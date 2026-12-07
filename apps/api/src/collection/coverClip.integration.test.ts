@@ -227,4 +227,18 @@ describe.skipIf(!url)("video cover loops", () => {
         .statusCode,
     ).toBe(400);
   }, 60_000);
+
+  it("a video cover Lifer picked itself, never framed, still gets the default loop", async () => {
+    await db.query(
+      `UPDATE user_species SET cover_photo_id = $3, cover_clip_start = NULL, cover_clip_end = NULL,
+         cover_clip_sound = false WHERE user_id = $1 AND species_id = $2`,
+      [USER, SPECIES, ids.video],
+    );
+    const { coverClipsLater } = await import("./coverClip.js");
+    coverClipsLater(USER);
+    await idle();
+    const { key } = await mark();
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+    expect(existsSync(files(key).mp4)).toBe(true);
+  }, 60_000);
 });

@@ -45,6 +45,9 @@ export async function ensureDefaultCardCrop(
     );
   } catch {
     // Best-effort, see the top comment.
+  } finally {
+    // A video cover gets its loop, framed by the crop just found. Loaded lazily: a static import closes an import cycle.
+    void import("./coverClip.js").then((m) => m.coverClipsLater(userId));
   }
 }
 

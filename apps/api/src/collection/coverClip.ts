@@ -15,7 +15,7 @@ import { requireScope } from "../auth/session.js";
 import { sendCachedImage, statFile } from "../lib/cachedFile.js";
 import { withSchemas } from "../lib/schema.js";
 import { resolveOriginal, sendRangeableFile } from "../photos/routes.js";
-import { COVER_CLIP_WANT } from "./coverClipSql.js";
+import { COVER_CLIP_END, COVER_CLIP_START, COVER_CLIP_WANT } from "./coverClipSql.js";
 
 const dir = () => path.join(APP_DATA_DIR, "cover-clip");
 export const coverClipFiles = (key: string) => ({
@@ -94,7 +94,7 @@ async function renderOne(row: Pending): Promise<void> {
 export async function syncCoverClips(userId: string | null): Promise<void> {
   const res = await pool.query<Pending>(
     `SELECT us.user_id, us.species_id, ccr.key AS have, ${COVER_CLIP_WANT} AS want, p.id AS photo_id, p.preview_path,
-       us.cover_clip_start::float8 AS start, us.cover_clip_end::float8 AS end,
+       ${COVER_CLIP_START}::float8 AS start, ${COVER_CLIP_END}::float8 AS end,
        us.card_crop_x::float8 AS x, us.card_crop_y::float8 AS y, us.card_crop_size::float8 AS size,
        us.cover_clip_sound AS sound
      FROM user_species us
