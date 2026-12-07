@@ -1,28 +1,38 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
-import type { EbirdImportSummary } from "@lifer/shared";
 import { api } from "../../api/client";
 import { errorMessage } from "../../lib/errorMessage";
 import { buttonClasses } from "../../lib/buttonClasses";
-import { formatList } from "../../lib/format";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import InlineSpinner from "../../components/InlineSpinner";
+import JobProgress from "../../components/JobProgress";
+import {
+  EBIRD_IMPORT_STARTED,
+  EBIRD_IMPORT_STATUS_URL,
+  useEbirdImportPhases,
+  useEbirdImportShownInPage,
+  type EbirdImportStatus,
+} from "../../components/EbirdImportTray";
+import { useJobPoll } from "../../hooks/useJobPoll";
 import { SettingRow } from "./shared";
 
-// Species already photographed are never downgraded to seen.
+// Species already photographed are never downgraded to seen. The import runs in the background:
+// its result and Undo are still here after leaving the page.
 export default function EbirdImportRow() {
   const { t } = useTranslation();
-  const [summary, setSummary] = useState<EbirdImportSummary | null>(null);
+  useEbirdImportShownInPage();
+  const phases = useEbirdImportPhases();
+  const job = useJobPoll<EbirdImportStatus>(EBIRD_IMPORT_STATUS_URL);
   const [error, setError] = useState<string | null>(null);
-  const [importing, setImporting] = useState(false);
   const [undoing, setUndoing] = useState(false);
-  const [undoneCount, setUndoneCount] = useState<number | null>(null);
-  const [checklists, setChecklists] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const { hash } = useLocation();
+  const running = !!job.status?.running;
+  const busy = running || job.starting;
+  const summary = running ? null : job.status?.result;
 
   // The add-species dialog links here with #ebird-import; the row sits low on the page.
   useEffect(() => {
@@ -31,26 +41,10 @@ export default function EbirdImportRow() {
 
   async function handleFile(file: File) {
     setError(null);
-    setSummary(null);
-    setUndoneCount(null);
-    setChecklists(null);
-    setImporting(true);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const result = await api.post("/imports/ebird-csv", form);
-      setSummary(result);
-      // The same file also holds the user's checklists, kept to match photos to trips.
-      const again = new FormData();
-      again.append("file", file);
-      const lists = await api.post("/ebird/import", again).catch(() => null);
-      setChecklists(lists?.checklists ?? null);
-    } catch (err) {
-      setError(errorMessage(err, t("settings.ebirdImport.failed")));
-    } finally {
-      setImporting(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+    const form = new FormData();
+    form.append("file", file);
+    if (await job.start("/imports/ebird-csv", form)) window.dispatchEvent(new Event(EBIRD_IMPORT_STARTED));
+    if (inputRef.current) inputRef.current.value = "";
   }
 
   // Takes back only the species this import newly marked seen.
@@ -59,9 +53,8 @@ export default function EbirdImportRow() {
     setError(null);
     setUndoing(true);
     try {
-      const result = await api.post("/imports/ebird-csv/undo", { speciesIds: summary.addedSpeciesIds });
-      setSummary(null);
-      setUndoneCount(result.removed);
+      await api.post("/imports/ebird-csv/undo", { speciesIds: summary.addedSpeciesIds });
+      await job.refresh();
     } catch (err) {
       setError(errorMessage(err, t("settings.ebirdImport.undoFailed")));
     } finally {
@@ -92,7 +85,7 @@ export default function EbirdImportRow() {
               accept=".csv,text/csv"
               className="hidden"
               id="ebird-csv-input"
-              disabled={importing}
+              disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void handleFile(file);
@@ -100,55 +93,58 @@ export default function EbirdImportRow() {
             />
             <label
               htmlFor="ebird-csv-input"
-              aria-disabled={importing || undefined}
+              aria-disabled={busy || undefined}
               className={buttonClasses(
                 "secondary",
                 "sm",
-                `cursor-pointer ${importing ? "pointer-events-none opacity-50" : ""}`,
+                `cursor-pointer ${busy ? "pointer-events-none opacity-50" : ""}`,
               )}
             >
-              {importing && <InlineSpinner />}
-              {importing ? t("settings.ebirdImport.importing") : t("settings.ebirdImport.chooseFile")}
+              {busy && <InlineSpinner />}
+              {busy ? t("settings.ebirdImport.importing") : t("settings.ebirdImport.chooseFile")}
             </label>
           </>
         }
       >
-        {(error || summary || undoneCount !== null) && (
+        <JobProgress status={job.status} phases={phases} error={job.actionError} showCancelled={false} />
+        <FormMessage error={error} />
+        {summary?.undone != null && (
+          <p className="text-footnote text-muted">{t("settings.ebirdImport.undone", { count: summary.undone })}</p>
+        )}
+        {summary && summary.undone == null && (
           <>
-            <FormMessage error={error} />
-            {summary && (
-              <>
-                <p className="text-footnote text-muted">
-                  {t("settings.ebirdImport.summary", {
-                    total: summary.uniqueSpecies,
-                    added: summary.addedSpeciesIds.length,
-                    already: summary.alreadySeenOrCollected,
-                    unmatched: summary.unmatched,
-                  })}
-                </p>
-                {summary.unmatchedNames.length > 0 && (
-                  <p className="text-footnote text-muted">
-                    <Trans
-                      i18nKey="settings.ebirdImport.notMatched"
-                      values={{ names: formatList(summary.unmatchedNames, "unit") }}
-                      components={{ names: <span className="italic" /> }}
-                    />
-                  </p>
-                )}
-                {checklists !== null && checklists > 0 && (
-                  <p className="text-footnote text-muted">
-                    {t("settings.ebirdImport.checklists", { count: checklists })}
-                  </p>
-                )}
-                {summary.addedSpeciesIds.length > 0 && (
-                  <Button variant="secondary" size="sm" onClick={() => void undoImport()} loading={undoing}>
-                    {t("settings.ebirdImport.undo")}
-                  </Button>
-                )}
-              </>
+            <p className="text-footnote text-muted">
+              {t("settings.ebirdImport.summary", {
+                total: summary.uniqueSpecies,
+                added: summary.addedSpeciesIds.length,
+                already: summary.alreadySeenOrCollected,
+                unmatched: summary.unmatched,
+              })}
+            </p>
+            {summary.unmatchedNames.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-footnote text-muted">{t("settings.ebirdImport.notMatched")}</p>
+                {/* A big life list can leave hundreds unmatched: a list that scrolls, not a paragraph. */}
+                <ul className="max-h-48 overflow-y-auto rounded-control border border-line px-3 py-1.5 text-footnote italic text-muted">
+                  {summary.unmatchedNames.map((name) => (
+                    <li key={name} className="break-words py-0.5">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
-            {undoneCount !== null && (
-              <p className="text-footnote text-muted">{t("settings.ebirdImport.undone", { count: undoneCount })}</p>
+            {summary.checklists !== 0 && (
+              <p className="text-footnote text-muted">
+                {summary.checklists === null
+                  ? t("settings.ebirdImport.checklistsFailed")
+                  : t("settings.ebirdImport.checklists", { count: summary.checklists })}
+              </p>
+            )}
+            {summary.addedSpeciesIds.length > 0 && (
+              <Button variant="secondary" size="sm" onClick={() => void undoImport()} loading={undoing}>
+                {t("settings.ebirdImport.undo")}
+              </Button>
             )}
           </>
         )}

@@ -2989,16 +2989,24 @@
     },
     "ebirdImport": {
       "checklists": "{count, plural, one {# checklist} other {# checklists}} kept, so Lifer can suggest which photos belong to each trip's checklists.",
+      "checklistsFailed": "Checklists couldn't be read from this file, so trips can't match them.",
       "failed": "Import failed",
       "undoFailed": "Couldn't undo the import",
       "label": "Import from eBird",
       "description": "Marks species in your eBird data as seen. Use MyEBirdData.csv from eBird's <a>Download My Data</a>.",
       "importing": "Importing…",
       "chooseFile": "Choose file",
-      "summary": "{total} species in the file: {added} newly seen, {already} already seen or photographed, {unmatched} not matched.",
-      "notMatched": "Not matched: <names>{names}</names>",
+      "summary": "{total, number} species in the file: {added, number} newly seen, {already, number} already seen or photographed, {unmatched, number} not matched.",
+      "notMatched": "Not matched:",
       "undo": "Undo this import",
-      "undone": "Import undone. {count} species no longer marked seen."
+      "undone": "Import undone. {count, plural, one {# species} other {# species}} no longer marked seen.",
+      "done": "eBird import finished. {count, plural, =0 {No species newly seen.} one {# species newly seen.} other {# species newly seen.}}",
+      "show": "Show",
+      "trayLabel": "eBird import",
+      "phase": {
+        "species": "Marking species seen",
+        "checklists": "Keeping checklists"
+      }
     },
     "general": {
       "about": "About",
@@ -5049,7 +5057,8 @@
       "gather": "Gather photos into a folder",
       "gathered": "{count, plural, one {Copied # photo} other {Copied # photos}}",
       "noPicker": "Couldn't open the folder picker",
-      "failed": "Couldn't update the checklists"
+      "failed": "Couldn't update the checklists",
+      "importHint": "Keep eBird checklists? <a>Import them</a> to match this trip's photos to each one."
     },
     "suggestions": {
       "note": "{count, plural, one {# photo} other {# photos}} taken during {name} ({dates}) {count, plural, one {isn't} other {aren't}} in this trip.",

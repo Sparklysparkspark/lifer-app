@@ -1197,8 +1197,16 @@
       "checklists": "Shown after an eBird import. {count} is a number of checklists.",
       "description": "<a> wraps a link to eBird's own Download My Data page; keep eBird's page name as eBird shows it in your language. MyEBirdData.csv is a file name, don't translate it.",
       "summary": "After importing an eBird CSV. Each placeholder is a number of species.",
-      "notMatched": "<names> wraps a list of species names from the file that matched nothing.",
-      "undone": "{count} is a number of species."
+      "notMatched": "Heading over a scrolling list of species names from the file that matched nothing.",
+      "undone": "{count} is a number of species.",
+      "checklistsFailed": "After an eBird import whose species came in but whose checklists (eBird's per-outing records) couldn't be read or saved; trip pages use them to suggest photos.",
+      "done": "Toast when an eBird import finishes while the user is on another page. {count} is a number of species.",
+      "show": "Toast button that opens Settings at the eBird import, to see its summary and Undo.",
+      "trayLabel": "Accessible name of the Activity tray item showing an eBird import's progress.",
+      "phase": {
+        "species": "Progress label while an eBird import marks species as seen.",
+        "checklists": "Progress label while an eBird import saves the file's checklists."
+      }
     },
     "general": {
       "hdrViewer": {
@@ -1824,7 +1832,8 @@
       "suggested": "{count} is a number of photos.",
       "confirm": "Button that links the suggested photos to the eBird checklist. {count} is a number of photos.",
       "confirmedToast": "{count} is a number of photos.",
-      "gathered": "Toast after copying a checklist's photos to a folder. {count} is a number of photos."
+      "gathered": "Toast after copying a checklist's photos to a folder. {count} is a number of photos.",
+      "importHint": "One line on a trip with bird photos, shown until the user has imported any eBird checklists. <a> links to Settings, Species, Import from eBird."
     },
     "suggestions": {
       "note": "On a trip's page. {name} is the trip, {dates} its formatted date range like May 3 – 10, 2026.",

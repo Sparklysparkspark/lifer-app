@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { api, apiPath } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
@@ -18,8 +19,8 @@ import { useApiRoute } from "../../lib/resource";
 // A clock a whole number of hours off is the common case (a camera left on home time).
 const OFFSET_HOURS = Array.from({ length: 25 }, (_, i) => i - 12);
 
-/** The trip's eBird checklists, with the photos Lifer suggests for each. Nothing shows until the
- *  user has imported their eBird data. Suggestions only become links once confirmed here. */
+/** The trip's eBird checklists, with the photos Lifer suggests for each. Before any eBird import, a
+ *  trip with bird photos gets one line pointing to it. Suggestions only become links once confirmed here. */
 export default function TripChecklists({ tripId }: { tripId: string }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -30,7 +31,15 @@ export default function TripChecklists({ tripId }: { tripId: string }) {
   const [error, setError] = useState<string | null>(null);
   const { openKey, setOpenKey, ref } = useDropdownMenu<string>();
   const checklists = route.data?.checklists ?? [];
-  if (checklists.length === 0) return null;
+  if (checklists.length === 0)
+    return route.data?.suggestImport ? (
+      <p className="text-footnote text-muted">
+        <Trans
+          i18nKey="trips.checklists.importHint"
+          components={{ a: <Link to="/settings/species#ebird-import" className="underline hover:text-ink" /> }}
+        />
+      </p>
+    ) : null;
 
   async function run(action: () => Promise<unknown>, done?: string) {
     setError(null);
