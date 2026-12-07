@@ -1,7 +1,9 @@
 // Settings > Integrations > Immich, on a server only: link an Immich server, pick the albums to
-// bring in, choose whether species tags go back, and sync in the background.
+// bring in, choose whether species tags go back, and sync in the background. Photos it couldn't
+// name wait with the other set-aside photos in Settings, Library.
 import { useCallback, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
 import { api, type ApiResponse } from "../../api/client";
 import Button from "../../components/Button";
 import Checkbox from "../../components/Checkbox";
@@ -15,6 +17,7 @@ import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatRelativeTime } from "../../lib/format";
+import { OPEN_SET_ASIDE } from "./SetAsideReview";
 import { SettingRow, SettingsGroup } from "./shared";
 
 // Album lists longer than this get a filter and Select all.
@@ -27,6 +30,7 @@ type Album = ApiResponse<"/immich/albums">[number];
 type SyncStatus = ApiResponse<"/immich/sync/status">;
 
 export default function ImmichSettings() {
+  const { t } = useTranslation();
   const mode = useDeploymentMode();
   const [status, setStatus] = useState<Status | null>(null);
 
@@ -40,6 +44,12 @@ export default function ImmichSettings() {
     if (mode === "server") load();
   }, [mode, load]);
 
+  if (mode === "desktop")
+    return (
+      <SettingsGroup title={IMMICH}>
+        <SettingRow label={t("settings.immich.albumsLabel")} description={t("settings.immich.serverOnly")} />
+      </SettingsGroup>
+    );
   if (mode !== "server" || !status) return null;
   return (
     <SettingsGroup title={IMMICH}>
@@ -133,7 +143,8 @@ function Linked({ status, onChanged }: { status: Status; onChanged: () => void }
     const before = chosen;
     const next = on ? [...new Set([...chosen, ...ids])] : chosen.filter((a) => !ids.includes(a));
     setChosen(next);
-    void save({ albumIds: next }, () => setChosen(before));
+    // The server syncs right after albums change: follow it.
+    void save({ albumIds: next }, () => setChosen(before)).then(() => job.refresh());
   }
 
   const q = albumQuery.trim().toLowerCase();
@@ -158,16 +169,33 @@ function Linked({ status, onChanged }: { status: Status; onChanged: () => void }
 
   const { counts } = status;
   const running = !!job.status?.running;
-  const summary = [
-    status.lastSyncAt
-      ? t("settings.immich.lastSynced", { when: formatRelativeTime(status.lastSyncAt) })
-      : t("settings.immich.neverSynced"),
-    counts.imported > 0 && t("settings.immich.imported", { count: counts.imported }),
-    counts.unrecognized > 0 && t("settings.immich.unrecognized", { count: counts.unrecognized }),
-    counts.skipped > 0 && t("settings.immich.skipped", { count: counts.skipped }),
-  ]
-    .filter(Boolean)
-    .join(" ");
+  // Failed photos aren't recorded, so every sync (hourly, or Retry) tries them again.
+  const failed = running ? 0 : (job.status?.result?.failed ?? 0);
+  const summary = (
+    <>
+      {[
+        status.lastSyncAt
+          ? t("settings.immich.lastSynced", { when: formatRelativeTime(status.lastSyncAt) })
+          : t("settings.immich.neverSynced"),
+        counts.imported > 0 && t("settings.immich.imported", { count: counts.imported }),
+        counts.skipped > 0 && t("settings.immich.skipped", { count: counts.skipped }),
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      {counts.unrecognized > 0 && (
+        <>
+          {" "}
+          <Trans
+            i18nKey="settings.immich.unrecognized"
+            values={{ count: counts.unrecognized }}
+            components={{
+              a: <Link to="/settings/library" state={{ [OPEN_SET_ASIDE]: true }} className="text-accent underline" />,
+            }}
+          />
+        </>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -263,6 +291,14 @@ function Linked({ status, onChanged }: { status: Status; onChanged: () => void }
             cancelling={job.cancelling}
             error={job.actionError ?? status.lastError}
           />
+        )}
+        {failed > 0 && (
+          <p className="text-footnote text-muted">
+            {t("settings.immich.failed", { count: failed })}{" "}
+            <Button variant="link" size="sm" onClick={() => void job.start("/immich/sync")} loading={job.starting}>
+              {t("common.retry")}
+            </Button>
+          </p>
         )}
         {saveError && <FormMessage error={saveError} />}
       </SettingRow>

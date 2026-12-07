@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.fn();
@@ -18,7 +19,12 @@ vi.mock("../../api/client", async (importOriginal) => ({
 let mode: "desktop" | "server" | null = "server";
 vi.mock("../../hooks/useDeploymentMode", () => ({ useDeploymentMode: () => mode }));
 
-const { default: ImmichSettings } = await import("./ImmichSettings");
+const { default: Settings } = await import("./ImmichSettings");
+const ImmichSettings = () => (
+  <MemoryRouter>
+    <Settings />
+  </MemoryRouter>
+);
 const { ApiError } = await import("../../api/client");
 
 const idle = {
@@ -81,11 +87,11 @@ afterEach(() => {
 });
 
 describe("Immich settings", () => {
-  it("is hidden in the desktop app and asks nothing of the server", async () => {
+  it("says it's a server feature in the desktop app, and asks nothing of the server", async () => {
     mode = "desktop";
-    const { container } = render(<ImmichSettings />);
+    render(<ImmichSettings />);
     await new Promise((r) => setTimeout(r, 0));
-    expect(container.textContent).toBe("");
+    expect(screen.getByText("Available when Lifer runs on a server.")).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
   });
 
@@ -118,7 +124,8 @@ describe("Immich settings", () => {
     expect(screen.getByText("1 album chosen")).toBeTruthy();
     expect(await screen.findByText("Birds 2024")).toBeTruthy();
     expect(screen.getByText("A".repeat(300))).toBeTruthy();
-    expect(screen.getByText(/1,234 photos brought in\. 2 skipped: Lifer couldn't tell the species\./)).toBeTruthy();
+    expect(screen.getByText(/Syncs every hour\. Last synced .* 1,234 photos brought in\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "pick them" }).getAttribute("href")).toBe("/settings/library");
     expect(screen.getByRole("switch", { name: "Add species tags in Immich" }).getAttribute("aria-checked")).toBe(
       "false",
     );
@@ -168,6 +175,17 @@ describe("Immich settings", () => {
     expect(screen.getByRole("button", { name: "Sync now" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/immich/sync/cancel", {}));
+  });
+
+  it("shows photos the last sync couldn't bring in, with Retry", async () => {
+    answer(linked, {
+      ...idle,
+      result: { imported: 0, duplicates: 0, unrecognized: 0, skipped: 0, failed: 1200, tagged: 0 },
+    });
+    render(<ImmichSettings />);
+    expect(await screen.findByText(/1,200 photos couldn't be brought in\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/immich/sync", {}));
   });
 
   it("shows the last sync's problem", async () => {
