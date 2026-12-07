@@ -98,6 +98,11 @@ describe.skipIf(!url)("ebird routes", () => {
     });
   }
 
+  it("points a trip with bird photos to the import until there are checklists", async () => {
+    const before = (await call("GET", `/api/trips/${TRIP}/ebird-checklists`)).json();
+    expect(before).toEqual({ checklists: [], suggestImport: true });
+  });
+
   it("imports once, says what is wrong with another file, and re-imports without duplicating", async () => {
     expect((await upload(CSV)).json()).toEqual({ checklists: 2, added: 2, skipped: [] });
     expect((await upload(CSV)).json()).toMatchObject({ checklists: 2, added: 0 });
@@ -111,7 +116,9 @@ describe.skipIf(!url)("ebird routes", () => {
     const matched = await call("POST", `/api/trips/${TRIP}/ebird-match`, { offsetMinutes: 180 });
     expect(matched.json()).toEqual({ suggested: 1 });
 
-    const listed = (await call("GET", `/api/trips/${TRIP}/ebird-checklists`)).json().checklists;
+    const trip = (await call("GET", `/api/trips/${TRIP}/ebird-checklists`)).json();
+    expect(trip.suggestImport).toBe(false);
+    const listed = trip.checklists;
     expect(listed.map((c: { subId: string }) => c.subId)).toEqual(["S100", "S101"]);
     expect(listed[0]).toMatchObject({ suggested: 1, confirmed: 0, url: "https://ebird.org/checklist/S100" });
     expect((await call("GET", `/api/captures/${capture}/ebird`)).json().checklists).toEqual([]);

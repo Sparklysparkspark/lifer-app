@@ -66,15 +66,3 @@ export interface RegionSpeciesResult {
 }
 
 export type RegionSpeciesResponse = RegionSpeciesResult;
-
-export interface EbirdImportSummary {
-  totalRows: number;
-  uniqueSpecies: number;
-  matched: number;
-  alreadySeenOrCollected: number;
-  unmatched: number;
-  /** Scientific names in the file that matched no species. */
-  unmatchedNames: string[];
-  /** Species this import newly marked seen; send back to POST /imports/ebird-csv/undo. */
-  addedSpeciesIds: string[];
-}

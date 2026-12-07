@@ -16020,6 +16020,35 @@
         "tags": ["imports"],
         "parameters": [],
         "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/imports/ebird-csv/status": {
+      "get": {
+        "summary": "GET /imports/ebird-csv/status",
+        "tags": ["imports"],
+        "parameters": [],
+        "responses": {
           "200": {
             "description": "OK",
             "content": {
@@ -16027,24 +16056,81 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "totalRows",
-                    "uniqueSpecies",
-                    "matched",
-                    "alreadySeenOrCollected",
-                    "unmatched",
-                    "unmatchedNames",
-                    "addedSpeciesIds"
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result"
                   ],
                   "properties": {
-                    "totalRows": { "type": "integer" },
-                    "uniqueSpecies": { "type": "integer" },
-                    "matched": { "type": "integer" },
-                    "alreadySeenOrCollected": { "type": "integer" },
-                    "unmatched": { "type": "integer" },
-                    "unmatchedNames": { "type": "array", "items": { "type": "string" } },
-                    "addedSpeciesIds": { "type": "array", "items": { "type": "string" } }
-                  },
-                  "additionalProperties": true
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "totalRows",
+                            "uniqueSpecies",
+                            "matched",
+                            "alreadySeenOrCollected",
+                            "unmatched",
+                            "unmatchedNames",
+                            "addedSpeciesIds",
+                            "checklists",
+                            "undone"
+                          ],
+                          "properties": {
+                            "totalRows": { "type": "integer" },
+                            "uniqueSpecies": { "type": "integer" },
+                            "matched": { "type": "integer" },
+                            "alreadySeenOrCollected": { "type": "integer" },
+                            "unmatched": { "type": "integer" },
+                            "unmatchedNames": { "type": "array", "items": { "type": "string" } },
+                            "addedSpeciesIds": { "type": "array", "items": { "type": "string" } },
+                            "checklists": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "description": "Checklists kept for trip matching; null when they couldn't be"
+                                },
+                                { "type": "null" }
+                              ]
+                            },
+                            "undone": {
+                              "anyOf": [
+                                { "type": "integer", "description": "Species the undo took back, once undone" },
+                                { "type": "null" }
+                              ]
+                            }
+                          },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -47156,7 +47242,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["checklists"],
+                  "required": ["checklists", "suggestImport"],
                   "properties": {
                     "checklists": {
                       "type": "array",
@@ -47190,6 +47276,10 @@
                         },
                         "additionalProperties": true
                       }
+                    },
+                    "suggestImport": {
+                      "type": "boolean",
+                      "description": "The user has no eBird checklists yet and the trip has bird photos: point them to the import"
                     }
                   }
                 }

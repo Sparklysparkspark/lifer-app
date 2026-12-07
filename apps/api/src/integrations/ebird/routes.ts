@@ -62,6 +62,53 @@ const COUNTS = `cardinality(e.species) AS species_count,
   count(l.capture_id) FILTER (WHERE NOT l.confirmed)::int AS suggested,
   count(l.capture_id) FILTER (WHERE l.confirmed)::int AS confirmed`;
 
+/** A file that isn't eBird's "My eBird Data" export; the message says what's wrong. */
+export class EbirdFileError extends Error {}
+
+/** Saves (or refreshes) the checklists in a "My eBird Data" export, kept to match photos to trips. */
+export async function saveChecklists(
+  userId: string,
+  text: string,
+): Promise<{ checklists: number; added: number; skipped: string[] }> {
+  let parsed;
+  try {
+    parsed = parseMyEbirdData(text);
+  } catch (err) {
+    throw new EbirdFileError((err as Error).message);
+  }
+  let added = 0;
+  for (let i = 0; i < parsed.checklists.length; i += PAGE) {
+    const res = await pool.query(
+      `INSERT INTO ebird_checklists (user_id, sub_id, started_at, has_time, duration_min, lat, lon, location, species)
+       SELECT $1, v.sub_id, v.started_at, v.has_time, v.duration_min, v.lat, v.lon, v.location,
+              ARRAY(SELECT jsonb_array_elements_text(v.species))
+       FROM jsonb_to_recordset($2::jsonb) AS v(sub_id text, started_at timestamptz, has_time boolean,
+         duration_min int, lat float8, lon float8, location text, species jsonb)
+       ON CONFLICT (user_id, sub_id) DO UPDATE SET started_at = EXCLUDED.started_at, has_time = EXCLUDED.has_time,
+         duration_min = EXCLUDED.duration_min, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
+         location = EXCLUDED.location, species = EXCLUDED.species, imported_at = now()
+       RETURNING (xmax = 0) AS inserted`,
+      [
+        userId,
+        JSON.stringify(
+          parsed.checklists.slice(i, i + PAGE).map((c) => ({
+            sub_id: c.subId,
+            started_at: c.startedAt,
+            has_time: c.hasTime,
+            duration_min: c.durationMin,
+            lat: c.lat,
+            lon: c.lon,
+            location: c.location,
+            species: c.species,
+          })),
+        ),
+      ],
+    );
+    added += res.rows.filter((r) => r.inserted).length;
+  }
+  return { checklists: parsed.checklists.length, added, skipped: parsed.skipped };
+}
+
 export async function ebirdRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
@@ -84,43 +131,12 @@ export async function ebirdRoutes(fastify: FastifyInstance): Promise<void> {
         } else if (part.type === "file") part.file.resume();
       }
       if (text === null) return reply.code(400).send({ error: "No file uploaded" });
-      let parsed;
       try {
-        parsed = parseMyEbirdData(text);
+        return await saveChecklists(userId, text);
       } catch (err) {
-        return reply.code(400).send({ error: (err as Error).message });
+        if (err instanceof EbirdFileError) return reply.code(400).send({ error: err.message });
+        throw err;
       }
-      let added = 0;
-      for (let i = 0; i < parsed.checklists.length; i += PAGE) {
-        const res = await pool.query(
-          `INSERT INTO ebird_checklists (user_id, sub_id, started_at, has_time, duration_min, lat, lon, location, species)
-           SELECT $1, v.sub_id, v.started_at, v.has_time, v.duration_min, v.lat, v.lon, v.location,
-                  ARRAY(SELECT jsonb_array_elements_text(v.species))
-           FROM jsonb_to_recordset($2::jsonb) AS v(sub_id text, started_at timestamptz, has_time boolean,
-             duration_min int, lat float8, lon float8, location text, species jsonb)
-           ON CONFLICT (user_id, sub_id) DO UPDATE SET started_at = EXCLUDED.started_at, has_time = EXCLUDED.has_time,
-             duration_min = EXCLUDED.duration_min, lat = EXCLUDED.lat, lon = EXCLUDED.lon,
-             location = EXCLUDED.location, species = EXCLUDED.species, imported_at = now()
-           RETURNING (xmax = 0) AS inserted`,
-          [
-            userId,
-            JSON.stringify(
-              parsed.checklists.slice(i, i + PAGE).map((c) => ({
-                sub_id: c.subId,
-                started_at: c.startedAt,
-                has_time: c.hasTime,
-                duration_min: c.durationMin,
-                lat: c.lat,
-                lon: c.lon,
-                location: c.location,
-                species: c.species,
-              })),
-            ),
-          ],
-        );
-        added += res.rows.filter((r) => r.inserted).length;
-      }
-      return { checklists: parsed.checklists.length, added, skipped: parsed.skipped };
     },
   );
 
@@ -154,12 +170,29 @@ export async function ebirdRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       config: notFoundOnInvalidId("Trip not found"),
-      schema: { params: IdParams, response: replies(Type.Object({ checklists: Type.Array(Checklist) })) },
+      schema: {
+        params: IdParams,
+        response: replies(
+          Type.Object({
+            checklists: Type.Array(Checklist),
+            suggestImport: Type.Boolean({
+              description:
+                "The user has no eBird checklists yet and the trip has bird photos: point them to the import",
+            }),
+          }),
+        ),
+      },
     },
     async (request, reply) => {
       const userId = request.user!.id;
       const window = await tripWindow(userId, request.params.id);
       if (!window) return reply.code(404).send({ error: "Trip not found" });
+      const hint = await pool.query<{ suggest: boolean }>(
+        `SELECT NOT EXISTS (SELECT 1 FROM ebird_checklists WHERE user_id = $1)
+            AND EXISTS (SELECT 1 FROM captures c JOIN species s ON s.id = c.species_id
+                         WHERE c.trip_id = $2 AND c.user_id = $1 AND s.taxon_class = 'aves') AS suggest`,
+        [userId, request.params.id],
+      );
       const rows = await pool.query<ChecklistRow>(
         `SELECT e.sub_id, e.started_at, e.has_time, e.location, ${COUNTS}
          FROM ebird_checklists e
@@ -169,7 +202,7 @@ export async function ebirdRoutes(fastify: FastifyInstance): Promise<void> {
          GROUP BY e.user_id, e.sub_id ORDER BY e.started_at LIMIT ${PAGE}`,
         [userId, request.params.id, window.from, window.to],
       );
-      return { checklists: rows.rows.map(toChecklist) };
+      return { checklists: rows.rows.map(toChecklist), suggestImport: hint.rows[0].suggest };
     },
   );
 

@@ -3,7 +3,6 @@
 import { Type } from "typebox";
 import { Open } from "../lib/schema.js";
 
-// EbirdImportSummary in @lifer/shared region-api.ts.
 export const EbirdImportSummary = Open({
   totalRows: Type.Integer(),
   uniqueSpecies: Type.Integer(),

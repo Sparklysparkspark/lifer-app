@@ -15598,21 +15598,13 @@ export interface paths {
       requestBody?: never;
       responses: {
         /** @description OK */
-        200: {
+        202: {
           headers: {
             [name: string]: unknown;
           };
           content: {
             "application/json": {
-              totalRows: number;
-              uniqueSpecies: number;
-              matched: number;
-              alreadySeenOrCollected: number;
-              unmatched: number;
-              unmatchedNames: string[];
-              addedSpeciesIds: string[];
-            } & {
-              [key: string]: unknown;
+              ok: boolean;
             };
           };
         };
@@ -15645,6 +15637,96 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/ebird-csv/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /imports/ebird-csv/status */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              running: boolean;
+              phase: string | null;
+              downloadedBytes: number | null;
+              totalBytes: number | null;
+              processed: number | null;
+              total: number | null;
+              currentItem: string | null;
+              error: string | null;
+              finishedAt: number | null;
+              cancelRequested: boolean;
+              cancelled: boolean;
+              result:
+                | ({
+                    totalRows: number;
+                    uniqueSpecies: number;
+                    matched: number;
+                    alreadySeenOrCollected: number;
+                    unmatched: number;
+                    unmatchedNames: string[];
+                    addedSpeciesIds: string[];
+                    checklists: number | null;
+                    undone: number | null;
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -50001,6 +50083,8 @@ export interface paths {
               } & {
                 [key: string]: unknown;
               })[];
+              /** @description The user has no eBird checklists yet and the trip has bird photos: point them to the import */
+              suggestImport: boolean;
             };
           };
         };
