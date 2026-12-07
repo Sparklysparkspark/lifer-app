@@ -18,7 +18,6 @@ import {
   realpathSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -409,23 +408,11 @@ function assertMachoFiles(dir) {
   );
 }
 
-// The assistant (MCP) server as one self-contained file, so "Connect an assistant" can hand Claude
-// Desktop a path that exists on the user's computer. It runs on the bundled Node, no install needed.
-async function stageMcpServer() {
-  const { build } = createRequire(path.join(REPO_ROOT, "apps", "api", "package.json"))("esbuild");
-  await build({
-    entryPoints: [path.join(REPO_ROOT, "packages", "mcp", "src", "index.ts")],
-    outfile: path.join(STAGING, "mcp", "lifer-mcp.mjs"),
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    target: "node22",
-    // Bundled CommonJS dependencies still call require().
-    banner: {
-      js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);',
-    },
-    logLevel: "warning",
-  });
+// The assistant (MCP) server, which the API build bundles into one file, so "Connect an assistant"
+// can hand Claude Desktop a path that exists on the user's computer. It runs on the bundled Node.
+function stageMcpServer() {
+  mkdirSync(path.join(STAGING, "mcp"), { recursive: true });
+  cpSync(path.join(API_DIST, "lifer-mcp.mjs"), path.join(STAGING, "mcp", "lifer-mcp.mjs"));
 }
 
 async function main() {
@@ -448,7 +435,7 @@ async function main() {
     path.join(STAGING, "lightroom", "lifer.lrplugin"),
     { recursive: true, filter: (s) => path.basename(s) !== "tests" },
   );
-  await stageMcpServer();
+  stageMcpServer();
 
   // Traced against the installed tree, which is the build machine's: in a cross build it has the
   // host's native packages, which retargetNatives then swaps for the target's.

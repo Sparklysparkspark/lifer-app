@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Trans, useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
+import { downloadFile } from "../../lib/downloadFile";
 import { useInatStatus, useRefreshInatStatus, type InatStatus } from "../../hooks/useInatStatus";
 import { useInatConnect } from "../../hooks/useInatConnect";
 import ConnectedAppsSettings from "./ConnectedAppsSettings";
@@ -44,80 +45,24 @@ export default function IntegrationsSettings() {
   );
 }
 
-// For a server: the assistant runs on the owner's own computer. The same config works in Claude Desktop and other assistants that read an "mcpServers" block.
-// The key is never filled in: the person makes one on the API keys page and pastes it.
-function ManualAssistantSetup() {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const snippet = JSON.stringify(
-    {
-      mcpServers: {
-        lifer: {
-          command: "node",
-          args: [t("settings.integrations.assistantPathPlaceholder")],
-          env: { LIFER_URL: window.location.origin, LIFER_API_KEY: t("settings.integrations.assistantKeyPlaceholder") },
-        },
-      },
-    },
-    null,
-    2,
-  );
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(snippet);
-      toast.success(t("settings.integrations.assistantCopied"));
-    } catch {
-      toast.error(t("settings.integrations.assistantCopyFailed"));
-    }
-  }
-
-  return (
-    <SettingRow
-      label={t("settings.integrations.assistantLabel")}
-      description={
-        <Trans
-          i18nKey="settings.integrations.assistantDescription"
-          components={{ a: <Link to="/settings/api-keys" className="text-accent hover:underline" /> }}
-        />
-      }
-      control={
-        <Button variant="secondary" size="sm" onClick={() => void copy()}>
-          {t("settings.integrations.assistantCopy")}
-        </Button>
-      }
-    >
-      <pre className="overflow-x-auto rounded-control bg-surface-muted p-2 text-footnote text-ink">{snippet}</pre>
-    </SettingRow>
-  );
-}
-
-const ASSISTANT_SCOPES = [
-  "gallery.read",
-  "species.read",
-  "stats.read",
-  "trips.read",
-  "album.read",
-  "album.write",
-  "collection.read",
-] as const;
-
 interface AssistantInfo {
   available: boolean;
+  download: boolean;
   command: string | null;
   script: string | null;
   url: string | null;
 }
 
-/** On the desktop app the assistant server ships with Lifer, so setup is one click: make a key and
- *  show the config with the real paths filled in. A server's owner runs the assistant on their own
- *  computer, so they get the manual snippet. */
+/** One click makes the assistant's key (replacing an earlier one) and shows the config. The desktop
+ *  app ships the assistant server, so the real paths are filled in; a server's owner downloads the
+ *  file to their own computer, where the assistant runs. */
 function AssistantSetup() {
   const { t } = useTranslation();
   const toast = useToast();
   const [info, setInfo] = useState<AssistantInfo | null>(null);
   const [config, setConfig] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     api
@@ -136,21 +81,20 @@ function AssistantSetup() {
   }
 
   async function setUp() {
-    if (!info?.command || !info.script || !info.url) return;
+    if (!info) return;
     setBusy(true);
     try {
-      const key = await api.post("/api-keys", {
+      const { token } = await api.post("/assistant/key", {
         name: t("settings.integrations.assistantKeyName", { date: formatDate(new Date(), "medium") }),
-        permissions: [...ASSISTANT_SCOPES],
       });
       setConfig(
         JSON.stringify(
           {
             mcpServers: {
               lifer: {
-                command: info.command,
-                args: [info.script],
-                env: { LIFER_URL: info.url, LIFER_API_KEY: key.token },
+                command: info.command ?? "node",
+                args: [info.script ?? t("settings.integrations.assistantPathPlaceholder")],
+                env: { LIFER_URL: info.url ?? window.location.origin, LIFER_API_KEY: token },
               },
             },
           },
@@ -165,12 +109,25 @@ function AssistantSetup() {
     }
   }
 
-  if (!info?.available) return <ManualAssistantSetup />;
+  async function download() {
+    setDownloading(true);
+    try {
+      await downloadFile("/api/assistant/script", "lifer-mcp.mjs");
+    } catch {
+      toast.error(t("settings.integrations.assistantDownloadFailed"));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  // Hidden where there's nothing to set up with: a server run from source without a build.
+  if (!info?.available && !info?.download) return null;
+  const server = !info.available;
   return (
     <>
       <SettingRow
         label={t("settings.integrations.assistantLabel")}
-        description={t("settings.integrations.assistantDescriptionDesktop")}
+        description={t("settings.integrations.assistantDescription")}
         control={
           <Button variant="secondary" size="sm" onClick={() => void setUp()} loading={busy}>
             {t("settings.integrations.assistantSetUp")}
@@ -194,14 +151,31 @@ function AssistantSetup() {
       >
         <div className="space-y-item">
           <ol className="list-decimal space-y-1 pl-5 text-callout text-ink">
+            {server && (
+              <li>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{t("settings.integrations.assistantStepDownload")}</span>
+                  <Button variant="secondary" size="sm" onClick={() => void download()} loading={downloading}>
+                    {t("settings.integrations.assistantDownload")}
+                  </Button>
+                </div>
+              </li>
+            )}
             <li>{t("settings.integrations.assistantStep1")}</li>
-            <li>{t("settings.integrations.assistantStep2")}</li>
+            <li>
+              {server
+                ? t("settings.integrations.assistantStep2Server", {
+                    path: t("settings.integrations.assistantPathPlaceholder"),
+                  })
+                : t("settings.integrations.assistantStep2")}
+            </li>
             <li>{t("settings.integrations.assistantStep3")}</li>
           </ol>
           <pre className="max-h-64 overflow-auto rounded-control bg-surface-muted p-2 text-footnote text-ink">
             {config}
           </pre>
           <p className="text-footnote text-muted">{t("settings.integrations.assistantKeyNote")}</p>
+          {server && <p className="text-footnote text-muted">{t("settings.integrations.assistantNodeNote")}</p>}
         </div>
       </Modal>
     </>

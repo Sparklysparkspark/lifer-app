@@ -35,6 +35,7 @@ beforeEach(() => {
     if (path === "/assistant/setup")
       return {
         available: true,
+        download: false,
         command: "/Applications/Lifer.app/node",
         script: "/Applications/Lifer.app/mcp/lifer-mcp.mjs",
         url: "http://127.0.0.1:4310",
@@ -49,16 +50,12 @@ afterEach(() => {
 });
 
 describe("assistant setup on the desktop app", () => {
-  it("makes a key with the assistant permissions and shows the config with the real paths", async () => {
+  it("makes the assistant's key and shows the config with the real paths", async () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Set up" }));
     await waitFor(() => expect(post).toHaveBeenCalled());
-    const [path, body] = post.mock.calls[0];
-    expect(path).toBe("/api-keys");
-    expect(body.permissions).toEqual(
-      expect.arrayContaining(["gallery.read", "species.read", "album.read", "album.write", "collection.read"]),
-    );
-    expect(body.permissions).not.toContain("photos.write");
+    // The server replaces the assistant's earlier key, so setting up again never piles them up.
+    expect(post.mock.calls[0][0]).toBe("/assistant/key");
     await waitFor(() => expect(document.querySelector("pre")).not.toBeNull());
     const config = JSON.parse(document.querySelector("pre")?.textContent ?? "{}");
     expect(config.mcpServers.lifer).toEqual({
@@ -75,13 +72,30 @@ describe("assistant setup on the desktop app", () => {
 });
 
 describe("assistant setup on a server", () => {
-  it("keeps the manual snippet, since the assistant runs on the owner's own computer", async () => {
+  it("offers the assistant file to download and fills in this server and the key", async () => {
     get.mockImplementation(async (path: string) => {
       if (path === "/inaturalist/status") return { available: false, connected: false, username: null };
-      return { available: false, command: null, script: null, url: null };
+      return { available: false, download: true, command: null, script: null, url: null };
     });
     show();
-    expect(await screen.findByText(/paste your API key here/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    expect(await screen.findByRole("button", { name: "Download" })).toBeTruthy();
+    const config = JSON.parse(document.querySelector("pre")?.textContent ?? "{}");
+    expect(config.mcpServers.lifer).toEqual({
+      command: "node",
+      args: ["/path/to/lifer-mcp.mjs"],
+      env: { LIFER_URL: window.location.origin, LIFER_API_KEY: "lifer_abc123" },
+    });
+  });
+
+  it("hides setup when there's no assistant file to hand out", async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === "/inaturalist/status") return { available: false, connected: false, username: null };
+      return { available: false, download: false, command: null, script: null, url: null };
+    });
+    show();
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/assistant/setup"));
+    await screen.findByRole("link", { name: /API keys/ });
     expect(screen.queryByRole("button", { name: "Set up" })).toBeNull();
   });
 });
@@ -90,7 +104,7 @@ describe("iNaturalist under Integrations", () => {
   it("signs in with the same flow as the iNaturalist page", async () => {
     get.mockImplementation(async (path: string) => {
       if (path === "/inaturalist/status") return { available: true, connected: false, username: null };
-      return { available: false, command: null, script: null, url: null };
+      return { available: false, download: false, command: null, script: null, url: null };
     });
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     post.mockResolvedValueOnce({ authorizeUrl: "https://www.inaturalist.org/oauth/authorize?x=1" });

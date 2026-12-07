@@ -82,6 +82,17 @@ const results = await Promise.all([
   }),
 ]);
 
+// The assistant (MCP) server as one self-contained file, npm packages included: the desktop app
+// runs it on its own Node and a server hands it out as a download (GET /assistant/script).
+await build({
+  ...common,
+  plugins: [],
+  sourcemap: false,
+  metafile: false,
+  entryPoints: [path.join(REPO_ROOT, "packages", "mcp", "src", "index.ts")],
+  outfile: path.join(apiDist, "lifer-mcp.mjs"),
+});
+
 // inference.ts loads the detector from models/ next to itself.
 mkdirSync(path.join(apiDist, "models"), { recursive: true });
 cpSync(path.join(REPO_ROOT, "packages", "core", "src", "species", "models"), path.join(apiDist, "models"), {

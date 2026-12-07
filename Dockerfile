@@ -13,6 +13,8 @@ COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/data-pipeline/package.json packages/data-pipeline/package.json
+# The assistant server's packages, bundled into apps/api/dist/lifer-mcp.mjs for download.
+COPY packages/mcp/package.json packages/mcp/package.json
 # ONNXRUNTIME_NODE_INSTALL=skip: onnxruntime-node's install script otherwise fetches its CUDA and
 # TensorRT providers (~270 MB) on linux/x64. Nothing uses them: GPU matching downloads its own
 # ONNX Runtime with the CUDA provider on demand (apps/api/src/species/gpuRuntime.ts).
