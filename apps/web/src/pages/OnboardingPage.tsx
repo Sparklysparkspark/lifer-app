@@ -485,10 +485,8 @@ export default function OnboardingPage() {
                   <div className="flex justify-end">
                     <Button
                       variant="secondary"
-                      onClick={() => {
-                        if (firstCountryId) rememberLastRegion(firstCountryId);
-                        navigate(firstCountry, { replace: true });
-                      }}
+                      // On to the last step, where your photos and Lightroom are set up; it shows this download too.
+                      onClick={() => setStep("done")}
                     >
                       {t("onboarding.setup.background")}
                     </Button>
