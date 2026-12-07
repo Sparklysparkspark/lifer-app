@@ -772,12 +772,14 @@ impl PluginHost {
         ask: Option<Ask>,
     ) -> Result<Running, String> {
         let exe = PathBuf::from(&plugin.executable);
+        let unreadable = format!("Lifer couldn't read {}, so it won't open it.", plugin.name);
+        let shown = unreadable.clone();
         let identity = tauri::async_runtime::spawn_blocking(move || {
             check_file_safety(&exe)?;
-            identify(&exe)
+            identify(&exe).map_err(|e| plain(shown, e))
         })
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| plain(unreadable, e))??;
         if read_approvals(data_dir).get(&plugin.id) != Some(&identity) {
             // An automatic restart never asks; the user reviews the change on their next open.
             let ask = ask.ok_or_else(|| {
@@ -793,8 +795,15 @@ impl PluginHost {
             if !allowed {
                 return Err(NOT_APPROVED.into());
             }
-            approve(data_dir, &plugin.id, &identity)
-                .map_err(|e| format!("Couldn't save the approval: {e}"))?;
+            approve(data_dir, &plugin.id, &identity).map_err(|e| {
+                plain(
+                    format!(
+                        "Lifer couldn't remember that you allowed {}. Open it again.",
+                        plugin.name
+                    ),
+                    e,
+                )
+            })?;
         }
         // A process spawned now could outlive Lifer's exit.
         if self.0.quitting.load(Ordering::SeqCst) {
@@ -1257,14 +1266,21 @@ fn plugin_command(plugin: &Plugin, ticket: &str) -> Command {
     cmd
 }
 
+/// The plain sentence an app's page shows; the system's own words go to the log.
+fn plain(sentence: String, detail: impl std::fmt::Display) -> String {
+    eprintln!("[lifer] {sentence} ({detail})");
+    sentence
+}
+
 /// Runs only the approved executable, with fixed arguments, and waits for its READY line.
 async fn launch(
     plugin: &Plugin,
     timeout: Duration,
 ) -> Result<(Owned, PluginEndpoint, String), String> {
-    let ticket = crate::local_inference::random_token()?;
-    let mut child = spawn_on_launcher(plugin_command(plugin, &ticket))
-        .map_err(|e| format!("Couldn't start {}: {e}", plugin.name))?;
+    let cant_start = || format!("Couldn't start {}.", plugin.name);
+    let ticket = crate::local_inference::random_token().map_err(|e| plain(cant_start(), e))?;
+    let mut child =
+        spawn_on_launcher(plugin_command(plugin, &ticket)).map_err(|e| plain(cant_start(), e))?;
     #[cfg(windows)]
     let job = win::Job::kill_on_close(&child);
 
@@ -1294,7 +1310,7 @@ async fn launch(
     };
     let ready = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(timeout))
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| plain(cant_start(), e))?;
     let name = &plugin.name;
     let failure = match ready {
         Ok(ready) => match endpoint_for(&ready) {
