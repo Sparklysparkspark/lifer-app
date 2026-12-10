@@ -159,9 +159,7 @@ function aborted(signal: AbortSignal): Promise<void> {
 // A pack can't add species this install's catalog lacks, so a newer published catalog is
 // installed first. Offline, packs still apply and log what they had to leave out.
 async function ensureCatalogCurrent(ctx: JobContext<{ packsApplied: number }, DownloadJobExtra>): Promise<void> {
-  // A failed first load throws its own reason here; an online update would hide it behind network words.
-  const firstBoot = catalogFirstBootState();
-  if (firstBoot === "running" || firstBoot === "failed") {
+  if (catalogFirstBootState() === "running") {
     ctx.update({ phase: "preparing" });
     await waitForFirstBootCatalog();
   }
@@ -182,6 +180,9 @@ async function ensureCatalogCurrent(ctx: JobContext<{ packsApplied: number }, Do
   await Promise.race([catalogUpdate.settled(), aborted(ctx.signal)]);
   ctx.throwIfCancelled();
   if (catalog.error) {
+    // After a failed first load the online update was only a fallback; the first load's reason is
+    // the one to show, not the update's network words ("check your connection").
+    if (catalogFirstBootState() === "failed") await waitForFirstBootCatalog();
     throw new Error(
       `Couldn't update the species catalog first, so the packs would be missing their newest species: ${catalog.error}`,
     );
