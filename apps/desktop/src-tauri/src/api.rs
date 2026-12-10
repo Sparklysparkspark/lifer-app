@@ -187,6 +187,45 @@ async fn wait_for_port_free(timeout: Duration) -> Result<(), String> {
     }
 }
 
+const API_PID_FILE: &str = "api.pid";
+
+// An API whose event loop is stuck (say on a hung network drive) never sees its stdin close, so it
+// outlives a force-quit and holds the port. End it if the last recorded API is still alive and
+// orphaned (parent 1), so a second open copy of Lifer never loses its live server.
+#[cfg(unix)]
+fn kill_orphaned_api(app_data_dir: &Path) {
+    let Ok(pid) = std::fs::read_to_string(app_data_dir.join(API_PID_FILE)) else {
+        return;
+    };
+    let Ok(pid) = pid.trim().parse::<i32>() else {
+        return;
+    };
+    let Ok(out) = std::process::Command::new(embedded_db::PS)
+        .args(["-p", &pid.to_string(), "-o", "ppid=,command="])
+        .output()
+    else {
+        return;
+    };
+    if is_orphaned_api(&String::from_utf8_lossy(&out.stdout)) {
+        eprintln!("[api] ending a Lifer server (pid {pid}) left running by a previous launch");
+        // SAFETY: plain kill(2) on a pid just confirmed to be our orphaned sidecar.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
+// The job object (winjob.rs) already ends the API with the app on Windows.
+#[cfg(not(unix))]
+fn kill_orphaned_api(_app_data_dir: &Path) {}
+
+// `ps -o ppid=,command=` output for one pid.
+#[cfg(unix)]
+fn is_orphaned_api(ps_line: &str) -> bool {
+    let mut parts = ps_line.trim().splitn(2, char::is_whitespace);
+    parts.next() == Some("1")
+        && parts.next().is_some_and(|cmd| {
+            cmd.contains("lifer-node") && cmd.trim_end().ends_with("api/dist/index.js")
+        })
+}
+
 /// Starts the local API (and its database) unless it's already running, and returns once it
 /// answers as this launch's own.
 pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), String> {
@@ -198,18 +237,21 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
     if lock(&state.child).is_some() {
         return wait_until_ours(app).await;
     }
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Couldn't resolve app data dir: {e}"))?;
     match probe_local_api().await {
         LocalApi::Ours => return Ok(()),
-        LocalApi::Absent | LocalApi::Foreign => wait_for_port_free(Duration::from_secs(20)).await?,
+        LocalApi::Absent | LocalApi::Foreign => {
+            kill_orphaned_api(&app_data_dir);
+            wait_for_port_free(Duration::from_secs(20)).await?
+        }
     }
 
     let resources = resources_root(app);
     let api_dir = resources.join("api");
     let web_dist = resources.join("web");
-    let app_data_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Couldn't resolve app data dir: {e}"))?;
     ensure_dev_map(&app_data_dir);
 
     let mut envs = child_env(std::env::vars());
@@ -329,6 +371,9 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("Couldn't start the API: {e}"))?;
     crate::winjob::adopt(child.pid());
+    if let Ok(dir) = app.path().app_data_dir() {
+        let _ = std::fs::write(dir.join(API_PID_FILE), child.pid().to_string());
+    }
 
     let stopping = Arc::new(AtomicBool::new(false));
     *lock(&app.state::<ApiState>().child) = Some(RunningChild {
@@ -682,6 +727,25 @@ mod tests {
             plain_path(&dir),
             PathBuf::from(r"C:\Users\someone\AppData\Local\Lifer")
         );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn only_an_orphaned_lifer_api_is_ended() {
+        let api = "/Applications/Lifer.app/Contents/MacOS/lifer-node /Applications/Lifer.app/Contents/Resources/api/dist/index.js";
+        assert!(is_orphaned_api(&format!("    1 {api}\n")));
+        assert!(
+            !is_orphaned_api(&format!(" 4242 {api}")),
+            "a live copy's server"
+        );
+        assert!(
+            !is_orphaned_api("    1 /usr/bin/node server.js"),
+            "a reused pid"
+        );
+        assert!(!is_orphaned_api(
+            "    1 /x/lifer-node /x/node_modules/data-pipeline/dist/migrate.js"
+        ));
+        assert!(!is_orphaned_api(""));
     }
 
     #[test]
