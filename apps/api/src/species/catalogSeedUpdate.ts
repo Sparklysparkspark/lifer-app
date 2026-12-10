@@ -1293,7 +1293,7 @@ export function catalogFirstBootState(): "running" | "failed" | null {
 export async function waitForFirstBootCatalog(): Promise<void> {
   await firstBootSeed.catch(() => {});
   if (firstBootSeedState === "failed") {
-    throw new Error("Lifer couldn't load its species catalog. Restart the server to try again.");
+    throw new Error("Lifer couldn't load its species catalog. Restart Lifer to try again.");
   }
 }
 
