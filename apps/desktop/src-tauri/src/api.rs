@@ -190,23 +190,33 @@ async fn wait_for_port_free(timeout: Duration) -> Result<(), String> {
 const API_PID_FILE: &str = "api.pid";
 
 // An API whose event loop is stuck (say on a hung network drive) never sees its stdin close, so it
-// outlives a force-quit and holds the port. End it if the last recorded API is still alive and
-// orphaned (parent 1), so a second open copy of Lifer never loses its live server.
+// outlives a force-quit and holds the port. End it if the last recorded API is still alive and its
+// parent is no longer a Lifer (launchd, init or a Linux subreaper took it), so a second open copy
+// of Lifer never loses its live server.
 #[cfg(unix)]
 fn kill_orphaned_api(app_data_dir: &Path) {
+    let ps = |pid: &str, fields: &str| {
+        std::process::Command::new(embedded_db::PS)
+            .args(["-p", pid, "-o", fields])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default()
+    };
     let Ok(pid) = std::fs::read_to_string(app_data_dir.join(API_PID_FILE)) else {
         return;
     };
     let Ok(pid) = pid.trim().parse::<i32>() else {
         return;
     };
-    let Ok(out) = std::process::Command::new(embedded_db::PS)
-        .args(["-p", &pid.to_string(), "-o", "ppid=,command="])
-        .output()
-    else {
+    let api = ps(&pid.to_string(), "ppid=,command=");
+    let Some((ppid, command)) = api.trim().split_once(char::is_whitespace) else {
         return;
     };
-    if is_orphaned_api(&String::from_utf8_lossy(&out.stdout)) {
+    let own_name = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_default();
+    if is_orphaned_api(command, &ps(ppid, "comm="), &own_name) {
         eprintln!("[api] ending a Lifer server (pid {pid}) left running by a previous launch");
         // SAFETY: plain kill(2) on a pid just confirmed to be our orphaned sidecar.
         unsafe { libc::kill(pid, libc::SIGKILL) };
@@ -216,14 +226,17 @@ fn kill_orphaned_api(app_data_dir: &Path) {
 #[cfg(not(unix))]
 fn kill_orphaned_api(_app_data_dir: &Path) {}
 
-// `ps -o ppid=,command=` output for one pid.
+// `command`: the recorded pid's command line. `parent_comm`: its parent's `ps -o comm=`.
 #[cfg(unix)]
-fn is_orphaned_api(ps_line: &str) -> bool {
-    let mut parts = ps_line.trim().splitn(2, char::is_whitespace);
-    parts.next() == Some("1")
-        && parts.next().is_some_and(|cmd| {
-            cmd.contains("lifer-node") && cmd.trim_end().ends_with("api/dist/index.js")
-        })
+fn is_orphaned_api(command: &str, parent_comm: &str, own_name: &str) -> bool {
+    let parent = Path::new(parent_comm.trim())
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    command.contains("lifer-node")
+        && command.trim_end().ends_with("api/dist/index.js")
+        && !own_name.is_empty()
+        && parent != own_name
 }
 
 /// Starts the local API (and its database) unless it's already running, and returns once it
@@ -733,19 +746,25 @@ mod tests {
     #[cfg(unix)]
     fn only_an_orphaned_lifer_api_is_ended() {
         let api = "/Applications/Lifer.app/Contents/MacOS/lifer-node /Applications/Lifer.app/Contents/Resources/api/dist/index.js";
-        assert!(is_orphaned_api(&format!("    1 {api}\n")));
+        assert!(is_orphaned_api(api, "/sbin/launchd\n", "Lifer"));
         assert!(
-            !is_orphaned_api(&format!(" 4242 {api}")),
+            is_orphaned_api(api, "systemd", "lifer-desktop"),
+            "a Linux subreaper"
+        );
+        assert!(
+            !is_orphaned_api(api, "/Applications/Lifer.app/Contents/MacOS/Lifer", "Lifer"),
             "a live copy's server"
         );
         assert!(
-            !is_orphaned_api("    1 /usr/bin/node server.js"),
+            !is_orphaned_api("/usr/bin/node server.js", "launchd", "Lifer"),
             "a reused pid"
         );
         assert!(!is_orphaned_api(
-            "    1 /x/lifer-node /x/node_modules/data-pipeline/dist/migrate.js"
+            "/x/lifer-node /x/node_modules/data-pipeline/dist/migrate.js",
+            "launchd",
+            "Lifer"
         ));
-        assert!(!is_orphaned_api(""));
+        assert!(!is_orphaned_api(api, "launchd", ""), "own name unknown");
     }
 
     #[test]
