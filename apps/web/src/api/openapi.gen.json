@@ -11751,43 +11751,6 @@
         }
       }
     },
-    "/ebird/import": {
-      "post": {
-        "summary": "POST /ebird/import",
-        "tags": ["ebird"],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": ["checklists", "added", "skipped"],
-                  "properties": {
-                    "checklists": { "type": "integer" },
-                    "added": { "type": "integer" },
-                    "skipped": { "type": "array", "items": { "type": "string" } }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request doesn't match this operation's parameters or body",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
-          },
-          "401": {
-            "description": "Not signed in",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
-          },
-          "default": {
-            "description": "Any other error",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
-          }
-        }
-      }
-    },
     "/filing/queue": {
       "get": {
         "summary": "GET /filing/queue",

@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
-import multipart from "@fastify/multipart";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -49,17 +48,6 @@ describe.skipIf(!url)("ebird with 4,000 checklists", () => {
 
   const call = (method: "GET" | "POST", route: string, payload?: object) =>
     app.inject({ method, url: route, payload, cookies: { [cookieName]: TOKEN } });
-  const upload = (text: string) => {
-    const boundary = "----ebirdscale";
-    const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="MyEBirdData.csv"\r\nContent-Type: text/csv\r\n\r\n${text}\r\n--${boundary}--\r\n`;
-    return app.inject({
-      method: "POST",
-      url: "/api/ebird/import",
-      payload,
-      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
-      cookies: { [cookieName]: TOKEN },
-    });
-  };
   const timed = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
     const started = performance.now();
     const result = await run();
@@ -103,7 +91,6 @@ describe.skipIf(!url)("ebird with 4,000 checklists", () => {
     );
     app = Fastify();
     await app.register(cookie);
-    await app.register(multipart);
     await app.register(ebirdRoutes, { prefix: "/api" });
     await app.ready();
   });
@@ -121,10 +108,11 @@ describe.skipIf(!url)("ebird with 4,000 checklists", () => {
   }, 60_000);
 
   it("imports 4,000 checklists once, and again without duplicates", async () => {
-    const first = await timed("import 4,000", () => upload(csv));
-    expect(first.json()).toEqual({ checklists: COUNT, added: COUNT, skipped: [] });
-    const again = await timed("re-import 4,000", () => upload(csv));
-    expect(again.json()).toEqual({ checklists: COUNT, added: 0, skipped: [] });
+    const { saveChecklists } = await import("./routes.js");
+    const first = await timed("import 4,000", () => saveChecklists(USER, csv));
+    expect(first).toEqual({ checklists: COUNT, added: COUNT, skipped: [] });
+    const again = await timed("re-import 4,000", () => saveChecklists(USER, csv));
+    expect(again).toEqual({ checklists: COUNT, added: 0, skipped: [] });
     const stored = await db.query<{ n: number; species: number }>(
       `SELECT count(*)::int AS n, sum(cardinality(species))::int AS species FROM ebird_checklists WHERE user_id = $1`,
       [USER],

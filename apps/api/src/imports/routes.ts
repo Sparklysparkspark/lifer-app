@@ -49,7 +49,8 @@ export async function importRoutes(fastify: FastifyInstance): Promise<void> {
     "/imports/ebird-csv",
     { preValidation: requireAuth, schema: { response: replies(Ok, 202) } },
     async (request, reply) => {
-      const file = await request.file();
+      // toBuffer throws 413 past the limit instead of holding any size in memory.
+      const file = await request.file({ limits: { fileSize: 100 * 1024 * 1024 } });
       if (!file) return reply.code(400).send({ error: "No CSV file uploaded" });
 
       const text = (await file.toBuffer()).toString("utf-8");

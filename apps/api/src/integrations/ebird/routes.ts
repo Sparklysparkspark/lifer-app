@@ -16,7 +16,6 @@ import { parseMyEbirdData } from "./csv.js";
 import { matchPhotos, type MatchChecklist } from "./match.js";
 
 const SUB_ID = /^[A-Za-z0-9]{1,32}$/;
-const MAX_CSV_BYTES = 100 * 1024 * 1024;
 const PAGE = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Offsets beyond a day are a typo; zones differ by 26 hours at most.
@@ -62,20 +61,11 @@ const COUNTS = `cardinality(e.species) AS species_count,
   count(l.capture_id) FILTER (WHERE NOT l.confirmed)::int AS suggested,
   count(l.capture_id) FILTER (WHERE l.confirmed)::int AS confirmed`;
 
-/** A file that isn't eBird's "My eBird Data" export; the message says what's wrong. */
-export class EbirdFileError extends Error {}
-
-/** Saves (or refreshes) the checklists in a "My eBird Data" export, kept to match photos to trips. */
 export async function saveChecklists(
   userId: string,
   text: string,
 ): Promise<{ checklists: number; added: number; skipped: string[] }> {
-  let parsed;
-  try {
-    parsed = parseMyEbirdData(text);
-  } catch (err) {
-    throw new EbirdFileError((err as Error).message);
-  }
+  const parsed = parseMyEbirdData(text);
   let added = 0;
   for (let i = 0; i < parsed.checklists.length; i += PAGE) {
     const res = await pool.query(
@@ -111,34 +101,6 @@ export async function saveChecklists(
 
 export async function ebirdRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
-
-  app.post(
-    "/ebird/import",
-    {
-      preValidation: requireAuth,
-      schema: {
-        response: replies(
-          Type.Object({ checklists: Type.Integer(), added: Type.Integer(), skipped: Type.Array(Type.String()) }),
-        ),
-      },
-    },
-    async (request, reply) => {
-      const userId = request.user!.id;
-      let text: string | null = null;
-      for await (const part of request.parts({ limits: { fileSize: MAX_CSV_BYTES } })) {
-        if (part.type === "file" && part.fieldname === "file" && text === null) {
-          text = (await part.toBuffer()).toString("utf8");
-        } else if (part.type === "file") part.file.resume();
-      }
-      if (text === null) return reply.code(400).send({ error: "No file uploaded" });
-      try {
-        return await saveChecklists(userId, text);
-      } catch (err) {
-        if (err instanceof EbirdFileError) return reply.code(400).send({ error: err.message });
-        throw err;
-      }
-    },
-  );
 
   app.get(
     "/ebird/checklists",

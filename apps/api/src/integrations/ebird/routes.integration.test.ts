@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
-import multipart from "@fastify/multipart";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -69,7 +68,6 @@ describe.skipIf(!url)("ebird routes", () => {
     ).rows[0].id;
     app = Fastify();
     await app.register(cookie);
-    await app.register(multipart);
     await app.register(ebirdRoutes, { prefix: "/api" });
     await app.ready();
   });
@@ -86,28 +84,16 @@ describe.skipIf(!url)("ebird routes", () => {
     rmSync(dataDir, { recursive: true, force: true });
   });
 
-  async function upload(csv: string) {
-    const boundary = "----ebirdtest";
-    const payload = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="MyEBirdData.csv"\r\nContent-Type: text/csv\r\n\r\n${csv}\r\n--${boundary}--\r\n`;
-    return app.inject({
-      method: "POST",
-      url: "/api/ebird/import",
-      payload,
-      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
-      cookies: { [cookieName]: TOKEN },
-    });
-  }
-
   it("points a trip with bird photos to the import until there are checklists", async () => {
     const before = (await call("GET", `/api/trips/${TRIP}/ebird-checklists`)).json();
     expect(before).toEqual({ checklists: [], suggestImport: true });
   });
 
   it("imports once, says what is wrong with another file, and re-imports without duplicating", async () => {
-    expect((await upload(CSV)).json()).toEqual({ checklists: 2, added: 2, skipped: [] });
-    expect((await upload(CSV)).json()).toMatchObject({ checklists: 2, added: 0 });
-    const bad = await upload("a,b\n1,2");
-    expect([bad.statusCode, bad.json().error]).toEqual([400, expect.stringContaining('no "Submission ID"')]);
+    const { saveChecklists } = await import("./routes.js");
+    expect(await saveChecklists(USER, CSV)).toEqual({ checklists: 2, added: 2, skipped: [] });
+    expect(await saveChecklists(USER, CSV)).toMatchObject({ checklists: 2, added: 0 });
+    await expect(saveChecklists(USER, "a,b\n1,2")).rejects.toThrow('no "Submission ID"');
   });
 
   it("suggests with the camera offset, confirms per trip, and links the photo", async () => {
