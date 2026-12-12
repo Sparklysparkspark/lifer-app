@@ -20,6 +20,9 @@ eq(bad, nil, "bad json")
 assert(why, "bad json says why")
 eq(Json.encode({ pluginId = "a.b", scopes = { "x", "y" } }):find('"scopes":%["x","y"%]') ~= nil, true, "encode")
 eq(Json.encode({}), "[]", "empty table")
+os.setlocale("en_US.UTF-8")
+eq(Json.encode("Łódź/Ärger.jpg\t"), '"Łódź/Ärger.jpg\\t"', "utf-8 kept under a UTF-8 locale")
+os.setlocale("C")
 
 -- Keywords
 local heron = { scientificName = "Ardea herodias", state = "photographed", isTarget = false, bestRating = 2 }

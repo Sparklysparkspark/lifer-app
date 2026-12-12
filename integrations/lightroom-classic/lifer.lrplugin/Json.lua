@@ -4,7 +4,8 @@ local Json = {}
 local escapes = { ['"'] = '\\"', ["\\"] = "\\\\", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
 
 local function quote(s)
-  return '"' .. s:gsub('[%c"\\]', function(c)
+  -- Not %c: under a UTF-8 locale it also matches UTF-8 continuation bytes.
+  return '"' .. s:gsub('[\1-\31"\\]', function(c)
     return escapes[c] or string.format("\\u%04x", c:byte())
   end) .. '"'
 end
