@@ -81,14 +81,14 @@ On Windows and Linux, use Ctrl instead of Command.
 
 ## First launch
 
-Lifer opens with **Welcome to Lifer**. Click **Get started**, then choose where your library lives:
+Lifer opens with **Welcome to Lifer**. Click **Get started**, then choose where Lifer runs:
 
-- **On this Mac:** choose a folder for your photo library. Lifer runs entirely on this computer. Use this if you're not sure.
+- **On this Mac:** Lifer runs entirely on this computer and works with your photos where they are. Use this if you're not sure.
 - **On my Lifer server:** use a Lifer server you already run. See [Connect the desktop app to a server](./connect-desktop-to-server.md).
 
 Each step has a **Back** button.
 
-After you pick a folder, Lifer sets up your library and loads its species catalog. This takes under a minute and only happens the first time. The first launch doesn't need an internet connection: the database engine (PostgreSQL) and the species catalog both come with the app. Then continue with [Getting started](../getting-started.md).
+Lifer then sets up your library and loads its species catalog. This takes under a minute and only happens the first time. The first launch doesn't need an internet connection: the database engine (PostgreSQL) and the species catalog both come with the app. Then continue with [Getting started](../getting-started.md).
 
 The folder you pick **is** your library: Lifer creates `Birds`, `Mammals`, `Fish` and other folders directly inside it. Pick an empty folder, or one Lifer used before. You can move it later from [Settings > Storage](../settings.md#storage-location).
 

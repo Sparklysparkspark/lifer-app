@@ -75,9 +75,9 @@ window.__liferSetupProgress = (step, fraction) => {
 };
 
 localButton.addEventListener("click", async () => {
-  setBusy("Setting up your library…");
+  setBusy("Setting up Lifer…");
   const result = await window.liferSetup.choose({ mode: "local" });
-  // Success navigates away, so reaching here means canceled or failed.
+  // Success navigates away, so reaching here means it failed.
   clearBusy();
   if (result && result.error) showLibraryError(result.error);
 });

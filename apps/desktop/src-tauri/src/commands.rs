@@ -140,8 +140,6 @@ pub(crate) struct ChooseSetupResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     ok: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    canceled: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
 }
 
@@ -149,21 +147,12 @@ impl ChooseSetupResult {
     fn ok() -> Self {
         Self {
             ok: Some(true),
-            canceled: None,
-            error: None,
-        }
-    }
-    fn canceled() -> Self {
-        Self {
-            ok: None,
-            canceled: Some(true),
             error: None,
         }
     }
     fn error(message: impl Into<String>) -> Self {
         Self {
             ok: None,
-            canceled: None,
             error: Some(message.into()),
         }
     }
@@ -373,19 +362,11 @@ async fn setup_single_server(
 }
 
 async fn setup_local(app: &AppHandle, window: &WebviewWindow) -> ChooseSetupResult {
-    // The native picker blocks until closed, so keep it off the async workers.
-    let dialog = app
-        .dialog()
-        .file()
-        .set_title("Choose where Lifer should store your photos");
-    let folder = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
-        .await
-        .ok()
-        .flatten();
-    let Some(path) = folder else {
-        return ChooseSetupResult::canceled();
+    // No folder question: photos stay where they are, and "Where files go" picks a folder for any
+    // Lifer files itself. A reinstall reopens the folder it used before.
+    let Some(data_dir) = remembered_local_dir(app).or_else(|| default_library_dir(app)) else {
+        return ChooseSetupResult::error("Couldn't make a Lifer folder in Pictures.");
     };
-    let data_dir = path.to_string();
     let config = store::DesktopConfig {
         mode: Some("local".into()),
         data_dir: Some(data_dir.clone()),
@@ -406,6 +387,19 @@ async fn setup_local(app: &AppHandle, window: &WebviewWindow) -> ChooseSetupResu
     }
     .await;
     result.into()
+}
+
+/// Pictures/Lifer, made if missing.
+fn default_library_dir(app: &AppHandle) -> Option<String> {
+    let paths = app.path();
+    // Linux without XDG user folders has no picture_dir.
+    let pictures = paths
+        .picture_dir()
+        .or_else(|_| paths.home_dir().map(|h| h.join("Pictures")))
+        .ok()?;
+    let dir = pictures.join("Lifer");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.to_string_lossy().into_owned())
 }
 
 /// The setup page's Update button when a newer Lifer already updated this library: installs the

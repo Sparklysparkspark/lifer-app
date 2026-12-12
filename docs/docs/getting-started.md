@@ -12,11 +12,10 @@ This walks you through your first session: setting up, choosing your regions, an
 ### Desktop app {#desktop}
 
 1. Open Lifer. **Welcome to Lifer** explains what it does. Click **Get started**.
-2. **Where should your library live?** Click **On this Mac** (or **On this computer**). Already run a Lifer server? Click **On my Lifer server** instead. See [Connect the desktop app to a server](./install/connect-desktop-to-server.md).
-3. Choose a folder for your photo library, for example `Pictures/Lifer`. Lifer files your photos into species folders inside it. See [Library folders](./guides/library-folders.md).
-4. Wait while Lifer sets up. A progress bar shows how far along it is; this only happens the first time.
+2. **Where should Lifer run?** Click **On this Mac** (or **On this computer**). Already run a Lifer server? Click **On my Lifer server** instead. See [Connect the desktop app to a server](./install/connect-desktop-to-server.md).
+3. Wait while Lifer sets up. A progress bar shows how far along it is; this only happens the first time.
 
-Lifer then walks you through the three setup steps below. If the folder already holds a Lifer library, from an earlier install, setup says so, chooses the countries and animal groups it had, and at the end brings back its photos by itself, with your seen and target species, card covers and crops.
+Lifer then walks you through the three setup steps below. Your photos stay where they are. Photos Lifer files for you go in `Pictures/Lifer` unless you choose another folder in **Where files go**. See [Library folders](./guides/library-folders.md). To open a library from an earlier install that lives somewhere else, use **Library > Library Location…**. If it already holds a Lifer library, setup says so, chooses the countries and animal groups it had, and at the end brings back its photos by itself, with your seen and target species, card covers and crops.
 
 ### Server {#server}
 
