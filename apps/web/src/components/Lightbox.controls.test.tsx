@@ -61,6 +61,7 @@ describe("the viewer's controls", () => {
       expect(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) })).toBeTruthy();
 
     // Delete is instant, with Undo on the toast, and the page drops the photo.
+    post.mockResolvedValueOnce({ deleted: 1, trashedIds: ["c1"] });
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete photo" }));
     await waitFor(() => expect(actions.deleted).toHaveBeenCalledWith("c1"));
     expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["c1"], deleteRaw: false });

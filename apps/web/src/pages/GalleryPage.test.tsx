@@ -380,7 +380,7 @@ describe("GalleryPage selection and deleting", () => {
   });
 
   it("deletes the selection at once, with a toast that can undo it, and no confirm", async () => {
-    post.mockResolvedValue({ trashedIds: ["c-a", "c-b"] });
+    post.mockResolvedValue({ deleted: 2, trashedIds: ["c-a", "c-b"] });
     renderGallery("/gallery?regionId=uncategorized&fix=region");
     await screen.findByRole("img", { name: "Mallard" });
     fireEvent.click(screen.getByRole("button", { name: "Select all" }));

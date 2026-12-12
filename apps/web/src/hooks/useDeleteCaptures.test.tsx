@@ -40,6 +40,7 @@ function setup(selectMode = true, selected = ["a", "b"]) {
 beforeEach(() => {
   // The server trashes what it's asked to, unless a test says otherwise.
   post.mockReset().mockImplementation(async (_url: string, body: { captureIds: string[] }) => ({
+    deleted: body.captureIds.length,
     trashedIds: body.captureIds,
   }));
   get.mockReset().mockResolvedValue({ versions: [] });
@@ -89,7 +90,7 @@ describe("useDeleteCaptures", () => {
 
   it("ignores a second delete while the first is in flight", async () => {
     let finish!: () => void;
-    post.mockReturnValueOnce(new Promise((r) => (finish = () => r({ trashedIds: ["a", "b"] }))));
+    post.mockReturnValueOnce(new Promise((r) => (finish = () => r({ deleted: 2, trashedIds: ["a", "b"] }))));
     const { result } = setup();
     await act(async () => {
       const first = result.current.deleteSelected();
@@ -99,6 +100,18 @@ describe("useDeleteCaptures", () => {
     });
     expect(post).toHaveBeenCalledTimes(1);
     expect(photosDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a big selection in chunks and counts what the server trashed", async () => {
+    const ids = Array.from({ length: 1200 }, (_, i) => `p${i}`);
+    post.mockImplementation(async (_url: string, body: { captureIds: string[] }) => ({
+      deleted: body.captureIds.length - 1,
+      trashedIds: body.captureIds.slice(1),
+    }));
+    const { result } = setup(true, ids);
+    await act(() => result.current.deleteSelected());
+    expect(post.mock.calls.map((c) => c[1].captureIds.length)).toEqual([500, 500, 200]);
+    expect(toast.show.mock.calls[0][0]).toBe("Moved 1,197 to Trash");
   });
 
   it("does nothing outside select mode", async () => {
@@ -124,7 +137,7 @@ describe("useDeleteCaptures", () => {
   });
 
   it("keeps a photo on screen when only its edit went and its RAW stayed, and Undo puts back the edit", async () => {
-    post.mockImplementationOnce(async () => ({ trashedIds: ["edit"] }));
+    post.mockImplementationOnce(async () => ({ deleted: 1, trashedIds: ["edit"] }));
     const { result, onDeleted, reload } = setup(false, []);
     await act(() => result.current.deletePhoto("raw-photo"));
     expect(onDeleted).toHaveBeenCalledWith([]);

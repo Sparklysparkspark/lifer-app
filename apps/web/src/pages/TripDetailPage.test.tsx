@@ -289,7 +289,7 @@ describe("TripDetailPage", () => {
   });
 
   it("deletes the selection at once with an Undo toast, asking nothing", async () => {
-    post.mockResolvedValue({});
+    post.mockResolvedValue({ deleted: 2, trashedIds: ["c1", "c2"] });
     renderAt("/trips/t1?view=gallery");
     await screen.findAllByRole("img");
     fireEvent.keyDown(window, { key: "a", ctrlKey: true });

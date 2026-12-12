@@ -3,10 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { dateOnlyToTakenAt } from "@lifer/shared";
 import type { useGoBack } from "../../hooks/useGoBack";
-import { api, apiPath } from "../../api/client";
+import { api, apiPath, type ApiResponse } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
 import { useDeleteCaptures } from "../../hooks/useDeleteCaptures";
 import type { useSelectMode } from "../../hooks/useSelectMode";
+import { mapWithConcurrency } from "../../lib/concurrency";
 import { errorMessage } from "../../lib/errorMessage";
 import { downloadFile, pickDownloadFolder } from "../../lib/downloadFile";
 import { pluralize } from "../../lib/pluralize";
@@ -16,6 +17,9 @@ import type { CaptureEdit } from "../../components/CaptureEditModal";
 import { withFeatured } from "./galleryHelpers";
 import type { GalleryItem } from "./types";
 import { frameVideoCover } from "../../components/VideoCoverFramer";
+
+// Under the API's 5000 cap per hide or unhide, for a select all.
+const CHUNK = 500;
 
 // Every change the Gallery makes to photos: dates, ratings, tags, featured photo, species, hiding,
 // deleting, downloading, and adding the selection to the album being picked for. Edits update the
@@ -127,17 +131,20 @@ export function useGalleryEdits({
     [toast, loadRef, setItems, setTagOptions, t],
   );
 
-  // shortcut: one PATCH per photo, fine for an interactive selection; add a batch endpoint if it's slow.
+  // shortcut: one PATCH per photo, a few at a time, so select all is slow; add a batch endpoint if that hurts.
   async function rateSelected(rating: number | null) {
     const ids = [...selectedCaptureIds];
     setItems(
       (prev) =>
         prev?.map((it) => (selectedCaptureIds.has(it.captureId) ? { ...it, qualityRating: rating } : it)) ?? prev,
     );
-    const results = await Promise.allSettled(
-      ids.map((captureId) => api.patch(apiPath("/captures/{id}/rating", { id: captureId }), { rating })),
+    const results = await mapWithConcurrency(ids, 6, (captureId) =>
+      api.patch(apiPath("/captures/{id}/rating", { id: captureId }), { rating }).then(
+        () => true,
+        () => false,
+      ),
     );
-    const failed = results.filter((r) => r.status === "rejected").length;
+    const failed = results.filter((ok) => !ok).length;
     if (failed > 0) {
       toast.error(t("gallery.edits.rateSomeFailed", { failed, count: ids.length }));
       loadRef.current({ keepLoaded: true });
@@ -146,8 +153,13 @@ export function useGalleryEdits({
 
   async function hide(captureIds: string[]) {
     closeMenu();
+    const res: ApiResponse<"/captures/hide", "post"> = { hidden: 0, covers: [] };
     try {
-      const res = await api.post("/captures/hide", { captureIds });
+      for (let i = 0; i < captureIds.length; i += CHUNK) {
+        const part = await api.post("/captures/hide", { captureIds: captureIds.slice(i, i + CHUNK) });
+        res.hidden += part.hidden;
+        res.covers.push(...part.covers);
+      }
       const ids = new Set(captureIds);
       setItems((prev) => prev?.filter((it) => !ids.has(it.captureId)) ?? prev);
       setTotal((t) => (t === null ? t : Math.max(0, t - res.hidden)));
@@ -161,8 +173,10 @@ export function useGalleryEdits({
             {
               label: t("common.undo"),
               onClick: () =>
-                void api
-                  .post("/captures/unhide", { captureIds })
+                void (async () => {
+                  for (let i = 0; i < captureIds.length; i += CHUNK)
+                    await api.post("/captures/unhide", { captureIds: captureIds.slice(i, i + CHUNK) });
+                })()
                   // Put back the featured photos the hide moved off.
                   .then(() =>
                     Promise.allSettled(
@@ -182,6 +196,11 @@ export function useGalleryEdits({
       );
     } catch (err) {
       toast.error(errorMessage(err, t("gallery.edits.hideFailed")));
+      // Earlier chunks did go.
+      if (res.hidden > 0) {
+        refreshHiddenCount();
+        loadRef.current({ keepLoaded: true });
+      }
     }
   }
 

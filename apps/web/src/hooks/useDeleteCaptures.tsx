@@ -11,8 +11,10 @@ import { useConfirm, type ConfirmFn } from "./useConfirm";
 import DeleteVersionsList, { defaultDeleteSelection } from "../components/DeleteVersionsList";
 import { countedVersions, notifyVersionChange, type PhotoVersion } from "../lib/photoVersions";
 
-const RESTORE_CHUNK = 500;
 import { pruneSelection, type useSelectMode } from "./useSelectMode";
+
+// Keeps each request one quick transaction, well under the API's 5000 cap for a select all.
+const CHUNK = 500;
 
 type Select = Pick<ReturnType<typeof useSelectMode<unknown>>, "selectMode" | "selectedIds" | "setSelectedIds" | "exit">;
 
@@ -57,8 +59,8 @@ export function useDeleteCaptures({
           // Exactly what went, versions included.
           onClick: () =>
             void (async () => {
-              for (let i = 0; i < trashedIds.length; i += RESTORE_CHUNK)
-                await api.post("/trash/restore", { captureIds: trashedIds.slice(i, i + RESTORE_CHUNK) });
+              for (let i = 0; i < trashedIds.length; i += CHUNK)
+                await api.post("/trash/restore", { captureIds: trashedIds.slice(i, i + CHUNK) });
             })()
               .catch(() => toast.error(t("trash.restoreManyFailed", { count: trashedIds.length })))
               .finally(() => {
@@ -75,9 +77,14 @@ export function useDeleteCaptures({
   async function trash(captureIds: string[], deleteRaw: boolean, then: () => void) {
     if (busy.current || captureIds.length === 0) return;
     busy.current = true;
-    let trashedIds: string[];
+    let deleted = 0;
+    const trashedIds: string[] = [];
     try {
-      ({ trashedIds } = await api.post("/captures/batch-delete", { captureIds, deleteRaw }));
+      for (let i = 0; i < captureIds.length; i += CHUNK) {
+        const res = await api.post("/captures/batch-delete", { captureIds: captureIds.slice(i, i + CHUNK), deleteRaw });
+        deleted += res.deleted;
+        trashedIds.push(...res.trashedIds);
+      }
     } catch (err) {
       toast.error(
         errorMessage(
@@ -85,7 +92,8 @@ export function useDeleteCaptures({
           captureIds.length === 1 ? t("gallery.edits.deleteFailed") : t("gallery.edits.deleteManyFailed"),
         ),
       );
-      return;
+      // Earlier chunks did go: they still leave the page and get their Undo.
+      if (trashedIds.length === 0) return;
     } finally {
       busy.current = false;
     }
@@ -97,7 +105,7 @@ export function useDeleteCaptures({
     const left = captureIds.filter((id) => gone.has(id));
     onDeleted(left);
     if (left.length < captureIds.length) reload();
-    showTrashed(captureIds.length, trashedIds);
+    showTrashed(deleted, trashedIds);
   }
 
   /** The versions to delete with a photo: all of them, or the user's pick when it has several.
