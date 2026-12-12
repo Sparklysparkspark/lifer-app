@@ -1,4 +1,4 @@
--- Library > Plug-in Extras > Identify with Lifer: Lifer ranks the species in each selected photo, the
+-- Library > Plug-in Extras > Identify species with Lifer: Lifer ranks the species in each selected photo, the
 -- person checks the answers, and the chosen species become keywords in their own keyword tree. Lifer
 -- is told the species of photos it already has; nothing is imported.
 local LrApplication = import "LrApplication"
@@ -211,7 +211,7 @@ end
 local function applyKeywords(catalog, chosen, known)
   local layout = Keywords.learnLayout(keywordEntries(catalog), known)
   local made = {}
-  return catalog:withWriteAccessDo("Identify with Lifer", function()
+  return catalog:withWriteAccessDo("Identify species with Lifer", function()
     -- Keywords made in this change can't be found again until it ends, so each path is made once.
     local function keywordAt(place)
       local parent, key
@@ -343,7 +343,7 @@ LrTasks.startAsyncTask(function()
         or "Check Lifer's answers, then apply."
       if hiddenCount > 0 then header = header .. " " .. plural(hiddenCount, "more photo isn't", "more photos aren't") .. " listed; run again on them." end
       local result = LrDialogs.presentModalDialog {
-        title = "Identify with Lifer",
+        title = "Identify species with Lifer",
         contents = f:column {
           spacing = f:control_spacing(),
           bind_to_object = props,

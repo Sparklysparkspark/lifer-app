@@ -9,6 +9,10 @@ local function sectionsForTopOfDialog(f, _)
       title = "Lifer",
       bind_to_object = prefs,
       f:static_text {
+        title = "To name the species in your photos, select them, then choose Library > Plug-in Extras > Identify species with Lifer.",
+        width = 420, height_in_lines = 2, font = "<system/bold>",
+      },
+      f:static_text {
         title = "Species keywords use the scientific name. Choose how they are filed in Lightroom's keyword list.",
         width = 420, height_in_lines = 2,
       },

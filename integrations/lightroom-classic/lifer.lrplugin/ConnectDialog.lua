@@ -28,7 +28,7 @@ local function connect(context)
     end
     props.busy = false
     if ok then
-      LrDialogs.message("Connected to Lifer", "You can now tag, identify and send photos from Library > Plug-in Extras.", "info")
+      LrDialogs.message("Connected to Lifer", "To name the species in your photos, select them, then choose Library > Plug-in Extras > Identify species with Lifer.", "info")
     elseif err ~= "Cancelled." then
       props.message = err
     end

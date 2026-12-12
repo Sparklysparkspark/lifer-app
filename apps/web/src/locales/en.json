@@ -2762,10 +2762,10 @@
       "title": "Lightroom plugin",
       "label": "Lifer plugin",
       "description": "Tag, identify and send photos to Lifer from inside Lightroom.",
-      "installed": "Installed. In Lightroom, choose Library > Plug-in Extras > Connect to Lifer.",
+      "installed": "Installed. In Lightroom, choose Library > Plug-in Extras > Connect to Lifer. Then select photos and choose Identify species with Lifer from the same menu.",
       "install": "Install plugin",
       "update": "Update plugin",
-      "done": "Installed. Restart Lightroom, then choose Library > Plug-in Extras > Connect to Lifer. If it isn't there, turn it on in File > Plug-in Manager.",
+      "done": "Installed. Restart Lightroom, then choose Library > Plug-in Extras > Connect to Lifer. Then select photos and choose Identify species with Lifer from the same menu. If the menu isn't there, turn the plugin on in File > Plug-in Manager.",
       "failed": "Couldn't install the plugin"
     }
   },

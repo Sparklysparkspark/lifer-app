@@ -14,14 +14,14 @@ cd lifer.lrplugin && lua tests/keywords_test.lua
 Any Lua 5.1 or later works. It prints `ok` or stops at the first failed assert. Everything that
 calls the SDK (dialogs, export, keywords, HTTP) can only be checked inside Lightroom, below.
 
-## Manual checks: Identify with Lifer
+## Manual checks: Identify species with Lifer
 
 Lightroom Classic isn't scriptable, so run these by hand after changing `Identify.lua`, `Picker.lua`,
 `Keywords.lua`, `Suggestions.lua` or `LiferApi.lua`. Use a test catalog, not your own.
 
 Setup: File > Plug-in Manager > Add `lifer.lrplugin`, then Library > Plug-in Extras > Connect to Lifer.
 
-1. **Menu.** With nothing selected, Identify with Lifer is greyed out; select a photo and it's enabled.
+1. **Menu.** With nothing selected, Identify species with Lifer is greyed out; select a photo and it's enabled.
 2. **Not connected.** Remove the app in Lifer's Settings > Connected apps (or forget the key). Identify
    says Lifer no longer accepts the connection and offers Connect to Lifer..., which opens the Connect dialog.
 3. **Lifer closed.** Quit Lifer and identify: "Lifer didn't answer at ...", with Connect to Lifer...

@@ -8,7 +8,7 @@ description: A free Lightroom Classic plugin that identifies species, tags photo
 The Lifer plugin for Lightroom Classic does three things:
 
 - **Tag selection with a Lifer species** adds the species as a keyword to the photos you selected, plus "lifer", "target" and "needs a better photo" keywords where they apply.
-- **Identify with Lifer** asks Lifer which species is in each photo you selected, and adds the ones you confirm as keywords.
+- **Identify species with Lifer** asks Lifer which species is in each photo you selected, and adds the ones you confirm as keywords.
 - **Send selection to Lifer** makes full-size JPEG copies of the photos you selected, with your keywords and ratings, and Lifer adds them and works out the species. Your Lightroom photos aren't changed.
 
 The plugin only talks to your own Lifer: the Lifer app on this computer, or your own server. It never contacts anything else. It can see your species list, add photos, ask Lifer to identify photos, and tell Lifer the species you confirmed for photos it already has. It can't change your Lifer library otherwise.
@@ -55,7 +55,7 @@ Tick **Give unrated photos Lifer's best star rating for this species** to also c
 ## Identify species
 
 1. Select photos in Lightroom's Library.
-2. Choose **Library > Plug-in Extras > Identify with Lifer**. Lightroom shows the progress, and you can cancel and still review what's done.
+2. Choose **Library > Plug-in Extras > Identify species with Lifer**. Lightroom shows the progress, and you can cancel and still review what's done.
 3. Each photo shows Lifer's best match, like **Bald Eagle 92% (new for your life list)**. Pick another from the list, or **Search...** your life list or a scientific name. When Lifer isn't sure it says **Probably a Haliaeetus**, and the photo isn't ticked.
 4. Tick **Apply** for the ones you agree with, then click **Apply**.
 
