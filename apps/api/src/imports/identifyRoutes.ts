@@ -288,8 +288,10 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
           `SELECT o.ref, c.id, c.taken_at, c.species_id, c.identification_state,
                   COALESCE(s.common_name, s.scientific_name) AS species_name
              FROM originals o JOIN captures c ON c.id = o.capture_id JOIN species s ON s.id = c.species_id
-            WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', '')) = ANY($2)`,
-          [userId, [...new Set(photos.map((p) => nameKey(p.path)))]],
+            WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', ''))
+                  = ANY(SELECT lower(n) FROM unnest($2::text[]) n)`,
+          // Postgres lowers both sides: its lower() can differ from JS for non-ASCII under a C locale.
+          [userId, [...new Set(photos.map((p) => path.posix.basename(p.path.replace(/\\/g, "/"))))]],
         )
       ).rows;
       const results = [];
