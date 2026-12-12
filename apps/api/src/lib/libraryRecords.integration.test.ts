@@ -314,4 +314,24 @@ describe.skipIf(!url)("library records: trips and album details", () => {
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
     await db.query(`UPDATE captures SET trip_id = NULL WHERE user_id = $1`, [USER]);
   });
+
+  it("names this user's trip folders outside the library, outermost only, so a fresh install imports them", async () => {
+    const away = mkdtempSync(path.join(tmpdir(), "lifer-away-"));
+    mkdirSync(path.join(away, "Wildlife"));
+    for (const [folder, user] of [
+      [away, USER],
+      [path.join(away, "Wildlife"), USER],
+      [tripFolder, USER],
+      [path.join(tmpdir(), "lifer-gone-trip"), USER],
+    ] as const)
+      await db.query(
+        `INSERT INTO trips (user_id, name, source_folder, destination_folder) VALUES ($1, 'Away', $2, $2)`,
+        [user, folder],
+      );
+    await records.saveTripRecords(USER);
+    expect(await records.tripFoldersOutside(USER, [library])).toEqual([away]);
+    expect(await records.tripFoldersOutside(OTHER, [library])).toEqual([]);
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    rmSync(away, { recursive: true, force: true });
+  });
 });

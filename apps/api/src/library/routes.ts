@@ -33,7 +33,7 @@ import {
 import { pool } from "@lifer/core/db.js";
 import { candidateNames, lookUpName, type SpeciesSuggestion } from "./unmatchedSuggestions.js";
 import { fetchPackIndex } from "../offlinePacks/index.js";
-import { restoreLibraryRecords } from "../lib/libraryRecords.js";
+import { restoreLibraryRecords, tripFoldersOutside } from "../lib/libraryRecords.js";
 import { createJob, describeError, runningJobNames, type JobContext } from "../lib/job.js";
 import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
@@ -988,7 +988,17 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         if (!(await isDirectory(allowed))) return reply.code(400).send({ error: "That folder isn't there any more" });
         folders.push(allowed);
       }
-      await queueInPlace(userId, folders);
+      // Trip folders the library's record names elsewhere go first, so the library's trips find
+      // their photos when it's restored.
+      const trips: string[] = [];
+      for (const folder of await tripFoldersOutside(userId, folders)) {
+        try {
+          trips.push(assertAllowedPath(folder));
+        } catch {
+          // A server only imports inside its allowed folders.
+        }
+      }
+      await queueInPlace(userId, [...trips, ...folders]);
       return { ok: true };
     },
   );

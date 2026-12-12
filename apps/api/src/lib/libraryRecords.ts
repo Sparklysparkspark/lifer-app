@@ -335,6 +335,22 @@ export function registerLibraryRecordSaving(app: FastifyInstance): void {
   });
 }
 
+/** This user's trip folders that a library's own record names outside the folders being imported
+ *  and that are there, outermost only: a fresh install imports them too, so their trips come back
+ *  with their photos. */
+export async function tripFoldersOutside(userId: string, roots: string[]): Promise<string[]> {
+  const user = (await pool.query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [userId])).rows[0];
+  if (!user) return [];
+  const found = new Set<string>();
+  for (const root of roots)
+    for (const record of Object.values(readTripRecords(root)?.trips ?? {})) {
+      if (record?.owner !== user.email || !record.sourceFolder) continue;
+      const folder = resolveFrom(root, record.destinationFolder ?? record.sourceFolder);
+      if (!roots.some((r) => isWithin(r, folder)) && existsSync(folder)) found.add(folder);
+    }
+  return [...found].filter((f) => ![...found].some((o) => o !== f && isWithin(o, f)));
+}
+
 /** Every trip record under `root`. Dot folders aren't walked, except each folder's own .lifer. */
 export function findTripRecords(root: string): string[] {
   const found: string[] = [];
