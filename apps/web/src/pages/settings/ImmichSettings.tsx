@@ -17,7 +17,6 @@ import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatRelativeTime } from "../../lib/format";
-import { OPEN_SET_ASIDE } from "./SetAsideReview";
 import { SettingRow, SettingsGroup } from "./shared";
 
 // Album lists longer than this get a filter and Select all.
@@ -189,7 +188,7 @@ function Linked({ status, onChanged }: { status: Status; onChanged: () => void }
             i18nKey="settings.immich.unrecognized"
             values={{ count: counts.unrecognized }}
             components={{
-              a: <Link to="/settings/library" state={{ [OPEN_SET_ASIDE]: true }} className="text-accent underline" />,
+              a: <Link to="/review" className="text-accent underline" />,
             }}
           />
         </>

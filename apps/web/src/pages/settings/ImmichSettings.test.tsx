@@ -125,7 +125,7 @@ describe("Immich settings", () => {
     expect(await screen.findByText("Birds 2024")).toBeTruthy();
     expect(screen.getByText("A".repeat(300))).toBeTruthy();
     expect(screen.getByText(/Syncs every hour\. Last synced .* 1,234 photos brought in\./)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "pick them" }).getAttribute("href")).toBe("/settings/library");
+    expect(screen.getByRole("link", { name: "pick them" }).getAttribute("href")).toBe("/review");
     expect(screen.getByRole("switch", { name: "Add species tags in Immich" }).getAttribute("aria-checked")).toBe(
       "false",
     );

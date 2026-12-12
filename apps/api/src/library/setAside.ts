@@ -552,10 +552,18 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // A small thumbnail for the list, from the row's own path, never a client-supplied one.
+  // A preview from the row's own path, never a client-supplied one: small, or full for Review.
   app.get(
     "/library/set-aside/:id/preview",
-    { preValidation: requireAuth, schema: { params: Type.Object({ id: Uuid() }) } },
+    {
+      preValidation: requireAuth,
+      schema: {
+        params: Type.Object({ id: Uuid() }),
+        querystring: Type.Object({
+          size: Type.Optional(Type.Enum(["thumb", "full"], { description: "thumb (the default) or full" })),
+        }),
+      },
+    },
     async (request, reply) => {
       const row = await pool.query<Row>(`SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE id = $1 AND user_id = $2`, [
         request.params.id,
@@ -569,7 +577,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       }
       const where = row.rows[0] ? await locate(row.rows[0]) : null;
       if (!where || where === "gone") return reply.code(404).send({ error: "Not found" });
-      return sendFilePreview(where.path, reply, 300);
+      return sendFilePreview(where.path, reply, request.query.size === "full" ? 2048 : 300);
     },
   );
 

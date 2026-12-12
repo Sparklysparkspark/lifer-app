@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const post = vi.fn();
@@ -10,15 +10,8 @@ vi.mock("../../api/client", async (importOriginal) => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 vi.mock("../../hooks/useReviewCount", () => ({ refreshReviewCount: vi.fn() }));
-vi.mock("../../components/SpeciesPicker", () => ({
-  default: ({ onSelect }: { onSelect: (r: object) => void }) => (
-    <button onClick={() => onSelect({ id: "sp-other", scientific_name: "Sciurus niger", common_name: "Fox Squirrel" })}>
-      picker
-    </button>
-  ),
-}));
 
-const { SetAsideList, default: SetAsideRow, OPEN_LEFT_OUT } = await import("./SetAsideReview");
+const { default: SetAsideRow, OPEN_LEFT_OUT } = await import("./SetAsideReview");
 const { ToastContext } = await import("../../hooks/useToast");
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), dismiss: vi.fn() };
 
@@ -39,60 +32,29 @@ const file = (id: string, path: string) => ({
   suggestion: null,
 });
 
-function renderList(files: ReturnType<typeof file>[]) {
-  const onChanged = vi.fn(async () => {});
-  render(
-    <MemoryRouter>
-      <ToastContext.Provider value={toast}>
-        <SetAsideList files={files} onChanged={onChanged} />
-      </ToastContext.Provider>
-    </MemoryRouter>,
-  );
-  return onChanged;
-}
-
 describe("Photos set aside", () => {
-  beforeEach(() => post.mockReset());
+  beforeEach(() => get.mockReset());
 
-  it("leads with the file name and says why it was set aside", () => {
-    const long = "/Volumes/Photo Drive/2024/Very long trip folder name to Yukon/IMG_0042.jpg";
-    renderList([file("1", long)]);
-    expect(screen.getByText("IMG_0042.jpg").closest("[title]")?.getAttribute("title")).toBe(long);
-    expect(screen.getByText("Tagged Red Squirrel, which could be 3 species")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Open IMG_0042.jpg" })).toBeTruthy();
-  });
-
-  it("imports a photo as the species picked with one click", async () => {
-    post.mockResolvedValue({ imported: 1 });
-    const onChanged = renderList([file("1", "/a/one.jpg"), file("2", "/b/two.jpg")]);
-    fireEvent.click(screen.getAllByRole("button", { name: "American Red Squirrel" })[0]);
-    await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["1"], speciesId: "sp-a" });
-  });
-
-  it("settles a folder of photos tagged the same way with one click, or one photo on its own", async () => {
-    post.mockResolvedValue({ imported: 2 });
-    renderList([file("1", "/a/one.jpg"), file("2", "/a/two.jpg")]);
-    expect(screen.getByText("2 photos. Tagged Red Squirrel, which could be 3 species")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Eurasian Red Squirrel" }));
-    await waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["1", "2"], speciesId: "sp-b" }),
+  it("is one row with the count, and Review opens the Review page", async () => {
+    get.mockResolvedValue({
+      total: 1234,
+      files: [file("1", "/a/one.jpg")],
+      leftOut: { notWildlife: 0, maybeWildlife: 0 },
+    });
+    render(
+      <MemoryRouter initialEntries={["/settings/library"]}>
+        <ToastContext.Provider value={toast}>
+          <Routes>
+            <Route path="/settings/library" element={<SetAsideRow reloadKey={1} />} />
+            <Route path="/review" element={<p>review page</p>} />
+          </Routes>
+        </ToastContext.Provider>
+      </MemoryRouter>,
     );
-    const photos = screen.getByRole("list", { name: "Photos in a" });
-    fireEvent.click(within(photos).getAllByRole("button", { name: "Ignore" })[1]);
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-2" }));
-  });
-
-  it("takes another species from the picker, and ignores", async () => {
-    post.mockResolvedValue({ imported: 1, ok: true });
-    renderList([file("1", "/a/one.jpg")]);
-    fireEvent.click(screen.getByRole("button", { name: "Choose species" }));
-    fireEvent.click(screen.getByRole("button", { name: "picker" }));
-    await waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["1"], speciesId: "sp-other" }),
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Ignore" }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-1" }));
+    expect(await screen.findByText(/1,234 photos Lifer couldn't file on its own/)).toBeTruthy();
+    expect(screen.queryByText("one.jpg")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(await screen.findByText("review page")).toBeTruthy();
   });
 });
 

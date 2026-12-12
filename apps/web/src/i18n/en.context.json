@@ -2122,7 +2122,15 @@
     }
   },
   "review": {
-    "progress": "{confirmed} and {total} are counts already formatted with digit grouping, like 2,500."
+    "progress": "{confirmed} and {total} are counts already formatted with digit grouping, like 2,500.",
+    "section": {
+      "setAside": "List heading in Review over photos an import couldn't name, which are not imported until given a species."
+    },
+    "setAside": {
+      "option": "Button on a photo waiting for a species: {n} is the number key that picks it, {name} a species name.",
+      "allLikeThis": "Checkbox: act on every listed photo in the same folder that was set aside for the same reason. {formatted} is the count with digit grouping.",
+      "keys": "Keyboard hint under a photo waiting for a species. {compare} and {notSure} are key names; {total} is already formatted."
+    }
   },
   "explorer": {
     "resultPath": "Under a search result in the Tree of life: {rank} is the group's level (Family) and {path} the groups above it, like Family in Birds / Strigiformes.",

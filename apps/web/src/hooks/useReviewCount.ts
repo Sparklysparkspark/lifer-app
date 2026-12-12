@@ -5,7 +5,7 @@ import { api } from "../api/client";
 interface Counts {
   /** Photos Lifer filed by itself and the user hasn't confirmed. */
   suggested: number;
-  /** Photos an import couldn't file, listed in Settings > Library. */
+  /** Photos an import couldn't file, waiting in Review for a species. */
   setAside: number;
 }
 

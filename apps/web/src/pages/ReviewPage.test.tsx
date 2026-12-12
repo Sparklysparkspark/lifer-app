@@ -28,6 +28,24 @@ vi.mock("../components/SpeciesPicker", () => ({
     </button>
   ),
 }));
+// Compare's own behaviour has its own tests: here one click confirms the photos it was opened on.
+vi.mock("../components/importReview/ImportCompareView", () => ({
+  default: ({
+    target,
+    onConfirm,
+  }: {
+    target: { key: string; group: string[] | null };
+    onConfirm: (keys: string[], s: object) => void;
+  }) => (
+    <button
+      onClick={() =>
+        onConfirm(target.group ?? [target.key], { id: "sp-ref", scientific_name: "Larus", common_name: "Gull" })
+      }
+    >
+      compare stub
+    </button>
+  ),
+}));
 const openViewer = vi.fn();
 vi.mock("../components/Lightbox", () => ({ useLightbox: () => ({ open: openViewer, node: null }) }));
 
@@ -50,17 +68,40 @@ const encounter = (id: string, name: string) => ({
   possibleLifer: false,
 });
 
+const noFiles = { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 } };
+const squirrels = [
+  { id: "sp-red", scientificName: "Tamiasciurus hudsonicus", commonName: "American Red Squirrel" },
+  { id: "sp-eur", scientificName: "Sciurus vulgaris", commonName: "Eurasian Red Squirrel" },
+];
+const setAside = (id: string, path: string) => ({
+  id,
+  path,
+  contentHash: `hash-${id}`,
+  status: "ambiguous" as const,
+  looksLike: null,
+  keywords: ["Red Squirrel"],
+  matchedTags: ["Red Squirrel"],
+  candidates: squirrels,
+  suggestion: null,
+});
+let filesReply: object = noFiles;
+let encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
+
 beforeEach(() => {
   vi.clearAllMocks();
+  filesReply = noFiles;
+  encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
   get.mockImplementation((path: string) =>
     path === "/identifications/suggested"
       ? Promise.resolve({
-          suggestedCount: 2,
+          suggestedCount: encounters.length,
           confirmedCount: 0,
-          encounterCount: 2,
-          encounters: [encounter("a", "Osprey"), encounter("b", "Merlin")],
+          encounterCount: encounters.length,
+          encounters,
         })
-      : Promise.resolve({ suggestions: [] }),
+      : path.startsWith("/library/set-aside")
+        ? Promise.resolve(filesReply)
+        : Promise.resolve({ suggestions: [] }),
   );
   post.mockResolvedValue({ ok: true, confirmed: 1 });
   patch.mockResolvedValue({});
@@ -110,6 +151,54 @@ describe("ReviewPage", () => {
     expect(openViewer).toHaveBeenCalledWith([expect.objectContaining({ url: "/api/photos/photo-a/display" })], 0);
   });
 
+  it("lists photos an import set aside after the sightings, each with why and its species", async () => {
+    const long = `/Volumes/Photo Drive/${"Very long trip folder ".repeat(8)}/IMG_0042.jpg`;
+    filesReply = { total: 1, files: [setAside("f1", long)], leftOut: noFiles.leftOut };
+    renderPage();
+    expect(await screen.findByText("Need a species")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /IMG_0042\.jpg/ }));
+    expect(screen.getByRole("heading", { name: "IMG_0042.jpg" })).toBeTruthy();
+    expect(screen.getByText("Tagged Red Squirrel, which could be 2 species")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1. American Red Squirrel" })).toBeTruthy();
+  });
+
+  it("imports a set-aside photo as the species picked, once Undo has passed, or ignores it", async () => {
+    encounters = [];
+    filesReply = {
+      total: 2,
+      files: [setAside("f1", "/a/one.jpg"), setAside("f2", "/b/two.jpg")],
+      leftOut: noFiles.leftOut,
+    };
+    renderPage();
+    const pick = await screen.findByRole("button", { name: "2. Eurasian Red Squirrel" });
+    vi.useFakeTimers();
+    fireEvent.click(pick);
+    expect(screen.getByRole("heading", { name: "two.jpg" })).toBeTruthy();
+    expect(vi.mocked(toast.show).mock.calls.at(-1)![0]).toBe("Imported 1 photo as Eurasian Red Squirrel");
+    fireEvent.click(screen.getByRole("button", { name: "Ignore" }));
+    expect(post).not.toHaveBeenCalled();
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["f1"], speciesId: "sp-eur" });
+    expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-f2" });
+  });
+
+  it("acts on every photo like it in the folder when ticked, also from Compare", async () => {
+    encounters = [];
+    filesReply = {
+      total: 3,
+      files: [setAside("f1", "/a/one.jpg"), setAside("f2", "/a/two.jpg"), setAside("f3", "/b/three.jpg")],
+      leftOut: noFiles.leftOut,
+    };
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All 2 like this in the folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "compare stub" }));
+    expect(screen.getByRole("heading", { name: "three.jpg" })).toBeTruthy();
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["f1", "f2"], speciesId: "sp-ref" });
+  });
+
   it("when the loaded sightings are done but more wait, sends the last decision and loads the next ones", async () => {
     get.mockImplementation((path: string) =>
       path === "/identifications/suggested"
@@ -119,7 +208,9 @@ describe("ReviewPage", () => {
             encounterCount: 3,
             encounters: [encounter("a", "Osprey")],
           })
-        : Promise.resolve({ suggestions: [] }),
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(noFiles)
+          : Promise.resolve({ suggestions: [] }),
     );
     renderPage();
     expect(await screen.findByText("2 more sightings after these")).toBeTruthy();

@@ -3448,7 +3448,6 @@
         "maybeWildlife": "{count, plural, one {# photo} other {# photos}} may show wildlife. <a>Check them</a>"
       },
       "unmatched": {
-        "hide": "Hide",
         "review": "Review"
       },
       "rescan": {
@@ -3464,12 +3463,8 @@
         "whyTagged": "Tagged {tags}, which could be {count} species",
         "whyName": "Its name could be {count} species",
         "whyUnknown": "Tagged {tags}, not a species Lifer knows",
-        "choose": "Choose species",
         "more": "Show {count, number} more",
-        "groupWhy": "{count, plural, one {# photo} other {# photos}}. {why}",
-        "pickHint": "Import {count, plural, one {this photo} other {these # photos}} as {species}",
-        "ignoreAll": "Ignore all {count, number}",
-        "photosIn": "Photos in {folder}"
+        "ignoreAll": "Ignore all {count, number}"
       },
       "leftOut": {
         "label": "Photos without wildlife",
@@ -5616,7 +5611,8 @@
     "section": {
       "lifers": "Possible new species",
       "leastSure": "Least sure",
-      "rest": "Everything else"
+      "rest": "Everything else",
+      "setAside": "Need a species"
     },
     "rowMeta": "{count, plural, one {# photo} other {{formatted} photos}}, {percent}% match",
     "encounterMeta": "{count, plural, one {# photo} other {{formatted} photos}} from one sighting. Weakest match {percent}%.",
@@ -5633,10 +5629,12 @@
     "filedAs": "Filed {count, plural, one {# photo} other {# photos}} as {name}",
     "fileFailed": "Couldn't file the photos as {name}. Try again.",
     "setAside": {
-      "line": "{count, plural, one {# photo} other {# photos}} set aside by an import. <a>Review</a>",
-      "title": "{count, plural, one {# photo set aside} other {# photos set aside}}",
-      "description": "An import couldn't file these on its own. Pick their species in Settings.",
-      "review": "Review"
+      "option": "{n}. {name}",
+      "importAs": "Import {count, plural, one {this photo} other {these # photos}} as {species}",
+      "allLikeThis": "All {count, plural, other {{formatted}}} like this in the folder",
+      "ignored": "Ignored {count, plural, one {# photo} other {# photos}}",
+      "more": "{count, plural, one {# more photo} other {# more photos}} after these",
+      "keys": "1 to 5 choose, {compare} compares, {notSure} skips. Photo {position} of {total}."
     }
   },
   "placeSuggestions": {

@@ -1,9 +1,10 @@
 // The review queue: photos Lifer filed by itself (captures/identification.ts) wait here, grouped
 // by encounter, until the user confirms them or picks another species. Confirmed photos never
-// appear. Fully keyboard driven through the registry's "review" scope.
+// appear. After them come the photos an import set aside, not imported until given a species.
+// Fully keyboard driven through the registry's "review" scope.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import { api, apiPath, type ApiResponse } from "../api/client";
 import Button from "../components/Button";
 import EmptyState from "../components/EmptyState";
@@ -15,16 +16,30 @@ import { useLightbox } from "../components/Lightbox";
 import { photoSlide } from "../lib/photoSlide";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import { useToast } from "../hooks/useToast";
-import { refreshReviewCount, useReviewCounts } from "../hooks/useReviewCount";
-import { OPEN_SET_ASIDE } from "./settings/SetAsideReview";
+import { refreshReviewCount } from "../hooks/useReviewCount";
+import ImportCompareView from "../components/importReview/ImportCompareView";
+import type { CompareTarget } from "../components/importReview/useImportReview";
+import SetAsideItem from "./review/SetAsideItem";
+import {
+  fileNameOf,
+  folderOf,
+  optionsOf,
+  previewUrl,
+  sameGroup,
+  type SetAsideFile,
+  type SetAsideOption,
+} from "./review/setAside";
 import { mapWithConcurrency } from "../lib/concurrency";
+import { errorMessage } from "../lib/errorMessage";
 import { formatNumber } from "../lib/format";
-import { matchAction, matchesChord, KEYMAP, shortcutLabel } from "../lib/keymap";
+import { matchAction, matches, matchesChord, KEYMAP, shortcutLabel } from "../lib/keymap";
 import { useSpeciesName } from "../lib/speciesName";
 
 type Queue = ApiResponse<"/identifications/suggested">;
 type Encounter = Queue["encounters"][number];
 type Suggestion = ApiResponse<"/captures/{id}/suggestions">["suggestions"][number];
+type SetAsideList = ApiResponse<"/library/set-aside">;
+type Item = { kind: "sighting"; e: Encounter } | { kind: "file"; f: SetAsideFile };
 
 const LEAST_SURE_BELOW = 95;
 const MAX_ALTERNATIVES = 4;
@@ -33,6 +48,8 @@ const REVIEW_KEYS = ["reviewConfirm", "reviewPick", "reviewNotSure", "reviewNext
 const encounterKey = (e: Encounter) => e.captureIds[0] ?? e.speciesId;
 // A confirm or "file as" waits this long for Undo before it's sent: as long as its toast stays.
 const UNDO_MS = 8000;
+
+const pickIndex = (ev: KeyboardEvent) => KEYMAP.reviewPick.chords.findIndex((c) => matchesChord(ev, c));
 
 function section(e: Encounter): "lifers" | "leastSure" | "rest" {
   if (e.possibleLifer) return "lifers";
@@ -44,8 +61,12 @@ export default function ReviewPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const name = useSpeciesName();
-  const { setAside } = useReviewCounts();
   const [queue, setQueue] = useState<Queue | null>(null);
+  const [files, setFiles] = useState<SetAsideList | null>(null);
+  const [doneFiles, setDoneFiles] = useState<Set<string>>(new Set());
+  const [compare, setCompare] = useState<CompareTarget | null>(null);
+  // "All like this in the folder", ticked for one photo only.
+  const [allFor, setAllFor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set());
   const [confirmedExtra, setConfirmedExtra] = useState(0);
@@ -72,12 +93,32 @@ export default function ReviewPage() {
       .catch(() => setFailed(true));
   }, []);
   useEffect(load, [load]);
+  const loadFiles = useCallback(() => {
+    api
+      .get(apiPath("/library/set-aside", {}, {}))
+      .then((list) => {
+        setFiles(list);
+        setDoneFiles(new Set());
+      })
+      .catch(() => setFiles((f) => f ?? { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 } }));
+  }, []);
+  useEffect(loadFiles, [loadFiles]);
 
   const waiting = useMemo(
     () => (queue?.encounters ?? []).filter((e) => !doneKeys.has(encounterKey(e))),
     [queue, doneKeys],
   );
-  const current = waiting[Math.min(index, waiting.length - 1)] ?? null;
+  const waitingFiles = useMemo(() => (files?.files ?? []).filter((f) => !doneFiles.has(f.id)), [files, doneFiles]);
+  const items: Item[] = useMemo(
+    () => [
+      ...waiting.map((e) => ({ kind: "sighting" as const, e })),
+      ...waitingFiles.map((f) => ({ kind: "file" as const, f })),
+    ],
+    [waiting, waitingFiles],
+  );
+  const item = items[Math.min(index, items.length - 1)] ?? null;
+  const current = item?.kind === "sighting" ? item.e : null;
+  const currentFile = item?.kind === "file" ? item.f : null;
   const currentKey = current ? encounterKey(current) : null;
   const frame = frameState.key === currentKey ? frameState.i : 0;
   const alternatives = useMemo(() => (altState.key === currentKey ? altState.list : []), [altState, currentKey]);
@@ -123,9 +164,8 @@ export default function ReviewPage() {
     return () => all.forEach((send) => void send());
   }, []);
   const decide = useCallback(
-    (e: Encounter, message: string, run: () => Promise<unknown>) => {
-      settle(e, true);
-      const key = encounterKey(e);
+    (key: string, mark: (done: boolean) => void, message: string, run: () => Promise<unknown>) => {
+      mark(true);
       const send = () => {
         clearTimeout(timer);
         pending.current.delete(key);
@@ -137,16 +177,21 @@ export default function ReviewPage() {
         if (!pending.current.has(key)) return;
         clearTimeout(timer);
         pending.current.delete(key);
-        settle(e, false);
+        mark(false);
       };
       toast.show(message, { tone: "success", actions: [{ label: t("common.undo"), onClick: undo }] });
     },
-    [settle, toast, t],
+    [toast, t],
+  );
+  const decideSighting = useCallback(
+    (e: Encounter, message: string, run: () => Promise<unknown>) =>
+      decide(encounterKey(e), (done) => settle(e, done), message, run),
+    [decide, settle],
   );
 
   const confirm = useCallback(
     (e: Encounter) =>
-      decide(
+      decideSighting(
         e,
         t("review.confirmed", {
           count: e.captureIds.length,
@@ -159,13 +204,13 @@ export default function ReviewPage() {
             load();
           }),
       ),
-    [decide, name, toast, t, load],
+    [decideSighting, name, toast, t, load],
   );
 
   // Another species for the whole encounter: a suggestion, or any species picked by hand.
   const fileAs = useCallback(
     (e: Encounter, speciesId: string, label: string) =>
-      decide(e, t("review.filedAs", { count: e.captureIds.length, name: label }), () =>
+      decideSighting(e, t("review.filedAs", { count: e.captureIds.length, name: label }), () =>
         mapWithConcurrency(e.captureIds, 4, (id) =>
           api.patch(apiPath("/captures/{id}/reassign", { id }), { speciesId }),
         ).catch(() => {
@@ -173,7 +218,7 @@ export default function ReviewPage() {
           load();
         }),
       ),
-    [decide, toast, t, load],
+    [decideSighting, toast, t, load],
   );
   const fileAsSuggestion = useCallback(
     (e: Encounter, s: Suggestion) =>
@@ -181,37 +226,155 @@ export default function ReviewPage() {
     [fileAs, name],
   );
 
+  const flushPending = useCallback(() => Promise.all([...pending.current.values()].map((send) => send())), []);
+
+  // A set-aside photo, or every loaded one like it in its folder: imported as a species, or ignored.
+  const markFiles = useCallback(
+    (some: SetAsideFile[]) => (done: boolean) =>
+      setDoneFiles((d) => {
+        const next = new Set(d);
+        for (const f of some) {
+          if (done) next.add(f.id);
+          else next.delete(f.id);
+        }
+        return next;
+      }),
+    [],
+  );
+  const failedFiles = useCallback(
+    (err: unknown, fallback: string) => {
+      toast.error(errorMessage(err, fallback));
+      void flushPending().then(loadFiles);
+    },
+    [toast, flushPending, loadFiles],
+  );
+  const importFiles = useCallback(
+    (some: SetAsideFile[], option: SetAsideOption) => {
+      const species = name(option.kind === "species" ? option.species : option.suggestion);
+      decide(
+        `files:${some[0].id}`,
+        markFiles(some),
+        t("settings.reimport.review.imported", { count: some.length, species }),
+        () =>
+          (option.kind === "species"
+            ? api.post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id })
+            : api.post("/library/reimport/assign", {
+                contentHashes: some.map((f) => f.contentHash),
+                inatTaxonId: option.suggestion.inatTaxonId,
+                scientificName: option.suggestion.scientificName,
+              })
+          ).catch((err: unknown) => failedFiles(err, t("settings.reimport.review.importFailed"))),
+      );
+    },
+    [decide, markFiles, failedFiles, name, t],
+  );
+  const ignoreFiles = useCallback(
+    (some: SetAsideFile[]) =>
+      decide(`files:${some[0].id}`, markFiles(some), t("review.setAside.ignored", { count: some.length }), async () => {
+        try {
+          for (const f of some) await api.post("/library/ignore", { contentHash: f.contentHash });
+        } catch (err) {
+          failedFiles(err, t("settings.reimport.review.ignoreFailed"));
+        }
+      }),
+    [decide, markFiles, failedFiles, t],
+  );
+
   // The loaded sightings are done but more wait on the server: send what's pending, then fetch them.
   const more = !!queue && queue.encounterCount > queue.encounters.length;
   useEffect(() => {
     if (!more || waiting.length > 0) return;
-    void Promise.all([...pending.current.values()].map((send) => send())).then(load);
-  }, [more, waiting.length, load]);
+    void flushPending().then(load);
+  }, [more, waiting.length, load, flushPending]);
+  // At the last loaded set-aside photo with more on the server: the next page, once what's decided
+  // is sent, so the offset counts only photos still set aside.
+  const moreFiles = !!files && files.total > files.files.length;
+  const loadingFiles = useRef(false);
+  const atLastFile = !!currentFile && currentFile === waitingFiles.at(-1);
+  useEffect(() => {
+    if (!moreFiles || !atLastFile || loadingFiles.current) return;
+    loadingFiles.current = true;
+    void flushPending()
+      .then(() => api.get(apiPath("/library/set-aside", {}, { offset: files.files.length - doneFiles.size })))
+      .then((next) =>
+        setFiles((have) => {
+          if (!have) return next;
+          const known = new Set(have.files.map((f) => f.id));
+          return {
+            ...next,
+            total: next.total + doneFiles.size,
+            files: [...have.files, ...next.files.filter((f) => !known.has(f.id))],
+          };
+        }),
+      )
+      .catch(() => {})
+      .finally(() => {
+        loadingFiles.current = false;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per arrival at the last photo
+  }, [moreFiles, atLastFile]);
   const viewer = useLightbox();
 
   const notSure = useCallback(() => {
-    setIndex((i) => (waiting.length === 0 ? 0 : (i + 1) % waiting.length));
-  }, [waiting.length]);
+    setIndex((i) => (items.length === 0 ? 0 : (i + 1) % items.length));
+  }, [items.length]);
+
+  const fileGroup = useMemo(
+    () => (currentFile ? waitingFiles.filter((f) => sameGroup(f, currentFile)) : []),
+    [currentFile, waitingFiles],
+  );
+  const allInGroup = !!currentFile && allFor === currentFile.id && fileGroup.length > 1;
+  const actOn = useMemo(
+    () => (allInGroup ? fileGroup : currentFile ? [currentFile] : []),
+    [allInGroup, fileGroup, currentFile],
+  );
+  const openCompare = useCallback(() => {
+    if (currentFile) setCompare({ key: currentFile.id, group: allInGroup ? fileGroup.map((f) => f.id) : null });
+  }, [currentFile, allInGroup, fileGroup]);
 
   useEffect(() => {
     function onKeyDown(ev: KeyboardEvent) {
-      if (ev.defaultPrevented || ev.isComposing || isTypingTarget(ev.target) || !current) return;
+      // A ticked checkbox keeps focus but takes no typing, so the keys still work from it.
+      const typing = isTypingTarget(ev.target) && (ev.target as HTMLInputElement).type !== "checkbox";
+      if (ev.defaultPrevented || ev.isComposing || typing || !item || compare) return;
+      if (currentFile && matches(ev, "compareImport")) {
+        ev.preventDefault();
+        openCompare();
+        return;
+      }
       const action = matchAction(ev, REVIEW_KEYS);
       if (!action) return;
       ev.preventDefault();
-      if (action === "reviewConfirm") confirm(current);
-      else if (action === "reviewNotSure") notSure();
-      else if (action === "reviewNext") setIndex((i) => Math.min(i + 1, waiting.length - 1));
+      const options = currentFile ? optionsOf(currentFile) : [];
+      if (action === "reviewNotSure") notSure();
+      else if (action === "reviewNext") setIndex((i) => Math.min(i + 1, items.length - 1));
       else if (action === "reviewPrevious") setIndex((i) => Math.max(i - 1, 0));
-      else {
-        const n = KEYMAP.reviewPick.chords.findIndex((c) => matchesChord(ev, c));
+      else if (currentFile) {
+        // Enter imports only when there's one species to import as; with several, a number picks.
+        const n = action === "reviewConfirm" ? (options.length === 1 ? 0 : -1) : pickIndex(ev);
+        if (options[n]) importFiles(actOn, options[n]!);
+      } else if (current) {
+        const n = action === "reviewConfirm" ? 0 : pickIndex(ev);
         if (n === 0) confirm(current);
         else if (alternatives[n - 1]) fileAsSuggestion(current, alternatives[n - 1]!);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [current, confirm, fileAsSuggestion, notSure, alternatives, waiting.length]);
+  }, [
+    item,
+    current,
+    currentFile,
+    compare,
+    actOn,
+    confirm,
+    fileAsSuggestion,
+    importFiles,
+    openCompare,
+    notSure,
+    alternatives,
+    items.length,
+  ]);
 
   if (failed)
     return (
@@ -219,7 +382,7 @@ export default function ReviewPage() {
         <EmptyState title={t("review.loadFailed")} action={{ label: t("common.retry"), onClick: load }} />
       </main>
     );
-  if (!queue) return null;
+  if (!queue || !files) return null;
 
   const total = queue.confirmedCount + queue.suggestedCount;
   const confirmed = queue.confirmedCount + confirmedExtra;
@@ -233,50 +396,33 @@ export default function ReviewPage() {
           <ProgressBar value={confirmed / total} determinate label={t("review.title")} />
         </div>
       )}
-      {current && setAside > 0 && (
-        <p className="text-callout text-muted">
-          <Trans
-            i18nKey="review.setAside.line"
-            values={{ count: setAside }}
-            components={{
-              a: <Link to="/settings/library" state={{ [OPEN_SET_ASIDE]: true }} className="text-accent underline" />,
-            }}
-          />
-        </p>
-      )}
     </PageHeader>
   );
 
-  if (!current)
+  if (!item)
     return (
       <main className="space-y-section p-page">
         {header}
-        {setAside > 0 ? (
-          <EmptyState
-            title={t("review.setAside.title", { count: setAside })}
-            description={t("review.setAside.description")}
-            action={{
-              label: t("review.setAside.review"),
-              onClick: () => navigate("/settings/library", { state: { [OPEN_SET_ASIDE]: true } }),
-            }}
-          />
-        ) : (
-          <EmptyState
-            title={t("review.emptyTitle")}
-            description={t("review.emptyDescription")}
-            action={{ label: t("review.toCollection"), onClick: () => navigate("/") }}
-          />
-        )}
+        <EmptyState
+          title={t("review.emptyTitle")}
+          description={t("review.emptyDescription")}
+          action={{ label: t("review.toCollection"), onClick: () => navigate("/") }}
+        />
       </main>
     );
 
-  const currentIndex = waiting.indexOf(current);
-  const photoIds = current.photoIds;
-  const shownPhoto = photoIds[frame] ?? current.coverPhotoId;
+  const currentIndex = current ? waiting.indexOf(current) : -1;
+  const photoIds = current?.photoIds ?? [];
+  const shownPhoto = current ? (photoIds[frame] ?? current.coverPhotoId) : null;
   const sections = (["lifers", "leastSure", "rest"] as const)
     .map((s) => ({ s, items: waiting.filter((e) => section(e) === s) }))
     .filter((g) => g.items.length > 0);
-  const label = name({ commonName: current.commonName, scientificName: current.scientificName });
+  const label = current ? name({ commonName: current.commonName, scientificName: current.scientificName }) : "";
+  const rowClass = (on: boolean) =>
+    `flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
+      on ? "bg-accent/15" : "hover:bg-line"
+    }`;
+  const filesLeft = files.total - doneFiles.size;
   const sectionTitle = {
     lifers: t("review.section.lifers"),
     leastSure: t("review.section.leastSure"),
@@ -303,9 +449,7 @@ export default function ReviewPage() {
                         type="button"
                         aria-current={on || undefined}
                         onClick={() => setIndex(waiting.indexOf(e))}
-                        className={`flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
-                          on ? "bg-accent/15" : "hover:bg-line"
-                        }`}
+                        className={rowClass(on)}
                       >
                         <span className="text-callout text-ink [overflow-wrap:anywhere]">
                           {name({ commonName: e.commonName, scientificName: e.scientificName })}
@@ -329,115 +473,197 @@ export default function ReviewPage() {
               {t("review.more", { count: queue.encounterCount - queue.encounters.length })}
             </p>
           )}
+          {waitingFiles.length > 0 && (
+            <section className="mb-4">
+              <h2 className="mb-1 px-2 text-footnote font-semibold uppercase tracking-wide text-muted">
+                {t("review.section.setAside")}
+              </h2>
+              <ul className="flex flex-col gap-0.5">
+                {waitingFiles.map((f) => {
+                  const on = f === currentFile;
+                  return (
+                    <li key={f.id}>
+                      {/* raw-control: a list row that selects a photo, styled like the sighting rows. */}
+                      <button
+                        type="button"
+                        aria-current={on || undefined}
+                        onClick={() => setIndex(waiting.length + waitingFiles.indexOf(f))}
+                        title={f.path}
+                        className={rowClass(on)}
+                      >
+                        <span className="text-callout text-ink [overflow-wrap:anywhere]">{fileNameOf(f.path)}</span>
+                        <span className="w-full truncate text-footnote text-muted">{fileNameOf(folderOf(f.path))}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {filesLeft > waitingFiles.length && (
+                <p className="px-2 text-footnote text-muted">
+                  {t("review.setAside.more", { count: filesLeft - waitingFiles.length })}
+                </p>
+              )}
+            </section>
+          )}
         </nav>
 
-        <section aria-label={label} className="flex min-w-0 flex-1 flex-col gap-4">
-          {/* Fixed frame, letterboxed, so the layout holds still between photos. Opens full size. */}
-          {/* raw-control: the whole frame is the button that opens the viewer. */}
-          <button
-            type="button"
-            aria-label={label}
-            disabled={!shownPhoto}
-            onClick={() => {
-              const ids = photoIds.flatMap((id) => (id ? [id] : []));
-              const all = ids.length > 0 ? ids : [shownPhoto!];
-              viewer.open(
-                all.map((photoId) => photoSlide({ photoId })),
-                all.indexOf(shownPhoto!),
-              );
-            }}
-            className="flex h-[55vh] min-h-64 cursor-zoom-in items-center justify-center overflow-hidden rounded-panel bg-surround focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {shownPhoto && (
-              <img
-                key={shownPhoto}
-                src={`/api/photos/${shownPhoto}/display`}
-                alt=""
-                className="max-h-full max-w-full object-contain"
-              />
-            )}
-          </button>
-          {viewer.node}
-          {photoIds.length > 1 && (
-            <div
-              className="flex gap-1.5 overflow-x-auto pb-1"
-              aria-label={t("review.frames", { count: current.count })}
+        {currentFile && (
+          <SetAsideItem
+            file={currentFile}
+            group={fileGroup}
+            allInGroup={allInGroup}
+            onAllInGroup={(all) => setAllFor(all ? currentFile.id : null)}
+            onImport={(o) => importFiles(actOn, o)}
+            onCompare={openCompare}
+            onNotSure={notSure}
+            onIgnore={() => ignoreFiles(actOn)}
+            position={waitingFiles.indexOf(currentFile) + 1}
+            total={filesLeft}
+          />
+        )}
+        {current && (
+          <section aria-label={label} className="flex min-w-0 flex-1 flex-col gap-4">
+            {/* Fixed frame, letterboxed, so the layout holds still between photos. Opens full size. */}
+            {/* raw-control: the whole frame is the button that opens the viewer. */}
+            <button
+              type="button"
+              aria-label={label}
+              disabled={!shownPhoto}
+              onClick={() => {
+                const ids = photoIds.flatMap((id) => (id ? [id] : []));
+                const all = ids.length > 0 ? ids : [shownPhoto!];
+                viewer.open(
+                  all.map((photoId) => photoSlide({ photoId })),
+                  all.indexOf(shownPhoto!),
+                );
+              }}
+              className="flex h-[55vh] min-h-64 cursor-zoom-in items-center justify-center overflow-hidden rounded-panel bg-surround focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {photoIds.map((id, i) =>
-                id ? (
-                  // raw-control: a filmstrip thumbnail that picks the frame shown above.
-                  <button
-                    type="button"
-                    key={id}
-                    onClick={() => setFrame(i)}
-                    aria-label={t("review.frame", { n: i + 1 })}
-                    className={`h-16 w-16 shrink-0 overflow-hidden rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      i === frame ? "outline-2 outline-accent" : "opacity-80 hover:opacity-100"
-                    }`}
-                  >
-                    <img src={`/api/photos/${id}/thumb`} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  </button>
-                ) : null,
+              {shownPhoto && (
+                <img
+                  key={shownPhoto}
+                  src={`/api/photos/${shownPhoto}/display`}
+                  alt=""
+                  className="max-h-full max-w-full object-contain"
+                />
               )}
-            </div>
-          )}
-
-          <div className="flex flex-col gap-3">
-            <h2 className="text-title-2 font-semibold text-ink [overflow-wrap:anywhere]">{label}</h2>
-            <p className="text-callout text-muted">
-              {t("review.encounterMeta", {
-                count: current.count,
-                formatted: formatNumber(current.count),
-                percent: current.lowestPercent,
-              })}
-            </p>
-            {/* Display only: the buttons below still file a species, never the genus. */}
-            {probably && (
-              <p className="text-callout text-muted wrap-anywhere">
-                <ProbableGroupText group={probably} />
-              </p>
+            </button>
+            {viewer.node}
+            {photoIds.length > 1 && (
+              <div
+                className="flex gap-1.5 overflow-x-auto pb-1"
+                aria-label={t("review.frames", { count: current.count })}
+              >
+                {photoIds.map((id, i) =>
+                  id ? (
+                    // raw-control: a filmstrip thumbnail that picks the frame shown above.
+                    <button
+                      type="button"
+                      key={id}
+                      onClick={() => setFrame(i)}
+                      aria-label={t("review.frame", { n: i + 1 })}
+                      className={`h-16 w-16 shrink-0 overflow-hidden rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        i === frame ? "outline-2 outline-accent" : "opacity-80 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={`/api/photos/${id}/thumb`}
+                        alt=""
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ) : null,
+                )}
+              </div>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => confirm(current)}>
-                {t("review.confirm", {
-                  count: current.captureIds.length,
-                  formatted: formatNumber(current.captureIds.length),
+
+            <div className="flex flex-col gap-3">
+              <h2 className="text-title-2 font-semibold text-ink [overflow-wrap:anywhere]">{label}</h2>
+              <p className="text-callout text-muted">
+                {t("review.encounterMeta", {
+                  count: current.count,
+                  formatted: formatNumber(current.count),
+                  percent: current.lowestPercent,
                 })}
-              </Button>
-              {alternatives.map((s, i) => (
-                <Button key={s.id} variant="secondary" onClick={() => fileAsSuggestion(current, s)}>
-                  {t("review.alternative", {
-                    n: i + 2,
-                    name: name({ commonName: s.common_name, scientificName: s.scientific_name }),
-                    percent: s.matchPercent ?? 0,
+              </p>
+              {/* Display only: the buttons below still file a species, never the genus. */}
+              {probably && (
+                <p className="text-callout text-muted wrap-anywhere">
+                  <ProbableGroupText group={probably} />
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => confirm(current)}>
+                  {t("review.confirm", {
+                    count: current.captureIds.length,
+                    formatted: formatNumber(current.captureIds.length),
                   })}
                 </Button>
-              ))}
-              <Button variant="ghost" onClick={notSure}>
-                {t("review.notSure")}
-              </Button>
+                {alternatives.map((s, i) => (
+                  <Button key={s.id} variant="secondary" onClick={() => fileAsSuggestion(current, s)}>
+                    {t("review.alternative", {
+                      n: i + 2,
+                      name: name({ commonName: s.common_name, scientificName: s.scientific_name }),
+                      percent: s.matchPercent ?? 0,
+                    })}
+                  </Button>
+                ))}
+                <Button variant="ghost" onClick={notSure}>
+                  {t("review.notSure")}
+                </Button>
+              </div>
+              {/* None of the suggestions: any species, filed the same way. */}
+              <div className="w-72 max-w-full">
+                <SpeciesPicker
+                  key={currentKey}
+                  ariaLabel={t("review.otherSpecies")}
+                  placeholder={t("import.rows.typeSpecies")}
+                  regionId={current.regionId}
+                  onSelect={(r) => fileAs(current, r.id, name(r))}
+                />
+              </div>
+              <p className="text-footnote text-muted">
+                {t("review.keys", {
+                  confirm: shortcutLabel("reviewConfirm"),
+                  notSure: shortcutLabel("reviewNotSure"),
+                  position: currentIndex + 1,
+                  total: formatNumber(queue.encounterCount - doneKeys.size),
+                })}
+              </p>
             </div>
-            {/* None of the suggestions: any species, filed the same way. */}
-            <div className="w-72 max-w-full">
-              <SpeciesPicker
-                key={currentKey}
-                ariaLabel={t("review.otherSpecies")}
-                placeholder={t("import.rows.typeSpecies")}
-                regionId={current.regionId}
-                onSelect={(r) => fileAs(current, r.id, name(r))}
-              />
-            </div>
-            <p className="text-footnote text-muted">
-              {t("review.keys", {
-                confirm: shortcutLabel("reviewConfirm"),
-                notSure: shortcutLabel("reviewNotSure"),
-                position: currentIndex + 1,
-                total: formatNumber(queue.encounterCount - doneKeys.size),
-              })}
-            </p>
-          </div>
-        </section>
+          </section>
+        )}
       </div>
+      {compare && (
+        <ImportCompareView
+          rows={waitingFiles.map((f) => ({
+            key: f.id,
+            speciesId: null,
+            speciesLabel: null,
+            suggestions: f.candidates.map((c) => ({
+              id: c.id,
+              scientific_name: c.scientificName,
+              common_name: c.commonName,
+              score: 0,
+            })),
+          }))}
+          target={compare}
+          regionId={null}
+          photoUrl={(r) => previewUrl(waitingFiles.find((f) => f.id === r.key)!)}
+          nameOf={(r) => fileNameOf(waitingFiles.find((f) => f.id === r.key)?.path ?? "")}
+          onConfirm={(keys, species) =>
+            importFiles(
+              waitingFiles.filter((f) => keys.includes(f.id)),
+              {
+                kind: "species",
+                species: { id: species.id, scientificName: species.scientific_name, commonName: species.common_name },
+              },
+            )
+          }
+          onClose={() => setCompare(null)}
+        />
+      )}
     </main>
   );
 }

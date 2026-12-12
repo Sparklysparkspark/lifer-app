@@ -16633,7 +16633,7 @@ export interface paths {
     put?: never;
     /**
      * Identify the species in a photo file, without importing it
-     * @description Body `{ path, lat?, lon?, takenAt? }`: an absolute path to a photo Lifer can read (on the desktop app any file on the computer; on a server only inside its library folders, else 403 `path_not_allowed`). Ranks it as an import does, from the file's own GPS region and capture time; `lat`, `lon` and `takenAt` (camera clock, no zone) fill in what the file lacks. `suggestions` are best first, each with `confident`, `matchPercent`, `probably` (genus or family, on an unsure top pick) and `newForLifeList`. Writes nothing. 404 `file_not_found` when Lifer can't see the file, 415 `unreadable` for a format it can't read (send a JPEG to /imports/v1/identify/upload instead), 409 `models_not_ready` until the species-matching model is downloaded. `identify` or `imports.write`.
+     * @description Body `{ path, lat?, lon?, takenAt?, isoCountryCode?, country?, state?, regionId?, keywords? }`: an absolute path to a photo Lifer can read (on the desktop app any file on the computer; on a server only inside its library folders, else 403 `path_not_allowed`). Ranks it as an import does, from the file's own GPS region and capture time; `lat`, `lon` and `takenAt` (camera clock, no zone) fill in what the file lacks. With no GPS, the place names (`isoCountryCode`, `country`, `state`) or a `regionId` from GET /imports/v1/identify/places limit it to species found there; `keywords` naming one species put it first. `suggestions` are best first, each with `confident`, `matchPercent`, `probably` (genus or family, on an unsure top pick) and `newForLifeList`. Writes nothing. 404 `file_not_found` when Lifer can't see the file, 415 `unreadable` for a format it can't read (send a JPEG to /imports/v1/identify/upload instead), 409 `models_not_ready` until the species-matching model is downloaded. `identify` or `imports.write`.
      */
     post: {
       parameters: {
@@ -16865,7 +16865,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** GET /imports/v1/identify/places */
+    /**
+     * Countries to identify photos for
+     * @description `{ places: [{ id, name }] }`: the countries with a downloaded species pack, for a photo with no place of its own. Send the `id` as `regionId` to POST /imports/v1/identify. `identify` or `imports.write`.
+     */
     get: {
       parameters: {
         query?: never;
@@ -20102,7 +20105,10 @@ export interface paths {
     /** GET /library/set-aside/{id}/preview */
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description thumb (the default) or full */
+          size?: "thumb" | "full";
+        };
         header?: never;
         path: {
           id: string;
