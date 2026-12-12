@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@lifer/core/db.js", () => ({ pool: {} }));
 vi.mock("./routes.js", () => ({ startWatchedFolderScan: vi.fn() }));
 
-const { pollWatchedFolder } = await import("./watchedFolders.js");
+const { folderSignature, pollWatchedFolder } = await import("./watchedFolders.js");
 
 describe("pollWatchedFolder", () => {
   let dir: string;
@@ -41,6 +41,15 @@ describe("pollWatchedFolder", () => {
     const start = vi.fn(() => true);
     expect(await pollWatchedFolder({ ...folder(), signature }, seen, start, remember)).toBe("unchanged");
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("sees a new file in a subfolder that had settled", async () => {
+    await mkdir(path.join(dir, "Day 1"));
+    await writeFile(path.join(dir, "Day 1", "a.jpg"), "x");
+    const before = await folderSignature(dir);
+    expect(await folderSignature(dir)).toBe(before); // listed twice: settled
+    await writeFile(path.join(dir, "Day 1", "b.jpg"), "y");
+    expect(await folderSignature(dir)).not.toBe(before);
   });
 
   it("stays quiet for a missing folder and keeps waiting while a job is busy", async () => {

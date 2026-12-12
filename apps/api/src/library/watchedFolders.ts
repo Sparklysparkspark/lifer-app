@@ -1,12 +1,12 @@
 // Watched folders: new photos in folders the user chose are imported in place by the same scan a
 // folder import runs. Polling only, so network drives and Linux inotify limits behave the same.
-import { stat } from "node:fs/promises";
+import { opendir, stat } from "node:fs/promises";
+import path from "node:path";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { log } from "@lifer/core/lib/log.js";
 import { pool } from "@lifer/core/db.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { runningJobNames } from "../lib/job.js";
-import { walkFiles } from "./walkFiles.js";
 import { startWatchedFolderScan } from "./routes.js";
 
 export interface WatchedFolder {
@@ -30,6 +30,42 @@ export function saveWatchedFolders(folders: WatchedFolder[]): Promise<void> {
   return setInstallSetting(pool, SETTING_KEY, folders);
 }
 
+interface FolderLook {
+  mtimeMs: number;
+  subfolders: string[];
+  count: number;
+  bytes: number;
+  newest: number;
+  /** Listed twice with nothing changed: trusted until the folder's own mtime moves. */
+  settled: boolean;
+}
+
+// Per folder, so an idle tree costs one stat per folder instead of one per file. Adding, removing
+// or renaming a file changes its folder's mtime; a file still growing keeps it unsettled.
+const looks = new Map<string, FolderLook>();
+
+async function lookInFolder(dir: string, mtimeMs: number): Promise<FolderLook | null> {
+  const look: FolderLook = { mtimeMs, subfolders: [], count: 0, bytes: 0, newest: 0, settled: false };
+  try {
+    for await (const entry of await opendir(dir)) {
+      if (entry.name.startsWith(".")) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        look.subfolders.push(full);
+        continue;
+      }
+      const st = await stat(full).catch(() => null);
+      if (!st) continue;
+      look.count++;
+      look.bytes += st.size;
+      look.newest = Math.max(look.newest, st.mtimeMs);
+    }
+  } catch {
+    return null;
+  }
+  return look;
+}
+
 /** File count, total size and newest change: differs whenever something is added, grown or edited.
  *  Null when the folder isn't reachable (an unplugged drive). */
 export async function folderSignature(dir: string): Promise<string | null> {
@@ -37,12 +73,29 @@ export async function folderSignature(dir: string): Promise<string | null> {
   let count = 0;
   let bytes = 0;
   let newest = 0;
-  for await (const { absolutePath } of walkFiles(dir)) {
-    const st = await stat(absolutePath).catch(() => null);
-    if (!st) continue;
-    count++;
-    bytes += st.size;
-    newest = Math.max(newest, st.mtimeMs);
+  const stack = [dir];
+  while (stack.length > 0) {
+    const folder = stack.pop()!;
+    const st = await stat(folder).catch(() => null);
+    if (!st?.isDirectory()) {
+      looks.delete(folder);
+      continue;
+    }
+    let look = looks.get(folder);
+    if (!look?.settled || look.mtimeMs !== st.mtimeMs) {
+      const fresh = await lookInFolder(folder, st.mtimeMs);
+      if (!fresh) continue;
+      fresh.settled =
+        look?.mtimeMs === fresh.mtimeMs &&
+        look.count === fresh.count &&
+        look.bytes === fresh.bytes &&
+        look.newest === fresh.newest;
+      looks.set(folder, (look = fresh));
+    }
+    count += look.count;
+    bytes += look.bytes;
+    newest = Math.max(newest, look.newest);
+    stack.push(...look.subfolders);
   }
   return `${count}:${bytes}:${Math.floor(newest)}`;
 }
