@@ -38,10 +38,21 @@ export const wait = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener("abort", () => (clearTimeout(timer), reject(new Error("Cancelled"))), { once: true });
   });
 
-/** A request that waits and retries while iNaturalist is busy (429, 5xx), honouring Retry-After. */
+/** A request that waits and retries while iNaturalist is busy (429, 5xx), honouring Retry-After.
+ *  `creates`: only a 429 is retried, since a 5xx or lost answer may already have made it. */
 export async function politeFetch(
   url: string,
-  init: { method?: string; headers?: Record<string, string>; body?: string },
+  {
+    creates = false,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    ...init
+  }: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string | FormData;
+    creates?: boolean;
+    timeoutMs?: number;
+  },
   deps: NetDeps = {},
 ): Promise<Response> {
   const fetchImpl = deps.fetchImpl ?? fetch;
@@ -53,13 +64,13 @@ export async function politeFetch(
       res = await fetchImpl(url, {
         ...init,
         headers: { "User-Agent": USER_AGENT, ...init.headers },
-        signal: deps.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: deps.signal ?? AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      if (deps.signal?.aborted) throw err;
+      if (deps.signal?.aborted || creates) throw err;
       lastError = err;
     }
-    if (res && res.status !== 429 && res.status < 500) return res;
+    if (res && res.status !== 429 && (creates || res.status < 500)) return res;
     if (res) lastError = new Error(`iNaturalist answered ${res.status}`);
     const after = Number(res?.headers.get("retry-after"));
     await sleep(Number.isFinite(after) && after > 0 ? after * 1000 : 5000 * 2 ** attempt);
@@ -123,9 +134,8 @@ export async function exchangeCodeForToken(
 // Authenticated v1 endpoints want a JWT, exchanged fresh per use rather than cached. Callers
 // should treat a 401 as "reconnect the account", not retry.
 export async function fetchJwt(accessToken: string): Promise<string> {
-  const res = await fetch(`${INAT_SITE}/users/api_token`, {
-    headers: { Authorization: `Bearer ${accessToken}`, "User-Agent": USER_AGENT },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  const res = await politeFetch(`${INAT_SITE}/users/api_token`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) throw new InatHttpError(`iNaturalist JWT exchange failed: ${res.status}`, res.status);
   const data = (await res.json()) as { api_token: string };
@@ -172,13 +182,17 @@ export function observationFields(draft: DraftObservation): Record<string, strin
   return fields;
 }
 
-export async function createObservation(jwt: string, draft: DraftObservation): Promise<string> {
-  const res = await fetch(`${INAT_API}/observations`, {
-    method: "POST",
-    headers: { Authorization: jwt, "Content-Type": "application/json", "User-Agent": USER_AGENT },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    body: JSON.stringify({ observation: observationFields(draft) }),
-  });
+export async function createObservation(jwt: string, draft: DraftObservation, deps?: NetDeps): Promise<string> {
+  const res = await politeFetch(
+    `${INAT_API}/observations`,
+    {
+      method: "POST",
+      headers: { Authorization: jwt, "Content-Type": "application/json" },
+      body: JSON.stringify({ observation: observationFields(draft) }),
+      creates: true,
+    },
+    deps,
+  );
   if (!res.ok)
     throw new InatHttpError(
       `iNaturalist observation creation failed: ${res.status} ${await bodyText(res)}`,
@@ -215,18 +229,18 @@ export async function addObservationPhoto(
   observationId: string,
   displayPath: string,
   originalPath: string | null = null,
+  deps?: NetDeps,
 ): Promise<void> {
   const file = await uploadFile(displayPath, originalPath);
   const form = new FormData();
   form.append("observation_photo[observation_id]", observationId);
   form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
-  const res = await fetch(`${INAT_API}/observation_photos`, {
-    method: "POST",
-    headers: { Authorization: jwt, "User-Agent": USER_AGENT },
-    body: form,
+  const res = await politeFetch(
+    `${INAT_API}/observation_photos`,
     // Photo upload: longer than the plain API calls.
-    signal: AbortSignal.timeout(2 * 60_000),
-  });
+    { method: "POST", headers: { Authorization: jwt }, body: form, creates: true, timeoutMs: 2 * 60_000 },
+    deps,
+  );
   if (!res.ok)
     throw new InatHttpError(
       `iNaturalist observation photo upload failed: ${res.status} ${await bodyText(res)}`,

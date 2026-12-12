@@ -1,6 +1,6 @@
 // What an observation sends: only what the photos recorded, never a guessed date or location.
 import { describe, expect, it, vi } from "vitest";
-import { InatHttpError, observationFields, updateObservationLocation } from "./client.js";
+import { InatHttpError, createObservation, observationFields, updateObservationLocation } from "./client.js";
 
 describe("observationFields", () => {
   it("sends the camera's date and GPS when there are some", () => {
@@ -98,5 +98,27 @@ describe("updateObservationLocation", () => {
 
   it("refuses an id that isn't a number", async () => {
     await expect(updateObservationLocation("jwt", "../users", update, { fetchImpl: vi.fn() })).rejects.toThrow();
+  });
+});
+
+describe("createObservation", () => {
+  const draft = { taxonId: 1, observedOn: null, location: null, placeGuess: null };
+  const sleep = vi.fn(async (_ms: number) => {});
+
+  it("waits out a rate limit, then creates", async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("", { status: 429, headers: { "retry-after": "2" } }))
+      .mockResolvedValueOnce(Response.json({ id: 42 }));
+    expect(await createObservation("jwt", draft, { fetchImpl, sleep })).toBe("42");
+    expect(sleep).toHaveBeenCalledWith(2000);
+  });
+
+  it("never retries a server error or lost answer, which may already have made it", async () => {
+    const failing = vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 502 }));
+    await expect(createObservation("jwt", draft, { fetchImpl: failing, sleep })).rejects.toBeInstanceOf(InatHttpError);
+    const lost = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
+    await expect(createObservation("jwt", draft, { fetchImpl: lost, sleep })).rejects.toThrow("fetch failed");
+    expect([failing.mock.calls.length, lost.mock.calls.length]).toEqual([1, 1]);
   });
 });
