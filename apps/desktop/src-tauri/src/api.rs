@@ -25,7 +25,12 @@ const MIGRATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 // The first launch creates and migrates the database before the API answers.
 const LOCAL_API_TIMEOUT: Duration = Duration::from_secs(120);
 // Inherited from the user's shell, these could switch off the API's launch-token gate.
-const STRIPPED_ENV: &[&str] = &["LIFER_ALLOW_UNTOKENED_DESKTOP", "NODE_OPTIONS"];
+// DATABASE_URL would point the API at a foreign database; dev builds re-add it in start_api.
+const STRIPPED_ENV: &[&str] = &[
+    "LIFER_ALLOW_UNTOKENED_DESKTOP",
+    "NODE_OPTIONS",
+    "DATABASE_URL",
+];
 
 // A panic while a lock was held mustn't take every later stop or restart down with it: the
 // guarded values stay usable.
@@ -161,6 +166,10 @@ async fn wait_until_ours(app: &AppHandle) -> Result<(), String> {
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
+}
+
+fn dev_database_url(var: Option<String>) -> Option<String> {
+    var.filter(|_| cfg!(debug_assertions))
 }
 
 // The child gets the user's environment minus STRIPPED_ENV.
@@ -305,13 +314,13 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
     envs
         .entry("MAP_DOWNLOAD_URL".into())
         .or_insert_with(|| "https://github.com/Sparklysparkspark/lifer-app/releases/download/map-latest/world-z8.pmtiles".into());
-    // An explicit DATABASE_URL wins (dev). Otherwise use embedded Postgres, reusing one already
-    // started in this process.
+    // An explicit DATABASE_URL wins in debug builds only, so a released app never skips its own
+    // database and migrations. Otherwise use embedded Postgres, reusing one already started here.
     let already_running_url = {
         let guard = lock(&state.postgres);
         guard.as_ref().map(embedded_db::connection_url)
     };
-    let database_url = if let Ok(url) = std::env::var("DATABASE_URL") {
+    let database_url = if let Some(url) = dev_database_url(std::env::var("DATABASE_URL").ok()) {
         url
     } else if let Some(url) = already_running_url {
         url
@@ -772,11 +781,22 @@ mod tests {
         let vars = [
             ("LIFER_ALLOW_UNTOKENED_DESKTOP", "1"),
             ("NODE_OPTIONS", "--require /tmp/x.js"),
+            ("DATABASE_URL", "postgres://elsewhere/db"),
             ("PATH", "/usr/bin"),
         ]
         .map(|(k, v)| (k.to_string(), v.to_string()));
         let env = child_env(vars.into_iter());
         assert_eq!(env.len(), 1);
         assert_eq!(env.get("PATH").map(String::as_str), Some("/usr/bin"));
+    }
+
+    #[test]
+    fn database_url_from_the_environment_only_counts_in_debug_builds() {
+        let url = Some("postgres://elsewhere/db".to_string());
+        assert_eq!(
+            dev_database_url(url.clone()).is_some(),
+            cfg!(debug_assertions)
+        );
+        assert_eq!(dev_database_url(None), None);
     }
 }

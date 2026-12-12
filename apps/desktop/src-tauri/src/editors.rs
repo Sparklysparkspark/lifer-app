@@ -195,6 +195,8 @@ fn system_roots(os: Os) -> Roots {
         ]
         .map(PathBuf::from),
     );
+    // Per-user Flatpak installs.
+    path.extend(env("HOME").map(|h| h.join(".local/share/flatpak/exports/bin")));
     Roots { apps, path }
 }
 
@@ -411,6 +413,20 @@ fn launch(os: Os, program: &Path, files: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
+// Mirrors packages/core/src/uploads/formats.ts plus the .xmp sidecar.
+const MEDIA_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "jpe", "png", "webp", "tif", "tiff", "heic", "heif", "hif", "avif", "jp2",
+    "jpf", "jpx", "j2k", "j2c", "jxl", "cr2", "cr3", "nef", "nrw", "arw", "raf", "rw2", "orf",
+    "dng", "pef", "srw", "crw", "ori", "sr2", "rwl", "x3f", "mrw", "erf", "mp4", "mov", "mts",
+    "m2ts", "mxf", "avi", "mkv", "3gp", "crm", "nev", "braw", "r3d", "xmp",
+];
+
+fn is_media_file(f: &Path) -> bool {
+    f.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| MEDIA_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 #[tauri::command]
 pub fn open_in(
     app: AppHandle,
@@ -429,6 +445,10 @@ pub fn open_in(
         return Err("Those files aren't on this computer".into());
     }
     if editor_id == SYSTEM {
+        // The system default handler would run programs and scripts, so only media Lifer keeps.
+        if !files.iter().all(|f| is_media_file(f)) {
+            return Err("Lifer only opens photos, videos and sidecars".into());
+        }
         for f in files {
             app.opener()
                 .open_path(f.to_string_lossy(), None::<&str>)
@@ -453,6 +473,23 @@ pub fn open_in(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn system_open_only_takes_media_files() {
+        for ok in ["/p/a.CR3", "/p/b.jpg", "/p/c.mov", "/p/d.xmp"] {
+            assert!(is_media_file(Path::new(ok)), "{ok}");
+        }
+        for bad in [
+            "/p/a.exe",
+            "/p/b.bat",
+            "/p/c.command",
+            "/p/d.sh",
+            "/p/noext",
+            "/p/e.app",
+        ] {
+            assert!(!is_media_file(Path::new(bad)), "{bad}");
+        }
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("lifer-editors-{name}-{}", std::process::id()));

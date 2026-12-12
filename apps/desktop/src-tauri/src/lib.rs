@@ -152,6 +152,13 @@ fn warn_if_translocated(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be first: a second launch shows this copy's window instead of starting another.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // Start at login firing while Lifer already runs shouldn't pop the window.
+            if !argv.iter().any(|a| a == "--hidden") {
+                tray::show_main_window(app);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
