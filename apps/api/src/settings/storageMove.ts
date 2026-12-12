@@ -317,13 +317,15 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         return reply.code(400).send({ error: "dataDir must be an absolute path" });
       }
       const clash = overlap(dataDir, DATA_DIR);
+      if (clash === "same") {
+        return reply
+          .code(400)
+          .send({ error: "That's already the current storage location", code: "already_library_folder" });
+      }
       if (clash) {
         return reply.code(400).send({
-          error:
-            clash === "same"
-              ? "That's already the current storage location"
-              : "Choose a folder that isn't inside your library and doesn't contain it",
-          code: clash === "same" ? "already_library_folder" : "library_folder_overlap",
+          error: "Choose a folder that isn't inside your library and doesn't contain it",
+          code: "library_folder_overlap",
         });
       }
       const { running, result, error } = storageMoveJob.status;
