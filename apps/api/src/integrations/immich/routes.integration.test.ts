@@ -255,6 +255,16 @@ describe.skipIf(!url)("immich routes", () => {
     expect(albumReads()).toBe(before + 2);
   });
 
+  it("follows a manual sync with another when albums are chosen during it, and refuses a second manual one", async () => {
+    const { requestSync } = await import("./sync.js");
+    const before = albumReads();
+    expect((await call("POST", "/immich/sync")).statusCode).toBe(202);
+    expect((await call("POST", "/immich/sync")).statusCode).toBe(409);
+    requestSync(USER);
+    await settle();
+    expect(albumReads()).toBe(before + 2);
+  });
+
   it("keeps everything brought in when Immich can't be reached", async () => {
     vi.mocked(fetch).mockRejectedValue(new TypeError("fetch failed"));
     const { syncAllLinked } = await import("./sync.js");

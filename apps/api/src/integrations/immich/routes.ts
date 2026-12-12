@@ -15,7 +15,7 @@ import {
   normalizeServerUrl,
   versionText,
 } from "./client.js";
-import { loadLink, requestSync, runSync, saveLink, syncJob } from "./sync.js";
+import { loadLink, requestSync, saveLink, syncJob } from "./sync.js";
 
 async function serverOnly(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (SINGLE_USER_MODE) await reply.code(404).send({ error: "Immich is for a Lifer server", code: "server_only" });
@@ -182,8 +182,9 @@ export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
     const link = await loadLink(userId);
     if (!link) return reply.code(404).send({ error: "Link an Immich server first." });
     if (link.albumIds.length === 0) return reply.code(400).send({ error: "Choose at least one album first." });
-    const job = syncJob(userId);
-    if (!job.start((ctx) => runSync(userId, ctx))) return reply.code(409).send({ error: "A sync is already running." });
+    if (syncJob(userId).status.running) return reply.code(409).send({ error: "A sync is already running." });
+    // requestSync, not the job itself, so albums chosen during this run are synced right after it.
+    requestSync(userId);
     return reply.code(202).send({ ok: true });
   });
 
