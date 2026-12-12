@@ -435,7 +435,7 @@ export function useGalleryEdits({
         .catch((err) => {
           // Drop the chip again so a failed tag doesn't read as applied.
           setBulkTags((prev) => prev.filter((t) => !added.includes(t)));
-          setBulkTagError(errorMessage(err, "Couldn't add that tag"));
+          setBulkTagError(errorMessage(err, t("species.edits.addTagFailed")));
         });
     }
   }
