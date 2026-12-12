@@ -292,7 +292,9 @@ To check a file you sent as a [resumable upload](#large-files), send `uploadId` 
 Send `{ "path": "/Users/me/Pictures/IMG_0001.CR3" }` for a file on the same computer as the Lifer
 app (on a server, only inside its library folders), or the photo itself as a `file` part to
 `POST /api/imports/v1/identify/upload`. Add `lat`, `lon` and `takenAt` (camera clock, no zone) to fill
-in what the file lacks. The answer's `suggestions` are ranked as an import ranks them, each with
+in what the file lacks. Where there's no GPS, `isoCountryCode`, `country` and `state` (place names),
+or a `regionId` from `GET /api/imports/v1/identify/places` (the downloaded countries), limit it to
+species found there; `keywords` naming one species put it first. The answer's `suggestions` are ranked as an import ranks them, each with
 `confident`, `matchPercent`, `probably` and `newForLifeList`. Nothing is kept.
 `POST /api/imports/v1/identify/confirm` (identify only) then tells Lifer the species you chose for
 photos it already has; it never imports one, and never changes a species you confirmed in Lifer.
