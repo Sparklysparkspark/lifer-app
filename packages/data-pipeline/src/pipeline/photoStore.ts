@@ -93,9 +93,21 @@ export interface PhotoStoreBuild {
   /** Shard files this build wrote, the only ones a publish needs to upload. */
   newShards: string[];
   photos: number;
+  /** Files the database lists that aren't on disk. */
+  missing: number;
   reused: number;
   newBytes: number;
   totalBytes: number;
+}
+
+/** Throws when more than 1% of the photo files the database lists are missing: built from the wrong
+ *  APP_DATA_DIR or with a drive unplugged, the index would drop those species from every install. */
+export function assertFewMissing(missing: number, found: number): void {
+  if (missing > (missing + found) * 0.01)
+    throw new Error(
+      `${missing} of ${missing + found} photo files the database lists are missing on disk. ` +
+        `Check APP_DATA_DIR points at the data folder the photos were saved in, and that its drive is connected.`,
+    );
 }
 
 /** Writes the store for every species on some checklist into outDir. `previous` is the index to
@@ -242,6 +254,7 @@ export async function buildPhotoStore(opts: {
     if (i % 20_000 === 0) log(`[photo-store] gallery photos ${i}/${gallery.rows.length}`);
   }
   closeShard();
+  assertFewMissing(missing, photos);
 
   const index: PhotoStoreIndex = { v: 1, builtAt: new Date().toISOString(), shards, species };
   const indexPath = path.join(opts.outDir, PHOTO_STORE_INDEX_NAME);
@@ -253,7 +266,7 @@ export async function buildPhotoStore(opts: {
       (missing > 0 ? `; ${missing} files the database lists are missing on disk` : "") +
       `; index ${(statSync(indexPath).size / 1e6).toFixed(1)} MB`,
   );
-  return { indexPath, newShards, photos, reused, newBytes, totalBytes };
+  return { indexPath, newShards, photos, missing, reused, newBytes, totalBytes };
 }
 
 /** Shard files to delete: those neither the new index nor the one it replaces uses. */
