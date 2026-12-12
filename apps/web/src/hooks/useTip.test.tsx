@@ -7,9 +7,9 @@ const setLocal = vi.hoisted(() => vi.fn());
 vi.mock("./useSettings", () => ({ useSettings: () => ({ settings: state.settings, setLocal }) }));
 vi.mock("../api/client", () => ({ api: { post: vi.fn(() => Promise.resolve({})) } }));
 
-import { useHint } from "./useTip";
+import { useTip } from "./useTip";
 
-describe("useHint", () => {
+describe("useTip", () => {
   beforeEach(() => {
     state.settings = { tipsEnabled: true, tipsSeen: [] };
     setLocal.mockClear();
@@ -17,7 +17,7 @@ describe("useHint", () => {
   afterEach(cleanup);
 
   it("shows once the screen is usable, and is recorded as seen when dismissed", () => {
-    const { result, rerender } = renderHook(({ when }) => useHint("smart-album", when), {
+    const { result, rerender } = renderHook(({ when }) => useTip("smart-album", when), {
       initialProps: { when: false },
     });
     expect(result.current.show).toBe(false);
@@ -30,14 +30,14 @@ describe("useHint", () => {
 
   it("stays away once seen, and when hints are switched off", () => {
     state.settings = { tipsEnabled: true, tipsSeen: ["trip-dates"] };
-    expect(renderHook(() => useHint("trip-dates", true)).result.current.show).toBe(false);
+    expect(renderHook(() => useTip("trip-dates", true)).result.current.show).toBe(false);
     state.settings = { tipsEnabled: false, tipsSeen: [] };
-    expect(renderHook(() => useHint("similar-group", true)).result.current.show).toBe(false);
+    expect(renderHook(() => useTip("similar-group", true)).result.current.show).toBe(false);
   });
 
   it("shows only one hint at a time", () => {
-    const first = renderHook(() => useHint("smart-album", true));
-    const second = renderHook(() => useHint("similar-group", true));
+    const first = renderHook(() => useTip("smart-album", true));
+    const second = renderHook(() => useTip("similar-group", true));
     expect([first.result.current.show, second.result.current.show]).toEqual([true, false]);
     first.unmount();
     expect(second.result.current.show).toBe(true);

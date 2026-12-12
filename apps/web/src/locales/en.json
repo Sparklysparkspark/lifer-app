@@ -2963,8 +2963,7 @@
       "added": "Added {species} to {kind, select, seaZone {the {name} species list} other {{name}'s species list}}.",
       "alreadyAdded": "You'd already added {species} to {kind, select, seaZone {the {name} species list} other {{name}'s species list}}.",
       "alreadyOn": "{species} is already on {kind, select, seaZone {the {name} species list} other {{name}'s species list}}.",
-      "label": "{kind, select, seaZone {the {name} species list} other {{name}'s species list}}",
-      "removed": "Removed {species} from {kind, select, seaZone {the {name} species list} other {{name}'s species list}}."
+      "label": "{kind, select, seaZone {the {name} species list} other {{name}'s species list}}"
     }
   },
   "settings": {
@@ -5156,15 +5155,6 @@
       "progressLabel": "Upload progress",
       "uploading": "Uploading… {done}/{total}{failed, plural, =0 {} other { (# failed)}}{skipped, plural, =0 {} other { (# skipped)}}",
       "waiting": "Server busy, uploads resume shortly"
-    },
-    "duplicate": {
-      "importAnyway": "Import anyway",
-      "skipAll": "Skip all ({count, number})",
-      "message": "\"{fileName}\" looks like a photo you already have of {species}.",
-      "messageWithDate": "\"{fileName}\" looks like a photo you already have of {species} from {date}.",
-      "position": "(1 of {total})",
-      "skip": "Skip",
-      "title": "Possible duplicate"
     },
     "failed": "Upload failed",
     "pick": {

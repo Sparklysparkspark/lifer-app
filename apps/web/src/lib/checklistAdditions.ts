@@ -97,8 +97,3 @@ export function addedMessage(
   if (!result.added) return i18n.t("regions.checklist.alreadyAdded", values);
   return i18n.t("regions.checklist.added", values);
 }
-
-/** The toast after taking your own addition off a checklist again. */
-export function removedMessage(speciesName: string, target: Pick<ChecklistTarget, "kind" | "name">): string {
-  return i18n.t("regions.checklist.removed", { species: speciesName, kind: target.kind, name: target.name });
-}

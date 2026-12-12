@@ -1908,15 +1908,8 @@
   "upload": {
     "banner": {
       "keepDrive": "Shown while uploads are being saved to an external drive.",
-      "uploading": "Status pill shown on every page while uploads run in the background. {done} of {total} files finished; the bracketed parts appear only when some files failed or were skipped as duplicates.",
+      "uploading": "Status pill shown on every page while uploads run in the background. {done} of {total} files finished; the bracketed parts appear only when some files failed or were skipped.",
       "waiting": "Status pill shown while uploads pause because the server asked them to slow down (rate limit). They carry on by themselves."
-    },
-    "duplicate": {
-      "message": "{fileName} is the uploaded file's name, {species} a species name.",
-      "messageWithDate": "{fileName} is the uploaded file's name, {species} a species name, {date} the date the existing photo was taken.",
-      "position": "After the dialog title when several possible duplicates wait: this is the first of {total}.",
-      "skip": "Button: don't import this file because it is probably a duplicate.",
-      "skipAll": "Possible duplicate dialog, left of the footer: skips every waiting duplicate. {count} is how many are waiting."
     },
     "raw": {
       "addedCount": "{added} of {total} RAW files were filed.",

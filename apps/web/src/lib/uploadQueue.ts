@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiError, type ApiResponse } from "../api/client";
-import { discardUpload, uploadFile } from "./tusUpload";
-import { isVideoFile } from "./photoFormats";
+import { uploadFile } from "./tusUpload";
 
 export interface UploadJob {
   id: string;
@@ -10,7 +9,7 @@ export interface UploadJob {
   /** This file's request has settled (success or failure). */
   done: boolean;
   error?: string;
-  /** User chose "skip" on a duplicate prompt: not an error, just never imported. */
+  /** Never ran (an import paused before reaching it): not an error, just never imported. */
   skipped?: boolean;
   /** Bytes sent so far and the file's size, while its upload is in flight. */
   sentBytes?: number;
@@ -28,19 +27,6 @@ export interface PossibleDuplicate {
   takenAt: string | null;
   /** false: a visually similar (edited or re-exported) copy rather than an identical file. */
   exact: boolean;
-}
-
-/** Asks /uploads/inspect whether an uploaded file is a duplicate. */
-async function checkDuplicate(uploadId: string): Promise<PossibleDuplicate | null> {
-  const form = new FormData();
-  form.append("uploadId", uploadId);
-  try {
-    const res = await api.post("/uploads/inspect", form);
-    return res.possibleDuplicate;
-  } catch {
-    // A failed check never blocks the upload; at worst a duplicate goes unflagged.
-    return null;
-  }
 }
 
 /** POSTs an import request that names the file by id rather than carrying it. Tries, in order, a
@@ -105,17 +91,8 @@ interface QueueState {
   justFinishedAt: number | null;
   /** What the queue that just finished did, for the banner's closing message. */
   finished: { imported: number; species: number; failed: number } | null;
-  /** Paused uploads waiting on a duplicate prompt, oldest first. A queue because several uploads
-   *  can hit one at once; shown in the global banner since the enqueuing page may be gone. */
-  pendingDuplicates: PendingDuplicate[];
   /** Bumped when imported photos were removed again (an undo), so open pages reload. */
   removals: number;
-}
-
-export interface PendingDuplicate {
-  jobId: string;
-  fileName: string;
-  info: PossibleDuplicate;
 }
 
 // Module-level store so uploads stay visible (in the banner) after the component that started
@@ -125,26 +102,8 @@ let state: QueueState = {
   targetsExternalDrive: false,
   justFinishedAt: null,
   finished: null,
-  pendingDuplicates: [],
   removals: 0,
 };
-const duplicateResolvers = new Map<string, (choice: "import" | "skip") => void>();
-
-/** Answers one duplicate prompt, resuming its paused upload and leaving the others queued. */
-export function resolveDuplicate(jobId: string, choice: "import" | "skip"): void {
-  const resolve = duplicateResolvers.get(jobId);
-  duplicateResolvers.delete(jobId);
-  setState({ pendingDuplicates: state.pendingDuplicates.filter((d) => d.jobId !== jobId) });
-  resolve?.(choice);
-}
-
-/** Pauses an upload until the user answers its duplicate prompt. */
-function askAboutDuplicate(job: UploadJob, info: PossibleDuplicate): Promise<"import" | "skip"> {
-  return new Promise((resolve) => {
-    duplicateResolvers.set(job.id, resolve);
-    setState({ pendingDuplicates: [...state.pendingDuplicates, { jobId: job.id, fileName: job.fileName, info }] });
-  });
-}
 const listeners = new Set<() => void>();
 
 function setState(next: Partial<QueueState>) {
@@ -199,90 +158,8 @@ function pump() {
   }
 }
 
-/** Uploads a batch for one species in the background; progress and errors show in the banner. */
-export function enqueueUploads(
-  speciesId: string,
-  files: File[],
-  opts: {
-    volumeId?: string;
-    targetsExternalDrive?: boolean;
-    /** Files go into this trip's folder and get its trip_id. */
-    tripId?: string;
-    /** Fires per file (success or failure), so each photo can appear as soon as it's done. */
-    onFileSettled?: () => void;
-    onBatchSettled?: () => void;
-  } = {},
-): void {
-  if (files.length === 0) return;
-  const jobs: UploadJob[] = files.map((f) => ({
-    id: `${Date.now()}-${Math.random()}`,
-    fileName: f.name,
-    speciesId,
-    done: false,
-  }));
-  setState({
-    jobs: [...state.jobs, ...jobs],
-    targetsExternalDrive: state.targetsExternalDrive || Boolean(opts.targetsExternalDrive),
-  });
-
-  let remaining = files.length;
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const job = jobs[i];
-    pending.push(async () => {
-      try {
-        const onProgress = (sent: number, total: number) => reportJobProgress(job.id, sent, total);
-        // Videos skip the mode field and the duplicate check.
-        if (isVideoFile(file)) {
-          await postUploadedFile("/uploads/video", file, {
-            onProgress,
-            addFields: (form) => {
-              form.append("speciesId", speciesId);
-              if (opts.volumeId) form.append("volumeId", opts.volumeId);
-              if (opts.tripId) form.append("tripId", opts.tripId);
-            },
-          });
-          return;
-        }
-        // Sent once: the check and the import both refer to this upload.
-        const uploadId = await uploadFile(file, { onProgress });
-        const dup = await checkDuplicate(uploadId);
-        if (dup) {
-          const choice = await askAboutDuplicate(job, dup);
-          if (choice === "skip") {
-            job.skipped = true;
-            discardUpload(uploadId);
-            return;
-          }
-        }
-        await postUploadedFile("/uploads", file, {
-          uploadId,
-          onProgress,
-          addFields: (form) => {
-            form.append("mode", "store");
-            form.append("speciesId", speciesId);
-            if (opts.volumeId) form.append("volumeId", opts.volumeId);
-            if (opts.tripId) form.append("tripId", opts.tripId);
-          },
-        });
-      } catch (err) {
-        job.error = err instanceof Error ? err.message : "Upload failed";
-      } finally {
-        job.done = true;
-        settleIfDone();
-        setState({ jobs: [...state.jobs] });
-        opts.onFileSettled?.();
-        // This batch (not the whole queue) has settled.
-        remaining--;
-        if (remaining === 0) opts.onBatchSettled?.();
-      }
-    });
-  }
-  pump();
-}
-
-/** enqueueUploads for RAW files: each is uploaded, then matched against imported JPEGs with its
- *  own /uploads/raw request, with onResult per file. */
+/** Uploads RAW files in the background (progress in the banner): each is uploaded, then matched
+ *  against imported JPEGs with its own /uploads/raw request, with onResult per file. */
 export function enqueueRawUploads<T extends { filename?: string }>(
   speciesId: string,
   files: File[],

@@ -12,65 +12,10 @@ vi.mock("../api/client", () => ({
     }
   },
 }));
-const uploadFile = vi.fn();
-vi.mock("./tusUpload", () => ({
-  uploadFile: (...args: unknown[]) => uploadFile(...args),
-  discardUpload: vi.fn(),
-}));
+vi.mock("./tusUpload", () => ({ uploadFile: vi.fn() }));
 
-const { enqueueUploads, resolveDuplicate, getUploadQueueState, suggestSpeciesFromVideo } =
-  await import("./uploadQueue");
+const { suggestSpeciesFromVideo } = await import("./uploadQueue");
 const { ApiError } = await import("../api/client");
-
-const dup = { captureId: "c1", speciesName: "Cedar Waxwing", takenAt: null, exact: true };
-
-async function waitFor(check: () => boolean) {
-  for (let i = 0; i < 200; i++) {
-    if (check()) return;
-    await new Promise((r) => setTimeout(r, 5));
-  }
-  throw new Error("timed out");
-}
-
-describe("upload queue duplicate prompts", () => {
-  beforeEach(() => {
-    post.mockReset();
-    uploadFile.mockReset();
-    uploadFile.mockImplementation(async (file: File) => `u_${file.name}`);
-  });
-
-  it("queues concurrent duplicate prompts and resolves only the answered one", async () => {
-    post.mockImplementation(async (path: string) => (path === "/uploads/inspect" ? { possibleDuplicate: dup } : {}));
-    const files = ["a.jpg", "b.jpg", "c.jpg"].map((name) => new File(["x"], name, { type: "image/jpeg" }));
-    enqueueUploads("species-1", files);
-
-    // All three concurrent jobs hit a duplicate; none may overwrite another's prompt.
-    await waitFor(() => getUploadQueueState().pendingDuplicates.length === 3);
-    const [first, second, third] = getUploadQueueState().pendingDuplicates;
-    expect([first.fileName, second.fileName, third.fileName]).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
-
-    resolveDuplicate(second.jobId, "skip");
-    expect(getUploadQueueState().pendingDuplicates.map((d) => d.jobId)).toEqual([first.jobId, third.jobId]);
-
-    resolveDuplicate(first.jobId, "import");
-    resolveDuplicate(third.jobId, "import");
-    await waitFor(() => getUploadQueueState().jobs.every((j) => j.done));
-
-    const jobs = getUploadQueueState().jobs;
-    expect(jobs.filter((j) => j.skipped).map((j) => j.fileName)).toEqual(["b.jpg"]);
-    const imports = post.mock.calls.filter(([path]) => path === "/uploads");
-    expect(imports).toHaveLength(2);
-    // Each file is sent once: the import names the upload the check used.
-    expect(uploadFile).toHaveBeenCalledTimes(3);
-    expect(imports.map(([, form]) => (form as FormData).get("uploadId")).sort()).toEqual(["u_a.jpg", "u_c.jpg"]);
-    expect(imports.every(([, form]) => !(form as FormData).has("file"))).toBe(true);
-    expect(getUploadQueueState().pendingDuplicates).toEqual([]);
-
-    // The banner's closing message counts what was imported; the skipped file isn't.
-    await waitFor(() => getUploadQueueState().jobs.length === 0);
-    expect(getUploadQueueState().finished).toEqual({ imported: 2, species: 1, failed: 0 });
-  });
-});
 
 describe("video species suggestions", () => {
   beforeEach(() => post.mockReset());

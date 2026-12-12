@@ -25,8 +25,7 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-/** A contextual hint is a tip: `useHint(id, when)`.
- *  Whether tip `id` shows now (`when`: the screen is usable for it), and how to retire it.
+/** Whether tip `id` shows now (`when`: the screen is usable for it), and how to retire it.
  *  Retiring records it as seen on the account; a dismissal also lasts for this visit, which is
  *  what keeps it closed in the dev always-on mode. `takeOver`: a tip in something opened on top
  *  of the page (the photo viewer) shows in place of the page's own, which returns afterwards. */
@@ -77,5 +76,3 @@ export function useTip(id: TipId, when: boolean, takeOver = false): { show: bool
 
   return { show, dismiss };
 }
-
-export const useHint = useTip;

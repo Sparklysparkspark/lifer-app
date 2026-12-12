@@ -9,7 +9,7 @@ vi.mock("../hooks/useSettings", () => ({ useSettings: () => ({ settings: state.s
 vi.mock("../api/client", () => ({ api: { post: vi.fn(() => Promise.resolve({})) } }));
 
 import Tour, { TOUR_STATE, placeTourCard } from "./Tour";
-import { useHint } from "../hooks/useTip";
+import { useTip } from "../hooks/useTip";
 
 // jsdom lays nothing out, so every element counts as on screen.
 const rects = HTMLElement.prototype.getClientRects;
@@ -122,7 +122,7 @@ describe("Tour", () => {
 
   it("hides contextual hints while it runs", () => {
     setup({ key: "hints" });
-    const hint = renderHook(() => useHint("smart-album", true));
+    const hint = renderHook(() => useTip("smart-album", true));
     expect(hint.result.current.show).toBe(true);
     draw();
     expect(hint.result.current.show).toBe(false);
