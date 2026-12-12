@@ -38,7 +38,7 @@ import {
   groupByScientificName,
   type KeywordMatchedSpecies,
 } from "../species/matchByKeywords.js";
-import { matchSpeciesFromFilename } from "../species/matchByFilename.js";
+import { matchSpeciesFromPath } from "../species/matchByFilename.js";
 import { derivativeFiles, fileIntoMainLibrary, removeFiles } from "../uploads/common.js";
 import { insertCapture, insertOriginal } from "../uploads/captureRows.js";
 import { previewDerivatives } from "../uploads/raw.js";
@@ -356,11 +356,7 @@ export async function recoverJpeg(
 
   // The file name is always tried too: it can corroborate the tags, or name a different species
   // and flag a real ambiguity.
-  const fileStem = path.basename(absolutePath, path.extname(absolutePath));
-  const dir = path.dirname(absolutePath);
-  // A RAW or Adjusted folder inside a species folder (Lifer's own layout) is named for the species above it.
-  const parentFolder = path.basename(/^(raws?|adjusted)$/i.test(path.basename(dir)) ? path.dirname(dir) : dir);
-  const filenameMatches = forcedSpeciesId ? [] : await matchSpeciesFromFilename(pool, `${fileStem} ${parentFolder}`);
+  const filenameMatches = forcedSpeciesId ? [] : await matchSpeciesFromPath(pool, absolutePath);
 
   const matchedById = new Map<string, KeywordMatchedSpecies>();
   for (const row of [...keywordMatches, ...filenameMatches]) matchedById.set(row.id, row);
@@ -566,8 +562,10 @@ export async function recoverRaw(
     id: string;
     species_id: string;
     taken_at: string | null;
+    identification_state: string;
+    jpeg_ref: string;
   }>(
-    `SELECT c.id, c.species_id, c.taken_at
+    `SELECT c.id, c.species_id, c.taken_at, c.identification_state, o.ref AS jpeg_ref
      FROM captures c
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
      WHERE c.user_id = $1
@@ -579,6 +577,25 @@ export async function recoverRaw(
   const match = candidates.rows[0];
   if (!match.taken_at || Math.abs(new Date(match.taken_at).getTime() - exif.takenAt.getTime()) > 1000) {
     return { status: "unmatched" };
+  }
+
+  // The RAW's folder names another species than the photo was filed under from its edited copy's
+  // folder: one of the two is misfiled, so the user decides in Review. A species the user chose by
+  // hand isn't the one its edited copy's path names, so it's left alone.
+  const rawNamed = new Set((await matchSpeciesFromPath(pool, absolutePath)).map((s) => s.id));
+  if (rawNamed.size === 1 && !rawNamed.has(match.species_id)) {
+    const jpegNamed = await matchSpeciesFromPath(pool, match.jpeg_ref);
+    const filedByLifer =
+      match.identification_state === "suggested" ||
+      (jpegNamed.length > 0 && jpegNamed.every((s) => s.id === match.species_id));
+    // Before the RAW joins, so a failed join is retried, and flagged again, on the next run.
+    if (filedByLifer)
+      await pool.query(
+        // 50: two names for one photo, so it sorts with the least sure.
+        `UPDATE captures_all SET identification_state = 'suggested', suggestion_percent = LEAST(COALESCE(suggestion_percent, 50), 50)
+          WHERE id = $1`,
+        [match.id],
+      );
   }
 
   const exifFingerprint = await computeExifFingerprint(absolutePath, tags);

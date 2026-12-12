@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { Pool } from "pg";
 import type { KeywordMatchedSpecies } from "./matchByKeywords.js";
 
@@ -81,4 +82,12 @@ export async function matchSpeciesFromFilename(pool: Pool, rawText: string): Pro
       taxon_class,
       family,
     }));
+}
+
+/** The species a photo file's own name and folder name. A RAW or Adjusted folder inside a species
+ *  folder (Lifer's own layout) is named for the species above it. */
+export function matchSpeciesFromPath(pool: Pool, absolutePath: string): Promise<KeywordMatchedSpecies[]> {
+  const dir = path.dirname(absolutePath);
+  const folder = path.basename(/^(raws?|adjusted)$/i.test(path.basename(dir)) ? path.dirname(dir) : dir);
+  return matchSpeciesFromFilename(pool, `${path.basename(absolutePath, path.extname(absolutePath))} ${folder}`);
 }

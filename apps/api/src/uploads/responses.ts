@@ -11,7 +11,7 @@ export const SpeciesSuggestion = Open({
   scientific_name: Type.String(),
   common_name: Nullable(Type.String()),
   score: Type.Number(),
-  source: Type.String({ description: "your_photos, reference_photo or keyword_tag" }),
+  source: Type.String({ description: "your_photos, reference_photo, keyword_tag or file_name" }),
   confident: Type.Optional(Type.Boolean()),
   matchPercent: Type.Optional(Type.Number()),
   probably: Type.Optional(

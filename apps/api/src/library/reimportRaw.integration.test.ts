@@ -17,6 +17,9 @@ const USER = "eeeeeeee-0000-4000-8000-000000000881";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000882";
 const COMMON = "Rawonly Testing Kiskadee";
 const TOKEN = "lifer_test_reimport_raw_token_881";
+// A RAW in one species folder and its edited copy in another's.
+const HAWK = { id: "eeeeeeee-0000-4000-8000-000000000883", name: "Rawfolder Testing Hawk" };
+const KINGFISHER = { id: "eeeeeeee-0000-4000-8000-000000000884", name: "Rawfolder Testing Kingfisher" };
 
 describe.skipIf(!url)("folder import of RAWs with and without an edited copy", () => {
   let db: pg.Pool;
@@ -33,7 +36,7 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
-    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+    await db.query(`DELETE FROM species WHERE id = ANY($1)`, [[SPECIES, HAWK.id, KINGFISHER.id]]);
   }
 
   // A JPEG standing in for a CR3: only its metadata and embedded preview are read.
@@ -87,6 +90,11 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, 915881, 'Pitangus rawonlyensis', $2, 'aves')`,
       [SPECIES, COMMON],
     );
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+       VALUES ($1, 915883, 'Buteo rawfolderensis', $2, 'aves'), ($3, 915884, 'Chloroceryle rawfolderensis', $4, 'aves')`,
+      [HAWK.id, HAWK.name, KINGFISHER.id, KINGFISHER.name],
+    );
     const { hashToken } = await import("../auth/session.js");
     const { SESSION_COOKIE_NAME } = await import("@lifer/core/config.js");
     await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
@@ -119,9 +127,11 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     });
 
     const { libraryRoutes } = await import("./routes.js");
+    const { speciesSuggestRoutes } = await import("../captures/suggest.js");
     app = Fastify();
     await app.register(cookie);
     await app.register(libraryRoutes, { prefix: "/api" });
+    await app.register(speciesSuggestRoutes, { prefix: "/api" });
     await app.ready();
   }, 60_000);
 
@@ -158,6 +168,9 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     expect(lone.species_id).toBe(SPECIES);
     expect(pairedRaw.capture_id).toBe(pairedJpeg.capture_id);
     expect(lone.capture_id).not.toBe(pairedJpeg.capture_id);
+    // Both files in the same species folder: nothing to review.
+    const state = await db.query(`SELECT identification_state FROM captures WHERE id = $1`, [pairedJpeg.capture_id]);
+    expect(state.rows[0].identification_state).toBe("confirmed");
 
     const place = await db.query<{ lat: number; lon: number }>(`SELECT lat, lon FROM captures WHERE id = $1`, [
       lone.capture_id,
@@ -189,5 +202,34 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     const status = await runImport();
     expect(status).toMatchObject({ running: false, error: null, jpegsRecovered: 0, rawsUnmatched: 1 });
     expect((await filesOf()).map((f) => f.name)).not.toContain("IMG_0300.CR3");
+  }, 60_000);
+
+  it("sends a photo to Review with both species when its RAW's folder names another", async () => {
+    const birds = path.join(dir, "Mixup", "Birds");
+    mkdirSync(path.join(birds, HAWK.name, "Adjusted"), { recursive: true });
+    mkdirSync(path.join(birds, KINGFISHER.name, "RAW"), { recursive: true });
+    await fakeRaw(path.join(birds, KINGFISHER.name, "RAW", "IMG_0400.CR3"), "2026:01:12 10:00:00");
+    const edited = path.join(birds, HAWK.name, "Adjusted", "IMG_0400.jpg");
+    await sharp({ create: { width: 48, height: 32, channels: 3, background: "#357" } })
+      .jpeg()
+      .toFile(edited);
+    await writer.write(edited, { DateTimeOriginal: "2026:01:12 10:00:00" } as never, {
+      writeArgs: ["-overwrite_original"],
+    });
+
+    const status = await runImport();
+    expect(status).toMatchObject({ running: false, error: null, jpegsRecovered: 1, rawsRecovered: 1 });
+    const pair = (await filesOf()).filter((f) => f.name.startsWith("IMG_0400"));
+    expect(pair.map((f) => f.kind)).toEqual(["raw", "jpeg"]);
+    expect(pair[0].capture_id).toBe(pair[1].capture_id);
+    const capture = await db.query(
+      `SELECT species_id, identification_state, suggestion_percent FROM captures WHERE id = $1`,
+      [pair[0].capture_id],
+    );
+    expect(capture.rows[0]).toEqual({ species_id: HAWK.id, identification_state: "suggested", suggestion_percent: 50 });
+
+    const res = await app.inject({ method: "GET", url: `/api/captures/${pair[0].capture_id}/suggestions`, cookies });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().suggestions[0]).toMatchObject({ id: KINGFISHER.id, source: "file_name" });
   }, 60_000);
 });

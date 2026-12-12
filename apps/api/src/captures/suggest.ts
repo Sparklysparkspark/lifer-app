@@ -18,6 +18,7 @@ import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.
 import { receiveToFile, stageUpload, sweepStagedUploads } from "../lib/stagedUploads.js";
 import { finishedTusUpload } from "../lib/tusUploads.js";
 import { IdParams, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
+import { matchSpeciesFromPath } from "../species/matchByFilename.js";
 import { PhotoSuggestions, VideoSuggestions } from "./responses.js";
 
 // Both routes take multipart/form-data, read part by part from the stream, so there's no body
@@ -122,15 +123,34 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
       );
       const capture = captureRes.rows[0];
       if (!capture) return reply.code(404).send({ error: "Capture not found" });
-      if (capture.species_suggest_enabled === false) return { suggestions: [] };
+      // A species another of its files' name or folder names (a RAW filed elsewhere than its edited
+      // copy) comes first: that disagreement is why the photo is waiting for review.
+      const refs = await pool.query<{ ref: string }>(`SELECT ref FROM originals WHERE capture_id = $1`, [
+        request.params.id,
+      ]);
+      const named = new Map<string, { id: string; scientific_name: string; common_name: string | null }>();
+      for (const { ref } of refs.rows) {
+        const rows = await matchSpeciesFromPath(pool, ref);
+        if (rows.length === 1 && rows[0].id !== capture.species_id) named.set(rows[0].id, rows[0]);
+      }
+      const fromNames = [...named.values()].map(({ id, scientific_name, common_name }) => ({
+        id,
+        scientific_name,
+        common_name,
+        score: 1,
+        // As sure as the photo's own filing when the two names disagree (recoverRaw).
+        matchPercent: 50,
+        source: "file_name",
+      }));
+      if (capture.species_suggest_enabled === false) return { suggestions: fromNames };
       const model = await suggestionVectorKind(pool).catch(() => null);
-      if (!model) return { suggestions: [] };
+      if (!model) return { suggestions: fromNames };
       const vectorRes = await pool.query<{ embedding: number[] }>(
         `SELECT embedding FROM ${model.space.captureTable} WHERE capture_id = $1 AND model_version = $2`,
         [request.params.id, model.space.modelVersion],
       );
       const embedding = vectorRes.rows[0]?.embedding;
-      if (!embedding) return { suggestions: [] };
+      if (!embedding) return { suggestions: fromNames };
       const sceneRes = await pool.query<{ embedding: number[] }>(
         `SELECT embedding FROM capture_embeddings WHERE capture_id = $1 AND model_version = $2`,
         [request.params.id, EMBEDDING_MODEL_VERSION],
@@ -159,7 +179,8 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
       );
       const current = ranked[0]?.id === capture.species_id ? ranked.shift()! : null;
       const boosted = (s: (typeof ranked)[number]) => s.score + (listed.has(s.scientific_name) ? CHECKLIST_BOOST : 0);
-      const suggestions = listed.size > 0 ? [...ranked].sort((a, b) => boosted(b) - boosted(a)).slice(0, 5) : ranked;
+      const visual = listed.size > 0 ? [...ranked].sort((a, b) => boosted(b) - boosted(a)).slice(0, 5) : ranked;
+      const suggestions = [...fromNames, ...visual.filter((s) => !named.has(s.id))];
       const photo = capture.current_photo_id
         ? {
             id: capture.current_photo_id,

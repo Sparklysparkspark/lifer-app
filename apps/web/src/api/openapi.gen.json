@@ -5191,7 +5191,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -5230,7 +5233,7 @@
                             "score": { "type": "number" },
                             "source": {
                               "type": "string",
-                              "description": "your_photos, reference_photo or keyword_tag"
+                              "description": "your_photos, reference_photo, keyword_tag or file_name"
                             },
                             "confident": { "type": "boolean" },
                             "matchPercent": { "type": "number" },
@@ -5976,7 +5979,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -6015,7 +6021,7 @@
                             "score": { "type": "number" },
                             "source": {
                               "type": "string",
-                              "description": "your_photos, reference_photo or keyword_tag"
+                              "description": "your_photos, reference_photo, keyword_tag or file_name"
                             },
                             "confident": { "type": "boolean" },
                             "matchPercent": { "type": "number" },
@@ -7374,7 +7380,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -7413,7 +7422,7 @@
                             "score": { "type": "number" },
                             "source": {
                               "type": "string",
-                              "description": "your_photos, reference_photo or keyword_tag"
+                              "description": "your_photos, reference_photo, keyword_tag or file_name"
                             },
                             "confident": { "type": "boolean" },
                             "matchPercent": { "type": "number" },
@@ -7497,7 +7506,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -11273,7 +11285,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -16827,7 +16842,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -17096,7 +17114,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -47884,7 +47905,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -49695,7 +49719,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -49874,7 +49901,10 @@
                           "scientific_name": { "type": "string" },
                           "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "score": { "type": "number" },
-                          "source": { "type": "string", "description": "your_photos, reference_photo or keyword_tag" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
                           "confident": { "type": "boolean" },
                           "matchPercent": { "type": "number" },
                           "probably": {
@@ -49919,7 +49949,7 @@
                                   "score": { "type": "number" },
                                   "source": {
                                     "type": "string",
-                                    "description": "your_photos, reference_photo or keyword_tag"
+                                    "description": "your_photos, reference_photo, keyword_tag or file_name"
                                   },
                                   "confident": { "type": "boolean" },
                                   "matchPercent": { "type": "number" },

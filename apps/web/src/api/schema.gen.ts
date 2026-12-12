@@ -5135,7 +5135,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -5160,7 +5160,7 @@ export interface paths {
                     scientific_name: string;
                     common_name: string | null;
                     score: number;
-                    /** @description your_photos, reference_photo or keyword_tag */
+                    /** @description your_photos, reference_photo, keyword_tag or file_name */
                     source: string;
                     confident?: boolean;
                     matchPercent?: number;
@@ -5832,7 +5832,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -5857,7 +5857,7 @@ export interface paths {
                     scientific_name: string;
                     common_name: string | null;
                     score: number;
-                    /** @description your_photos, reference_photo or keyword_tag */
+                    /** @description your_photos, reference_photo, keyword_tag or file_name */
                     source: string;
                     confident?: boolean;
                     matchPercent?: number;
@@ -7622,7 +7622,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -7647,7 +7647,7 @@ export interface paths {
                     scientific_name: string;
                     common_name: string | null;
                     score: number;
-                    /** @description your_photos, reference_photo or keyword_tag */
+                    /** @description your_photos, reference_photo, keyword_tag or file_name */
                     source: string;
                     confident?: boolean;
                     matchPercent?: number;
@@ -7745,7 +7745,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -12071,7 +12071,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -16684,7 +16684,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -16968,7 +16968,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -50886,7 +50886,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -52825,7 +52825,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -52962,7 +52962,7 @@ export interface paths {
                 scientific_name: string;
                 common_name: string | null;
                 score: number;
-                /** @description your_photos, reference_photo or keyword_tag */
+                /** @description your_photos, reference_photo, keyword_tag or file_name */
                 source: string;
                 confident?: boolean;
                 matchPercent?: number;
@@ -52988,7 +52988,7 @@ export interface paths {
                       scientific_name: string;
                       common_name: string | null;
                       score: number;
-                      /** @description your_photos, reference_photo or keyword_tag */
+                      /** @description your_photos, reference_photo, keyword_tag or file_name */
                       source: string;
                       confident?: boolean;
                       matchPercent?: number;

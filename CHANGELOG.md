@@ -74,6 +74,8 @@ banner.
 
 ### Fixed
 
+- A RAW in a different species folder than its edited copy sends the photo to Review with both
+  species, instead of quietly taking the edited copy's.
 - Several species no longer show another species' main photo, such as the Eurasian Eagle-Owl with a
   grebe's picture.
 - iNaturalist: sends fail in plain words, a refused sign-in asks you to sign in again, the toast
