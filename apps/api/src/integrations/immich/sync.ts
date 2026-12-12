@@ -433,7 +433,10 @@ export async function writeSpeciesTags(userId: string, client: ImmichClient): Pr
     const by = new Map<string, string[]>();
     for (const r of changed) {
       const tag = pick(r);
-      if (tag) by.set(tag, [...(by.get(tag) ?? []), r.immich_asset_id]);
+      if (!tag) continue;
+      const list = by.get(tag);
+      if (list) list.push(r.immich_asset_id);
+      else by.set(tag, [r.immich_asset_id]);
     }
     return by;
   };

@@ -16,6 +16,7 @@ import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { regionAt } from "../regions/regionAt.js";
 import { matchSpeciesFromPath } from "../species/matchByFilename.js";
 import { groupByScientificName, matchSpeciesByKeywords } from "../species/matchByKeywords.js";
+import { indexLifer, matchOf, type LiferIndex, type MatchEntry } from "../integrations/lightroom/catalog.js";
 import { checkSubject, unlessLikelyMatch, unsureWithoutAnimal } from "../species/wildlifeCheck.js";
 import { confirmIdentifications } from "../captures/identification.js";
 import { reassignCaptureSpecies } from "../captures/routes.js";
@@ -208,7 +209,9 @@ export async function identifyFile(
   if (!opened) throw UNREADABLE;
   try {
     const exif = await extractExif(file, await readExifTags(file)).catch(() => null);
-    const known = liferPath ? matchPhoto(await liferPhotosNamed(userId, [liferPath]), liferPath, hints.takenAt) : null;
+    const known = liferPath
+      ? matchPhoto(photoIndex(await liferPhotosNamed(userId, [liferPath])), liferPath, hints.takenAt)
+      : null;
     const hasGps = exif?.lat != null && exif.lon != null;
     const lat = hasGps ? exif.lat : (hints.lat ?? known?.lat ?? null);
     const lon = hasGps ? exif.lon : (hints.lon ?? known?.lon ?? null);
@@ -285,14 +288,10 @@ function refuse(reply: FastifyReply, err: unknown) {
   throw err;
 }
 
-const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-const nameKey = (p: string) => path.posix.basename(pathKey(p));
-// Lightroom's capture time has no zone, so a moved file matches by name within a day (catalog.ts).
-const SAME_PHOTO_WINDOW_MS = 14 * 3600_000;
-
 interface LiferPhoto {
   ref: string;
   id: string;
+  content_hash: string;
   taken_at: Date | null;
   species_id: string;
   identification_state: string;
@@ -308,35 +307,37 @@ interface LiferPhoto {
 async function liferPhotosNamed(userId: string, paths: string[]): Promise<LiferPhoto[]> {
   const names = [...new Set(paths.map((p) => path.posix.basename(p.replace(/\\/g, "/"))))];
   const res = await pool.query<LiferPhoto>(
-    `SELECT o.ref, c.id, c.taken_at, c.species_id, c.identification_state,
+    `SELECT o.ref, c.id, o.content_hash, c.taken_at, c.species_id, c.identification_state,
             COALESCE(s.common_name, s.scientific_name) AS species_name, s.scientific_name, s.common_name,
             c.lat::float8 AS lat, c.lon::float8 AS lon, c.region_id
        FROM originals o JOIN captures c ON c.id = o.capture_id JOIN species s ON s.id = c.species_id
       WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', ''))
-            = ANY(SELECT lower(n) FROM unnest($2::text[]) n)`,
+            = ANY(SELECT lower(n) FROM unnest($2::text[]) n)
+      ORDER BY c.created_at, c.id`,
     // Postgres lowers both sides: its lower() can differ from JS for non-ASCII under a C locale.
     [userId, names],
   );
   return res.rows;
 }
 
-/** Lifer's photo for a Lightroom file: the same path, else the one photo of that file name taken
- *  within a day of it. Hidden and trashed photos are left out. */
-export function matchPhoto<T extends { ref: string; taken_at: Date | null }>(
-  candidates: T[],
-  file: string,
-  takenAt: string | undefined,
-): T | null {
-  const exact = candidates.find((c) => pathKey(c.ref) === pathKey(file));
-  if (exact) return exact;
-  const wall = wallClockDate(takenAt)?.getTime();
-  if (wall === undefined) return null;
-  const near = candidates.filter(
-    (c) =>
-      nameKey(c.ref) === nameKey(file) && c.taken_at && Math.abs(c.taken_at.getTime() - wall) <= SAME_PHOTO_WINDOW_MS,
+type Row = { ref: string; id: string; content_hash: string; taken_at: Date | null };
+
+/** Candidates indexed for matchPhoto, the same way the catalogue import matches. */
+export const photoIndex = <T extends Row>(candidates: T[]) =>
+  indexLifer(
+    candidates.map((row) => ({
+      captureId: row.id,
+      ref: row.ref,
+      contentHash: row.content_hash,
+      takenAtMs: row.taken_at?.getTime() ?? null,
+      row,
+    })),
   );
-  return near.length === 1 ? near[0] : null;
-}
+
+/** Lifer's photo for a Lightroom file, by the catalogue import's rule (catalog.ts matchOf).
+ *  Hidden and trashed photos are left out. */
+export const matchPhoto = <T extends Row>(index: LiferIndex<MatchEntry & { row: T }>, file: string, takenAt?: string) =>
+  matchOf(index, file, takenAt)?.lifer.row ?? null;
 
 export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -455,9 +456,11 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
       if (photos.some((p) => !knownIds.has(p.speciesId)))
         return reply.code(400).send({ error: "Unknown species", code: "unknown_species" });
 
-      const candidates = await liferPhotosNamed(
-        userId,
-        photos.map((p) => p.path),
+      const candidates = photoIndex(
+        await liferPhotosNamed(
+          userId,
+          photos.map((p) => p.path),
+        ),
       );
       const results = [];
       for (const photo of photos) {

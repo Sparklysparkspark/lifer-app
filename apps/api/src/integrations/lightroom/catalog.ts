@@ -125,9 +125,17 @@ const fileOf = (l: Lifer): InBothFile => ({
   path: l.ref,
 });
 
-export interface LiferIndex {
-  byPath: Map<string, Lifer>;
-  byName: Map<string, Lifer[]>;
+/** What matching needs of one of Lifer's files. */
+export interface MatchEntry {
+  captureId: string;
+  ref: string;
+  contentHash: string;
+  takenAtMs: number | null;
+}
+
+export interface LiferIndex<T extends MatchEntry = Lifer> {
+  byPath: Map<string, T>;
+  byName: Map<string, T[]>;
 }
 
 const nameKey = (p: string) => path.basename(pathKey(p));
@@ -147,21 +155,23 @@ export async function loadChoices(userId: string): Promise<Choices> {
   return new Map(res.rows.map((r) => [`${r.lr_path}|${r.capture_id}`, r.choice]));
 }
 
-export interface Match {
-  lifer: Lifer;
+export interface Match<T extends MatchEntry = Lifer> {
+  lifer: T;
   /** By the very path, or only by file name and time. */
   byPath: boolean;
   /** Other captures of the same file (same content hash): Lifer has the photo more than once. */
-  others: Lifer[];
+  others: T[];
 }
 
-export function matchOf(
-  index: LiferIndex,
+/** Lightroom's file for one of Lifer's photos: the same path, else the one photo (or same-content
+ *  copies) of that file name taken within a day of it. Used by every Lightroom path into Lifer. */
+export function matchOf<T extends MatchEntry>(
+  index: LiferIndex<T>,
   filePath: string,
-  takenAt: string | null,
+  takenAt: string | null | undefined,
   choices: Choices = new Map(),
-): Match | null {
-  const said = (l: Lifer) => choices.get(choiceKey(filePath, l.captureId));
+): Match<T> | null {
+  const said = (l: T) => choices.get(choiceKey(filePath, l.captureId));
   const exact = index.byPath.get(pathKey(filePath));
   const wall = takenAt ? Date.parse(`${takenAt.slice(0, 19)}Z`) : NaN;
   const near = Number.isNaN(wall)
@@ -180,6 +190,19 @@ export function matchOf(
   // Several photos of that name and time that aren't one file: no way to tell which it is.
   if (!exact && twins.length < rest.length) return null;
   return { lifer: lead, byPath: !!exact, others: twins.filter((l) => said(l) !== "separate") };
+}
+
+/** Entries by path and by file name; give them oldest first, so a file in Lifer twice is its older capture. */
+export function indexLifer<T extends MatchEntry>(entries: T[]): LiferIndex<T> {
+  const byPath = new Map<string, T>();
+  const byName = new Map<string, T[]>();
+  for (const e of entries) {
+    if (!byPath.has(pathKey(e.ref))) byPath.set(pathKey(e.ref), e);
+    const named = byName.get(nameKey(e.ref));
+    if (named) named.push(e);
+    else byName.set(nameKey(e.ref), [e]);
+  }
+  return { byPath, byName };
 }
 
 /** Lifer's photos by file path and by file name: every file Lifer holds an original of, for this user. */
@@ -208,10 +231,8 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
      ORDER BY c.created_at, c.id`,
     [userId],
   );
-  const byPath = new Map<string, Lifer>();
-  const byName = new Map<string, Lifer[]>();
-  for (const r of res.rows) {
-    const entry: Lifer = {
+  return indexLifer(
+    res.rows.map((r): Lifer => ({
       captureId: r.id,
       originalId: r.original_id,
       photoId: r.photo_id,
@@ -225,12 +246,8 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
       lat: r.lat,
       lon: r.lon,
       tags: r.tags,
-    };
-    // Two captures of one file: the older one is the photo.
-    if (!byPath.has(pathKey(r.ref))) byPath.set(pathKey(r.ref), entry);
-    byName.set(nameKey(r.ref), [...(byName.get(nameKey(r.ref)) ?? []), entry]);
-  }
-  return { byPath, byName };
+    })),
+  );
 }
 
 // A file's folder and stem: a RAW and its edited JPEG share one.
@@ -275,8 +292,11 @@ async function loadCollections(db: DatabaseSync) {
     db,
     `SELECT ci.collection, COALESCE(i.masterImage, ci.image) AS image
      FROM AgLibraryCollectionImage ci LEFT JOIN Adobe_images i ON i.id_local = ci.image`,
-  ))
-    members.set(m.collection, [...(members.get(m.collection) ?? []), m.image]);
+  )) {
+    const list = members.get(m.collection);
+    if (list) list.push(m.image);
+    else members.set(m.collection, [m.image]);
+  }
   return { collections, members };
 }
 
@@ -453,8 +473,14 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       return names.join(" > ");
     };
     const keywordsByImage = new Map<number, number[]>();
-    for await (const link of rowsOf<{ image: number; tag: number }>(db, `SELECT image, tag FROM AgLibraryKeywordImage`))
-      keywordsByImage.set(link.image, [...(keywordsByImage.get(link.image) ?? []), link.tag]);
+    for await (const link of rowsOf<{ image: number; tag: number }>(
+      db,
+      `SELECT image, tag FROM AgLibraryKeywordImage`,
+    )) {
+      const list = keywordsByImage.get(link.image);
+      if (list) list.push(link.tag);
+      else keywordsByImage.set(link.image, [link.tag]);
+    }
 
     const photos: PhotoChange[] = [];
     const notInLifer: string[] = [];
