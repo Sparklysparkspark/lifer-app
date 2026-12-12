@@ -17,6 +17,8 @@
 //   npx tsx src/scripts/compute-local-tiers.ts --countries="Costa Rica" --calibrate     (preview + anchor table)
 //   npx tsx src/scripts/compute-local-tiers.ts --countries="Costa Rica,Canada" --apply
 //   npx tsx src/scripts/compute-local-tiers.ts --apply                                   (every country)
+// A preview still refreshes the stored tier inputs (step 1 and the photo counts), since step 2 reads
+// them back; only tiers and listing removals wait for --apply.
 // Options: --inputs forces re-reading the partitions (a country with none on disk but stored
 // province inputs is rated from those, its groups and country summed again); --strict exits non-zero when an anchor misses;
 // --allow-skip lets a country with checklist rows but no partitions on disk keep its old tiers, or
@@ -1165,7 +1167,11 @@ async function main() {
     }
     if (apply) await writeTiers(tiers);
   }
-  console.log(apply ? "[tiers] applied" : "[tiers] preview only, nothing written (pass --apply)");
+  console.log(
+    apply
+      ? "[tiers] applied"
+      : "[tiers] preview only: tier inputs refreshed, tiers and listings unchanged (pass --apply)",
+  );
   await pool.end();
   if (skipped.length > 0) {
     console.error(
