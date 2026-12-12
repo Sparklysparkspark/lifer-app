@@ -74,6 +74,22 @@ banner.
 
 ### Fixed
 
+- Adjust time shifts photos by the change you typed, whatever your time zone, and stats and dates
+  read camera times the same way everywhere.
+- Moving the library to another drive keeps photos added meanwhile, survives a file another app holds
+  open, refuses your own library folder or one inside it, and pauses changes until Lifer restarts.
+- Emptying the Trash spares photos restored meanwhile, and a failed import puts the file back where it
+  was.
+- Ratings, tags and date fixes reach files on a drive that came back under a new name.
+- A species correction carries the photo's RAW and other versions along and stays after a restart.
+- Unhide, Set region, Move and Rate work on selections of any size.
+- Lightroom Classic: Apply keeps edits made in Lifer after Preview, large catalogues no longer stall
+  Lifer, and Send selection keeps its export until Lifer has finished importing it.
+- The phone drops species marks removed on the desktop, finds the desktop again after its address
+  changes, and no longer shows blank thumbnails after trimming its cache.
+- Opening Lifer a second time brings its window forward, and Lifer starts after a power cut left a
+  stale database lock.
+- Species list updates that merge species keep your target lists, trip covers and checklist additions.
 - A RAW in a different species folder than its edited copy sends the photo to Review with both
   species, instead of quietly taking the edited copy's.
 - Several species no longer show another species' main photo, such as the Eurasian Eagle-Owl with a
