@@ -2,7 +2,7 @@
 // single background job the client polls.
 import { CULL_MARKS_OPTIONS, idleJobStatus, outermostFolders, type CullMarksOption } from "@lifer/shared";
 import { randomUUID } from "node:crypto";
-import { cp } from "node:fs/promises";
+import { cp, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
@@ -11,6 +11,9 @@ import { assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js"
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
+import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
+import { ACCEPTED_PHOTO_EXTENSIONS, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
+import { walkFiles } from "./walkFiles.js";
 import {
   listManagedFiles,
   recoverJpeg,
@@ -31,6 +34,7 @@ import {
   restoreOtherTaxa,
 } from "../lib/collectionState.js";
 import { pool } from "@lifer/core/db.js";
+import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { candidateNames, lookUpName, type SpeciesSuggestion } from "./unmatchedSuggestions.js";
 import { fetchPackIndex } from "../offlinePacks/index.js";
 import { restoreLibraryRecords, tripFoldersOutside } from "../lib/libraryRecords.js";
@@ -306,13 +310,25 @@ async function runReimportJob(
     const importCtx = (root: number) => ({ root: roots[root].dir, volumeContext, organize, foreign, cullOption });
 
     // One photo as its own capture, counted with the photos: every edited file, and a RAW with none.
-    const importPhoto = async (root: number, absolutePath: string, relativePath: string, raws?: string[]) => {
+    const importPhoto = async (
+      root: number,
+      absolutePath: string,
+      relativePath: string,
+      raws?: string[],
+      read: Parameters<typeof recoverJpeg>[7] = null,
+    ) => {
       const folder = roots[root].entry;
       try {
-        const outcome = await recoverJpeg(userId, absolutePath, volumeContext, organize, foreign, {
-          option: cullOption,
-          raws,
-        });
+        const outcome = await recoverJpeg(
+          userId,
+          absolutePath,
+          volumeContext,
+          organize,
+          foreign,
+          { option: cullOption, raws },
+          null,
+          read,
+        );
         await noteOutcome(userId, absolutePath, outcome, importCtx(root), versions).catch((err: unknown) =>
           log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
         );
@@ -418,7 +434,7 @@ async function runReimportJob(
         } else if (outcome.status === "relinked") job.rawsRelinked++;
         else if (outcome.status === "moved") job.rawsMoved++;
         else if (hasEditedCopy(absolutePath)) job.rawsUnmatched++;
-        else await importPhoto(root, absolutePath, relativePath);
+        else await importPhoto(root, absolutePath, relativePath, undefined, outcome);
       } catch {
         if (!(await gone(root))) job.rawsUnmatched++;
       } finally {
@@ -640,6 +656,34 @@ let inPlaceScanning: { userId: string; folder: string } | null = null;
 const speciesListsIn = async () =>
   !runningJobNames.has("pack-download") && (await pool.query(`SELECT 1 FROM downloaded_packs LIMIT 1`)).rows.length > 0;
 
+// When each queued folder was first found missing. An install setting, not a column: created_at is
+// bumped on every miss, and this only needs to outlive restarts.
+const IN_PLACE_MISSING_KEY = "in_place_missing_since";
+const IN_PLACE_GIVE_UP_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Notes a queued folder as missing (or back, with `missing` false); true once it's been gone 30 days. */
+async function missingTooLong(userId: string, folder: string, missing = true): Promise<boolean> {
+  const since = (await getInstallSetting<Record<string, string>>(pool, IN_PLACE_MISSING_KEY)) ?? {};
+  const key = `${userId}:${folder}`;
+  const first = since[key];
+  if (!missing && !first) return false;
+  if (missing && !first) since[key] = new Date().toISOString();
+  else if (missing && Date.now() - Date.parse(first) <= IN_PLACE_GIVE_UP_MS) return false;
+  else delete since[key];
+  await setInstallSetting(pool, IN_PLACE_MISSING_KEY, since);
+  return missing && !!first;
+}
+
+/** This user's queued folders that can be imported now: one unplugged isn't waited on. */
+async function queuedInPlace(userId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ folder: string }>(`SELECT folder FROM in_place_imports WHERE user_id = $1`, [
+    userId,
+  ]);
+  const here: string[] = [];
+  for (const { folder } of rows) if (await isDirectory(folder)) here.push(folder);
+  return here;
+}
+
 async function nextInPlace(): Promise<boolean> {
   if (reimportJob.status.running) return true;
   if (inPlaceScanning) {
@@ -655,15 +699,19 @@ async function nextInPlace(): Promise<boolean> {
     )
   ).rows[0];
   if (!item) return false;
-  if (!(await speciesListsIn())) return true;
   if (!(await isDirectory(item.folder))) {
-    // Unplugged since: tried again once it's back, after the others.
-    await pool.query(`UPDATE in_place_imports SET created_at = now() WHERE user_id = $1 AND folder = $2`, [
-      item.user_id,
-      item.folder,
-    ]);
+    // Unplugged since: tried again once it's back, after the others, and dropped once gone a month.
+    if (await missingTooLong(item.user_id, item.folder))
+      await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [item.user_id, item.folder]);
+    else
+      await pool.query(`UPDATE in_place_imports SET created_at = now() WHERE user_id = $1 AND folder = $2`, [
+        item.user_id,
+        item.folder,
+      ]);
     return true;
   }
+  await missingTooLong(item.user_id, item.folder, false);
+  if (!(await speciesListsIn())) return true;
   if (startScan(item.user_id, item.folder, null, false, true, "skip"))
     inPlaceScanning = { userId: item.user_id, folder: item.folder };
   return true;
@@ -683,8 +731,7 @@ export async function queueInPlace(userId: string, folders: string[]): Promise<v
 /** True while this user's queued folders are still waiting or a library import is running. */
 export async function inPlacePending(userId: string): Promise<boolean> {
   if (reimportJob.status.running) return true;
-  const { rows } = await pool.query(`SELECT 1 FROM in_place_imports WHERE user_id = $1 LIMIT 1`, [userId]);
-  return rows.length > 0;
+  return (await queuedInPlace(userId)).length > 0;
 }
 
 /** Imports the kept folders still waiting; also on startup, to carry on after a restart. */
@@ -719,6 +766,9 @@ export function startWatchedFolderScan(userId: string, folder: string): boolean 
   return startScan(userId, folder, null, false, true, "skip", null, false, [], { kind: "watched", params });
 }
 
+// What the scan reads (listManagedFiles) and their sidecars: anything else would sit in the library unused.
+const COPIED_EXTENSIONS = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_EXTENSIONS, ".xmp"]);
+
 /** A folder import a connected app asked for: files stay where they are (`copy` false) or a copy is
  *  staged in the library and filed by species. `keyId` is the app's key, recorded on new captures.
  *  Returns false while another scan runs. */
@@ -728,8 +778,24 @@ export function startFolderImport(userId: string, folder: string, copy: boolean,
   const staged = path.join(ORIGINALS_DIR, "Imported by apps", `${path.basename(folder)} ${Date.now()}`);
   const started = reimportJob.start(async (ctx) => {
     ctx.update({ phase: "copying", currentItem: path.basename(folder) });
-    await cp(folder, staged, { recursive: true });
-    ctx.throwIfCancelled();
+    try {
+      let bytes = 0;
+      for await (const { absolutePath, name } of walkFiles(folder))
+        if (COPIED_EXTENSIONS.has(path.extname(name).toLowerCase()))
+          bytes += (await stat(absolutePath).catch(() => null))?.size ?? 0;
+      await ensureRoom(ORIGINALS_DIR, bytes);
+      await cp(folder, staged, {
+        recursive: true,
+        filter: async (src) =>
+          COPIED_EXTENSIONS.has(path.extname(src).toLowerCase()) ||
+          !!(await stat(src).catch(() => null))?.isDirectory(),
+      });
+      ctx.throwIfCancelled();
+    } catch (err) {
+      // Only our own staged copy: the app's folder is never touched.
+      await rm(staged, { recursive: true, force: true });
+      throw err;
+    }
     return runReimportJob(ctx, userId, [staged], null, true, true, "skip", app);
   }, freshExtra());
   if (!started) return false;
@@ -1020,9 +1086,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const userId = request.user!.id;
       const scanning = inPlaceScanning?.userId === userId && reimportJob.status.running;
-      const waiting = (
-        await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM in_place_imports WHERE user_id = $1`, [userId])
-      ).rows[0].n;
+      const waiting = (await queuedInPlace(userId)).length;
       return {
         queued: waiting - (scanning ? 1 : 0),
         waitingForSpecies: waiting > 0 && !(await speciesListsIn()),

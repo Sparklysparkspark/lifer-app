@@ -205,4 +205,29 @@ describe.skipIf(!url)("library reimport of TIFF, RAW and HEIC", () => {
     );
     expect(capture.rows[0].location_label).toBe("Pigeon Lake");
   }, 60_000);
+
+  it("puts a file moved into the library back where it was when its import fails", async () => {
+    const card = mkdtempSync(path.join(tmpdir(), "lifer-reimport-card-"));
+    const source = path.join(card, "DCIM", "lifer-fail-insert.jpg");
+    mkdirSync(path.dirname(source), { recursive: true });
+    await sharp({ create: { width: 32, height: 32, channels: 3, background: "#789" } })
+      .jpeg()
+      .toFile(source);
+    await exiftool.write(source, { "XMP-dc:Subject": [COMMON] } as WriteTags, { writeArgs: ["-overwrite_original"] });
+    // Only this file's original row fails to insert.
+    await db.query(`CREATE OR REPLACE FUNCTION lifer_test_fail_insert() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN IF NEW.ref LIKE '%lifer-fail-insert%' THEN RAISE EXCEPTION 'forced'; END IF; RETURN NEW; END $$`);
+    await db.query(`CREATE TRIGGER lifer_test_fail_insert BEFORE INSERT ON originals
+      FOR EACH ROW EXECUTE FUNCTION lifer_test_fail_insert()`);
+    try {
+      await expect(reimport.recoverJpeg(USER, source, null, true, true)).rejects.toThrow("forced");
+      expect(existsSync(source)).toBe(true);
+      const { jpegs } = await reimport.listManagedFiles(dataDir);
+      expect(jpegs.filter((f) => f.includes("lifer-fail-insert"))).toEqual([]);
+    } finally {
+      await db.query(`DROP TRIGGER IF EXISTS lifer_test_fail_insert ON originals`);
+      await db.query(`DROP FUNCTION IF EXISTS lifer_test_fail_insert()`);
+      rmSync(card, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

@@ -20,7 +20,6 @@ import {
   extractKeywordsWithSidecar,
   extractLiferTags,
   extractLocationLabel,
-  readExifTags,
   readExifTagsWithSidecarGps,
   type ExifTags,
 } from "../uploads/exif.js";
@@ -51,6 +50,7 @@ import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
 import { matchingSourceRaw } from "../trips/import.js";
 import { walkFiles } from "./walkFiles.js";
 import { readFile } from "node:fs/promises";
+import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { computeEmbedding } from "@lifer/core/species/embeddings.js";
 import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
 import { checkSubject } from "../species/wildlifeCheck.js";
@@ -155,6 +155,15 @@ export async function recoveredVolumeTag(
 /** An import that moves files in (organize) also moves the ones an earlier import of the same
  *  folder left in place: consolidating a library imported in place is the same import again
  *  with "move into my library". Only a file left in place, at this exact path. */
+/** Puts a file moved into the library back where it was found, when its import doesn't commit,
+ *  so it's never stranded there with no record. The old folder comes back if it was pruned. */
+async function moveBack(moved: string, original: string): Promise<void> {
+  if (path.resolve(moved) === path.resolve(original)) return;
+  await moveToFolder(moved, path.dirname(original), path.basename(original)).catch((err: unknown) =>
+    log.warn({ err, file: moved, from: original }, "Couldn't move a file back after its import failed"),
+  );
+}
+
 async function moveInIfLeftInPlace(
   userId: string,
   originalId: string,
@@ -169,10 +178,15 @@ async function moveInIfLeftInPlace(
   const row = res.rows[0];
   if (!row || row.managed || !row.species_id || path.resolve(row.ref) !== path.resolve(absolutePath)) return false;
   const dest = await fileIntoMainLibrary(absolutePath, true, userId, row.species_id, kind, row.taken_at);
-  await pool.query(
-    `UPDATE originals SET ref = $2, managed = true, volume_id = NULL, volume_relative_path = NULL WHERE id = $1`,
-    [originalId, dest],
-  );
+  try {
+    await pool.query(
+      `UPDATE originals SET ref = $2, managed = true, volume_id = NULL, volume_relative_path = NULL WHERE id = $1`,
+      [originalId, dest],
+    );
+  } catch (err) {
+    await moveBack(dest, absolutePath);
+    throw err;
+  }
   return true;
 }
 
@@ -311,9 +325,11 @@ export async function recoverJpeg(
   cull: ReimportCullHandling = { option: "ignore" },
   /** The species the user confirmed for an unmatched photo (the review list); skips matching. */
   forcedSpeciesId: string | null = null,
+  /** Already read by recoverRaw for a lone RAW, so its file isn't hashed and read twice. */
+  read: { contentHash: string; tags: ExifTags } | null = null,
 ): Promise<JpegOutcome> {
   const kind = (await isRawFile(absolutePath)) ? "raw" : "jpeg";
-  const contentHash = await computeContentHash(absolutePath);
+  const contentHash = read?.contentHash ?? (await computeContentHash(absolutePath));
   const known = await pool.query<{ id: string; ref: string; volume_id: string | null; capture_id: string | null }>(
     // Two originals can share bytes: the one at this very path first.
     `SELECT id, ref, volume_id, capture_id FROM originals WHERE content_hash = $1 AND user_id = $2
@@ -345,7 +361,7 @@ export async function recoverJpeg(
   const hidden = decision === "hide";
   const preview = kind === "raw" ? await extractEmbeddedPreview(absolutePath) : undefined;
 
-  const tags: ExifTags = await readExifTagsWithSidecarGps(absolutePath);
+  const tags: ExifTags = read?.tags ?? (await readExifTagsWithSidecarGps(absolutePath));
   // Embedded tags, unioned with an XMP sidecar's tags when one exists.
   const candidates = await extractKeywordsWithSidecar(absolutePath, tags);
   const keywordMatches = forcedSpeciesId
@@ -436,6 +452,7 @@ export async function recoverJpeg(
         : preview && (await previewDerivatives(preview, photoId, absolutePath));
   } catch (err) {
     removeFiles(derivativeFiles(photoId));
+    await moveBack(finalPath, absolutePath);
     throw err;
   }
   if (!derivatives) photoId = null;
@@ -497,6 +514,7 @@ export async function recoverJpeg(
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     if (photoId) removeFiles(derivativeFiles(photoId));
+    await moveBack(finalPath, absolutePath);
     throw err;
   } finally {
     client.release();
@@ -519,7 +537,8 @@ export type RawOutcome =
   | { status: "already-known"; captureId?: string | null }
   | { status: "moved"; captureId?: string | null }
   | { status: "relinked"; captureId?: string | null }
-  | { status: "unmatched" };
+  /** What was read to try a match, handed to recoverJpeg when the RAW comes in on its own. */
+  | { status: "unmatched"; contentHash: string; tags: ExifTags };
 
 function sanitizeFilenameStem(name: string): string {
   return name.replace(/[/\\:*?"<>|]/g, "").trim();
@@ -551,12 +570,14 @@ export async function recoverRaw(
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 
-  const tags = await readExifTags(absolutePath);
+  // With the sidecar's GPS, as recoverJpeg reads it, so an unmatched RAW's tags can be reused.
+  const tags = await readExifTagsWithSidecarGps(absolutePath);
+  const unmatched = { status: "unmatched", contentHash, tags } as const;
   const exif = await extractExif(absolutePath, tags);
-  if (!exif.takenAt) return { status: "unmatched" };
+  if (!exif.takenAt) return unmatched;
 
   const stem = sanitizeFilenameStem(path.basename(absolutePath, path.extname(absolutePath))).toLowerCase();
-  if (!stem) return { status: "unmatched" };
+  if (!stem) return unmatched;
 
   const candidates = await pool.query<{
     id: string;
@@ -573,10 +594,10 @@ export async function recoverRaw(
        AND lower(regexp_replace(regexp_replace(o.ref, '^.*/', ''), '(-[0-9]+)?\\.[^.]+$', '')) = $2`,
     [userId, stem],
   );
-  if (candidates.rows.length !== 1) return { status: "unmatched" };
+  if (candidates.rows.length !== 1) return unmatched;
   const match = candidates.rows[0];
   if (!match.taken_at || Math.abs(new Date(match.taken_at).getTime() - exif.takenAt.getTime()) > 1000) {
-    return { status: "unmatched" };
+    return unmatched;
   }
 
   // The RAW's folder names another species than the photo was filed under from its edited copy's
@@ -611,18 +632,23 @@ export async function recoverRaw(
         captureTimeFromTags(tags)?.wallClock ?? null,
       )
     : absolutePath;
-  const tag = await recoveredVolumeTag(userId, absolutePath, volumeContext, organize, foreign);
-  await insertOriginal(pool, {
-    userId,
-    captureId: match.id,
-    kind: "raw",
-    ref: finalPath,
-    managed: !foreign || organize,
-    contentHash,
-    fileSize,
-    exifFingerprint,
-    ...tag,
-  });
+  try {
+    const tag = await recoveredVolumeTag(userId, absolutePath, volumeContext, organize, foreign);
+    await insertOriginal(pool, {
+      userId,
+      captureId: match.id,
+      kind: "raw",
+      ref: finalPath,
+      managed: !foreign || organize,
+      contentHash,
+      fileSize,
+      exifFingerprint,
+      ...tag,
+    });
+  } catch (err) {
+    await moveBack(finalPath, absolutePath);
+    throw err;
+  }
   return { status: "recovered", captureId: match.id };
 }
 

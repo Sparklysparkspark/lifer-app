@@ -97,6 +97,31 @@ describe.skipIf(!url)("library routes input", () => {
     }
   });
 
+  it("doesn't wait on a queued folder that's unplugged, and drops one gone for a month", async () => {
+    const { getInstallSetting, setInstallSetting } = await import("../lib/installSettings.js");
+    const routes = await import("./routes.js");
+    const gone = path.join(dataDir, "unplugged-for-good");
+    // Oldest in the queue, so it's the next one looked at.
+    await db.query(`INSERT INTO in_place_imports (user_id, folder, created_at) VALUES ($1, $2, '2000-01-01')`, [
+      USER,
+      gone,
+    ]);
+    const before = (await getInstallSetting<Record<string, string>>(db, "in_place_missing_since")) ?? {};
+    try {
+      expect(await routes.inPlacePending(USER)).toBe(false);
+      expect((await call("GET", "/api/library/import-in-place/status")).json()).toMatchObject({ queued: 0 });
+      const monthAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
+      await setInstallSetting(db, "in_place_missing_since", { ...before, [`${USER}:${gone}`]: monthAgo });
+      routes.pumpInPlace();
+      const queued = () => db.query(`SELECT 1 FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [USER, gone]);
+      for (let i = 0; i < 50 && (await queued()).rows.length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+      expect((await queued()).rows).toEqual([]);
+    } finally {
+      await db.query(`DELETE FROM in_place_imports WHERE user_id = $1`, [USER]);
+      await setInstallSetting(db, "in_place_missing_since", before);
+    }
+  });
+
   it("needs a content hash to ignore a file", async () => {
     for (const [body, message] of [
       [{}, /^Invalid body: contentHash is required$/],
