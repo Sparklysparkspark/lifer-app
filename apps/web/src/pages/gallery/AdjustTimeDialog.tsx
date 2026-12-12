@@ -10,7 +10,7 @@ import ProgressBar from "../../components/ProgressBar";
 import FormMessage from "../../components/FormMessage";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatDate, formatNumber } from "../../lib/format";
+import { formatNumber, formatWallClock } from "../../lib/format";
 
 type Preview = ApiResponse<"/captures/taken-at/preview", "post">;
 type ShiftResult = NonNullable<ApiResponse<"/captures/taken-at/shift/status">["result"]>;
@@ -34,10 +34,12 @@ async function runTakenAtShift(
   }
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-// The value a datetime-local field takes, in the viewer's own zone like every date Lifer shows.
-const toLocalInput = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// Camera times are a wall clock stored as UTC, so the field shows and reads them in UTC, never the viewer's zone.
+const toWallClockInput = (iso: string) => new Date(iso).toISOString().slice(0, 16);
+/** Minutes from the photo's stored time to the typed correct time, 0 when the field is empty or invalid. */
+const minutesToCorrect = (correct: string, firstAt: number) =>
+  Math.round((Date.parse(`${correct}Z`) - firstAt) / 60_000) || 0;
+const show = (iso: string | null) => (iso ? formatWallClock(Date.parse(iso), "dateTime") : "");
 // The server's limit is about a century, so Days stops at 100 years.
 const MAX_DAYS = 36500;
 const whole = (value: string, max: number) => Math.min(max, Math.max(0, Math.floor(Number(value) || 0)));
@@ -80,7 +82,7 @@ export default function AdjustTimeDialog({
       .then((p) => {
         if (!live) return;
         setPreview(p);
-        if (p.first) setCorrect(toLocalInput(new Date(p.first.takenAt)));
+        if (p.first) setCorrect(toWallClockInput(p.first.takenAt));
       })
       .catch((err) => live && setError(errorMessage(err, t("gallery.adjustTime.previewFailed"))));
     return () => {
@@ -93,11 +95,10 @@ export default function AdjustTimeDialog({
     mode === "shift"
       ? (direction === "later" ? 1 : -1) * (whole(days, MAX_DAYS) * 1440 + whole(hours, 23) * 60 + whole(mins, 59))
       : firstAt != null && correct
-        ? Math.round((new Date(correct).getTime() - firstAt) / 60_000) || 0
+        ? minutesToCorrect(correct, firstAt)
         : 0;
   const running = progress != null;
-  const moved = (iso: string | null) =>
-    iso ? formatDate(new Date(Date.parse(iso) + minutes * 60_000), "dateTime") : "";
+  const moved = (iso: string | null) => (iso ? formatWallClock(Date.parse(iso) + minutes * 60_000, "dateTime") : "");
 
   async function apply() {
     setError(null);
@@ -200,9 +201,7 @@ export default function AdjustTimeDialog({
                   className="h-16 w-16 shrink-0 rounded-control object-cover"
                 />
               )}
-              <p className="text-muted">
-                {t("gallery.adjustTime.takenAt", { date: formatDate(preview.first.takenAt, "dateTime") })}
-              </p>
+              <p className="text-muted">{t("gallery.adjustTime.takenAt", { date: show(preview.first.takenAt) })}</p>
             </div>
             <label className={field}>
               {t("gallery.adjustTime.correctTime")}
@@ -218,14 +217,14 @@ export default function AdjustTimeDialog({
             <div className="text-muted">
               <p>
                 {t("gallery.adjustTime.earliest", {
-                  from: formatDate(preview.earliest, "dateTime"),
+                  from: show(preview.earliest),
                   to: moved(preview.earliest),
                 })}
               </p>
               {preview.dated > 1 && (
                 <p>
                   {t("gallery.adjustTime.latest", {
-                    from: formatDate(preview.latest, "dateTime"),
+                    from: show(preview.latest),
                     to: moved(preview.latest),
                   })}
                 </p>

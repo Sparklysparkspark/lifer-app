@@ -5,13 +5,16 @@ import ManageListPage, { ManageList, RowThumb, type ManageRow } from "../compone
 import Button from "../components/Button";
 import PhotosIcon from "../components/PhotosIcon";
 import { errorMessage } from "../lib/errorMessage";
-import { formatDate, formatDateSpan } from "../lib/format";
+import { formatDateSpan, formatWallClock, type DateStyle } from "../lib/format";
 import { docsUrl } from "../lib/docs";
 import { useSpeciesName } from "../lib/speciesName";
 import { useApiRoute } from "../lib/resource";
 import { useToast } from "../hooks/useToast";
 
 const PAGE = 200;
+
+// Camera times are a wall clock stored as UTC.
+const wall = (iso: string | null, style?: DateStyle) => (iso ? formatWallClock(Date.parse(iso), style) : "");
 
 // Groups of near-identical photos to review, largest first. A group opens in the Gallery, where
 // it can be compared, rated, hidden or deleted; this page only lists them.
@@ -39,14 +42,14 @@ export default function SimilarPhotosPage() {
   }
 
   const rows: ManageRow[] = (groups ?? []).map((g) => {
-    const sameDay = formatDate(g.firstTakenAt) === formatDate(g.lastTakenAt);
+    const sameDay = wall(g.firstTakenAt) === wall(g.lastTakenAt);
     return {
       key: g.captureId,
       to: `/gallery?similarTo=${g.captureId}`,
       primary: speciesName(g),
       secondary: sameDay
-        ? `${formatDate(g.firstTakenAt, "medium")} · ${formatDate(g.firstTakenAt, "time")}`
-        : formatDateSpan(g.firstTakenAt, g.lastTakenAt),
+        ? `${wall(g.firstTakenAt)} · ${wall(g.firstTakenAt, "time")}`
+        : formatDateSpan(g.firstTakenAt, g.lastTakenAt, "medium", true),
       trailing: t("similar.count", { count: g.count }),
       thumb: (
         <div className="flex gap-1">

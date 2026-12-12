@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { formatDate } from "../../lib/format";
+import { formatWallClock } from "../../lib/format";
 
 const post = vi.fn();
 const get = vi.fn();
@@ -42,7 +42,7 @@ const preview = {
   latest: LATEST,
   first: { captureId: "b", photoId: "p1", takenAt: FIRST },
 };
-const at = (iso: string, plusMs = 0) => formatDate(new Date(Date.parse(iso) + plusMs), "dateTime");
+const at = (iso: string, plusMs = 0) => formatWallClock(Date.parse(iso) + plusMs, "dateTime");
 const shiftCalls = () => post.mock.calls.filter(([url]) => url === "/captures/taken-at/shift");
 
 afterEach(() => vi.clearAllMocks());
@@ -84,17 +84,29 @@ describe("AdjustTimeDialog", () => {
     // Opens on the photo's own time, so nothing changes until it's corrected.
     expect((screen.getByRole("button", { name: "Adjust" }) as HTMLButtonElement).disabled).toBe(true);
 
-    const corrected = new Date(Date.parse(FIRST) + 5 * HOUR_MS + 15 * 60_000);
-    const pad = (n: number) => String(n).padStart(2, "0");
-    fireEvent.change(input, {
-      target: {
-        value: `${corrected.getFullYear()}-${pad(corrected.getMonth() + 1)}-${pad(corrected.getDate())}T${pad(corrected.getHours())}:${pad(corrected.getMinutes())}`,
-      },
-    });
+    fireEvent.change(input, { target: { value: "2026-05-03T15:15" } });
     expect(screen.getByText(`Earliest: ${at(EARLIEST)} → ${at(EARLIEST, 5 * HOUR_MS + 15 * 60_000)}`)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Adjust" }));
     await waitFor(() => expect(shiftCalls()).toHaveLength(1));
     expect(shiftCalls()[0][1]).toEqual({ captureIds: ["a", "b", "c"], minutes: 5 * 60 + 15 });
+  });
+
+  it("reads the camera's time as shown, whatever the viewer's zone", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      serve(preview);
+      renderDialog();
+      fireEvent.click(await screen.findByRole("button", { name: "Set this photo's time" }));
+      const input = screen.getByLabelText("Correct date and time") as HTMLInputElement;
+      expect(input.value).toBe("2026-05-03T10:00");
+      fireEvent.change(input, { target: { value: "2026-05-03T10:15" } });
+      fireEvent.click(screen.getByRole("button", { name: "Adjust" }));
+      await waitFor(() => expect(shiftCalls()).toHaveLength(1));
+      expect(shiftCalls()[0][1]).toMatchObject({ minutes: 15 });
+    } finally {
+      process.env.TZ = zone;
+    }
   });
 
   it("says when no selected photo has a date, and keeps Adjust off", async () => {

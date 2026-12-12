@@ -110,9 +110,15 @@ export function formatDateSpan(
   start: Date | string | null | undefined,
   end: Date | string | null | undefined,
   style: DateStyle = "medium",
+  /** Both are wall-clock times stored as UTC (a camera's clock), like formatWallClock. */
+  wallClock = false,
 ): string {
   const a = toDate(start);
   const b = toDate(end);
+  if (wallClock) {
+    const f = new Intl.DateTimeFormat(currentLocale, { ...DATE_OPTIONS[style], timeZone: "UTC" });
+    return a && b ? f.formatRange(a, b) : a || b ? f.format(a ?? b!) : "";
+  }
   if (!a || !b) return formatDate(a ?? b, style);
   return dateFormatterFor(style).formatRange(a, b);
 }
