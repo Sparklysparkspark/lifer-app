@@ -1,0 +1,71 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const USER = "eeeeeeee-0000-4000-8000-000000000891";
+
+describe.skipIf(!url)("RAW catch-up folders", () => {
+  let db: pg.Pool;
+  let root: string;
+  let library: string;
+
+  const cleanup = async () => {
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+  };
+
+  beforeAll(async () => {
+    root = mkdtempSync(path.join(tmpdir(), "lifer-catchup-"));
+    library = path.join(root, "library");
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = library;
+    process.env.APP_DATA_DIR = path.join(root, "app-data");
+    db = new pg.Pool({ connectionString: url });
+    await cleanup();
+    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'catchup@test', 'x')`, [USER]);
+    for (const dir of ["Birds/Kiskadee/Adjusted", "Birds/Kiskadee/RAW", "Flat", "Trip/Wildlife", "library/Birds"])
+      mkdirSync(path.join(root, dir), { recursive: true });
+    const add = async (file: string, managed: boolean) => {
+      const c = await db.query<{ id: string }>(
+        `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, (SELECT id FROM species LIMIT 1), $2)
+         RETURNING id`,
+        [USER, `catchup-${file}`],
+      );
+      await db.query(
+        `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size)
+         VALUES ($1, 'jpeg', 'path', $2, $3, $4, $5, 1)`,
+        [c.rows[0].id, path.join(root, file), managed, USER, `catchup-hash-${file}`],
+      );
+    };
+    await add("Birds/Kiskadee/Adjusted/a.jpg", false);
+    await add("Flat/b.jpg", false);
+    await add("Trip/Wildlife/c.jpg", false);
+    await add("library/Birds/d.jpg", true);
+    await add("Gone/e.jpg", false);
+    await db.query(`INSERT INTO trips (user_id, name, source_folder, destination_folder) VALUES ($1, 'T', $2, $2)`, [
+      USER,
+      path.join(root, "Trip"),
+    ]);
+  });
+
+  afterAll(async () => {
+    await cleanup();
+    await db.end();
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("looks again at in-place folders and trips, the species folder around an Adjusted one, never the library", async () => {
+    const { catchUpFolders } = await import("./rawCatchUp.js");
+    expect((await catchUpFolders(USER)).sort()).toEqual(
+      [path.join(root, "Birds/Kiskadee"), path.join(root, "Flat"), path.join(root, "Trip")].sort(),
+    );
+  });
+});

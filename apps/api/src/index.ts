@@ -65,6 +65,7 @@ import { LibraryFolderUnavailableError, watchLibraryFolder } from "@lifer/core/l
 import { startWatchedFolders } from "./library/watchedFolders.js";
 import { startFilingQueue } from "./uploads/filingQueue.js";
 import { pumpInPlace, resumeLibraryJobs, startLibraryRescan } from "./library/routes.js";
+import { queueRawCatchUp } from "./library/rawCatchUp.js";
 import { applyAfterImport } from "./integrations/lightroom/routes.js";
 import { resumeFolderJobs } from "./imports/importJobs.js";
 import { startSetAsideRetries } from "./library/setAside.js";
@@ -307,6 +308,7 @@ void Promise.all([resumeFolderJobs(), resumeLibraryJobs()])
   .finally(() => {
     pumpInPlace();
     void applyAfterImport();
+    void queueRawCatchUp().catch((err: unknown) => app.log.warn({ err }, "Couldn't queue the RAW catch-up"));
   });
 // The first start after merging the library into another library's folder imports that one's photos.
 if (SINGLE_USER_MODE && readLocalSettings().scanLibraryOnStart) {

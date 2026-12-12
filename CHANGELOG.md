@@ -17,7 +17,9 @@ banner.
 - Lightroom Classic: Lifer can install its Lightroom plugin, and setup offers one path that imports a
   catalogue's photos where they are and applies its marks. Choose which folders and collections to
   look at, sort photos that are in both Lifer and the catalogue, and Identify species with Lifer names the
-  species in the photos you select and files the keywords your way.
+  species in the photos you select and files the keywords your way. It ranks for where the photo was
+  taken, from its GPS, Lightroom's location fields or a Where were these taken? choice, and a keyword
+  or folder that names one species comes first.
 - The eBird import runs in the background and keeps its summary, Undo and your checklists; trips
   point birders to it.
 - Immich syncs hourly and right after albums change. Photos it can't name wait for a species, and
@@ -85,6 +87,12 @@ banner.
 - Immich album sync works with Immich 3.
 - eBird import: subspecies groups such as Slate-colored Junco count toward their species, and
   checklist comments with commas no longer show up as unmatched species.
+- Importing a folder where it is brings in RAW files with no edited copy as their own photos, shown
+  from the camera's preview, instead of skipping them. After updating, Lifer looks once more, in the
+  background, at the folders photos were imported in place from, so RAWs skipped before come in.
+- A fresh setup that keeps your library where it is also imports trip folders stored outside it, so
+  those trips come back with their photos, and a trip recorded both in a folder and in one inside it
+  comes back as one trip.
 - Lightroom Classic: Identify species with Lifer handles accented and non-Latin file names, and says nothing
   was tagged when Lightroom stays busy. Choosing a file that isn't a catalogue says so.
 - Trips come back after a library reimport even when their folder was outside the library.
