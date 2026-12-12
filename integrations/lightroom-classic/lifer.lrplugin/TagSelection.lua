@@ -28,7 +28,7 @@ LrTasks.startAsyncTask(function()
   local catalog = LrApplication.activeCatalog()
   local photos = catalog:getTargetPhotos()
   local progress = LrProgressScope { title = "Tagging with " .. choice.species.scientificName }
-  catalog:withWriteAccessDo("Tag with Lifer species", function()
+  local ok, result = LrTasks.pcall(catalog.withWriteAccessDo, catalog, "Tag with Lifer species", function()
     local wanted = { Keywords.forSpecies(choice.species, layout) }
     for _, status in ipairs(Keywords.statuses(choice.species, layout)) do wanted[#wanted + 1] = status end
     local keywords = {}
@@ -40,6 +40,11 @@ LrTasks.startAsyncTask(function()
       end
       progress:setPortionComplete(i, #photos)
     end
-  end)
+  end, { timeout = 60 })
   progress:done()
+  if result == "aborted" then
+    LrDialogs.message("Lightroom was busy", "Nothing was tagged. Try again.", "warning")
+  elseif not ok then
+    LrDialogs.message("Couldn't tag the photos", tostring(result), "warning")
+  end
 end)

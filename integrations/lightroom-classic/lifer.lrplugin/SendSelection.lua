@@ -70,11 +70,17 @@ LrTasks.startAsyncTask(function()
   end
   LrDialogs.message("Sent to Lifer", "Lifer is adding the photos in the background. You can keep working.", "info")
 
-  -- Lifer copies from the folder while it runs, so it can only go once the import has finished.
+  -- Lifer copies from the folder while it runs, so it goes only once Lifer says the import ended.
+  -- A check that gets no answer proves nothing; after many in a row the day-old cleanup takes it.
+  local misses = 0
   for _ = 1, 7200 do
     LrTasks.sleep(3)
-    local job = LiferApi.call("GET", "/api/imports/v1/jobs/" .. tostring(started.id), nil, true)
-    if not job or not job.running then break end
+    local job, _, status = LiferApi.call("GET", "/api/imports/v1/jobs/" .. tostring(started.id), nil, true)
+    if (job and job.running == false) or status == 404 then
+      LrFileUtils.delete(folder)
+      return
+    end
+    misses = job and 0 or misses + 1
+    if misses >= 20 then return end
   end
-  LrFileUtils.delete(folder)
 end)
