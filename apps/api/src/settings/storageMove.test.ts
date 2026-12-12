@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -6,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -105,6 +107,7 @@ describe("recoverInterruptedStorageMigration", () => {
   });
 
   it("finishes a merge whose records already followed the files, deleting only the old folder", async () => {
+    writeFileSync(path.join(to, "left-behind.jpg"), "x");
     settings.current = { migration: { from, to, merge: true, copied: true } };
     await recoverInterruptedStorageMigration();
     expect(existsSync(from)).toBe(false);
@@ -119,12 +122,24 @@ describe("recoverInterruptedStorageMigration", () => {
   });
 
   it("finishes a move whose copy completed, even with the old folder only partly deleted", async () => {
+    writeFileSync(path.join(to, "left-behind.jpg"), "x");
     settings.current = { migration: { from, to, copied: true } };
     await recoverInterruptedStorageMigration();
     expect(existsSync(path.join(to, "complete-copy.jpg"))).toBe(true);
     expect(existsSync(from)).toBe(false);
     expect(db.relinks.length).toBeGreaterThan(0);
     expect(db.relinks.every((params) => params[0] === from && params[1] === to)).toBe(true);
+    expect(settings.written.at(-1)).toStrictEqual({ dataDir: to, migration: undefined });
+  });
+
+  it("finishes a copied move but keeps old-folder files that have no copy in the new one", async () => {
+    mkdirSync(path.join(from, "Birds"));
+    writeFileSync(path.join(from, "Birds", "imported-after.jpg"), "new");
+    writeFileSync(path.join(to, "left-behind.jpg"), "x");
+    settings.current = { migration: { from, to, copied: true } };
+    await recoverInterruptedStorageMigration();
+    expect(readdirSync(from)).toEqual(["Birds"]);
+    expect(readFileSync(path.join(from, "Birds", "imported-after.jpg"), "utf8")).toBe("new");
     expect(settings.written.at(-1)).toStrictEqual({ dataDir: to, migration: undefined });
   });
 
@@ -205,6 +220,19 @@ describe("moveDirectoryContents", () => {
     fsFake.rename = () => Promise.reject(fsError("EXDEV"));
     await moveDirectoryContents(from, to);
     expect(statSync(path.join(to, "Birds", "osprey.jpg")).mtime.toISOString()).toBe(old.toISOString());
+  });
+
+  it("finishes a cross-drive move even when an old file won't delete", async () => {
+    fsFake.rename = () => Promise.reject(fsError("EXDEV"));
+    // A read-only folder acts out a file held open by another app.
+    chmodSync(path.join(from, "Birds"), 0o555);
+    try {
+      await moveDirectoryContents(from, to);
+    } finally {
+      chmodSync(path.join(from, "Birds"), 0o755);
+    }
+    expect(readFileSync(path.join(to, "Birds", "osprey.jpg"), "utf8")).toBe("osprey");
+    expect(existsSync(path.join(from, "Birds", "osprey.jpg"))).toBe(true);
   });
 
   it("clears a partial copy and keeps the originals when the copy fails", async () => {
@@ -354,6 +382,23 @@ describe("storage routes", () => {
     libraryUntouched();
   });
 
+  it("refuses the current location spelled another way, a folder inside it, or one containing it", async () => {
+    const link = path.join(root, "link");
+    symlinkSync(from, link);
+    const same = [from + path.sep, link];
+    if (process.platform !== "linux") same.push(from.toUpperCase());
+    for (const dir of same) {
+      const res = await put(dir, "", { merge: true });
+      expect([res.statusCode, res.json().error], dir).toEqual([400, "That's already the current storage location"]);
+    }
+    for (const dir of [path.join(from, "Birds"), root]) {
+      const res = await put(dir, "", { merge: true });
+      expect(res.statusCode, dir).toBe(400);
+    }
+    libraryUntouched();
+    expect(settings.written).toEqual([]);
+  });
+
   it("refuses to move a library into a folder that already has files, touching neither", async () => {
     mkdirSync(to);
     writeFileSync(path.join(to, "someone-elses.txt"), "keep me");
@@ -489,12 +534,23 @@ describe("storage routes", () => {
     expect(settings.written).toStrictEqual([{ migration: { from, to } }, { migration: undefined }]);
   });
 
+  it("after a cross-drive copy, a failed relink keeps the copied marker and needs a restart first", async () => {
+    fsFake.rename = () => Promise.reject(fsError("EXDEV"));
+    db.fail = true;
+    expect((await put(to)).statusCode).toBe(500);
+    expect(settings.written.at(-1)).toEqual({ migration: { from, to, copied: true } });
+    const { libraryMoving } = await import("./storageMove.js");
+    expect(libraryMoving()).toBe(true);
+    const again = await put(path.join(root, "third"));
+    expect([again.statusCode, again.json().error]).toEqual([409, "Restart Lifer before moving the library again"]);
+  });
+
   it("leaves the marker for startup recovery when relinking fails after the files moved", async () => {
     db.fail = true;
     const res = await put(to);
     expect(res.statusCode).toBe(500);
     expect(readFileSync(path.join(to, "Birds", "osprey.jpg"), "utf8")).toBe("osprey");
-    expect(settings.written.at(-1)).toEqual({ migration: { from, to } });
+    expect(settings.written.at(-1)).toEqual({ migration: { from, to, copied: true } });
   });
 });
 

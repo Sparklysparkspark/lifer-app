@@ -14,10 +14,12 @@ import {
   copyOriginalsFolder,
   mergeOriginalsFolder,
   removeCopiedOriginals,
+  removeFilesCopiedTo,
   removeOriginalsFolder,
   renameOriginal,
 } from "../lib/originalsWrite.js";
 import { log } from "@lifer/core/lib/log.js";
+import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { Flag, replies, withSchemas } from "../lib/schema.js";
 import { desktopOnly } from "./requireDesktopMode.js";
 import { AnyJobStatus, StorageLocation, StorageMoveOutcome } from "./responses.js";
@@ -80,18 +82,33 @@ export async function moveDirectoryContents(oldDir: string, newDir: string, onCo
     // must finish the move at startup, never roll it back.
     onCopied?.();
     await removeCopiedAndReport(oldDir, copied);
+    return;
   }
+  onCopied?.();
 }
 
 // Uploads and file moves may still write into the old folder while it's copied, so only what was
-// copied is deleted.
+// copied is deleted. The move is already complete, so a file that won't delete (held open by
+// another app) is only left behind.
 async function removeCopiedAndReport(oldDir: string, copied: Iterable<string>): Promise<void> {
-  const left = await removeCopiedOriginals(oldDir, copied);
-  if (left.length > 0)
-    log.warn(
-      { left: left.slice(0, 20) },
-      `[storage] ${left.length} file(s) arrived in ${oldDir} during the move and were left there`,
-    );
+  try {
+    const left = await removeCopiedOriginals(oldDir, copied);
+    if (left.length > 0)
+      log.warn(
+        { left: left.slice(0, 20) },
+        `[storage] ${left.length} file(s) arrived in ${oldDir} during the move and were left there`,
+      );
+  } catch (err) {
+    log.warn({ err }, `[storage] Moved the library but couldn't delete everything left in ${oldDir}`);
+  }
+}
+
+// Same folder, or one inside the other, once links and (off Linux) letter case are set aside.
+function overlap(a: string, b: string): "same" | "nested" | null {
+  const norm = (p: string) => (process.platform === "linux" ? canonicalPath(p) : canonicalPath(p).toLowerCase());
+  const [na, nb] = [norm(a), norm(b)];
+  if (na === nb) return "same";
+  return isWithin(na, nb) || isWithin(nb, na) ? "nested" : null;
 }
 
 // Rewrites every absolute path stored under the old library root. Linked (unmanaged) originals
@@ -135,6 +152,16 @@ async function relinkMergedFiles(client: PoolClient, moved: Map<string, string>)
   }
 }
 
+// Only files with a copy in `to` go: anything else in `from` may be newer than the move.
+async function removeCopiedFrom(from: string, to: string): Promise<void> {
+  const left = await removeFilesCopiedTo(from, to);
+  if (left.length > 0)
+    log.warn(
+      { left: left.slice(0, 20) },
+      `[storage] ${left.length} file(s) with no copy in ${to} were left in ${from}`,
+    );
+}
+
 // Runs at startup before anything touches DATA_DIR. A leftover `migration` marker means a move
 // was interrupted: if the old folder still has content the move never finished, so roll back;
 // otherwise only the relink was pending, and it's safe to rerun (it matches nothing once applied).
@@ -147,7 +174,7 @@ export async function recoverInterruptedStorageMigration(): Promise<void> {
   // records followed the files (copied), Lifer still uses `from`, whole; after, only `from` is left
   // to delete.
   if (migration.merge) {
-    if (migration.copied) await removeOriginalsFolder(from);
+    if (migration.copied) await removeCopiedFrom(from, to);
     writeLocalSettings({ migration: undefined });
     log.warn(
       `[storage] Finished an interrupted merge into ${to} on startup${migration.copied ? "" : " (still using " + from + ")"}.`,
@@ -166,7 +193,7 @@ export async function recoverInterruptedStorageMigration(): Promise<void> {
   }
 
   // A finished copy whose old folder was only partly deleted: delete the rest.
-  if (migration.copied) await removeOriginalsFolder(from);
+  if (migration.copied) await removeCopiedFrom(from, to);
   await withTransaction((client) => relinkAbsolutePaths(client, from, to));
   writeLocalSettings({ dataDir: to, migration: undefined });
   log.warn(
@@ -205,6 +232,8 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
       try {
         await ensureRoom(dataDir, await dirSizeBytes(oldDir));
         moved = await mergeOriginalsFolder(oldDir, dataDir);
+        // From here a failure leaves the copies made, so nothing may write until the restart.
+        awaitingRestart = true;
       } catch (err) {
         // `from` is untouched and Lifer's records still point there; copies already made stay.
         writeLocalSettings({ migration: undefined });
@@ -223,20 +252,25 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         scanLibraryOnStart: true,
       });
       // Lifer's own record there wasn't merged; the new folder's is rewritten from the database.
-      await removeOriginalsFolder(path.join(oldDir, ".lifer"));
+      await removeOriginalsFolder(path.join(oldDir, ".lifer")).catch((err: unknown) =>
+        log.warn({ err }, `[storage] Couldn't delete Lifer's old record in ${oldDir}`),
+      );
       await removeCopiedAndReport(oldDir, moved.keys());
     } else if (hadExistingContent) {
       // Recorded before a single file moves, so a crash from here on is recoverable at startup.
       writeLocalSettings({ migration: { from: oldDir, to: dataDir } });
       ctx.update({ phase: "moving" });
+      let copied = false;
       try {
-        await moveDirectoryContents(oldDir, dataDir, () =>
-          writeLocalSettings({ migration: { from: oldDir, to: dataDir, copied: true } }),
-        );
+        await moveDirectoryContents(oldDir, dataDir, () => {
+          // The files are in the new folder now: writes to the old one would be lost.
+          awaitingRestart = copied = true;
+          writeLocalSettings({ migration: { from: oldDir, to: dataDir, copied: true } });
+        });
       } catch (err) {
-        // Nothing (or only a since-cleared partial copy) moved, so `from` still holds the real
-        // data: drop the marker and leave dataDir untouched.
-        writeLocalSettings({ migration: undefined });
+        // Before the copy completed, nothing (or only a since-cleared partial copy) moved, so `from`
+        // still holds the real data. After, startup recovery must finish the move.
+        if (!copied) writeLocalSettings({ migration: undefined });
         throw new Error(`Couldn't move your library: ${(err as Error).message}`, { cause: err });
       }
       ctx.update({ phase: "relinking" });
@@ -282,16 +316,21 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
       if (!path.isAbsolute(dataDir)) {
         return reply.code(400).send({ error: "dataDir must be an absolute path" });
       }
-      if (dataDir === DATA_DIR) {
-        return reply.code(400).send({ error: "That's already the current storage location" });
+      const clash = overlap(dataDir, DATA_DIR);
+      if (clash) {
+        return reply.code(400).send({
+          error:
+            clash === "same"
+              ? "That's already the current storage location"
+              : "Choose a folder that isn't inside your library and doesn't contain it",
+        });
       }
-      if (storageMoveJob.status.running || storageMoveJob.status.result) {
-        // A finished move still needs a restart before DATA_DIR reflects it; moving again from the
-        // stale DATA_DIR would try to move a folder that is already gone.
+      const { running, result, error } = storageMoveJob.status;
+      if (running || result || (error && awaitingRestart)) {
+        // A finished move (or one that failed after its copy) still needs a restart before DATA_DIR
+        // reflects it; moving again from the stale DATA_DIR would move a folder that is already gone.
         return reply.code(409).send({
-          error: storageMoveJob.status.running
-            ? "Your library is already being moved"
-            : "Restart Lifer before moving the library again",
+          error: running ? "Your library is already being moved" : "Restart Lifer before moving the library again",
         });
       }
 

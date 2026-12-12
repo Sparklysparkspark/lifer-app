@@ -3,7 +3,7 @@
 // source only once the copy is proven identical, and nothing here replaces an existing file.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { link, mkdir, readdir, readlink, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readdir, readlink, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
@@ -25,6 +25,13 @@ export async function renameOriginal(from: string, to: string): Promise<void> {
   guard(from, to);
   if (existsSync(to) && !(await stat(to)).isDirectory()) throw Object.assign(new Error("exists"), { code: "EEXIST" });
   await rename(from, to);
+}
+
+/** The very same file reached by two spellings (letter case, a symlinked folder): already where it
+ *  should be, so left untouched. */
+export async function isSameEntry(a: string, b: string): Promise<boolean> {
+  const [sa, sb] = await Promise.all([stat(a, { bigint: true }), stat(b, { bigint: true })]);
+  return sa.ino > 0n && sa.ino === sb.ino && sa.dev === sb.dev && sa.nlink === 1n;
 }
 
 /** Creates a new small file (a sidecar beside a linked photo). Never replaces one: EEXIST throws. */
@@ -123,6 +130,25 @@ export async function removeCopiedOriginals(dir: string, files: Iterable<string>
   guard(dir);
   for (const file of files) await removeOriginal(file);
   return pruneEmptyFolders(dir);
+}
+
+/** Deletes each file under `from` whose copy sits at the same place under `to` with the same size,
+ *  then the folders left empty. Answers what's left, so anything not copied there is kept. */
+export async function removeFilesCopiedTo(from: string, to: string): Promise<string[]> {
+  guard(from, to);
+  if (!existsSync(from)) return [];
+  const walk = async (rel: string): Promise<void> => {
+    for (const entry of await readdir(path.join(from, rel), { withFileTypes: true })) {
+      const r = path.join(rel, entry.name);
+      if (entry.isDirectory()) await walk(r);
+      else {
+        const [a, b] = await Promise.all([lstat(path.join(from, r)), lstat(path.join(to, r)).catch(() => null)]);
+        if (b && b.isFile() === a.isFile() && b.size === a.size) await removeOriginal(path.join(from, r));
+      }
+    }
+  };
+  await walk("");
+  return pruneEmptyFolders(from);
 }
 
 // A photo and its sidecars share the name before the first dot: IMG_1.CR3, IMG_1.xmp, IMG_1.CR3.xmp.
