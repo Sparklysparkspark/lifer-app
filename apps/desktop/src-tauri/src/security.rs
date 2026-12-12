@@ -112,7 +112,7 @@ fn is_local_network_host(host: &url::Host<&str>) -> bool {
         url::Host::Domain(name) => {
             let name = name.trim_end_matches('.').to_ascii_lowercase();
             !name.contains('.')
-                || [".local", ".lan", ".home.arpa", ".internal"]
+                || [".local", ".lan", ".home.arpa", ".internal", ".localhost"]
                     .iter()
                     .any(|suffix| name.ends_with(suffix))
         }
@@ -298,6 +298,7 @@ mod tests {
             "http://lifer.home.arpa:4000",
             "http://lifer.lan",
             "http://lifer.internal",
+            "http://lifer.localhost:4000",
         ] {
             let granted = permissions_for(&url(trusted));
             for p in UPDATE_PERMISSIONS {

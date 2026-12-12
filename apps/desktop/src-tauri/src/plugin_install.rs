@@ -2,6 +2,7 @@
 // and hand it to the system's installer. Lifer never unpacks or runs the program itself. Every trust
 // anchor (feed address, allowed hosts, minisign keys, code signer, installer format, install places)
 // is compiled in from suggestedApps.json; the page only names an app id.
+use crate::api::lock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -284,10 +285,6 @@ pub struct InstallProgress {
     pub running: bool,
     /// "downloading", "verifying" or "opening".
     pub stage: &'static str,
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Claims the app's install slot; a second install of the same app while one runs is refused.
@@ -606,6 +603,10 @@ async fn install(
         tauri::async_runtime::spawn_blocking(move || platform_check(&checked, anchor, &target))
             .await
             .map_err(|_| FAILED)??;
+        // Cancel stays on screen while the checks run.
+        if state.cancel.load(Ordering::SeqCst) {
+            return Err(CANCELLED);
+        }
         state.stage.store(2, Ordering::SeqCst);
         // The system's own handler: Finder mounts the disk image, Windows runs the signed
         // installer, Linux opens its package installer. Lifer never runs the program itself.

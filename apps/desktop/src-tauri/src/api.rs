@@ -348,10 +348,7 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
             pg_data.to_string_lossy().into_owned(),
         );
     }
-    // Same fallback chain as main.js: the folder chosen in the picker, persisted in config,
-    // falling back to a stable per-install default under Tauri's own app data dir.
-    let resolved_data_dir =
-        data_dir.unwrap_or_else(|| app_data_dir.join("data").to_string_lossy().into_owned());
+    let resolved_data_dir = data_dir.unwrap_or_else(|| crate::commands::local_library_dir(app));
     envs.insert("DATA_DIR".into(), resolved_data_dir);
     // Shared app assets (offline basemap, reference-photo cache), independent of DATA_DIR.
     envs.insert(

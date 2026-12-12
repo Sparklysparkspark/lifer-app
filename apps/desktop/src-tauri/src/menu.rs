@@ -539,9 +539,10 @@ pub(crate) fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
         return;
     }
     if event.id() == "change-server" {
-        if let Err(e) = store::clear_config(&app_data_dir(app)) {
+        if let Err(e) = store::forget_mode(&app_data_dir(app)) {
             eprintln!("[lifer] couldn't clear the saved config: {e}");
         }
+        crate::server_watch::end_server_fallback(app);
         if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
             navigate_or_picker(
                 &window,

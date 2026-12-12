@@ -216,7 +216,7 @@ pub(crate) async fn switch_to_local_library(
     app: &AppHandle,
     window: &WebviewWindow,
 ) -> Result<(), String> {
-    let data_dir = remembered_local_dir(app);
+    let data_dir = Some(local_library_dir(app));
     let config = store::DesktopConfig {
         mode: Some("local".into()),
         data_dir: data_dir.clone(),
@@ -240,12 +240,8 @@ pub(crate) async fn return_to_setup(window: WebviewWindow, app: AppHandle) -> Ch
     if !is_trusted_sender(&window) {
         return ChooseSetupResult::error(NOT_ALLOWED);
     }
-    let mut config = store::read_config(&app_data_dir(&app)).unwrap_or_default();
-    // Remembered, so the folder is one click away again.
-    config.last_local_data_dir = config.data_dir.take().or(config.last_local_data_dir);
-    config.mode = None;
-    if let Err(e) = save_config(&app, &config) {
-        return ChooseSetupResult::error(e);
+    if let Err(e) = store::forget_mode(&app_data_dir(&app)) {
+        return ChooseSetupResult::error(format!("Couldn't save the connection settings: {e}"));
     }
     end_server_fallback(&app);
     navigate_or_picker(
@@ -364,9 +360,7 @@ async fn setup_single_server(
 async fn setup_local(app: &AppHandle, window: &WebviewWindow) -> ChooseSetupResult {
     // No folder question: photos stay where they are, and "Where files go" picks a folder for any
     // Lifer files itself. A reinstall reopens the folder it used before.
-    let Some(data_dir) = remembered_local_dir(app).or_else(|| default_library_dir(app)) else {
-        return ChooseSetupResult::error("Couldn't make a Lifer folder in Pictures.");
-    };
+    let data_dir = local_library_dir(app);
     let config = store::DesktopConfig {
         mode: Some("local".into()),
         data_dir: Some(data_dir.clone()),
@@ -387,6 +381,21 @@ async fn setup_local(app: &AppHandle, window: &WebviewWindow) -> ChooseSetupResu
     }
     .await;
     result.into()
+}
+
+/// The library folder on this computer, used by setup, the menu, the offline fallback and sync:
+/// the one last used, else Pictures/Lifer. An install that already used the app-data folder
+/// keeps it, so no library moves.
+pub(crate) fn local_library_dir(app: &AppHandle) -> String {
+    let in_app_data = app_data_dir(app).join("data");
+    remembered_local_dir(app)
+        .or_else(|| {
+            in_app_data
+                .is_dir()
+                .then(|| in_app_data.to_string_lossy().into_owned())
+        })
+        .or_else(|| default_library_dir(app))
+        .unwrap_or_else(|| in_app_data.to_string_lossy().into_owned())
 }
 
 /// Pictures/Lifer, made if missing.

@@ -53,10 +53,13 @@ pub fn write_config(app_data_dir: &Path, config: &DesktopConfig) -> std::io::Res
     Ok(())
 }
 
-pub fn clear_config(app_data_dir: &Path) -> std::io::Result<()> {
-    write_atomic(&config_path(app_data_dir), b"{}", None)?;
-    crate::server_link::reconcile(app_data_dir, &DesktopConfig::default());
-    Ok(())
+/// Back to the setup choice: the mode goes, the library folder is remembered so choosing this
+/// computer again reopens it.
+pub fn forget_mode(app_data_dir: &Path) -> std::io::Result<()> {
+    let mut config = read_config(app_data_dir).unwrap_or_default();
+    config.last_local_data_dir = config.data_dir.take().or(config.last_local_data_dir);
+    config.mode = None;
+    write_config(app_data_dir, &config)
 }
 
 // Phone companion settings (companion.rs), beside the desktop config.
@@ -123,6 +126,28 @@ mod companion_tests {
         assert_eq!(read_companion(&dir), s);
         fs::write(companion_path(&dir), "{}").unwrap();
         assert!(read_companion(&dir).keep_syncing);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn forget_mode_keeps_the_library_folder() {
+        let dir = std::env::temp_dir().join(format!("lifer-store-forget-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let cfg = DesktopConfig {
+            mode: Some("local".into()),
+            data_dir: Some("/Volumes/NAS/Lifer".into()),
+            ..Default::default()
+        };
+        write_config(&dir, &cfg).unwrap();
+        forget_mode(&dir).unwrap();
+        let after = read_config(&dir).unwrap();
+        assert_eq!(after.mode, None);
+        assert_eq!(after.data_dir, None);
+        assert_eq!(
+            after.last_local_data_dir.as_deref(),
+            Some("/Volumes/NAS/Lifer")
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

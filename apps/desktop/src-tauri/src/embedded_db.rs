@@ -52,7 +52,8 @@ pub fn pg_ctl_and_data_dir(postgresql: &PostgreSQL) -> (PathBuf, PathBuf) {
 }
 
 // A crash or force-quit leaves postmaster.pid behind, and pg_ctl then refuses to start. Only
-// remove it when its pid is confirmed dead; a live instance is a real conflict and is left alone.
+// remove it when its pid is dead or now belongs to another program; a live postgres is a real
+// conflict and is left alone.
 #[cfg(unix)]
 pub(crate) fn clear_stale_lock_if_dead(data_dir: &Path) {
     let pid_file = data_dir.join("postmaster.pid");
@@ -71,7 +72,8 @@ pub(crate) fn clear_stale_lock_if_dead(data_dir: &Path) {
         .status()
         .map(|s| s.success())
         .unwrap_or(true); // can't tell, so assume alive and leave the lock
-    if !alive {
+                          // Postgres itself only ignores a reused pid when another user owns it.
+    if !alive || !lock_pid_is_postgres(data_dir) {
         let _ = std::fs::remove_file(&pid_file);
     }
 }
@@ -91,7 +93,8 @@ fn lock_pid_is_postgres(data_dir: &Path) -> bool {
         .args(["-p", pid, "-o", "comm="])
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).contains("postgres"))
-        .unwrap_or(false)
+        // ps couldn't run: can't tell, so treat it as postgres and keep the lock.
+        .unwrap_or(true)
 }
 #[cfg(not(unix))]
 fn lock_pid_is_postgres(_data_dir: &Path) -> bool {
@@ -137,10 +140,8 @@ fn read_password(path: &Path) -> Option<String> {
 
 // Hex keeps it safe to embed in a connection URL and a SQL literal without escaping.
 fn generate_password() -> Result<String, String> {
-    let mut bytes = [0u8; 24];
-    getrandom::fill(&mut bytes)
-        .map_err(|e| format!("Couldn't generate a database password: {e}"))?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    crate::local_inference::random_token()
+        .map_err(|e| format!("Couldn't generate a database password: {e}"))
 }
 
 pub(crate) fn write_secret_file(path: &Path, contents: &str) -> Result<(), String> {
@@ -161,13 +162,6 @@ fn bundled_installation(resources: &Path) -> Option<PathBuf> {
     dir.join("bin").join(pg_ctl).is_file().then_some(dir)
 }
 
-fn free_loopback_port() -> u16 {
-    std::net::TcpListener::bind(("127.0.0.1", 0))
-        .and_then(|l| l.local_addr())
-        .map(|a| a.port())
-        .unwrap_or(0)
-}
-
 fn settings_for(data_dir: &Path, password: &str, installation: Option<&Path>) -> Settings {
     let mut settings = Settings {
         data_dir: data_dir.to_path_buf(),
@@ -177,7 +171,7 @@ fn settings_for(data_dir: &Path, password: &str, installation: Option<&Path>) ->
         temporary: false,
         // A free loopback port. Left at 0, postgresql_embedded probes one on 0.0.0.0, and a listen
         // on every network makes Windows Firewall ask the user about Lifer on first setup.
-        port: free_loopback_port(),
+        port: pg_upgrade::free_port().unwrap_or(0),
         ..Settings::default()
     };
     // Run the bundled server in place: setup() then skips its download entirely and only runs
@@ -411,6 +405,23 @@ pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_lock_held_by_a_live_program_that_is_not_postgres_is_cleared() {
+        let dir = std::env::temp_dir().join(format!("lifer-stale-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // This test process is alive and is not postgres, like a pid reused after a crash.
+        std::fs::write(
+            dir.join("postmaster.pid"),
+            format!("{}\n", std::process::id()),
+        )
+        .unwrap();
+        clear_stale_lock_if_dead(&dir);
+        assert!(!dir.join("postmaster.pid").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn sha256_file_matches_the_standard_digest_across_chunks() {

@@ -16,7 +16,6 @@ commands.allow = [
   "update_lifer",
   "platform",
   "set_window_theme_background",
-  "set_traffic_light_backdrop",
   "current_network_info",
   "test_endpoint",
   "app_install_info",

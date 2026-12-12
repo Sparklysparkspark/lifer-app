@@ -2,6 +2,7 @@
 // The folder is rescanned every few seconds so installs and removals show up without a restart.
 // Approval is pinned to the code signer (or the file's hash when unsigned), and the second half of
 // this file launches, watches and stops the approved app's process.
+use crate::api::lock;
 use crate::fsutil::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -10,7 +11,7 @@ use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -319,7 +320,6 @@ pub struct PluginRegistry {
 }
 
 impl PluginRegistry {
-    #[allow(dead_code)]
     pub(crate) fn find(&self, id: &str) -> Option<Plugin> {
         self.found.lock().ok()?.iter().find(|p| p.id == id).cloned()
     }
@@ -384,10 +384,6 @@ pub(crate) fn plugins_list(window: WebviewWindow) -> Result<Vec<PluginSummary>, 
 }
 
 // ---- Identity: who signed the executable ----
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 /// Windows' canonical paths carry a \\?\ prefix that means nothing to people.
 pub(crate) fn display_path(path: &str) -> String {
