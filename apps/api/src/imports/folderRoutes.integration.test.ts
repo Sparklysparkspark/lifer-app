@@ -80,8 +80,13 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
       await new Promise((r) => setTimeout(r, 50));
       status = (await job(id)).json();
     }
-    expect(status).toMatchObject({ running: false, total: 0, imported: 0 });
+    expect(status).toMatchObject({ running: false, total: 0, imported: 0, files: [] });
     expect((await job("0")).statusCode).toBe(404);
+
+    // A scan started after it ends never shows as this import's progress.
+    const { startWatchedFolderScan } = await import("../library/routes.js");
+    expect(startWatchedFolderScan(userId, outside)).toBe(true);
+    expect((await job(id)).json()).toEqual(status);
   });
 
   it("leaves files in place inside the Lifer library", async () => {

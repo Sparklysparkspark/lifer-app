@@ -2,7 +2,7 @@
 // reimport runs, so marks, species keywords and duplicates behave exactly as in Lifer's own import.
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { isWithin } from "@lifer/core/lib/pathContainment.js";
@@ -68,6 +68,8 @@ const SpeciesLookupReply = Type.Object({
 let currentRun = 0;
 // The latest run's folder as the app sent it, so `files` paths read back in the app's own terms.
 let currentFolder = "";
+// The latest run's final answer, kept once seen so a scan started after it never replaces it.
+let ended: Static<typeof Progress> | null = null;
 
 export async function folderImportRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -108,6 +110,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       }
       currentRun++;
       currentFolder = folder;
+      ended = null;
       return reply.code(202).send({ id: String(currentRun), mode });
     },
   );
@@ -160,10 +163,12 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
     },
     async (request, reply) => {
       if (request.params.id !== String(currentRun)) return reply.code(404).send({ error: "No such import." });
+      if (ended) return ended;
       const { filed, ...progress } = { filed: undefined, ...folderImportProgress(request.user!.id) };
       if (!filed) return progress;
       const files = filed.map((f) => ({ path: path.join(currentFolder, f.relativePath), captureId: f.captureId }));
-      return { ...progress, files };
+      ended = { ...progress, files };
+      return ended;
     },
   );
 }
