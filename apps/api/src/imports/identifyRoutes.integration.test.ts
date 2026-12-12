@@ -292,6 +292,25 @@ describe.skipIf(!url)("identify routes", () => {
       id: SP[0],
       source: "reference_photo",
     });
+
+    // A RAW folder inside the species folder is named for the species above it.
+    const inRawFolder = path.join(scratchDir, "lightroom", "Test Eagle", "RAW", "IMG_0003.jpg");
+    mkdirSync(path.dirname(inRawFolder), { recursive: true });
+    copyFileSync(photoPath, inRawFolder);
+    expect(await lead({ path: inRawFolder })).toMatchObject({ id: SP[0], source: "keyword_tag" });
+
+    // An uploaded copy carries Lightroom's own path, a Windows one here.
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(await sharp(photoPath).toBuffer())], { type: "image/jpeg" }), "x.jpg");
+    form.append("path", "D:\\Photos\\Test Eagle\\RAW\\IMG_0004.jpg");
+    const req = new Response(form);
+    const uploaded = await app.inject({
+      method: "POST",
+      url: "/api/imports/v1/identify/upload",
+      headers: { "x-api-key": KEY, "content-type": req.headers.get("content-type")! },
+      payload: Buffer.from(await req.arrayBuffer()),
+    });
+    expect(uploaded.json().suggestions[0]).toMatchObject({ id: SP[0], source: "keyword_tag" });
   });
 
   it("ranks for Lightroom's place names, else the place chosen for the run", async () => {

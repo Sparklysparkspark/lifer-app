@@ -14,7 +14,7 @@ import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
 import { requireScope } from "../auth/session.js";
 import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { regionAt } from "../regions/regionAt.js";
-import { matchSpeciesFromFilename } from "../species/matchByFilename.js";
+import { matchSpeciesFromPath } from "../species/matchByFilename.js";
 import { groupByScientificName, matchSpeciesByKeywords } from "../species/matchByKeywords.js";
 import { checkSubject, unlessLikelyMatch, unsureWithoutAnimal } from "../species/wildlifeCheck.js";
 import { confirmIdentifications } from "../captures/identification.js";
@@ -92,12 +92,8 @@ async function regionFromPlace(hints: HintValues): Promise<string | null> {
 async function speciesNamed(keywords: string[], file: string | null) {
   const named = [
     ...(keywords.length > 0 ? await matchSpeciesByKeywords(pool, keywords) : []),
-    ...(file
-      ? await matchSpeciesFromFilename(
-          pool,
-          `${path.basename(file, path.extname(file))} ${path.basename(path.dirname(file))}`,
-        )
-      : []),
+    // Lightroom's path may be a Windows one on a Mac or Linux server.
+    ...(file ? await matchSpeciesFromPath(pool, file.replace(/\\/g, "/")) : []),
   ];
   const byName = groupByScientificName(named);
   return byName.size === 1 ? [...byName.values()][0][0] : null;
@@ -219,14 +215,15 @@ export async function identifyFile(
     const takenAt = exif?.localTakenAt ?? wallClockDate(hints.takenAt);
     // The photo's own place wins, then Lifer's record of it, then Lightroom's place names, then the
     // place the user chose for the run.
-    const chosen = hints.regionId
-      ? ((await pool.query<{ id: string }>(`SELECT id FROM regions WHERE id = $1`, [hints.regionId])).rows[0]?.id ??
-        null)
-      : null;
+    const chosen = async () =>
+      hints.regionId
+        ? ((await pool.query<{ id: string }>(`SELECT id FROM regions WHERE id = $1`, [hints.regionId])).rows[0]?.id ??
+          null)
+        : null;
     const regionId =
       lat != null && lon != null
         ? ((await regionAt(lat, lon).catch(() => null))?.id ?? null)
-        : (known?.region_id ?? (await regionFromPlace(hints)) ?? chosen);
+        : (known?.region_id ?? (await regionFromPlace(hints)) ?? (await chosen()));
     let ranked = await suggestSpecies(pool, userId, opened.bytes, regionId, 5, takenAt);
 
     // The import's no-wildlife check: without an animal in view nothing is confident.

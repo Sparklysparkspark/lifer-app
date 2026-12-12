@@ -15,6 +15,7 @@ describe.skipIf(!url)("RAW catch-up folders", () => {
 
   const cleanup = async () => {
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM photo_places WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
@@ -29,7 +30,15 @@ describe.skipIf(!url)("RAW catch-up folders", () => {
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'catchup@test', 'x')`, [USER]);
-    for (const dir of ["Birds/Kiskadee/Adjusted", "Birds/Kiskadee/RAW", "Flat", "Trip/Wildlife", "library/Birds"])
+    for (const dir of [
+      "Birds/Kiskadee/Adjusted",
+      "Birds/Kiskadee/RAW",
+      "Flat",
+      "Trip/Wildlife",
+      "library/Birds",
+      "Card",
+      "NAS/Photos",
+    ])
       mkdirSync(path.join(root, dir), { recursive: true });
     const add = async (file: string, managed: boolean) => {
       const c = await db.query<{ id: string }>(
@@ -52,6 +61,14 @@ describe.skipIf(!url)("RAW catch-up folders", () => {
       USER,
       path.join(root, "Trip"),
     ]);
+    // Copied in from a card: its photos are filed in the library, so the card isn't looked at.
+    await db.query(`INSERT INTO trips (user_id, name, source_folder, destination_folder) VALUES ($1, 'C', $2, $3)`, [
+      USER,
+      path.join(root, "Card"),
+      path.join(root, "library/Birds"),
+    ]);
+    // A place to look for moved photos isn't a folder photos were imported from.
+    await db.query(`INSERT INTO photo_places (user_id, path) VALUES ($1, $2)`, [USER, path.join(root, "NAS")]);
   });
 
   afterAll(async () => {
@@ -62,10 +79,11 @@ describe.skipIf(!url)("RAW catch-up folders", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("looks again at in-place folders and trips, the species folder around an Adjusted one, never the library", async () => {
+  it("looks again at in-place folders and their trips, the species folder around an Adjusted one, never the library", async () => {
     const { catchUpFolders } = await import("./rawCatchUp.js");
+    // Gone is not plugged in now: it's queued anyway, and waits in the queue until it's back.
     expect((await catchUpFolders(USER)).sort()).toEqual(
-      [path.join(root, "Birds/Kiskadee"), path.join(root, "Flat"), path.join(root, "Trip")].sort(),
+      ["Birds/Kiskadee", "Flat", "Trip", "Gone"].map((f) => path.join(root, f)).sort(),
     );
   });
 });
