@@ -174,5 +174,13 @@ async function findIdenticalCopies(ctx: JobContext<IdenticalCopies>, userId: str
   return found;
 }
 
-export const startIdenticalCopiesLook = (userId: string) =>
-  identicalCopiesJob.start((ctx) => findIdenticalCopies(ctx, userId));
+let jobOwner: string | null = null;
+
+/** The job is process-wide: only the user who started it sees its results or can cancel it. */
+export const ownsIdenticalCopiesJob = (userId: string) => jobOwner === null || jobOwner === userId;
+
+export function startIdenticalCopiesLook(userId: string): boolean {
+  const started = identicalCopiesJob.start((ctx) => findIdenticalCopies(ctx, userId));
+  if (started) jobOwner = userId;
+  return started;
+}

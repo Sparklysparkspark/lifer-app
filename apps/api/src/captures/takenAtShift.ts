@@ -8,6 +8,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { DateTime, Nullable, Open, Uuid, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
 import { requireScope } from "../auth/session.js";
 import { createJob } from "../lib/job.js";
+import { idleJobStatus } from "@lifer/shared";
 import { scheduleTripRecordsSave } from "../lib/libraryRecords.js";
 import { shiftCaptureTime } from "../uploads/exif.js";
 import { getFileWriteSettings } from "../settings/fileWriteSettings.js";
@@ -27,6 +28,8 @@ export interface ShiftResult {
 }
 
 export const takenAtShiftJob = createJob<ShiftResult>("shift-taken-at");
+// The job is process-wide: only the user who started it sees its results.
+let jobOwner: string | null = null;
 
 const CaptureIds = Type.Array(Uuid(), { minItems: 1, maxItems: MAX_IDS });
 
@@ -72,7 +75,7 @@ async function shiftPage(userId: string, ids: string[], minutes: number): Promis
 /** Runs the shift as the one background job: Lifer's dates page by page, then each page's files. */
 export function startTakenAtShift(userId: string, captureIds: string[], minutes: number): boolean {
   const ids = [...new Set(captureIds)];
-  return takenAtShiftJob.start(
+  const started = takenAtShiftJob.start(
     async (ctx) => {
       const result: ShiftResult = { shifted: 0, undated: 0, filesFailed: 0 };
       const limit = createLimiter(4);
@@ -106,6 +109,8 @@ export function startTakenAtShift(userId: string, captureIds: string[], minutes:
     },
     { phase: "shifting", processed: 0, total: ids.length },
   );
+  if (started) jobOwner = userId;
+  return started;
 }
 
 export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void> {
@@ -198,6 +203,6 @@ export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void
         ),
       },
     },
-    async () => takenAtShiftJob.status,
+    async (request) => (jobOwner === null || jobOwner === request.user!.id ? takenAtShiftJob.status : idleJobStatus()),
   );
 }

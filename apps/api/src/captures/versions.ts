@@ -5,7 +5,13 @@ import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { rawPixelSize } from "../uploads/exif.js";
-import { identicalCopiesJob, isKnownIdenticalCopy, startIdenticalCopiesLook } from "./identicalCopies.js";
+import {
+  identicalCopiesJob,
+  isKnownIdenticalCopy,
+  ownsIdenticalCopiesJob,
+  startIdenticalCopiesLook,
+} from "./identicalCopies.js";
+import { idleJobStatus } from "@lifer/shared";
 import { requireAuth } from "../auth/session.js";
 import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { jobStatusFields } from "../lib/schema.js";
@@ -633,7 +639,8 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
   app.get(
     "/captures/identical-copies",
     { preValidation: requireAuth, schema: { response: replies(CopiesStatus) } },
-    async () => identicalCopiesJob.status,
+    // Someone else's run on a shared server shows as idle.
+    async (request) => (ownsIdenticalCopiesJob(request.user!.id) ? identicalCopiesJob.status : idleJobStatus()),
   );
   app.post(
     "/captures/identical-copies",
@@ -647,7 +654,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
   app.post(
     "/captures/identical-copies/cancel",
     { preValidation: requireAuth, schema: { response: replies(Type.Object({ cancelled: Type.Boolean() })) } },
-    async () => ({ cancelled: identicalCopiesJob.cancel() }),
+    async (request) => ({ cancelled: ownsIdenticalCopiesJob(request.user!.id) && identicalCopiesJob.cancel() }),
   );
 
   // Suggested groups (same shutter press, different names) for the review after an import.

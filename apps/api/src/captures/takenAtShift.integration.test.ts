@@ -13,9 +13,11 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000771";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000772";
 
+const who = vi.hoisted(() => ({ id: "" }));
+
 vi.mock("../auth/session.js", () => {
   const asUser = async (request: { user?: unknown }) => {
-    request.user = { id: USER, email: "shift-time@test" };
+    request.user = { id: who.id || USER, email: "shift-time@test" };
   };
   return { requireAuth: asUser, requireScope: () => asUser };
 });
@@ -191,6 +193,19 @@ describe.skipIf(!url)("adjust date and time", () => {
     expect(await fileTime(jpeg)).toBe("2026-05-03T06:12:00");
     expect(await fileTime(raw.replace(/\.orf$/, ".xmp"))).toBe("2026-05-03T07:00:00");
     expect(readFileSync(raw).equals(rawBytes)).toBe(true);
+  });
+
+  it("shows another user's run as idle", async () => {
+    const id = await addCapture("2026-05-03T06:12:00Z");
+    await shift([id], HOUR);
+    who.id = "eeeeeeee-0000-4000-8000-000000000779";
+    try {
+      const status = (await app.inject({ method: "GET", url: "/api/captures/taken-at/shift/status" })).json();
+      expect([status.running, status.result]).toEqual([false, null]);
+    } finally {
+      who.id = "";
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [id]);
+    }
   });
 
   it("set-time mode: one photo's corrected time moves the rest by the same difference", async () => {
