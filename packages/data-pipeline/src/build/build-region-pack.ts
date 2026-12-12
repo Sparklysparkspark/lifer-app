@@ -105,7 +105,7 @@ const REPO_ROOT = path.join(__dirname, "..", "..", "..", "..");
 // must not depend on apps/api.
 const BBOX_PREFILTER_BUFFER_DEGREES = 10;
 // Species a pack lists: Other Taxa are per-install additions, and people are never on a checklist.
-const LISTED_SPECIES_SQL = `NOT s.is_other_taxa AND s.scientific_name <> '${HUMAN_SCIENTIFIC_NAME}'`;
+const LISTED_SPECIES_SQL = `NOT s.is_other_taxa AND s.kind = 'species' AND s.scientific_name <> '${HUMAN_SCIENTIFIC_NAME}'`;
 const NEARBY_MAX_DISTANCE_DEGREES = 2;
 
 // Mirrors packages/shared/src/species.ts's TaxonClass, kept local like the nearbyZones constants.

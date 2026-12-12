@@ -140,7 +140,7 @@ export async function buildPhotoStore(opts: {
     reference_thumb_path: string | null;
   }>(
     `SELECT s.id, s.reference_display_path, s.reference_thumb_path FROM species s
-     WHERE NOT s.is_other_taxa
+     WHERE NOT s.is_other_taxa AND s.kind = 'species'
        AND (EXISTS (SELECT 1 FROM region_species rs WHERE rs.species_id = s.id)
             OR EXISTS (SELECT 1 FROM sea_zone_species z WHERE z.species_id = s.id))
        AND (s.reference_display_path IS NOT NULL OR s.reference_thumb_path IS NOT NULL)
@@ -154,7 +154,7 @@ export async function buildPhotoStore(opts: {
   }>(
     `SELECT p.species_id, p.photo_url, p.display_path, p.thumb_path FROM species_reference_photos p
      JOIN species s ON s.id = p.species_id
-     WHERE NOT s.is_other_taxa AND (p.display_path IS NOT NULL OR p.thumb_path IS NOT NULL)
+     WHERE NOT s.is_other_taxa AND s.kind = 'species' AND (p.display_path IS NOT NULL OR p.thumb_path IS NOT NULL)
        AND NOT EXISTS (SELECT 1 FROM reference_photo_blocklist b WHERE b.photo_url = p.photo_url)
        AND (EXISTS (SELECT 1 FROM region_species rs WHERE rs.species_id = s.id)
             OR EXISTS (SELECT 1 FROM sea_zone_species z WHERE z.species_id = s.id))
