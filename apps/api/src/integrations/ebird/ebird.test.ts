@@ -126,4 +126,11 @@ describe("matchPhotos", () => {
     const [m] = matchPhotos([shot("2024-05-01T08:00:00")], [near, far]);
     expect(m).toMatchObject({ subId: "far", onList: true });
   });
+
+  it("finds a count just after midnight even when a date-only list starts that day", () => {
+    const dateOnly = list({ subId: "day", hasTime: false, startedAtMs: at("2024-05-02T00:00:00") });
+    const timed = list({ subId: "night", startedAtMs: at("2024-05-02T00:05:00") });
+    const [m] = matchPhotos([shot("2024-05-01T23:55:00")], [dateOnly, timed]);
+    expect(m).toMatchObject({ subId: "night" });
+  });
 });

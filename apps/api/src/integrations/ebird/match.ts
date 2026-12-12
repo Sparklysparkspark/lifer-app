@@ -44,15 +44,18 @@ function km(aLat: number, aLon: number, bLat: number, bLon: number): number {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+const opens = (c: MatchChecklist) => (c.hasTime ? c.startedAtMs - EDGE_MIN * MIN : c.startedAtMs);
+
 /** Every photo with the one checklist it fits best: on-list species first, then the nearest start. */
 export function matchPhotos(photos: MatchPhoto[], checklists: MatchChecklist[], offsetMinutes = 0): Match[] {
-  const sorted = [...checklists].sort((a, b) => a.startedAtMs - b.startedAtMs);
+  // By when each one's window opens, so the loop can stop at the first that opens after the photo.
+  const sorted = [...checklists].sort((a, b) => opens(a) - opens(b));
   const matches: Match[] = [];
   for (const photo of photos) {
     const t = photo.takenAtMs + offsetMinutes * MIN;
     let best: { c: MatchChecklist; onList: boolean; gap: number } | null = null;
     for (const c of sorted) {
-      const start = c.hasTime ? c.startedAtMs - EDGE_MIN * MIN : c.startedAtMs;
+      const start = opens(c);
       const end = c.hasTime
         ? c.startedAtMs + ((c.durationMin ?? DEFAULT_DURATION_MIN) + EDGE_MIN) * MIN
         : c.startedAtMs + DAY;
