@@ -46,8 +46,8 @@ export const STRIPPED_COLUMNS: Record<string, string[]> = {
   region_species: ["tier_explain"],
 };
 
-// Other Taxa species (species.is_other_taxa) are personal, per-install additions stored in the
-// shared catalog tables, so they and their rows never ship. The column linking each table to them.
+// Other Taxa species (species.is_other_taxa), hybrids and custom entries (species.kind) are personal,
+// per-install additions stored in the shared catalog tables, so they and their rows never ship. The column linking each table to them.
 export const OTHER_TAXA_COLUMN: Record<string, string> = {
   species: "id",
   species_reference_photos: "species_id",
@@ -124,7 +124,7 @@ async function copyCatalogTables(db: PoolClient): Promise<void> {
     const link = OTHER_TAXA_COLUMN[table];
     const neverListed = CHECKLIST_TABLES.has(table) ? ` OR s.scientific_name = '${HUMAN_SCIENTIFIC_NAME}'` : "";
     const where = link
-      ? `WHERE NOT EXISTS (SELECT 1 FROM public.species s WHERE s.id = t.${ident(link)} AND (s.is_other_taxa${neverListed}))`
+      ? `WHERE NOT EXISTS (SELECT 1 FROM public.species s WHERE s.id = t.${ident(link)} AND (s.is_other_taxa OR s.kind <> 'species'${neverListed}))`
       : "";
     await db.query(
       `CREATE TABLE ${SEED_SCHEMA}.${ident(table)} AS SELECT ${select} FROM public.${ident(table)} t ${where}`,

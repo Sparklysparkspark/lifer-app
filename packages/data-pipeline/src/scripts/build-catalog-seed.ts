@@ -77,7 +77,7 @@ async function writeGalleryEmbeddings(
     return null;
   }
   const modelVersion: string = picked;
-  const where = `ge.model_version = $1 AND NOT s.is_other_taxa`;
+  const where = `ge.model_version = $1 AND NOT s.is_other_taxa AND s.kind = 'species'`;
   const from = `${table} ge
     JOIN species_reference_photos p ON p.id = ge.reference_photo_id
     JOIN species s ON s.id = ge.species_id`;
@@ -145,7 +145,7 @@ async function writeSpeciesVectorAsset(
   const modelVersion: string = picked;
 
   const countRes = await pool.query<{ n: string }>(
-    `SELECT count(*) AS n FROM ${table} e JOIN species s ON s.id = e.species_id WHERE e.model_version = $1 AND NOT s.is_other_taxa`,
+    `SELECT count(*) AS n FROM ${table} e JOIN species s ON s.id = e.species_id WHERE e.model_version = $1 AND NOT s.is_other_taxa AND s.kind = 'species'`,
     [modelVersion],
   );
   const rowCount = Number(countRes.rows[0].n);
@@ -157,7 +157,7 @@ async function writeSpeciesVectorAsset(
     while (true) {
       const page = await pool.query<{ species_id: string; embedding: number[] }>(
         `SELECT e.species_id, e.embedding FROM ${table} e JOIN species s ON s.id = e.species_id
-         WHERE e.model_version = $1 AND NOT s.is_other_taxa AND e.species_id > $2
+         WHERE e.model_version = $1 AND NOT s.is_other_taxa AND s.kind = 'species' AND e.species_id > $2
          ORDER BY e.species_id LIMIT ${GALLERY_PAGE_SIZE}`,
         [modelVersion, after],
       );
@@ -192,9 +192,13 @@ async function main() {
 
   try {
     await createSeedExportSchema(pool);
-    const otherTaxa = await pool.query<{ n: string }>(`SELECT count(*) AS n FROM species WHERE is_other_taxa`);
+    const otherTaxa = await pool.query<{ n: string }>(
+      `SELECT count(*) AS n FROM species WHERE is_other_taxa OR kind <> 'species'`,
+    );
     if (Number(otherTaxa.rows[0].n) > 0)
-      console.log(`[build-catalog-seed] leaving out ${otherTaxa.rows[0].n} Other Taxa species and their rows`);
+      console.log(
+        `[build-catalog-seed] leaving out ${otherTaxa.rows[0].n} Other Taxa species, hybrids and custom entries, and their rows`,
+      );
     console.log(`[build-catalog-seed] dumping ${CATALOG_TABLES.length} tables with local paths stripped...`);
     await dumpSeedSchema(databaseUrl, outputPath, (m) => console.log(`[build-catalog-seed] ${m}`));
     const seedBytes = statSync(outputPath).size;

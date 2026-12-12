@@ -27,6 +27,7 @@ describe.skipIf(!url)("catalog seed export", () => {
   let regionId: string;
   let catalogId: string;
   let otherTaxaId: string;
+  let hybridId: string;
   let before: string;
 
   // Every source row the build could touch, as one comparable string.
@@ -47,14 +48,14 @@ describe.skipIf(!url)("catalog seed export", () => {
   beforeAll(async () => {
     regionId = (await db.query<{ id: string }>(`INSERT INTO regions (name) VALUES ('Zzseedland') RETURNING id`)).rows[0]
       .id;
-    const species = async (name: string, otherTaxa: boolean) => {
+    const species = async (name: string, otherTaxa: boolean, kind = "species") => {
       const id = (
         await db.query<{ id: string }>(
           `INSERT INTO species (gbif_key, scientific_name, taxon_class, is_other_taxa, reference_display_path,
-                                reference_thumb_path, photo_checked_at)
-           VALUES ((random() * 1e9)::int, $1, 'aves', $2, '/build/display/' || $3, '/build/thumb/' || $3, now())
+                                reference_thumb_path, photo_checked_at, kind)
+           VALUES ((random() * 1e9)::int, $1, 'aves', $2, '/build/display/' || $3, '/build/thumb/' || $3, now(), $4)
            RETURNING id`,
-          [name, otherTaxa, name],
+          [name, otherTaxa, name, kind],
         )
       ).rows[0].id;
       await db.query(
@@ -71,12 +72,14 @@ describe.skipIf(!url)("catalog seed export", () => {
     };
     catalogId = await species("Zzseed catalogus", false);
     otherTaxaId = await species("Zzseed personalis", true);
+    // A hybrid someone added is personal too, though not Other Taxa.
+    hybridId = await species("Zzseed x hybridus", false, "hybrid");
     before = await snapshot();
   });
 
   afterAll(async () => {
     await dropSeedExportSchema(db);
-    const ids = [catalogId, otherTaxaId].filter(Boolean);
+    const ids = [catalogId, otherTaxaId, hybridId].filter(Boolean);
     await db.query(`DELETE FROM region_species WHERE species_id = ANY($1)`, [ids]);
     await db.query(`DELETE FROM species_traits WHERE species_id = ANY($1)`, [ids]);
     await db.query(`DELETE FROM species_reference_photos WHERE species_id = ANY($1)`, [ids]);
@@ -90,7 +93,7 @@ describe.skipIf(!url)("catalog seed export", () => {
     await createSeedExportSchema(db);
 
     const species = await db.query(`SELECT * FROM ${SEED_SCHEMA}.species WHERE id = ANY($1)`, [
-      [catalogId, otherTaxaId],
+      [catalogId, otherTaxaId, hybridId],
     ]);
     expect(species.rows).toHaveLength(1);
     expect(species.rows[0]).toMatchObject({
@@ -121,7 +124,7 @@ describe.skipIf(!url)("catalog seed export", () => {
     );
     expect(listings.rows).toEqual([{ species_id: catalogId, tier_explain: null }]);
     const traits = await db.query(`SELECT species_id FROM ${SEED_SCHEMA}.species_traits WHERE species_id = ANY($1)`, [
-      [catalogId, otherTaxaId],
+      [catalogId, otherTaxaId, hybridId],
     ]);
     expect(traits.rows).toEqual([{ species_id: catalogId }]);
 

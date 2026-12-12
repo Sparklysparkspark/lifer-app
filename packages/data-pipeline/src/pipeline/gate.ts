@@ -156,13 +156,13 @@ async function checkCoverage(report: GateReport, index: PackIndex) {
 async function checkOtherTaxa(report: GateReport, index: PackIndex) {
   const names = new Set(index.packs.flatMap((p) => p.scientificNames));
   const res = await pool.query<{ scientific_name: string }>(
-    `SELECT scientific_name FROM species WHERE is_other_taxa AND scientific_name = ANY($1)`,
+    `SELECT scientific_name FROM species WHERE (is_other_taxa OR kind <> 'species') AND scientific_name = ANY($1)`,
     [[...names]],
   );
   // An Other Taxa species can share a name with a catalog one; only a name with no catalog
   // species is certainly a personal addition leaking into a pack.
   const catalogToo = await pool.query<{ scientific_name: string }>(
-    `SELECT scientific_name FROM species WHERE NOT is_other_taxa AND scientific_name = ANY($1)`,
+    `SELECT scientific_name FROM species WHERE NOT is_other_taxa AND kind = 'species' AND scientific_name = ANY($1)`,
     [res.rows.map((r) => r.scientific_name)],
   );
   const shared = new Set(catalogToo.rows.map((r) => r.scientific_name));

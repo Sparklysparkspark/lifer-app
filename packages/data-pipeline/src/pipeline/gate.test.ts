@@ -46,10 +46,10 @@ vi.mock("../db.js", () => ({
       if (sql.includes("GROUP BY inat_taxon_id")) return { rows: [db.sharedInat] };
       if (sql.includes("array_agg(DISTINCT s.taxon_class)")) return { rows: db.coverage };
       const names = (params[0] ?? []) as string[];
-      if (sql.includes("WHERE is_other_taxa AND")) {
+      if (sql.includes("WHERE (is_other_taxa OR kind <> 'species') AND")) {
         return { rows: db.otherTaxa.filter((n) => names.includes(n)).map((n) => ({ scientific_name: n })) };
       }
-      if (sql.includes("WHERE NOT is_other_taxa AND")) {
+      if (sql.includes("WHERE NOT is_other_taxa AND kind = 'species' AND")) {
         return { rows: db.catalogNames.filter((n) => names.includes(n)).map((n) => ({ scientific_name: n })) };
       }
       throw new Error(`unexpected query: ${sql}`);
