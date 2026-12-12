@@ -72,10 +72,11 @@ describe("runOsascript", () => {
       const cb = a.at(-1);
       if (typeof cb === "function") cb(null, "1\n", "");
     });
-    await runOsascript(SET_KEYWORDS_SCRIPT, ["ID/1", "0", 'Bald "Eagle"']);
+    await runOsascript(SET_KEYWORDS_SCRIPT, ["-e x.jpg", "0", 'Bald "Eagle"']);
     const [cmd, args] = execFile.mock.calls.find((c) => c[0] === "/usr/bin/osascript")!;
     expect(cmd).toBe("/usr/bin/osascript");
-    expect(args).toEqual(["-e", SET_KEYWORDS_SCRIPT, "ID/1", "0", 'Bald "Eagle"']);
+    // "--" ends osascript's options, or a name starting with "-" would be read as one.
+    expect(args).toEqual(["-e", SET_KEYWORDS_SCRIPT, "--", "-e x.jpg", "0", 'Bald "Eagle"']);
     expect(SET_KEYWORDS_SCRIPT).not.toContain("Eagle");
   });
 

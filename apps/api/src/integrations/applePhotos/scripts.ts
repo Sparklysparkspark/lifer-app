@@ -145,7 +145,8 @@ export function runOsascript(script: string, args: string[], signal?: AbortSigna
   return new Promise((resolve, reject) => {
     execFile(
       "/usr/bin/osascript",
-      ["-e", script, ...args],
+      // "--" so a file name starting with "-" isn't read as an osascript option.
+      ["-e", script, "--", ...args],
       { timeout: 5 * 60_000, maxBuffer: 16 * 1024 * 1024, signal },
       (err, stdout, stderr) => {
         if (err) reject(toError(String(stderr || err.message)));
