@@ -49,6 +49,9 @@ const encounterKey = (e: Encounter) => e.captureIds[0] ?? e.speciesId;
 // A confirm or "file as" waits this long for Undo before it's sent: as long as its toast stays.
 const UNDO_MS = 8000;
 
+// Leaving the page, every request starts now: later ones in a queue would never run.
+const atOnce = (opts: RequestInit | undefined, limit: number) => (opts?.keepalive ? Infinity : limit);
+
 const pickIndex = (ev: KeyboardEvent) => KEYMAP.reviewPick.chords.findIndex((c) => matchesChord(ev, c));
 
 function section(e: Encounter): "lifers" | "leastSure" | "rest" {
@@ -157,24 +160,37 @@ export default function ReviewPage() {
     setConfirmedExtra((n) => n + (done ? e.captureIds.length : -e.captureIds.length));
   }, []);
 
-  // Each decision moves on at once and is sent once its Undo has passed (or the page is left).
-  const pending = useRef(new Map<string, () => Promise<unknown>>());
+  // Each decision moves on at once and is sent once its Undo has passed, or the page is left,
+  // closed or reloaded (keepalive, so the request outlives the page).
+  const pending = useRef(new Map<string, (opts?: RequestInit) => Promise<unknown>>());
   useEffect(() => {
     const all = pending.current;
-    return () => all.forEach((send) => void send());
+    const leave = () => all.forEach((send) => void send({ keepalive: true }));
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      all.forEach((send) => void send());
+    };
   }, []);
+  const flushPending = useCallback(() => Promise.all([...pending.current.values()].map((send) => send())), []);
   const decide = useCallback(
-    (key: string, mark: (done: boolean) => void, message: string, run: () => Promise<unknown>) => {
+    (key: string, mark: (done: boolean) => void, message: string, run: (opts?: RequestInit) => Promise<unknown>) => {
+      // Decided again while the first is pending (it came back on a reload): send that one now.
+      void pending.current.get(key)?.();
       mark(true);
-      const send = () => {
+      const send = (opts?: RequestInit) => {
         clearTimeout(timer);
         pending.current.delete(key);
-        return run().finally(refreshReviewCount);
+        return run(opts).finally(refreshReviewCount);
       };
       const timer = setTimeout(() => void send(), UNDO_MS);
       pending.current.set(key, send);
       const undo = () => {
-        if (!pending.current.has(key)) return;
+        // Sent early to load the next ones, or because another failed.
+        if (!pending.current.has(key)) {
+          toast.info(t("review.alreadySent"));
+          return;
+        }
         clearTimeout(timer);
         pending.current.delete(key);
         mark(false);
@@ -184,7 +200,7 @@ export default function ReviewPage() {
     [toast, t],
   );
   const decideSighting = useCallback(
-    (e: Encounter, message: string, run: () => Promise<unknown>) =>
+    (e: Encounter, message: string, run: (opts?: RequestInit) => Promise<unknown>) =>
       decide(encounterKey(e), (done) => settle(e, done), message, run),
     [decide, settle],
   );
@@ -198,35 +214,33 @@ export default function ReviewPage() {
           formatted: formatNumber(e.captureIds.length),
           name: name({ commonName: e.commonName, scientificName: e.scientificName }),
         }),
-        () =>
-          api.post("/identifications/confirm", { captureIds: e.captureIds }).catch(() => {
+        (opts) =>
+          api.post("/identifications/confirm", { captureIds: e.captureIds }, opts).catch(() => {
             toast.error(t("review.confirmFailed"));
-            load();
+            void flushPending().then(load);
           }),
       ),
-    [decideSighting, name, toast, t, load],
+    [decideSighting, name, toast, t, load, flushPending],
   );
 
   // Another species for the whole encounter: a suggestion, or any species picked by hand.
   const fileAs = useCallback(
     (e: Encounter, speciesId: string, label: string) =>
-      decideSighting(e, t("review.filedAs", { count: e.captureIds.length, name: label }), () =>
-        mapWithConcurrency(e.captureIds, 4, (id) =>
-          api.patch(apiPath("/captures/{id}/reassign", { id }), { speciesId }),
+      decideSighting(e, t("review.filedAs", { count: e.captureIds.length, name: label }), (opts) =>
+        mapWithConcurrency(e.captureIds, atOnce(opts, 4), (id) =>
+          api.patch(apiPath("/captures/{id}/reassign", { id }), { speciesId }, opts),
         ).catch(() => {
           toast.error(t("review.fileFailed", { name: label }));
-          load();
+          void flushPending().then(load);
         }),
       ),
-    [decideSighting, toast, t, load],
+    [decideSighting, toast, t, load, flushPending],
   );
   const fileAsSuggestion = useCallback(
     (e: Encounter, s: Suggestion) =>
       fileAs(e, s.id, name({ commonName: s.common_name, scientificName: s.scientific_name })),
     [fileAs, name],
   );
-
-  const flushPending = useCallback(() => Promise.all([...pending.current.values()].map((send) => send())), []);
 
   // A set-aside photo, or every loaded one like it in its folder: imported as a species, or ignored.
   const markFiles = useCallback(
@@ -255,14 +269,18 @@ export default function ReviewPage() {
         `files:${some[0].id}`,
         markFiles(some),
         t("settings.reimport.review.imported", { count: some.length, species }),
-        () =>
+        (opts) =>
           (option.kind === "species"
-            ? api.post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id })
-            : api.post("/library/reimport/assign", {
-                contentHashes: some.map((f) => f.contentHash),
-                inatTaxonId: option.suggestion.inatTaxonId,
-                scientificName: option.suggestion.scientificName,
-              })
+            ? api.post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id }, opts)
+            : api.post(
+                "/library/reimport/assign",
+                {
+                  contentHashes: some.map((f) => f.contentHash),
+                  inatTaxonId: option.suggestion.inatTaxonId,
+                  scientificName: option.suggestion.scientificName,
+                },
+                opts,
+              )
           ).catch((err: unknown) => failedFiles(err, t("settings.reimport.review.importFailed"))),
       );
     },
@@ -270,13 +288,20 @@ export default function ReviewPage() {
   );
   const ignoreFiles = useCallback(
     (some: SetAsideFile[]) =>
-      decide(`files:${some[0].id}`, markFiles(some), t("review.setAside.ignored", { count: some.length }), async () => {
-        try {
-          for (const f of some) await api.post("/library/ignore", { contentHash: f.contentHash });
-        } catch (err) {
-          failedFiles(err, t("settings.reimport.review.ignoreFailed"));
-        }
-      }),
+      decide(
+        `files:${some[0].id}`,
+        markFiles(some),
+        t("review.setAside.ignored", { count: some.length }),
+        async (opts) => {
+          try {
+            await mapWithConcurrency(some, atOnce(opts, 1), (f) =>
+              api.post("/library/ignore", { contentHash: f.contentHash }, opts),
+            );
+          } catch (err) {
+            failedFiles(err, t("settings.reimport.review.ignoreFailed"));
+          }
+        },
+      ),
     [decide, markFiles, failedFiles, t],
   );
 

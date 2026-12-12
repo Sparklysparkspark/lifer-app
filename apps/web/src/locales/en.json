@@ -5624,6 +5624,7 @@
     "notSure": "Not sure",
     "keys": "{confirm} confirms, 1 to 5 choose, {notSure} skips. Sighting {position} of {total}.",
     "confirmFailed": "Couldn't confirm those photos. Try again.",
+    "alreadySent": "Already saved, too late to undo.",
     "confirmed": "{count, plural, one {Confirmed # photo as {name}} other {Confirmed {formatted} photos as {name}}}",
     "otherSpecies": "Another species",
     "filedAs": "Filed {count, plural, one {# photo} other {# photos}} as {name}",

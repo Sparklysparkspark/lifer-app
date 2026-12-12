@@ -37,6 +37,11 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
+// Browsers refuse keepalive once bodies in flight pass 64 KB in all; past that a request goes as a
+// plain one, which may not outlive the page.
+const KEEPALIVE_BYTES = 64 * 1024;
+let keepaliveInFlight = 0;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   // Only claim JSON when there is a body: Fastify rejects an empty body with a JSON content-type.
   const isJsonBody = typeof options.body === "string";
@@ -46,15 +51,24 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isGet = (options.method ?? "GET") === "GET";
   const kept = isGet && !headers.has("If-None-Match") ? taggedAnswer(path) : null;
   if (kept) headers.set("If-None-Match", kept.etag);
+  const bytes = options.keepalive && isJsonBody ? new TextEncoder().encode(options.body as string).length : 0;
+  const keepalive = !!options.keepalive && keepaliveInFlight + bytes <= KEEPALIVE_BYTES;
+  if (keepalive) keepaliveInFlight += bytes;
   const send = () =>
     fetch(`${BASE}${path}`, {
       // BASE is relative, so requests are always same-origin. "include" adds heavy per-request overhead
       // in WKWebView.
       credentials: "same-origin",
       ...options,
+      keepalive,
       headers,
     });
-  let res = await send();
+  let res: Response;
+  try {
+    res = await send();
+  } finally {
+    if (keepalive) keepaliveInFlight -= bytes;
+  }
   // An import's checks and imports wait out the server's rate limit instead of failing. Only under
   // /uploads, whose only 429 is that limit (refused before handling, so resending is safe).
   for (let waits = 0; res.status === 429 && path.startsWith("/uploads") && waits < MAX_RATE_LIMIT_WAITS; waits++) {

@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const get = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
+// Calls without request options read as the plain (path, body) they are.
+const bare = (a: unknown[]) => (a.length > 2 && a.at(-1) === undefined ? a.slice(0, -1) : a);
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: {
     get: (...a: unknown[]) => get(...a),
-    post: (...a: unknown[]) => post(...a),
-    patch: (...a: unknown[]) => patch(...a),
+    post: (...a: unknown[]) => post(...bare(a)),
+    patch: (...a: unknown[]) => patch(...bare(a)),
   },
 }));
 vi.mock("../hooks/useReviewCount", () => ({
@@ -217,5 +219,39 @@ describe("ReviewPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm 1 photo" }));
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/identifications/confirm", { captureIds: ["cap-a"] }));
     await vi.waitFor(() => expect(get.mock.calls.filter((c) => c[0] === "/identifications/suggested")).toHaveLength(2));
+    // Already sent, so Undo says so instead of quietly doing nothing.
+    act(() => lastToastUndo()());
+    expect(toast.info).toHaveBeenCalledWith("Already saved, too late to undo.");
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed send sends the other pending decisions once before reloading", async () => {
+    encounters = [encounter("a", "Osprey"), encounter("b", "Merlin"), encounter("c", "Kestrel")];
+    renderPage();
+    const first = await screen.findByRole("button", { name: "Confirm 1 photo" });
+    vi.useFakeTimers();
+    post.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(first);
+    await act(async () => void vi.advanceTimersByTime(4000));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm 1 photo" }));
+    await act(async () => void vi.advanceTimersByTime(4000));
+    expect(toast.error).toHaveBeenCalledWith("Couldn't confirm those photos. Try again.");
+    const sentB = () => post.mock.calls.filter((c) => c[1].captureIds[0] === "cap-b");
+    expect(sentB()).toHaveLength(1);
+    const reloads = get.mock.calls
+      .map((c, i) => [c[0], get.mock.invocationCallOrder[i]] as const)
+      .filter(([path]) => path === "/identifications/suggested");
+    expect(reloads).toHaveLength(2);
+    expect(post.mock.invocationCallOrder[1]).toBeLessThan(reloads[1][1]);
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(sentB()).toHaveLength(1);
+  });
+
+  it("sends what's waiting for Undo when the page is closed or reloaded", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm 1 photo" }));
+    expect(post).not.toHaveBeenCalled();
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(post).toHaveBeenCalledWith("/identifications/confirm", { captureIds: ["cap-a"] }, { keepalive: true });
   });
 });
