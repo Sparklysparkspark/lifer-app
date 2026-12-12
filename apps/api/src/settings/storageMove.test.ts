@@ -497,3 +497,27 @@ describe("storage routes", () => {
     expect(settings.written.at(-1)).toEqual({ migration: { from, to } });
   });
 });
+
+describe("while the library moves", () => {
+  it("refuses changes but keeps reading, sign-in and the move's own routes", async () => {
+    const { libraryMoveGate } = await import("./storageMove.js");
+    const { runningJobNames } = await import("../lib/job.js");
+    const app = Fastify();
+    app.addHook("onRequest", libraryMoveGate);
+    for (const url of ["/api/captures/x", "/api/auth/logout", "/api/settings/storage"]) {
+      app.get(url, async () => ({ ok: true }));
+      app.post(url, async () => ({ ok: true }));
+    }
+    const status = async (method: "GET" | "POST", url: string) => (await app.inject({ method, url })).statusCode;
+    runningJobNames.add("storage-move");
+    try {
+      expect(await status("POST", "/api/captures/x")).toBe(409);
+      expect(await status("GET", "/api/captures/x")).toBe(200);
+      expect(await status("POST", "/api/auth/logout")).toBe(200);
+      expect(await status("POST", "/api/settings/storage")).toBe(200);
+    } finally {
+      runningJobNames.delete("storage-move");
+      await app.close();
+    }
+  });
+});

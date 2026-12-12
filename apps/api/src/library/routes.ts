@@ -1,5 +1,6 @@
 // Library reimport. Reading every file's EXIF and rebuilding derivatives takes minutes, so it's a
 // single background job the client polls.
+import { libraryMoving } from "../settings/storageMove.js";
 import { CULL_MARKS_OPTIONS, idleJobStatus, outermostFolders, type CullMarksOption } from "@lifer/shared";
 import { randomUUID } from "node:crypto";
 import { cp, rm, stat } from "node:fs/promises";
@@ -171,7 +172,7 @@ let appImport: AppImport | null = null;
 /** Still the latest scan's: false once any other scan has started since. */
 export const isCurrentAppImport = (app: AppImport) => appImport === app;
 /** A library move rewrites paths under a scan's feet: imports wait for it. */
-export const libraryMoving = () => runningJobNames.has("storage-move");
+export { libraryMoving };
 // Whose scan the shared job belongs to. A server can have several accounts; only the one that
 // started it may see its unmatched files (and their previews), cancel it, or ignore from it.
 let jobUserId: string | null = null;

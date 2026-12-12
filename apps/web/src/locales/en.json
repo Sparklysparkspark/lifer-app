@@ -791,6 +791,8 @@
       "reorganize_failed": "Couldn't reorganize your originals",
       "storage_move_failed": "Couldn't move this library",
       "folder_not_empty": "That folder already has files in it. Merge your library into it, or choose an empty folder.",
+      "library_moving": "Your library is being moved. Try again once the move is done and Lifer has restarted.",
+      "plugin_id_taken": "Another connected app already uses this app's id. Revoke it in Settings > Integrations > Connected apps first.",
       "undo_expired": "That can no longer be undone",
       "suggestion_failed": "Couldn't suggest a species for this file",
       "server_only": "Immich works with a Lifer server, not the desktop app",

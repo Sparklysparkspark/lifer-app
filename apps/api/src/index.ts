@@ -22,6 +22,7 @@ import {
 } from "@lifer/core/config.js";
 import { desktopRequestGate } from "./auth/desktopGate.js";
 import { recoverInterruptedStorageMigration } from "./settings/routes.js";
+import { libraryMoveGate } from "./settings/storageMove.js";
 import { apiRoutes, apiVersionAlias } from "./apiRoutes.js";
 import { Type } from "typebox";
 import { installSchemas, replyToValidationError } from "./lib/schema.js";
@@ -191,6 +192,8 @@ app.addHook("onRequest", async (request, reply) => {
     return reply.code(403).send({ error: "Cross-site request blocked" });
   }
 });
+
+app.addHook("onRequest", libraryMoveGate);
 
 // Every error response is { error: string, code?: string } (see integrations/openapi.ts).
 // File permission errors (macOS folder access) get one actionable message for every route.

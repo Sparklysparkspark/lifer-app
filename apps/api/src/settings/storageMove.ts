@@ -1,7 +1,8 @@
+import { runningJobNames } from "../lib/job.js";
 import { dirSizeBytes, ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { mkdir, opendir, stat } from "node:fs/promises";
 import path from "node:path";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
 import { Type } from "typebox";
 import { withTransaction } from "@lifer/core/db.js";
@@ -41,6 +42,25 @@ interface StorageMoveResult {
 
 // Rename when possible (same volume, instant); otherwise copy then delete. Async throughout so a
 // large copy never blocks the event loop.
+// Until Lifer restarts after a move it still writes to the old folder, so changes wait from the
+// move's start to the restart.
+let awaitingRestart = false;
+export const libraryMoving = (): boolean => awaitingRestart || runningJobNames.has("storage-move");
+
+// While the library moves, nothing may write to it: reading and the move's own routes still work.
+const STILL_ALLOWED_WHILE_MOVING = /^\/api(\/v1)?\/(auth|settings\/storage)(\/|\?|$)/;
+export async function libraryMoveGate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method) || !libraryMoving()) return;
+  if (STILL_ALLOWED_WHILE_MOVING.test(request.url)) return;
+  return reply.code(409).send({
+    error: "Your library is being moved. Try again once the move is done and Lifer has restarted.",
+    code: "library_moving",
+  });
+}
+
+// Jobs that move or write library files: a move waits for them, or it would copy a half-moved tree.
+const FILE_JOBS = /^(trip-|library-reimport|reorganize-originals|refile-originals|apply-file-writing)/;
+
 export async function moveDirectoryContents(oldDir: string, newDir: string, onCopied?: () => void): Promise<void> {
   await mkdir(path.dirname(newDir), { recursive: true });
   try {
@@ -229,6 +249,7 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
     }
 
     writeLocalSettings({ dataDir, migration: undefined });
+    awaitingRestart = true;
     return { dataDir, previousDataDir: oldDir, filesMoved: hadExistingContent, restartRequired: true };
   }
 
@@ -274,6 +295,11 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         });
       }
 
+      if ([...runningJobNames].some((name) => FILE_JOBS.test(name))) {
+        return reply
+          .code(409)
+          .send({ error: "Wait for Lifer to finish moving or importing files, then move the library" });
+      }
       const oldDir = DATA_DIR;
       const hadExistingContent = await hasEntries(oldDir);
       const oldMissing = await stat(oldDir).then(
