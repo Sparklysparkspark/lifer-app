@@ -1186,7 +1186,9 @@
       "addToAlbumFailed": "Couldn't add those photos to the album",
       "reassignFailed": "Couldn't reassign this photo",
       "reassignSomeFailed": "{failed, number} of {count, plural, one {# photo} other {# photos}} couldn't be reassigned",
-      "trashed": "{count, plural, one {Moved to Trash} other {Moved # to Trash}}"
+      "trashed": "{count, plural, one {Moved to Trash} other {Moved # to Trash}}",
+      "regionFailed": "Couldn't set the region",
+      "regionUndoFailed": "Couldn't put the old regions back"
     }
   },
   "mapRegion": {

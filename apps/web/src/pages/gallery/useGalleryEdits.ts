@@ -409,7 +409,7 @@ export function useGalleryEdits({
       const undo =
         !label && ids.every((id) => previous.has(id))
           ? {
-              label: "Undo",
+              label: t("common.undo"),
               onClick: () =>
                 void Promise.all(
                   [...byPrevious].map(async ([prev, captureIds]) => {
@@ -420,7 +420,7 @@ export function useGalleryEdits({
                       });
                   }),
                 )
-                  .catch((err) => toast.error(errorMessage(err, "Couldn't put the old regions back")))
+                  .catch((err) => toast.error(errorMessage(err, t("gallery.edits.regionUndoFailed"))))
                   .finally(() => loadRef.current({ keepLoaded: true })),
             }
           : null;
@@ -429,7 +429,7 @@ export function useGalleryEdits({
         actions: undo ? [undo] : [],
       });
     } catch (err) {
-      toast.error(errorMessage(err, "Couldn't set the region"));
+      toast.error(errorMessage(err, t("gallery.edits.regionFailed")));
       // Earlier chunks did go.
       if (updated > 0) load({ keepLoaded: true });
     } finally {

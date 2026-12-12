@@ -345,7 +345,6 @@ export default tseslint.config(
               "invoke",
               "replace",
               "[a-zA-Z]+\\.(cancel|start|post)",
-              "resolveDuplicate",
               "updateParams?",
               "goBack",
               "([a-zA-Z]+\\.)?clearScope",
