@@ -5948,6 +5948,7 @@
     "where": {
       "library": "Library",
       "liferOriginals": "Lifer Originals",
+      "chooseFolder": "Choose a folder…",
       "unknownDrive": "Removed drive",
       "drives": "{count, plural, other {# drives}}"
     },

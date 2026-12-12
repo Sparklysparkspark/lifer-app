@@ -24,6 +24,7 @@ import { useStorageVolumes, type StorageVolume } from "../../hooks/useStorageVol
 import { errorMessage } from "../../lib/errorMessage";
 import { formatBytes } from "../../lib/format";
 import { matches } from "../../lib/keymap";
+import { pickFolderNative } from "../../lib/pickFolderNative";
 import {
   FILING_KIND_ORDER,
   KIND_HINT,
@@ -131,6 +132,10 @@ function KindRow({
   function chooseWhere(value: string) {
     if (value === "same") return onChange(null);
     if (value === "rule" || value === "drives") return;
+    if (value === "choose")
+      return void pickFolderNative(rule.folder ?? undefined).then((folder) => {
+        if (folder) onChange({ ...rule, volumeIds: [], folder });
+      });
     const volumeIds = value.startsWith("vol:") ? [value.slice(4)] : [];
     onChange({ ...rule, volumeIds, folder: null });
   }
@@ -166,6 +171,7 @@ function KindRow({
               {v.label}
             </option>
           ))}
+          {window.liferSetup && <option value="choose">{t("filing.where.chooseFolder")}</option>}
         </Select>
       }
     >

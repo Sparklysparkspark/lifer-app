@@ -18,6 +18,12 @@ vi.mock("../api/client", async (importOriginal) => ({
   },
 }));
 
+const pickFolderNative = vi.fn();
+vi.mock("../lib/pickFolderNative", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/pickFolderNative")>()),
+  pickFolderNative: (...a: unknown[]) => pickFolderNative(...a),
+}));
+
 // The downloads page itself loads the pack picker and its map; only its place in Settings is tested here.
 vi.mock("./settings/RegionsSettings", () => ({ default: () => <h2>Species downloads</h2> }));
 const { default: SettingsPage } = await import("./SettingsPage");
@@ -229,6 +235,30 @@ describe("SettingsPage", () => {
     ).toBeTruthy();
     fireEvent.change(raws, { target: { value: "same" } });
     expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", { edit: EDIT_RULE });
+  });
+
+  it("files edits in a folder chosen on this computer, and a cancelled pick changes nothing", async () => {
+    serve(settings);
+    put.mockImplementation((_path: string, body: unknown) => Promise.resolve({ filingRules: body }));
+    window.liferSetup = {} as typeof window.liferSetup;
+    try {
+      renderAt("/settings/library");
+      const edits = await screen.findByRole("combobox", { name: "Where Edits go" });
+      pickFolderNative.mockResolvedValueOnce(null);
+      fireEvent.change(edits, { target: { value: "choose" } });
+      await waitFor(() => expect(pickFolderNative).toHaveBeenCalledTimes(1));
+      expect(put).not.toHaveBeenCalled();
+
+      pickFolderNative.mockResolvedValueOnce("/Users/me/Pictures/Wildlife");
+      fireEvent.change(edits, { target: { value: "choose" } });
+      await waitFor(() =>
+        expect(put).toHaveBeenLastCalledWith("/settings/filing-rules", {
+          edit: { ...EDIT_RULE, folder: "/Users/me/Pictures/Wildlife" },
+        }),
+      );
+    } finally {
+      delete window.liferSetup;
+    }
   });
 
   it("files RAWs on several drives, filled in turn or copied to each, with each drive's free space", async () => {
