@@ -9,7 +9,13 @@ import { isWithin } from "@lifer/core/lib/pathContainment.js";
 import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
 import { Nullable, replies, withSchemas } from "../lib/schema.js";
-import { folderImportProgress, startFolderImport } from "../library/routes.js";
+import {
+  folderImportProgress,
+  isCurrentAppImport,
+  libraryMoving,
+  startFolderImport,
+  type AppImport,
+} from "../library/routes.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { identifyRoutes } from "./identifyRoutes.js";
 
@@ -70,6 +76,8 @@ let currentRun = 0;
 let currentFolder = "";
 // The latest run's final answer, kept once seen so a scan started after it never replaces it.
 let ended: Static<typeof Progress> | null = null;
+// The latest run's scan: once another scan has replaced it, its progress is no longer this run's.
+let currentImport: AppImport | null = null;
 
 export async function folderImportRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -105,9 +113,10 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       const known =
         isWithin(path.resolve(ORIGINALS_DIR), dir) || (await tagWithRegisteredVolume(userId, dir)).volumeId !== null;
       const mode = request.body.mode === "in-place" && known ? "in-place" : "copy";
-      if (!startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null)) {
-        return reply.code(409).send({ error: "An import is already running." });
-      }
+      if (libraryMoving()) return reply.code(409).send({ error: "Wait for the library move to finish." });
+      const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
+      if (!started) return reply.code(409).send({ error: "An import is already running." });
+      currentImport = started;
       currentRun++;
       currentFolder = folder;
       ended = null;
@@ -164,6 +173,9 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
     async (request, reply) => {
       if (request.params.id !== String(currentRun)) return reply.code(404).send({ error: "No such import." });
       if (ended) return ended;
+      // Another scan started before this one's end was seen: its counts aren't this import's.
+      if (!currentImport || !isCurrentAppImport(currentImport))
+        return reply.code(404).send({ error: "No such import." });
       const { filed, ...progress } = { filed: undefined, ...folderImportProgress(request.user!.id) };
       if (!filed) return progress;
       const files = filed.map((f) => ({ path: path.join(currentFolder, f.relativePath), captureId: f.captureId }));

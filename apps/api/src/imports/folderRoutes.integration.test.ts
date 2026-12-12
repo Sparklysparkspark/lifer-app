@@ -89,6 +89,29 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
     expect((await job(id)).json()).toEqual(status);
   });
 
+  it("answers 404 once another scan started before the app saw its import end", async () => {
+    const { startWatchedFolderScan, folderImportProgress } = await import("../library/routes.js");
+    while (folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+    const res = await post({ path: path.join(outside, "empty"), mode: "copy" });
+    expect(res.statusCode).toBe(202);
+    const { id } = res.json() as { id: string };
+    while (folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+    expect(startWatchedFolderScan(userId, outside)).toBe(true);
+    expect((await job(id)).statusCode).toBe(404);
+    while (folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+  });
+
+  it("waits for a library move to finish", async () => {
+    const { runningJobNames } = await import("../lib/job.js");
+    runningJobNames.add("storage-move");
+    try {
+      const res = await post({ path: path.join(outside, "empty"), mode: "copy" });
+      expect([res.statusCode, res.json()]).toEqual([409, { error: "Wait for the library move to finish." }]);
+    } finally {
+      runningJobNames.delete("storage-move");
+    }
+  });
+
   it("leaves files in place inside the Lifer library", async () => {
     const inside = path.join(dataDir, "Photos from a card");
     mkdirSync(inside, { recursive: true });

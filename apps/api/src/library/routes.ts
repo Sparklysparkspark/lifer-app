@@ -162,12 +162,16 @@ function setPaused(paused: boolean): void {
 
 /** A connected app's folder import: the key that asked, and each file filed or already in Lifer
  *  with its capture, relative to the folder. */
-interface AppImport {
+export interface AppImport {
   keyId: string | null;
   filed: { relativePath: string; captureId: string }[];
 }
 // The current scan's, when a connected app started it.
 let appImport: AppImport | null = null;
+/** Still the latest scan's: false once any other scan has started since. */
+export const isCurrentAppImport = (app: AppImport) => appImport === app;
+/** A library move rewrites paths under a scan's feet: imports wait for it. */
+export const libraryMoving = () => runningJobNames.has("storage-move");
 // Whose scan the shared job belongs to. A server can have several accounts; only the one that
 // started it may see its unmatched files (and their previews), cancel it, or ignore from it.
 let jobUserId: string | null = null;
@@ -685,7 +689,7 @@ async function queuedInPlace(userId: string): Promise<string[]> {
 }
 
 async function nextInPlace(): Promise<boolean> {
-  if (reimportJob.status.running) return true;
+  if (reimportJob.status.running || libraryMoving()) return true;
   if (inPlaceScanning) {
     await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [
       inPlaceScanning.userId,
@@ -772,9 +776,14 @@ const COPIED_EXTENSIONS = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_E
 /** A folder import a connected app asked for: files stay where they are (`copy` false) or a copy is
  *  staged in the library and filed by species. `keyId` is the app's key, recorded on new captures.
  *  Returns false while another scan runs. */
-export function startFolderImport(userId: string, folder: string, copy: boolean, keyId: string | null): boolean {
+export function startFolderImport(
+  userId: string,
+  folder: string,
+  copy: boolean,
+  keyId: string | null,
+): AppImport | null {
   const app: AppImport = { keyId, filed: [] };
-  if (!copy) return startScan(userId, folder, null, false, true, "skip", app);
+  if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
   const staged = path.join(ORIGINALS_DIR, "Imported by apps", `${path.basename(folder)} ${Date.now()}`);
   const started = reimportJob.start(async (ctx) => {
     ctx.update({ phase: "copying", currentItem: path.basename(folder) });
@@ -798,11 +807,11 @@ export function startFolderImport(userId: string, folder: string, copy: boolean,
     }
     return runReimportJob(ctx, userId, [staged], null, true, true, "skip", app);
   }, freshExtra());
-  if (!started) return false;
+  if (!started) return null;
   appImport = app;
   jobUserId = userId;
   track(userId, [folder], { kind: "library", params: null });
-  return true;
+  return app;
 }
 
 /** The progress of the current scan, for the owner only. `filed` (folder-relative) once it ends. */
@@ -969,6 +978,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
+      if (libraryMoving()) return reply.code(409).send({ error: "Wait for the library move to finish" });
       if (reimportJob.status.running) return reply.code(409).send({ error: "A reimport is already running" });
       const userId = request.user!.id;
 
