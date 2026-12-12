@@ -250,12 +250,13 @@ export function useGalleryEdits({
       ? {
           label: t("common.undo"),
           onClick: () =>
-            void Promise.allSettled(
-              moved.map((m) =>
-                api.patch(apiPath("/captures/{id}/reassign", { id: m.captureId }), { speciesId: m.from! }),
+            void mapWithConcurrency(moved, 6, (m) =>
+              api.patch(apiPath("/captures/{id}/reassign", { id: m.captureId }), { speciesId: m.from! }).then(
+                () => true,
+                () => false,
               ),
             ).then((results) => {
-              if (results.some((r) => r.status === "rejected")) toast.error(t("gallery.edits.moveBackFailed"));
+              if (results.includes(false)) toast.error(t("gallery.edits.moveBackFailed"));
               loadRef.current({ keepLoaded: true });
             }),
         }
@@ -349,21 +350,24 @@ export function useGalleryEdits({
     );
   }
 
-  // No batch endpoint: one PATCH per selected photo.
+  // No batch endpoint: one PATCH per selected photo, a few at a time.
   async function reassignSelected(to: SpeciesResult) {
     setBatchReassigning(true);
     setReassignError(null);
     const ids = [...selectedCaptureIds];
     const fromById = new Map((items ?? []).map((it) => [it.captureId, it.speciesId]));
     try {
-      const results = await Promise.allSettled(
-        ids.map((captureId) => api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId: to.id })),
+      const results = await mapWithConcurrency(ids, 6, (captureId) =>
+        api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId: to.id }).then(
+          () => true,
+          () => false,
+        ),
       );
-      const failed = results.filter((r) => r.status === "rejected").length;
+      const failed = results.filter((ok) => !ok).length;
       if (failed > 0) setReassignError(t("gallery.edits.reassignSomeFailed", { failed, count: results.length }));
       exitSelectMode();
       load({ keepLoaded: true });
-      const moved = ids.filter((_, i) => results[i].status === "fulfilled");
+      const moved = ids.filter((_, i) => results[i]);
       if (moved.length > 0)
         showMoved(
           moved.map((captureId) => ({ captureId, from: fromById.get(captureId) })),
@@ -381,12 +385,16 @@ export function useGalleryEdits({
     // Left blank, each photo keeps its own place name.
     const label = locationLabel.trim();
     setSettingRegion(true);
+    let updated = 0;
     try {
-      const res = await api.post("/captures/location", {
-        captureIds: ids,
-        regionId,
-        ...(label && { locationLabel: label }),
-      });
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const part = await api.post("/captures/location", {
+          captureIds: ids.slice(i, i + CHUNK),
+          regionId,
+          ...(label && { locationLabel: label }),
+        });
+        updated += part.updated;
+      }
       exitSelectMode();
       load({ keepLoaded: true });
       // Undo puts each photo's old region back, one call per old region. Select all can pick photos
@@ -404,20 +412,26 @@ export function useGalleryEdits({
               label: "Undo",
               onClick: () =>
                 void Promise.all(
-                  [...byPrevious].map(([prev, captureIds]) =>
-                    api.post("/captures/location", { captureIds, regionId: prev }),
-                  ),
+                  [...byPrevious].map(async ([prev, captureIds]) => {
+                    for (let i = 0; i < captureIds.length; i += CHUNK)
+                      await api.post("/captures/location", {
+                        captureIds: captureIds.slice(i, i + CHUNK),
+                        regionId: prev,
+                      });
+                  }),
                 )
                   .catch((err) => toast.error(errorMessage(err, "Couldn't put the old regions back")))
                   .finally(() => loadRef.current({ keepLoaded: true })),
             }
           : null;
-      toast.show(`Region set on ${pluralize(res.updated, "photo")}`, {
+      toast.show(`Region set on ${pluralize(updated, "photo")}`, {
         tone: "success",
         actions: undo ? [undo] : [],
       });
     } catch (err) {
       toast.error(errorMessage(err, "Couldn't set the region"));
+      // Earlier chunks did go.
+      if (updated > 0) load({ keepLoaded: true });
     } finally {
       setSettingRegion(false);
     }

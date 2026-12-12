@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { api, apiPath, ApiError } from "../../api/client";
+import { api, apiPath, ApiError, type ApiResponse } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
 import { useDeleteCaptures } from "../../hooks/useDeleteCaptures";
 import type { useSelectMode } from "../../hooks/useSelectMode";
@@ -10,6 +10,9 @@ import { ignore } from "../../lib/ignore";
 import { useSpeciesName } from "../../lib/speciesName";
 import type { SpeciesResult } from "../../components/SpeciesPicker";
 import { frameVideoCover } from "../../components/VideoCoverFramer";
+import { mapWithConcurrency } from "../../lib/concurrency";
+
+const CHUNK = 500;
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -87,14 +90,17 @@ export function useCaptureEdits({
     [addTagOptions, updateCaptures, toast, load, t],
   );
 
-  // shortcut: one PATCH per photo, fine for an interactive selection; add a batch endpoint if it's slow.
+  // shortcut: one PATCH per photo, a few at a time; add a batch endpoint if it's slow.
   async function rateSelected(rating: number | null) {
     const ids = [...selectedIds];
     updateCaptures(ids, () => ({ quality_rating: rating }));
-    const results = await Promise.allSettled(
-      ids.map((captureId) => api.patch(apiPath("/captures/{id}/rating", { id: captureId }), { rating })),
+    const results = await mapWithConcurrency(ids, 6, (captureId) =>
+      api.patch(apiPath("/captures/{id}/rating", { id: captureId }), { rating }).then(
+        () => true,
+        () => false,
+      ),
     );
-    const failed = results.filter((r) => r.status === "rejected").length;
+    const failed = results.filter((ok) => !ok).length;
     if (failed > 0) toast.error(t("species.edits.rateSomeFailed", { failed, total: ids.length }));
     load();
   }
@@ -102,12 +108,20 @@ export function useCaptureEdits({
   async function hide(captureIds: string[]) {
     closeMenu();
     try {
-      const res = await api.post("/captures/hide", { captureIds });
+      // The server takes 5,000 ids a call; Select all can pick more.
+      const res: ApiResponse<"/captures/hide", "post"> = { hidden: 0, covers: [] };
+      for (let i = 0; i < captureIds.length; i += CHUNK) {
+        const part = await api.post("/captures/hide", { captureIds: captureIds.slice(i, i + CHUNK) });
+        res.hidden += part.hidden;
+        res.covers.push(...part.covers);
+      }
       if (selectMode) exitSelectMode();
       load();
       const undo = () =>
-        void api
-          .post("/captures/unhide", { captureIds })
+        void (async () => {
+          for (let i = 0; i < captureIds.length; i += CHUNK)
+            await api.post("/captures/unhide", { captureIds: captureIds.slice(i, i + CHUNK) });
+        })()
           // Put back the featured photos the hide moved off.
           .then(() =>
             Promise.allSettled(
@@ -124,6 +138,8 @@ export function useCaptureEdits({
       );
     } catch (err) {
       toast.error(errorText(err, t("species.edits.hideFailed")));
+      // Earlier chunks may have gone.
+      load();
     }
   }
 
@@ -131,10 +147,13 @@ export function useCaptureEdits({
   // as "also features" was a secondary tag, not its species; send the old species if that matters.
   function showMoved(captureIds: string[], to: SpeciesResult) {
     const undo = () =>
-      void Promise.allSettled(
-        captureIds.map((id) => api.patch(apiPath("/captures/{id}/reassign", { id }), { speciesId })),
+      void mapWithConcurrency(captureIds, 6, (id) =>
+        api.patch(apiPath("/captures/{id}/reassign", { id }), { speciesId }).then(
+          () => true,
+          () => false,
+        ),
       ).then((results) => {
-        if (results.some((r) => r.status === "rejected")) toast.error(t("species.edits.moveBackFailed"));
+        if (results.includes(false)) toast.error(t("species.edits.moveBackFailed"));
         load();
       });
     const name = speciesName(to);
@@ -187,20 +206,23 @@ export function useCaptureEdits({
     }
   }
 
-  // No batch endpoint: reassignment batches are small and interactive.
+  // No batch endpoint: one PATCH per photo, a few at a time.
   async function reassignSelected(to: SpeciesResult) {
     setBatchReassigning(true);
     setReassignError(null);
     const ids = [...selectedIds];
     try {
-      const results = await Promise.allSettled(
-        ids.map((captureId) => api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId: to.id })),
+      const results = await mapWithConcurrency(ids, 6, (captureId) =>
+        api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId: to.id }).then(
+          () => true,
+          () => false,
+        ),
       );
-      const failed = results.filter((r) => r.status === "rejected").length;
+      const failed = results.filter((ok) => !ok).length;
       if (failed > 0) setReassignError(t("species.edits.reassignSomeFailed", { failed, total: results.length }));
       exitSelectMode();
       load();
-      const moved = ids.filter((_, i) => results[i].status === "fulfilled");
+      const moved = ids.filter((_, i) => results[i]);
       if (moved.length > 0) showMoved(moved, to);
     } finally {
       setBatchReassigning(false);

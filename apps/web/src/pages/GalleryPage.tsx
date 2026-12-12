@@ -198,14 +198,17 @@ export default function GalleryPage() {
   async function unhide(captureIds: string[]) {
     setUnhiding(true);
     try {
-      const res = await api.post("/captures/unhide", { captureIds });
+      // The server takes 5,000 ids a call; Select all can pick more.
+      let unhidden = 0;
+      for (let i = 0; i < captureIds.length; i += 500)
+        unhidden += (await api.post("/captures/unhide", { captureIds: captureIds.slice(i, i + 500) })).unhidden;
       const ids = new Set(captureIds);
       listing.setItems((prev) => prev?.filter((it) => !ids.has(it.captureId)) ?? prev);
       listing.setTotal((t) => (t === null ? t : Math.max(0, t - ids.size)));
       setOpenMenuKey(null);
       edits.exitSelectMode();
       facets.refreshHiddenCount();
-      toast.success(t("gallery.hidden.unhidToast", { count: res.unhidden }));
+      toast.success(t("gallery.hidden.unhidToast", { count: unhidden }));
     } catch (err) {
       toast.error(errorMessage(err, t("gallery.hidden.unhideFailed")));
     } finally {
