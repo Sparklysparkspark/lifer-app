@@ -36,7 +36,8 @@ describe.skipIf(!url)("location undo history", () => {
     ).rows[0];
 
   async function jobDone(user = USER) {
-    for (let i = 0; i < 400; i++) {
+    // A cold test database can take ~20s for the 6,000-photo job; warm it is ~1s.
+    for (let i = 0; i < 1600; i++) {
       const status = (await call("GET", "/captures/location/status", undefined, user)).json();
       if (!status.running && status.finishedAt) return status;
       await new Promise((r) => setTimeout(r, 25));
