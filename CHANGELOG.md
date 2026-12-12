@@ -10,8 +10,103 @@ banner.
 
 ### Added
 
+- Keep your own folder structure: Lifer reads how your photos are already filed (from setup, Settings
+  or Import) and keeps it, with a separate rule per kind of file, dates written your way, and several
+  drives per kind, filled in turn or copied to each. Files wait for a drive that isn't connected
+  instead of failing, Reorganize moves between drives, and its preview matches what it does.
+- Lightroom Classic: Lifer can install its Lightroom plugin, and setup offers one path that imports a
+  catalogue's photos where they are and applies its marks. Choose which folders and collections to
+  look at, sort photos that are in both Lifer and the catalogue, and Identify with Lifer names the
+  species in the photos you select and files the keywords your way.
+- The eBird import runs in the background and keeps its summary, Undo and your checklists; trips
+  point birders to it.
+- Immich syncs hourly and right after albums change. Photos it can't name wait for a species, and
+  failed photos show with Retry.
+- Imports run in the background, several at once, and survive a restart. Import several folders in
+  one run, tick or drop them together, and pick photos first for a faster start. Matching adapts to
+  how well it is doing and can run at a lower priority.
+- Video covers: a loop of up to 15 seconds, played on hover on the species page, in the Gallery and in
+  albums, and silently on the phone. Making a video the featured photo opens the loop picker.
+- Photos an import sets aside as not wildlife are kept and tried again when matching improves, listed
+  in Settings > Library with a count on Review, and Import anyway can be undone. Folder imports leave
+  out photos without wildlife.
+- Hybrids and custom entries are species of their own kind, found in the species picker and shown
+  with their tag on the phone.
 - A new rarity, Epic, between Rare and Legendary: hard but findable with a dedicated trip and some
   luck. Species move into it with the next species list update.
+- The phone: Identify suggests species for a photo with no connection and offers Compare with a
+  species; it opens on the camera, with the library and name search beside the shutter. Videos play
+  on a paired phone.
+- The phone's showcase has a photo size (up to 4,096 px for a sharper offline copy) and a choice of
+  which photos it keeps, each with a size estimate. The photo cache can go past 4 GB or have no limit.
+- The phone's Gallery is laid out like Photos: large title, glass buttons, a date pill, and photos
+  that grow out of their tile into the viewer. The grid pinches smoothly between column counts on
+  iPhone and Android, and has the desktop's filters, which albums and trips share.
+- The phone's species page has the desktop's description and weekly chart, shows a species' whole
+  reference gallery before you have a photo of it, and trips appear as covers.
+- Android: the app builds and runs, follows the phone's dark mode, has a native photo grid, and shows
+  the active trip in a bar above the navigation bar.
+- The Collection counts photos taken in the region you are viewing by default (the country on a
+  country page), on desktop and phone; View > Include photos from offers other scopes.
+- The iNaturalist page has its own sidebar item and sign-in, and returns to a styled page with the
+  Lifer logo.
+- A licence key entered on the Cull page before install is kept and handed over once the app is in;
+  where the app can't open inside Lifer, the key is copied and the app opens in its own window.
+- Progress trays dock in the sidebar and fold behind an Activity button elsewhere;
+  progress counts group their digits, as in 2,140 of 60,000.
+
+### Changed
+
+- The Cull page shows the app itself, with its logo, tagline and screenshots.
+- Frequently logged birds count as Common, and common species with missing sighting data, such as
+  the Long-tailed Tit, are no longer marked Rarely recorded or hidden from checklists.
+- Review picks full size photos, and switching closes the pick grid.
+- Offline identification on the phone needs no setup beyond pairing, and ranks a photo much faster.
+- A paired phone shows a Syncing spinner on the account button and keeps its place while it syncs.
+- A library that can't open at launch says why on the setup page; one a newer Lifer already updated
+  offers Update Lifer. A failed first species download shows its own reason.
+- Connected apps show one group per installed app with a single Revoke, and past work from a
+  connected app stays on its page.
+- Pairing a phone warns when the page's address can't reach it, and offers ones that can.
+- A server offers the assistant as one download, and setting up again replaces its key.
+
+### Fixed
+
+- Several species no longer show another species' main photo, such as the Eurasian Eagle-Owl with a
+  grebe's picture.
+- iNaturalist: sends fail in plain words, a refused sign-in asks you to sign in again, the toast
+  counts as it sends, and a card's photo opens the Gallery's full viewer. Large sends wait out
+  iNaturalist's rate limit instead of failing the rest, and Cancel stops at once.
+- Sync and Apple Photos: a stopped sync says why, a refused key offers a fresh one, a re-identified
+  photo's old species keywords are replaced, a send carries on in the status tray, and a file name
+  starting with a dash no longer stops a send to Photos.
+- Opening photos in another app names the drive to connect and how many opened when only some did.
+  On Windows a large selection opens in a few goes instead of failing.
+- Immich album sync works with Immich 3.
+- eBird import: subspecies groups such as Slate-colored Junco count toward their species, and
+  checklist comments with commas no longer show up as unmatched species.
+- Lightroom Classic: Identify with Lifer handles accented and non-Latin file names, and says nothing
+  was tagged when Lightroom stays busy. Choosing a file that isn't a catalogue says so.
+- Trips come back after a library reimport even when their folder was outside the library.
+- Photos matched before their species were set up are matched again, and the Collection shows no
+  welcome card while setup is still downloading.
+- An existing library's countries come back chosen in setup, and its restore skips the photos
+  question; Continue in the background goes on to the last step.
+- Adding a region while another is being removed queues the download instead of refusing, and the
+  first species download retries instead of failing when it collides with setup.
+- A Lifer left frozen by a force-quit is ended on the next launch instead of holding the port, and a
+  page that can't start says why in plain words.
+- Phone: pinch zoom and panning work again, a zoomed photo on Android stops at its own edges, turning the phone keeps your spot and photo, a photo
+  opens at its own shape, and the viewer turns to landscape.
+- Phone: albums deleted on the desktop leave the phone, photos the hub no longer has are dropped,
+  saved photos are found again after an app update, and your own photos download before reference
+  pictures.
+- Phone: RAW filters work, an edited photo shown over its RAW is not RAW only, and the Gallery stays
+  put during a sync instead of reloading.
+- Dark and light follow the system on a reset install; a long unbroken word in a settings row wraps;
+  the iNaturalist page no longer scrolls the window past the app; the last setup step sits in the
+  middle of a large window.
+- Security updates to several bundled libraries.
 
 ## [0.12.2] - 2026-11-30
 
