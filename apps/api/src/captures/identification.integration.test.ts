@@ -14,6 +14,8 @@ const OWNER = "eeeeeeee-0000-4000-8000-000000000701";
 const SP_SUGGESTED = "eeeeeeee-0000-4000-8000-00000000070a";
 const SP_CHOSEN = "eeeeeeee-0000-4000-8000-00000000070b";
 const SP_OTHER = "eeeeeeee-0000-4000-8000-00000000070c";
+const SP_LONE = "eeeeeeee-0000-4000-8000-00000000070d";
+const SP_NEW = "eeeeeeee-0000-4000-8000-00000000070e";
 const REGION = "eeeeeeee-0000-4000-8000-00000000070f";
 const TOKEN = "lifer_test_identification_owner_701";
 
@@ -33,7 +35,7 @@ describe.skipIf(!url)("suggested identifications", () => {
     await db.query(`DELETE FROM users WHERE id = $1`, [OWNER]);
     await db.query(`DELETE FROM region_species WHERE region_id = $1`, [REGION]);
     await db.query(`DELETE FROM regions WHERE id = $1`, [REGION]);
-    await db.query(`DELETE FROM species WHERE id = ANY($1)`, [[SP_SUGGESTED, SP_CHOSEN, SP_OTHER]]);
+    await db.query(`DELETE FROM species WHERE id = ANY($1)`, [[SP_SUGGESTED, SP_CHOSEN, SP_OTHER, SP_LONE, SP_NEW]]);
   }
 
   async function capture(speciesId: string, state: "suggested" | "confirmed", takenAt: string, percent: number | null) {
@@ -68,6 +70,8 @@ describe.skipIf(!url)("suggested identifications", () => {
       [SP_SUGGESTED, 970701, "Testus suggestus"],
       [SP_CHOSEN, 970702, "Testus chosenus"],
       [SP_OTHER, 970703, "Testus otherus"],
+      [SP_LONE, 970704, "Testus lonus"],
+      [SP_NEW, 970705, "Testus novus"],
     ] as const)
       await db.query(
         `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES ($1, $2, $3, $3, 'aves')`,
@@ -180,5 +184,29 @@ describe.skipIf(!url)("suggested identifications", () => {
     ];
     expect(await decideFiling(top(SP_SUGGESTED), REGION, db)).toEqual({ speciesId: SP_SUGGESTED, matchPercent: 99 });
     expect(await decideFiling(top(SP_CHOSEN), REGION, db)).toBeNull();
+  });
+
+  it("moves a refiled photo's life-list standing with it, as a manual change does", async () => {
+    const { refileSuggested } = await import("./identification.js");
+    const id = await capture(SP_LONE, "suggested", "2024-03-04T23:30:00Z", 90);
+    const photo = await db.query<{ id: string }>(
+      `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nowhere/d.webp', '/nowhere/t.webp') RETURNING id`,
+      [id],
+    );
+    await db.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photo.rows[0].id, id]);
+    await db.query(
+      `INSERT INTO user_species (user_id, species_id, state, cover_photo_id, first_collected) VALUES ($1, $2, 'collected', $3, now())`,
+      [OWNER, SP_LONE, photo.rows[0].id],
+    );
+    expect(await refileSuggested(db, OWNER, id, { speciesId: SP_NEW, matchPercent: 93 })).toBe(true);
+    const rows = await db.query(
+      `SELECT species_id, state, cover_photo_id, to_char(first_collected, 'YYYY-MM-DD') AS first FROM user_species
+       WHERE user_id = $1 AND species_id = ANY($2)`,
+      [OWNER, [SP_LONE, SP_NEW]],
+    );
+    // The old species had only this photo behind it, so its row goes.
+    expect(rows.rows).toEqual([
+      { species_id: SP_NEW, state: "collected", cover_photo_id: photo.rows[0].id, first: "2024-03-04" },
+    ]);
   });
 });

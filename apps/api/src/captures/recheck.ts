@@ -4,7 +4,7 @@
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
-import { suggestionVectorKind } from "@lifer/core/species/embeddings.js";
+import { invalidateUserVectors, suggestionVectorKind } from "@lifer/core/species/embeddings.js";
 import { log } from "@lifer/core/lib/log.js";
 import { requireAuth } from "../auth/session.js";
 import { Open, replies, withSchemas } from "../lib/schema.js";
@@ -47,6 +47,7 @@ export async function recheckSuggestions(userId: string, captureIds: string[]): 
         changed++;
     }
   }
+  if (changed > 0) invalidateUserVectors(userId);
   return changed;
 }
 

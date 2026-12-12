@@ -9,7 +9,7 @@ import { unsharedSidecars } from "../uploads/sidecarNames.js";
 import { copiesOf, queueCopyRemovals } from "../uploads/filingQueue.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
-import { repointCoversOffTrashedCaptures, restoreCoversForCapture, syncCollectedState } from "../lib/userSpecies.js";
+import { repointCoversOffTrashedCaptures, restoreCoversForCaptures, syncCollectedState } from "../lib/userSpecies.js";
 import { APP_DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
 import { removeOriginal } from "../lib/originalsWrite.js";
@@ -70,8 +70,7 @@ export async function trashCaptures(
 }
 
 /** Un-trashes captures in one transaction, clearing deleted_at and the pending RAW delete.
- *  Returns the ids restored. One at a time inside it, so each cover check sees the captures
- *  restored before it exactly as a single restore would. */
+ *  Returns the ids restored. */
 export async function restoreCaptures(userId: string, captureIds: string[]): Promise<string[]> {
   const recropSpecies: string[] = [];
   const requested = new Set(captureIds);
@@ -92,18 +91,18 @@ export async function restoreCaptures(userId: string, captureIds: string[]): Pro
          AND v.deleted_at IS NOT NULL AND v.deleted_at = g.deleted_at`,
       [photos, userId],
     );
-    const ids: string[] = [];
-    for (const captureId of new Set([...photos, ...versions.rows.map((r) => r.id)])) {
-      const res = await client.query(
-        `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false WHERE id = $1 AND user_id = $2 AND deleted_at IS NOT NULL`,
-        [captureId, userId],
-      );
-      if ((res.rowCount ?? 0) === 0) continue;
-      // Before the cover, which only comes back for a species counted as collected.
-      await syncCollectedState(client, userId, [captureId]);
-      recropSpecies.push(...(await restoreCoversForCapture(client, userId, captureId)));
-      ids.push(captureId);
-    }
+    const order = [...new Set([...photos, ...versions.rows.map((r) => r.id)])];
+    const res = await client.query<{ id: string }>(
+      `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false
+       WHERE id = ANY($1::uuid[]) AND user_id = $2 AND deleted_at IS NOT NULL RETURNING id`,
+      [order, userId],
+    );
+    const back = new Set(res.rows.map((r) => r.id));
+    // In the order asked for: the first photo back of a species becomes its cover.
+    const ids = order.filter((id) => back.has(id));
+    // Before the covers, which only come back for a species counted as collected.
+    await syncCollectedState(client, userId, ids);
+    recropSpecies.push(...(await restoreCoversForCaptures(client, userId, ids)));
     // An edit deleted from over its RAW is shown again in its place, as before the delete.
     const edits = await client.query<{ group_capture_id: string; capture_id: string }>(
       `SELECT DISTINCT ON (cv.group_capture_id) cv.group_capture_id, cv.capture_id FROM capture_versions cv
@@ -156,7 +155,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     const requestedIds = items.map((i) => i.id);
     // captures_all, since trashed captures are invisible via the `captures` view.
     const capturesRes = await pool.query<{ id: string; species_id: string }>(
-      `SELECT id, species_id FROM captures_all WHERE id = ANY($1::uuid[]) AND user_id = $2`,
+      `SELECT id, species_id FROM captures_all WHERE id = ANY($1::uuid[]) AND user_id = $2 AND deleted_at IS NOT NULL`,
       [requestedIds, userId],
     );
     if (capturesRes.rows.length === 0) return { purged: 0 };
@@ -184,17 +183,18 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
          AND NOT EXISTS (SELECT 1 FROM originals other WHERE other.ref = originals.ref AND NOT other.capture_id = ANY($1::uuid[]))`,
       [[...found], rawCaptureIds, [...keptRaws]],
     );
-    const originalFiles: Array<{ id: string; captureId: string; path: string }> = [];
+    const originalFiles: Array<{ id: string; captureId: string; ref: string; path: string }> = [];
     const waitingForDrive = new Set<string>();
     const resolvedPaths = await resolveOriginalPaths(managedRes.rows);
     managedRes.rows.forEach((row, i) => {
       const resolved = resolvedPaths[i];
-      if (resolved.path) originalFiles.push({ id: row.id, captureId: row.capture_id, path: resolved.path });
+      if (resolved.path)
+        originalFiles.push({ id: row.id, captureId: row.capture_id, ref: row.ref, path: resolved.path });
       else waitingForDrive.add(row.capture_id);
     });
     const captureIds = [...found].filter((id) => !waitingForDrive.has(id));
     if (captureIds.length === 0) return { purged: 0 };
-    const filesToDelete = originalFiles.filter((f) => !waitingForDrive.has(f.captureId)).map((f) => f.path);
+    const filesToDelete = originalFiles.filter((f) => !waitingForDrive.has(f.captureId));
     const purgedCaptures = capturesRes.rows.filter((c) => !waitingForDrive.has(c.id));
     // Their copies on other drives, read before the rows go (original_copies goes with them).
     const kept = originalFiles.filter((f) => !waitingForDrive.has(f.captureId));
@@ -203,19 +203,27 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       kept.map((f) => f.id),
     );
 
-    const photosRes = await pool.query<{ id: string; display_path: string; thumb_path: string }>(
-      `SELECT id, display_path, thumb_path FROM photos WHERE capture_id = ANY($1::uuid[])`,
+    const photosRes = await pool.query<{ id: string; capture_id: string; display_path: string; thumb_path: string }>(
+      `SELECT id, capture_id, display_path, thumb_path FROM photos WHERE capture_id = ANY($1::uuid[])`,
       [captureIds],
     );
-    const photoIds = photosRes.rows.map((p) => p.id);
 
     const recropSpecies: string[] = [];
-    await withTransaction(async (client) => {
+    const purgedIds = await withTransaction(async (client) => {
+      // A purge runs for minutes: a photo restored since it was listed stays, files and all.
+      const live = await client.query<{ id: string }>(
+        `SELECT id FROM captures_all WHERE id = ANY($1::uuid[]) AND deleted_at IS NOT NULL FOR UPDATE`,
+        [captureIds],
+      );
+      const stillTrashed = new Set(live.rows.map((r) => r.id));
+      const captureIdsNow = captureIds.filter((id) => stillTrashed.has(id));
+      if (captureIdsNow.length === 0) return stillTrashed;
+      const photoIdsNow = photosRes.rows.filter((p) => stillTrashed.has(p.capture_id)).map((p) => p.id);
       // Fix up user_species before deleting: cover_photo_id's FK has no cascade, so affected
       // species are repointed at their newest remaining capture, or drop back to "unseen".
       const coversRes = await client.query<{ species_id: string; is_target: boolean }>(
         `SELECT species_id, is_target FROM user_species WHERE user_id = $1 AND cover_photo_id = ANY($2::uuid[])`,
-        [userId, photoIds],
+        [userId, photoIdsNow],
       );
       for (const cover of coversRes.rows) {
         // A secondary (capture_species) tag on another capture is evidence for this species too.
@@ -226,7 +234,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
              JOIN captures c ON c.id = cs.capture_id
              WHERE cs.species_id = $2 AND c.user_id = $1 AND c.id <> ALL($3::uuid[])
            ORDER BY quality_rating DESC NULLS LAST, taken_at DESC NULLS LAST LIMIT 1`,
-          [userId, cover.species_id, captureIds],
+          [userId, cover.species_id, captureIdsNow],
         );
         if (remaining.rows[0]?.current_photo_id) {
           await client.query(
@@ -252,7 +260,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
 
       // albums.cover_photo_id has no ON DELETE either: repoint each affected album at its newest
       // remaining capture, or clear it.
-      if (photoIds.length > 0) {
+      if (photoIdsNow.length > 0) {
         await client.query(
           `UPDATE albums a SET cover_photo_id = (
              SELECT c.current_photo_id FROM album_captures ac
@@ -261,23 +269,29 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
                ORDER BY c.quality_rating DESC NULLS LAST, c.taken_at DESC NULLS LAST LIMIT 1
            ), cover_crop_x = NULL, cover_crop_y = NULL, cover_crop_size = NULL
            WHERE a.user_id = $1 AND a.cover_photo_id = ANY($2::uuid[])`,
-          [userId, photoIds, captureIds],
+          [userId, photoIdsNow, captureIdsNow],
         );
       }
 
       // captures_all again: DELETE FROM the view would filter out these trashed rows and delete
       // nothing.
-      await client.query(`DELETE FROM captures_all WHERE id = ANY($1::uuid[])`, [captureIds]);
+      const deleted = await client.query<{ id: string }>(
+        `DELETE FROM captures_all WHERE id = ANY($1::uuid[]) AND deleted_at IS NOT NULL RETURNING id`,
+        [captureIdsNow],
+      );
+      const gone = new Set(deleted.rows.map((r) => r.id));
 
       // Deleting captures can remove the current best-rated photo for a species: recompute.
-      const speciesIds = [...new Set(purgedCaptures.map((c) => c.species_id))];
+      const speciesIds = [...new Set(purgedCaptures.filter((c) => gone.has(c.id)).map((c) => c.species_id))];
       await client.query(
         `UPDATE user_species us SET best_quality = (
            SELECT MAX(quality_rating) FROM captures c WHERE c.user_id = $1 AND c.species_id = us.species_id
          ) WHERE us.user_id = $1 AND us.species_id = ANY($2::uuid[])`,
         [userId, speciesIds],
       );
+      return gone;
     });
+    if (purgedIds.size === 0) return { purged: 0 };
     invalidateUserVectors(userId);
     // A cover may have moved to another photo above: frame the card on the animal.
     for (const speciesId of recropSpecies) ensureDefaultCardCropLater(userId, speciesId);
@@ -285,7 +299,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     // Derivatives are Lifer's own files, safe to delete. Each unlink is independent so one
     // failure can't stop the rest.
     const files: string[] = [];
-    for (const p of photosRes.rows) {
+    for (const p of photosRes.rows.filter((r) => purgedIds.has(r.capture_id))) {
       files.push(
         p.display_path,
         p.thumb_path,
@@ -297,7 +311,14 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       );
     }
     for (const file of files) await removeFileQuietly(file);
-    for (const file of filesToDelete) {
+    // A file shared with a photo restored meanwhile is still in use.
+    const purgedFiles = filesToDelete.filter((f) => purgedIds.has(f.captureId));
+    const stillUsed = await pool.query<{ ref: string }>(
+      `SELECT DISTINCT ref FROM originals WHERE ref = ANY($1::text[])`,
+      [purgedFiles.map((f) => f.ref)],
+    );
+    const inUse = new Set(stillUsed.rows.map((r) => r.ref));
+    for (const file of purgedFiles.filter((f) => !inUse.has(f.ref)).map((f) => f.path)) {
       await removeFileQuietly(file);
       await removeSidecarIfUnshared(file);
       if (isInside(file, ORIGINALS_DIR)) {
@@ -315,7 +336,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       false,
     ).catch((err: unknown) => app.log.warn({ err }, "Couldn't queue a purged photo's copies for removal"));
 
-    return { purged: captureIds.length };
+    return { purged: purgedIds.size };
   }
 
   async function removeSidecarIfUnshared(file: string): Promise<void> {

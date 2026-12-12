@@ -3,8 +3,8 @@ import { rawPreviewOf } from "./bestPhotoOrder.js";
 
 type Queryable = Pick<PoolClient, "query">;
 
-// A photo of a species marks it collected. Keeps an existing cover photo, and first_collected
-// falls back to today for an undated photo.
+// A photo of a species marks it collected. Keeps an existing cover photo; first_collected moves
+// earlier for an older photo and falls back to today for an undated one.
 export async function markCollected(
   db: Queryable,
   userId: string,
@@ -17,7 +17,9 @@ export async function markCollected(
      VALUES ($1, $2, 'collected', $3, COALESCE($4::date, CURRENT_DATE))
      ON CONFLICT (user_id, species_id) DO UPDATE SET
        state = 'collected',
-       cover_photo_id = COALESCE(user_species.cover_photo_id, EXCLUDED.cover_photo_id)`,
+       cover_photo_id = COALESCE(user_species.cover_photo_id, EXCLUDED.cover_photo_id),
+       -- The earliest dated photo wins; an undated one only fills a date that was never set.
+       first_collected = COALESCE(LEAST(user_species.first_collected, $4::date), EXCLUDED.first_collected)`,
     [userId, speciesId, coverPhotoId, takenAt],
   );
 }
@@ -71,23 +73,32 @@ export async function repointCoversOffTrashedCaptures(
   return res.rows.filter((r) => r.cover_photo_id != null).map((r) => r.species_id);
 }
 
-/** Run after restoring a capture from the trash: a species left with no cover because all its
- *  photos were trashed gets its best photo back. A species that still had other photos keeps
- *  its cover, or its lack of one if the user un-featured it. Returns the species that got one. */
-export async function restoreCoversForCapture(db: Queryable, userId: string, captureId: string): Promise<string[]> {
+/** Run after restoring captures from the trash: a species left with no cover because all its
+ *  photos were trashed gets one back, the first of `captureIds` that shows it, as restoring them
+ *  one by one would. A species that still had other photos keeps its cover, or its lack of one if
+ *  the user un-featured it. Returns the species that got one. */
+export async function restoreCoversForCaptures(db: Queryable, userId: string, captureIds: string[]): Promise<string[]> {
+  if (captureIds.length === 0) return [];
   const res = await db.query<{ species_id: string; cover_photo_id: string | null }>(
-    `UPDATE user_species us SET cover_photo_id = ${BEST_REMAINING_PHOTO_SQL},
+    `WITH firsts AS (
+       SELECT DISTINCT ON (c.species_id) c.species_id, c.current_photo_id
+       FROM unnest($2::uuid[]) WITH ORDINALITY AS r(id, n) JOIN captures c ON c.id = r.id
+       WHERE c.current_photo_id IS NOT NULL
+       ORDER BY c.species_id, r.n
+     )
+     UPDATE user_species us SET
+       cover_photo_id = COALESCE((SELECT f.current_photo_id FROM firsts f WHERE f.species_id = us.species_id), ${BEST_REMAINING_PHOTO_SQL}),
        card_crop_x = NULL, card_crop_y = NULL, card_crop_size = NULL
      WHERE us.user_id = $1 AND us.state = 'collected' AND us.cover_photo_id IS NULL
        AND us.species_id IN (
-         SELECT species_id FROM captures WHERE id = $2
-         UNION SELECT species_id FROM capture_species WHERE capture_id = $2
+         SELECT species_id FROM captures WHERE id = ANY($2::uuid[])
+         UNION SELECT species_id FROM capture_species WHERE capture_id = ANY($2::uuid[])
        )
        AND NOT EXISTS (
-         SELECT 1 FROM captures o WHERE o.user_id = $1 AND o.species_id = us.species_id AND o.id <> $2
+         SELECT 1 FROM captures o WHERE o.user_id = $1 AND o.species_id = us.species_id AND o.id <> ALL($2::uuid[])
        )
      RETURNING us.species_id, us.cover_photo_id`,
-    [userId, captureId],
+    [userId, captureIds],
   );
   return res.rows.filter((r) => r.cover_photo_id != null).map((r) => r.species_id);
 }
@@ -132,4 +143,68 @@ export async function syncCollectedState(db: Queryable, userId: string, captureI
       WHERE us.user_id = $1 AND us.species_id = n.species_id AND us.state IS DISTINCT FROM n.state`,
     [userId, captureIds],
   );
+}
+
+/** Clears a species' user_species row once no capture evidences it, after a reassign moves a
+ *  capture away. `vacatedPhotoId` is the photo that stopped counting, so a cover on it is
+ *  repointed. Returns whether the cover moved. */
+export async function cleanupStaleUserSpecies(
+  db: Queryable,
+  userId: string,
+  speciesId: string,
+  vacatedPhotoId: string | null,
+): Promise<boolean> {
+  const userSpeciesRes = await db.query<{ cover_photo_id: string | null; is_target: boolean }>(
+    `SELECT cover_photo_id, is_target FROM user_species WHERE user_id = $1 AND species_id = $2`,
+    [userId, speciesId],
+  );
+  const row = userSpeciesRes.rows[0];
+  if (!row) return false;
+
+  // Primary captures and secondary (capture_species) tags both count as evidence for a species.
+  const remainingRes = await db.query<{ current_photo_id: string | null }>(
+    `SELECT current_photo_id, taken_at FROM captures WHERE user_id = $1 AND species_id = $2
+     UNION ALL
+     SELECT c.current_photo_id, c.taken_at FROM capture_species cs
+       JOIN captures c ON c.id = cs.capture_id
+       WHERE cs.species_id = $2 AND c.user_id = $1
+     ORDER BY taken_at DESC NULLS LAST LIMIT 1`,
+    [userId, speciesId],
+  );
+  const newestRemaining = remainingRes.rows[0] ?? null;
+
+  if (!newestRemaining) {
+    // Nothing justifies 'collected' any more. A target keeps its row (is_target is independent
+    // of photos), stripped of state, cover and crop.
+    if (row.is_target) {
+      await db.query(
+        `UPDATE user_species SET state = NULL, cover_photo_id = NULL, card_crop_x = NULL, card_crop_y = NULL,
+           card_crop_size = NULL, best_quality = NULL WHERE user_id = $1 AND species_id = $2`,
+        [userId, speciesId],
+      );
+    } else {
+      await db.query(`DELETE FROM user_species WHERE user_id = $1 AND species_id = $2`, [userId, speciesId]);
+    }
+    return false;
+  }
+
+  // The cover may have been the photo that left: repoint it at the newest remaining photo and
+  // clear the crop (a trigger brings in that photo's own crop, migration 197).
+  const coverMoved = !!vacatedPhotoId && row.cover_photo_id === vacatedPhotoId;
+  if (coverMoved) {
+    await db.query(
+      `UPDATE user_species SET cover_photo_id = $1, card_crop_x = NULL, card_crop_y = NULL, card_crop_size = NULL
+       WHERE user_id = $2 AND species_id = $3`,
+      [newestRemaining.current_photo_id, userId, speciesId],
+    );
+  }
+  // Losing a capture can remove the best-rated photo, so recompute the max.
+  await db.query(
+    `UPDATE user_species SET best_quality = (
+       SELECT MAX(quality_rating) FROM captures WHERE user_id = $1 AND species_id = $2
+     ) WHERE user_id = $1 AND species_id = $2`,
+    [userId, speciesId],
+  );
+  // The caller frames the new cover after COMMIT, once the repoint is visible to other queries.
+  return coverMoved;
 }

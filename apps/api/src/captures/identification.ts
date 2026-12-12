@@ -5,7 +5,7 @@
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import type { Pool, PoolClient } from "pg";
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { readFile } from "node:fs/promises";
 import {
   rankSpeciesByEmbeddings,
@@ -21,6 +21,8 @@ import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { regionAt } from "../regions/regionAt.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
 import { unlessLikelyMatch, unsureWithoutAnimal, type SubjectCheck } from "../species/wildlifeCheck.js";
+import { cleanupStaleUserSpecies, markCollected } from "../lib/userSpecies.js";
+import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 
 type Db = Pool | PoolClient;
 
@@ -99,20 +101,51 @@ export async function proposeIdentificationForFile(
   }
 }
 
-/** Files a new decision for photos still waiting as suggestions (a better model, a region set later).
- *  Confirmed photos are never touched. Returns how many changed. */
+/** Files a new decision for a photo still waiting as a suggestion (a better model, a region set
+ *  later), moving its life-list standing with it as a manual change does. Confirmed photos are
+ *  never touched. The caller invalidates the user's vectors once per batch. Returns whether it changed. */
 export async function refileSuggested(
-  db: Db,
+  db: Pool,
   userId: string,
   captureId: string,
   decision: FilingDecision,
 ): Promise<boolean> {
-  const res = await db.query(
-    `UPDATE captures_all SET species_id = $3, suggestion_percent = $4
-     WHERE id = $1 AND user_id = $2 AND identification_state = 'suggested'`,
-    [captureId, userId, decision.speciesId, decision.matchPercent],
+  const moved = await withTransaction(
+    async (client) => {
+      const res = await client.query<{
+        old_species_id: string;
+        current_photo_id: string | null;
+        taken_at: Date | null;
+      }>(
+        `UPDATE captures_all c SET species_id = $3, suggestion_percent = $4
+         FROM captures_all old
+         WHERE c.id = $1 AND c.user_id = $2 AND c.identification_state = 'suggested' AND c.deleted_at IS NULL
+           AND old.id = c.id
+         RETURNING old.species_id AS old_species_id, c.current_photo_id, c.taken_at`,
+        [captureId, userId, decision.speciesId, decision.matchPercent],
+      );
+      const row = res.rows[0];
+      if (!row) return null;
+      if (row.old_species_id === decision.speciesId) return { oldSpeciesId: row.old_species_id, coverMoved: false };
+      await markCollected(client, userId, decision.speciesId, row.current_photo_id, row.taken_at);
+      // The old cover moving with the photo brings its framing, as a manual change does.
+      await client.query(
+        `UPDATE user_species ns SET card_crop_x = os.card_crop_x, card_crop_y = os.card_crop_y, card_crop_size = os.card_crop_size
+         FROM user_species os
+         WHERE ns.user_id = $1 AND ns.species_id = $2 AND ns.cover_photo_id = $4 AND ns.card_crop_x IS NULL
+           AND os.user_id = $1 AND os.species_id = $3 AND os.cover_photo_id = $4 AND os.card_crop_x IS NOT NULL`,
+        [userId, decision.speciesId, row.old_species_id, row.current_photo_id],
+      );
+      const coverMoved = await cleanupStaleUserSpecies(client, userId, row.old_species_id, row.current_photo_id);
+      return { oldSpeciesId: row.old_species_id, coverMoved };
+    },
+    {},
+    db,
   );
-  return (res.rowCount ?? 0) > 0;
+  if (!moved) return false;
+  if (moved.coverMoved) ensureDefaultCardCropLater(userId, moved.oldSpeciesId);
+  ensureDefaultCardCropLater(userId, decision.speciesId);
+  return true;
 }
 
 /** Marks suggestions as the user's own. Photos already confirmed are left as they are. */
