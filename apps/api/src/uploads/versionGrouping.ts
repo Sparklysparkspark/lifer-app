@@ -11,6 +11,7 @@ import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
 import { createJob } from "../lib/job.js";
+import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 import { hideCapturesTx, unhideCapturesTx, type HiddenCover } from "../captures/hidden.js";
 import { ensureDefaultCardCropLater, preferEditedCoversLater } from "../collection/defaultCardCrop.js";
@@ -798,9 +799,20 @@ export async function unlinkAcrossSpecies(): Promise<number> {
   return undone.length;
 }
 
+// Once per install: the rules check species now, so any link across two species after this is a
+// person's correction and must stay.
+const UNLINKED_ACROSS_SPECIES = "version_links_across_species_undone";
+async function unlinkAcrossSpeciesOnce(): Promise<void> {
+  if (await getInstallSetting(pool, UNLINKED_ACROSS_SPECIES)) return;
+  await unlinkAcrossSpecies();
+  await setInstallSetting(pool, UNLINKED_ACROSS_SPECIES, true);
+}
+
 /** Groups new files once imports go quiet, so a long import never waits on it. */
 export function scheduleVersionGrouping(): void {
-  void unlinkAcrossSpecies().catch((err) => log.warn({ err }, "[version-grouping] couldn't undo cross-species links"));
+  void unlinkAcrossSpeciesOnce().catch((err) =>
+    log.warn({ err }, "[version-grouping] couldn't undo cross-species links"),
+  );
   const tick = async () => {
     if (versionGroupingJob.status.running || Date.now() - lastOriginalInsertAt < IMPORT_QUIET_MS) return;
     const any = await pool.query(

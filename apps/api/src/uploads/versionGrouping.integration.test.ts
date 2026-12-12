@@ -312,6 +312,21 @@ describe.skipIf(!url)("photo versions", () => {
     expect(shown.rows[0].hidden_at).toBeNull();
   });
 
+  it("a species correction carries the photo's linked versions with it, so they stay linked", async () => {
+    const { reassignCaptureSpecies } = await import("../captures/routes.js");
+    const group = (await groupOf("moose2")).group_capture_id;
+    expect(await reassignCaptureSpecies(USER, group, OTHER_SPECIES, console)).toEqual({ ok: true });
+    const species = await db.query(
+      `SELECT DISTINCT c.species_id FROM capture_versions cv JOIN captures_all c ON c.id = cv.capture_id
+        WHERE cv.group_capture_id = $1 AND cv.state = 'linked'`,
+      [group],
+    );
+    expect(species.rows).toEqual([{ species_id: OTHER_SPECIES }]);
+    const { unlinkAcrossSpecies } = await import("./versionGrouping.js");
+    await unlinkAcrossSpecies();
+    expect(await groupOf("moose2")).toMatchObject({ group_capture_id: group, state: "linked" });
+  });
+
   it("is idempotent", async () => {
     const before = await db.query(`SELECT capture_id, state FROM capture_versions WHERE user_id = $1 ORDER BY 1`, [
       USER,

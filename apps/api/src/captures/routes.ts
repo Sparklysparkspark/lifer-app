@@ -68,7 +68,16 @@ export async function reassignCaptureSpecies(
   const newSpecies = newSpeciesRes.rows[0];
   if (!newSpecies) return { ok: false, status: 400, error: "Unknown species" };
 
-  const originalsRes = await pool.query<{ id: string }>(`SELECT id FROM originals WHERE capture_id = $1`, [captureId]);
+  // Versions linked under this photo are the same shot, so their species and files follow it.
+  const versionIds = (
+    await pool.query<{ capture_id: string }>(
+      `SELECT capture_id FROM capture_versions WHERE group_capture_id = $1 AND user_id = $2 AND state = 'linked'`,
+      [captureId, userId],
+    )
+  ).rows.map((r) => r.capture_id);
+  const originalsRes = await pool.query<{ id: string }>(`SELECT id FROM originals WHERE capture_id = ANY($1::uuid[])`, [
+    [captureId, ...versionIds],
+  ]);
   // Files move first (each within the folder it was filed under: the library, its drive or its
   // trip's folder), then DB changes commit together; a failed transaction moves the files back
   // so no original is left where its row doesn't point.
@@ -106,6 +115,11 @@ export async function reassignCaptureSpecies(
         `UPDATE captures SET species_id = $1, identification_state = 'confirmed', suggestion_percent = NULL WHERE id = $2`,
         [speciesId, captureId],
       );
+      await client.query(
+        `UPDATE captures_all SET species_id = $1, identification_state = 'confirmed', suggestion_percent = NULL
+          WHERE id = ANY($2::uuid[]) AND user_id = $3`,
+        [speciesId, versionIds, userId],
+      );
       await markCollected(client, userId, speciesId, capture.current_photo_id, capture.taken_at);
       // If the old species' cover becomes the new species' cover, its framing comes with it.
       await client.query(
@@ -127,7 +141,7 @@ export async function reassignCaptureSpecies(
   // A new cover with no framing to carry over is framed on the animal, like any first photo.
   ensureDefaultCardCropLater(userId, speciesId);
 
-  await syncCaptureXmpSidecarsLogged(userId, captureId);
+  for (const id of [captureId, ...versionIds]) await syncCaptureXmpSidecarsLogged(userId, id);
   // Copies on other drives follow their files, with the sidecars just written.
   await followCopies(
     pool,
