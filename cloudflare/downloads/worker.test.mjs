@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { isBot, parsePath, visitorHash } from "./worker.js";
+import worker, { isBot, isCounted, parsePath, visitorHash } from "./worker.js";
 
 test("only release asset paths pass", () => {
   assert.deepEqual(parsePath("/v0.12.0/Lifer-macos-arm64.zip"), { tag: "v0.12.0", file: "Lifer-macos-arm64.zip" });
@@ -18,6 +18,18 @@ test("only release asset paths pass", () => {
     "/v0.12.0/.x",
   ])
     assert.equal(parsePath(bad), null, bad);
+});
+
+test("only the app's installers are counted", () => {
+  for (const file of [
+    "Lifer-macos-arm64.zip",
+    "Lifer_0.12.2_x64-setup.exe",
+    "Lifer_0.12.2_amd64.AppImage",
+    "Lifer-linux-x64.flatpak",
+  ])
+    assert.equal(isCounted(file), true, file);
+  for (const file of ["SHA256SUMS", "latest.json", "x7f3k.zip", "Lifer-aarch64.app.tar.gz.sig"])
+    assert.equal(isCounted(file), false, file);
 });
 
 test("bots and scripts aren't counted", () => {

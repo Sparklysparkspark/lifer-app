@@ -3,11 +3,14 @@
 // as an open redirect. The download never waits on, or fails because of, the counting.
 //
 // Privacy: no cookies and no IP address stored. A visitor is counted once per file per day by a
-// hash of their IP address and browser with a random salt that's made fresh each day and deleted
-// the next, along with that day's hashes, so a past count can't be traced back to anyone.
+// hash of their IP address and browser with a random salt that's made fresh each day. The first
+// download of a later day deletes it along with that day's hashes, so a past count can't be traced
+// back to anyone.
 
 const RELEASES = "https://github.com/Sparklysparkspark/lifer-app/releases";
 const PATH = /^\/(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\/([0-9A-Za-z][0-9A-Za-z._+-]{0,120})$/;
+// Only the app's own installers are counted, so made-up names can't add rows.
+const COUNTED = /^Lifer[-_][0-9A-Za-z._+-]*\.(zip|exe|msi|dmg|deb|rpm|AppImage|flatpak)$/;
 // Link checkers, crawlers and scripts follow the link without being a person downloading.
 const BOT = /bot|crawl|spider|slurp|preview|curl|wget|python|httpclient|go-http|java\/|headless/i;
 
@@ -16,6 +19,10 @@ export function parsePath(pathname) {
   const m = PATH.exec(pathname);
   if (!m || m[2].includes("..")) return null;
   return { tag: m[1], file: m[2] };
+}
+
+export function isCounted(file) {
+  return COUNTED.test(file);
 }
 
 export function isBot(userAgent) {
@@ -68,7 +75,7 @@ export default {
     if (url.pathname === "/") return Response.redirect("https://liferwildlife.com/download", 302);
     const asset = parsePath(url.pathname);
     if (!asset) return new Response("Not found", { status: 404 });
-    if (request.method === "GET" && !isBot(request.headers.get("user-agent"))) {
+    if (request.method === "GET" && isCounted(asset.file) && !isBot(request.headers.get("user-agent"))) {
       ctx.waitUntil(record(env.DB, request, asset).catch((err) => console.error("count failed", err)));
     }
     return new Response(null, {
