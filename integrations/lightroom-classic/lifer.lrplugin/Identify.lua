@@ -30,13 +30,24 @@ local function offerConnect(message)
   if LrDialogs.confirm("Couldn't reach Lifer", message, "Connect to Lifer...") == "ok" then ConnectDialog.show() end
 end
 
-local function hintsFor(meta)
+local function present(text)
+  return text ~= nil and text ~= "" and text or nil
+end
+
+-- What Lightroom knows that helps: where (GPS, else its location fields), when, and the keywords.
+local function hintsFor(meta, named)
   local hints = {}
   if meta.gps and meta.gps.latitude and meta.gps.longitude then
     hints.lat, hints.lon = meta.gps.latitude, meta.gps.longitude
   end
   -- Lightroom's capture time is the camera's clock, as Lifer ranks with it.
   if meta.dateTimeOriginal then hints.takenAt = LrDate.timeToUserFormat(meta.dateTimeOriginal, "%Y-%m-%dT%H:%M:%S") end
+  local code = present(named.isoCountryCode)
+  if code and code:match("^%a%a%a?$") then hints.isoCountryCode = code end
+  hints.country = present(named.country)
+  hints.state = present(named.stateProvince)
+  local keywords = Suggestions.keywordList(named.keywordTags)
+  if #keywords > 0 then hints.keywords = keywords end
   return hints
 end
 
@@ -258,6 +269,48 @@ end
 
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or (many or one .. "s")) end
 
+-- "Where were these taken?" for photos with no place of their own: one of the user's downloaded
+-- countries, remembered for next time. Returns false when the user cancels.
+local function askPlace(context, rows)
+  local missing = 0
+  for _, row in ipairs(rows) do
+    if not Suggestions.hasPlace(row.hints) then missing = missing + 1 end
+  end
+  if missing == 0 then return true end
+  local list = LiferApi.places()
+  if not list or #list == 0 then return true end
+  local f = LrView.osFactory()
+  local prefs = LiferApi.prefs()
+  local props = LrBinding.makePropertyTable(context)
+  local items = { { title = "Not sure (all my countries)", value = "" } }
+  local remembered = ""
+  for _, place in ipairs(list) do
+    items[#items + 1] = { title = place.name, value = place.id }
+    if place.id == prefs.lastPlace then remembered = place.id end
+  end
+  props.place = remembered
+  local answer = LrDialogs.presentModalDialog {
+    title = "Where were these taken?",
+    contents = f:column {
+      bind_to_object = props,
+      spacing = f:control_spacing(),
+      f:static_text {
+        title = plural(missing, "photo has", "photos have") .. " no location. Lifer only suggests species found there.",
+        width = 380, height_in_lines = 2,
+      },
+      f:popup_menu { items = items, value = LrView.bind "place", width_in_chars = 30 },
+    },
+    actionVerb = "Identify",
+  }
+  if answer ~= "ok" then return false end
+  prefs.lastPlace = props.place
+  if props.place == "" then return true end
+  for _, row in ipairs(rows) do
+    if not Suggestions.hasPlace(row.hints) then row.hints.regionId = props.place end
+  end
+  return true
+end
+
 LrTasks.startAsyncTask(function()
   LrFunctionContext.callWithContext("liferIdentify", function(context)
     local catalog = LrApplication.activeCatalog()
@@ -266,10 +319,12 @@ LrTasks.startAsyncTask(function()
     if not ConnectDialog.ensure() then return end
 
     local meta = catalog:batchGetRawMetadata(photos, { "path", "gps", "dateTimeOriginal", "isVideo" })
+    local named = catalog:batchGetFormattedMetadata(photos, { "isoCountryCode", "country", "stateProvince", "keywordTags" })
     local rows = {}
     for i, photo in ipairs(photos) do
-      rows[i] = { photo = photo, meta = meta[photo] or {}, hints = hintsFor(meta[photo] or {}) }
+      rows[i] = { photo = photo, meta = meta[photo] or {}, hints = hintsFor(meta[photo] or {}, named[photo] or {}) }
     end
+    if not askPlace(context, rows) then return end
 
     local progress = LrProgressScope { title = "Identifying with Lifer", functionContext = context }
     progress:setCancelable(true)

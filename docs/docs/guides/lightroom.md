@@ -55,7 +55,7 @@ Tick **Give unrated photos Lifer's best star rating for this species** to also c
 ## Identify species
 
 1. Select photos in Lightroom's Library.
-2. Choose **Library > Plug-in Extras > Identify species with Lifer**. Lightroom shows the progress, and you can cancel and still review what's done.
+2. Choose **Library > Plug-in Extras > Identify species with Lifer**. If some photos have no location, choose **Where were these taken?** from your downloaded countries, or **Not sure**. Lightroom shows the progress, and you can cancel and still review what's done.
 3. Each photo shows Lifer's best match, like **Bald Eagle 92% (new for your life list)**. Pick another from the list, or **Search...** your life list or a scientific name. When Lifer isn't sure it says **Probably a Haliaeetus**, and the photo isn't ticked.
 4. Tick **Apply** for the ones you agree with, then click **Apply**.
 
@@ -63,7 +63,7 @@ With more than 50 photos, Lifer offers to apply its confident matches straight a
 
 The keywords follow the way you already file species: if you have **Animals > Birds > Herons > Great Blue Heron**, a Great Egret goes beside it; if you use scientific names, new ones do too. With no species keywords yet, they go under **Species** with the common name, and the scientific name as a synonym.
 
-The Lifer app on this computer reads the original file where it is. A server, or a file Lifer can't read, gets a small JPEG Lightroom makes, which Lifer deletes once it has an answer. Either way Lifer uses the photo's place and time, from the file or from Lightroom. Nothing is imported. For photos Lifer already has, it takes the species you confirmed, unless you chose a different one in Lifer yourself.
+The Lifer app on this computer reads the original file where it is. A server, or a file Lifer can't read, gets a small JPEG Lightroom makes, which Lifer deletes once it has an answer. Lifer only suggests species found where the photo was taken: from its GPS, else Lifer's own place for it, else Lightroom's **Country** and **State / Province** fields, else your answer to **Where were these taken?** A keyword, file name or folder that names one species, like a **Red Fox** folder, puts it first. A photo Lifer already has shows its species first, as **In Lifer: Red Fox**. Nothing is imported. For photos Lifer already has, it takes the species you confirmed, unless you chose a different one in Lifer yourself.
 
 Identifying needs Lifer's species-matching model, downloaded in Lifer's Settings. If you connected the plugin before this command existed, connect again so Lifer can also take the species you confirm.
 

@@ -137,4 +137,16 @@ eq(ticked, true, "confirmed in Lifer is ticked")
 known.inLifer.confirmed = false
 eq(select(2, Suggestions.summary(known)), false, "only suggested in Lifer is not ticked")
 eq(#Suggestions.choices({ suggestions = known.suggestions }), 2, "no Lifer record keeps the ranking")
+
+local fromFolder = { suggestions = { { id = "fox", common_name = "Red Fox", source = "keyword_tag", confident = true } } }
+eq((Suggestions.summary(fromFolder)), "Red Fox (from your folder or keyword)", "named by the user")
+
+-- Hints from Lightroom.
+local kw = Suggestions.keywordList(" Red Fox, Kits ,,Dunes ")
+eq(#kw, 3, "keyword count")
+eq(kw[1] .. "|" .. kw[2] .. "|" .. kw[3], "Red Fox|Kits|Dunes", "keywords trimmed")
+eq(#Suggestions.keywordList(nil), 0, "no keywords")
+eq(Suggestions.hasPlace({ lat = 1, lon = 2 }), true, "GPS is a place")
+eq(Suggestions.hasPlace({ country = "Canada" }), true, "a country is a place")
+eq(Suggestions.hasPlace({ state = "Ontario", keywords = { "Red Fox" } }), false, "a state alone isn't")
 print("ok")

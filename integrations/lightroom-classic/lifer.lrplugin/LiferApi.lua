@@ -161,9 +161,18 @@ function LiferApi.identifyUpload(filePath, hints, liferPath)
   local headers = keyHeaders({ { field = "x-lifer-client", value = "1" } })
   if not headers then return nil, LiferApi.NOT_CONNECTED, 401 end
   local content = { { name = "file", filePath = filePath, fileName = "photo.jpg", contentType = "image/jpeg" } }
-  for k, v in pairs(hints) do content[#content + 1] = { name = k, value = tostring(v) } end
+  for k, v in pairs(hints) do
+    -- A list (the keywords) goes one item per line.
+    content[#content + 1] = { name = k, value = type(v) == "table" and table.concat(v, "\n") or tostring(v) }
+  end
   if liferPath then content[#content + 1] = { name = "path", value = liferPath } end
   return answer(LrHttp.postMultipart(LiferApi.address() .. "/api/imports/v1/identify/upload", content, headers, 600))
+end
+
+-- The countries the user downloaded, for photos with no place of their own. Nil when unreachable.
+function LiferApi.places()
+  local found = call("GET", "/api/imports/v1/identify/places", nil, true)
+  return found and found.places
 end
 
 -- Tells Lifer the species confirmed here for photos it already has; it never imports any.

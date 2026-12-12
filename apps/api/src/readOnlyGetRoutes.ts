@@ -255,6 +255,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/life-list",
   "/api/life-list/summary",
   "/api/userdata/v1/species",
+  "/api/imports/v1/identify/places",
   "/api/userdata/v1/name-display",
   "/api/userdata/v1/photos/:id/display",
   "/api/userdata/v1/photos/:id/thumb",

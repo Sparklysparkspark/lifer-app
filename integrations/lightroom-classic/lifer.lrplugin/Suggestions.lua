@@ -10,6 +10,7 @@ function Suggestions.species(s)
     matchPercent = s.matchPercent,
     confident = s.confident == true,
     newForLifeList = s.newForLifeList == true,
+    named = s.source == "keyword_tag",
   }
 end
 
@@ -38,6 +39,7 @@ end
 -- "Bald Eagle 92%", as the alternatives popup lists it.
 function Suggestions.label(species)
   if species.inLifer then return Suggestions.name(species) .. " (in Lifer)" end
+  if species.named then return Suggestions.name(species) .. " (from your folder or keyword)" end
   if species.matchPercent then return Suggestions.name(species) .. " " .. math.floor(species.matchPercent + 0.5) .. "%" end
   return Suggestions.name(species)
 end
@@ -64,6 +66,21 @@ function Suggestions.summary(answer)
   local line = Suggestions.label(species)
   if species.newForLifeList then line = line .. " (new for your life list)" end
   return line, species.confident
+end
+
+-- Lightroom's keyword text ("Red Fox, Kits, Dunes") as a list.
+function Suggestions.keywordList(text)
+  local list = {}
+  for part in (text or ""):gmatch("[^,]+") do
+    local keyword = part:match("^%s*(.-)%s*$")
+    if keyword ~= "" then list[#list + 1] = keyword end
+  end
+  return list
+end
+
+-- Whether a photo says where it was taken: GPS, or a country in its location fields.
+function Suggestions.hasPlace(hints)
+  return hints.lat ~= nil or hints.isoCountryCode ~= nil or hints.country ~= nil
 end
 
 return Suggestions

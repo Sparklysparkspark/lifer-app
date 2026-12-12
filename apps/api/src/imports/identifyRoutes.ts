@@ -14,6 +14,8 @@ import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
 import { requireScope } from "../auth/session.js";
 import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { regionAt } from "../regions/regionAt.js";
+import { matchSpeciesFromFilename } from "../species/matchByFilename.js";
+import { groupByScientificName, matchSpeciesByKeywords } from "../species/matchByKeywords.js";
 import { checkSubject, unlessLikelyMatch, unsureWithoutAnimal } from "../species/wildlifeCheck.js";
 import { confirmIdentifications } from "../captures/identification.js";
 import { reassignCaptureSpecies } from "../captures/routes.js";
@@ -36,8 +38,70 @@ const Hints = {
   takenAt: Type.Optional(
     WallClock("Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone; used when the file has none"),
   ),
+  isoCountryCode: Type.Optional(
+    Type.String({ pattern: "^[A-Za-z]{2,3}$", description: "Where it was taken, when there's no GPS" }),
+  ),
+  country: Type.Optional(Type.String({ maxLength: 100, description: "Country name, when there's no code" })),
+  state: Type.Optional(Type.String({ maxLength: 100, description: "State or province name" })),
+  regionId: Type.Optional(Uuid({ description: "The place the user chose for photos with no place of their own" })),
+  keywords: Type.Optional(
+    Type.Array(Type.String({ maxLength: 200 }), {
+      maxItems: 200,
+      description: "The photo's keywords; one naming a species leads",
+    }),
+  ),
 };
-type HintValues = { lat?: number; lon?: number; takenAt?: string };
+type HintValues = {
+  lat?: number;
+  lon?: number;
+  takenAt?: string;
+  isoCountryCode?: string;
+  country?: string;
+  state?: string;
+  regionId?: string;
+  keywords?: string[];
+};
+
+/** A region from place names: the country by its code or name, then its state or province. */
+async function regionFromPlace(hints: HintValues): Promise<string | null> {
+  const code = hints.isoCountryCode?.trim().toUpperCase() ?? "";
+  const country = hints.country?.trim() ?? "";
+  if (!code && !country) return null;
+  // Countries carry their 2-letter code as ebird_region_code (provinces "CA-ON") and the 3-letter
+  // one in external_codes. A province may sit under a group of provinces, hence two levels.
+  const res = await pool.query<{ id: string; state_id: string | null }>(
+    `WITH country AS (
+       SELECT id FROM regions
+        WHERE ebird_region_code !~ '-'
+          AND (ebird_region_code = $1 OR $1 = ANY(external_codes) OR lower(name) = lower($2))
+        ORDER BY (ebird_region_code = $1 OR $1 = ANY(external_codes)) DESC
+        LIMIT 1)
+     SELECT c.id,
+            (SELECT s.id FROM regions s
+              WHERE lower(s.name) = lower($3)
+                AND (s.parent_id = c.id OR s.parent_id IN (SELECT g.id FROM regions g WHERE g.parent_id = c.id))
+              LIMIT 1) AS state_id
+       FROM country c`,
+    [code, country, hints.state?.trim() ?? ""],
+  );
+  const row = res.rows[0];
+  return row ? (row.state_id ?? row.id) : null;
+}
+
+/** The one species the photo's keywords, file name or folder name name, as reimport.ts reads them. */
+async function speciesNamed(keywords: string[], file: string | null) {
+  const named = [
+    ...(keywords.length > 0 ? await matchSpeciesByKeywords(pool, keywords) : []),
+    ...(file
+      ? await matchSpeciesFromFilename(
+          pool,
+          `${path.basename(file, path.extname(file))} ${path.basename(path.dirname(file))}`,
+        )
+      : []),
+  ];
+  const byName = groupByScientificName(named);
+  return byName.size === 1 ? [...byName.values()][0][0] : null;
+}
 
 const Identified = Open({
   suggestions: Type.Array(
@@ -65,6 +129,7 @@ const Identified = Open({
   takenAt: Nullable(Type.String({ description: "The capture time ranked with (camera clock)" })),
 });
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_CONFIRM = 500;
 const ConfirmBody = Type.Object(
   {
@@ -152,10 +217,16 @@ export async function identifyFile(
     const lat = hasGps ? exif.lat : (hints.lat ?? known?.lat ?? null);
     const lon = hasGps ? exif.lon : (hints.lon ?? known?.lon ?? null);
     const takenAt = exif?.localTakenAt ?? wallClockDate(hints.takenAt);
+    // The photo's own place wins, then Lifer's record of it, then Lightroom's place names, then the
+    // place the user chose for the run.
+    const chosen = hints.regionId
+      ? ((await pool.query<{ id: string }>(`SELECT id FROM regions WHERE id = $1`, [hints.regionId])).rows[0]?.id ??
+        null)
+      : null;
     const regionId =
       lat != null && lon != null
         ? ((await regionAt(lat, lon).catch(() => null))?.id ?? null)
-        : (known?.region_id ?? null);
+        : (known?.region_id ?? (await regionFromPlace(hints)) ?? chosen);
     let ranked = await suggestSpecies(pool, userId, opened.bytes, regionId, 5, takenAt);
 
     // The import's no-wildlife check: without an animal in view nothing is confident.
@@ -168,6 +239,22 @@ export async function identifyFile(
       if (subject.invertebrate) ranked = unlessLikelyMatch(ranked);
       ranked = unsureWithoutAnimal(ranked, subject);
     }
+    // A keyword, file name or folder naming one species is the user's own answer: it leads.
+    const named = await speciesNamed((hints.keywords ?? []).map((k) => k.trim()).filter(Boolean), liferPath).catch(
+      () => null,
+    );
+    if (named)
+      ranked = [
+        {
+          id: named.id,
+          scientific_name: named.scientific_name,
+          common_name: named.common_name,
+          score: 1,
+          source: "keyword_tag",
+          confident: true,
+        },
+        ...ranked.filter((s) => s.id !== named.id),
+      ];
 
     const photographed = new Set(
       (
@@ -288,7 +375,8 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // Multipart: a `file` part plus optional lat, lon, takenAt and path (Lightroom's) fields. The copy is deleted after.
+  // Multipart: a `file` part plus the Hints as fields (keywords one per line) and path, Lightroom's
+  // path for the photo. The copy is deleted after.
   app.post(
     "/imports/v1/identify/upload",
     { preValidation: IDENTIFY, schema: { response: replies(Identified) } },
@@ -307,10 +395,20 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
           const n = v === undefined || v === "" ? NaN : Number(v);
           return Number.isFinite(n) && Math.abs(n) <= limit ? n : undefined;
         };
-        const hints = {
+        const text = (v: string | undefined, max: number) => (v && v.length <= max ? v : undefined);
+        const hints: HintValues = {
           lat: number(fields.lat, 90),
           lon: number(fields.lon, 180),
           takenAt: wallClockDate(fields.takenAt) ? fields.takenAt : undefined,
+          isoCountryCode: /^[A-Za-z]{2,3}$/.test(fields.isoCountryCode ?? "") ? fields.isoCountryCode : undefined,
+          country: text(fields.country, 100),
+          state: text(fields.state, 100),
+          regionId: UUID_RE.test(fields.regionId ?? "") ? fields.regionId : undefined,
+          // One keyword per line.
+          keywords: (fields.keywords ?? "")
+            .split("\n")
+            .filter((k) => k.length > 0 && k.length <= 200)
+            .slice(0, 200),
         };
         const photo = received;
         return await whileImporting(() =>
@@ -327,6 +425,23 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
       } finally {
         await received?.finish(false);
       }
+    },
+  );
+
+  // The countries the user downloaded, for "Where were these taken?" when photos carry no place.
+  app.get(
+    "/imports/v1/identify/places",
+    {
+      preValidation: IDENTIFY,
+      schema: { response: replies(Type.Object({ places: Type.Array(Open({ id: Uuid(), name: Type.String() })) })) },
+    },
+    async () => {
+      const res = await pool.query<{ id: string; name: string }>(
+        `SELECT DISTINCT r.id, r.name FROM downloaded_packs dp JOIN regions r ON r.name = dp.region
+          WHERE r.ebird_region_code !~ '-'
+          ORDER BY r.name`,
+      );
+      return { places: res.rows };
     },
   );
 

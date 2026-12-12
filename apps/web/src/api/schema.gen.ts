@@ -16653,6 +16653,19 @@ export interface paths {
             lon?: number;
             /** @description Capture time on the camera's clock, YYYY-MM-DDTHH:MM:SS with no time zone; used when the file has none */
             takenAt?: string;
+            /** @description Where it was taken, when there's no GPS */
+            isoCountryCode?: string;
+            /** @description Country name, when there's no code */
+            country?: string;
+            /** @description State or province name */
+            state?: string;
+            /**
+             * Format: uuid
+             * @description The place the user chose for photos with no place of their own
+             */
+            regionId?: string;
+            /** @description The photo's keywords; one naming a species leads */
+            keywords?: string[];
           };
         };
       };
@@ -16839,6 +16852,77 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/imports/v1/identify/places": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /imports/v1/identify/places */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              places: ({
+                /** Format: uuid */
+                id: string;
+                name: string;
+              } & {
+                [key: string]: unknown;
+              })[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the identify scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;

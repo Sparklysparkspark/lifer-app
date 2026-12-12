@@ -274,4 +274,55 @@ describe.skipIf(!url)("identify routes", () => {
       await db.query(`DELETE FROM captures_all WHERE id = $1`, [id]);
     }
   });
+
+  it("puts the one species a keyword or folder names first, and nothing when they disagree", async () => {
+    const { copyFileSync, mkdirSync } = await import("node:fs");
+    const inFolder = path.join(scratchDir, "lightroom", "Test Eagle", "IMG_0002.jpg");
+    mkdirSync(path.dirname(inFolder), { recursive: true });
+    copyFileSync(photoPath, inFolder);
+    const lead = async (body: object) => (await post("identify", body)).json().suggestions[0];
+
+    expect(await lead({ path: photoPath, keywords: ["other eagle"] })).toMatchObject({
+      id: SP[1],
+      source: "keyword_tag",
+      confident: true,
+    });
+    expect(await lead({ path: inFolder })).toMatchObject({ id: SP[0], source: "keyword_tag" });
+    expect(await lead({ path: inFolder, keywords: ["Other Eagle"] })).toMatchObject({
+      id: SP[0],
+      source: "reference_photo",
+    });
+  });
+
+  it("ranks for Lightroom's place names, else the place chosen for the run", async () => {
+    const [country, province] = ["66666666-6666-4666-8666-6666666669a1", "66666666-6666-4666-8666-6666666669a2"];
+    await db.query(
+      `INSERT INTO regions (id, name, parent_id, ebird_region_code, external_codes)
+       VALUES ($1, 'Zedland', NULL, 'ZZ', '{ZZL}'), ($2, 'Zed North', $1, 'ZZ-N', '{}')`,
+      [country, province],
+    );
+    await db.query(`INSERT INTO downloaded_packs (pack_id, region, taxon) VALUES ('zz-birds', 'Zedland', 'birds')`);
+    try {
+      const rankedFor = async (hints: object) => {
+        fake.calls = [];
+        expect((await post("identify", { path: photoPath, ...hints })).statusCode).toBe(200);
+        return fake.calls[0].regionId;
+      };
+      expect(await rankedFor({ isoCountryCode: "zz", state: "zed north" })).toBe(province);
+      expect(await rankedFor({ isoCountryCode: "ZZL" })).toBe(country);
+      expect(await rankedFor({ country: "Zedland", state: "Nowhere" })).toBe(country);
+      expect(await rankedFor({ regionId: country })).toBe(country);
+      expect(await rankedFor({ isoCountryCode: "ZZ", regionId: "66666666-6666-4666-8666-666666666602" })).toBe(country);
+
+      const places = await app.inject({
+        method: "GET",
+        url: "/api/imports/v1/identify/places",
+        headers: { "x-api-key": KEY },
+      });
+      expect(places.json().places).toContainEqual({ id: country, name: "Zedland" });
+    } finally {
+      await db.query(`DELETE FROM downloaded_packs WHERE pack_id = 'zz-birds'`);
+      await db.query(`DELETE FROM regions WHERE id = ANY($1)`, [[province, country]]);
+    }
+  });
 });
