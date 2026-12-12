@@ -91,6 +91,17 @@ describe("the pick grid's full-size review", () => {
     expect(screen.queryByRole("dialog", { name: "Photo viewer" })).toBeNull();
   });
 
+  it("opens and closes with Shift+Space too, as Quick Look allows", () => {
+    const changed = show();
+    const tile = screen.getAllByTestId("photo-tile")[2]!.querySelector("button")!;
+    tile.focus();
+    fireEvent.keyDown(tile, { key: " ", shiftKey: true });
+    expect(within(viewer()).getByText("C.jpg")).toBeTruthy();
+    expect(lastSelection(changed)).toEqual([]);
+    fireEvent.keyDown(document.activeElement ?? window, { key: " ", shiftKey: true });
+    expect(screen.queryByRole("dialog", { name: "Photo viewer" })).toBeNull();
+  });
+
   it("opens a tile from its magnifier", () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: "View C.jpg full size" }));
