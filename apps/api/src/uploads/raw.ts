@@ -254,6 +254,15 @@ async function processOneRawUpload(
   return { filename: rawFileName, linked: false, collision: matches.length > 1 };
 }
 
+/** A RAW's display and thumb, made from its embedded preview. An unreadable preview (some
+ *  sensor-data TIFFs carry a stub) just means no photo yet. */
+export async function previewDerivatives(preview: Buffer, photoId: string, fileName: string) {
+  return generateDerivatives(preview, photoId).catch((err: unknown) => {
+    log.warn({ file: fileName, err: err instanceof Error ? err.message : err }, "RAW preview unreadable");
+    return null;
+  });
+}
+
 /** A RAW dropped into the main import. When it matches an imported JPEG it becomes that
  *  capture's RAW; otherwise it is a new, unedited capture whose photo is the RAW's embedded
  *  preview (or no photo at all when it has none). The file is on disk already (`file.path`) and
@@ -321,11 +330,7 @@ export async function handleRawPrimaryUpload(
     if (previewBuffer) {
       const photoId = randomUUID();
       written.push(...derivativeFiles(photoId));
-      // An unreadable preview (some sensor-data TIFFs carry a stub) just means no photo yet.
-      const d = await generateDerivatives(previewBuffer, photoId).catch((err: unknown) => {
-        log.warn({ file: rawFileName, err: err instanceof Error ? err.message : err }, "RAW preview unreadable");
-        return null;
-      });
+      const d = await previewDerivatives(previewBuffer, photoId, rawFileName);
       if (d) photo = { id: photoId, ...d };
       else previewBuffer = null;
     }

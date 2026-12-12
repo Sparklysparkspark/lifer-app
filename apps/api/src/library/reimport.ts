@@ -15,6 +15,7 @@ import { generateDerivatives } from "@lifer/core/uploads/image.js";
 import {
   captureTimeFromTags,
   computeExifFingerprint,
+  extractEmbeddedPreview,
   extractExif,
   extractKeywordsWithSidecar,
   extractLiferTags,
@@ -39,6 +40,7 @@ import {
 import { matchSpeciesFromFilename } from "../species/matchByFilename.js";
 import { derivativeFiles, fileIntoMainLibrary, removeFiles } from "../uploads/common.js";
 import { insertCapture, insertOriginal } from "../uploads/captureRows.js";
+import { previewDerivatives } from "../uploads/raw.js";
 import { proposeIdentificationForFile } from "../captures/identification.js";
 import { recoverAlbumMembership } from "../albums/albumIndex.js";
 import { tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
@@ -90,7 +92,8 @@ interface SpeciesRow {
 }
 
 export type JpegOutcome =
-  | { status: "recovered"; captureId: string; photoId: string; scientificName: string; hidden?: boolean }
+  /** photoId is null for a RAW with no readable embedded preview. */
+  | { status: "recovered"; captureId: string; photoId: string | null; scientificName: string; hidden?: boolean }
   /** captureId: the capture the known file belongs to, if any. */
   | { status: "already-known"; captureId?: string | null }
   /** Already imported in place from this folder, and now moved into the library (consolidate). */
@@ -243,23 +246,34 @@ async function lookAtUnnamedPhoto(
   absolutePath: string,
   tags: ExifTags,
   check: boolean,
+  /** A RAW's embedded preview, looked at in its place; null when the RAW has none. */
+  preview?: Buffer | null,
 ): Promise<{
   leftOut?: { status: "not-wildlife"; sure: boolean; looksLike: string | null };
   checked: boolean;
   filing: Awaited<ReturnType<typeof proposeIdentificationForFile>>;
 }> {
+  // Nothing to look at: it waits in the review list.
+  if (preview === null) return { checked: false, filing: null };
   const gps = await extractExif(absolutePath, tags);
   // Without the text model the check can't run: the photo goes on as before, unchecked.
   check &&= isTextModelDownloaded();
   if (!check)
     return {
       checked: false,
-      filing: await proposeIdentificationForFile(userId, absolutePath, gps.lat, gps.lon, gps.takenAt),
+      filing: await proposeIdentificationForFile(
+        userId,
+        absolutePath,
+        gps.lat,
+        gps.lon,
+        gps.takenAt,
+        preview ? { bytes: preview, subject: null } : null,
+      ),
     };
-  const format = await sniffPhotoFormat(absolutePath);
+  const format = preview ? null : await sniffPhotoFormat(absolutePath);
   const working = format ? await prepareWorkingImage(absolutePath, format) : null;
   try {
-    const bytes = await readFile(working?.inferencePath ?? absolutePath);
+    const bytes = preview ?? (await readFile(working?.inferencePath ?? absolutePath));
     const embedding = await computeEmbedding(bytes).catch(() => null);
     const subject = embedding ? await checkSubject(bytes, embedding) : null;
     if (subject?.notWildlife)
@@ -285,6 +299,8 @@ async function lookAtUnnamedPhoto(
   }
 }
 
+/** Recovers one photo as its own capture. A RAW comes here only when it has no edited copy to join
+ *  (recoverRaw): its photo is then the camera's embedded preview. */
 export async function recoverJpeg(
   userId: string,
   absolutePath: string,
@@ -295,6 +311,7 @@ export async function recoverJpeg(
   /** The species the user confirmed for an unmatched photo (the review list); skips matching. */
   forcedSpeciesId: string | null = null,
 ): Promise<JpegOutcome> {
+  const kind = (await isRawFile(absolutePath)) ? "raw" : "jpeg";
   const contentHash = await computeContentHash(absolutePath);
   const known = await pool.query<{ id: string; ref: string; volume_id: string | null; capture_id: string | null }>(
     // Two originals can share bytes: the one at this very path first.
@@ -305,7 +322,7 @@ export async function recoverJpeg(
   if (known.rows.length > 0) {
     const row = known.rows[0];
     const captureId = row.capture_id;
-    if (organize && foreign && (await moveInIfLeftInPlace(userId, row.id, absolutePath, "jpeg")))
+    if (organize && foreign && (await moveInIfLeftInPlace(userId, row.id, absolutePath, kind)))
       return { status: "moved", captureId };
     const repaired = await repairIfStale(row.id, row.ref, row.volume_id, absolutePath, volumeContext);
     return { status: repaired ? "relinked" : "already-known", captureId };
@@ -325,6 +342,7 @@ export async function recoverJpeg(
   const decision = cullDecision(marks, cull.option);
   if (decision === "skip") return { status: "rejected" };
   const hidden = decision === "hide";
+  const preview = kind === "raw" ? await extractEmbeddedPreview(absolutePath) : undefined;
 
   const tags: ExifTags = await readExifTags(absolutePath);
   // Embedded tags, unioned with an XMP sidecar's tags when one exists.
@@ -338,7 +356,9 @@ export async function recoverJpeg(
   // The file name is always tried too: it can corroborate the tags, or name a different species
   // and flag a real ambiguity.
   const fileStem = path.basename(absolutePath, path.extname(absolutePath));
-  const parentFolder = path.basename(path.dirname(absolutePath));
+  const dir = path.dirname(absolutePath);
+  // A RAW or Adjusted folder inside a species folder (Lifer's own layout) is named for the species above it.
+  const parentFolder = path.basename(/^(raws?|adjusted)$/i.test(path.basename(dir)) ? path.dirname(dir) : dir);
   const filenameMatches = forcedSpeciesId ? [] : await matchSpeciesFromFilename(pool, `${fileStem} ${parentFolder}`);
 
   const matchedById = new Map<string, KeywordMatchedSpecies>();
@@ -360,7 +380,7 @@ export async function recoverJpeg(
         candidates,
         contentHash,
       };
-    const looked = await lookAtUnnamedPhoto(userId, absolutePath, tags, !known);
+    const looked = await lookAtUnnamedPhoto(userId, absolutePath, tags, !known, preview);
     if (looked.leftOut) return { ...looked.leftOut, candidates, contentHash };
     wildlifeChecked = !!known || looked.checked;
     filing = looked.filing;
@@ -396,7 +416,7 @@ export async function recoverJpeg(
         true,
         userId,
         species.id,
-        "jpeg",
+        kind,
         exif.takenAt,
         // The camera's own year, so the folder doesn't depend on the server's zone.
         captureTimeFromTags(tags)?.wallClock ?? null,
@@ -410,15 +430,18 @@ export async function recoverJpeg(
   // Derivatives are made before the transaction so sharp's decode never holds a pool connection,
   // and removed again if the recovery doesn't commit. From the path, never the whole file in
   // memory; HEIC, AVIF, JPEG 2000 and JPEG XL are decoded through a working JPEG.
-  const photoId = randomUUID();
-  let derivatives: Awaited<ReturnType<typeof generateDerivatives>>;
+  let photoId: string | null = randomUUID();
+  let derivatives: Awaited<ReturnType<typeof generateDerivatives>> | null;
   try {
-    derivatives = await generateDerivatives(finalPath, photoId);
+    derivatives =
+      preview === undefined
+        ? await generateDerivatives(finalPath, photoId)
+        : preview && (await previewDerivatives(preview, photoId, absolutePath));
   } catch (err) {
     removeFiles(derivativeFiles(photoId));
     throw err;
   }
-  const { displayPath, thumbPath, width, height } = derivatives;
+  if (!derivatives) photoId = null;
 
   const client = await pool.connect();
   let captureId: string;
@@ -444,11 +467,14 @@ export async function recoverJpeg(
       }),
     });
 
-    await client.query(
-      `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [photoId, captureId, displayPath, thumbPath, width, height],
-    );
-    await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+    if (derivatives) {
+      const { displayPath, thumbPath, width, height } = derivatives;
+      await client.query(
+        `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [photoId, captureId, displayPath, thumbPath, width, height],
+      );
+      await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+    }
 
     // A hidden photo doesn't count as collected until it's unhidden (captures/hidden.ts).
     if (!hidden) await markCollected(client, userId, species.id, photoId, exif.takenAt);
@@ -456,7 +482,7 @@ export async function recoverJpeg(
     await insertOriginal(client, {
       userId,
       captureId,
-      kind: "jpeg",
+      kind,
       ref: finalPath,
       // Lifer only owns files it wrote or moved into its own layout, never ones left in place
       // in someone else's folder (managed files can get renamed or moved by Lifer later).
@@ -473,7 +499,7 @@ export async function recoverJpeg(
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
-    removeFiles(derivativeFiles(photoId));
+    if (photoId) removeFiles(derivativeFiles(photoId));
     throw err;
   } finally {
     client.release();
@@ -503,7 +529,8 @@ function sanitizeFilenameStem(name: string): string {
 }
 
 // Matches a RAW to an already recovered JPEG capture by file stem and EXIF time (from this run or
-// an earlier one). No fingerprint fallback: an unmatched RAW is left for the manual flow.
+// an earlier one). No fingerprint fallback: an unmatched RAW with no edited copy beside it comes in
+// as its own photo (recoverJpeg).
 export async function recoverRaw(
   userId: string,
   absolutePath: string,

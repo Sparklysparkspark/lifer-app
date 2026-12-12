@@ -305,19 +305,13 @@ async function runReimportJob(
     const versions = await currentVersions();
     const importCtx = (root: number) => ({ root: roots[root].dir, volumeContext, organize, foreign, cullOption });
 
-    // JPEGs first, in full: RAW recovery matches against already committed JPEG captures.
-    await mapWithConcurrency(jpegs, CONCURRENCY, async ({ root, file: absolutePath }) => {
-      await whilePaused(ctx.signal);
-      if (ctx.signal.aborted) return;
+    // One photo as its own capture, counted with the photos: every edited file, and a RAW with none.
+    const importPhoto = async (root: number, absolutePath: string, relativePath: string, raws?: string[]) => {
       const folder = roots[root].entry;
-      if (folder.missing) return void ctx.update({ processed: ++job.processedJpegs });
-      atFolder(root);
-      const relativePath = relativeOf(root, absolutePath);
-      ctx.update({ currentItem: relativePath });
       try {
         const outcome = await recoverJpeg(userId, absolutePath, volumeContext, organize, foreign, {
           option: cullOption,
-          raws: rawsByStem.get(stemOf(path.basename(absolutePath))),
+          raws,
         });
         await noteOutcome(userId, absolutePath, outcome, importCtx(root), versions).catch((err: unknown) =>
           log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
@@ -365,6 +359,37 @@ async function runReimportJob(
           contentHash: null,
           scientificNames: null,
         });
+      }
+    };
+    // A RAW's edited copy (same stem, in its folder or one beside a RAW folder) settles it, imported,
+    // set aside or left out, so the RAW never becomes a second photo of it.
+    const inFolder = new Set<string>();
+    const besideFolder = new Set<string>();
+    for (const { file } of jpegs) {
+      const stem = stemOf(path.basename(file));
+      inFolder.add(path.join(path.dirname(file), stem));
+      besideFolder.add(path.join(path.dirname(path.dirname(file)), stem));
+    }
+    const hasEditedCopy = (raw: string) => {
+      const stem = stemOf(path.basename(raw));
+      const dir = path.dirname(raw);
+      return (
+        inFolder.has(path.join(dir, stem)) ||
+        (/raw/i.test(path.basename(dir)) && besideFolder.has(path.join(path.dirname(dir), stem)))
+      );
+    };
+
+    // JPEGs first, in full: RAW recovery matches against already committed JPEG captures.
+    await mapWithConcurrency(jpegs, CONCURRENCY, async ({ root, file: absolutePath }) => {
+      await whilePaused(ctx.signal);
+      if (ctx.signal.aborted) return;
+      const folder = roots[root].entry;
+      if (folder.missing) return void ctx.update({ processed: ++job.processedJpegs });
+      atFolder(root);
+      const relativePath = relativeOf(root, absolutePath);
+      ctx.update({ currentItem: relativePath });
+      try {
+        await importPhoto(root, absolutePath, relativePath, rawsByStem.get(stemOf(path.basename(absolutePath))));
       } finally {
         job.processedJpegs++;
         ctx.update({ processed: job.processedJpegs });
@@ -392,7 +417,8 @@ async function runReimportJob(
           folder.alreadyKnown++;
         } else if (outcome.status === "relinked") job.rawsRelinked++;
         else if (outcome.status === "moved") job.rawsMoved++;
-        else job.rawsUnmatched++;
+        else if (hasEditedCopy(absolutePath)) job.rawsUnmatched++;
+        else await importPhoto(root, absolutePath, relativePath);
       } catch {
         if (!(await gone(root))) job.rawsUnmatched++;
       } finally {
