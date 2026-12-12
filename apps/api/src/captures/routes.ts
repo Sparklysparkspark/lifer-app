@@ -5,7 +5,6 @@ import { fillSequence } from "./appearanceSequence.js";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
-import type { PoolClient } from "pg";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
@@ -15,7 +14,7 @@ import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 import { moveManagedOriginalToSpeciesFolder } from "../uploads/routes.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
-import { markCollected } from "../lib/userSpecies.js";
+import { cleanupStaleUserSpecies, markCollected } from "../lib/userSpecies.js";
 import { followPlaceChange } from "../uploads/reorganizeOriginals.js";
 import { captureTagRoutes } from "./tags.js";
 import { PLACE_NAME_MAX, capturePlaceRoutes } from "./places.js";
@@ -35,8 +34,6 @@ import {
   startLocationJob,
 } from "./locationHistory.js";
 
-type Queryable = Pick<PoolClient, "query">;
-
 interface SpeciesRow {
   id: string;
   common_name: string | null;
@@ -45,70 +42,6 @@ interface SpeciesRow {
   family: string | null;
   aba_code: string | null;
   ebird_code: string | null;
-}
-
-/** Clears a species' user_species row once no capture evidences it, after a reassign moves a
- *  capture away. `vacatedPhotoId` is the photo that stopped counting, so a cover on it is
- *  repointed. Returns whether the cover moved. */
-async function cleanupStaleUserSpecies(
-  db: Queryable,
-  userId: string,
-  speciesId: string,
-  vacatedPhotoId: string | null,
-): Promise<boolean> {
-  const userSpeciesRes = await db.query<{ cover_photo_id: string | null; is_target: boolean }>(
-    `SELECT cover_photo_id, is_target FROM user_species WHERE user_id = $1 AND species_id = $2`,
-    [userId, speciesId],
-  );
-  const row = userSpeciesRes.rows[0];
-  if (!row) return false;
-
-  // Primary captures and secondary (capture_species) tags both count as evidence for a species.
-  const remainingRes = await db.query<{ current_photo_id: string | null }>(
-    `SELECT current_photo_id, taken_at FROM captures WHERE user_id = $1 AND species_id = $2
-     UNION ALL
-     SELECT c.current_photo_id, c.taken_at FROM capture_species cs
-       JOIN captures c ON c.id = cs.capture_id
-       WHERE cs.species_id = $2 AND c.user_id = $1
-     ORDER BY taken_at DESC NULLS LAST LIMIT 1`,
-    [userId, speciesId],
-  );
-  const newestRemaining = remainingRes.rows[0] ?? null;
-
-  if (!newestRemaining) {
-    // Nothing justifies 'collected' any more. A target keeps its row (is_target is independent
-    // of photos), stripped of state, cover and crop.
-    if (row.is_target) {
-      await db.query(
-        `UPDATE user_species SET state = NULL, cover_photo_id = NULL, card_crop_x = NULL, card_crop_y = NULL,
-           card_crop_size = NULL, best_quality = NULL WHERE user_id = $1 AND species_id = $2`,
-        [userId, speciesId],
-      );
-    } else {
-      await db.query(`DELETE FROM user_species WHERE user_id = $1 AND species_id = $2`, [userId, speciesId]);
-    }
-    return false;
-  }
-
-  // The cover may have been the photo that left: repoint it at the newest remaining photo and
-  // clear the crop (a trigger brings in that photo's own crop, migration 197).
-  const coverMoved = !!vacatedPhotoId && row.cover_photo_id === vacatedPhotoId;
-  if (coverMoved) {
-    await db.query(
-      `UPDATE user_species SET cover_photo_id = $1, card_crop_x = NULL, card_crop_y = NULL, card_crop_size = NULL
-       WHERE user_id = $2 AND species_id = $3`,
-      [newestRemaining.current_photo_id, userId, speciesId],
-    );
-  }
-  // Losing a capture can remove the best-rated photo, so recompute the max.
-  await db.query(
-    `UPDATE user_species SET best_quality = (
-       SELECT MAX(quality_rating) FROM captures WHERE user_id = $1 AND species_id = $2
-     ) WHERE user_id = $1 AND species_id = $2`,
-    [userId, speciesId],
-  );
-  // The caller frames the new cover after COMMIT, once the repoint is visible to other queries.
-  return coverMoved;
 }
 
 /** Corrects a capture's primary species: moves managed originals into the new species' folder,
