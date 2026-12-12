@@ -219,6 +219,22 @@ describe.skipIf(!url)("desktop pairing", () => {
     );
   });
 
+  it("pairs again under the same name but refuses another name claiming the app's id", async () => {
+    const request = (name: string) =>
+      plugin({
+        method: "POST",
+        url: "/api/plugins/v1/pair-requests",
+        payload: { pluginId: OTHER, name, scopes: ["userdata.read"] },
+      });
+    const first = (await request("Lightroom Classic")).json() as { id: string };
+    await answer(first.id, true);
+    const again = await request("Lightroom Classic");
+    expect(again.statusCode).toBe(200);
+    const impostor = await request("Impostor");
+    expect([impostor.statusCode, impostor.json().code]).toEqual([409, "plugin_id_taken"]);
+    expect((await consents()).map((c) => c.name)).toEqual(["Lightroom Classic"]);
+  });
+
   it("withdraws a request whose app hung up", async () => {
     const { createPairRequest, cancelPairRequest, pendingPairRequests } = await import("./pairing.js");
     const r = createPairRequest({ userId: "u", pluginId: OTHER, name: "X", scopes: ["userdata.read"], code: null });

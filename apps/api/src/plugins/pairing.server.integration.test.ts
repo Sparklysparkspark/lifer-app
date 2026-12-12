@@ -97,8 +97,18 @@ describe.skipIf(!url)("server pairing codes", () => {
     });
     expect(fromPage.statusCode).toBe(403);
     // The code survived all of that.
-    expect((await pair({ code, pluginId: PLUGIN, name: "X", scopes: ["userdata.read"] }, "10.0.21.3")).statusCode).toBe(
-      200,
+    const again = { code, pluginId: PLUGIN, name: "Other Computer App", scopes: ["userdata.read"] };
+    expect((await pair(again, "10.0.21.3")).statusCode).toBe(200);
+  });
+
+  it("refuses a code pairing that claims another app's id under a different name", async () => {
+    const before = await db.query(`SELECT key_hash FROM api_keys WHERE plugin_id = $1`, [PLUGIN]);
+    const res = await pair(
+      { code: await newCode(), pluginId: PLUGIN, name: "Impostor", scopes: ["userdata.read"] },
+      "10.0.22.1",
     );
+    expect([res.statusCode, res.json().code]).toEqual([409, "plugin_id_taken"]);
+    const after = await db.query(`SELECT name, key_hash FROM api_keys WHERE plugin_id = $1`, [PLUGIN]);
+    expect(after.rows).toEqual([{ name: "Other Computer App", key_hash: before.rows[0].key_hash }]);
   });
 });

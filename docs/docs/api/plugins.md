@@ -129,6 +129,8 @@ Keys are ordinary API keys named after your app and carrying only the scopes the
 
 When the person installs your app from Lifer's own offer page, Lifer lists what the app will be able to do next to the button, and that click is their consent: for 30 minutes, the first launch by Lifer that pairs with those scopes or fewer gets its key without the dialog, once. Asking for more, or pairing an app started on its own, shows the dialog as usual. A waiting allowance shows in **Connected apps**, where the person can cancel it.
 
+Pairing again replaces your key. A code or pair request with a `name` other than the one the key for your `pluginId` already has answers 409 with code `plugin_id_taken`, so keep your `name` the same.
+
 Pairing is rate limited to 5 attempts a minute, codes work once, and the desktop API on `127.0.0.1:4310` is what you call on a computer running the app. On a multi-user server each person pairs their own account and gets their own data. A desktop that is linked to a server keeps apps paired with its own local API.
 
 ## 5. Scopes and routes

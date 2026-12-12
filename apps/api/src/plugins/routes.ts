@@ -22,6 +22,7 @@ import {
   createPairRequest,
   getPairRequest,
   issuePluginKey,
+  pluginIdHeldByOther,
   pairGrants,
   pendingPairRequests,
   setHostTicket,
@@ -88,6 +89,12 @@ async function requireShell(request: FastifyRequest, reply: FastifyReply): Promi
   if (!SINGLE_USER_MODE || !hasLaunchTokenHeader(request)) reply.code(404).send({ error: "Not found" });
 }
 
+const ID_HELD = {
+  error:
+    "Another connected app already uses this app's id. Revoke it in Settings > Integrations > Connected apps first.",
+  code: "plugin_id_taken",
+};
+
 export async function pluginRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
@@ -122,6 +129,8 @@ export async function pluginRoutes(fastify: FastifyInstance): Promise<void> {
         if (!name) return reply.code(400).send({ error: "name is required with a code." });
         const userId = takePairCode(code);
         if (!userId) return reply.code(401).send({ error: "That code isn't valid. Make a new one in Lifer." });
+        // The key upsert would otherwise hand this caller another app's key slot.
+        if (await pluginIdHeldByOther(userId, pluginId, name)) return reply.code(409).send(ID_HELD);
         return { key: await issuePluginKey(userId, pluginId, name, scopes), scopes };
       }
 
@@ -165,6 +174,7 @@ export async function pluginRoutes(fastify: FastifyInstance): Promise<void> {
       const name = request.body.name.trim();
       if (!name) return reply.code(400).send({ error: "name is required." });
       const user = await getOrCreateLocalUser();
+      if (await pluginIdHeldByOther(user.id, request.body.pluginId, name)) return reply.code(409).send(ID_HELD);
       const pending = createPairRequest({
         userId: user.id,
         pluginId: request.body.pluginId,

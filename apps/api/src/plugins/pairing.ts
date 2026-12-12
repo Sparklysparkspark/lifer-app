@@ -243,6 +243,16 @@ export async function issuePluginKey(
   return key;
 }
 
+/** Whether another app already holds this id's key under a different name. */
+export async function pluginIdHeldByOther(userId: string, pluginId: string, name: string): Promise<boolean> {
+  const res = await pool.query(`SELECT 1 FROM api_keys WHERE user_id = $1 AND plugin_id = $2 AND name <> $3`, [
+    userId,
+    pluginId,
+    name,
+  ]);
+  return (res.rowCount ?? 0) > 0;
+}
+
 /** Whether the user already allowed this app every one of these scopes (it still has a key for them). */
 export async function alreadyAllowed(userId: string, pluginId: string, scopes: string[]): Promise<boolean> {
   const res = await pool.query<{ permissions: string[] }>(
