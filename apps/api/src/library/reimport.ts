@@ -21,6 +21,7 @@ import {
   extractLiferTags,
   extractLocationLabel,
   readExifTags,
+  readExifTagsWithSidecarGps,
   type ExifTags,
 } from "../uploads/exif.js";
 import { computeContentHash } from "../uploads/fileFingerprint.js";
@@ -344,7 +345,7 @@ export async function recoverJpeg(
   const hidden = decision === "hide";
   const preview = kind === "raw" ? await extractEmbeddedPreview(absolutePath) : undefined;
 
-  const tags: ExifTags = await readExifTags(absolutePath);
+  const tags: ExifTags = await readExifTagsWithSidecarGps(absolutePath);
   // Embedded tags, unioned with an XMP sidecar's tags when one exists.
   const candidates = await extractKeywordsWithSidecar(absolutePath, tags);
   const keywordMatches = forcedSpeciesId

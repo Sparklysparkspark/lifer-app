@@ -325,6 +325,22 @@ const exists = (p: string) =>
     () => false,
   );
 
+/** The file's tags, with GPS from its .xmp sidecar when the file has none: Lightroom writes a
+ *  RAW's location there, not into the RAW. */
+export async function readExifTagsWithSidecarGps(filePath: string): Promise<ExifTags> {
+  const tags = await readExifTags(filePath);
+  if (typeof tags.GPSLatitude === "number" && typeof tags.GPSLongitude === "number") return tags;
+  const sidecarPath = await findSidecarPath(filePath);
+  if (!sidecarPath) return tags;
+  try {
+    const side = await readExifTags(sidecarPath);
+    if (typeof side.GPSLatitude !== "number" || typeof side.GPSLongitude !== "number") return tags;
+    return { ...tags, GPSLatitude: side.GPSLatitude, GPSLongitude: side.GPSLongitude, GPSAltitude: side.GPSAltitude };
+  } catch {
+    return tags; // An unreadable sidecar leaves the file's own tags.
+  }
+}
+
 // extractKeywords plus the sidecar's keywords, for photos tagged only in their sidecar.
 export async function extractKeywordsWithSidecar(filePath: string, tags?: ExifTags): Promise<string[]> {
   const own = await extractKeywords(filePath, tags);

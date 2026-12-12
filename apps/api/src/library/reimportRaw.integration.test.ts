@@ -103,7 +103,10 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     await fakeRaw(path.join(speciesDir, "RAW", "IMG_0100.CR3"), "2026:01:10 07:00:00");
     writeFileSync(
       path.join(speciesDir, "RAW", "IMG_0100.xmp"),
-      `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></x:xmpmeta>`,
+      // Lightroom keeps a RAW's location in its sidecar, not in the RAW.
+      `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="" xmlns:exif="http://ns.adobe.com/exif/1.0/"
+          exif:GPSLatitude="17,44.94N" exif:GPSLongitude="88,31.30W"/></rdf:RDF></x:xmpmeta>`,
     );
     // A RAW with its edited copy.
     await fakeRaw(path.join(speciesDir, "RAW", "IMG_0200.CR3"), "2026:01:10 08:00:00");
@@ -155,6 +158,12 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     expect(lone.species_id).toBe(SPECIES);
     expect(pairedRaw.capture_id).toBe(pairedJpeg.capture_id);
     expect(lone.capture_id).not.toBe(pairedJpeg.capture_id);
+
+    const place = await db.query<{ lat: number; lon: number }>(`SELECT lat, lon FROM captures WHERE id = $1`, [
+      lone.capture_id,
+    ]);
+    expect(place.rows[0].lat).toBeCloseTo(17.749, 2);
+    expect(place.rows[0].lon).toBeCloseTo(-88.522, 2);
 
     // Shown from the RAW's embedded preview.
     const photo = await db.query<{ width: number; height: number }>(`SELECT width, height FROM photos WHERE id = $1`, [
