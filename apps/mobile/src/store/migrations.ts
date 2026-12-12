@@ -242,6 +242,11 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE media ADD COLUMN size TEXT NOT NULL DEFAULT 'screen';
   `,
+  // The photos a pass from the start has read so far, kept so a pass cut off part way still drops
+  // what the hub no longer has once a later run reaches the end of the feed.
+  `
+  CREATE TABLE capture_sweep (id TEXT PRIMARY KEY) WITHOUT ROWID;
+  `,
 ];
 
 export async function migrate(db: Db): Promise<void> {

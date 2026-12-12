@@ -70,10 +70,22 @@ describe("eviction", () => {
       tick(10);
     }
     await fetchMedia(deps, "phone", "showcase1");
-    expect(await enforceThumbCap(deps, 250)).toBe(1);
+    expect(await enforceThumbCap(deps, 250)).toHaveLength(1);
     expect(files.has("/c/thumb/a.img")).toBe(false);
     expect(files.has("/d/showcase/showcase1.webp")).toBe(true);
     expect(await usage(deps.db)).toMatchObject({ thumb: 200, phone: 100 });
+  });
+
+  it("removes the copy it planned to, not another kind of the same photo", async () => {
+    const { deps, tick } = await setup();
+    await fetchMedia(deps, "thumb", "a");
+    tick(10);
+    await fetchMedia(deps, "view", "a");
+    tick(10);
+    await fetchMedia(deps, "thumb", "a");
+    expect((await enforceThumbCap(deps, 150)).map((r) => r.kind)).toEqual(["view"]);
+    expect(await cached(deps, "view", "a")).toBeNull();
+    expect(await cached(deps, "thumb", "a")).not.toBeNull();
   });
 });
 
@@ -462,7 +474,7 @@ describe("featured squares", () => {
     expect((await usage(db)).phone).toBe(100);
     // Another species' square is left alone, and the thumbnail cap never touches squares.
     await service.square("species", "Larus_argentatus", photo, null);
-    expect(await enforceThumbCap(deps, 0)).toBe(0);
+    expect(await enforceThumbCap(deps, 0)).toHaveLength(0);
     expect(files.size).toBe(2);
   });
 

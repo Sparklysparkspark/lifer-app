@@ -62,6 +62,8 @@ describe("recent checks", () => {
     expect(await reconcileChecks(db, fail(new HubUnreachable()))).toBe(0);
     expect(await reconcileChecks(db, fail(new HubError(404)))).toBe(0);
     expect(await reconcileChecks(db, fail(new HubError(503)))).toBe(0);
+    expect(await reconcileChecks(db, fail(new HubError(429)))).toBe(0);
+    expect(await reconcileChecks(db, fail(new HubError(502)))).toBe(0);
     expect((await loadChecks(db))[0].pending).toBeTruthy();
     expect(await reconcileChecks(db, fail(new HubError(409)))).toBe(1);
     expect((await loadChecks(db))[0]).toMatchObject({ scientificName: "A" });

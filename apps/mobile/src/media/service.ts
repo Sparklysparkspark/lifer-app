@@ -102,7 +102,7 @@ export class MediaService {
   private async fetchThumb(id: string): Promise<string> {
     if (!this.hasHub() || !(await this.allowed())) throw new Error("not now");
     const path = await this.slot(() => fetchMedia(this.d, "thumb", id), id.startsWith("ref~"));
-    if (++this.done % 100 === 0) void enforceThumbCap(this.d).catch(() => undefined);
+    if (++this.done % 100 === 0) void this.trim().catch(() => undefined);
     return path;
   }
 
@@ -312,7 +312,12 @@ export class MediaService {
     return { missing: ids.length, total };
   }
 
-  trim = (): Promise<number> => enforceThumbCap(this.d);
+  /** Brings saved copies under the cap and forgets the removed ones, so they are fetched again when shown. */
+  trim = async (): Promise<number> => {
+    const gone = await enforceThumbCap(this.d);
+    for (const r of gone) this.known.delete(`${r.kind}:${r.photo_id}`);
+    return gone.length;
+  };
 
   get db(): Db {
     return this.d.db;

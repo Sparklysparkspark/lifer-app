@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { AppState, Appearance } from "react-native";
+import { discoverHubs } from "../connection/discovery";
 import type { PairedHub } from "../connection/pair";
 import { runSync } from "../sync/engine";
 import { setSyncProgress, setSyncRegion } from "../sync/progress";
@@ -162,7 +163,10 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const bump = useCallback(() => setVersion((v) => v + 1), []);
-  const api = useMemo(() => (paired ? createHubApi(paired, boot.transport) : null), [paired, boot.transport]);
+  const api = useMemo(
+    () => (paired ? createHubApi(paired, boot.transport, { discover: discoverHubs, save: boot.saveHub }) : null),
+    [paired, boot.transport, boot.saveHub],
+  );
   const apiRef = useRef(api);
   apiRef.current = api;
   boot.live.api = api;

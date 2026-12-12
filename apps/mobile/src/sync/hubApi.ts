@@ -1,7 +1,8 @@
 // Talks to the paired hub: device key in x-api-key, the system trust store for a server and the
 // pinned-certificate client for a desktop (connection/pinnedFetch.ts). Tries the last address that
-// answered, then the others.
-import type { PairedHub, Transport } from "../connection/pair";
+// answered, then the others. A desktop that moved to a new address is found again by its instance id.
+import { baseUrl } from "../connection/address";
+import type { FoundHub, PairedHub, Transport } from "../connection/pair";
 
 export class HubError extends Error {
   constructor(readonly status: number) {
@@ -22,9 +23,17 @@ export interface HubApi {
   readonly kind: "desktop" | "server";
 }
 
-export function createHubApi(paired: PairedHub, transport: Transport): HubApi {
+/** Finding a desktop again after its address changed, and keeping the new address. */
+export interface Relocate {
+  discover: () => Promise<FoundHub[]>;
+  save: (paired: PairedHub) => Promise<void>;
+}
+
+export function createHubApi(paired: PairedHub, transport: Transport, relocate?: Relocate): HubApi {
   const urls = [paired.hub.baseUrl, ...paired.hub.fallbackUrls];
   let good = 0;
+  let lookedAt = -Infinity;
+  let lookup: Promise<boolean> | null = null;
   const headers = { "x-api-key": paired.token, "x-lifer-client": "1", accept: "application/json" };
   const pin = paired.hub.certSha256 ? { certSha256: paired.hub.certSha256 } : {};
 
@@ -52,7 +61,33 @@ export function createHubApi(paired: PairedHub, transport: Transport): HubApi {
         throw new HubError(502);
       }
     }
+    if (await relocated()) return call(method, path, body, timeoutMs);
     throw new HubUnreachable();
+  }
+
+  // The pinned certificate still proves it is the same desktop, whatever address it answers on.
+  function relocated(): Promise<boolean> {
+    if (lookup) return lookup;
+    if (!relocate || paired.hub.kind !== "desktop" || Date.now() - lookedAt < 60_000) return Promise.resolve(false);
+    lookedAt = Date.now();
+    lookup = (async () => {
+      const found = await relocate.discover().catch(() => []);
+      const fresh = found
+        .filter((f) => f.instanceId === paired.hub.instanceId)
+        .map((f) => baseUrl(`${f.host}:${f.port}`, "desktop"))
+        .filter((u): u is string => !!u && !urls.includes(u));
+      if (!fresh.length) return false;
+      // Old addresses stay as fallbacks, a few at most.
+      urls.splice(0, urls.length, ...[...fresh, ...urls].slice(0, 6));
+      good = 0;
+      await relocate
+        .save({ ...paired, hub: { ...paired.hub, baseUrl: urls[0], fallbackUrls: urls.slice(1) } })
+        .catch(() => undefined);
+      return true;
+    })().finally(() => {
+      lookup = null;
+    });
+    return lookup;
   }
 
   return {

@@ -92,8 +92,8 @@ export async function reconcileChecks(
       const reply = await api.post<{ suggestions: SpeciesSuggestion[] }>("/companion/v1/suggest", c.pending);
       top = reply.suggestions[0];
     } catch (e) {
-      // Unreachable, older, not ready yet (503) or locked out: tried again at the next sync.
-      if (!(e instanceof HubError) || [401, 403, 404, 503].includes(e.status)) break;
+      // Unreachable, older, busy or failing for now, or locked out: tried again at the next sync.
+      if (!(e instanceof HubError) || [401, 403, 404, 429].includes(e.status) || e.status >= 500) break;
     }
     // Answered (or refused for good): the check isn't sent again.
     const latest = await loadChecks(db);

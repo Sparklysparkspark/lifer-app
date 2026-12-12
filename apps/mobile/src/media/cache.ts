@@ -124,9 +124,12 @@ export const touch = (d: MediaDeps, kind: MediaKind, photoId: string): Promise<v
   d.db.run("UPDATE media SET last_used = ? WHERE photo_id = ? AND kind = ?", [d.now(), photoId, kind]);
 
 /** What to delete so the total is at most cap: least recently used first. Pure. */
-export function planEviction(rows: Pick<MediaRow, "photo_id" | "kind" | "bytes" | "last_used">[], cap: number) {
+export function planEviction<R extends Pick<MediaRow, "photo_id" | "kind" | "bytes" | "last_used">>(
+  rows: R[],
+  cap: number,
+) {
   let total = rows.reduce((n, r) => n + r.bytes, 0);
-  const out: typeof rows = [];
+  const out: R[] = [];
   for (const r of [...rows].sort((a, b) => a.last_used - b.last_used)) {
     if (total <= cap) break;
     out.push(r);
@@ -146,16 +149,11 @@ export async function forgetMedia(d: MediaDeps, kind: MediaKind, photoId: string
   if (row) await drop(d, row);
 }
 
-/** Brings thumbnails and viewed copies back under the cap. Returns how many were removed. */
-export async function enforceThumbCap(d: MediaDeps, cap = d.settings().thumbCapBytes): Promise<number> {
-  const rows = await d.db.all<MediaRow>("SELECT * FROM media WHERE kind IN ('thumb', 'view')");
-  const doomed = planEviction(rows, cap);
-  for (const r of doomed)
-    await drop(
-      d,
-      rows.find((x) => x.photo_id === r.photo_id)!,
-    );
-  return doomed.length;
+/** Brings thumbnails and viewed copies back under the cap. Returns the copies removed. */
+export async function enforceThumbCap(d: MediaDeps, cap = d.settings().thumbCapBytes): Promise<MediaRow[]> {
+  const doomed = planEviction(await d.db.all<MediaRow>("SELECT * FROM media WHERE kind IN ('thumb', 'view')"), cap);
+  for (const r of doomed) await drop(d, r);
+  return doomed;
 }
 
 /** Removes full-size renders older than an hour. */

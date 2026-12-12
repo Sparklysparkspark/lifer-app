@@ -166,6 +166,43 @@ describe("pull", () => {
     expect((await libraryPhotos(db)).length).toBe(2);
   });
 
+  it("a pass from the start that is cut off part way still drops lost photos once a later run finishes it", async () => {
+    const db = await migratedDb();
+    const all = Array.from({ length: 600 }, (_, i) => capture(i));
+    await runSync(deps(db, fakeHub({ captures: all }).api));
+    await deleteMeta(db, "cursor.captures");
+    const hub = fakeHub({ captures: all.filter((_, i) => i !== 3) });
+    let pages = 0;
+    const flaky: SyncApi = {
+      ...hub.api,
+      get: async (path) => {
+        if (path.startsWith("/sync/changes") && ++pages >= 2) throw new HubUnreachable();
+        return hub.api.get(path);
+      },
+    };
+    expect((await runSync(deps(db, flaky))).reached).toBe(true);
+    expect((await libraryPhotos(db)).length).toBe(600);
+    await runSync(deps(db, hub.api));
+    expect((await libraryPhotos(db)).length).toBe(599);
+  });
+
+  it("drops a mark the hub deleted, but not a queued edit or one the hub never had", async () => {
+    const db = await migratedDb();
+    const hub = fakeHub({
+      marks: [hubMark("Anas acuta", { state: "collected" }), hubMark("Grus grus", { state: "seen" })],
+    });
+    await runSync(deps(db, hub.api));
+    await editMark(db, "Grus grus", { isTarget: true }, NOW);
+    await runSync(deps(db, fakeHub({ offline: true }).api));
+    await editMark(db, "Ardea alba", { state: "seen" }, NOW);
+    await runSync(deps(db, fakeHub({ offline: true }).api));
+    // The hub dropped both of its marks; the two edits are still waiting out their backoff.
+    expect((await runSync(deps(db, fakeHub().api))).reached).toBe(true);
+    expect(await getMark(db, "Anas acuta")).toBeFalsy();
+    expect(await getMark(db, "Grus grus")).toMatchObject({ isTarget: true });
+    expect(await getMark(db, "Ardea alba")).toMatchObject({ state: "seen" });
+  });
+
   it("learns a video cover's new loop though the mark's version is unchanged", async () => {
     const db = await migratedDb();
     await runSync(deps(db, fakeHub({ marks: [hubMark("Anas acuta", { state: "seen" })] }).api));

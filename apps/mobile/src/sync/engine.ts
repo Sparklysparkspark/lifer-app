@@ -1,7 +1,7 @@
 // Pull deltas, push marks. Every step is small and resumable: cursors move only after a page is
 // stored, queued edits stay until the hub confirms them, and a stopped run loses nothing.
 import type { Db } from "../store/db";
-import { getMeta, setMeta } from "../store/meta";
+import { deleteMeta, getMeta, setMeta } from "../store/meta";
 import {
   applyAlbums,
   applyCaptureChanges,
@@ -302,6 +302,24 @@ async function pullMarks(d: SyncDeps): Promise<void> {
       }
     }),
   );
+  // The list is every mark the hub holds, so one it once sent and no longer lists was deleted there.
+  const live = new Set(items.map((m) => m.scientificName));
+  const gone = (
+    await d.db.all<{ scientific_name: string }>(
+      "SELECT scientific_name FROM marks WHERE hub_version IS NOT NULL AND scientific_name NOT IN (SELECT ref FROM outbox WHERE kind = 'mark')",
+    )
+  )
+    .map((r) => r.scientific_name)
+    .filter((n) => !live.has(n));
+  await inBatches(gone, 200, (b) =>
+    d.db.tx(() =>
+      d.db.run(
+        `DELETE FROM marks WHERE hub_version IS NOT NULL AND scientific_name IN (${b.map(() => "?").join(",")})
+           AND scientific_name NOT IN (SELECT ref FROM outbox WHERE kind = 'mark')`,
+        b,
+      ),
+    ),
+  );
 }
 
 /** Learns common names from the hub's photo list for species no checklist has named, a few pages at most. */
@@ -346,18 +364,28 @@ export async function runSync(d: SyncDeps): Promise<SyncResult> {
     });
     await mirrorRegions(d, prefs, await getRegionTree(d.db));
     // A pass from the start is a full copy of the hub's library: whatever it didn't send is gone there
-    // (a hub can lose photos without telling the phone), so it goes here too.
-    const full = !(await getMeta(d.db, "cursor.captures"));
-    const seen = new Set<string>();
-    result.pulled = await pullFeed<CaptureChange>(d, "captures", "/sync/changes", (i, p) => {
-      for (const c of i) seen.add(c.id);
+    // (a hub can lose photos without telling the phone), so it goes here too. The pass is kept on disk,
+    // so one cut off part way is finished by a later run.
+    if (!(await getMeta(d.db, "cursor.captures"))) {
+      await d.db.run("DELETE FROM capture_sweep");
+      await setMeta(d.db, "sweep.captures", true);
+    }
+    const full = !!(await getMeta(d.db, "sweep.captures"));
+    result.pulled = await pullFeed<CaptureChange>(d, "captures", "/sync/changes", async (i, p) => {
+      if (full && i.length)
+        await d.db.run(
+          `INSERT OR IGNORE INTO capture_sweep (id) VALUES ${i.map(() => "(?)").join(",")}`,
+          i.map((c) => c.id),
+        );
       return applyCaptureChanges(d.db, i, p);
     });
     if (full) {
-      const stale = (await d.db.all<{ id: string }>("SELECT id FROM captures"))
-        .map((r) => r.id)
-        .filter((id) => !seen.has(id));
+      const stale = (
+        await d.db.all<{ id: string }>("SELECT id FROM captures WHERE id NOT IN (SELECT id FROM capture_sweep)")
+      ).map((r) => r.id);
       await inBatches(stale, 200, (b) => d.db.tx(() => applyCaptureChanges(d.db, [], b)));
+      await d.db.run("DELETE FROM capture_sweep");
+      await deleteMeta(d.db, "sweep.captures");
     }
     // A hub too old for one of these feeds still syncs the rest.
     const soft = (p: Promise<number>) =>
