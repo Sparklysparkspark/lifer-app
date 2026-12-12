@@ -104,7 +104,6 @@ export default tseslint.config(
       "apps/api/src/species/**",
       "apps/api/src/sync/mirror.ts",
       "apps/api/src/trips/moveFiles.ts",
-      "apps/api/src/uploads/migrateDerivativesLocation.ts",
       "apps/api/src/uploads/preparedAhead.ts",
       "apps/api/src/uploads/videoFrame.ts",
       "apps/api/src/uploads/workingImage.ts",

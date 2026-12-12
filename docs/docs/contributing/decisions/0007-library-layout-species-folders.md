@@ -21,7 +21,7 @@ From `a4d066f`: "Every other browsing view in the app already groups by taxon, a
 ## Alternatives considered
 
 - **A flat `Lifer Photos/<species>/` layout** with no taxon level: the earlier default.
-- **A `Lifer Photos` folder inside the chosen folder:** replaced in 0.8.0 ("The folder you choose for your library is now the library itself"); `adoptFlatLibraryLayout.ts` migrates older libraries at startup.
+- **A `Lifer Photos` folder inside the chosen folder:** replaced in 0.8.0 ("The folder you choose for your library is now the library itself").
 - **Leaving files in place:** supported as link mode and for trip source folders, but not the default.
 
 ## Consequences
@@ -35,5 +35,5 @@ Negative:
 
 - **Lifer moves files.** A species change, a species merge or split, or a change of naming style moves files on disk. Moves never overwrite (they use a hard link and unlink, or an exclusive copy), and a failed database change moves the file back, but other tools that remembered the old path lose it.
 - Folder names depend on taxonomy and on the user's naming style; common names aren't unique, so a shared one gets the scientific name added, and characters invalid on Windows are removed.
-- A layout change needs a migration of existing paths (`adoptFlatLibraryLayout.ts`, and **Reorganize existing photos now**).
+- A layout change needs a migration of existing paths (**Reorganize existing photos now**).
 - Files are filed into the library or the trip's destination when imported, but moved under the main library when their species changes later (`moveManagedOriginalToSpeciesFolder` uses `ORIGINALS_DIR`). How that should interact with trip destinations and drives is an open question.

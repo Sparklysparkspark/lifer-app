@@ -800,7 +800,9 @@
       "maybe_on_inaturalist": "This looks like it may already be on iNaturalist.",
       "inat_sign_in": "Sign in to iNaturalist again to keep sending.",
       "inat_unreachable": "Couldn't reach iNaturalist. Check your connection and try again.",
-      "inat_send_failed": "iNaturalist didn't take this observation. Try again later."
+      "inat_send_failed": "iNaturalist didn't take this observation. Try again later.",
+      "already_library_folder": "That's already where your library is.",
+      "library_folder_overlap": "Choose a folder that isn't inside your library and doesn't contain it."
     },
     "user": {
       "diskFull": "There isn't enough free space on the drive. Free up some space and try again.",

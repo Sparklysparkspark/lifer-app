@@ -323,6 +323,7 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
             clash === "same"
               ? "That's already the current storage location"
               : "Choose a folder that isn't inside your library and doesn't contain it",
+          code: clash === "same" ? "already_library_folder" : "library_folder_overlap",
         });
       }
       const { running, result, error } = storageMoveJob.status;

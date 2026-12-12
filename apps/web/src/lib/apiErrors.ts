@@ -20,6 +20,8 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   inat_unreachable: "errors.api.inat_unreachable",
   invalid_request: "errors.api.invalid_request",
   folder_not_empty: "errors.api.folder_not_empty",
+  already_library_folder: "errors.api.already_library_folder",
+  library_folder_overlap: "errors.api.library_folder_overlap",
   library_folder_unavailable: "errors.api.library_folder_unavailable",
   library_moving: "errors.api.library_moving",
   maybe_on_inaturalist: "errors.api.maybe_on_inaturalist",
