@@ -109,7 +109,7 @@ export async function deleteLocalLibraryRoutes(fastify: FastifyInstance): Promis
         if (sidecar) await rm(sidecar, { force: true });
         await removeEmptyDirsUpward(path.dirname(file), ORIGINALS_DIR);
       }
-      // Old derivative caches under DATA_DIR that migrateDerivativesLocation couldn't move. Not
+      // Derivative caches left under DATA_DIR from before they moved to APP_DATA_DIR. Not
       // recreated: nothing writes there anymore.
       if (DATA_DIR !== APP_DATA_DIR) {
         for (const sub of ["display", "thumb"]) await rm(path.join(DATA_DIR, sub), { recursive: true, force: true });

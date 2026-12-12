@@ -26,8 +26,6 @@ import { libraryMoveGate } from "./settings/storageMove.js";
 import { apiRoutes, apiVersionAlias } from "./apiRoutes.js";
 import { Type } from "typebox";
 import { installSchemas, replyToValidationError } from "./lib/schema.js";
-import { migrateDerivativesLocation } from "./uploads/migrateDerivativesLocation.js";
-import { adoptFlatLibraryLayout } from "./uploads/adoptFlatLibraryLayout.js";
 import { syncLibraryRootsFromEnv } from "./storageVolumes/syncLibraryRoots.js";
 import { initNetworkShares } from "./storageVolumes/networkShares.js";
 import { runEmbeddingBackfill } from "./species/embeddingBackfill.js";
@@ -97,8 +95,6 @@ if (desktopModeError) {
 
 // Resolve an interrupted storage-location move before serving any request against DATA_DIR.
 await recoverInterruptedStorageMigration();
-await migrateDerivativesLocation();
-await adoptFlatLibraryLayout();
 await syncLibraryRootsFromEnv();
 
 // Named in the log at startup, rather than found by the first upload or catalog update.
