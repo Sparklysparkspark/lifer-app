@@ -159,6 +159,26 @@ describe.skipIf(!url)("album routes input validation", () => {
     expect((await call("GET", "/api/changes")).json().changes[0]).toMatchObject({ summary: "Added a photo" });
   });
 
+  it("leaves a change whose undo fails half way untouched, to try again", async () => {
+    const album = (await call("POST", "/api/albums", { name: "Half undone" })).json().id;
+    // The second step can't run, so the first (deleting the album) must not stick either.
+    const undo = [
+      { op: "deleteAlbum", albumId: album },
+      { op: "removeFromAlbum", albumId: album, captureIds: ["not-an-id"] },
+    ];
+    await db.query(`INSERT INTO change_batches (user_id, summary, undo) VALUES ($1, 'Broken', $2::jsonb)`, [
+      OWNER,
+      JSON.stringify(undo),
+    ]);
+    expect((await call("POST", "/api/changes/undo-last")).statusCode).toBe(500);
+    expect((await db.query(`SELECT 1 FROM albums WHERE id = $1`, [album])).rowCount).toBe(1);
+    const left = await db.query(`SELECT undone_at FROM change_batches WHERE user_id = $1 AND summary = 'Broken'`, [
+      OWNER,
+    ]);
+    expect(left.rows).toEqual([{ undone_at: null }]);
+    await db.query(`DELETE FROM change_batches WHERE user_id = $1 AND summary = 'Broken'`, [OWNER]);
+  });
+
   it("answers a malformed album id like an unknown one", async () => {
     for (const id of ["nope", NO_SUCH]) {
       const res = await call("GET", `/api/albums/${id}`);

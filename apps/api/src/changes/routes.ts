@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
-import { pool } from "@lifer/core/db.js";
+import type { PoolClient } from "pg";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import { runAppUndoStep, type AppUndoStep } from "../userdata/writeRoutes.js";
@@ -33,22 +34,38 @@ const Batch = Open({
   undoneAt: Nullable(Type.String()),
 });
 
-async function runStep(userId: string, step: UndoStep | AppUndoStep): Promise<void> {
-  if (step.op === "restorePhotoMarks" || step.op === "restoreSpecies") return runAppUndoStep(userId, step);
-  if (step.op === "deleteAlbum") {
-    await pool.query(`DELETE FROM albums WHERE id = $1 AND user_id = $2`, [step.albumId, userId]);
-    return;
-  }
-  // Only a hand-picked album the user owns: a smart album's members come from its rules.
-  const res = await pool.query(
-    `DELETE FROM album_captures ac USING albums a
-     WHERE ac.album_id = a.id AND a.id = $1 AND a.user_id = $2 AND a.rules IS NULL AND ac.capture_id = ANY($3)`,
-    [step.albumId, userId, step.captureIds],
-  );
-  if (res.rowCount)
-    syncAlbumIndexForCaptures(step.captureIds).catch((err: unknown) =>
+/** Runs a batch's steps in one transaction with its claim, so a failed step leaves the batch to
+ *  retry. App steps write through the pool, outside it; they set absolute values, so a retry
+ *  repeats them safely. `claim` marks the batch undone and returns it, or nothing. */
+async function undoBatch<T extends { undo: (UndoStep | AppUndoStep)[] }>(
+  userId: string,
+  claim: (client: PoolClient) => Promise<T | undefined>,
+): Promise<T | undefined> {
+  const removed: string[] = [];
+  const batch = await withTransaction(async (client) => {
+    const b = await claim(client);
+    if (!b) return undefined;
+    for (const step of b.undo) {
+      if (step.op === "restorePhotoMarks" || step.op === "restoreSpecies") await runAppUndoStep(userId, step);
+      else if (step.op === "deleteAlbum")
+        await client.query(`DELETE FROM albums WHERE id = $1 AND user_id = $2`, [step.albumId, userId]);
+      else {
+        // Only a hand-picked album the user owns: a smart album's members come from its rules.
+        const res = await client.query(
+          `DELETE FROM album_captures ac USING albums a
+           WHERE ac.album_id = a.id AND a.id = $1 AND a.user_id = $2 AND a.rules IS NULL AND ac.capture_id = ANY($3)`,
+          [step.albumId, userId, step.captureIds],
+        );
+        if (res.rowCount) removed.push(...step.captureIds);
+      }
+    }
+    return b;
+  });
+  if (removed.length > 0)
+    syncAlbumIndexForCaptures(removed).catch((err: unknown) =>
       log.warn({ err: err instanceof Error ? err.message : err }, "Couldn't update the album recovery index"),
     );
+  return batch;
 }
 
 export async function changeRoutes(fastify: FastifyInstance): Promise<void> {
@@ -110,27 +127,18 @@ export async function changeRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const userId = request.user!.id;
-      const client = await pool.connect();
-      let batch: { id: string; summary: string; undo: UndoStep[] } | undefined;
-      try {
-        await client.query("BEGIN");
-        batch = (
-          await client.query(
+      const batch = await undoBatch(userId, async (client) => {
+        const b = (
+          await client.query<{ id: string; summary: string; undo: UndoStep[] }>(
             `SELECT id, summary, undo FROM change_batches WHERE user_id = $1 AND undone_at IS NULL AND app_name IS NULL
              ORDER BY created_at DESC LIMIT 1 FOR UPDATE SKIP LOCKED`,
             [userId],
           )
         ).rows[0];
-        if (batch) await client.query(`UPDATE change_batches SET undone_at = now() WHERE id = $1`, [batch.id]);
-        await client.query("COMMIT");
-      } catch (err) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw err;
-      } finally {
-        client.release();
-      }
+        if (b) await client.query(`UPDATE change_batches SET undone_at = now() WHERE id = $1`, [b.id]);
+        return b;
+      });
       if (!batch) return { undone: null };
-      for (const step of batch.undo) await runStep(userId, step);
       return { undone: { id: batch.id, summary: batch.summary } };
     },
   );
@@ -172,13 +180,17 @@ export async function changeRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       // Claimed in one statement, so a double click can't run the steps twice.
-      const res = await pool.query<{ undo: (UndoStep | AppUndoStep)[] }>(
-        `UPDATE change_batches SET undone_at = now() WHERE id = $1 AND user_id = $2 AND undone_at IS NULL RETURNING undo`,
-        [request.params.id, userId],
+      const batch = await undoBatch(
+        userId,
+        async (client) =>
+          (
+            await client.query<{ undo: (UndoStep | AppUndoStep)[] }>(
+              `UPDATE change_batches SET undone_at = now() WHERE id = $1 AND user_id = $2 AND undone_at IS NULL RETURNING undo`,
+              [request.params.id, userId],
+            )
+          ).rows[0],
       );
-      const batch = res.rows[0];
       if (!batch) return reply.code(404).send({ error: "Change not found or already undone" });
-      for (const step of batch.undo) await runStep(userId, step);
       return { ok: true };
     },
   );
