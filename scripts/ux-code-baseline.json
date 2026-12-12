@@ -32,26 +32,6 @@
     "text": "rawError: if (status.error) return toast.error(status.error);"
   },
   {
-    "file": "hooks/useSendToInat.ts",
-    "text": "rawError: toast.error(err instanceof ApiError ? err.message : t(\"inaturalist.import.createFailed\"));"
-  },
-  {
-    "file": "hooks/useSendToInat.ts",
-    "text": "rawError: toast.error(status.error ?? t(\"inaturalist.import.createFailed\"));"
-  },
-  {
-    "file": "hooks/useSendToInat.ts",
-    "text": "rawError: toast.error(r.error ?? t(\"inaturalist.send.nothingToSend\"));"
-  },
-  {
-    "file": "hooks/useSendToInat.ts",
-    "text": "rawError: if (r.failed > 0 && r.error) toast.error(r.error);"
-  },
-  {
-    "file": "hooks/useSendToInat.ts",
-    "text": "rawError: toast.error(err instanceof ApiError ? err.message : t(\"inaturalist.import.createFailed\"));"
-  },
-  {
     "file": "pages/CollectionsPage.tsx",
     "text": "rawError: toast.error(err instanceof ApiError ? err.message : t(\"albums.create.failed\"));"
   },
