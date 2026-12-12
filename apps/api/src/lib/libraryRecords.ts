@@ -8,7 +8,8 @@
 //   albums that have no photos yet, and a smart album's rules with its exclusions as files.
 // Written a couple of seconds after a change; read back after a library reimport (library/routes.ts)
 // for trips and albums this install doesn't have.
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { open, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { pool, withTransaction } from "@lifer/core/db.js";
@@ -19,6 +20,7 @@ import { ensureDir } from "@lifer/core/lib/safeFs.js";
 import { log } from "@lifer/core/lib/log.js";
 import { Value } from "typebox/value";
 import { writeFileAtomicSync } from "./atomicWrite.js";
+import { rename } from "@lifer/core/lib/retryRename.js";
 import { SmartAlbumRulesInput, checkedRules, storedRules } from "../albums/smartRules.js";
 
 interface Crop {
@@ -85,13 +87,57 @@ const portable = (base: string, p: string) =>
     : p;
 const resolveFrom = (base: string, p: string) => (path.isAbsolute(p) ? p : path.join(base, p));
 
-function readTripRecords(base: string): TripRecordFile | null {
+function parseTripRecords(text: string | null): TripRecordFile | null {
   try {
-    const parsed = JSON.parse(readFileSync(tripRecordPath(base), "utf8")) as TripRecordFile;
+    const parsed = JSON.parse(text ?? "") as TripRecordFile;
     return parsed?.version === 1 && parsed.trips ? parsed : null;
   } catch {
     return null;
   }
+}
+function readTripRecords(base: string): TripRecordFile | null {
+  try {
+    return parseTripRecords(readFileSync(tripRecordPath(base), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** SQL: `child` is inside folder `parent`, with either separator (a Windows install stores backslashes). */
+export const insideFolderSql = (parent: string, child: string) =>
+  `left(${child}, length(${parent}) + 1) IN (${parent} || '/', ${parent} || E'\\\\')`;
+
+// One record write at a time, each reading the file just before replacing it, so a save that waits
+// on the disk never loses another user's save or a trip's removal.
+let recordWrites: Promise<unknown> = Promise.resolve();
+function updateTripRecords(base: string, change: (file: TripRecordFile) => void): Promise<void> {
+  const write = recordWrites.then(async () => {
+    const file = tripRecordPath(base);
+    const before = await readFile(file, "utf8").catch(() => null);
+    const records = parseTripRecords(before) ?? { version: 1 as const, trips: {} };
+    change(records);
+    const after = Object.keys(records.trips).length > 0 ? JSON.stringify(records, null, 2) : null;
+    // A record on a NAS can be large: unchanged, it isn't written again.
+    if (after === before) return;
+    if (after == null) return rm(file, { force: true });
+    await ensureDir(path.dirname(file));
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      const handle = await open(tmp, "w");
+      try {
+        await handle.writeFile(after);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename(tmp, file);
+    } catch (err) {
+      await rm(tmp, { force: true });
+      throw err;
+    }
+  });
+  recordWrites = write.catch(() => {});
+  return write;
 }
 
 const crop = (x: unknown, y: unknown, size: unknown): Crop | null =>
@@ -193,31 +239,18 @@ export async function saveTripRecords(userId: string): Promise<void> {
     if (!byBase.has(base)) byBase.set(base, new Map());
     byBase.get(base)!.set(t.id, recordAt(base));
   }
-  if (library?.size) {
-    try {
-      await ensureDir(path.dirname(tripRecordPath(ORIGINALS_DIR)));
-      // Adds and updates only: a fresh install saving before its reimport mustn't drop trips it
-      // hasn't restored yet. A deleted trip leaves through removeTripRecord.
-      const file = readTripRecords(ORIGINALS_DIR) ?? { version: 1 as const, trips: {} };
+  if (library?.size)
+    // Adds and updates only: a fresh install saving before its reimport mustn't drop trips it
+    // hasn't restored yet. A deleted trip leaves through removeTripRecord.
+    await updateTripRecords(ORIGINALS_DIR, (file) => {
       for (const [id, r] of library) file.trips[id] = r;
-      writeFileAtomicSync(tripRecordPath(ORIGINALS_DIR), JSON.stringify(file, null, 2));
-    } catch (err) {
-      log.warn(`[library-records] couldn't save trips in the library: ${(err as Error).message}`);
-    }
-  }
-  for (const [base, mine] of byBase) {
-    try {
-      await ensureDir(path.dirname(tripRecordPath(base)));
-      // No await between read and write, so another user's save to the same folder isn't lost.
-      const file = readTripRecords(base) ?? { version: 1 as const, trips: {} };
+    }).catch((err) => log.warn(`[library-records] couldn't save trips in the library: ${(err as Error).message}`));
+  for (const [base, mine] of byBase)
+    await updateTripRecords(base, (file) => {
       for (const [id, r] of Object.entries(file.trips))
         if (r.owner === user.email && !mine.has(id)) delete file.trips[id];
       for (const [id, r] of mine) file.trips[id] = r;
-      writeFileAtomicSync(tripRecordPath(base), JSON.stringify(file, null, 2));
-    } catch (err) {
-      log.warn(`[library-records] couldn't save trips in ${base}: ${(err as Error).message}`);
-    }
-  }
+    }).catch((err) => log.warn(`[library-records] couldn't save trips in ${base}: ${(err as Error).message}`));
 }
 
 /** Writes every trip's record once at startup, so trips nobody has changed since records began
@@ -228,14 +261,15 @@ export async function saveTripRecordsOnStartup(): Promise<void> {
 }
 
 /** Removes a deleted trip's record, so a reimport doesn't bring it back. */
-export function removeTripRecord(tripId: string, sourceFolder: string, destinationFolder: string | null): void {
-  for (const base of new Set([destinationFolder ?? sourceFolder, ORIGINALS_DIR])) {
-    const file = readTripRecords(base);
-    if (!file?.trips[tripId]) continue;
-    delete file.trips[tripId];
-    if (Object.keys(file.trips).length === 0) rmSync(tripRecordPath(base), { force: true });
-    else writeFileAtomicSync(tripRecordPath(base), JSON.stringify(file, null, 2));
-  }
+export async function removeTripRecord(
+  tripId: string,
+  sourceFolder: string,
+  destinationFolder: string | null,
+): Promise<void> {
+  for (const base of new Set([destinationFolder ?? sourceFolder, ORIGINALS_DIR]))
+    await updateTripRecords(base, (file) => {
+      delete file.trips[tripId];
+    }).catch((err) => log.warn(`[library-records] couldn't remove a trip from ${base}: ${(err as Error).message}`));
 }
 
 function readAlbumDetails(): AlbumDetailsFile | null {
@@ -321,9 +355,16 @@ export const scheduleTripRecordsSave = (userId: string) => schedule(`trips:${use
 export const scheduleAlbumDetailsSave = (userId: string) =>
   schedule(`albums:${userId}`, () => saveAlbumDetails(userId));
 
-// Requests that can change a trip (or which photos are in one) or an album. Matched after a
-// successful response rather than wired into each route, like collectionState.ts.
-const TRIP_ROUTES = [/^\/api\/trips(\/|$)/, /^\/api\/captures(\/|$)/, /^\/api\/uploads$/];
+// Requests that can change a trip (or which photos are in one, or where its photos are filed) or an
+// album. Matched after a successful response rather than wired into each route, like
+// collectionState.ts. A rating or tag doesn't touch a trip, so it doesn't rewrite every record.
+const TRIP_ROUTES = [
+  /^\/api\/trips(\/|$)/,
+  /^\/api\/uploads$/,
+  /^\/api\/trash\//,
+  /^\/api\/captures\/(batch-delete|hide|unhide|version-suggestions\/accept)$/,
+  /^\/api\/captures\/[0-9a-f-]{36}(\/reassign|\/versions\/(show|split|promote|link))?$/i,
+];
 const ALBUM_ROUTES = [/^\/api\/albums(\/|$)/, /^\/api\/photos(\/|$)/];
 
 export function registerLibraryRecordSaving(app: FastifyInstance): void {
@@ -499,7 +540,7 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
     const twin = await client.query<{ id: string }>(
       `SELECT id FROM trips
         WHERE user_id = $1 AND name = $2 AND start_date IS NOT DISTINCT FROM $3::date
-          AND (starts_with($4, source_folder || '/') OR starts_with(source_folder, $4 || '/'))
+          AND (${insideFolderSql("source_folder", "$4::text")} OR ${insideFolderSql("$4::text", "source_folder")})
         LIMIT 1`,
       [userId, record.name, record.startDate ?? null, source],
     );
@@ -509,7 +550,7 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
         into,
         record.endDate ?? null,
       ]);
-      return joinTrip(client, into, userId, files, source);
+      return joinTrip(client, into, userId, files, destination ?? source);
     }
     await client.query(
       `INSERT INTO trips (id, user_id, name, description, source_folder, destination_folder, cover_layout,
@@ -534,7 +575,7 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
         record.activeOverride ?? null,
       ],
     );
-    const joined = await joinTrip(client, id, userId, files, source);
+    const joined = await joinTrip(client, id, userId, files, destination ?? source);
     if (coverFile) {
       await client.query(
         `UPDATE trips SET cover_capture_id = (SELECT o.capture_id FROM originals o JOIN captures c ON c.id = o.capture_id
@@ -568,7 +609,7 @@ async function joinTrip(
     `UPDATE captures c SET trip_id = $1
       WHERE c.user_id = $2 AND c.trip_id IS NULL
         AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.ref_type = 'path'
-                     AND (o.ref = ANY($3) OR (starts_with(o.ref, $4 || '/') AND EXISTS (
+                     AND (o.ref = ANY($3) OR (${insideFolderSql("$4::text", "o.ref")} AND EXISTS (
                        -- Same any-time-zone window as the trip suggestions (trips/membership.ts).
                        SELECT 1 FROM trips t WHERE t.id = $1 AND t.start_date IS NOT NULL
                          AND c.taken_at >= (t.start_date::timestamp AT TIME ZONE 'UTC') - interval '14 hours'

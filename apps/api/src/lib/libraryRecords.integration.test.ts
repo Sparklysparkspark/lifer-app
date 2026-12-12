@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A fresh install pointed at an old library: trips come back from their folders' .lifer/trip.json
 // with their photos, covers and details, and album details from the library's album-details.json.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -228,14 +228,14 @@ describe.skipIf(!url)("library records: trips and album details", () => {
     await db.query(`UPDATE captures SET trip_id = NULL WHERE user_id = $1`, [USER]);
   });
 
-  it("forgets a deleted trip, so a reimport doesn't bring it back", () => {
+  it("forgets a deleted trip, so a reimport doesn't bring it back", async () => {
     const file = JSON.parse(readFileSync(recordFile(), "utf8"));
     const ids = Object.keys(file.trips);
     expect(ids.length).toBeGreaterThan(1);
-    records.removeTripRecord(tripId, tripFolder, path.join(tripFolder, "Wildlife"));
+    await records.removeTripRecord(tripId, tripFolder, path.join(tripFolder, "Wildlife"));
     expect(Object.keys(JSON.parse(readFileSync(recordFile(), "utf8")).trips)).not.toContain(tripId);
     for (const id of ids.filter((x) => x !== tripId))
-      records.removeTripRecord(id, tripFolder, path.join(tripFolder, "Wildlife"));
+      await records.removeTripRecord(id, tripFolder, path.join(tripFolder, "Wildlife"));
     expect(existsSync(recordFile())).toBe(false);
     expect(records.findTripRecords(library)).toEqual([]);
   });
@@ -258,7 +258,7 @@ describe.skipIf(!url)("library records: trips and album details", () => {
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
     await records.saveTripRecords(USER);
     expect(records.findTripRecords(library)).toEqual([library]);
-    records.removeTripRecord(trip.rows[0].id, card, path.join(card, "Wildlife"));
+    await records.removeTripRecord(trip.rows[0].id, card, path.join(card, "Wildlife"));
     expect(records.findTripRecords(library)).toEqual([]);
     await db.query(`UPDATE captures SET trip_id = NULL WHERE user_id = $1`, [USER]);
   });
@@ -333,5 +333,43 @@ describe.skipIf(!url)("library records: trips and album details", () => {
     expect(await records.tripFoldersOutside(OTHER, [library])).toEqual([]);
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
     rmSync(away, { recursive: true, force: true });
+  });
+  it("restores a trip copied from a card with the photos filed in its destination during it", async () => {
+    // Only this trip on record, so earlier tests' trips don't claim the photos first.
+    rmSync(path.join(library, ".lifer", "trip.json"), { force: true });
+    rmSync(recordFile(), { force: true });
+    const today = new Date().toISOString().slice(0, 10);
+    const t = await db.query<{ id: string }>(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date)
+       VALUES ($1, 'Panama', $2, $3, $4, '2099-01-01') RETURNING id`,
+      [USER, path.join(tmpdir(), "lifer-unplugged-card"), path.join(tripFolder, "Wildlife"), today],
+    );
+    await db.query(`UPDATE captures SET trip_id = $1 WHERE id = $2`, [t.rows[0].id, captures[0]]);
+    await records.saveTripRecords(USER);
+    // Saving again with nothing changed leaves the record as it is.
+    const before = statSync(recordFile()).mtimeMs;
+    await records.saveTripRecords(USER);
+    expect(statSync(recordFile()).mtimeMs).toBe(before);
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+
+    await records.restoreLibraryRecords(USER, library);
+    const inTrip = await db.query(`SELECT count(*)::int AS n FROM captures WHERE trip_id = $1`, [t.rows[0].id]);
+    expect(inTrip.rows[0].n).toBe(3);
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await db.query(`UPDATE captures SET trip_id = NULL WHERE user_id = $1`, [USER]);
+  });
+
+  it("finds a file inside a folder with either separator, never in a sibling folder", async () => {
+    const inside = async (parent: string, child: string) =>
+      (
+        await db.query<{ ok: boolean }>(`SELECT ${records.insideFolderSql("$1::text", "$2::text")} AS ok`, [
+          parent,
+          child,
+        ])
+      ).rows[0].ok;
+    expect(await inside("C:\\Trips\\Kenya", "C:\\Trips\\Kenya\\IMG_1.jpg")).toBe(true);
+    expect(await inside("/Trips/Kenya", "/Trips/Kenya/IMG_1.jpg")).toBe(true);
+    expect(await inside("C:\\Trips\\Kenya", "C:\\Trips\\Kenya 2\\IMG_1.jpg")).toBe(false);
+    expect(await inside("/Trips/Kenya", "/Trips/Kenya2/IMG_1.jpg")).toBe(false);
   });
 });
