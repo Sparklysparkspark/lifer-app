@@ -39,6 +39,7 @@ import {
   addObservationPhoto,
   fetchObservationLocation,
   InatHttpError,
+  wait,
   type RemoteObservationLocation,
 } from "./client.js";
 import { clusterForImport, type ClusterableCapture } from "@lifer/shared";
@@ -1613,7 +1614,15 @@ async function runSendBatch(
   let lastEditUrl: string | null = null;
   for (const [i, cluster] of clusters.entries()) {
     ctx.throwIfCancelled();
-    const outcome = await sendObservation(userId, account, cluster.captureIds, undefined, ignoreExistingGuard);
+    const outcome = await sendObservation(
+      userId,
+      account,
+      cluster.captureIds,
+      undefined,
+      ignoreExistingGuard,
+      ctx.signal,
+    );
+    ctx.throwIfCancelled();
     if (!outcome.ok && outcome.code === "maybe_on_inaturalist") result.maybeOnInat.push(cluster.captureIds);
     else if (outcome.ok && outcome.value.linkedExisting) result.linked += 1;
     else if (outcome.ok) {
@@ -1676,6 +1685,7 @@ async function sendObservation(
   regionId: string | undefined,
   /** The user chose Send anyway. Nothing is remembered: the next send is checked again. */
   ignoreExistingGuard = false,
+  signal?: AbortSignal,
 ): Promise<SendResult> {
   const found = await pool.query<{
     id: string;
@@ -1765,16 +1775,22 @@ async function sendObservation(
       };
   }
 
+  // Cancel cuts a rate-limit wait short, never a request in flight that may already have made it.
+  const net = { sleep: (ms: number) => wait(ms, signal) };
   try {
     const jwt = await fetchJwt(account.accessToken);
     const observationId =
       [...unfinished][0] ??
-      (await createObservation(jwt, {
-        taxonId,
-        observedOn,
-        location,
-        ...place,
-      }));
+      (await createObservation(
+        jwt,
+        {
+          taxonId,
+          observedOn,
+          location,
+          ...place,
+        },
+        net,
+      ));
     // Linked before any photo goes up, so a retry after a failed upload reuses this observation.
     for (const capture of capturesRes.rows) {
       if (capture.inat_observation_id) continue;
@@ -1788,7 +1804,13 @@ async function sendObservation(
     for (const capture of capturesRes.rows) {
       if (capture.photo_sent) continue;
       if (capture.display_path)
-        await addObservationPhoto(jwt, observationId, capture.display_path, await uploadableOriginalPath(capture.id));
+        await addObservationPhoto(
+          jwt,
+          observationId,
+          capture.display_path,
+          await uploadableOriginalPath(capture.id),
+          net,
+        );
       await pool.query(`UPDATE capture_inaturalist_observations SET photo_sent = true WHERE capture_id = $1`, [
         capture.id,
       ]);

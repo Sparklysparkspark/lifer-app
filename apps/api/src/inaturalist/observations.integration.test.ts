@@ -172,6 +172,7 @@ describe.skipIf(!url)("sending captures to iNaturalist", () => {
       "9001",
       `/nowhere/d${captures.indexOf(unsent)}.webp`,
       null,
+      expect.anything(),
     );
     expect((await links()).every((l) => l.photo_sent)).toBe(true);
     // No GPS and no date were sent, so the Pending row says what's left to add on iNaturalist.
@@ -291,7 +292,13 @@ describe.skipIf(!url)("sending captures to iNaturalist", () => {
     const mixed = await send([made.image, made.video, made.audio]);
     expect([mixed.statusCode, mixed.json().observationId]).toEqual([200, "9003"]);
     expect(client.addObservationPhoto).toHaveBeenCalledTimes(1);
-    expect(client.addObservationPhoto).toHaveBeenCalledWith("jwt", "9003", "/nowhere/image.webp", null);
+    expect(client.addObservationPhoto).toHaveBeenCalledWith(
+      "jwt",
+      "9003",
+      "/nowhere/image.webp",
+      null,
+      expect.anything(),
+    );
     const linked = await db.query(
       `SELECT capture_id FROM capture_inaturalist_observations WHERE capture_id = ANY($1)`,
       [Object.values(made)],
