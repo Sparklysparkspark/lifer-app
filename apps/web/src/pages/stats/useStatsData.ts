@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { apiPath, type ApiResponse } from "../../api/client";
 import { useApiResource, useApiRoute } from "../../lib/resource";
-import { yearsPhotographed } from "./statsHelpers";
 import type { MonthRange } from "./timeline";
 import type {
   ArchiveHealthResponse,
@@ -40,8 +39,12 @@ export function useStatsData(filter: PhotoFilter, includeRaw = true, range: Mont
   // null until the user picks a year; until then the comparison uses the two most recent.
   const [pickedYearA, setYearA] = useState<number | null>(null);
   const [pickedYearB, setYearB] = useState<number | null>(null);
-  // Years to compare come from the portfolio's photo dates; defaults to the two most recent.
-  const availableYears = useMemo(() => yearsPhotographed(portfolio), [portfolio]);
+  // Years to compare are every year on the timeline, newest first; defaults to the two most recent.
+  const timeline = timelineRes.data ?? lastTimeline;
+  const availableYears = useMemo(
+    () => [...new Set(timeline?.months.map((m) => Number(m.month.slice(0, 4))))].sort((a, b) => b - a),
+    [timeline],
+  );
   const yearA = pickedYearA ?? availableYears[0] ?? null;
   const yearB = pickedYearB ?? availableYears[1] ?? null;
   const yearComparison = useApiRoute(
@@ -53,7 +56,7 @@ export function useStatsData(filter: PhotoFilter, includeRaw = true, range: Mont
     loadError,
     retry: () => void main.reload(),
     sectionError: !!(archiveHealth.error || photographyDna.error || yearComparison.error || timelineRes.error),
-    timeline: timelineRes.data ?? lastTimeline,
+    timeline,
     portfolio,
     archiveHealth: archiveHealth.data,
     photographyDna: photographyDna.data,

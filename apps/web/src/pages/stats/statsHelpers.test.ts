@@ -10,7 +10,6 @@ import {
   scatterPointsFor,
   shutterTicks,
   statsCsvFilename,
-  yearsPhotographed,
 } from "./statsHelpers";
 import type { PortfolioSpecies, ScatterPoint, StatsResponse } from "./types";
 
@@ -205,23 +204,6 @@ describe("exifRows", () => {
 
   it("charts species for the hit rate", () => {
     expect(exifRows(s, "hitRate")).toEqual({ key: "species", rows: s.hitRateByFocalLength });
-  });
-});
-
-describe("yearsPhotographed", () => {
-  it("is empty before the portfolio loads", () => {
-    expect(yearsPhotographed(null)).toEqual([]);
-  });
-
-  it("lists each year once, newest first, from both ends of every species' range", () => {
-    const portfolio = {
-      species: [
-        species("a", { earliestTakenAt: "2021-06-01T12:00:00Z", latestTakenAt: "2024-06-01T12:00:00Z" }),
-        species("b", { earliestTakenAt: "2022-06-01T12:00:00Z", latestTakenAt: "2022-07-01T12:00:00Z" }),
-        species("c"),
-      ],
-    };
-    expect(yearsPhotographed(portfolio)).toEqual([2024, 2022, 2021]);
   });
 });
 

@@ -95,17 +95,6 @@ export function exifRows(
   return { key: "count", rows: stats.exifDistributions[metric] };
 }
 
-/** Every year with a photo in the portfolio, newest first. */
-export function yearsPhotographed(portfolio: SpeciesPortfolioResponse | null): number[] {
-  if (!portfolio) return [];
-  const years = new Set<number>();
-  for (const s of portfolio.species) {
-    if (s.earliestTakenAt) years.add(new Date(s.earliestTakenAt).getFullYear());
-    if (s.latestTakenAt) years.add(new Date(s.latestTakenAt).getFullYear());
-  }
-  return [...years].sort((a, b) => b - a);
-}
-
 /** The collection-intelligence lists drawn from the portfolio. */
 export function portfolioHighlights(portfolio: SpeciesPortfolioResponse | null): {
   mostPhotographed: PortfolioSpecies[];
