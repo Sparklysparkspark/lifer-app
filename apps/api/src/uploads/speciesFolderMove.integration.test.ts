@@ -208,6 +208,28 @@ describe.skipIf(!url)("moving managed files between species folders", () => {
     }
   }, 60_000);
 
+  // A name whose only change is letter case names the same folder on these disks.
+  it.skipIf(process.platform === "linux")(
+    "Reorganize leaves a file alone when only its folder's letter case differs",
+    async () => {
+      const before = await Promise.all(Object.values(captures).map(async (id) => (await originalOf(id)).ref));
+      await db.query(`UPDATE species SET common_name = 'Moving fox' WHERE id = $1`, [FOX]);
+      try {
+        const res = await app.inject({
+          method: "POST",
+          url: "/api/settings/reorganize-originals",
+          cookies: { [cookieName]: TOKEN },
+        });
+        expect(res.json()).toMatchObject({ moved: 0, failed: 0 });
+        const after = await Promise.all(Object.values(captures).map(async (id) => (await originalOf(id)).ref));
+        expect(after).toEqual(before);
+      } finally {
+        await db.query(`UPDATE species SET common_name = 'Moving Fox' WHERE id = $1`, [FOX]);
+      }
+    },
+    60_000,
+  );
+
   it("files each kind by its own rule, and a RAW filed by date stays put when its species changes", async () => {
     const { filingTarget, HOLD_DIR } = await import("./managedFolders.js");
     const { getUserFileSettings } = await import("../lib/userFileSettings.js");

@@ -23,7 +23,7 @@ import { createJob, type JobContext } from "../lib/job.js";
 import { IdParams, Nullable, Open, jobStatusFields, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { writeFileAtomicSync } from "../lib/atomicWrite.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
-import { linkOrCopyOriginal, removeOriginal } from "../lib/originalsWrite.js";
+import { isSameEntry, linkOrCopyOriginal, removeOriginal } from "../lib/originalsWrite.js";
 import { locateManagedOriginal } from "../uploads/managedFolders.js";
 import { metadataGoesInFile } from "../uploads/exif.js";
 import { moveSidecars } from "../uploads/sidecarNames.js";
@@ -266,12 +266,6 @@ async function planMove(userId: string, trip: TripRow, folder: string, includeLi
     message = `Not enough space there: the files need ${formatBytes(neededBytes)} and ${formatBytes(freeBytes)} is free`;
   }
   return { target, items, already, skipped, missing, offline, bytes, neededBytes, freeBytes, problem, message };
-}
-
-/** The very same file reached by two spellings: already where it should be, so left untouched. */
-async function isSameEntry(a: string, b: string): Promise<boolean> {
-  const [sa, sb] = await Promise.all([stat(a, { bigint: true }), stat(b, { bigint: true })]);
-  return sa.ino > 0n && sa.ino === sb.ino && sa.dev === sb.dev && sa.nlink === 1n;
 }
 
 async function isSecondLink(a: string, b: string): Promise<boolean> {

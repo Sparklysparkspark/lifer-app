@@ -11,7 +11,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
 import { createJob, describeError, type JobContext } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
-import { moveOriginal } from "../lib/originalsWrite.js";
+import { isSameEntry, moveOriginal } from "../lib/originalsWrite.js";
 import { getUserFileSettings, type UserFileSettings } from "../lib/userFileSettings.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { PLACE_FOLDER_LEVELS, keepsOriginalName, type FilingKind, type FolderLevel } from "@lifer/shared";
@@ -262,7 +262,11 @@ export async function runReorganize(
         ? await templatedName(nameTemplate, original.capture_id, current, folder, chosenNames)
         : path.basename(current);
     let dest = folder ? path.join(folder, name) : current;
-    if (!folder || path.resolve(dest) === path.resolve(current)) {
+    if (
+      !folder ||
+      path.resolve(dest) === path.resolve(current) ||
+      (existsSync(dest) && (await isSameEntry(current, dest)))
+    ) {
       counts.skipped++;
       bump();
       continue;
