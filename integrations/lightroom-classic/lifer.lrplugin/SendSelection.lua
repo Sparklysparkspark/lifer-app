@@ -8,6 +8,16 @@ local LrTasks = import "LrTasks"
 local ConnectDialog = require "ConnectDialog"
 local LiferApi = require "LiferApi"
 
+local PREFIX = "lifer-from-lightroom-"
+
+-- Exports a crashed or abandoned send left behind; the folder name ends in the time it was made.
+local function deleteStaleExports(temp)
+  for path in LrFileUtils.directoryEntries(temp) do
+    local made = tonumber(LrPathUtils.leafName(path):match("^" .. PREFIX .. "(%d+)$"))
+    if made and made < os.time() - 86400 then LrFileUtils.delete(path) end
+  end
+end
+
 LrTasks.startAsyncTask(function()
   if not LiferApi.isDesktop() then
     LrDialogs.message("Send to the Lifer app", "Sending photos works with the Lifer app on this computer. For a server, import them in Lifer's own import page.", "info")
@@ -21,7 +31,9 @@ LrTasks.startAsyncTask(function()
     return
   end
 
-  local folder = LrPathUtils.child(LrPathUtils.getStandardFilePath("temp"), "lifer-from-lightroom-" .. os.time())
+  local temp = LrPathUtils.getStandardFilePath("temp")
+  deleteStaleExports(temp)
+  local folder = LrPathUtils.child(temp, PREFIX .. os.time())
   LrFileUtils.createAllDirectories(folder)
   local session = LrExportSession {
     photosToExport = photos,
@@ -51,6 +63,18 @@ LrTasks.startAsyncTask(function()
   progress:done()
 
   local started, err = LiferApi.importFolder(folder)
-  if not started then LrDialogs.message("Couldn't send to Lifer", err, "warning"); return end
+  if not started then
+    LrFileUtils.delete(folder)
+    LrDialogs.message("Couldn't send to Lifer", err, "warning")
+    return
+  end
   LrDialogs.message("Sent to Lifer", "Lifer is adding the photos in the background. You can keep working.", "info")
+
+  -- Lifer copies from the folder while it runs, so it can only go once the import has finished.
+  for _ = 1, 7200 do
+    LrTasks.sleep(3)
+    local job = LiferApi.call("GET", "/api/imports/v1/jobs/" .. tostring(started.id), nil, true)
+    if not job or not job.running then break end
+  end
+  LrFileUtils.delete(folder)
 end)
