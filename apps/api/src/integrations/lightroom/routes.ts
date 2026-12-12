@@ -196,6 +196,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
       if (inBothJob.status.running) return reply.code(409).send({ error: "Wait for the fix to finish" });
+      if (readJob.status.running) return reply.code(409).send({ error: "Wait for the catalogue to finish" });
       const groups = new Set<Group>(request.body.groups);
       const started = applyJob.start(async (ctx) => {
         const changes =
