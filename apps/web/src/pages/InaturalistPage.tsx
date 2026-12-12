@@ -84,32 +84,36 @@ export default function InaturalistPage() {
   const [editedRaw, setEditedRaw] = usePersistedState<EditedRawFilter>("inatEditedRaw", "any");
   const raw = { rawFiles, editedRaw, setRawFiles, setEditedRaw };
 
-  const load = useCallback(
-    () =>
-      Promise.all([
-        api.get(apiPath("/inaturalist/import", {}, rawFilterParams(rawFiles, editedRaw))),
-        api.get("/inaturalist/pending"),
-        api.get("/inaturalist/completed"),
-        // Possible matches are extra: the page works without them.
-        api.get("/inaturalist/matches").catch(() => ({ running: false, matches: [] })),
-      ]).then(
-        ([importRes, pendingRes, completedRes, matchesRes]) => {
-          setLists(
-            (lastLists = {
-              sightings: importRes.clusters,
-              sightingCount: importRes.totalCount,
-              ignoredCount: importRes.ignoredCount,
-              pending: pendingRes.observations,
-              completed: completedRes.observations,
-              matches: matchesRes.matches ?? [],
-            }),
-          );
-          setLoadError(false);
-        },
-        () => setLoadError(true),
-      ),
-    [rawFiles, editedRaw],
-  );
+  // Only the newest load lands: a RAW filter change can overtake one in flight.
+  const loadSeq = useRef(0);
+  const load = useCallback(() => {
+    const seq = ++loadSeq.current;
+    return Promise.all([
+      api.get(apiPath("/inaturalist/import", {}, rawFilterParams(rawFiles, editedRaw))),
+      api.get("/inaturalist/pending"),
+      api.get("/inaturalist/completed"),
+      // Possible matches are extra: the page works without them.
+      api.get("/inaturalist/matches").catch(() => ({ running: false, matches: [] })),
+    ]).then(
+      ([importRes, pendingRes, completedRes, matchesRes]) => {
+        if (seq !== loadSeq.current) return;
+        setLists(
+          (lastLists = {
+            sightings: importRes.clusters,
+            sightingCount: importRes.totalCount,
+            ignoredCount: importRes.ignoredCount,
+            pending: pendingRes.observations,
+            completed: completedRes.observations,
+            matches: matchesRes.matches ?? [],
+          }),
+        );
+        setLoadError(false);
+      },
+      () => {
+        if (seq === loadSeq.current) setLoadError(true);
+      },
+    );
+  }, [rawFiles, editedRaw]);
   const connected = inat?.connected === true;
   // Photos already on iNaturalist, found by the check (started here, or by Lifer after connecting).
   const existing = useExistingCheck(load, connected);

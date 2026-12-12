@@ -137,16 +137,26 @@ export default function SightingsTab({
   const [sending, setSending] = useState(false);
 
   const { rawFiles, editedRaw } = raw;
+  // `live` false drops a stale answer: a RAW filter change can overtake a load in flight.
   const loadIgnored = useCallback(
-    () =>
+    (live: () => boolean = () => true) =>
       api.get(apiPath("/inaturalist/import", {}, { ignored: "true", ...rawFilterParams(rawFiles, editedRaw) })).then(
-        (r) => setIgnored(r.clusters),
-        () => setIgnored([]),
+        (r) => {
+          if (live()) setIgnored(r.clusters);
+        },
+        () => {
+          if (live()) setIgnored([]);
+        },
       ),
     [rawFiles, editedRaw],
   );
   useEffect(() => {
-    if (show !== "waiting") void loadIgnored();
+    if (show === "waiting") return;
+    let live = true;
+    void loadIgnored(() => live);
+    return () => {
+      live = false;
+    };
   }, [show, ignoredCount, loadIgnored]);
 
   const ignoredKeys = useMemo(() => new Set((ignored ?? []).map(sightingKey)), [ignored]);
