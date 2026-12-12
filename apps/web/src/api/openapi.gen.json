@@ -16793,7 +16793,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["suggestions", "notWildlife", "regionId", "takenAt"],
+                  "required": ["suggestions", "notWildlife", "inLifer", "regionId", "takenAt"],
                   "properties": {
                     "suggestions": {
                       "type": "array",
@@ -16847,12 +16847,28 @@
                         { "type": "null" }
                       ]
                     },
+                    "inLifer": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["speciesId", "scientificName", "commonName", "confirmed"],
+                          "properties": {
+                            "speciesId": { "type": "string", "format": "uuid" },
+                            "scientificName": { "type": "string" },
+                            "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "confirmed": { "type": "boolean", "description": "Confirmed in Lifer, not only suggested" }
+                          },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "regionId": {
                       "anyOf": [
                         {
                           "type": "string",
                           "format": "uuid",
-                          "description": "The region ranked for, from the photo's GPS; null ranks without one"
+                          "description": "The region ranked for, from the photo's GPS or Lifer's place for it; null ranks without one"
                         },
                         { "type": "null" }
                       ]
@@ -17000,7 +17016,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["suggestions", "notWildlife", "regionId", "takenAt"],
+                  "required": ["suggestions", "notWildlife", "inLifer", "regionId", "takenAt"],
                   "properties": {
                     "suggestions": {
                       "type": "array",
@@ -17054,12 +17070,28 @@
                         { "type": "null" }
                       ]
                     },
+                    "inLifer": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["speciesId", "scientificName", "commonName", "confirmed"],
+                          "properties": {
+                            "speciesId": { "type": "string", "format": "uuid" },
+                            "scientificName": { "type": "string" },
+                            "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "confirmed": { "type": "boolean", "description": "Confirmed in Lifer, not only suggested" }
+                          },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    },
                     "regionId": {
                       "anyOf": [
                         {
                           "type": "string",
                           "format": "uuid",
-                          "description": "The region ranked for, from the photo's GPS; null ranks without one"
+                          "description": "The region ranked for, from the photo's GPS or Lifer's place for it; null ranks without one"
                         },
                         { "type": "null" }
                       ]

@@ -155,12 +155,14 @@ function LiferApi.identifyPath(path, hints)
   return call("POST", "/api/imports/v1/identify", body, true)
 end
 
--- The same for a JPEG Lightroom rendered, sent along and deleted by Lifer once ranked.
-function LiferApi.identifyUpload(filePath, hints)
+-- The same for a JPEG Lightroom rendered, sent along and deleted by Lifer once ranked. `liferPath`,
+-- the photo's own path, lets Lifer use what it already knows about that photo.
+function LiferApi.identifyUpload(filePath, hints, liferPath)
   local headers = keyHeaders({ { field = "x-lifer-client", value = "1" } })
   if not headers then return nil, LiferApi.NOT_CONNECTED, 401 end
   local content = { { name = "file", filePath = filePath, fileName = "photo.jpg", contentType = "image/jpeg" } }
   for k, v in pairs(hints) do content[#content + 1] = { name = k, value = tostring(v) } end
+  if liferPath then content[#content + 1] = { name = "path", value = liferPath } end
   return answer(LrHttp.postMultipart(LiferApi.address() .. "/api/imports/v1/identify/upload", content, headers, 600))
 end
 

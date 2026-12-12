@@ -16697,6 +16697,18 @@ export interface paths {
                     [key: string]: unknown;
                   })
                 | null;
+              inLifer:
+                | ({
+                    /** Format: uuid */
+                    speciesId: string;
+                    scientificName: string;
+                    commonName: string | null;
+                    /** @description Confirmed in Lifer, not only suggested */
+                    confirmed: boolean;
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
               regionId: string | null;
               takenAt: string | null;
             } & {
@@ -16891,6 +16903,18 @@ export interface paths {
               notWildlife:
                 | ({
                     looksLike: string;
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
+              inLifer:
+                | ({
+                    /** Format: uuid */
+                    speciesId: string;
+                    scientificName: string;
+                    commonName: string | null;
+                    /** @description Confirmed in Lifer, not only suggested */
+                    confirmed: boolean;
                   } & {
                     [key: string]: unknown;
                   })

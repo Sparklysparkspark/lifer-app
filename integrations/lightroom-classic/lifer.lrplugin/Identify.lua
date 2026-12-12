@@ -85,7 +85,7 @@ local function identifyOne(row, folder, desktop)
   end
   local jpeg, why = render(row.photo, folder)
   if not jpeg then return nil, why or "Lightroom couldn't render this photo." end
-  local answer, err, status, code = LiferApi.identifyUpload(jpeg, row.hints)
+  local answer, err, status, code = LiferApi.identifyUpload(jpeg, row.hints, path)
   LrFileUtils.delete(jpeg)
   return answer, err, status, code
 end
@@ -155,8 +155,7 @@ local function reviewRows(context, rows, searchList)
     local items = {}
     if row.answer then
       headline, ticked = Suggestions.summary(row.answer)
-      for _, s in ipairs(row.answer.suggestions or {}) do
-        local species = Suggestions.species(s)
+      for _, species in ipairs(Suggestions.choices(row.answer)) do
         items[#items + 1] = { title = Suggestions.label(species), value = species }
       end
     end
@@ -199,7 +198,7 @@ local function chosenSpecies(rows, props)
   for i, row in ipairs(rows) do
     local species
     if row.auto then
-      species = Suggestions.species(row.answer.suggestions[1])
+      species = Suggestions.choices(row.answer)[1]
     elseif props and props["apply" .. i] then
       species = props["pick" .. i]
     end

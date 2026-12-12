@@ -250,4 +250,28 @@ describe.skipIf(!url)("identify routes", () => {
     const res = await post("identify/confirm", { photos: [{ path: "/x/a.jpg", speciesId: SP[0] }] }, OLD_KEY);
     expect([res.statusCode, res.json().code]).toEqual([403, "missing_scope"]);
   });
+
+  it("uses Lifer's species and place for a photo it has, when the file carries no place", async () => {
+    const region = (await db.query<{ id: string }>(`SELECT id FROM regions LIMIT 1`)).rows[0].id;
+    const id = await capture(photoPath, SP[1], "confirmed");
+    await db.query(`UPDATE captures_all SET region_id = $2 WHERE id = $1`, [id, region]);
+    try {
+      const res = await post("identify", { path: photoPath });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().inLifer).toEqual({
+        speciesId: SP[1],
+        scientificName: "Testus otherus",
+        commonName: "Other Eagle",
+        confirmed: true,
+      });
+      expect([res.json().regionId, fake.calls[0].regionId]).toEqual([region, region]);
+
+      // A photo Lifer doesn't have has nothing to add.
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [id]);
+      const unknown = await post("identify", { path: photoPath });
+      expect([unknown.json().inLifer, fake.calls[1].regionId]).toEqual([null, null]);
+    } finally {
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [id]);
+    }
+  });
 });

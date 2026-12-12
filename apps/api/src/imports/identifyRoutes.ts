@@ -48,7 +48,20 @@ const Identified = Open({
     { description: "Best first, up to 5, as an import ranks them" },
   ),
   notWildlife: NotWildlife,
-  regionId: Nullable(Uuid({ description: "The region ranked for, from the photo's GPS; null ranks without one" })),
+  // The species Lifer already has for this photo, when it has the photo.
+  inLifer: Nullable(
+    Open({
+      speciesId: Uuid(),
+      scientificName: Type.String(),
+      commonName: Nullable(Type.String()),
+      confirmed: Type.Boolean({ description: "Confirmed in Lifer, not only suggested" }),
+    }),
+  ),
+  regionId: Nullable(
+    Uuid({
+      description: "The region ranked for, from the photo's GPS or Lifer's place for it; null ranks without one",
+    }),
+  ),
   takenAt: Nullable(Type.String({ description: "The capture time ranked with (camera clock)" })),
 });
 
@@ -119,25 +132,31 @@ async function openPhoto(file: string, filename: string, mimetype: string | null
   }
 }
 
-/** Ranks one photo file. The file's own GPS and time win; the hints fill in what it lacks. */
+/** Ranks one photo file. The file's own GPS and time win; the hints fill in what it lacks, then
+ *  Lifer's own record of the photo at `liferPath` (Lightroom's path for it), when it has one. */
 export async function identifyFile(
   userId: string,
   file: string,
   filename: string,
   mimetype: string | null,
   hints: HintValues,
+  liferPath: string | null = null,
 ) {
   if (!(await suggestionVectorKind(pool).catch(() => null))) throw MODELS_NOT_READY;
   const opened = await openPhoto(file, filename, mimetype).catch(() => null);
   if (!opened) throw UNREADABLE;
   try {
     const exif = await extractExif(file, await readExifTags(file)).catch(() => null);
+    const known = liferPath ? matchPhoto(await liferPhotosNamed(userId, [liferPath]), liferPath, hints.takenAt) : null;
     const hasGps = exif?.lat != null && exif.lon != null;
-    const lat = hasGps ? exif.lat : (hints.lat ?? null);
-    const lon = hasGps ? exif.lon : (hints.lon ?? null);
+    const lat = hasGps ? exif.lat : (hints.lat ?? known?.lat ?? null);
+    const lon = hasGps ? exif.lon : (hints.lon ?? known?.lon ?? null);
     const takenAt = exif?.localTakenAt ?? wallClockDate(hints.takenAt);
-    const region = lat != null && lon != null ? await regionAt(lat, lon).catch(() => null) : null;
-    let ranked = await suggestSpecies(pool, userId, opened.bytes, region?.id ?? null, 5, takenAt);
+    const regionId =
+      lat != null && lon != null
+        ? ((await regionAt(lat, lon).catch(() => null))?.id ?? null)
+        : (known?.region_id ?? null);
+    let ranked = await suggestSpecies(pool, userId, opened.bytes, regionId, 5, takenAt);
 
     // The import's no-wildlife check: without an animal in view nothing is confident.
     const subject = isTextModelDownloaded()
@@ -161,7 +180,15 @@ export async function identifyFile(
     return {
       suggestions: ranked.map((s) => ({ ...s, newForLifeList: !photographed.has(s.id) })),
       notWildlife: subject?.notWildlife ?? null,
-      regionId: region?.id ?? null,
+      inLifer: known
+        ? {
+            speciesId: known.species_id,
+            scientificName: known.scientific_name,
+            commonName: known.common_name,
+            confirmed: known.identification_state === "confirmed",
+          }
+        : null,
+      regionId,
       takenAt: takenAt?.toISOString().slice(0, 19) ?? null,
     };
   } finally {
@@ -186,11 +213,36 @@ interface LiferPhoto {
   species_id: string;
   identification_state: string;
   species_name: string;
+  scientific_name: string;
+  common_name: string | null;
+  lat: number | null;
+  lon: number | null;
+  region_id: string | null;
+}
+
+/** The user's photos whose file names match these paths' names, for matchPhoto. */
+async function liferPhotosNamed(userId: string, paths: string[]): Promise<LiferPhoto[]> {
+  const names = [...new Set(paths.map((p) => path.posix.basename(p.replace(/\\/g, "/"))))];
+  const res = await pool.query<LiferPhoto>(
+    `SELECT o.ref, c.id, c.taken_at, c.species_id, c.identification_state,
+            COALESCE(s.common_name, s.scientific_name) AS species_name, s.scientific_name, s.common_name,
+            c.lat::float8 AS lat, c.lon::float8 AS lon, c.region_id
+       FROM originals o JOIN captures c ON c.id = o.capture_id JOIN species s ON s.id = c.species_id
+      WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', ''))
+            = ANY(SELECT lower(n) FROM unnest($2::text[]) n)`,
+    // Postgres lowers both sides: its lower() can differ from JS for non-ASCII under a C locale.
+    [userId, names],
+  );
+  return res.rows;
 }
 
 /** Lifer's photo for a Lightroom file: the same path, else the one photo of that file name taken
  *  within a day of it. Hidden and trashed photos are left out. */
-export function matchPhoto(candidates: LiferPhoto[], file: string, takenAt: string | undefined): LiferPhoto | null {
+export function matchPhoto<T extends { ref: string; taken_at: Date | null }>(
+  candidates: T[],
+  file: string,
+  takenAt: string | undefined,
+): T | null {
   const exact = candidates.find((c) => pathKey(c.ref) === pathKey(file));
   if (exact) return exact;
   const wall = wallClockDate(takenAt)?.getTime();
@@ -230,13 +282,13 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
       }
       const info = await stat(file).catch(() => null);
       if (!info?.isFile()) return reply.code(404).send({ error: "Lifer can't see that file.", code: "file_not_found" });
-      return whileImporting(() => identifyFile(request.user!.id, file, path.basename(file), null, hints)).catch((err) =>
-        refuse(reply, err),
+      return whileImporting(() => identifyFile(request.user!.id, file, path.basename(file), null, hints, sent)).catch(
+        (err) => refuse(reply, err),
       );
     },
   );
 
-  // Multipart: a `file` part plus optional lat, lon and takenAt fields. The copy is deleted after.
+  // Multipart: a `file` part plus optional lat, lon, takenAt and path (Lightroom's) fields. The copy is deleted after.
   app.post(
     "/imports/v1/identify/upload",
     { preValidation: IDENTIFY, schema: { response: replies(Identified) } },
@@ -262,7 +314,15 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
         };
         const photo = received;
         return await whileImporting(() =>
-          identifyFile(request.user!.id, photo.path, photo.filename ?? "", photo.mimetype, hints),
+          identifyFile(
+            request.user!.id,
+            photo.path,
+            photo.filename ?? "",
+            photo.mimetype,
+            hints,
+            // Lightroom's path for the photo, so Lifer can use its own record of it.
+            fields.path && fields.path.length <= 4096 ? fields.path : null,
+          ),
         ).catch((err) => refuse(reply, err));
       } finally {
         await received?.finish(false);
@@ -283,17 +343,10 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
       if (photos.some((p) => !knownIds.has(p.speciesId)))
         return reply.code(400).send({ error: "Unknown species", code: "unknown_species" });
 
-      const candidates = (
-        await pool.query<LiferPhoto>(
-          `SELECT o.ref, c.id, c.taken_at, c.species_id, c.identification_state,
-                  COALESCE(s.common_name, s.scientific_name) AS species_name
-             FROM originals o JOIN captures c ON c.id = o.capture_id JOIN species s ON s.id = c.species_id
-            WHERE o.user_id = $1 AND lower(regexp_replace(o.ref, '^.*[\\\\/]', ''))
-                  = ANY(SELECT lower(n) FROM unnest($2::text[]) n)`,
-          // Postgres lowers both sides: its lower() can differ from JS for non-ASCII under a C locale.
-          [userId, [...new Set(photos.map((p) => path.posix.basename(p.path.replace(/\\/g, "/"))))]],
-        )
-      ).rows;
+      const candidates = await liferPhotosNamed(
+        userId,
+        photos.map((p) => p.path),
+      );
       const results = [];
       for (const photo of photos) {
         const match = matchPhoto(candidates, photo.path, photo.takenAt);

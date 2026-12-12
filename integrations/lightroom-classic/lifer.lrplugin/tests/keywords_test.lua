@@ -118,4 +118,23 @@ eq((Suggestions.summary(answer)), "Probably an Accipitridae", "article")
 eq((Suggestions.summary({ suggestions = {}, notWildlife = { looksLike = "a car" } })), "No wildlife found", "no wildlife")
 eq((Suggestions.summary({ suggestions = {} })), "No match", "no match")
 eq(Suggestions.label(Suggestions.species(answer.suggestions[2])), "Golden Eagle 5%", "label")
+
+-- A photo Lifer already has: its species leads, once, ahead of the ranking.
+local known = {
+  inLifer = { speciesId = "fox", scientificName = "Vulpes vulpes", commonName = "Red Fox", confirmed = true },
+  suggestions = {
+    { id = "swift", scientific_name = "Vulpes velox", common_name = "Swift Fox", matchPercent = 61 },
+    { id = "fox", scientific_name = "Vulpes vulpes", common_name = "Red Fox", matchPercent = 34 },
+  },
+}
+local choices = Suggestions.choices(known)
+eq(#choices, 2, "in Lifer not listed twice")
+eq(Suggestions.label(choices[1]), "Red Fox (in Lifer)", "in Lifer first")
+eq(Suggestions.label(choices[2]), "Swift Fox 61%", "ranking after")
+line, ticked = Suggestions.summary(known)
+eq(line, "In Lifer: Red Fox", "in Lifer headline")
+eq(ticked, true, "confirmed in Lifer is ticked")
+known.inLifer.confirmed = false
+eq(select(2, Suggestions.summary(known)), false, "only suggested in Lifer is not ticked")
+eq(#Suggestions.choices({ suggestions = known.suggestions }), 2, "no Lifer record keeps the ranking")
 print("ok")
