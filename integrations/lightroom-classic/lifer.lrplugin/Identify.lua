@@ -211,7 +211,7 @@ end
 local function applyKeywords(catalog, chosen, known)
   local layout = Keywords.learnLayout(keywordEntries(catalog), known)
   local made = {}
-  catalog:withWriteAccessDo("Identify with Lifer", function()
+  return catalog:withWriteAccessDo("Identify with Lifer", function()
     -- Keywords made in this change can't be found again until it ends, so each path is made once.
     local function keywordAt(place)
       local parent, key
@@ -361,7 +361,9 @@ LrTasks.startAsyncTask(function()
     end
     if #chosen == 0 then return end
     for _, s in ipairs(searchList()) do known[#known + 1] = s end
-    applyKeywords(catalog, chosen, known)
+    if applyKeywords(catalog, chosen, known) == "aborted" then
+      return LrDialogs.message("Lightroom was busy", "Nothing was tagged. Try again.", "warning")
+    end
 
     local counts = tellLifer(chosen)
     local lines = {}
