@@ -4,6 +4,7 @@ import { stat } from "node:fs/promises";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { descendantIdsSql, packRegionIdSql } from "@lifer/core/regions/regionTree.js";
 import type { FastifyInstance } from "fastify";
+import type { Pool } from "pg";
 import { Type, type Static } from "typebox";
 import { subdivisionLabelFor } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
@@ -208,11 +209,11 @@ async function deletePack(
 /** Deletes the reference photo files a committed removal let go of, best effort. A file some row
  *  points at again (another species sharing it, or a pack installed since the commit) is kept. A
  *  delete that fails only leaves an unreferenced file behind, which is logged. */
-export async function deleteUnreferencedFiles(paths: string[]): Promise<void> {
+export async function deleteUnreferencedFiles(paths: string[], db: Pool = pool): Promise<void> {
   if (paths.length === 0) return;
   let stillUsed: Set<string>;
   try {
-    const res = await pool.query<{ p: string }>(
+    const res = await db.query<{ p: string }>(
       `SELECT p FROM unnest($1::text[]) AS p
        WHERE EXISTS (SELECT 1 FROM species WHERE reference_display_path = p OR reference_thumb_path = p)
           OR EXISTS (SELECT 1 FROM species_reference_photos WHERE display_path = p OR thumb_path = p)`,

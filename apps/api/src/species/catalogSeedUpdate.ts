@@ -21,6 +21,8 @@ import { invalidateSuggestionCache, isModelDownloaded } from "@lifer/core/specie
 import { runGalleryEmbeddingsUpdate, type ReferenceVectorsResult } from "./galleryEmbeddingsAsset.js";
 import { lockReferenceData } from "@lifer/core/lib/referenceDataLock.js";
 import { applySpeciesMerges } from "@lifer/core/species/speciesMerges.js";
+import { clearUserVectorCaches } from "@lifer/core/species/userIndex.js";
+import { deleteUnreferencedFiles } from "../offlinePacks/remove.js";
 import { resolveSpeciesSplits } from "./speciesSplits.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { log } from "@lifer/core/lib/log.js";
@@ -250,6 +252,14 @@ async function mergeGenericTable(
   if (table === "species_synonyms" && cols.some((c) => c.name === "id")) {
     await client.query(
       `DELETE FROM species_synonyms s USING ${ident(tmpName(table))} t WHERE s.id = t.id::uuid AND s.synonym_name <> t.synonym_name::text`,
+    );
+  }
+  // GBIF keys are unique and a release may swap them between species, which the row-by-row
+  // upsert below would trip on: park every changing key first.
+  if (table === "species" && cols.some((c) => c.name === "gbif_key")) {
+    await client.query(
+      `UPDATE species s SET gbif_key = -s.gbif_key - 1e15::bigint FROM ${ident(tmpName(table))} t
+        WHERE t.id::uuid = s.id AND t.gbif_key::bigint IS DISTINCT FROM s.gbif_key`,
     );
   }
   const select = cols.map((c) => `${ident(c.name)}::${c.type}`);
@@ -1115,11 +1125,14 @@ export async function applyCatalogSeedFile(
     if (version != null && !onlyTables) await setInstallSetting(client, CATALOG_SEED_VERSION_KEY, version);
     await client.query("COMMIT");
     invalidateSuggestionCache();
+    // Merged species' captures now sit under the survivor; cached per-user indexes still say otherwise.
+    if (movedCaptures.length > 0) clearUserVectorCaches();
     // In the background: search falls back to a plain scan until it's built.
     if (filledEmpty) void ensureSpeciesSearchNames(true);
     void ensureRegionRollup();
     // Only after the rows are gone for good, so a rollback can't leave rows pointing at deleted files.
-    for (const f of [...blockedFiles, ...borrowedFiles]) rmSync(f, { force: true });
+    // Gallery files are named by species and position, so another row may now use the same file.
+    await deleteUnreferencedFiles([...blockedFiles, ...borrowedFiles], pool);
     // Sidecars name the species, so a moved capture's are rewritten. Best-effort, in the background.
     void (async () => {
       for (const c of movedCaptures) await syncCaptureXmpSidecarsLogged(c.userId, c.captureId);

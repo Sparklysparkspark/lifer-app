@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database:
 //   TEST_DATABASE_URL=postgres://lifer@127.0.0.1:55432/lifer npx vitest run catalogSeedUpdate.integration
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
@@ -303,6 +303,71 @@ describe.skipIf(!url)("applyCatalogSeedFile (integration)", () => {
     } finally {
       await pool.query(`DELETE FROM species_reference_photos WHERE species_id = $1`, [SPLIT]);
       await pool.query(`DELETE FROM species WHERE id = $1`, [SPLIT]);
+    }
+  });
+
+  it("takes GBIF keys two species swap in one release", async () => {
+    const OTHER = "99999999-9999-4999-8999-999999999999";
+    await pool.query(`DELETE FROM species WHERE id = $1`, [OTHER]);
+    await pool.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, taxon_class) VALUES
+         ($1, 1, 'Zzswap prima', 'aves'), ($2, 2, 'Zzswap secunda', 'aves')`,
+      [SPECIES, OTHER],
+    );
+    const dump = [
+      "COPY public.species (id, gbif_key, scientific_name, taxon_class) FROM stdin;",
+      `${SPECIES}\t2\tZzswap prima\taves`,
+      `${OTHER}\t1\tZzswap secunda\taves`,
+      "\\.",
+      "",
+    ].join("\n");
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "lifer-seed-test-")), "seed.sql.gz");
+    writeFileSync(file, gzipSync(dump));
+    try {
+      await applyCatalogSeedFile(pool, file, null, noProgress);
+      const keys = await pool.query(`SELECT id, gbif_key::int AS k FROM species WHERE id = ANY($1) ORDER BY k`, [
+        [SPECIES, OTHER],
+      ]);
+      expect(keys.rows).toEqual([
+        { id: OTHER, k: 1 },
+        { id: SPECIES, k: 2 },
+      ]);
+    } finally {
+      await pool.query(`DELETE FROM species WHERE id = $1`, [OTHER]);
+    }
+  });
+
+  it("keeps a removed photo's file while another photo still uses it", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "lifer-seed-test-"));
+    const shared = path.join(dir, "shared.webp");
+    writeFileSync(shared, "x");
+    await pool.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, taxon_class) VALUES ($1, 1, 'Zzshared file', 'aves')`,
+      [SPECIES],
+    );
+    await pool.query(
+      `INSERT INTO species_reference_photos (species_id, photo_url, credit, license, display_path) VALUES
+         ($1, 'https://example.org/zzblocked.jpg', 'c', 'cc-by', $2), ($1, 'https://example.org/zzkept.jpg', 'c', 'cc-by', $2)`,
+      [SPECIES, shared],
+    );
+    const dump = [
+      "COPY public.species (id, gbif_key, scientific_name, taxon_class) FROM stdin;",
+      `${SPECIES}\t1\tZzshared file\taves`,
+      "\\.",
+      "",
+      "COPY public.reference_photo_blocklist (photo_url, reason) FROM stdin;",
+      "https://example.org/zzblocked.jpg\tmap",
+      "\\.",
+      "",
+    ].join("\n");
+    const file = path.join(dir, "seed.sql.gz");
+    writeFileSync(file, gzipSync(dump));
+    try {
+      const merged = await applyCatalogSeedFile(pool, file, null, noProgress);
+      expect(merged.blockedPhotosRemoved).toBe(1);
+      expect(existsSync(shared)).toBe(true);
+    } finally {
+      await pool.query(`DELETE FROM reference_photo_blocklist WHERE photo_url = 'https://example.org/zzblocked.jpg'`);
     }
   });
 
