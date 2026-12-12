@@ -5,16 +5,27 @@ description: Batch import, RAW pairing, duplicates, species suggestions, keyword
 
 # Importing photos
 
-There are four ways to get photos into Lifer:
+There are five ways to get photos into Lifer:
 
 | Way                                   | Best for                                                        | Where                                     |
 | ------------------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
+| [Your structure](#your-structure)     | Photos you already file your own way                            | **Setup**, then **Settings > Library**    |
 | [Batch import](#batch-import)         | A card or folder from a shoot, with a species for each photo    | **Import** in the top bar                 |
 | [From a species page](#species-page)  | A few photos of one species you already know                    | **Import** on a species page              |
 | [Trips](./trips.md)                   | A trip's folder you want to keep where it is                    | **Trips**                                 |
 | [Existing library](#existing-library) | Years of photos already tagged in Lightroom, digiKam or similar | **Settings > Library > Import a library** |
 
 Already culled the shoot in Lightroom, Photo Mechanic, digiKam, Vireo, SuperPicky or another culling app? Lifer reads your picks, rejects and color labels, and leaves rejected photos out by default. See [Culling with other apps](./culling-with-other-apps.md).
+
+## Lifer fits the way you already file your photos {#your-structure}
+
+Point Lifer at your existing photos and it leaves every file where it is, reads how you've organized them (by date, species, trip, place or drive) and files new photos the same way. There's nothing to reorganize.
+
+- **RAWs and edits can follow different rules.** For example, RAWs by date taken on an external SSD, and edits by species on your library drive.
+- **Real libraries are fine.** Typos, mixed date formats, habits that changed over the years and camera dumps are all read.
+- **It tells you what it found, in plain words.** For example: "Looks like you file RAWs by date on External SSD, and edits by group and species in Pictures > Wildlife." Choose **Keep my structure**, **Adjust**, or **Use a Lifer layout instead**.
+- **Rather start fresh?** Pick a layout and Lifer keeps it tidy.
+- **Set up during first launch**, while the species lists download. You can change it later in Settings.
 
 ## Supported files {#supported-files}
 

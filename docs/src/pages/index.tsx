@@ -18,6 +18,7 @@ import partnerApps from "../data/partnerApps.json";
 import siteStats from "../data/siteStats.json";
 import PhotoWall from "../components/landing/PhotoWall";
 import TripStory from "../components/landing/TripStory";
+import FilingSection from "../components/landing/FilingSection";
 import TreeSection from "../components/landing/TreeSection";
 import styles from "../components/landing/landing.module.css";
 
@@ -89,6 +90,23 @@ export default function Home() {
         }
         media={<PhotoWall />}
       />
+
+      <Section
+        title="Lifer fits the way you already file your photos"
+        muted
+        intro="Point Lifer at your existing photos and it leaves every file where it is, reads how you've organized them, and files new photos the same way. Nothing to reorganize."
+      >
+        <ul className={styles.filingPoints}>
+          <li>
+            RAWs and edits can follow different rules, like RAWs by date on an external SSD and edits by species on your
+            library drive.
+          </li>
+          <li>Typos, mixed date formats, changed habits and camera dumps are fine. It reads real, messy libraries.</li>
+          <li>Rather start fresh? Pick a layout and Lifer keeps it tidy.</li>
+          <li>Set up during first launch, while species lists download.</li>
+        </ul>
+        <FilingSection />
+      </Section>
 
       <Section title={trip.title} intro={trip.intro}>
         <TripStory

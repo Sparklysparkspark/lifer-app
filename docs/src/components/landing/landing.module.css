@@ -423,3 +423,88 @@
     transition: none !important;
   }
 }
+
+/* Existing structure: a messy folder tree beside Lifer's reading of it */
+.filing {
+  display: grid;
+  gap: var(--spacing-section);
+  align-items: start;
+}
+@media (min-width: 997px) {
+  .filing {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+.filingTrees {
+  display: grid;
+  gap: 0.75rem;
+}
+@media (min-width: 560px) {
+  .filingTrees {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.fileTree,
+.filingReading {
+  padding: var(--spacing-item);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  min-width: 0;
+}
+.fileTree pre {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  overflow-x: auto;
+  color: var(--color-ink);
+  font-size: var(--text-footnote);
+  line-height: 1.6;
+}
+.fileLabel {
+  margin: 0 0 0.5rem;
+  color: var(--color-muted);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.readingMain {
+  margin: 0;
+  font-size: var(--text-title-3);
+  line-height: 1.4;
+}
+.readingNote {
+  margin: 0.75rem 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-callout);
+}
+.readingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: var(--spacing-item);
+}
+.readingPrimary,
+.readingSecondary {
+  padding: 0.4rem 0.8rem;
+  border-radius: var(--radius-control);
+  font-size: var(--text-callout);
+  font-weight: 600;
+}
+.readingPrimary {
+  background: var(--color-accent);
+  color: var(--color-canvas);
+}
+.readingSecondary {
+  border: 1px solid var(--color-control-line);
+  background: var(--color-control);
+  color: var(--color-ink);
+}
+.filingPoints {
+  max-width: 44rem;
+  margin: 0 0 var(--spacing-section);
+  padding-left: 1.2rem;
+  line-height: 1.6;
+}
