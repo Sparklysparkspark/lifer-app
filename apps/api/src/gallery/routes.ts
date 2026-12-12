@@ -681,34 +681,59 @@ setInterval(() => {
 
 // The stamp scans the user's captures, so it's reused for a few seconds per user.
 const STAMP_TTL_MS = 3_000;
+// The vector tables have no computed_at index, so their part is read far less often: a new
+// vector reaches search within this, well inside SEARCH_ROWS_TTL_MS.
+const VECTOR_STAMP_TTL_MS = 30_000;
 const stampCache = new Map<string, { stamp: string; at: number }>();
+const vectorStampCache = new Map<string, { stamp: string; at: number }>();
 
 /** Test hook: forget every cached stamp, row set and vocabulary. */
 export function clearGallerySearchCaches(): void {
   stampCache.clear();
+  vectorStampCache.clear();
   searchRowsCache.clear();
   vocabCache.clear();
 }
 
+async function cachedStamp(
+  cache: Map<string, { stamp: string; at: number }>,
+  ttlMs: number,
+  userId: string,
+  sql: string,
+): Promise<string> {
+  const hit = cache.get(userId);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.stamp;
+  const res = await pool.query<{ stamp: string }>(sql, [userId]);
+  const stamp = res.rows[0]?.stamp ?? "";
+  if (cache.size > 100) cache.delete(cache.keys().next().value!);
+  cache.set(userId, { stamp, at: Date.now() });
+  return stamp;
+}
+
 export async function libraryStamp(userId: string): Promise<string> {
-  const hit = stampCache.get(userId);
-  if (hit && Date.now() - hit.at < STAMP_TTL_MS) return hit.stamp;
-  const res = await pool.query<{ stamp: string }>(
-    `SELECT concat_ws('|', count(*), max(c.updated_at), count(c.subject_count),
-              (SELECT max(ce.computed_at) FROM capture_embeddings ce JOIN captures_all c2 ON c2.id = ce.capture_id WHERE c2.user_id = $1),
-              (SELECT max(cs.computed_at) FROM capture_scenes cs JOIN captures_all c2 ON c2.id = cs.capture_id WHERE c2.user_id = $1),
-              (SELECT max(cf.computed_at) FROM capture_frames cf JOIN captures_all c2 ON c2.id = cf.capture_id WHERE c2.user_id = $1),
-              (SELECT max(cb.computed_at) FROM capture_background_embeddings cb JOIN captures_all c2 ON c2.id = cb.capture_id WHERE c2.user_id = $1),
+  const [rows, vectors] = await Promise.all([
+    cachedStamp(
+      stampCache,
+      STAMP_TTL_MS,
+      userId,
+      `SELECT concat_ws('|', count(*), max(c.updated_at), count(c.subject_count),
               (SELECT concat_ws(',', count(*), max(ac.added_at)) FROM album_captures ac JOIN albums a ON a.id = ac.album_id WHERE a.user_id = $1),
               (SELECT concat_ws(',', count(*), max(a.updated_at)) FROM albums a WHERE a.user_id = $1),
               (SELECT count(*) FROM trips t WHERE t.user_id = $1)) AS stamp
        FROM captures_all c WHERE c.user_id = $1`,
-    [userId],
-  );
-  const stamp = res.rows[0]?.stamp ?? "";
-  if (stampCache.size > 100) stampCache.delete(stampCache.keys().next().value!);
-  stampCache.set(userId, { stamp, at: Date.now() });
-  return stamp;
+    ),
+    cachedStamp(
+      vectorStampCache,
+      VECTOR_STAMP_TTL_MS,
+      userId,
+      `SELECT concat_ws('|',
+              (SELECT max(ce.computed_at) FROM capture_embeddings ce JOIN captures_all c2 ON c2.id = ce.capture_id WHERE c2.user_id = $1),
+              (SELECT max(cs.computed_at) FROM capture_scenes cs JOIN captures_all c2 ON c2.id = cs.capture_id WHERE c2.user_id = $1),
+              (SELECT max(cf.computed_at) FROM capture_frames cf JOIN captures_all c2 ON c2.id = cf.capture_id WHERE c2.user_id = $1),
+              (SELECT max(cb.computed_at) FROM capture_background_embeddings cb JOIN captures_all c2 ON c2.id = cb.capture_id WHERE c2.user_id = $1)) AS stamp`,
+    ),
+  ]);
+  return `${rows}|${vectors}`;
 }
 
 async function searchRows(
