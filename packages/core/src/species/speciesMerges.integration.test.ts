@@ -68,6 +68,10 @@ describe.skipIf(!url)("applySpeciesMerges", () => {
       [USER, OLD, NEW, OLDER],
     );
     await db.query(`INSERT INTO user_archived_species (user_id, species_id) VALUES ($1, $2)`, [USER, OLD]);
+    const list = await db.query(`INSERT INTO target_lists (user_id, name) VALUES ($1, 'Zzmerge list') RETURNING id`, [
+      USER,
+    ]);
+    await db.query(`INSERT INTO target_list_species (list_id, species_id) VALUES ($1, $2)`, [list.rows[0].id, OLD]);
     await db.query(
       `INSERT INTO captures_all (id, user_id, species_id, fingerprint) VALUES ($1, $2, $3, 'zzmerge-fp')`,
       [CAPTURE, USER, OLD],
@@ -130,6 +134,11 @@ describe.skipIf(!url)("applySpeciesMerges", () => {
     expect((await db.query(`SELECT species_id FROM user_archived_species WHERE user_id = $1`, [USER])).rows).toEqual([
       { species_id: NEW },
     ]);
+    const listed = await db.query(
+      `SELECT tls.species_id FROM target_list_species tls JOIN target_lists l ON l.id = tls.list_id WHERE l.user_id = $1`,
+      [USER],
+    );
+    expect(listed.rows).toEqual([{ species_id: NEW }]);
 
     const syn = await db.query(
       `SELECT synonym_name FROM species_synonyms WHERE species_id = $1 ORDER BY synonym_name`,

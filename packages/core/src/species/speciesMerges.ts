@@ -35,12 +35,17 @@ const COPY_WHEN_MISSING: Array<{ table: string; keys: string[] }> = [
   { table: "species_nonnative_countries", keys: ["country_iso3"] },
   { table: "region_species_manual_overrides", keys: ["region_id"] },
   { table: "pack_species", keys: ["pack_id"] },
-  // Per-user marks: the survivor gets the mark if either entry had it.
+];
+
+// Per-user marks: the survivor gets the mark if either entry had it. Custom entry merges use these too.
+const USER_MARKS: Array<{ table: string; keys: string[] }> = [
   { table: "user_archived_species", keys: ["user_id"] },
   { table: "region_species_hidden", keys: ["user_id", "region_id"] },
   { table: "region_species_user_added", keys: ["user_id", "region_id"] },
   { table: "sea_zone_species_user_added", keys: ["user_id", "sea_zone_id"] },
   { table: "user_tier_overrides", keys: ["user_id", "region_id"] },
+  { table: "target_list_species", keys: ["list_id"] },
+  { table: "trip_species_covers", keys: ["trip_id"] },
 ];
 
 // Filled on the survivor only when it has no value of its own.
@@ -240,19 +245,39 @@ async function moveCaptures(client: PoolClient): Promise<Array<{ userId: string;
   return moved.rows.map((r) => ({ userId: r.user_id, captureId: r.id }));
 }
 
-async function copyCatalogRows(client: PoolClient): Promise<void> {
-  for (const { table, keys } of COPY_WHEN_MISSING) {
+/** Copies `tables` rows of each old entry in `pairs` (SQL yielding old_id, new_id) to its survivor,
+ *  where the survivor has none. */
+async function copyRows(
+  client: PoolClient,
+  tables: Array<{ table: string; keys: string[] }>,
+  pairs: string,
+  params: unknown[] = [],
+): Promise<void> {
+  for (const { table, keys } of tables) {
     const cols = await existingColumns(client, table);
     if (!cols) continue;
     const select = cols.map((c) => (c === "species_id" ? "p.new_id" : `t.${ident(c)}`));
     const distinct = ["p.new_id", ...keys.map((k) => `t.${ident(k)}`)].join(", ");
-    await client.query(`
+    await client.query(
+      `
       INSERT INTO ${ident(table)} (${cols.map(ident).join(", ")})
       SELECT DISTINCT ON (${distinct}) ${select.join(", ")}
-      FROM ${ident(table)} t JOIN pending_species_merges p ON p.old_id = t.species_id
+      FROM ${ident(table)} t JOIN ${pairs} p ON p.old_id = t.species_id
       ORDER BY ${distinct}
-      ON CONFLICT DO NOTHING`);
+      ON CONFLICT DO NOTHING`,
+      params,
+    );
   }
+}
+
+/** Gives `newId` every per-user mark `oldId` has (archived, hidden, checklist additions, tier
+ *  overrides, target lists, trip covers), for merging a custom entry before it's deleted. */
+export async function copyUserMarks(client: PoolClient, oldId: string, newId: string): Promise<void> {
+  await copyRows(client, USER_MARKS, "(SELECT $1::uuid AS old_id, $2::uuid AS new_id)", [oldId, newId]);
+}
+
+async function copyCatalogRows(client: PoolClient): Promise<void> {
+  await copyRows(client, [...COPY_WHEN_MISSING, ...USER_MARKS], "pending_species_merges");
 
   // Hotspot clusters have no unique key: a region's clusters move only when the survivor has none there.
   if (await existingColumns(client, "region_species_hotspots")) {

@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
+import { copyUserMarks } from "@lifer/core/species/speciesMerges.js";
 import { ALL_TAXON_CLASSES } from "@lifer/shared";
 import { requireAuth } from "../auth/session.js";
 import { IdParams, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
@@ -188,6 +189,7 @@ export async function customSpeciesRoutes(fastify: FastifyInstance): Promise<voi
              is_target = us.is_target OR EXCLUDED.is_target`,
           [userId, id, into],
         );
+        await copyUserMarks(client, id, into);
         await client.query(`DELETE FROM user_species WHERE species_id = $1`, [id]);
         await client.query(`DELETE FROM species WHERE id = $1`, [id]);
         return captures.rows;

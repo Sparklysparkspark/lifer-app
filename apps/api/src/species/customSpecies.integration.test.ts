@@ -178,6 +178,7 @@ describe.skipIf(!url)("hybrids and custom entries", () => {
       [USER, id],
     );
     await db.query(`INSERT INTO user_species (user_id, species_id, state) VALUES ($1, $2, 'seen')`, [USER, egret]);
+    await db.query(`INSERT INTO user_archived_species (user_id, species_id) VALUES ($1, $2)`, [USER, id]);
 
     const renamed = await call("PATCH", `/species/${id}/custom`, { name: "Zzempidonax sp." });
     expect(renamed.statusCode).toBe(200);
@@ -196,6 +197,10 @@ describe.skipIf(!url)("hybrids and custom entries", () => {
     const marks = (await db.query(`SELECT species_id, state, is_target FROM user_species WHERE user_id = $1`, [USER]))
       .rows;
     expect(marks).toEqual([{ species_id: egret, state: "collected", is_target: true }]);
+    // Per-user marks on the entry carry over instead of cascading away.
+    expect((await db.query(`SELECT species_id FROM user_archived_species WHERE user_id = $1`, [USER])).rows).toEqual([
+      { species_id: egret },
+    ]);
     expect((await db.query(`SELECT 1 FROM species WHERE id = $1`, [id])).rowCount).toBe(0);
 
     const empty = (await call("POST", "/species/custom", { name: "Zzempty", taxonClass: "mammalia" })).json().speciesId;
