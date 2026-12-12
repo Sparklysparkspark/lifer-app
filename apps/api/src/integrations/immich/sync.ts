@@ -157,7 +157,7 @@ export async function runSync(userId: string, ctx: JobContext<SyncResult>): Prom
     const assets = new Map<string, ImmichAsset>();
     for (const albumId of link.albumIds) {
       ctx.throwIfCancelled();
-      for (const a of (await client.albumAssets(albumId, ctx.signal)).assets) assets.set(a.id, a);
+      for (const a of await client.albumAssets(albumId, ctx.signal)) assets.set(a.id, a);
     }
     const seen = await pool.query<{ immich_asset_id: string; immich_updated_at: Date; outcome: Outcome }>(
       `SELECT immich_asset_id, immich_updated_at, outcome FROM immich_assets WHERE user_id = $1`,

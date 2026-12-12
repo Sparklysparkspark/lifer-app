@@ -109,8 +109,22 @@ export class ImmichClient {
     return this.json("/albums");
   }
 
-  albumAssets(albumId: string, signal?: AbortSignal): Promise<ImmichAlbum & { assets: ImmichAsset[] }> {
-    return this.json(`/albums/${encodeURIComponent(albumId)}`, { signal });
+  /** Every asset in the album. Immich 3 no longer lists them on the album, so they're searched for. */
+  async albumAssets(albumId: string, signal?: AbortSignal): Promise<ImmichAsset[]> {
+    const album = await this.json<{ assets?: ImmichAsset[] }>(`/albums/${encodeURIComponent(albumId)}`, { signal });
+    if (album.assets) return album.assets;
+    const all: ImmichAsset[] = [];
+    for (let page: number | null = 1; page !== null;) {
+      const res: { assets: { items: ImmichAsset[]; nextPage: string | null } } = await this.json("/search/metadata", {
+        method: "POST",
+        signal,
+        headers: JSON_BODY,
+        body: JSON.stringify({ albumIds: [albumId], page, size: 1000, withExif: true }),
+      });
+      all.push(...res.assets.items);
+      page = Number(res.assets.nextPage) || null;
+    }
+    return all;
   }
 
   async downloadOriginal(assetId: string, dest: string, signal?: AbortSignal): Promise<void> {
