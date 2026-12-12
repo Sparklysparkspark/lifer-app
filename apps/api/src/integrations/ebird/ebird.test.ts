@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCsv, parseMyEbirdData } from "./csv.js";
+import { ebirdSpecies, parseCsv, parseMyEbirdData } from "./csv.js";
 import { matchPhotos, type MatchChecklist, type MatchPhoto } from "./match.js";
 
 const HEADER =
@@ -13,6 +13,25 @@ describe("parseCsv", () => {
       ["a", 'b, "c"', "d"],
       ["x\ny", "", "z"],
     ]);
+  });
+});
+
+describe("ebirdSpecies", () => {
+  it("keeps subspecies groups as their species and drops what names no single species", () => {
+    expect(ebirdSpecies("Junco hyemalis hyemalis/carolinensis")).toBe("Junco hyemalis");
+    expect(ebirdSpecies("Setophaga coronata coronata")).toBe("Setophaga coronata");
+    expect(ebirdSpecies("Colaptes auratus luteus x cafer")).toBe("Colaptes auratus");
+    expect(ebirdSpecies("Columba livia (Feral Pigeon)")).toBe("Columba livia");
+    expect(ebirdSpecies("Ninox novae-hollandiae")).toBe("Ninox novae-hollandiae");
+    for (const none of [
+      "Anas sp.",
+      "Accipitridae sp.",
+      "Tringa melanoleuca/flavipes",
+      "Anas platyrhynchos x rubripes",
+      "Anas platyrhynchos (Domestic type)",
+      "",
+    ])
+      expect(ebirdSpecies(none)).toBeNull();
   });
 });
 

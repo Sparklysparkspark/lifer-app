@@ -80,6 +80,18 @@ function parseTime(raw: string): string | null {
   return h > 23 || min > 59 ? null : `${String(h).padStart(2, "0")}:${m[2]}`;
 }
 
+/**
+ * The species an eBird taxon counts toward: subspecies groups ("Junco hyemalis hyemalis/carolinensis")
+ * and intergrades give their species; spuhs, slashes, hybrids and domestic types give null.
+ */
+export function ebirdSpecies(sci: string | undefined): string | null {
+  const words = (sci ?? "").trim().split(/\s+/);
+  const [genus, epithet] = words;
+  if (!/^[A-Z][a-z]+$/.test(genus ?? "") || !/^[a-z][a-z-]*$/.test(epithet ?? "")) return null;
+  if (words[2] === "x" || /\(Domestic type\)/i.test(sci!)) return null;
+  return `${genus} ${epithet}`;
+}
+
 const number = (raw: string | undefined) => {
   const n = raw?.trim() ? Number(raw) : NaN;
   return Number.isFinite(n) ? n : null;
@@ -125,9 +137,8 @@ export function parseMyEbirdData(text: string): ParsedEbird {
       };
       byId.set(subId, entry);
     }
-    // Slashes and "sp." entries name no single species, so they can't match one.
-    const name = row[at.sci]?.trim();
-    if (name && !name.includes("/") && !/\bsp\.|\bx\b/.test(name)) entry.names.add(name);
+    const name = ebirdSpecies(row[at.sci]);
+    if (name) entry.names.add(name);
   }
   return {
     checklists: [...byId.values()].map(({ names, ...c }) => ({ ...c, species: [...names].sort() })),

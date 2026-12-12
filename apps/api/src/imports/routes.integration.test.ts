@@ -136,6 +136,17 @@ describe.skipIf(!url)("eBird CSV import", () => {
     expect(lists.rows.map((r) => r.sub_id)).toEqual(["S100000001", "S100000002"]);
   });
 
+  it("reads quoted comments with commas and line breaks, and counts a subspecies group as its species", async () => {
+    await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
+    const csv = [
+      "Submission ID,Common Name,Scientific Name,Date,Time,Location,Checklist Comments",
+      'S100000003,Import Bird (Group),Importus testus testus/alter,2025-05-03,07:30 AM,"Marsh, North","Windy, cold\nFoo bar,Nonexistus nullus"',
+      "S100000003,duck sp.,Anas sp.,2025-05-03,07:30 AM,Marsh,",
+    ].join("\n");
+    const status = await importAndWait(csv);
+    expect(status.result).toMatchObject({ totalRows: 2, uniqueSpecies: 1, matched: 1, unmatchedNames: [] });
+  });
+
   it("undo clears only seen marks, never a collected species", async () => {
     const undo = (speciesIds: string[]) =>
       app.inject({

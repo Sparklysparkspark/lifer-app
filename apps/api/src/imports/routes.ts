@@ -9,6 +9,7 @@ import { requireAuth } from "../auth/session.js";
 import { createJob, type Job } from "../lib/job.js";
 import { Nullable, Ok, Open, Uuid, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
 import { saveChecklists } from "../integrations/ebird/routes.js";
+import { ebirdSpecies, parseCsv as parseCsvRows } from "../integrations/ebird/csv.js";
 import { EbirdImportSummary } from "./responses.js";
 
 const EbirdImportResult = Open({
@@ -33,17 +34,11 @@ export function ebirdImportJob(userId: string): Job<EbirdImportResult> {
 // Larger than any eBird life list.
 const MAX_UNDO_SPECIES = 50_000;
 
+// eBird quotes locations and comments, which may hold commas and line breaks.
 function parseCsv(text: string): Record<string, string>[] {
-  // Doesn't handle commas inside quoted fields, which eBird's export doesn't use.
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length === 0) return [];
-  const headers = lines[0].split(",").map((h) => h.trim());
-  return lines.slice(1).map((line) => {
-    const cells = line.split(",");
-    const row: Record<string, string> = {};
-    headers.forEach((h, i) => (row[h] = (cells[i] ?? "").trim()));
-    return row;
-  });
+  const [header = [], ...rest] = parseCsvRows(text);
+  const keys = header.map((h) => h.trim());
+  return rest.map((cells) => Object.fromEntries(keys.map((h, i) => [h, (cells[i] ?? "").trim()])));
 }
 
 export async function importRoutes(fastify: FastifyInstance): Promise<void> {
@@ -119,7 +114,9 @@ async function runImport(
 ): Promise<EbirdImportResult> {
   update({ phase: "species" });
   // One species can appear on many checklists: dedupe before hitting the DB.
-  const scientificNames = [...new Set(rows.map((r) => r["Scientific Name"]).filter(Boolean))];
+  const scientificNames = [
+    ...new Set(rows.map((r) => ebirdSpecies(r["Scientific Name"])).filter((n): n is string => n !== null)),
+  ];
 
   // One statement: match every name, insert the new ones. Never downgrades collected -> seen
   // and never touches an already-seen row (ON CONFLICT DO NOTHING).
