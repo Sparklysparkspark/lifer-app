@@ -3,16 +3,26 @@ import type { FoundHub } from "./pair";
 
 /** Private-network hosts: where plain HTTP to a server is allowed (same rule as the desktop link key). */
 export function isPrivateHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  const h = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
   if (h === "localhost" || h.endsWith(".local")) return true;
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
   if (m) {
     const [a, b] = [Number(m[1]), Number(m[2])];
     return (
-      a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+      a === 10 ||
+      a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127) // CGNAT, where Tailscale addresses come from
     );
   }
-  return h.includes(":") && (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:"));
+  if (h.includes(":")) return h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:");
+  // Names only a local resolver answers: single labels like "nas" and local-network suffixes.
+  return !h.includes(".") || [".lan", ".home.arpa", ".internal"].some((suffix) => h.endsWith(suffix));
 }
 
 /**

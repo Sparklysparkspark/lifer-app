@@ -41,6 +41,7 @@
       "./plugins/withOnnxRuntimePod",
       "./plugins/withOnnxRuntimeAndroid",
       "./plugins/withAndroidSystemBars",
+      "./plugins/withAndroidCleartext",
       "expo-image",
       ["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }],
       "expo-sharing",

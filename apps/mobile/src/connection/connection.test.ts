@@ -35,6 +35,22 @@ describe("addresses", () => {
     expect(["10.1.1.1", "172.16.0.1", "172.31.9.9", "192.168.0.1", "lifer.local", "fe80::1"].every(isPrivateHost)).toBe(
       true,
     );
+    expect(
+      [
+        "localhost",
+        "127.0.0.1",
+        "::1",
+        "169.254.10.1",
+        "100.101.102.103",
+        "fd12:3456::1",
+        "nas",
+        "NAS.LOCAL.",
+        "lifer.home.arpa",
+        "lifer.lan",
+        "lifer.internal",
+      ].every(isPrivateHost),
+    ).toBe(true);
+    expect(["100.63.0.1", "100.128.0.1", "lifer.example.com"].some(isPrivateHost)).toBe(false);
     expect(["172.32.0.1", "8.8.8.8", "example.com", "fcbarcelona.com"].some(isPrivateHost)).toBe(false);
   });
 });
