@@ -439,6 +439,28 @@ describe.skipIf(!url)("readCatalog", () => {
     expect((await read()).double).toBe(1);
   });
 
+  it("says in plain words when the chosen file isn't a catalogue", async () => {
+    const junk = path.join(dir, "junk.lrcat");
+    writeFileSync(junk, "not a database");
+    const other = path.join(dir, "plain.lrcat");
+    const o = new DatabaseSync(other);
+    o.exec("CREATE TABLE t (x INTEGER)");
+    o.close();
+    // A 400, so the app's error handler shows its message rather than "Internal server error".
+    for (const file of [junk, other])
+      await expect(readCatalogTree(file)).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringMatching(/isn't a Lightroom Classic catalogue/),
+      });
+    expect((await call("POST", "/api/lightroom/preview", { path: junk })).statusCode).toBe(200);
+    let status: { running: boolean; error?: string } = { running: true };
+    for (let i = 0; i < 100 && status.running; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+      status = (await call("GET", "/api/lightroom/preview")).json();
+    }
+    expect(status.error).toMatch(/isn't a Lightroom Classic catalogue/);
+  });
+
   it("answers a preview with the catalogue path as chosen, through a symlinked folder too", async () => {
     build(path.join(dir, "linked.lrcat"));
     const link = path.join(dir, "..", `${path.basename(dir)}-link`);

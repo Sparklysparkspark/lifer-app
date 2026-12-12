@@ -54,17 +54,40 @@ export function imagePath(row: Pick<ImageRow, "absolutePath" | "pathFromRoot" | 
 // Case and separators ignored, since a catalogue can come from another system or a case-insensitive drive.
 export const pathKey = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
+export class NotACatalogError extends Error {
+  readonly statusCode = 400;
+  constructor() {
+    super("That file isn't a Lightroom Classic catalogue, or it's damaged.");
+  }
+}
+
+// SQLite's own errors ("file is not a database", "no such table") mean nothing to a person.
+function openCatalog(file: string): DatabaseSync {
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Adobe_images'`).get()) return db;
+  } catch {
+    // Not SQLite at all.
+  }
+  db?.close();
+  throw new NotACatalogError();
+}
+
 async function openReadOnly(file: string): Promise<{ db: DatabaseSync; cleanup: () => Promise<void> }> {
   // Lightroom writes a lock file beside the catalogue while it has it open, and a journal mid-write.
   const busy = (await exists(`${file}-lock`)) || (await exists(`${file}-journal`)) || (await exists(`${file}.lock`));
-  if (!busy) return { db: new DatabaseSync(file, { readOnly: true }), cleanup: async () => {} };
+  if (!busy) return { db: openCatalog(file), cleanup: async () => {} };
   const dir = await mkdtemp(path.join(os.tmpdir(), "lifer-lrcat-"));
-  const copy = path.join(dir, "catalog.lrcat");
-  await copyFile(file, copy);
-  return {
-    db: new DatabaseSync(copy, { readOnly: true }),
-    cleanup: () => rm(dir, { recursive: true, force: true }),
-  };
+  const cleanup = () => rm(dir, { recursive: true, force: true });
+  try {
+    const copy = path.join(dir, "catalog.lrcat");
+    await copyFile(file, copy);
+    return { db: openCatalog(copy), cleanup };
+  } catch (err) {
+    await cleanup();
+    throw err;
+  }
 }
 
 async function* rowsOf<T>(db: DatabaseSync, sql: string): AsyncGenerator<T> {
