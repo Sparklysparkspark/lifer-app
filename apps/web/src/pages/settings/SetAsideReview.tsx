@@ -11,6 +11,7 @@ import Chevron from "../../components/Chevron";
 import SearchInput from "../../components/SearchInput";
 import { useLightbox } from "../../components/Lightbox";
 import { useToast } from "../../hooks/useToast";
+import { useLatest } from "../../hooks/useLatest";
 import { refreshReviewCount } from "../../hooks/useReviewCount";
 import { errorMessage } from "../../lib/errorMessage";
 import { ignore } from "../../lib/ignore";
@@ -127,17 +128,26 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
   const toast = useToast();
   const viewer = useLightbox();
   const [query, setQuery] = useState("");
-  const [list, setList] = useState<SetAsideList | null>(null);
+  // Each list keeps the filter it answered, so a late answer for an old filter is dropped.
+  const [list, setList] = useState<(SetAsideList & { q: string }) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const q = query.trim();
+  const currentQ = useLatest(q);
 
   const fetchPage = useCallback(
-    (offset: number) => api.get(apiPath("/library/set-aside", {}, { kind, offset, q: query.trim() || undefined })),
-    [kind, query],
+    (forQ: string, offset: number) =>
+      api.get(apiPath("/library/set-aside", {}, { kind, offset, q: forQ || undefined })),
+    [kind],
   );
   const load = useCallback(
-    () => fetchPage(0).then(setList).catch(ignore("Couldn't load the photos left out")),
-    [fetchPage],
+    () =>
+      fetchPage(q, 0)
+        .then((res) => {
+          if (currentQ.current === q) setList({ ...res, q });
+        })
+        .catch(ignore("Couldn't load the photos left out")),
+    [fetchPage, q, currentQ],
   );
   // Typing filters after a pause, not on every key.
   useEffect(() => {
@@ -149,8 +159,8 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
     if (!list) return;
     setLoadingMore(true);
     try {
-      const next = await fetchPage(list.files.length);
-      setList({ ...next, files: [...list.files, ...next.files] });
+      const next = await fetchPage(list.q, list.files.length);
+      setList((now) => (now?.q === list.q ? { ...next, q: list.q, files: [...now.files, ...next.files] } : now));
     } catch {
       // The button stays for another try.
     } finally {
@@ -160,13 +170,35 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
 
   async function importAnyway(key: string, body: { ids: string[] } | { kind: LeftOutKind }) {
     setBusy(key);
+    let queued = 0;
+    let failed = false;
+    const batchIds: string[] = [];
     try {
-      const { queued, batchId } = await api.post("/library/set-aside/import-anyway", body);
-      const undo = async (id: string) => {
+      // The server takes 500 ids a call.
+      const parts =
+        "ids" in body
+          ? Array.from({ length: Math.ceil(body.ids.length / 500) }, (_, i) => ({
+              ids: body.ids.slice(i * 500, i * 500 + 500),
+            }))
+          : [body];
+      for (const part of parts) {
+        const res = await api.post("/library/set-aside/import-anyway", part);
+        queued += res.queued;
+        if (res.batchId) batchIds.push(res.batchId);
+      }
+    } catch (err) {
+      toast.error(errorMessage(err, t("settings.reimport.leftOut.failed")));
+      failed = true;
+    }
+    try {
+      // Earlier parts that went still get their Undo.
+      if (failed && batchIds.length === 0) return;
+      const undo = async () => {
         try {
-          const { restored } = await api.post(
-            apiPath("/library/set-aside/import-anyway/{batchId}/undo", { batchId: id }),
-          );
+          let restored = 0;
+          for (const batchId of batchIds)
+            restored += (await api.post(apiPath("/library/set-aside/import-anyway/{batchId}/undo", { batchId })))
+              .restored;
           toast.success(t("settings.reimport.leftOut.undone", { count: restored }));
         } catch (err) {
           toast.error(errorMessage(err, t("settings.reimport.leftOut.undoFailed")));
@@ -176,19 +208,18 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
       };
       toast.show(t("settings.reimport.leftOut.queued", { count: queued }), {
         tone: "success",
-        ...(batchId && { actions: [{ label: t("common.undo"), onClick: () => void undo(batchId) }] }),
+        ...(batchIds.length > 0 && { actions: [{ label: t("common.undo"), onClick: () => void undo() }] }),
       });
       refreshReviewCount();
       await Promise.all([load(), onChanged()]);
-    } catch (err) {
-      toast.error(errorMessage(err, t("settings.reimport.leftOut.failed")));
     } finally {
       setBusy(null);
     }
   }
 
   const files = list?.files ?? [];
-  const filtered = query.trim() !== "";
+  // What the list shows, not the box as typed: the button acts on what's on screen.
+  const filtered = !!list?.q;
   const slides = files.map((f) => ({ url: `/api/library/set-aside/${f.id}/preview`, caption: f.path }));
   return (
     <div className="space-y-3">

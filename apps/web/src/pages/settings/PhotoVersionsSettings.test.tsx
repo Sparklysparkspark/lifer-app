@@ -129,12 +129,20 @@ describe("PhotoVersionsSettings", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Move IMG_1.jpg to Trash" }));
     expect((screen.getByRole("button", { name: "Move 3 to Trash" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Move IMG_1.jpg to Trash" }));
+    // The server may trash another file in one's place (an edit for its RAW): Undo follows its answer.
+    post.mockImplementation(async (url: unknown) =>
+      url === "/captures/batch-delete" ? { deleted: 2, trashedIds: ["main", "c2-edit"] } : {},
+    );
     // The main file goes, so the file kept becomes the main file first.
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Move 2 to Trash" })));
     const order = post.mock.calls.map((c) => c[0]);
     expect(order.indexOf("/captures/plain/versions/promote")).toBeGreaterThan(-1);
     expect(order.indexOf("/captures/plain/versions/promote")).toBeLessThan(order.indexOf("/captures/batch-delete"));
     expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["main", "c2"] });
-    expect(show.mock.calls[0]?.[1]?.actions?.[0]?.label).toBe("Undo");
+    const undo = show.mock.calls[0]?.[1]?.actions?.[0];
+    expect(undo?.label).toBe("Undo");
+    await act(async () => undo.onClick());
+    expect(post).toHaveBeenCalledWith("/trash/restore", { captureIds: ["main", "c2-edit"] });
+    post.mockImplementation(async () => ({}));
   });
 });

@@ -26,7 +26,8 @@ import { SettingRow, SettingsGroup } from "./shared";
 
 const SCAN = "/captures/versions/scan";
 const COPIES = "/captures/identical-copies";
-const RESTORE_CHUNK = 500;
+// The server takes up to 5,000 ids a call.
+const CHUNK = 500;
 
 export default function PhotoVersionsSettings() {
   const { t } = useTranslation();
@@ -215,37 +216,43 @@ function IdenticalCopiesRow() {
     setLookedHere(await look.start(COPIES));
   }
   async function moveToTrash(plan: CopiesPlan) {
-    const captureIds = plan.trash;
     setBusy(true);
     setError(null);
+    // What the server moved, which can differ from what was asked (an edit goes in its RAW's place).
+    const trashedIds: string[] = [];
     try {
       // A photo's main file going hands its versions to the file kept first.
       for (const id of plan.promote) await api.post(apiPath("/captures/{id}/versions/promote", { id }), {});
-      await api.post("/captures/batch-delete", { captureIds });
+      for (let i = 0; i < plan.trash.length; i += CHUNK) {
+        const res = await api.post("/captures/batch-delete", { captureIds: plan.trash.slice(i, i + CHUNK) });
+        trashedIds.push(...res.trashedIds);
+      }
     } catch (err) {
       setError(errorMessage(err, t("settings.versions.copies.trashFailed")));
-      return;
+      // Earlier chunks did go: they still leave the list and get their Undo.
+      if (trashedIds.length === 0) return;
     } finally {
       setBusy(false);
     }
-    setReviewing(false);
-    setGone((prev) => new Set([...prev, ...captureIds]));
+    const trashed = new Set(trashedIds);
+    if (trashedIds.length === plan.trash.length) setReviewing(false);
+    setGone((prev) => new Set([...prev, ...trashedIds]));
     photosDeleted();
     notifyVersionChange();
-    toast.show(t("gallery.edits.trashed", { count: captureIds.length }), {
+    toast.show(t("gallery.edits.trashed", { count: trashedIds.length }), {
       tone: "success",
       actions: [
         {
           label: t("common.undo"),
           onClick: () =>
             void (async () => {
-              for (let i = 0; i < captureIds.length; i += RESTORE_CHUNK)
-                await api.post("/trash/restore", { captureIds: captureIds.slice(i, i + RESTORE_CHUNK) });
-              setGone((prev) => new Set([...prev].filter((id) => !captureIds.includes(id))));
+              for (let i = 0; i < trashedIds.length; i += CHUNK)
+                await api.post("/trash/restore", { captureIds: trashedIds.slice(i, i + CHUNK) });
+              setGone((prev) => new Set([...prev].filter((id) => !trashed.has(id))));
               photosDeleted();
               notifyVersionChange();
             })().catch((err: unknown) =>
-              toast.error(errorMessage(err, t("trash.restoreManyFailed", { count: captureIds.length }))),
+              toast.error(errorMessage(err, t("trash.restoreManyFailed", { count: trashedIds.length }))),
             ),
         },
       ],

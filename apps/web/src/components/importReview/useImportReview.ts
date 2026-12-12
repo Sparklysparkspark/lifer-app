@@ -148,8 +148,9 @@ export function useImportReview<R extends ReviewRowBase>(
   }
 
   function undoLast() {
-    const step = undoStack.current.pop();
-    if (!step) return;
+    // Rows already importing or imported keep the species they went in with.
+    const step = undoStack.current.pop()?.filter((e) => !lockedKeys.has(e.key));
+    if (!step?.length) return;
     const before = new Map(step.map((e) => [e.key, e]));
     setRows((prev) => prev.map((r) => (before.has(r.key) ? { ...r, ...before.get(r.key)! } : r)));
     setSelected((prev) => {

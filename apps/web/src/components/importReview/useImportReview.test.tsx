@@ -19,7 +19,7 @@ const row = (key: string, suggestions = [sp(`${key}-a`), sp(`${key}-b`)]): Revie
 function setup(initial: ReviewRowBase[]) {
   return renderHook(() => {
     const [rows, setRows] = useState(initial);
-    return { rows, ...useImportReview(rows, setRows, { enterStartsImport: false }) };
+    return { rows, setRows, ...useImportReview(rows, setRows, { enterStartsImport: false }) };
   });
 }
 
@@ -187,5 +187,14 @@ describe("useImportReview", () => {
     expect(result.current.rows[1].speciesId).toBe("x");
     act(() => result.current.markNoAnimal(["p1"]));
     expect(result.current.rows[0].notWildlife).toBeUndefined();
+  });
+
+  it("Mod+Z leaves a photo that started importing with the species it went in with", () => {
+    const { result } = setup([row("p1"), row("p2")]);
+    press("Enter");
+    expect(result.current.rows[0].speciesId).toBe("p1-a");
+    act(() => result.current.setRows((rows) => rows.map((r) => (r.key === "p1" ? { ...r, locked: true } : r))));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: isMac, ctrlKey: !isMac })));
+    expect(result.current.rows[0].speciesId).toBe("p1-a");
   });
 });

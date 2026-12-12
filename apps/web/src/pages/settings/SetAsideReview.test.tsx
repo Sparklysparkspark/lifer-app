@@ -114,4 +114,39 @@ describe("Photos without wildlife", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway/b1/undo"));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("2 photos skipped again"));
   });
+
+  it("acts on the list on screen, not a filter whose answer hasn't come back yet", async () => {
+    const leftOut = { notWildlife: 4000, maybeWildlife: 0 };
+    const heron = { ...file("h", "/trip/heron.jpg"), status: "not_wildlife" as const };
+    let hold = false;
+    let releaseAll: () => void = () => {};
+    get.mockImplementation((url: string) =>
+      url.includes("q=heron")
+        ? Promise.resolve({ total: 1, files: [heron], leftOut })
+        : hold && url.includes("kind=notWildlife")
+          ? new Promise((resolve) => (releaseAll = () => resolve({ total: 4000, files: [heron], leftOut })))
+          : Promise.resolve({ total: 4000, files: [heron], leftOut }),
+    );
+    post.mockResolvedValue({ queued: 1, batchId: null });
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/settings/library", state: { [OPEN_LEFT_OUT]: "notWildlife" } }]}>
+        <ToastContext.Provider value={toast}>
+          <SetAsideRow reloadKey={1} />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("button", { name: "Import all 4,000" })).toBeTruthy();
+    const box = screen.getByLabelText("Filter by folder or file name");
+    fireEvent.change(box, { target: { value: "heron" } });
+    expect(await screen.findByRole("button", { name: "Import 1 shown" })).toBeTruthy();
+    // Cleared, but the unfiltered answer hasn't landed: the button still means the one shown.
+    hold = true;
+    const asked = get.mock.calls.length;
+    fireEvent.change(box, { target: { value: "" } });
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(asked));
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 shown" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway", { ids: ["h"] }));
+    releaseAll();
+    expect(await screen.findByRole("button", { name: "Import all 4,000" })).toBeTruthy();
+  });
 });
