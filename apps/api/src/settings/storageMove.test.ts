@@ -189,6 +189,15 @@ describe("moveDirectoryContents", () => {
     expect(existsSync(from)).toBe(false);
   });
 
+  it("keeps a file that arrived in the old folder after it was copied, deleting only what was copied", async () => {
+    fsFake.rename = () => Promise.reject(fsError("EXDEV"));
+    mkdirSync(path.join(from, "Empty"));
+    await moveDirectoryContents(from, to, () => writeFileSync(path.join(from, "Birds", "late.jpg"), "late"));
+    expect(readdirSync(from)).toEqual(["Birds"]);
+    expect(readdirSync(path.join(from, "Birds"))).toEqual(["late.jpg"]);
+    expect(readFileSync(path.join(to, "Birds", "osprey.jpg"), "utf8")).toBe("osprey");
+  });
+
   it("keeps file times when copying across drives", async () => {
     const old = new Date("2020-05-01T12:00:00Z");
     const { utimes } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -393,6 +402,15 @@ describe("storage routes", () => {
       migration: { from, to, merge: true, copied: true },
       scanLibraryOnStart: true,
     });
+  });
+
+  it("keeps a file that arrived in the old folder while a merge ran", async () => {
+    mkdirSync(to);
+    writeFileSync(path.join(to, "theirs.jpg"), "theirs");
+    db.during = async () => writeFileSync(path.join(from, "Birds", "late.jpg"), "late");
+    expect((await put(to, "", { merge: true })).statusCode).toBe(200);
+    expect(readdirSync(path.join(from, "Birds"))).toEqual(["late.jpg"]);
+    expect(readFileSync(path.join(to, "Birds", "osprey.jpg"), "utf8")).toBe("osprey");
   });
 
   it("moves into an existing empty folder", async () => {

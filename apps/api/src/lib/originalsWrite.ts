@@ -3,7 +3,7 @@
 // source only once the copy is proven identical, and nothing here replaces an existing file.
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { link, mkdir, readdir, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readdir, readlink, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
@@ -87,18 +87,42 @@ export async function linkOrCopyOriginal(from: string, to: string): Promise<void
 }
 
 /** Copies the folder `from` into `to` (missing or empty), every file verified and keeping its
- *  timestamps. Symlinks are copied as links. */
-export async function copyOriginalsFolder(from: string, to: string): Promise<void> {
+ *  timestamps. Symlinks are copied as links. Answers every file and link it copied. */
+export async function copyOriginalsFolder(from: string, to: string, copied: string[] = []): Promise<string[]> {
   guard(from, to);
   await mkdir(to, { recursive: true });
   for (const entry of await readdir(from, { withFileTypes: true })) {
     const [src, dest] = [path.join(from, entry.name), path.join(to, entry.name)];
-    if (entry.isDirectory()) await copyOriginalsFolder(src, dest);
+    if (entry.isDirectory()) await copyOriginalsFolder(src, dest, copied);
     else if (entry.isSymbolicLink()) await symlink(await readlink(src), dest);
     else if (entry.isFile()) await copyVerified(src, dest);
-    // The caller deletes `from` after this, so nothing may be skipped silently.
+    // The caller deletes what was copied after this, so nothing may be skipped silently.
     else throw new Error(`Can't copy ${src}: it isn't a file or folder`);
+    if (!entry.isDirectory()) copied.push(src);
   }
+  return copied;
+}
+
+const OS_JUNK = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+async function pruneEmptyFolders(dir: string): Promise<string[]> {
+  const left: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) left.push(...(await pruneEmptyFolders(p)));
+    else if (OS_JUNK.has(entry.name)) await rm(p, { force: true });
+    else left.push(p);
+  }
+  // rmdir refuses a folder something landed in since the listing.
+  if (left.length === 0) await rmdir(dir).catch(() => {});
+  return left;
+}
+
+/** Deletes `files` (already copied elsewhere), then each folder under `dir`, and `dir`, left empty.
+ *  Answers what's left: a file added while the copy ran is never deleted. */
+export async function removeCopiedOriginals(dir: string, files: Iterable<string>): Promise<string[]> {
+  guard(dir);
+  for (const file of files) await removeOriginal(file);
+  return pruneEmptyFolders(dir);
 }
 
 // A photo and its sidecars share the name before the first dot: IMG_1.CR3, IMG_1.xmp, IMG_1.CR3.xmp.

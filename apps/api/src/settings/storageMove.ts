@@ -12,6 +12,7 @@ import { createJob, type JobContext } from "../lib/job.js";
 import {
   copyOriginalsFolder,
   mergeOriginalsFolder,
+  removeCopiedOriginals,
   removeOriginalsFolder,
   renameOriginal,
 } from "../lib/originalsWrite.js";
@@ -46,8 +47,9 @@ export async function moveDirectoryContents(oldDir: string, newDir: string, onCo
     await renameOriginal(oldDir, newDir);
   } catch {
     await ensureRoom(newDir, await dirSizeBytes(oldDir));
+    let copied: string[];
     try {
-      await copyOriginalsFolder(oldDir, newDir);
+      copied = await copyOriginalsFolder(oldDir, newDir);
     } catch (err) {
       // The caller only gets here with an empty (or missing) destination, so a partial copy is
       // safe to clear; the originals are still intact under oldDir.
@@ -57,8 +59,19 @@ export async function moveDirectoryContents(oldDir: string, newDir: string, onCo
     // The new folder is complete and verified from here on, so a crash while deleting the old one
     // must finish the move at startup, never roll it back.
     onCopied?.();
-    await removeOriginalsFolder(oldDir);
+    await removeCopiedAndReport(oldDir, copied);
   }
+}
+
+// Uploads and file moves may still write into the old folder while it's copied, so only what was
+// copied is deleted.
+async function removeCopiedAndReport(oldDir: string, copied: Iterable<string>): Promise<void> {
+  const left = await removeCopiedOriginals(oldDir, copied);
+  if (left.length > 0)
+    log.warn(
+      { left: left.slice(0, 20) },
+      `[storage] ${left.length} file(s) arrived in ${oldDir} during the move and were left there`,
+    );
 }
 
 // Rewrites every absolute path stored under the old library root. Linked (unmanaged) originals
@@ -189,7 +202,9 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         migration: { from: oldDir, to: dataDir, merge: true, copied: true },
         scanLibraryOnStart: true,
       });
-      await removeOriginalsFolder(oldDir);
+      // Lifer's own record there wasn't merged; the new folder's is rewritten from the database.
+      await removeOriginalsFolder(path.join(oldDir, ".lifer"));
+      await removeCopiedAndReport(oldDir, moved.keys());
     } else if (hadExistingContent) {
       // Recorded before a single file moves, so a crash from here on is recoverable at startup.
       writeLocalSettings({ migration: { from: oldDir, to: dataDir } });
