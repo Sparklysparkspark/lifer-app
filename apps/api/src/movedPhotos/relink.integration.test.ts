@@ -358,6 +358,24 @@ describe.skipIf(!url)("finding moved photos", () => {
     expect(await refOf(id)).toBe(old);
   });
 
+  it("never matches a file another user's places hold", async () => {
+    const old = path.join(place, "a.jpg");
+    const id = await photo(old);
+    const theirs = path.join(dir, "outside", "a.jpg");
+    mkdirSync(path.dirname(theirs), { recursive: true });
+    renameSync(old, theirs);
+    // As another user's walk left it: indexed, but not in any of this user's places.
+    const { fingerprintFile } = await import("./fingerprint.js");
+    const fp = await fingerprintFile(theirs);
+    await db.query(
+      `INSERT INTO seen_files (path, folder, name, size, mtime_ms, file_id, quick_hash) VALUES ($1, $2, 'a.jpg', $3, $4, $5, $6)`,
+      [theirs, path.dirname(theirs), fp.size, fp.mtimeMs, fp.fileId, fp.quickHash],
+    );
+
+    expect(await look()).toMatchObject({ missing: 1, relinked: 0, review: 0 });
+    expect(await refOf(id)).toBe(old);
+  });
+
   it("keeps one place per folder tree: no nested or repeated entries, merges on request, refuses absent folders", async () => {
     const added = async () => (await get("/moved-photos/settings")).json().places.map((x: { path: string }) => x.path);
     // The same folder again, spelled with a trailing slash, or a folder inside it: already covered.

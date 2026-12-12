@@ -30,8 +30,8 @@ const MAX_MISSING = 20_000;
 const READS_PER_SECOND = 200;
 // Jobs that rewrite many stored paths at once; a pass waits for the next time instead.
 const BUSY_JOBS = /^(storage-move|reorganize-originals|refile-originals|library-reimport)/;
-const foldCase = process.platform !== "linux";
-const key = (p: string) => (foldCase ? p.toLowerCase() : p);
+export const foldCase = process.platform !== "linux";
+export const key = (p: string) => (foldCase ? p.toLowerCase() : p);
 
 export interface PassResult {
   missing: number;
@@ -301,7 +301,10 @@ async function candidateHash(c: Candidate, signal: AbortSignal): Promise<string 
   return hash;
 }
 
-async function loadCandidates(missing: Missing[]): Promise<Candidate[]> {
+// seen_files holds every user's places, so a match only comes from this user's own.
+const inRoots = (roots: string[], file: string) => roots.some((r) => isWithin(r, file));
+
+async function loadCandidates(missing: Missing[], roots: string[]): Promise<Candidate[]> {
   const sizes = [...new Set(missing.map((m) => m.size).filter((s): s is number => s != null))];
   const ids = [...new Set(missing.map((m) => m.fileId).filter((s): s is string => s != null))];
   const res = await pool.query<{
@@ -316,13 +319,15 @@ async function loadCandidates(missing: Missing[]): Promise<Candidate[]> {
     [sizes, ids],
   );
   return withoutKnownFiles(
-    res.rows.map((r) => ({
-      path: r.path,
-      size: Number(r.size),
-      mtimeMs: r.mtime_ms,
-      fileId: r.file_id,
-      quickHash: r.quick_hash,
-    })),
+    res.rows
+      .filter((r) => inRoots(roots, r.path))
+      .map((r) => ({
+        path: r.path,
+        size: Number(r.size),
+        mtimeMs: r.mtime_ms,
+        fileId: r.file_id,
+        quickHash: r.quick_hash,
+      })),
   );
 }
 
@@ -349,8 +354,12 @@ async function undoneTargets(ids: string[]): Promise<Set<string>> {
   return new Set(res.rows.map((r) => `${r.original_id}|${key(r.new_ref)}`));
 }
 
-async function findMatches(missing: Missing[], signal: AbortSignal): Promise<{ matches: Match[]; reviews: Review[] }> {
-  const candidates = await loadCandidates(missing);
+async function findMatches(
+  missing: Missing[],
+  roots: string[],
+  signal: AbortSignal,
+): Promise<{ matches: Match[]; reviews: Review[] }> {
+  const candidates = await loadCandidates(missing, roots);
   const bySize = new Map<number, Candidate[]>();
   const byFileId = new Map<string, Candidate>();
   for (const c of candidates) {
@@ -409,14 +418,14 @@ async function findMatches(missing: Missing[], signal: AbortSignal): Promise<{ m
     else for (const p of group) reviews.push({ m: p.m, candidates: [p.candidate.path], reason: "several" });
   }
 
-  reviews.push(...(await editedInPlace(unmatched, signal)));
+  reviews.push(...(await editedInPlace(unmatched, roots, signal)));
   return { matches, reviews };
 }
 
 /** Files edited in place have new bytes, so the hashes miss. Same file name, a similar size and
  *  the same capture time and camera serial (the EXIF fingerprint) make it probably the same: only
  *  ever offered for review. */
-async function editedInPlace(unmatched: Missing[], signal: AbortSignal): Promise<Review[]> {
+async function editedInPlace(unmatched: Missing[], roots: string[], signal: AbortSignal): Promise<Review[]> {
   const withExif = unmatched.filter((m) => m.exifStrict && m.size);
   if (withExif.length === 0) return [];
   const names = [...new Set(withExif.map((m) => path.basename(m.ref).toLowerCase()))];
@@ -425,7 +434,7 @@ async function editedInPlace(unmatched: Missing[], signal: AbortSignal): Promise
     [names],
   );
   const byName = new Map<string, Array<{ path: string; size: number }>>();
-  for (const r of await withoutKnownFiles(res.rows))
+  for (const r of await withoutKnownFiles(res.rows.filter((r) => inRoots(roots, r.path))))
     byName.set(r.name, [...(byName.get(r.name) ?? []), { path: r.path, size: Number(r.size) }]);
   const reviews: Review[] = [];
   for (const m of withExif) {
@@ -800,7 +809,7 @@ async function runPass(ctx: JobContext<PassResult, Extra>, userId: string, tripI
     );
 
   ctx.update({ phase: "matching", processed: 0, total: missing.length });
-  const { matches, reviews } = await findMatches(missing, ctx.signal);
+  const { matches, reviews } = await findMatches(missing, roots, ctx.signal);
   ctx.throwIfCancelled();
   if (busy()) return result;
 

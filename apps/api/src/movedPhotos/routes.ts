@@ -16,6 +16,8 @@ import {
   applyRelinks,
   autoMovedPhotos,
   diskPath,
+  foldCase,
+  key,
   movedPhotosJob,
   placeOverlap,
   placesFor,
@@ -411,10 +413,12 @@ export async function movedPhotosRoutes(fastify: FastifyInstance): Promise<void>
       if (!existsSync(chosen)) return reply.code(400).send({ error: "That file isn't there any more" });
       if (row.trip_id && isTripBusy(row.trip_id))
         return reply.code(409).send({ error: "Wait for this trip's files to finish first" });
-      const taken = await pool.query(`SELECT 1 FROM originals WHERE lower(ref) = lower($1) AND id <> $2 LIMIT 1`, [
-        canonicalPath(chosen),
-        request.params.id,
-      ]);
+      const taken = await pool.query(
+        foldCase
+          ? `SELECT 1 FROM originals WHERE lower(ref) = $1 AND id <> $2 LIMIT 1`
+          : `SELECT 1 FROM originals WHERE ref = $1 AND id <> $2 LIMIT 1`,
+        [key(canonicalPath(chosen)), request.params.id],
+      );
       if (taken.rowCount) return reply.code(409).send({ error: "Another photo already uses that file" });
       const { batchId } = await applyRelinks(
         userId,
