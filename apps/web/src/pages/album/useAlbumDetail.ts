@@ -75,30 +75,33 @@ export function useAlbumDetail(id: string | undefined, view: AlbumView) {
     );
     // When each photo was added, so Undo puts them back in the album's order.
     const addedAt: Record<string, string> = {};
+    // The photos that did go, for Undo.
+    const removed: string[] = smart ? captureIds : [];
     try {
       if (smart) await api.post(apiPath("/albums/{id}/exclusions", { id }), { captureIds });
       else {
         for (let i = 0; i < captureIds.length; i += REMOVE_BATCH) {
-          const res = await api.post(apiPath("/albums/{id}/items/remove", { id }), {
-            captureIds: captureIds.slice(i, i + REMOVE_BATCH),
-          });
+          const batch = captureIds.slice(i, i + REMOVE_BATCH);
+          const res = await api.post(apiPath("/albums/{id}/items/remove", { id }), { captureIds: batch });
           Object.assign(addedAt, res.addedAt);
+          removed.push(...batch);
         }
       }
     } catch {
       toast.error(t(smart ? "albums.detail.excludeFailed" : "albums.detail.removeFailed"));
       load();
-      return;
+      // Earlier batches did go: they still get their Undo.
+      if (smart || removed.length === 0) return;
     }
     const undo = () =>
       void (
         smart
           ? api.post(apiPath("/albums/{id}/exclusions/restore", { id }), { captureIds })
-          : api.post(apiPath("/albums/{id}/captures", { id }), { captureIds, addedAt })
+          : api.post(apiPath("/albums/{id}/captures", { id }), { captureIds: removed, addedAt })
       )
         .catch(() => toast.error(t("albums.smart.restoreFailed")))
         .finally(load);
-    toast.show(t(smart ? "albums.detail.excluded" : "albums.detail.removed", { count: captureIds.length }), {
+    toast.show(t(smart ? "albums.detail.excluded" : "albums.detail.removed", { count: removed.length }), {
       tone: "success",
       actions: [{ label: t("common.undo"), onClick: undo }],
     });

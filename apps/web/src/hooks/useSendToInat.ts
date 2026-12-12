@@ -66,10 +66,17 @@ export function useSendToInat() {
       durationMs: null,
       actions: [{ label: t("common.cancel"), onClick: () => void api.post("/inaturalist/observations/batch/cancel") }],
     });
+    // A dropped check (Wi-Fi, a server restart) doesn't stop the send, so a few in a row are waited out.
+    let misses = 0;
     try {
       for (;;) {
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-        const status = await sendStatus();
+        const status = await sendStatus().catch((err: unknown) => {
+          if (++misses >= 5) throw err;
+          return null;
+        });
+        if (!status) continue;
+        misses = 0;
         if (status.running) {
           toast.update?.(working, sending(status));
           continue;

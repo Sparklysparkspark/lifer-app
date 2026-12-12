@@ -133,6 +133,18 @@ describe("useSendToInat", () => {
     expect(toast.success).toHaveBeenCalledWith("Sent 40 sightings to iNaturalist.");
   });
 
+  it("rides out a dropped status check and still reports the result", async () => {
+    get.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(done({ sent: 3 }));
+    const { result } = renderHook(() => useSendToInat(), { wrapper });
+    await act(async () => {
+      const p = result.current({ groups: [["a"]] });
+      await vi.advanceTimersByTimeAsync(2500);
+      await p;
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("Sent 3 sightings to iNaturalist.");
+  });
+
   it("picks up a send that finished while the window reloaded, once", async () => {
     get.mockResolvedValue({ ...done({ sent: 2 }), finishedAt: Date.now() - 1000 });
     const { result } = renderHook(() => useSendToInat(), { wrapper });
