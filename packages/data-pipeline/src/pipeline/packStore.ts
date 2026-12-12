@@ -9,13 +9,13 @@
 // install applies it exactly as before.
 //
 // Builds are incremental: a pack this run didn't rebuild keeps its published entry, pointing at
-// the shard it's already in; rebuilt packs go into new shards. A shard nothing points at any more
-// is deleted on publish.
+// the shard it's already in; rebuilt packs go into new shards. A shard neither the new index nor
+// the one it replaces points at is deleted on publish.
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
 import { GITHUB_REPO, INDEX_RELEASE_TAG } from "../build/release-groups.js";
-import { PACK_INDEX_LITE_FILE, type IndexPack, type PackIndex } from "./packIndex.js";
+import { fetchPublishedIndex, PACK_INDEX_LITE_FILE, type IndexPack, type PackIndex } from "./packIndex.js";
 
 // Kept well under GitHub's 2 GB per-asset limit.
 const MAX_SHARD_BYTES = 1_500_000_000;
@@ -67,8 +67,8 @@ export function writePackStore(outDir: string, index: PackIndex, builtFiles: Set
 }
 
 /** Uploads the shards the index uses that the release doesn't have, then the index (so it never
- *  names a shard not uploaded yet), then deletes shards nothing uses and the old per-continent
- *  pack releases. */
+ *  names a shard not uploaded yet), then deletes shards neither it nor the index it replaced uses,
+ *  and the old per-continent pack releases. */
 export async function publishPackStore(
   outDir: string,
   index: PackIndex,
@@ -107,10 +107,13 @@ export async function publishPackStore(
     log(`[pack-store] uploading ${name} (${(statSync(file).size / 1e6).toFixed(0)} MB)`);
     gh(["release", "upload", INDEX_RELEASE_TAG, file, "--clobber"]);
   }
+  // Installs mid-download still fetch the replaced index's shards, so they stay one more publish.
+  const previous = await fetchPublishedIndex();
+  const keep = new Set([...used, ...previous.packs.map(shardNameOf).filter((n): n is string => n != null)]);
   // The lite copy first: an install that sees the new full index also finds its lite one.
   gh(["release", "upload", INDEX_RELEASE_TAG, path.join(outDir, PACK_INDEX_LITE_FILE), "--clobber"]);
   gh(["release", "upload", INDEX_RELEASE_TAG, path.join(outDir, "pack-index.json"), "--clobber"]);
-  for (const name of assetNames().filter((n) => n.startsWith(PACK_SHARD_PREFIX) && !used.has(n))) {
+  for (const name of assetNames().filter((n) => n.startsWith(PACK_SHARD_PREFIX) && !keep.has(n))) {
     log(`[pack-store] deleting ${name}, no longer used`);
     gh(["release", "delete-asset", INDEX_RELEASE_TAG, name, "--yes"]);
   }
