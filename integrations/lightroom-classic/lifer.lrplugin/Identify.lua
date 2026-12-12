@@ -264,8 +264,7 @@ LrTasks.startAsyncTask(function()
     local catalog = LrApplication.activeCatalog()
     local photos = catalog:getTargetPhotos()
     if #photos == 0 then return end
-    local key = LiferApi.key()
-    if not key or key == "" then return offerConnect(LiferApi.NOT_CONNECTED) end
+    if not ConnectDialog.ensure() then return end
 
     local meta = catalog:batchGetRawMetadata(photos, { "path", "gps", "dateTimeOriginal", "isVideo" })
     local rows = {}

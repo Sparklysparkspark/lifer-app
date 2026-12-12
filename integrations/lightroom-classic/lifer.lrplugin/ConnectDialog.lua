@@ -2,6 +2,7 @@
 local LrDialogs = import "LrDialogs"
 local LrFunctionContext = import "LrFunctionContext"
 local LrBinding = import "LrBinding"
+local LrProgressScope = import "LrProgressScope"
 local LrTasks = import "LrTasks"
 local LrView = import "LrView"
 local LiferApi = require "LiferApi"
@@ -64,6 +65,30 @@ local ConnectDialog = {}
 -- Pairs the plugin with Lifer. Must run inside a task.
 function ConnectDialog.show()
   return LrFunctionContext.callWithContext("liferConnect", connect)
+end
+
+-- True once the plugin has a key. With the Lifer app on this computer it pairs right here: the
+-- user chooses Allow in Lifer and the command carries on. A server needs its code, so the dialog.
+function ConnectDialog.ensure()
+  local key = LiferApi.key()
+  if key and key ~= "" then return true end
+  if not LiferApi.isDesktop() then
+    ConnectDialog.show()
+    key = LiferApi.key()
+    return key ~= nil and key ~= ""
+  end
+  local progress = LrProgressScope { title = "Connecting to Lifer" }
+  progress:setCancelable(true)
+  progress:setCaption("Opening Lifer...")
+  local ok, err = LiferApi.pairOnDesktop(function(code)
+    progress:setCaption("In Lifer, check that the code is " .. code .. " and choose Allow")
+  end, function() return progress:isCanceled() end)
+  progress:done()
+  if ok then return true end
+  if err ~= "Cancelled." then
+    LrDialogs.message("Couldn't connect to Lifer", err .. "\n\nIs the Lifer app open?", "warning")
+  end
+  return false
 end
 
 return ConnectDialog

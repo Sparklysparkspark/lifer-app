@@ -2,6 +2,7 @@ local LrApplication = import "LrApplication"
 local LrDialogs = import "LrDialogs"
 local LrProgressScope = import "LrProgressScope"
 local LrTasks = import "LrTasks"
+local ConnectDialog = require "ConnectDialog"
 local LiferApi = require "LiferApi"
 local Keywords = require "Keywords"
 local Picker = require "Picker"
@@ -16,6 +17,7 @@ local function keywordAt(catalog, names)
 end
 
 LrTasks.startAsyncTask(function()
+  if not ConnectDialog.ensure() then return end
   local list, err = LiferApi.species()
   if not list then LrDialogs.message("Couldn't reach Lifer", err, "warning"); return end
   if #list == 0 then LrDialogs.message("Nothing to tag yet", "Lifer has no species marked or photographed yet.", "info"); return end

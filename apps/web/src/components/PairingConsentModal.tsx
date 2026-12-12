@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, apiPath, type ApiResponse } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
+import { tauriCurrentWindow } from "../lib/tauri";
 import { useToast } from "../hooks/useToast";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { announceHostPreference } from "../lib/hostPreference";
@@ -35,8 +36,8 @@ export default function PairingConsentModal() {
   useEffect(() => {
     if (!local) return;
     let cancelled = false;
+    // Polls while hidden too: the asking app (Lightroom) is usually in front, covering Lifer.
     async function poll() {
-      if (document.hidden) return;
       try {
         const { consents } = await api.get("/plugins/v1/consents");
         if (!cancelled) setQueue(consents.filter((c) => !answered.current.has(c.id)));
@@ -51,6 +52,17 @@ export default function PairingConsentModal() {
       window.clearInterval(timer);
     };
   }, [local]);
+
+  // A new request brings Lifer to the front, where the user has to choose Allow.
+  useEffect(() => {
+    if (!currentId) return;
+    const win = tauriCurrentWindow();
+    void win
+      ?.show?.()
+      .then(() => win.unminimize?.())
+      .then(() => win.setFocus?.())
+      .catch(() => {});
+  }, [currentId]);
 
   useEffect(() => {
     if (!currentId) return;

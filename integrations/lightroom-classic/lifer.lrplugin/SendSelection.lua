@@ -5,6 +5,7 @@ local LrFileUtils = import "LrFileUtils"
 local LrPathUtils = import "LrPathUtils"
 local LrProgressScope = import "LrProgressScope"
 local LrTasks = import "LrTasks"
+local ConnectDialog = require "ConnectDialog"
 local LiferApi = require "LiferApi"
 
 LrTasks.startAsyncTask(function()
@@ -14,6 +15,7 @@ LrTasks.startAsyncTask(function()
   end
   local photos = LrApplication.activeCatalog():getTargetPhotos()
   if #photos == 0 then return end
+  if not ConnectDialog.ensure() then return end
   if LrDialogs.confirm("Send " .. #photos .. " photo" .. (#photos == 1 and "" or "s") .. " to Lifer?",
       "Lightroom makes full-size JPEG copies, with your keywords and ratings, and Lifer adds them and works out the species. Your Lightroom photos aren't changed.", "Send") ~= "ok" then
     return
