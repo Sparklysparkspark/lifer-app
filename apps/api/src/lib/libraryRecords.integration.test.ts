@@ -285,4 +285,33 @@ describe.skipIf(!url)("library records: trips and album details", () => {
     const excluded = await db.query(`SELECT capture_id FROM album_exclusions WHERE album_id = $1`, [back.rows[0].id]);
     expect(excluded.rows).toEqual([{ capture_id: captures[1] }]);
   });
+
+  it("restores the same trip recorded in a folder and one inside it as one trip, with every photo filed there during it", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const make = async (folder: string, end: string | null, capture: string) => {
+      const t = await db.query<{ id: string }>(
+        `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date)
+         VALUES ($1, 'Belize', $2, $2, $3, $4) RETURNING id`,
+        [USER, folder, today, end],
+      );
+      await db.query(`UPDATE captures SET trip_id = $1 WHERE id = $2`, [t.rows[0].id, capture]);
+    };
+    await make(tripFolder, null, captures[0]);
+    await make(path.join(tripFolder, "Wildlife"), "2099-01-01", captures[1]);
+    await records.saveTripRecords(USER);
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+
+    await records.restoreLibraryRecords(USER, library);
+    const trips = await db.query<{ id: string; end_date: Date | null }>(
+      `SELECT id, end_date FROM trips WHERE user_id = $1`,
+      [USER],
+    );
+    expect(trips.rows).toHaveLength(1);
+    expect(trips.rows[0].end_date).not.toBeNull();
+    // IMG_2 was in neither record: it's in the trip's folder and taken during it.
+    const inTrip = await db.query(`SELECT count(*)::int AS n FROM captures WHERE trip_id = $1`, [trips.rows[0].id]);
+    expect(inTrip.rows[0].n).toBe(3);
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await db.query(`UPDATE captures SET trip_id = NULL WHERE user_id = $1`, [USER]);
+  });
 });

@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { pool, withTransaction } from "@lifer/core/db.js";
+import type { PoolClient } from "pg";
 import { ORIGINALS_DIR } from "@lifer/core/config.js";
 import { isWithin } from "@lifer/core/lib/pathContainment.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
@@ -462,7 +463,8 @@ export async function restoreLibraryRecords(userId: string, root: string): Promi
 }
 
 /** Restores one trip under its recorded id; null when this install already has it (by id, or by
- *  name in the same folder). Returns how many photos joined it. */
+ *  name in the same folder). The same trip recorded again in a folder inside or around it (same
+ *  name and start) joins the first one. Returns how many photos joined it. */
 async function restoreTrip(userId: string, base: string, id: string, record: TripRecord): Promise<number | null> {
   const source = resolveFrom(base, record.sourceFolder);
   const destination = record.destinationFolder ? resolveFrom(base, record.destinationFolder) : null;
@@ -478,6 +480,21 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
       [id, userId, record.name, source, destination ?? source],
     );
     if (known.rowCount) return null;
+    const twin = await client.query<{ id: string }>(
+      `SELECT id FROM trips
+        WHERE user_id = $1 AND name = $2 AND start_date IS NOT DISTINCT FROM $3::date
+          AND (starts_with($4, source_folder || '/') OR starts_with(source_folder, $4 || '/'))
+        LIMIT 1`,
+      [userId, record.name, record.startDate ?? null, source],
+    );
+    if (twin.rows[0]) {
+      const into = twin.rows[0].id;
+      await client.query(`UPDATE trips SET end_date = COALESCE(end_date, $2::date) WHERE id = $1`, [
+        into,
+        record.endDate ?? null,
+      ]);
+      return joinTrip(client, into, userId, files, source);
+    }
     await client.query(
       `INSERT INTO trips (id, user_id, name, description, source_folder, destination_folder, cover_layout,
                           quad_photo_ids, quad_crops, created_at, start_date, end_date, region_id, active_override)
@@ -501,13 +518,7 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
         record.activeOverride ?? null,
       ],
     );
-    // Only photos that aren't in another trip already.
-    const joined = await client.query(
-      `UPDATE captures c SET trip_id = $1
-        WHERE c.user_id = $2 AND c.trip_id IS NULL
-          AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.ref_type = 'path' AND o.ref = ANY($3))`,
-      [id, userId, files],
-    );
+    const joined = await joinTrip(client, id, userId, files, source);
     if (coverFile) {
       await client.query(
         `UPDATE trips SET cover_capture_id = (SELECT o.capture_id FROM originals o JOIN captures c ON c.id = o.capture_id
@@ -524,6 +535,30 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
         ],
       );
     }
-    return joined.rowCount ?? 0;
+    return joined;
   });
+}
+
+/** Puts the record's photos, and any other photo filed inside the trip's folder during its dates
+ *  (a RAW imported since, say), in the trip. Only photos that aren't in another trip already. */
+async function joinTrip(
+  client: PoolClient,
+  tripId: string,
+  userId: string,
+  files: string[],
+  folder: string,
+): Promise<number> {
+  const joined = await client.query(
+    `UPDATE captures c SET trip_id = $1
+      WHERE c.user_id = $2 AND c.trip_id IS NULL
+        AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.ref_type = 'path'
+                     AND (o.ref = ANY($3) OR (starts_with(o.ref, $4 || '/') AND EXISTS (
+                       -- Same any-time-zone window as the trip suggestions (trips/membership.ts).
+                       SELECT 1 FROM trips t WHERE t.id = $1 AND t.start_date IS NOT NULL
+                         AND c.taken_at >= (t.start_date::timestamp AT TIME ZONE 'UTC') - interval '14 hours'
+                         AND (t.end_date IS NULL
+                              OR c.taken_at < ((t.end_date + 1)::timestamp AT TIME ZONE 'UTC') + interval '12 hours')))))`,
+    [tripId, userId, files, folder],
+  );
+  return joined.rowCount ?? 0;
 }
