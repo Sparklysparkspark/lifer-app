@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Adjust date and time: shifts the selected photos' dates in Lifer and in their managed files
 // (in the JPEG, in the RAW's sidecar), skips undated ones, and a reverse shift undoes it.
-import { mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -37,6 +37,7 @@ describe.skipIf(!url)("adjust date and time", () => {
     await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM storage_volumes WHERE label = 'Shift test drive'`);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
   }
 
@@ -193,6 +194,28 @@ describe.skipIf(!url)("adjust date and time", () => {
     expect(await fileTime(jpeg)).toBe("2026-05-03T06:12:00");
     expect(await fileTime(raw.replace(/\.orf$/, ".xmp"))).toBe("2026-05-03T07:00:00");
     expect(readFileSync(raw).equals(rawBytes)).toBe(true);
+  });
+
+  it("shifts a file on a drive that came back at another path", async () => {
+    const now = path.join(dir, "drive-now");
+    mkdirSync(now);
+    const file = path.join(now, "remounted.jpg");
+    await writeJpeg(file, "2026:05:03 06:00:00");
+    const volume = await db.query<{ id: string }>(
+      `INSERT INTO storage_volumes (user_id, kind, label, root_path, last_known_mount_path)
+       VALUES (NULL, 'root', 'Shift test drive', $1, $1) RETURNING id`,
+      [now],
+    );
+    const id = await addCapture("2026-05-03T06:00:00Z");
+    // The saved path is where the drive was mounted last time.
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size, volume_id, volume_relative_path)
+       VALUES ($1, 'jpeg', 'path', $2, true, 'shift-remounted', 1, $3, '/remounted.jpg')`,
+      [id, path.join(dir, "drive-then", "remounted.jpg"), volume.rows[0].id],
+    );
+    const done = await shift([id], HOUR);
+    expect(done.result).toEqual({ shifted: 1, undated: 0, filesFailed: 0 });
+    expect(await fileTime(file)).toBe("2026-05-03T07:00:00");
   });
 
   it("shows another user's run as idle", async () => {

@@ -12,6 +12,7 @@ import { idleJobStatus } from "@lifer/shared";
 import { scheduleTripRecordsSave } from "../lib/libraryRecords.js";
 import { shiftCaptureTime } from "../uploads/exif.js";
 import { getFileWriteSettings } from "../settings/fileWriteSettings.js";
+import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 
 const MAX_IDS = 100_000;
 // About a century either way: anything larger is a typo.
@@ -87,16 +88,20 @@ export function startTakenAtShift(userId: string, captureIds: string[], minutes:
         result.shifted += moved.length;
         result.undated += page.length - moved.length;
         // Only Lifer's own copies: a linked file in someone's folder is never rewritten.
-        const files = await pool.query<{ ref: string }>(
-          `SELECT ref FROM originals WHERE capture_id = ANY($1::uuid[]) AND managed = true`,
+        const files = await pool.query<{ ref: string; volume_id: string | null; volume_relative_path: string | null }>(
+          `SELECT ref, volume_id, volume_relative_path FROM originals WHERE capture_id = ANY($1::uuid[]) AND managed = true`,
           [moved],
         );
+        // Where each file is now; one on a drive that isn't connected keeps its old time.
+        const paths = (await resolveOriginalPaths(files.rows)).map((r) => r.path);
+        const connected = paths.filter((p): p is string => p != null);
+        result.filesFailed += paths.length - connected.length;
         await Promise.all(
-          files.rows.map((f) =>
+          connected.map((ref) =>
             limit(() =>
-              shiftCaptureTime(f.ref, minutes, fileSettings).catch((err) => {
+              shiftCaptureTime(ref, minutes, fileSettings).catch((err) => {
                 result.filesFailed++;
-                log.warn({ ref: f.ref, err: err instanceof Error ? err.message : err }, "Couldn't shift a file's time");
+                log.warn({ ref, err: err instanceof Error ? err.message : err }, "Couldn't shift a file's time");
               }),
             ),
           ),

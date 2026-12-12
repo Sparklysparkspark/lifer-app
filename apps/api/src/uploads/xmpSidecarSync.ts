@@ -9,6 +9,7 @@ import { getMetadataFields, getMetadataTemplate } from "../settings/metadataSett
 import { captureFacts, templateValues } from "./templateVars.js";
 import { getFileWriteSettings } from "../settings/fileWriteSettings.js";
 import { writeOriginalMetadata } from "./fileWriting.js";
+import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 
 export interface CaptureTemplates {
   template: MetadataTemplate;
@@ -96,11 +97,25 @@ export async function captureWriteData(
   opts: SyncOptions = {},
   saved?: CaptureTemplates,
 ): Promise<{ originals: { id: string; ref: string; managed: boolean }[]; data: XmpSidecarData } | null> {
-  const originalsRes = await pool.query<{ id: string; ref: string; managed: boolean }>(
-    `SELECT id, ref, managed FROM originals WHERE capture_id = $1 AND (managed = true OR $2::boolean)`,
+  const originalsRes = await pool.query<{
+    id: string;
+    ref: string;
+    managed: boolean;
+    volume_id: string | null;
+    volume_relative_path: string | null;
+  }>(
+    `SELECT id, ref, managed, volume_id, volume_relative_path FROM originals
+      WHERE capture_id = $1 AND (managed = true OR $2::boolean)`,
     [captureId, opts.linked === true],
   );
-  if (originalsRes.rows.length === 0) return null;
+  // Where each file is now (a drive can come back under another letter or name); a file on a drive
+  // that isn't connected is skipped.
+  const resolved = await resolveOriginalPaths(originalsRes.rows);
+  const originals = originalsRes.rows.flatMap((o, i) => {
+    const ref = resolved[i].path;
+    return ref ? [{ id: o.id, ref, managed: o.managed }] : [];
+  });
+  if (originals.length === 0) return null;
 
   const captureRes = await pool.query<{
     quality_rating: number | null;
@@ -182,7 +197,7 @@ export async function captureWriteData(
     credits: templated?.credits,
     fields: templated?.fields,
   };
-  return { originals: originalsRes.rows, data };
+  return { originals, data };
 }
 
 // Best-effort variant for callers that shouldn't fail on a sidecar write, but where a failure
