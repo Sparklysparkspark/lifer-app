@@ -228,4 +228,45 @@ describe.skipIf(!url)("photos without wildlife", () => {
     expect(await captures()).toEqual([{ id: made.id, trashed: false }]);
     expect((await call("GET", "/api/library/set-aside?kind=notWildlife")).json().total).toBe(0);
   });
+
+  it("undoing an import that moved a photo into the library puts the file back", async () => {
+    await photo("moved.jpg", 30);
+    await walk();
+    const moved = (await call("GET", "/api/library/set-aside?kind=notWildlife")).json().files[0];
+    expect(moved.path).toMatch(/moved\.jpg$/);
+    await exiftool.write(moved.path, { "XMP-dc:Subject": ["Notwild Test Heron"] } as WriteTags, {
+      writeArgs: ["-overwrite_original"],
+    });
+    // As if found by an import set to move photos into the library.
+    await db.query(`UPDATE set_aside_files SET organize = true WHERE id = $1`, [moved.id]);
+    const original = async () =>
+      (
+        await db.query<{ ref: string; managed: boolean }>(
+          `SELECT o.ref, o.managed FROM originals o JOIN set_aside_import_batch_files b ON b.capture_id = o.capture_id
+            WHERE b.set_aside_id = $1`,
+          [moved.id],
+        )
+      ).rows[0];
+
+    const { batchId } = (await call("POST", "/api/library/set-aside/import-anyway", { ids: [moved.id] })).json();
+    await setAside.retrySetAside();
+    const filed = await original();
+    expect(filed).toMatchObject({ managed: true });
+    expect(filed.ref.startsWith(process.env.DATA_DIR!)).toBe(true);
+    expect(existsSync(moved.path)).toBe(false);
+
+    await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`);
+    // Back where it was, and no longer Lifer's to delete when the Trash is emptied.
+    expect(existsSync(moved.path)).toBe(true);
+    expect(existsSync(filed.ref)).toBe(false);
+    const [row] = (
+      await db.query<{ ref: string; managed: boolean }>(
+        `SELECT ref, managed FROM originals WHERE user_id = $1 AND ref = $2`,
+        [USER, moved.path],
+      )
+    ).rows;
+    expect(row).toEqual({ ref: moved.path, managed: false });
+    const leftOut = (await call("GET", "/api/library/set-aside?kind=notWildlife")).json();
+    expect(leftOut.files.map((f: { path: string }) => f.path)).toContain(moved.path);
+  });
 });

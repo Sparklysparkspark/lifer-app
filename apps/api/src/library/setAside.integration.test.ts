@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Photos a folder import can't settle are kept, tried again when matching changes, listed for the
 // user, and imported as the species picked; a deleted file drops off and an unplugged one waits.
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -154,6 +154,8 @@ describe.skipIf(!url)("set-aside photos", () => {
   it("tries them again after a matcher change: imports what settles, drops what's gone, waits for unplugged drives", async () => {
     rmSync(files.deleted);
     renameSync(path.join(dataDir, "Drive"), path.join(dataDir, "Drive unplugged"));
+    // An unmounted Linux mount point: the root is still there, empty.
+    mkdirSync(path.join(dataDir, "Drive"));
     // Only one squirrel now goes by that name, as a rules change would settle it.
     await db.query(`UPDATE species SET common_name = 'Setaside Other Squirrel' WHERE id = $1`, [BETA]);
 
@@ -172,6 +174,7 @@ describe.skipIf(!url)("set-aside photos", () => {
     ]);
 
     // The drive is back: its photo is tried then.
+    rmdirSync(path.join(dataDir, "Drive"));
     renameSync(path.join(dataDir, "Drive unplugged"), path.join(dataDir, "Drive"));
     expect(await setAside.retrySetAside()).toEqual({ imported: 1 });
     expect(await capturesOf(ALPHA)).toBe(2);

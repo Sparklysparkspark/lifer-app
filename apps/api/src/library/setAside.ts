@@ -10,6 +10,7 @@ import { Type, type Static } from "typebox";
 import type { CullMarksOption } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
+import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { requireAuth } from "../auth/session.js";
 import { restoreCaptures, trashCaptures } from "../captures/trash.js";
@@ -137,7 +138,8 @@ async function locate(row: Row): Promise<{ path: string; volumeContext: VolumeCo
     if (!resolved.connected || !resolved.path) return null;
     file = resolved.path;
   } else if (!isReadableDir(row.root)) return null;
-  if (!existsSync(file)) return "gone";
+  // An empty root is most likely an unmounted mount point, not a folder whose photos were deleted.
+  if (!existsSync(file)) return (await readdir(row.root).catch(() => [])).length > 0 ? "gone" : null;
   const volumeContext =
     row.volume_walk && row.volume_id ? await resolveChosenVolumeDestination(row.user_id, row.volume_id) : null;
   return { path: file, volumeContext };
@@ -418,6 +420,41 @@ export async function importAnyway(
   return result;
 }
 
+/** Before an undo trashes a batch's photos: a file moved into the library goes back where it was
+ *  found, and none is Lifer's to delete any more, so emptying the Trash never removes the user's copy. */
+async function handBackFiles(batchId: string): Promise<void> {
+  const moved = await pool.query<{ id: string; ref: string; set_aside_id: string; path: string; root: string }>(
+    `SELECT o.id, o.ref, b.set_aside_id, b.snapshot->>'path' AS path, b.snapshot->>'root' AS root
+       FROM set_aside_import_batch_files b JOIN originals o ON o.capture_id = b.capture_id AND o.kind <> 'raw'
+      WHERE b.batch_id = $1 AND o.managed AND (b.snapshot->>'organize')::boolean AND o.ref <> b.snapshot->>'path'`,
+    [batchId],
+  );
+  for (const row of moved.rows) {
+    // Never into an empty (likely unmounted) folder; the import may have pruned the root itself.
+    const anchor = existsSync(row.root) ? row.root : path.dirname(row.root);
+    const reachable = (await readdir(anchor).catch(() => [])).length > 0;
+    // If it can't go back, the left-out row points at it in the library instead, so it isn't lost.
+    const now = reachable
+      ? await moveToFolder(row.ref, path.dirname(row.path), path.basename(row.path)).catch((err: unknown) => {
+          log.warn({ err, file: row.ref }, "[set-aside] Couldn't move a photo back on undo");
+          return row.ref;
+        })
+      : row.ref;
+    await pool.query(`UPDATE originals SET ref = $2 WHERE id = $1`, [row.id, now]);
+    if (now !== row.path)
+      await pool.query(
+        `UPDATE set_aside_import_batch_files SET snapshot = jsonb_set(snapshot, '{path}', to_jsonb($3::text))
+          WHERE batch_id = $1 AND set_aside_id = $2`,
+        [batchId, row.set_aside_id, now],
+      );
+  }
+  await pool.query(
+    `UPDATE originals SET managed = false
+      WHERE capture_id IN (SELECT capture_id FROM set_aside_import_batch_files WHERE batch_id = $1)`,
+    [batchId],
+  );
+}
+
 /** Takes back one "Import anyway": stops its import, moves the photos it added to the Trash (their
  *  files stay where they are) and leaves every photo out again as before. Null when there's no
  *  such batch. */
@@ -438,6 +475,7 @@ export async function undoImportAnyway(
       `SELECT capture_id FROM set_aside_import_batch_files WHERE batch_id = $1 AND capture_id IS NOT NULL`,
       [batchId],
     );
+    await handBackFiles(batchId);
     const { trashedIds } = await trashCaptures(
       userId,
       made.rows.map((r) => r.capture_id),
