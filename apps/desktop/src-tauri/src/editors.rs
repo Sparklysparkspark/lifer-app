@@ -365,21 +365,50 @@ pub async fn editor_pick_other(
     Ok(Some(other_info(&picked)))
 }
 
+// Windows caps a command line at 32,767 characters; the rest is room for the program's path.
+const WIN_ARGS_LIMIT: usize = 30_000;
+
+/// The files in runs whose quoted, spaced paths fit in `limit` characters (at least one file each).
+fn batches(files: &[PathBuf], limit: usize) -> Vec<&[PathBuf]> {
+    let mut out = Vec::new();
+    let (mut start, mut len) = (0, 0);
+    for (i, f) in files.iter().enumerate() {
+        let n = f.as_os_str().len() + 3;
+        if i > start && len + n > limit {
+            out.push(&files[start..i]);
+            start = i;
+            len = 0;
+        }
+        len += n;
+    }
+    if start < files.len() {
+        out.push(&files[start..]);
+    }
+    out
+}
+
 fn launch(os: Os, program: &Path, files: &[PathBuf]) -> Result<(), String> {
-    let mut cmd = if os == Os::Mac {
-        let mut c = Command::new("/usr/bin/open");
-        c.arg("-a").arg(program).arg("--");
-        c
+    let limit = if os == Os::Windows {
+        WIN_ARGS_LIMIT
     } else {
-        Command::new(program)
+        usize::MAX
     };
-    cmd.args(files)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    for batch in batches(files, limit) {
+        let mut cmd = if os == Os::Mac {
+            let mut c = Command::new("/usr/bin/open");
+            c.arg("-a").arg(program).arg("--");
+            c
+        } else {
+            Command::new(program)
+        };
+        cmd.args(batch)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -441,6 +470,23 @@ mod tests {
 
     fn ids(found: &[EditorInfo]) -> Vec<&str> {
         found.iter().map(|e| e.id.as_str()).collect()
+    }
+
+    #[test]
+    fn long_selections_open_in_runs_that_fit_a_windows_command_line() {
+        let files: Vec<PathBuf> = (0..200)
+            .map(|i| PathBuf::from(format!("C:\\{}\\IMG_{i:04}.CR3", "Ä".repeat(150))))
+            .collect();
+        let runs = batches(&files, WIN_ARGS_LIMIT);
+        assert!(runs.len() > 1);
+        assert_eq!(runs.iter().map(|r| r.len()).sum::<usize>(), 200);
+        for run in &runs {
+            let len: usize = run.iter().map(|f| f.as_os_str().len() + 3).sum();
+            assert!(len <= WIN_ARGS_LIMIT);
+        }
+        assert_eq!(batches(&files, usize::MAX).len(), 1);
+        let huge = [PathBuf::from("x".repeat(WIN_ARGS_LIMIT * 2))];
+        assert_eq!(batches(&huge, WIN_ARGS_LIMIT).len(), 1);
     }
 
     #[test]
