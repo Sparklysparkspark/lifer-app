@@ -99,7 +99,8 @@ describe.skipIf(!url)("push job", () => {
     const { pool } = await import("@lifer/core/db.js");
     await pool.end();
     rmSync(dir, { recursive: true, force: true });
-  });
+    // Deleting the 5,001 marking species cascades through every species table.
+  }, 60_000);
 
   it("fails the job when a photo can't be uploaded, and keeps it due", async () => {
     const { pushJob, startPush } = await import("./push.js");
