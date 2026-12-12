@@ -28,7 +28,7 @@ const readJob = createJob<Read, { processed: number | null }>("lightroom-read", 
 const applyJob = createJob<ApplyResult, { processed: number | null }>("lightroom-apply", { processed: null });
 const inBothJob = createJob<InBothResult, { processed: number | null }>("lightroom-in-both", { processed: null });
 
-// The last catalogue read, kept so Apply doesn't read it twice; dropped once applied.
+// The last catalogue read, reused by the in-both fix; dropped once anything is applied.
 let cached: { path: string; userId: string; changes: ChangeSet } | null = null;
 
 const PathBody = Type.Object({ path: Type.String({ minLength: 1 }) }, { additionalProperties: false });
@@ -199,10 +199,8 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (readJob.status.running) return reply.code(409).send({ error: "Wait for the catalogue to finish" });
       const groups = new Set<Group>(request.body.groups);
       const started = applyJob.start(async (ctx) => {
-        const changes =
-          cached && cached.path === file && cached.userId === userId
-            ? cached.changes
-            : await readCatalog(file, userId, await savedScope(userId, file));
+        // Read afresh: Lifer's tags, ratings and flags may have changed since the preview.
+        const changes = await readCatalog(file, userId, await savedScope(userId, file));
         cached = null;
         return applyChangeSet(ctx, userId, changes, groups, request.body.lightroomWins);
       });
