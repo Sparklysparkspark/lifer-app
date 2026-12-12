@@ -10,7 +10,9 @@ export const pool = new Pool({
   connectionTimeoutMillis: 30000,
   idleTimeoutMillis: 0,
   // JIT compiling adds seconds to big interactive queries (smart albums) and gains nothing here.
-  options: "-c jit=off",
+  // Camera times are stored as UTC wall clock, so date and hour SQL must read them in UTC, not
+  // the machine's zone that embedded Postgres was initialised with.
+  options: "-c jit=off -c timezone=UTC",
 });
 
 // An idle client erroring (Postgres restarted) emits "error" on the pool, which would otherwise
