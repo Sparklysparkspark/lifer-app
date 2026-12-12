@@ -90,3 +90,15 @@ export function zoomAfterResize(
   const height = box.height / was.scale;
   return { x: cx * fit.width - width / 2, y: cy * fit.height - height / 2, width, height };
 }
+
+/**
+ * How far a photo fitted to `fit` and zoomed by `scale` about the centre of `box` may move each way, so its edges
+ * stop at the window's as iPhone's zoom view does; 0 on an axis where it still fits and stays centred.
+ */
+export function panLimit(
+  scale: number,
+  fit: { width: number; height: number },
+  box: { width: number; height: number },
+) {
+  return { x: Math.max(0, (fit.width * scale - box.width) / 2), y: Math.max(0, (fit.height * scale - box.height) / 2) };
+}

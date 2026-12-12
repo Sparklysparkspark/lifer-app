@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGrid } from "./layout";
-import { fitRect, morph, tileFrame, zoomAfterResize, type ListPlace } from "./zoomFrame";
+import { fitRect, morph, panLimit, tileFrame, zoomAfterResize, type ListPlace } from "./zoomFrame";
 
 const photo = (id: string, takenAt: string | null, width: number | null = 100, height: number | null = 100) => ({
   photoId: id,
@@ -173,4 +173,13 @@ describe("zoomAfterResize", () => {
   it("leaves an unzoomed photo alone", () => {
     expect(zoomAfterResize({ scale: 1, x: 0, y: 0, fit: portrait, box: portrait }, landscape, landscape)).toBeNull();
   });
+});
+
+describe("panLimit", () => {
+  const box = { width: 400, height: 800 };
+  const fit = { width: 400, height: 300 };
+  it("holds a fitted photo still", () => expect(panLimit(1, fit, box)).toEqual({ x: 0, y: 0 }));
+  it("pans to the edges once a side outgrows the window, and keeps the other centred", () =>
+    expect(panLimit(2, fit, box)).toEqual({ x: 200, y: 0 }));
+  it("pans both ways when both sides outgrow it", () => expect(panLimit(4, fit, box)).toEqual({ x: 600, y: 200 }));
 });

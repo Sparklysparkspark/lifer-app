@@ -278,7 +278,7 @@ function ViewerPage({
         </View>
       ) : (
         // Android has no platform zoom view: pinch and drag come from gesture-handler.
-        <AndroidZoom width={width} height={height} onTap={onTap} onZoom={(z) => onZoom(id, z)}>
+        <AndroidZoom width={width} height={height} fit={fit} onTap={onTap} onZoom={(z) => onZoom(id, z)}>
           {image}
         </AndroidZoom>
       )}
@@ -301,19 +301,21 @@ function AndroidZoom({
   children,
   width,
   height,
+  fit,
   onTap,
   onZoom,
 }: {
   children: React.ReactNode;
   width: number;
   height: number;
+  fit: { width: number; height: number };
   onTap: () => void;
   onZoom: (zoomed: boolean) => void;
 }) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only on Android, so iPhone never pulls it in
   const { ZoomView } = require("../photos/AndroidZoom") as typeof import("../photos/AndroidZoom");
   return (
-    <ZoomView width={width} height={height} onTap={onTap} onZoom={onZoom}>
+    <ZoomView width={width} height={height} fit={fit} onTap={onTap} onZoom={onZoom}>
       {children}
     </ZoomView>
   );
