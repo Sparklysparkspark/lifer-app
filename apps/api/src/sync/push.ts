@@ -46,6 +46,7 @@ import { coverClipsLater } from "../collection/coverClip.js";
 
 const BATCH = 100;
 const TOMBSTONE_BATCH = 1000;
+const MARK_BATCH = 5000;
 // Photos bigger than this are matched by the server; reading them whole here isn't worth it.
 const MAX_VECTOR_BYTES = 64 * 1024 * 1024;
 
@@ -352,25 +353,34 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
   ctx.update({ phase: "species" });
   const marks = await unpushedUserSpecies(userId);
   const unmarked = await tombstones(userId, "user_species");
-  if (marks.rows.length > 0 || unmarked.length > 0) {
+  // The server takes a capped number of marks per request; deletions ride with the first.
+  for (let i = 0; i === 0 || i < marks.rows.length; i += MARK_BATCH) {
+    const rows = marks.rows.slice(i, i + MARK_BATCH);
+    const gone = i === 0 ? unmarked : [];
+    if (rows.length === 0 && gone.length === 0) break;
     const reply = await sendPush(server, {
       captures: [],
-      userSpecies: marks.rows,
-      deleted: { userSpecies: unmarked.map((t) => t.ref) },
+      userSpecies: rows,
+      deleted: { userSpecies: gone.map((t) => t.ref) },
     }).catch((err: Error) => {
       // The marks stay due, so the next push sends them again.
-      log.warn(`[sync] the server refused ${marks.rows.length} species marks`);
+      log.warn(`[sync] the server refused ${rows.length} species marks`);
       throw err;
     });
-    totals.userSpecies = marks.rows.length;
-    totals.deleted += unmarked.length;
-    await forgetTombstones(unmarked.map((t) => t.id));
+    totals.userSpecies += rows.length;
+    totals.deleted += gone.length;
+    await forgetTombstones(gone.map((t) => t.id));
     const versions = reply.userSpeciesStamps ?? {};
     await pool.query(
       `UPDATE user_species us SET pushed_at = v.at, remote_updated_at = COALESCE(v.remote, us.remote_updated_at)
        FROM unnest($2::uuid[], $3::timestamptz[], $4::timestamptz[]) AS v(species_id, at, remote)
        WHERE us.user_id = $1 AND us.species_id = v.species_id`,
-      [userId, marks.speciesIds, marks.stamps, marks.rows.map((r) => versions[r.scientificName] ?? null)],
+      [
+        userId,
+        marks.speciesIds.slice(i, i + MARK_BATCH),
+        marks.stamps.slice(i, i + MARK_BATCH),
+        rows.map((r) => versions[r.scientificName] ?? null),
+      ],
     );
     // Changed on the server since this copy: its mark wins, taken here now.
     const conflicts = reply.userSpeciesConflicts ?? [];

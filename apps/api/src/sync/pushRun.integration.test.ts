@@ -21,6 +21,8 @@ describe.skipIf(!url)("push job", () => {
   let server: Server;
   const dir = process.env.APP_DATA_DIR!;
   const pushed: string[] = [];
+  const markBatches: number[] = [];
+  let userId = "";
 
   beforeAll(async () => {
     db = new pg.Pool({ connectionString: url });
@@ -33,8 +35,12 @@ describe.skipIf(!url)("push job", () => {
         res.setHeader("content-type", "application/json");
         if (req.url === "/health") return res.end(JSON.stringify({ instanceId: "push-run-test" }));
         if (req.url === "/api/sync/push") {
-          const { captures } = JSON.parse(body) as { captures: { id: string; scientificName: string }[] };
+          const { captures, userSpecies } = JSON.parse(body) as {
+            captures: { id: string; scientificName: string }[];
+            userSpecies?: unknown[];
+          };
           pushed.push(...captures.map((c) => c.id));
+          if (userSpecies?.length) markBatches.push(userSpecies.length);
           return res.end(
             JSON.stringify({
               outcomes: captures.map((c) => ({ id: c.id, status: "needs-file" })),
@@ -55,7 +61,7 @@ describe.skipIf(!url)("push job", () => {
       JSON.stringify({ instanceId: "push-run-test", token: "t", urls: [`http://127.0.0.1:${port}`] }),
     );
     const { getOrCreateLocalUser } = await import("../auth/session.js");
-    const userId = (await getOrCreateLocalUser()).id;
+    userId = (await getOrCreateLocalUser()).id;
     await db.query(
       `INSERT INTO species (id, scientific_name, common_name, taxon_class, gbif_key) VALUES ($1, 'Zzpushrun testus', 'Run Bird', 'aves', 980861)
        ON CONFLICT (id) DO NOTHING`,
@@ -65,6 +71,16 @@ describe.skipIf(!url)("push job", () => {
       `INSERT INTO captures_all (id, user_id, species_id, fingerprint) VALUES ($1, $2, $3, 'push-run') ON CONFLICT (id) DO NOTHING`,
       [CAPTURE, userId, SPECIES],
     );
+    // More marks than the server takes in one request.
+    await db.query(
+      `INSERT INTO species (scientific_name, common_name, taxon_class, gbif_key)
+       SELECT 'Zzpushchunk ' || n, 'Chunk', 'aves', 980900000 + n FROM generate_series(1, 5001) n`,
+    );
+    await db.query(
+      `INSERT INTO user_species (user_id, species_id, is_target)
+       SELECT $1, id, true FROM species WHERE scientific_name LIKE 'Zzpushchunk %'`,
+      [userId],
+    );
   });
 
   afterAll(async () => {
@@ -73,6 +89,11 @@ describe.skipIf(!url)("push job", () => {
       await db.query(`DELETE FROM captures_all WHERE id = $1`, [CAPTURE]);
       await db.query(`DELETE FROM sync_tombstones WHERE ref = $1`, [CAPTURE]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+      await db.query(
+        `DELETE FROM user_species WHERE species_id IN (SELECT id FROM species WHERE scientific_name LIKE 'Zzpushchunk %')`,
+      );
+      await db.query(`DELETE FROM sync_tombstones WHERE kind = 'user_species' AND ref LIKE 'Zzpushchunk %'`);
+      await db.query(`DELETE FROM species WHERE scientific_name LIKE 'Zzpushchunk %'`);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");
@@ -92,5 +113,13 @@ describe.skipIf(!url)("push job", () => {
       await db.query(`SELECT pushed_at IS NULL AS due, remote_id FROM captures_all WHERE id = $1`, [CAPTURE])
     ).rows[0];
     expect(row).toEqual({ due: true, remote_id: null });
+    // Species marks go in requests the server's cap allows, and every one is sent.
+    expect(markBatches.length).toBeGreaterThan(1);
+    expect(Math.max(...markBatches)).toBeLessThanOrEqual(5000);
+    const due = await db.query(
+      `SELECT count(*)::int AS n FROM user_species us JOIN species s ON s.id = us.species_id
+       WHERE s.scientific_name LIKE 'Zzpushchunk %' AND us.pushed_at IS NULL`,
+    );
+    expect(due.rows[0].n).toBe(0);
   });
 });
