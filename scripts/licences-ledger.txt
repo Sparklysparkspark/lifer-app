@@ -417,6 +417,7 @@ cargo	tauri-plugin-fs	Apache-2.0 OR MIT
 cargo	tauri-plugin-opener	Apache-2.0 OR MIT
 cargo	tauri-plugin-process	Apache-2.0 OR MIT
 cargo	tauri-plugin-shell	Apache-2.0 OR MIT
+cargo	tauri-plugin-single-instance	Apache-2.0 OR MIT
 cargo	tauri-plugin-updater	Apache-2.0 OR MIT
 cargo	tauri-runtime	Apache-2.0 OR MIT
 cargo	tauri-runtime-wry	Apache-2.0 OR MIT
@@ -1308,6 +1309,7 @@ npm	expo-modules-cli	MIT
 npm	expo-modules-core	MIT
 npm	expo-modules-jsi	MIT
 npm	expo-modules-macros	MIT
+npm	expo-screen-orientation	MIT
 npm	expo-secure-store	MIT
 npm	expo-server	MIT
 npm	expo-sharing	MIT
