@@ -52,7 +52,9 @@ export type LayoutLevel = FolderLevel | `fixed:${string}` | `date:${string}` | `
 
 // shortcut: words are written as they are, so one spelled with a capital YYYY, MM or DD in it would
 // be read as a date part; add quoting if that ever turns up.
-const DATE_PATTERN = /^(?:YYYY|MMMM|MMM|MM|DD|[-_. ]|\p{L}+)+$/u;
+// Letters and separators: the date parts are letters too, and listing them as alternatives made
+// the regex backtrack exponentially.
+const DATE_PATTERN = /^[-_. \p{L}]+$/u;
 const KNOWN_LEVELS = new Set<string>(FOLDER_LEVELS);
 
 export function isLayoutLevel(level: string): level is LayoutLevel {
