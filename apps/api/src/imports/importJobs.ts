@@ -230,8 +230,8 @@ async function checkOffline(): Promise<void> {
   }
   for (const run of waiting) {
     if (!(await isDirectory(run.root))) continue;
-    // A slow drive can outlast a tick: an earlier check (or the user) may have moved it on meanwhile.
-    if (run.state !== "offline") continue;
+    // A slow drive can outlast a tick: an earlier check or the user may have moved or cancelled it.
+    if (!live(run) || run.state !== "offline") continue;
     if (run.scanned) {
       await save(run, "running");
       pump();
