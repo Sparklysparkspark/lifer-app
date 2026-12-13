@@ -59,14 +59,18 @@ const withoutSmartTags = (tags: string[], accepted: Record<string, string>) => {
 /** `replacePlace`: the capture's region was just changed in Lifer, so the files' location fields
  *  are rewritten to match instead of only filled where empty. `replaceLabel`: the place name was
  *  just changed or removed, so a file's Sublocation is cleared when the capture has none. */
-export async function syncCaptureXmpSidecars(userId: string, captureId: string, opts: SyncOptions = {}): Promise<void> {
+export async function syncCaptureXmpSidecars(
+  userId: string,
+  captureId: string,
+  opts: SyncOptions = {},
+): Promise<{ skipped: number }> {
   const settings = await getFileWriteSettings(userId);
   const write = await captureWriteData(userId, captureId, {
     ...opts,
     linked: settings.linkedFolders,
     smartTags: settings.smartTags,
   });
-  if (!write) return;
+  if (!write) return { skipped: 0 };
   // One file failing (read-only, removed meanwhile) mustn't stop the others being written.
   await Promise.all(
     write.originals.map((o) =>
@@ -78,6 +82,7 @@ export async function syncCaptureXmpSidecars(userId: string, captureId: string, 
       ),
     ),
   );
+  return { skipped: write.skipped };
 }
 
 // `linked`: linked files are listed too (fileWriting.ts gives them sidecars only). `smartTags`: the
@@ -90,13 +95,18 @@ type SyncOptions = {
   smartTags?: boolean;
 };
 
-/** Everything a write puts into a capture's managed files, and those files; null when it has none. */
+/** Everything a write puts into a capture's managed files, and those files; null when it has none.
+ *  `skipped`: files on a drive that isn't connected, so a job can count the photo as not done. */
 export async function captureWriteData(
   userId: string,
   captureId: string,
   opts: SyncOptions = {},
   saved?: CaptureTemplates,
-): Promise<{ originals: { id: string; ref: string; managed: boolean }[]; data: XmpSidecarData } | null> {
+): Promise<{
+  originals: { id: string; ref: string; managed: boolean }[];
+  data: XmpSidecarData;
+  skipped: number;
+} | null> {
   const originalsRes = await pool.query<{
     id: string;
     ref: string;
@@ -115,7 +125,7 @@ export async function captureWriteData(
     const ref = resolved[i].path;
     return ref ? [{ id: o.id, ref, managed: o.managed }] : [];
   });
-  if (originals.length === 0) return null;
+  if (originalsRes.rows.length === 0) return null;
 
   const captureRes = await pool.query<{
     quality_rating: number | null;
@@ -197,7 +207,7 @@ export async function captureWriteData(
     credits: templated?.credits,
     fields: templated?.fields,
   };
-  return { originals, data };
+  return { originals, data, skipped: originalsRes.rows.length - originals.length };
 }
 
 // Best-effort variant for callers that shouldn't fail on a sidecar write, but where a failure

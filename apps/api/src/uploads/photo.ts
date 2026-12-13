@@ -891,8 +891,9 @@ async function afterCommit(
   }
 
   // Writes the capture's first XMP sidecar(s) (species, EXIF, rating) in the background.
-  const write = syncCaptureXmpSidecars(userId, captureId).catch((err) =>
-    log.warn({ err, captureId }, "Couldn't write this capture's XMP sidecar"),
+  const write = syncCaptureXmpSidecars(userId, captureId).then(
+    () => undefined,
+    (err: unknown) => log.warn({ err, captureId }, "Couldn't write this capture's XMP sidecar"),
   );
   pendingMetadataWrites.set(captureId, write);
   void write.finally(() => pendingMetadataWrites.delete(captureId));

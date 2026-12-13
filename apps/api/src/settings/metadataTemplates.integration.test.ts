@@ -229,6 +229,21 @@ describe.skipIf(!url)("metadata and file name templates", () => {
     expect((await tags(file)).Creator).toBe("Jane Doe");
     const again = (await call("POST", "/settings/metadata-template/apply")).json();
     expect(again).toMatchObject({ updated: 0, failed: 0 });
+
+    // A photo on an unplugged drive isn't done, so it counts as failed rather than unchanged.
+    const volume = await db.query<{ id: string }>(
+      `INSERT INTO storage_volumes (user_id, kind, label, root_path, last_known_mount_path)
+       VALUES (NULL, 'root', 'Unplugged test drive', '/nowhere/unplugged', '/nowhere/unplugged') RETURNING id`,
+    );
+    await db.query(`UPDATE originals SET volume_id = $1, volume_relative_path = '/a.jpg' WHERE capture_id = $2`, [
+      volume.rows[0].id,
+      captureId,
+    ]);
+    try {
+      expect((await call("POST", "/settings/metadata-template/apply")).json()).toMatchObject({ failed: 1 });
+    } finally {
+      await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [volume.rows[0].id]);
+    }
   });
 
   it("names imports by template, gives a RAW its photo's name, and numbers per day", async () => {

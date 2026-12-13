@@ -71,8 +71,9 @@ export async function runApplyFileWriting(
       limit(async () => {
         if (ctx.signal.aborted) return;
         try {
-          await syncCaptureXmpSidecars(userId, row.capture_id);
-          counts.written++;
+          // A file on an unplugged drive isn't written yet, so the photo isn't done.
+          if ((await syncCaptureXmpSidecars(userId, row.capture_id)).skipped > 0) counts.failed++;
+          else counts.written++;
         } catch {
           counts.failed++;
         }

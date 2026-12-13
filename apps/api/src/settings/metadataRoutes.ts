@@ -193,7 +193,9 @@ export async function runApplyMetadata(
           if (differs && !counts.dryRun)
             for (const o of files)
               await writeCaptureMetadata(o.ref, { ...write!.data, originalId: o.id, overwriteEdited }, fileSettings);
-          if (differs) counts.updated++;
+          // A file on an unplugged drive isn't written yet, so the photo isn't done.
+          if (write?.skipped) counts.failed++;
+          else if (differs) counts.updated++;
           else counts.unchanged++;
           if (keptFields.length > 0) {
             counts.edited++;
