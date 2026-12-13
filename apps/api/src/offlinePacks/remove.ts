@@ -214,9 +214,11 @@ export async function deleteUnreferencedFiles(paths: string[], db: Pool = pool):
   let stillUsed: Set<string>;
   try {
     const res = await db.query<{ p: string }>(
+      // One pass Postgres can hash: the path columns have no index, so a per-path EXISTS scans both tables each time.
       `SELECT p FROM unnest($1::text[]) AS p
-       WHERE EXISTS (SELECT 1 FROM species WHERE reference_display_path = p OR reference_thumb_path = p)
-          OR EXISTS (SELECT 1 FROM species_reference_photos WHERE display_path = p OR thumb_path = p)`,
+       WHERE p IN (SELECT reference_display_path FROM species UNION ALL SELECT reference_thumb_path FROM species
+                   UNION ALL SELECT display_path FROM species_reference_photos
+                   UNION ALL SELECT thumb_path FROM species_reference_photos)`,
       [paths],
     );
     stillUsed = new Set(res.rows.map((r) => r.p));
