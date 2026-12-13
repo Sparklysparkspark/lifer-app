@@ -132,6 +132,24 @@ banner.
 - Dark and light follow the system on a reset install; a long unbroken word in a settings row wraps;
   the iNaturalist page no longer scrolls the window past the app; the last setup step sits in the
   middle of a large window.
+- Photos whose file records a time zone, such as phone photos, count on the day the camera showed in
+  Year in Review, Stats, date filters, first-seen dates and the new lifer badge. After updating,
+  Lifer fills this in for older photos in the background.
+- Importing a copy of a photo Lifer already has no longer moves Lifer's record onto the copy.
+- A saved place named the same on the desktop and its server no longer stops sync.
+- A species list update that adds a species you imported yourself merges your copy in instead of
+  failing, and species pages open offline from installed data.
+- Lightroom Classic: a smart collection of unrated photos comes in as unrated, and a rating range
+  Lifer can't match exactly says so instead of importing different photos.
+- Rescanning a trip folder is fast again, drives with a space in their name connect on Linux, and
+  Apply template counts photos on an unplugged drive as not done.
+- Remove from trip works on any number of photos, Portfolio keeps a change made just before you
+  leave, and a label typed while photos import is kept.
+- An older Lifer library on a Windows network share is recognised when you reimport it.
+- Phone: Identify and Smart Search wait for a new species model instead of mixing it with the old
+  one, videos open as videos in large libraries, trip dates follow the phone's own day, Disconnect
+  stays disconnected, and iPhones connect to servers on .lan addresses.
+- A filing rule's date pattern can no longer stall a server.
 - Security updates to several bundled libraries.
 
 ## [0.12.2] - 2026-11-30
