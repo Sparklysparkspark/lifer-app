@@ -263,13 +263,15 @@ function applyRowToEntry(
 async function loadProvinceEntriesFromPartition(partitionPath: string): Promise<Map<string, SpeciesProvinceEntry>> {
   const bySpecies = new Map<string, SpeciesProvinceEntry>();
   if (!existsSync(partitionPath)) return bySpecies;
+  // Synonyms linked since the scan count under their catalog name, as the scan does.
+  const catalogNames = await catalogNameBySynonym();
   const rl = readline.createInterface({ input: createReadStream(partitionPath), crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line) continue;
     const [species, cls, lonStr, latStr, yearStr, weekStr, recordCountStr, basisOfRecord] = line.split("\t");
     applyRowToEntry(
       bySpecies,
-      species,
+      catalogNames.get(species) ?? species,
       cls,
       Number(lonStr),
       Number(latStr),
