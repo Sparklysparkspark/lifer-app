@@ -3,6 +3,7 @@
 // suggestedFiling.ts). It counts on the life list, marked, until the user confirms it, and
 // nothing here ever changes a confirmed photo.
 import type { FastifyInstance } from "fastify";
+import { takenAtLocal } from "./takenAtLocal.js";
 import { Type } from "typebox";
 import type { Pool, PoolClient } from "pg";
 import { pool, withTransaction } from "@lifer/core/db.js";
@@ -121,7 +122,7 @@ export async function refileSuggested(
          FROM captures_all old
          WHERE c.id = $1 AND c.user_id = $2 AND c.identification_state = 'suggested' AND c.deleted_at IS NULL
            AND old.id = c.id
-         RETURNING old.species_id AS old_species_id, c.current_photo_id, c.taken_at`,
+         RETURNING old.species_id AS old_species_id, c.current_photo_id, ${takenAtLocal("c")} AS taken_at`,
         [captureId, userId, decision.speciesId, decision.matchPercent],
       );
       const row = res.rows[0];

@@ -498,8 +498,13 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
       ? `AND c.id = ANY(${param(f.shotTypeCaptureIds ?? [])}::uuid[])`
       : "",
     f.taxa.length > 0 ? `AND s.taxon_class = ANY(${param(f.taxa)})` : "",
-    f.dateFrom ? `AND ${takenAtLocal("c")} >= ${param(f.dateFrom)}::date` : "",
-    f.dateTo ? `AND ${takenAtLocal("c")} < (${param(f.dateTo)}::date + INTERVAL '1 day')` : "",
+    // The camera's day, plus a range on taken_at itself (zones reach 14 hours) so the index helps.
+    f.dateFrom
+      ? `AND c.taken_at >= ${param(f.dateFrom)}::date - INTERVAL '14 hours' AND ${takenAtLocal("c")} >= ${param(f.dateFrom)}::date`
+      : "",
+    f.dateTo
+      ? `AND c.taken_at < ${param(f.dateTo)}::date + INTERVAL '38 hours' AND ${takenAtLocal("c")} < (${param(f.dateTo)}::date + INTERVAL '1 day')`
+      : "",
     uncategorized || regionIds.length > 0
       ? `AND (${[
           uncategorized ? "c.region_id IS NULL" : "",
@@ -936,7 +941,7 @@ export async function searchGallery(
             c.subject_count, cbg.computed_at::text AS background_computed_at,
             -- A lifer is a photo from the day the species was first photographed. first_collected
             -- is a date, so the photo's time has to go first.
-            (c.taken_at::date = us.first_collected) IS TRUE AS is_lifer,
+            (${takenAtLocal("c")}::date = us.first_collected) IS TRUE AS is_lifer,
             EXISTS (SELECT 1 FROM species_traits t WHERE t.species_id = c.species_id
                       AND (t.endemic_country_iso3 IS NOT NULL OR t.endemic_region_label IS NOT NULL)) AS is_endemic
        FROM ${galleryCapturesSource(f)} c

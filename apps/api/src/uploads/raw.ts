@@ -400,7 +400,7 @@ export async function handleRawPrimaryUpload(
       await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photo.id, captureId]);
     }
 
-    if (!cull.hidden) await markCollected(client, userId, species.id, photoId, exif.takenAt);
+    if (!cull.hidden) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
 
     await insertOriginal(client, {
       userId,

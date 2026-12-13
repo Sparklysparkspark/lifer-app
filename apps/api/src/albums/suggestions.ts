@@ -2,6 +2,7 @@
 // once the user picks one. Each suggestion is plain smart album rules, so the album it makes reads
 // exactly like one built by hand.
 import { pool } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { log } from "@lifer/core/lib/log.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { libraryStamp } from "../gallery/routes.js";
@@ -113,7 +114,7 @@ const GROUP_LABELS = [
 /** Years with enough 4+ star photos, newest first. A cheap pre-filter; the rules make the count. */
 async function bestYears(userId: string): Promise<number[]> {
   const res = await pool.query<{ year: number }>(
-    `SELECT extract(year FROM taken_at)::int AS year FROM captures
+    `SELECT extract(year FROM ${takenAtLocal("c")})::int AS year FROM captures c
       WHERE user_id = $1 AND quality_rating >= 4 AND taken_at IS NOT NULL
       GROUP BY 1 HAVING count(*) >= $2 ORDER BY 1 DESC LIMIT 3`,
     [userId, MIN_SUGGESTION_PHOTOS],

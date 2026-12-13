@@ -763,7 +763,8 @@ async function insertCaptureTx(
     await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [files.photoId, captureId]);
 
     // A hidden photo doesn't add its species to the life list until it's unhidden.
-    if (!meta.hidden) await markCollected(client, userId, species.id, files.photoId, meta.exif.takenAt);
+    if (!meta.hidden)
+      await markCollected(client, userId, species.id, files.photoId, meta.exif.localTakenAt ?? meta.exif.takenAt);
 
     await insertOriginal(client, {
       userId,

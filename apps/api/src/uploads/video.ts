@@ -357,7 +357,8 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
 
         await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
 
-        if (spec.kind === "video") await markCollected(client, userId, speciesId, photoId, exif.takenAt);
+        if (spec.kind === "video")
+          await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
         else await markHeard(client, userId, speciesId);
 
         await insertOriginal(client, {

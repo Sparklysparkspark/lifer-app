@@ -2,6 +2,7 @@
 // sync. The OpenAPI document is built from these schemas, with the prose in openapi.ts
 // (integrationsDocs.test.ts checks both against the routes and the API guide).
 import type { FastifyInstance } from "fastify";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { Nullable, Uuid, replies, routeCatalog, withSchemas } from "../lib/schema.js";
@@ -295,8 +296,8 @@ export async function integrationRoutes(fastify: FastifyInstance): Promise<void>
                 us.cover_photo_id, us.best_quality,
                 (SELECT count(*)::int FROM captures c WHERE c.user_id = $1 AND c.species_id = s.id) AS photo_count,
                 (SELECT max(c.taken_at) FROM captures c WHERE c.user_id = $1 AND c.species_id = s.id) AS last_photographed,
-                -- As the collection page's captured_years: taken_at holds the camera's clock as UTC.
-                (SELECT coalesce(array_agg(DISTINCT extract(year FROM c.taken_at)::int ORDER BY extract(year FROM c.taken_at)::int), '{}')
+                -- As the collection page's captured_years: the camera's year.
+                (SELECT coalesce(array_agg(DISTINCT extract(year FROM ${takenAtLocal("c")})::int ORDER BY extract(year FROM ${takenAtLocal("c")})::int), '{}')
                    FROM captures c WHERE c.user_id = $1 AND c.species_id = s.id AND c.taken_at IS NOT NULL) AS years,
                 EXISTS (SELECT 1 FROM captures c WHERE c.user_id = $1 AND c.species_id = s.id)
                   AND NOT EXISTS (SELECT 1 FROM captures c WHERE c.user_id = $1 AND c.species_id = s.id

@@ -272,7 +272,12 @@ describe.skipIf(!url)("adjust date and time", () => {
     });
   });
 
-  it("fills a zoned photo's offset from its file, so its year is the camera's", async () => {
+  it("fills a zoned photo's offset from its file, so its year and first-seen day are the camera's", async () => {
+    await db.query(`DELETE FROM originals WHERE capture_id IN (SELECT id FROM captures_all WHERE user_id = $1)`, [
+      USER,
+    ]);
+    await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     const zonedFile = path.join(dir, "offset-zoned.jpg");
     const plainFile = path.join(dir, "offset-plain.jpg");
     await writeJpeg(zonedFile, "2025:12:31 19:00:00", "-07:00");
@@ -282,6 +287,11 @@ describe.skipIf(!url)("adjust date and time", () => {
     // Marked zoned though its file names no zone: its taken_at is the wall clock.
     const plain = await addCapture("2025-12-31T19:00:00Z", [{ file: plainFile, kind: "jpeg" }]);
     await db.query(`UPDATE captures_all SET taken_at_zoned = true WHERE id IN ($1, $2)`, [zoned, plain]);
+    // Filed before the offset was known: the zoned photo's UTC day.
+    await db.query(
+      `INSERT INTO user_species (user_id, species_id, state, first_collected) VALUES ($1, $2, 'collected', '2026-01-01')`,
+      [USER, SPECIES],
+    );
     const { backfillTakenAtOffsets, takenAtLocal } = await import("./takenAtLocal.js");
     await backfillTakenAtOffsets();
     const rows = await db.query<{ id: string; zoned: boolean; offset: number; year: number }>(
@@ -293,6 +303,14 @@ describe.skipIf(!url)("adjust date and time", () => {
     const byId = Object.fromEntries(rows.rows.map((r) => [r.id, r]));
     expect(byId[zoned]).toMatchObject({ zoned: true, offset: -420, year: 2025 });
     expect(byId[plain]).toMatchObject({ zoned: false, offset: 0, year: 2025 });
+    const first = await db.query(`SELECT first_collected::text AS day FROM user_species WHERE user_id = $1`, [USER]);
+    expect(first.rows[0].day).toBe("2025-12-31");
+    // A new import stores the same offset, and files the species under the camera's day.
+    const { extractExif } = await import("../uploads/exif.js");
+    const { takenAtOffsetMinutes } = await import("./takenAtLocal.js");
+    const exif = await extractExif(zonedFile);
+    expect(takenAtOffsetMinutes(exif)).toBe(-420);
+    expect(exif.localTakenAt?.toISOString().slice(0, 10)).toBe("2025-12-31");
   });
 
   it("moves first_collected with the species' earliest photo", async () => {

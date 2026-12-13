@@ -1,6 +1,7 @@
 // A region's species checklist with the user's state: one region (plus any selected sea zones),
 // its header count, and the union over a continent's or World's downloaded countries.
 import type { FastifyInstance } from "fastify";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { taxonomicOrderBy } from "../lib/taxonomicOrder.js";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
@@ -344,7 +345,7 @@ const checklistItemColumns = (
            (us.state = 'seen' AND EXISTS (SELECT 1 FROM captures ch JOIN photos hp ON hp.id = ch.current_photo_id
               WHERE ch.user_id = ${userParam} AND ch.species_id = s.id AND hp.kind = 'audio')) AS heard,
            ${rawOnlySql(userParam)} AS raw_only,
-           (SELECT array_agg(DISTINCT EXTRACT(YEAR FROM cy.taken_at)::int)
+           (SELECT array_agg(DISTINCT EXTRACT(YEAR FROM ${takenAtLocal("cy")})::int)
               FROM captures cy WHERE cy.user_id = ${userParam} AND cy.species_id = s.id AND cy.taken_at IS NOT NULL) AS captured_years,
            pc.photo_count`;
 

@@ -1,7 +1,7 @@
 // The camera's wall clock for day, month and year SQL. taken_at is that clock stored as UTC, unless
 // the file named its zone: then taken_at is the true instant and taken_at_offset_minutes moves it
 // back to the camera's clock (migration 227).
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { captureTimeFromTags, readExifTags, type ExtractedExif } from "../uploads/exif.js";
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
@@ -9,6 +9,17 @@ import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 /** SQL for a capture's wall-clock time, as a timestamptz read in UTC like taken_at. */
 export const takenAtLocal = (alias: string) =>
   `(${alias}.taken_at + make_interval(mins => COALESCE(${alias}.taken_at_offset_minutes, 0)))`;
+
+/** Each species' earliest photo day on the camera (primary or secondary tag): what
+ *  first_collected comes from. Takes the user id and a uuid[] of species. */
+export const firstDaysSql = (
+  user: string,
+  species: string,
+) => `SELECT e.species_id, min(${takenAtLocal("c")})::date AS first
+  FROM captures c
+  CROSS JOIN LATERAL (SELECT c.species_id UNION SELECT cs.species_id FROM capture_species cs WHERE cs.capture_id = c.id) e
+  WHERE c.user_id = ${user} AND e.species_id = ANY(${species}::uuid[]) AND c.taken_at IS NOT NULL
+  GROUP BY e.species_id`;
 
 /** The offset to store at import: only a zoned time has one. */
 export function takenAtOffsetMinutes(exif: Pick<ExtractedExif, "takenAt" | "localTakenAt" | "takenAtZoned">) {
@@ -51,11 +62,28 @@ export async function backfillTakenAtOffsets(): Promise<void> {
           ? Math.round((Date.parse(`${time.wallClock}Z`) - time.takenAt.getTime()) / 60_000)
           : 0;
         if (!Number.isFinite(offset)) continue;
-        await pool.query(`UPDATE captures_all SET taken_at_offset_minutes = $2, taken_at_zoned = $3 WHERE id = $1`, [
-          row.id,
-          offset,
-          time.zoned,
-        ]);
+        await withTransaction(async (client) => {
+          const before = await client.query<{ user_id: string; species: string[]; day: string }>(
+            `SELECT c.user_id, c.taken_at::date::text AS day,
+                    array(SELECT c.species_id UNION SELECT cs.species_id FROM capture_species cs WHERE cs.capture_id = c.id) AS species
+             FROM captures_all c WHERE c.id = $1`,
+            [row.id],
+          );
+          await client.query(
+            `UPDATE captures_all SET taken_at_offset_minutes = $2, taken_at_zoned = $3 WHERE id = $1`,
+            [row.id, offset, time.zoned],
+          );
+          // A first-seen day taken from this photo's UTC day moves to the camera's day.
+          const b = before.rows[0];
+          if (b?.species.length) {
+            await client.query(
+              `UPDATE user_species us SET first_collected = f.first FROM (${firstDaysSql("$1", "$2")}) f
+               WHERE us.user_id = $1 AND us.species_id = f.species_id AND us.first_collected = $3::date
+                 AND f.first <> us.first_collected`,
+              [b.user_id, b.species, b.day],
+            );
+          }
+        });
         filled++;
       } catch (err) {
         // Missing or unreadable: tried again at the next start.

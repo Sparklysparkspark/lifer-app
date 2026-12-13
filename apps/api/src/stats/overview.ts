@@ -280,7 +280,7 @@ export async function loadGearUsage(db: Db, userId: string, scope: string) {
 
 async function loadTimeOfDay(db: Db, userId: string, scope: string) {
   const res = await db.query<{ hour: number; count: number }>(
-    `SELECT EXTRACT(HOUR FROM c.taken_at)::int AS hour, COUNT(*)::int AS count
+    `SELECT EXTRACT(HOUR FROM ${takenAtLocal("c")})::int AS hour, COUNT(*)::int AS count
      FROM captures c WHERE c.user_id = $1 AND c.taken_at IS NOT NULL AND ${scope}
      GROUP BY hour ORDER BY hour`,
     [userId],

@@ -3,6 +3,7 @@
 // (named-places.md section 4), run in the background and cached until the photos or places change.
 // Everything is local: the town name comes from the offline gazetteer.
 import type { FastifyInstance } from "fastify";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
@@ -142,8 +143,8 @@ async function inputKey(userId: string): Promise<string> {
 async function compute(userId: string, key: string): Promise<void> {
   const [photos, places, dismissed] = await Promise.all([
     pool.query<PhotoPoint>(
-      `SELECT id, lat::float8 AS lat, lon::float8 AS lon, to_char(taken_at, 'YYYY-MM-DD') AS day
-       FROM captures WHERE user_id = $1 AND lat IS NOT NULL AND lon IS NOT NULL`,
+      `SELECT id, lat::float8 AS lat, lon::float8 AS lon, to_char(${takenAtLocal("c")}, 'YYYY-MM-DD') AS day
+       FROM captures c WHERE user_id = $1 AND lat IS NOT NULL AND lon IS NOT NULL`,
       [userId],
     ),
     pool.query<PlaceArea>(

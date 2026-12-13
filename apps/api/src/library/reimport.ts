@@ -501,7 +501,7 @@ export async function recoverJpeg(
     }
 
     // A hidden photo doesn't count as collected until it's unhidden (captures/hidden.ts).
-    if (!hidden) await markCollected(client, userId, species.id, photoId, exif.takenAt);
+    if (!hidden) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
 
     await insertOriginal(client, {
       userId,

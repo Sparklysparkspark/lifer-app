@@ -29,6 +29,7 @@ import { installSchemas, replyToValidationError } from "./lib/schema.js";
 import { syncLibraryRootsFromEnv } from "./storageVolumes/syncLibraryRoots.js";
 import { initNetworkShares } from "./storageVolumes/networkShares.js";
 import { runEmbeddingBackfill } from "./species/embeddingBackfill.js";
+import { backfillTakenAtOffsets } from "./captures/takenAtLocal.js";
 import { scheduleArchiveHealth } from "./originals/health.js";
 import { scheduleMovedPhotos } from "./movedPhotos/relink.js";
 import { scheduleVersionGrouping } from "./uploads/versionGrouping.js";
@@ -325,6 +326,7 @@ if (SINGLE_USER_MODE) initNetworkShares().catch((err) => app.log.warn({ err }, "
 // Background, best-effort startup work: never delays listening, and a failure only means the
 // feature waits for the next restart (or a manual retry in Settings).
 runEmbeddingBackfill().catch((err) => app.log.warn({ err }, "Species-suggestion embedding backfill failed to start"));
+backfillTakenAtOffsets().catch((err) => app.log.warn({ err }, "Filling in photos' time zone offsets failed"));
 scheduleArchiveHealth();
 // A quiet look for photos the user moved or renamed, a few minutes after launch.
 scheduleMovedPhotos();

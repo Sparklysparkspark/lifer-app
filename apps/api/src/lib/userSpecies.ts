@@ -4,7 +4,8 @@ import { rawPreviewOf } from "./bestPhotoOrder.js";
 type Queryable = Pick<PoolClient, "query">;
 
 // A photo of a species marks it collected. Keeps an existing cover photo; first_collected moves
-// earlier for an older photo and falls back to today for an undated one.
+// earlier for an older photo and falls back to today for an undated one. takenAt is the camera's
+// clock (takenAtLocal), so the day is the one the camera showed.
 export async function markCollected(
   db: Queryable,
   userId: string,

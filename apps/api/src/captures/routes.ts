@@ -1,6 +1,7 @@
 // Capture edits: species tags, reassigning, date, location, rating and appearance. Removing a
 // capture never touches its original file, only Lifer's records and generated derivatives.
 import { APPEARANCE_TEXT_MAX, LIFE_STAGES, SEXES, appearanceText, dateOnlyToTakenAt } from "@lifer/shared";
+import { takenAtLocal } from "./takenAtLocal.js";
 import { fillSequence } from "./appearanceSequence.js";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -54,7 +55,7 @@ export async function reassignCaptureSpecies(
   log: { error: (obj: object, msg: string) => void },
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const captureRes = await pool.query<{ species_id: string; current_photo_id: string | null; taken_at: string | null }>(
-    `SELECT species_id, current_photo_id, taken_at FROM captures WHERE id = $1 AND user_id = $2`,
+    `SELECT species_id, current_photo_id, ${takenAtLocal("c")} AS taken_at FROM captures c WHERE id = $1 AND user_id = $2`,
     [captureId, userId],
   );
   const capture = captureRes.rows[0];
@@ -219,7 +220,7 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
         taken_at: string | null;
         imported_by_key_id: string | null;
       }>(
-        `SELECT species_id, current_photo_id, taken_at, imported_by_key_id FROM captures_all
+        `SELECT species_id, current_photo_id, ${takenAtLocal("c")} AS taken_at, imported_by_key_id FROM captures_all c
           WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL AND hidden_at IS NULL`,
         [captureId, userId],
       );

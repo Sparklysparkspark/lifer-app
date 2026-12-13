@@ -2,6 +2,7 @@
 // the user from a photo's menu. They stay out of the `captures` view, so out of the gallery, the
 // life list and the stats, until unhidden here. The Gallery's "Hidden" filter lists them.
 import type { FastifyInstance } from "fastify";
+import { takenAtLocal } from "./takenAtLocal.js";
 import type { PoolClient } from "pg";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
@@ -93,7 +94,7 @@ export async function unhideCapturesTx(
     `UPDATE captures_all c SET hidden_at = NULL
      WHERE id = ANY($1::uuid[]) AND user_id = $2 AND hidden_at IS NOT NULL AND deleted_at IS NULL
        AND ${NOT_A_LINKED_VERSION}
-     RETURNING id, species_id, current_photo_id, taken_at`,
+     RETURNING id, species_id, current_photo_id, ${takenAtLocal("c")} AS taken_at`,
     [captureIds, userId],
   );
   for (const row of res.rows) {

@@ -401,7 +401,7 @@ async function fileAsCapture(
       [photoId, captureId, derivatives.displayPath, derivatives.thumbPath, derivatives.width, derivatives.height],
     );
     await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
-    await markCollected(client, userId, species.id, photoId, exif.takenAt);
+    await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
     await client.query("COMMIT");
     ensureDefaultCardCropLater(userId, species.id);
     return captureId;

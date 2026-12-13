@@ -13,6 +13,7 @@ import { scheduleTripRecordsSave } from "../lib/libraryRecords.js";
 import { shiftCaptureTime } from "../uploads/exif.js";
 import { getFileWriteSettings } from "../settings/fileWriteSettings.js";
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
+import { firstDaysSql } from "./takenAtLocal.js";
 
 const MAX_IDS = 100_000;
 // About a century either way: anything larger is a typo.
@@ -34,12 +35,7 @@ let jobOwner: string | null = null;
 
 const CaptureIds = Type.Array(Uuid(), { minItems: 1, maxItems: MAX_IDS });
 
-// Each species' earliest photo date (primary or secondary tag): what first_collected came from.
-const FIRST_DATES = `SELECT e.species_id, min(c.taken_at)::date AS first
-  FROM captures c
-  CROSS JOIN LATERAL (SELECT c.species_id UNION SELECT cs.species_id FROM capture_species cs WHERE cs.capture_id = c.id) e
-  WHERE c.user_id = $1 AND e.species_id = ANY($2::uuid[]) AND c.taken_at IS NOT NULL
-  GROUP BY e.species_id`;
+const FIRST_DATES = firstDaysSql("$1", "$2");
 
 /** Shifts one page of captures in Lifer. A species' first_collected follows only when it was
  *  its earliest photo's date, so a date entered by hand or imported stays. */

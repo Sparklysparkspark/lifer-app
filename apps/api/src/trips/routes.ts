@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { Type } from "typebox";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
@@ -581,7 +582,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
             JOIN user_species us ON us.user_id = $2 AND us.species_id = ts.species_id
             WHERE EXISTS (
               SELECT 1 FROM captures c
-              WHERE c.trip_id = $1 AND c.species_id = ts.species_id AND c.taken_at::date = us.first_collected
+              WHERE c.trip_id = $1 AND c.species_id = ts.species_id AND ${takenAtLocal("c")}::date = us.first_collected
             )) AS lifer_count,
          (SELECT COUNT(*) FROM trip_species ts
             JOIN species_rarity r ON r.species_id = ts.species_id
