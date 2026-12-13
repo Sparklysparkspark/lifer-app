@@ -47,7 +47,8 @@ function status(o: object = {}, lanes: object = {}) {
 function scripted(s: number, end: "cancelled" | "failed" | null) {
   if (end === "cancelled") return status({ running: false, finishedAt: Date.now(), cancelled: true });
   if (end === "failed")
-    return status({ running: false, finishedAt: Date.now(), error: "Couldn't reach the download server." });
+    // A dropped connection, worded as the server's job reports it.
+    return status({ running: false, finishedAt: Date.now(), error: `Couldn't download "canada-aves": fetch failed` });
   if (s < 4) {
     const zero = { total: 0 };
     return status(
@@ -193,14 +194,19 @@ test("shows one progress bar, lets the user go on after the first pack, with Go 
   await expect(page).toHaveURL(/\/\?region=/);
 });
 
-test("Continue in the background goes in before the first pack, with the progress following", async ({ page }) => {
+test("Continue in the background goes on to Your photos before the first pack, with the progress following", async ({
+  page,
+}) => {
   await scriptDownload(page);
   await startDownload(page);
   await page.getByRole("button", { name: "Continue in the background" }).click({ timeout: 8000 });
-  await expect(page).toHaveURL(/\/\?region=/);
-  // Without a sidebar the progress folds behind the Activity button.
-  await page.getByRole("button", { name: /^Activity/ }).click();
+  // The last step comes next, still downloading, and the progress carries on there.
+  await expect(page.getByRole("heading", { name: "Your photos" })).toBeVisible();
+  await expect(page.getByText("While your species lists download, show Lifer where your photos are.")).toBeVisible();
+  await expect(page.getByText(`${BIRDS}, 1 of 2`)).toBeVisible();
   await expect(page.getByText("Setting up on this computer").first()).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Go to my collection" }).click();
+  await expect(page).toHaveURL(/\/\?region=/);
 });
 
 test("cancelling before the first pack goes back to the animal groups", async ({ page }) => {
