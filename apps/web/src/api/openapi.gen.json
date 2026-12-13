@@ -50928,7 +50928,8 @@
         "tags": ["uploads"],
         "parameters": [
           { "name": "path", "in": "query", "required": true, "schema": { "type": "string", "minLength": 1 } },
-          { "name": "size", "in": "query", "required": false, "schema": { "enum": ["small", "large"] } }
+          { "name": "size", "in": "query", "required": false, "schema": { "enum": ["small", "large"] } },
+          { "name": "retry", "in": "query", "required": false, "schema": { "type": "string" } }
         ],
         "responses": {
           "200": {

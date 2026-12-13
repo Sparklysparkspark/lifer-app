@@ -54137,6 +54137,7 @@ export interface paths {
         query: {
           path: string;
           size?: "small" | "large";
+          retry?: string;
         };
         header?: never;
         path?: never;

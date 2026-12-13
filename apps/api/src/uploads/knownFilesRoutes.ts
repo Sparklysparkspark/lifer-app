@@ -375,7 +375,12 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
       preValidation: requireAuth,
       schema: {
         querystring: Type.Object(
-          { path: Type.String({ minLength: 1 }), size: Type.Optional(Type.Enum(["small", "large"])) },
+          {
+            path: Type.String({ minLength: 1 }),
+            size: Type.Optional(Type.Enum(["small", "large"])),
+            // A cache-buster ProgressiveImg adds when it tries a failed picture again.
+            retry: Type.Optional(Type.String()),
+          },
           { additionalProperties: false },
         ),
         response: replies(
