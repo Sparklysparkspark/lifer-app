@@ -83,6 +83,8 @@ describe.skipIf(!url)("push", () => {
         scientificName: "Zzpush alter",
         tags: ["a", "b"],
         hiddenAt: "2026-06-02T00:00:00.000Z",
+        takenAtZoned: true,
+        takenAtOffsetMinutes: -420,
       }),
       item({ id: NEW_ID, fingerprint: "push-dup" }),
       item({ id: "eeeeeeee-0000-4000-8000-000000000814", fingerprint: "push-missing" }),
@@ -104,9 +106,18 @@ describe.skipIf(!url)("push", () => {
     });
     expect(speciesIds).toEqual({ "Zzpush testus": SPECIES, "Zzpush alter": SPECIES_B, "Nope nope": null });
     const row = (
-      await db.query(`SELECT species_id, quality_rating, tags, hidden_at FROM captures_all WHERE id = $1`, [SHARED_ID])
+      await db.query(
+        `SELECT species_id, quality_rating, tags, hidden_at, taken_at_zoned, taken_at_offset_minutes FROM captures_all WHERE id = $1`,
+        [SHARED_ID],
+      )
     ).rows[0];
-    expect(row).toMatchObject({ species_id: SPECIES_B, quality_rating: 5, tags: ["a", "b"] });
+    expect(row).toMatchObject({
+      species_id: SPECIES_B,
+      quality_rating: 5,
+      tags: ["a", "b"],
+      taken_at_zoned: true,
+      taken_at_offset_minutes: -420,
+    });
     expect(row.hidden_at).not.toBeNull();
   });
 

@@ -112,6 +112,9 @@ describe.skipIf(!url)("mirror", () => {
 
   it("mirrors the server's captures under the server's ids, with the thumbnail, then follows edits and trash", async () => {
     const a = await serverCapture(SPECIES, "mirror-a");
+    await db.query(`UPDATE captures_all SET taken_at_zoned = true, taken_at_offset_minutes = -420 WHERE id = $1`, [
+      a.captureId,
+    ]);
     const unknown = await serverCapture(UNKNOWN_SPECIES, "mirror-b");
     // The desktop's catalog lacks the second species: simulate by renaming it out of reach.
     await db.query(`UPDATE species SET scientific_name = 'Zzmirror renamed' WHERE id = $1`, [UNKNOWN_SPECIES]);
@@ -125,7 +128,8 @@ describe.skipIf(!url)("mirror", () => {
     expect(r).toEqual({ applied: 1, removed: 0, kept: 0, skippedSpecies: 1, firstMissing: null });
     const row = (
       await db.query(
-        `SELECT origin, species_id, fingerprint, quality_rating, tags, current_photo_id FROM captures_all WHERE id = $1 AND user_id = $2`,
+        `SELECT origin, species_id, fingerprint, quality_rating, tags, current_photo_id, taken_at_zoned, taken_at_offset_minutes
+         FROM captures_all WHERE id = $1 AND user_id = $2`,
         [local(a.captureId), DESKTOP_USER],
       )
     ).rows[0];
@@ -136,6 +140,8 @@ describe.skipIf(!url)("mirror", () => {
       quality_rating: 4,
       tags: ["owl", "night"],
       current_photo_id: local(a.photoId),
+      taken_at_zoned: true,
+      taken_at_offset_minutes: -420,
     });
     expect(fetched).toEqual([`thumb:${local(a.photoId)}`]);
     const thumb = path.join(dataDir, "thumb", `${local(a.photoId)}.webp`);
