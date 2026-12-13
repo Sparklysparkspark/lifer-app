@@ -70,11 +70,12 @@ async function fetchAndExtract(targetTriple) {
 
   rmSync(extractDir, { recursive: true, force: true });
   mkdirSync(extractDir, { recursive: true });
-  // The Windows zip has node.exe at its root while tarballs nest under bin/node. `unzip` can't
-  // strip components, so the Windows branch extracts flat.
+  // The Windows zip has node.exe at its root while tarballs nest under bin/node, so the Windows
+  // branch extracts flat. Windows' own tar (bsdtar) reads zips; Git's GNU tar earlier on PATH can't.
   const isWindows = spec.ext === "zip";
   if (isWindows) {
-    execFileSync("unzip", ["-q", tmpArchive, "-d", extractDir]);
+    const winTar = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    execFileSync(winTar, ["-xf", tmpArchive, "-C", extractDir]);
   } else {
     execFileSync("tar", ["-xzf", tmpArchive, "-C", extractDir, "--strip-components=1"]);
   }
