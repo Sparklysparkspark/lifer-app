@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 import { isGhostSpecies, isLostSpecies, type CollectionRow } from "../collection/collectionItem.js";
 import { WIDELY_LISTED_COLUMN_SQL } from "../species/obscurity.js";
 import { parseShutterSeconds, shutterSecondsSql } from "./shutter.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 
 type Db = Pick<PoolClient, "query">;
 
@@ -41,8 +42,8 @@ export function monthRangeFragment(range: { from?: string; to?: string } = {}): 
   // Spliced into SQL, so checked here as well as by the route schema.
   for (const month of [from, to]) if (month != null && !MONTH.test(month)) throw new Error("month must be YYYY-MM");
   return (
-    (from ? ` AND to_char(c.taken_at, 'YYYY-MM') >= '${from}'` : "") +
-    (to ? ` AND to_char(c.taken_at, 'YYYY-MM') <= '${to}'` : "")
+    (from ? ` AND to_char(${takenAtLocal("c")}, 'YYYY-MM') >= '${from}'` : "") +
+    (to ? ` AND to_char(${takenAtLocal("c")}, 'YYYY-MM') <= '${to}'` : "")
   );
 }
 
@@ -208,7 +209,7 @@ async function loadPerMonth(db: Db, userId: string, keepers: string) {
     // Keepers per month by taken_at (a keeper needn't be a lifer). Unfiltered by the photo filter,
     // like newLifersPerMonth, so the timeline's meaning doesn't change with the dropdown.
     db.query<{ month: string; count: number }>(
-      `SELECT to_char(c.taken_at, 'YYYY-MM') AS month, COUNT(*)::int AS count
+      `SELECT to_char(${takenAtLocal("c")}, 'YYYY-MM') AS month, COUNT(*)::int AS count
        FROM captures c WHERE c.user_id = $1 AND c.taken_at IS NOT NULL AND ${keepers}
        GROUP BY month ORDER BY month`,
       [userId],
@@ -480,7 +481,7 @@ export function overviewInsights(input: InsightInputs): string[] {
 /** Photos per month and taxon class across the whole timeline, and how many have no date. */
 export async function loadTimeline(db: Db, userId: string, scope: string) {
   const res = await db.query<{ month: string | null; taxon_class: string | null; count: number }>(
-    `SELECT to_char(c.taken_at, 'YYYY-MM') AS month, s.taxon_class, COUNT(*)::int AS count
+    `SELECT to_char(${takenAtLocal("c")}, 'YYYY-MM') AS month, s.taxon_class, COUNT(*)::int AS count
      FROM captures c JOIN species s ON s.id = c.species_id
      WHERE c.user_id = $1 AND ${scope}
      GROUP BY 1, 2 ORDER BY 1, 2`,

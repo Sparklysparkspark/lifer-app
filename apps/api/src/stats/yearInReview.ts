@@ -9,6 +9,7 @@ import { replies, withSchemas, Nullable, Open, Uuid } from "../lib/schema.js";
 import { sensitiveCapturesAmong } from "../settings/metadataSettings.js";
 import { KEEPER_FILTER, loadGearUsage } from "./overview.js";
 import { rawPreviewOf } from "../lib/bestPhotoOrder.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 
 type Db = Pick<PoolClient, "query">;
 
@@ -19,7 +20,7 @@ const BEST_LIMIT = 12;
 const GEAR_LIMIT = 5;
 // Same order as Home's BEST_PHOTO_ORDER: the user's rating, then the newest.
 const BEST_PHOTO_ORDER = `c.quality_rating DESC NULLS LAST, c.taken_at DESC NULLS LAST, c.id`;
-const IN_YEAR = `c.user_id = $1 AND c.taken_at IS NOT NULL AND EXTRACT(year FROM c.taken_at) = $2`;
+const IN_YEAR = `c.user_id = $1 AND c.taken_at IS NOT NULL AND EXTRACT(year FROM ${takenAtLocal("c")}) = $2`;
 
 interface YearCounts {
   photos: number;
@@ -39,6 +40,7 @@ export interface YearInReview {
       speciesId: string;
       scientificName: string;
       commonName: string | null;
+      /** The camera's clock as UTC: show it as is, never in the viewer's zone. */
       firstTakenAt: string | null;
       photoId: string | null;
     }>;
@@ -121,7 +123,7 @@ async function loadCounts(db: Db, userId: string, year: number) {
 
 export async function loadYearInReview(db: Db, userId: string, requested: number | null): Promise<YearInReview> {
   const yearsRes = await db.query<{ y: number }>(
-    `SELECT DISTINCT EXTRACT(year FROM c.taken_at)::int AS y FROM captures c
+    `SELECT DISTINCT EXTRACT(year FROM ${takenAtLocal("c")})::int AS y FROM captures c
      WHERE c.user_id = $1 AND c.taken_at IS NOT NULL ORDER BY y DESC`,
     [userId],
   );
@@ -143,7 +145,7 @@ export async function loadYearInReview(db: Db, userId: string, requested: number
               f.current_photo_id AS photo_id, COUNT(*) OVER ()::int AS total
        FROM user_species us JOIN species s ON s.id = us.species_id
        LEFT JOIN LATERAL (
-         SELECT c.taken_at, c.current_photo_id FROM captures c
+         SELECT ${takenAtLocal("c")} AS taken_at, c.current_photo_id FROM captures c
          WHERE c.user_id = $1 AND c.species_id = us.species_id AND c.taken_at IS NOT NULL
          ORDER BY c.taken_at, c.id LIMIT 1
        ) f ON true
@@ -164,7 +166,7 @@ export async function loadYearInReview(db: Db, userId: string, requested: number
       [userId, year],
     ),
     db.query<{ month: number; taxon_class: string; count: number }>(
-      `SELECT EXTRACT(month FROM c.taken_at)::int AS month, s.taxon_class, COUNT(*)::int AS count
+      `SELECT EXTRACT(month FROM ${takenAtLocal("c")})::int AS month, s.taxon_class, COUNT(*)::int AS count
        FROM captures c JOIN species s ON s.id = c.species_id
        WHERE ${IN_YEAR} GROUP BY 1, 2 ORDER BY 1, 2`,
       [userId, year],
@@ -189,7 +191,7 @@ export async function loadYearInReview(db: Db, userId: string, requested: number
     loadGearUsage(
       db,
       userId,
-      `${KEEPER_FILTER} AND c.taken_at IS NOT NULL AND EXTRACT(year FROM c.taken_at) = ${Number(year)}`,
+      `${KEEPER_FILTER} AND c.taken_at IS NOT NULL AND EXTRACT(year FROM ${takenAtLocal("c")}) = ${Number(year)}`,
     ),
   ]);
 

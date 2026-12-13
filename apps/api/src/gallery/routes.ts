@@ -6,6 +6,7 @@ import { insideSpotSql, metresTo, nearSpotSql } from "../places/spotArea.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { captureIdsOfShotTypes } from "../stats/shotKinds.js";
 import { pool } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { Type, type Static, type TSchema } from "typebox";
 import { isUuid, parseDate, parseLimit } from "../lib/validate.js";
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
@@ -497,8 +498,8 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
       ? `AND c.id = ANY(${param(f.shotTypeCaptureIds ?? [])}::uuid[])`
       : "",
     f.taxa.length > 0 ? `AND s.taxon_class = ANY(${param(f.taxa)})` : "",
-    f.dateFrom ? `AND c.taken_at >= ${param(f.dateFrom)}::date` : "",
-    f.dateTo ? `AND c.taken_at < (${param(f.dateTo)}::date + INTERVAL '1 day')` : "",
+    f.dateFrom ? `AND ${takenAtLocal("c")} >= ${param(f.dateFrom)}::date` : "",
+    f.dateTo ? `AND ${takenAtLocal("c")} < (${param(f.dateTo)}::date + INTERVAL '1 day')` : "",
     uncategorized || regionIds.length > 0
       ? `AND (${[
           uncategorized ? "c.region_id IS NULL" : "",
@@ -1354,11 +1355,12 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
         id: string;
         photo_id: string | null;
         taken_at: Date | null;
+        taken_at_zoned: boolean | null;
         species_id: string;
         common_name: string | null;
         scientific_name: string;
       }>(
-        `SELECT c.id, c.current_photo_id AS photo_id, c.taken_at, c.species_id, s.common_name, s.scientific_name
+        `SELECT c.id, c.current_photo_id AS photo_id, c.taken_at, c.taken_at_zoned, c.species_id, s.common_name, s.scientific_name
            FROM captures c JOIN species s ON s.id = c.species_id
           WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])`,
         [userId, ids],
@@ -1379,6 +1381,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
               scientificName: first.scientific_name,
               firstTakenAt: first.taken_at?.toISOString() ?? null,
               lastTakenAt: byId.get(g[g.length - 1])?.taken_at?.toISOString() ?? null,
+              takenAtZoned: first.taken_at_zoned,
               previewPhotoIds: g
                 .slice(0, SIMILAR_PREVIEWS)
                 .map((id) => byId.get(id)?.photo_id)

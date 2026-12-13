@@ -57,8 +57,8 @@ async function shiftPage(userId: string, ids: string[], minutes: number): Promis
       [userId, speciesIds],
     );
     const moved = await client.query<{ id: string }>(
-      // The user set the time themselves, so the sun can be placed from it.
-      `UPDATE captures SET taken_at = taken_at + make_interval(mins => $3), taken_at_zoned = true
+      // The zone flag and offset stay: a wall clock moves as a wall clock, an instant as an instant.
+      `UPDATE captures SET taken_at = taken_at + make_interval(mins => $3)
        WHERE id = ANY($1::uuid[]) AND user_id = $2 AND taken_at IS NOT NULL RETURNING id`,
       [ids, userId, minutes],
     );
@@ -135,7 +135,16 @@ export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void
             undated: Type.Integer(),
             earliest: Nullable(DateTime()),
             latest: Nullable(DateTime()),
-            first: Nullable(Type.Object({ captureId: Uuid(), photoId: Nullable(Uuid()), takenAt: DateTime() })),
+            earliestZoned: Nullable(Type.Boolean()),
+            latestZoned: Nullable(Type.Boolean()),
+            first: Nullable(
+              Type.Object({
+                captureId: Uuid(),
+                photoId: Nullable(Uuid()),
+                takenAt: DateTime(),
+                takenAtZoned: Nullable(Type.Boolean()),
+              }),
+            ),
           }),
         ),
       },
@@ -143,14 +152,28 @@ export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void
     async (request) => {
       const userId = request.user!.id;
       const { captureIds } = request.body;
-      const range = await pool.query<{ dated: number; undated: number; earliest: Date | null; latest: Date | null }>(
+      const range = await pool.query<{
+        dated: number;
+        undated: number;
+        earliest: Date | null;
+        latest: Date | null;
+        earliestZoned: boolean | null;
+        latestZoned: boolean | null;
+      }>(
         `SELECT count(taken_at)::int AS dated, (count(*) - count(taken_at))::int AS undated,
-                min(taken_at) AS earliest, max(taken_at) AS latest
+                min(taken_at) AS earliest, max(taken_at) AS latest,
+                (array_agg(taken_at_zoned ORDER BY taken_at) FILTER (WHERE taken_at IS NOT NULL))[1] AS "earliestZoned",
+                (array_agg(taken_at_zoned ORDER BY taken_at DESC) FILTER (WHERE taken_at IS NOT NULL))[1] AS "latestZoned"
          FROM captures WHERE id = ANY($1::uuid[]) AND user_id = $2`,
         [captureIds, userId],
       );
-      const first = await pool.query<{ capture_id: string; photo_id: string | null; taken_at: Date }>(
-        `SELECT c.id AS capture_id, c.current_photo_id AS photo_id, c.taken_at
+      const first = await pool.query<{
+        capture_id: string;
+        photo_id: string | null;
+        taken_at: Date;
+        taken_at_zoned: boolean | null;
+      }>(
+        `SELECT c.id AS capture_id, c.current_photo_id AS photo_id, c.taken_at, c.taken_at_zoned
          FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, n)
          JOIN captures c ON c.id = u.id
          WHERE c.user_id = $2 AND c.taken_at IS NOT NULL
@@ -160,7 +183,9 @@ export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void
       const f = first.rows[0];
       return {
         ...range.rows[0],
-        first: f ? { captureId: f.capture_id, photoId: f.photo_id, takenAt: f.taken_at } : null,
+        first: f
+          ? { captureId: f.capture_id, photoId: f.photo_id, takenAt: f.taken_at, takenAtZoned: f.taken_at_zoned }
+          : null,
       };
     },
   );

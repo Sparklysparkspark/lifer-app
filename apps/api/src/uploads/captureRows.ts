@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import type { CullMarks } from "@lifer/shared";
 import type { ExtractedExif } from "./exif.js";
+import { takenAtOffsetMinutes } from "../captures/takenAtLocal.js";
 import { regionForPhotoPlace } from "../regions/photoPlace.js";
 import { queueTransfers } from "./filingQueue.js";
 import type { PendingTransfer } from "./managedFolders.js";
@@ -47,9 +48,9 @@ export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<st
        (user_id, species_id, fingerprint, exif_fingerprint, exif_fingerprint_loose, taken_at, lat, lon,
         camera_model, lens, focal_length_mm, aperture, shutter, iso, quality_rating, trip_id, region_id,
         location_label, cull_verdict, cull_label, tags, identification_state, suggestion_percent, taken_at_zoned,
-        life_stage, sex, plumage, morph)
+        life_stage, sex, plumage, morph, taken_at_offset_minutes)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,COALESCE($21::text[], '{}'),
-        COALESCE($22, 'confirmed'), $23, $24, $25, $26, $27, $28)
+        COALESCE($22, 'confirmed'), $23, $24, $25, $26, $27, $28, $29)
      RETURNING id`,
     [
       c.userId,
@@ -82,6 +83,7 @@ export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<st
       c.exif.appearance?.sex ?? null,
       c.exif.appearance?.plumage ?? null,
       c.exif.appearance?.morph ?? null,
+      takenAtOffsetMinutes(c.exif),
     ],
   );
   return res.rows[0].id;

@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { Type } from "typebox";
 import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireAuth } from "../auth/session.js";
 import { photoCountJoin, rawOnlySql, toCollectionItem } from "./collectionItem.js";
@@ -160,7 +161,7 @@ export function collectionQuerySql(maxDepthM: number): string {
     -- first-ever one), for "big year" style filters. From captures, not captures_all: a trashed
     -- photo shouldn't count as "found this year" any more than it counts as a cover photo.
     years AS (
-      SELECT cy.species_id, array_agg(DISTINCT EXTRACT(YEAR FROM cy.taken_at)::int) AS captured_years
+      SELECT cy.species_id, array_agg(DISTINCT EXTRACT(YEAR FROM ${takenAtLocal("cy")})::int) AS captured_years
       FROM captures cy
       WHERE cy.user_id = $1 AND cy.species_id IS NOT NULL AND cy.taken_at IS NOT NULL
       GROUP BY cy.species_id

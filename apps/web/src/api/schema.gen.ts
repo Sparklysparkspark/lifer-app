@@ -8170,12 +8170,15 @@ export interface paths {
               undated: number;
               earliest: string | null;
               latest: string | null;
+              earliestZoned: boolean | null;
+              latestZoned: boolean | null;
               first: {
                 /** Format: uuid */
                 captureId: string;
                 photoId: string | null;
                 /** Format: date-time */
                 takenAt: string;
+                takenAtZoned: boolean | null;
               } | null;
             };
           };
@@ -14610,6 +14613,7 @@ export interface paths {
                 scientificName: string;
                 firstTakenAt: string | null;
                 lastTakenAt: string | null;
+                takenAtZoned: boolean | null;
                 /** @description The first few photos, in time order */
                 previewPhotoIds: string[];
               } & {

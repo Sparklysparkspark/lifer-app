@@ -41,7 +41,7 @@ describe.skipIf(!url)("adjust date and time", () => {
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
   }
 
-  async function writeJpeg(file: string, dateTimeOriginal?: string) {
+  async function writeJpeg(file: string, dateTimeOriginal?: string, offset?: string) {
     await sharp({ create: { width: 16, height: 16, channels: 3, background: "#357" } })
       .jpeg()
       .toFile(file);
@@ -50,7 +50,11 @@ describe.skipIf(!url)("adjust date and time", () => {
       const et = new ExifTool();
       await et.write(
         file,
-        { "EXIF:DateTimeOriginal": dateTimeOriginal, "EXIF:CreateDate": dateTimeOriginal },
+        {
+          "EXIF:DateTimeOriginal": dateTimeOriginal,
+          "EXIF:CreateDate": dateTimeOriginal,
+          ...(offset ? { "EXIF:OffsetTimeOriginal": offset } : {}),
+        },
         { writeArgs: ["-overwrite_original"] },
       );
       await et.end();
@@ -243,6 +247,52 @@ describe.skipIf(!url)("adjust date and time", () => {
     await shift([b, a], minutes);
     expect(await takenAt(b)).toBe("2026-06-01T09:15:00.000Z");
     expect(await takenAt(a)).toBe("2026-06-01T07:45:00.000Z");
+  });
+
+  it("keeps each photo's zone flag, and the preview says which times are zoned", async () => {
+    const wall = await addCapture("2026-06-01T10:00:00Z");
+    const zoned = await addCapture("2026-06-01T11:30:00Z");
+    await db.query(`UPDATE captures_all SET taken_at_zoned = (id = $2) WHERE id IN ($1, $2)`, [wall, zoned]);
+    const preview = (
+      await app.inject({
+        method: "POST",
+        url: "/api/captures/taken-at/preview",
+        payload: { captureIds: [zoned, wall] },
+      })
+    ).json();
+    expect(preview).toMatchObject({ earliestZoned: false, latestZoned: true, first: { takenAtZoned: true } });
+    await shift([wall, zoned], 15);
+    const flags = await db.query<{ id: string; taken_at_zoned: boolean }>(
+      `SELECT id, taken_at_zoned FROM captures_all WHERE id IN ($1, $2)`,
+      [wall, zoned],
+    );
+    expect(Object.fromEntries(flags.rows.map((r) => [r.id, r.taken_at_zoned]))).toEqual({
+      [wall]: false,
+      [zoned]: true,
+    });
+  });
+
+  it("fills a zoned photo's offset from its file, so its year is the camera's", async () => {
+    const zonedFile = path.join(dir, "offset-zoned.jpg");
+    const plainFile = path.join(dir, "offset-plain.jpg");
+    await writeJpeg(zonedFile, "2025:12:31 19:00:00", "-07:00");
+    await writeJpeg(plainFile, "2025:12:31 19:00:00");
+    // The true instant is already in the new year in UTC.
+    const zoned = await addCapture("2026-01-01T02:00:00Z", [{ file: zonedFile, kind: "jpeg" }]);
+    // Marked zoned though its file names no zone: its taken_at is the wall clock.
+    const plain = await addCapture("2025-12-31T19:00:00Z", [{ file: plainFile, kind: "jpeg" }]);
+    await db.query(`UPDATE captures_all SET taken_at_zoned = true WHERE id IN ($1, $2)`, [zoned, plain]);
+    const { backfillTakenAtOffsets, takenAtLocal } = await import("./takenAtLocal.js");
+    await backfillTakenAtOffsets();
+    const rows = await db.query<{ id: string; zoned: boolean; offset: number; year: number }>(
+      `SELECT c.id, c.taken_at_zoned AS zoned, c.taken_at_offset_minutes AS offset,
+              EXTRACT(year FROM ${takenAtLocal("c")})::int AS year
+       FROM captures_all c WHERE c.id IN ($1, $2)`,
+      [zoned, plain],
+    );
+    const byId = Object.fromEntries(rows.rows.map((r) => [r.id, r]));
+    expect(byId[zoned]).toMatchObject({ zoned: true, offset: -420, year: 2025 });
+    expect(byId[plain]).toMatchObject({ zoned: false, offset: 0, year: 2025 });
   });
 
   it("moves first_collected with the species' earliest photo", async () => {

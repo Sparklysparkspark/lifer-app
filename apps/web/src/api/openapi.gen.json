@@ -7824,21 +7824,24 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["dated", "undated", "earliest", "latest", "first"],
+                  "required": ["dated", "undated", "earliest", "latest", "earliestZoned", "latestZoned", "first"],
                   "properties": {
                     "dated": { "type": "integer" },
                     "undated": { "type": "integer" },
                     "earliest": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                     "latest": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+                    "earliestZoned": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                    "latestZoned": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
                     "first": {
                       "anyOf": [
                         {
                           "type": "object",
-                          "required": ["captureId", "photoId", "takenAt"],
+                          "required": ["captureId", "photoId", "takenAt", "takenAtZoned"],
                           "properties": {
                             "captureId": { "type": "string", "format": "uuid" },
                             "photoId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
-                            "takenAt": { "type": "string", "format": "date-time" }
+                            "takenAt": { "type": "string", "format": "date-time" },
+                            "takenAtZoned": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
                           }
                         },
                         { "type": "null" }
@@ -15320,6 +15323,7 @@
                           "scientificName",
                           "firstTakenAt",
                           "lastTakenAt",
+                          "takenAtZoned",
                           "previewPhotoIds"
                         ],
                         "properties": {
@@ -15336,6 +15340,15 @@
                             "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
                           },
                           "lastTakenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+                          "takenAtZoned": {
+                            "anyOf": [
+                              {
+                                "type": "boolean",
+                                "description": "The first photo's time is a true instant (see GalleryItem)"
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "previewPhotoIds": {
                             "type": "array",
                             "items": { "type": "string", "format": "uuid" },

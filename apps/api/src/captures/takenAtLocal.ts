@@ -1,0 +1,67 @@
+// The camera's wall clock for day, month and year SQL. taken_at is that clock stored as UTC, unless
+// the file named its zone: then taken_at is the true instant and taken_at_offset_minutes moves it
+// back to the camera's clock (migration 227).
+import { pool } from "@lifer/core/db.js";
+import { log } from "@lifer/core/lib/log.js";
+import { captureTimeFromTags, readExifTags, type ExtractedExif } from "../uploads/exif.js";
+import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
+
+/** SQL for a capture's wall-clock time, as a timestamptz read in UTC like taken_at. */
+export const takenAtLocal = (alias: string) =>
+  `(${alias}.taken_at + make_interval(mins => COALESCE(${alias}.taken_at_offset_minutes, 0)))`;
+
+/** The offset to store at import: only a zoned time has one. */
+export function takenAtOffsetMinutes(exif: Pick<ExtractedExif, "takenAt" | "localTakenAt" | "takenAtZoned">) {
+  if (!exif.takenAtZoned || !exif.takenAt || !exif.localTakenAt) return null;
+  return Math.round((exif.localTakenAt.getTime() - exif.takenAt.getTime()) / 60_000);
+}
+
+const BATCH = 200;
+
+/** Fills the offset of zoned photos imported before it was stored, from each file's EXIF. Safe to
+ *  rerun: it only picks up rows still missing it. A file on a disconnected drive waits for the
+ *  next start. Also clears a zoned flag the file doesn't back up. */
+export async function backfillTakenAtOffsets(): Promise<void> {
+  let after = "00000000-0000-0000-0000-000000000000";
+  let filled = 0;
+  for (;;) {
+    const batch = await pool.query<{
+      id: string;
+      ref: string;
+      volume_id: string | null;
+      volume_relative_path: string | null;
+    }>(
+      `SELECT DISTINCT ON (c.id) c.id, o.ref, o.volume_id, o.volume_relative_path
+       FROM captures_all c JOIN originals o ON o.capture_id = c.id
+       WHERE c.taken_at_zoned AND c.taken_at_offset_minutes IS NULL AND c.taken_at IS NOT NULL AND c.id > $1
+       ORDER BY c.id, (o.kind = 'raw')
+       LIMIT ${BATCH}`,
+      [after],
+    );
+    if (batch.rows.length === 0) break;
+    after = batch.rows[batch.rows.length - 1].id;
+    const paths = await resolveOriginalPaths(batch.rows);
+    for (const [i, row] of batch.rows.entries()) {
+      const path = paths[i].path;
+      if (!path) continue;
+      try {
+        const time = captureTimeFromTags(await readExifTags(path));
+        if (!time) continue;
+        const offset = time.zoned
+          ? Math.round((Date.parse(`${time.wallClock}Z`) - time.takenAt.getTime()) / 60_000)
+          : 0;
+        if (!Number.isFinite(offset)) continue;
+        await pool.query(`UPDATE captures_all SET taken_at_offset_minutes = $2, taken_at_zoned = $3 WHERE id = $1`, [
+          row.id,
+          offset,
+          time.zoned,
+        ]);
+        filled++;
+      } catch (err) {
+        // Missing or unreadable: tried again at the next start.
+        log.debug({ path, err: err instanceof Error ? err.message : err }, "Couldn't read a photo's time zone");
+      }
+    }
+  }
+  if (filled > 0) log.info({ filled }, "Filled in photos' time zone offsets");
+}

@@ -271,6 +271,9 @@ export const SimilarGroupList = Open({
       scientificName: Type.String(),
       firstTakenAt: Nullable(DateTime()),
       lastTakenAt: Nullable(DateTime()),
+      takenAtZoned: Nullable(
+        Type.Boolean({ description: "The first photo's time is a true instant (see GalleryItem)" }),
+      ),
       previewPhotoIds: Type.Array(Uuid(), { description: "The first few photos, in time order" }),
     }),
   ),

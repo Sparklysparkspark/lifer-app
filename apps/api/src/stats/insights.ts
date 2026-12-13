@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { requireScope } from "../auth/session.js";
 import { replies, withSchemas } from "../lib/schema.js";
 import { classifyShotTypes } from "./shotKinds.js";
@@ -159,8 +160,8 @@ export async function statsInsightRoutes(fastify: FastifyInstance): Promise<void
              COUNT(*)::int AS photo_count,
              AVG(focal_length_mm) AS avg_focal_length,
              AVG(iso) AS avg_iso
-           FROM captures
-           WHERE user_id = $1 AND EXTRACT(YEAR FROM taken_at) = $2`,
+           FROM captures c
+           WHERE user_id = $1 AND EXTRACT(YEAR FROM ${takenAtLocal("c")}) = $2`,
           [userId, year],
         );
         const row = res.rows[0];
