@@ -163,10 +163,20 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const bump = useCallback(() => setVersion((v) => v + 1), []);
-  const api = useMemo(
-    () => (paired ? createHubApi(paired, boot.transport, { discover: discoverHubs, save: boot.saveHub }) : null),
-    [paired, boot.transport, boot.saveHub],
-  );
+  const saveHub = boot.saveHub;
+  const api = useMemo(() => {
+    if (!paired) return null;
+    const made: HubApi = createHubApi(paired, boot.transport, {
+      discover: discoverHubs,
+      // A re-find that lands after Disconnect or a new pairing must not bring the old pairing back.
+      save: async (p) => {
+        if (apiRef.current !== made) return;
+        await saveHub(p);
+        if (apiRef.current === made) setPaired(p);
+      },
+    });
+    return made;
+  }, [paired, boot.transport, saveHub]);
   const apiRef = useRef(api);
   apiRef.current = api;
   boot.live.api = api;
