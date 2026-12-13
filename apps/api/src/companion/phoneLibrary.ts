@@ -18,7 +18,8 @@ import { PORTRAITS_FIRST_SQL } from "@lifer/core/species/referencePortrait.js";
 
 const scope = requireScope("sync", ["companion"]);
 const NameParams = Type.Object({ id: Type.String({ pattern: "^[A-Za-z0-9_-]{1,64}$" }) });
-const SLUG = "regexp_replace(scientific_name, '[^A-Za-z0-9-]', '_', 'g')";
+// The slug's "_" is LIKE's one-character wildcard, so the trigram index narrows the rows first.
+const SLUG = "scientific_name LIKE $1 AND regexp_replace(scientific_name, '[^A-Za-z0-9-]', '_', 'g') = $1";
 
 interface RefRow {
   id: string;
@@ -34,7 +35,7 @@ const findReference = async (slug: string): Promise<RefRow | undefined> =>
     await pool.query<RefRow>(
       `SELECT id, reference_display_path AS display_path, reference_thumb_path AS thumb_path, reference_photo AS photo_url,
               reference_credit AS credit, reference_license AS license
-         FROM species WHERE ${SLUG} = $1 AND (reference_photo IS NOT NULL OR reference_display_path IS NOT NULL) LIMIT 1`,
+         FROM species WHERE ${SLUG} AND (reference_photo IS NOT NULL OR reference_display_path IS NOT NULL) LIMIT 1`,
       [slug],
     )
   ).rows[0];
@@ -212,7 +213,7 @@ export async function phoneLibraryRoutes(fastify: FastifyInstance): Promise<void
           description: string | null;
           description_credit: string | null;
           summary_notes: Notes | null;
-        }>(`SELECT id, description, description_credit, summary_notes FROM species WHERE ${SLUG} = $1 LIMIT 1`, [
+        }>(`SELECT id, description, description_credit, summary_notes FROM species WHERE ${SLUG} LIMIT 1`, [
           request.params.id,
         ])
       ).rows[0];
