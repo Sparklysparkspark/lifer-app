@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDfMountPath } from "./volumeIdentity.js";
+import { parseDfMountPath, parseFindmntRaw } from "./volumeIdentity.js";
 
 describe("parseDfMountPath", () => {
   it("returns a plain mount path", () => {
@@ -21,5 +21,16 @@ describe("parseDfMountPath", () => {
 
   it("falls back to / on unexpected output", () => {
     expect(parseDfMountPath("garbage")).toBe("/");
+  });
+});
+
+describe("parseFindmntRaw", () => {
+  it("decodes the escapes findmnt puts in a mount path", () => {
+    const out = "/ 1111-aaaa\n/proc \n/media/u/My\\x20Passport 2222-bbbb\n/media/u/Caf\\xc3\\xa9 3333-cccc\n";
+    expect(parseFindmntRaw(out)).toEqual([
+      { mountPath: "/", platformVolumeId: "1111-aaaa" },
+      { mountPath: "/media/u/My Passport", platformVolumeId: "2222-bbbb" },
+      { mountPath: "/media/u/Café", platformVolumeId: "3333-cccc" },
+    ]);
   });
 });

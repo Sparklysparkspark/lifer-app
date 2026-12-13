@@ -85,12 +85,20 @@ async function linuxVolumeId(mountPath: string): Promise<string | null> {
 async function linuxListMountedVolumes(): Promise<MountedVolume[]> {
   // Raw, no header. Pseudo-filesystems (tmpfs, proc) report an empty UUID and are filtered out.
   const output = await run("findmnt", ["-rno", "TARGET,UUID"]);
-  if (!output) return [];
+  return output ? parseFindmntRaw(output) : [];
+}
+
+/** `findmnt -r` output: a space between fields, and `\x20`-style escapes for a space inside one. */
+export function parseFindmntRaw(output: string): MountedVolume[] {
   const volumes: MountedVolume[] = [];
   for (const line of output.trim().split("\n")) {
     const spaceIndex = line.lastIndexOf(" ");
     if (spaceIndex === -1) continue;
-    const mountPath = line.slice(0, spaceIndex).trim();
+    const mountPath = line
+      .slice(0, spaceIndex)
+      .trim()
+      // A run of escapes at once, so a multi-byte UTF-8 character decodes whole.
+      .replace(/(?:\\x[0-9a-fA-F]{2})+/g, (run) => Buffer.from(run.replace(/\\x/g, ""), "hex").toString("utf8"));
     const platformVolumeId = line.slice(spaceIndex + 1).trim();
     if (mountPath && platformVolumeId) volumes.push({ mountPath, platformVolumeId });
   }
