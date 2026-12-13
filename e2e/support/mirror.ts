@@ -143,6 +143,8 @@ export async function startMirror(opts: {
   server.on("connect", (req, socket) => {
     blockedRequests.push(`CONNECT ${req.url}`);
     opts.log(`[e2e mirror] blocked outbound request: CONNECT ${req.url}`);
+    // A client that drops the refused tunnel must not crash the mirror.
+    socket.on("error", () => {});
     socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
   });
 

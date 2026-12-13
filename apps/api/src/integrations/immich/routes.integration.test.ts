@@ -258,9 +258,17 @@ describe.skipIf(!url)("immich routes", () => {
   it("follows a manual sync with another when albums are chosen during it, and refuses a second manual one", async () => {
     const { requestSync } = await import("./sync.js");
     const before = albumReads();
+    // Hold the first sync at its first Immich call, so it is still running when the second asks.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    vi.mocked(fetch).mockImplementationOnce(async (input, init) => {
+      await held;
+      return fakeImmich(input as string, init);
+    });
     expect((await call("POST", "/immich/sync")).statusCode).toBe(202);
     expect((await call("POST", "/immich/sync")).statusCode).toBe(409);
     requestSync(USER);
+    release();
     await settle();
     expect(albumReads()).toBe(before + 2);
   });
