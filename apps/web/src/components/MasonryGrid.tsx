@@ -172,9 +172,10 @@ export default function MasonryGrid<T>({
     if (focused >= 0 && (focused < first || focused > last)) {
       mounted.splice(focused < first ? 0 : mounted.length, 0, focused);
     }
-    // Unmounted rows between mounted ones collapse into one spacer of their exact height.
+    // Unmounted rows between mounted ones collapse into one spacer of their exact height, keyed by
+    // the rows it covers: a reused spacer could keep its old height for a render and jump the page.
     const spacer = (a: number, b: number) => (
-      <div key={`spacer-${a}`} aria-hidden style={{ height: tops[b] + heights[b] - tops[a] }} />
+      <div key={`spacer-${a}-${b}`} aria-hidden style={{ height: tops[b] + heights[b] - tops[a] }} />
     );
     const children: ReactNode[] = [];
     let prev = -1;
