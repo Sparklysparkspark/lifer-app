@@ -82,6 +82,22 @@ export async function withCullMarks(
   });
 }
 
+const HASH_CONCURRENCY = 4;
+
+/** Candidates grouped by content hash. An unreadable file is left out rather than failing the scan. */
+async function hashCandidates(files: CandidateFile[], signal?: AbortSignal): Promise<Map<string, CandidateFile[]>> {
+  const hashes = await mapWithConcurrency(files, HASH_CONCURRENCY, (f) => {
+    signal?.throwIfAborted();
+    return computeContentHash(f.absolutePath).catch(() => null);
+  });
+  const byHash = new Map<string, CandidateFile[]>();
+  files.forEach((f, i) => {
+    const h = hashes[i];
+    if (h) byHash.set(h, [...(byHash.get(h) ?? []), f]);
+  });
+  return byHash;
+}
+
 /** Reconciles every original linked to this trip with what's on disk. `candidates` is the full
  *  file listing, searched by content hash for moved files. */
 async function matchAgainstKnownOriginals(
@@ -106,6 +122,8 @@ async function matchAgainstKnownOriginals(
   let markedStale = 0;
   let collisions = 0;
   const claimedAbsolutePaths = new Set<string>();
+  // Hashed once, on the first missing original; files claimed later are filtered out per lookup.
+  let byHash: Map<string, CandidateFile[]> | undefined;
 
   for (const original of knownRes.rows) {
     signal?.throwIfAborted();
@@ -116,9 +134,13 @@ async function matchAgainstKnownOriginals(
     }
 
     // Missing at its ref: look for it by content hash among files not yet claimed in this pass.
-    const unclaimed = candidates.filter((c) => !claimedAbsolutePaths.has(c.absolutePath));
-    const unclaimedHashes = await Promise.all(unclaimed.map((c) => computeContentHash(c.absolutePath)));
-    const hashMatches = unclaimed.filter((_, i) => unclaimedHashes[i] === original.content_hash);
+    byHash ??= await hashCandidates(
+      candidates.filter((c) => !claimedAbsolutePaths.has(c.absolutePath)),
+      signal,
+    );
+    const hashMatches = (byHash.get(original.content_hash) ?? []).filter(
+      (c) => !claimedAbsolutePaths.has(c.absolutePath),
+    );
 
     if (hashMatches.length === 1) {
       // Only the DB record changes; the file itself is never touched.
@@ -176,7 +198,10 @@ async function autoRecoverFromIndex(
     }
     try {
       // The trip index has no region to offer.
-      await importTripFile(tripId, userId, speciesId, file.absolutePath, sourceFolder, file.relativePath, null);
+      // Every file here is a sorted copy Lifer made in the destination, RAW included.
+      await importTripFile(tripId, userId, speciesId, file.absolutePath, sourceFolder, file.relativePath, null, true, {
+        managedRaw: true,
+      });
       recovered++;
     } catch {
       // Failed recovery (e.g. a corrupt file) falls back to manual review.

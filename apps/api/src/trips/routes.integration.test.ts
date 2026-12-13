@@ -2,7 +2,16 @@
 //   TEST_DATABASE_URL=postgres://lifer:lifer@127.0.0.1:55470/lifer npx vitest run trips/routes
 // Request validation on the trip routes: malformed input is refused before a handler runs, a
 // malformed trip id answers 404 like an unknown one, and the requests the web app sends still work.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -251,6 +260,37 @@ describe.skipIf(!url)("trip route validation", () => {
         [rawCapture, "raw"],
       ].sort(),
     );
+  });
+
+  it("relinks moved photos by content, skipping a file it can't read", async () => {
+    const folder = path.join(dataDir, "Renamed");
+    const dest = path.join(folder, "Wildlife");
+    mkdirSync(path.join(dest, "New name"), { recursive: true });
+    const id = (await call("POST", "/api/trips", { name: "Renamed", sourceFolder: folder })).json().id;
+    for (const name of ["a", "b"]) {
+      const moved = path.join(dest, "New name", `${name}.jpg`);
+      writeFileSync(moved, `trip-renamed-${name}`);
+      const capture = (
+        await db.query<{ id: string }>(
+          `INSERT INTO captures (user_id, species_id, fingerprint, trip_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+          [OWNER, SPECIES, `trip-renamed-${name}`, id],
+        )
+      ).rows[0].id;
+      await db.query(
+        `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+         VALUES ($1, 'jpeg', 'path', $2, true, encode(sha256($3::bytea), 'hex'), 1)`,
+        [capture, path.join(dest, "Old name", `${name}.jpg`), `trip-renamed-${name}`],
+      );
+    }
+    const locked = path.join(dest, "New name", "locked.jpg");
+    writeFileSync(locked, "x");
+    chmodSync(locked, 0);
+    try {
+      const { scanTrip } = await import("./scan.js");
+      expect(await scanTrip(id, OWNER, folder, dest)).toMatchObject({ relinked: 2, markedStale: 0 });
+    } finally {
+      chmodSync(locked, 0o644);
+    }
   });
 
   it("updates a trip the way the web app does, refusing an unknown layout or extra field", async () => {
