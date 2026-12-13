@@ -7,6 +7,7 @@ import { readFile as fsReadFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { Type, type TSchema } from "typebox";
 import { pool } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { IdParams, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import {
@@ -530,20 +531,22 @@ export async function speciesDetailRoutes(fastify: FastifyInstance): Promise<voi
     const res = await pool.query<{
       id: string;
       taken_at: string | null;
+      local_at: string | null;
       region_id: string | null;
       camera_model: string | null;
       lens: string | null;
       kind: string | null;
       region_name: string | null;
     }>(
-      `SELECT c.id, c.taken_at, c.region_id, c.camera_model, c.lens, p.kind, reg.name AS region_name
+      `SELECT c.id, c.taken_at, ${takenAtLocal("c")} AS local_at, c.region_id, c.camera_model, c.lens, p.kind, reg.name AS region_name
        FROM captures c LEFT JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN regions reg ON reg.id = c.region_id
        WHERE c.species_id = $1 AND c.user_id = $2`,
       [request.params.id, request.user!.id],
     );
     const encounters = clusterIntoEncounters(res.rows.map((r) => ({ id: r.id, takenAt: r.taken_at })));
-    const takenDates = res.rows.map((r) => r.taken_at).filter((t): t is string => t !== null);
+    // The camera's clock: the dates are shown as the camera showed them.
+    const takenDates = res.rows.map((r) => r.local_at).filter((t): t is string => t !== null);
     // Videos are counted apart from photos (kind lives on photos, migration 230).
     const videoCount = res.rows.filter((r) => r.kind === "video").length;
     const audioCount = res.rows.filter((r) => r.kind === "audio").length;

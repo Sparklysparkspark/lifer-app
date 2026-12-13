@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { Nullable, Ok, Open, Uuid, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
 import { createJob, type JobContext } from "../lib/job.js";
 import { resolveOriginalPath } from "../storageVolumes/resolve.js";
@@ -539,6 +540,7 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
         scientific_name: string;
         common_name: string | null;
         taken_at: string | null;
+        local_at: string | null;
         current_photo_id: string | null;
         has_location: boolean;
         matched: boolean;
@@ -551,7 +553,7 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
         lens: string | null;
         passes: boolean;
       }>(
-        `SELECT c.id, c.species_id, s.scientific_name, s.common_name, c.taken_at, c.current_photo_id,
+        `SELECT c.id, c.species_id, s.scientific_name, s.common_name, c.taken_at, ${takenAtLocal("c")} AS local_at, c.current_photo_id,
               (c.lat IS NOT NULL AND c.lon IS NOT NULL) AS has_location, (s.inat_taxon_id IS NOT NULL) AS matched,
               s.taxon_class, c.location_label, rg.name AS region_name,
               c.lat, c.lon, c.camera_model, c.lens, ${passes} AS passes
@@ -570,6 +572,7 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
         id: r.id,
         speciesId: r.species_id,
         takenAt: r.taken_at,
+        localAt: r.local_at,
         ...clusterFields(r),
       }));
       const all = clusterForImport(captures);
@@ -1276,7 +1279,8 @@ async function describeMatches(userId: string, list: Match[]) {
     scientific_name: string;
     taken_at: Date | null;
   }>(
-    `SELECT c.id, c.current_photo_id, c.species_id, s.common_name, s.scientific_name, c.taken_at
+    `SELECT c.id, c.current_photo_id, c.species_id, s.common_name, s.scientific_name,
+            ${takenAtLocal("c")} AS taken_at
      FROM captures c JOIN species s ON s.id = c.species_id
      WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])
        AND NOT EXISTS (SELECT 1 FROM capture_inaturalist_observations o WHERE o.capture_id = c.id)`,
@@ -1297,6 +1301,7 @@ async function describeMatches(userId: string, list: Match[]) {
         speciesId: c.species_id,
         commonName: c.common_name,
         scientificName: c.scientific_name,
+        // The camera's clock, shown as is.
         takenAt: c.taken_at ? new Date(c.taken_at).toISOString() : null,
         observationId: m.observationId,
         observationUrl: `https://www.inaturalist.org/observations/${m.observationId}`,

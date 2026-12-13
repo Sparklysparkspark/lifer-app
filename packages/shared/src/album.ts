@@ -13,6 +13,8 @@ export interface AlbumPhoto {
   speciesId?: string;
   // Owner view: for the date and rating sorts.
   takenAt?: string | null;
+  /** takenAt is a true instant; otherwise the camera's clock stored as UTC. */
+  takenAtZoned?: boolean | null;
   qualityRating?: number | null;
   // Owner view, or a share whose owner enabled show_metadata.
   cameraModel?: string | null;

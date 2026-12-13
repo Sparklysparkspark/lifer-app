@@ -192,8 +192,8 @@ export const SpeciesEncounters = Open({
   locations: NamedCount,
   cameras: NamedCount,
   lenses: NamedCount,
-  firstPhotographedAt: Nullable(DateTime({ description: "Earliest capture time, or null" })),
-  lastPhotographedAt: Nullable(DateTime({ description: "Latest capture time, or null" })),
+  firstPhotographedAt: Nullable(DateTime({ description: "Earliest capture time, the camera's clock as UTC, or null" })),
+  lastPhotographedAt: Nullable(DateTime({ description: "Latest capture time, the camera's clock as UTC, or null" })),
 });
 
 export const SpeciesSequences = Open({

@@ -703,6 +703,7 @@ function AlbumDetail() {
                       photoId: item.photoId,
                       name: speciesName(item),
                       takenAt: item.takenAt,
+                      takenAtZoned: item.takenAtZoned,
                       detail: [item.cameraModel, item.lens].filter(Boolean).join(" · "),
                       rating: item.qualityRating ?? null,
                     },

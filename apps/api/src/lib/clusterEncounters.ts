@@ -5,6 +5,8 @@ import { splitSessions } from "@lifer/shared";
 export interface ClusterableCapture {
   id: string;
   takenAt: string | null;
+  /** The camera's clock (takenAt moved by the photo's zone), for the earliest and latest shown. */
+  localAt?: string | null;
 }
 
 export interface Encounter {
@@ -25,7 +27,7 @@ export function clusterIntoEncounters(captures: ClusterableCapture[]): Encounter
 }
 
 function toEncounter(captures: ClusterableCapture[]): Encounter {
-  const times = captures.map((c) => c.takenAt).filter((t): t is string => t !== null);
+  const times = captures.map((c) => c.localAt ?? c.takenAt).filter((t): t is string => t != null);
   return {
     captureIds: captures.map((c) => c.id),
     earliestTakenAt: times.length ? times.reduce((a, b) => (a < b ? a : b)) : null,

@@ -46694,6 +46694,8 @@ export interface paths {
                 };
                 /** @description Smart tag term ids rejected */
                 smartTagsRejected?: string[];
+                takenAtZoned?: boolean | null;
+                takenAtOffsetMinutes?: number | null;
                 /** Format: date-time */
                 updatedAt: string;
                 photo: {
@@ -47258,6 +47260,8 @@ export interface paths {
               };
               /** @description Smart tag term ids rejected */
               smartTagsRejected?: string[];
+              takenAtZoned?: boolean | null;
+              takenAtOffsetMinutes?: number | null;
               baseUpdatedAt: string | null;
             }[];
             albums?: {
@@ -47456,6 +47460,8 @@ export interface paths {
                       };
                       /** @description Smart tag term ids rejected */
                       smartTagsRejected?: string[];
+                      takenAtZoned?: boolean | null;
+                      takenAtOffsetMinutes?: number | null;
                       /** Format: date-time */
                       updatedAt: string;
                       photo: {

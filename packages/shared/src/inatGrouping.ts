@@ -7,6 +7,8 @@ export interface ClusterableCapture {
   id: string;
   speciesId: string;
   takenAt: string | null;
+  /** The camera's clock (takenAt moved by the photo's zone), for the earliest and latest shown. */
+  localAt?: string | null;
   lat?: number | null;
   lon?: number | null;
   cameraModel?: string | null;
@@ -70,7 +72,7 @@ export function clusterForImport(captures: ClusterableCapture[]): ObservationClu
 }
 
 function toCluster(speciesId: string, captures: ClusterableCapture[]): ObservationCluster {
-  const times = captures.map((c) => c.takenAt).filter((t): t is string => t !== null);
+  const times = captures.map((c) => c.localAt ?? c.takenAt).filter((t): t is string => t != null);
   return {
     speciesId,
     captureIds: captures.map((c) => c.id),

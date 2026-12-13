@@ -4,6 +4,7 @@
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
+import { takenAtLocal } from "../captures/takenAtLocal.js";
 import {
   DateTime,
   IdParams,
@@ -76,7 +77,8 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
       const userId = request.user!.id;
       if (!(await ownsTrip(request.params.id, userId))) return reply.code(404).send({ error: "Trip not found" });
       const res = await pool.query(
-        `SELECT c.id, c.current_photo_id, c.taken_at, s.scientific_name, s.common_name
+        // The camera's clock, shown as is.
+        `SELECT c.id, c.current_photo_id, ${takenAtLocal("c")} AS local_at, s.scientific_name, s.common_name
            FROM trips t
            JOIN captures c ON ${DURING_TRIP}
            JOIN species s ON s.id = c.species_id
@@ -88,7 +90,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
         items: res.rows.map((r) => ({
           captureId: r.id,
           photoId: r.current_photo_id,
-          takenAt: r.taken_at,
+          takenAt: r.local_at,
           scientificName: r.scientific_name,
           commonName: r.common_name,
         })),
