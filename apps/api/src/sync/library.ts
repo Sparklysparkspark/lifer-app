@@ -355,16 +355,16 @@ export const fieldParams = (fields: Field[], item: object) =>
     return f.type === "jsonb" && v !== null ? JSON.stringify(v) : v;
   });
 
-/** A pushed spot whose name another spot here already uses (case-insensitive) gets " (2)", " (3)"
- *  and so on; the sender picks the new name up from the feed. */
-async function withFreeSpotName(db: Db, userId: string, spot: PushedSpot): Promise<PushedSpot> {
-  for (let n = 1; ; n++) {
-    const name = n === 1 ? spot.name : `${spot.name.slice(0, 490)} (${n})`;
+/** A spot whose name another spot here already uses (case-insensitive) gets " (2)", " (3)" and so
+ *  on (`from` skips the bare name); the sender picks the new name up from the feed. */
+export async function freeSpotName(db: Db, userId: string, id: string, wanted: string, from = 1): Promise<string> {
+  for (let n = from; ; n++) {
+    const name = n === 1 ? wanted : `${wanted.slice(0, 490)} (${n})`;
     const taken = await db.query(
       "SELECT 1 FROM saved_spots WHERE user_id = $1 AND lower(name) = lower($2) AND id <> $3::uuid",
-      [userId, name, spot.id],
+      [userId, name, id],
     );
-    if (taken.rowCount === 0) return { ...spot, name };
+    if (taken.rowCount === 0) return name;
   }
 }
 
@@ -384,7 +384,10 @@ export async function applyPushedRows(
   const params = fields.map((f, i) => fieldParam(f, i + 4));
   const sets = fields.map((f, i) => `${f.column} = ${params[i]}`).join(", ");
   for (const pushed of items) {
-    const item = name === "savedSpots" ? await withFreeSpotName(db, userId, pushed as PushedSpot) : pushed;
+    const item =
+      name === "savedSpots"
+        ? { ...pushed, name: await freeSpotName(db, userId, pushed.id, (pushed as PushedSpot).name) }
+        : pushed;
     const values = fieldParams(fields, item);
     const res = await db.query<{ updated_at: string }>(
       `INSERT INTO ${table} (user_id, id, ${fields.map((f) => f.column).join(", ")})

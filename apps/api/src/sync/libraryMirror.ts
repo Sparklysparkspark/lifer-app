@@ -16,6 +16,7 @@ import {
   fieldParams,
   fieldValues,
   FIRST_LIBRARY_CURSOR,
+  freeSpotName,
   HiddenTermPageSchema,
   KeptPageSchema,
   MemberPageSchema,
@@ -82,6 +83,20 @@ export async function applyRows(
   const sets = fields.map((f, i) => `${f.column} = ${params[i]}`).join(", ");
   let written = 0;
   for (const item of items) {
+    if (name === "saved_spots") {
+      // Names are unique per user: a different spot here holding this name moves aside, and the
+      // rename is then due to push like any edit.
+      const { name: wanted } = item as SpotChange;
+      const holder = await db.query<{ id: string; name: string }>(
+        "SELECT id, name FROM saved_spots WHERE user_id = $1 AND lower(name) = lower($2) AND id <> $3::uuid",
+        [userId, wanted, item.id],
+      );
+      for (const h of holder.rows)
+        await db.query("UPDATE saved_spots SET name = $2 WHERE id = $1", [
+          h.id,
+          await freeSpotName(db, userId, h.id, h.name, 2),
+        ]);
+    }
     const res = await db.query(
       `INSERT INTO ${name} (user_id, id, ${fields.map((f) => f.column).join(", ")}, pushed_at, remote_updated_at)
        SELECT $1::uuid, $2::uuid, ${params.join(", ")}, now(), $3::timestamptz

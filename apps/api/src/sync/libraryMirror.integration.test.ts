@@ -152,6 +152,25 @@ describe.skipIf(!url)("library mirror", () => {
     expect((await row(`SELECT name FROM saved_spots WHERE id = $1`, [SPOT])).name).toBe("Pond 2");
   });
 
+  it("pulls a server spot whose name a different spot here holds, moving the local one aside to push", async () => {
+    const LOCAL = "a1b2c3d4-0000-4000-8000-0000000000e2";
+    const SERVER = "a1b2c3d4-0000-4000-8000-0000000000e3";
+    await db.query(
+      `INSERT INTO saved_spots (id, user_id, name, lat, lon, pushed_at, updated_at) VALUES ($1, $2, 'home', 1, 1, now() - interval '1 day', now() - interval '1 day')`,
+      [LOCAL, USER],
+    );
+    const before = await lib.unpushedLibraryCount(USER);
+    const spot = { id: SERVER, name: "Home", lat: 2, lon: 2, regionId: null, geoprivacy: "open" };
+    expect(
+      await lib.applyRows(db, USER, "saved_spots", [{ ...spot, updatedAt: "2026-07-04T00:00:00.000000Z" } as never]),
+    ).toBe(1);
+    expect((await row(`SELECT name FROM saved_spots WHERE id = $1`, [SERVER])).name).toBe("Home");
+    expect((await row(`SELECT name FROM saved_spots WHERE id = $1`, [LOCAL])).name).toBe("home (2)");
+    expect(await lib.unpushedLibraryCount(USER)).toBe(before + 1);
+    await db.query(`DELETE FROM saved_spots WHERE id = ANY($1::uuid[])`, [[LOCAL, SERVER]]);
+    await db.query(`DELETE FROM sync_tombstones WHERE user_id = $1`, [USER]);
+  });
+
   it("takes the server's copy on a conflict and drops a row the server deleted", async () => {
     await db.query(`UPDATE albums SET name = 'Edited again' WHERE id = $1`, [ALBUM]);
     await db.query(`UPDATE trips SET name = 'Trip edited' WHERE id = $1`, [TRIP]);
