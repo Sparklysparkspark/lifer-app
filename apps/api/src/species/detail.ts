@@ -156,10 +156,17 @@ export async function speciesDetailRoutes(fastify: FastifyInstance): Promise<voi
       const liveCallsAllowed = (packCoverageRes.rowCount ?? 0) === 0;
 
       if (!species.enriched_at && liveCallsAllowed) {
-        // A full enrichment includes the gallery, so gallery_backfilled_at is set right away.
-        const enrichment = await enrichSpecies(species);
-        await persistEnrichment(id, enrichment);
-        await pool.query(`UPDATE species SET gallery_backfilled_at = now() WHERE id = $1`, [id]);
+        // Offline or failing, the page still serves what's installed.
+        const enrichment = await enrichSpecies(species).catch((err) => {
+          log.warn({ err, speciesId: id }, "Couldn't enrich this species");
+          return null;
+        });
+        // Nothing read (a failed lookup looks the same as no taxon) stays unstamped, so a later view retries.
+        if (enrichment && (enrichment.descriptionChecked || enrichment.referencePhoto)) {
+          await persistEnrichment(id, enrichment);
+          // A full enrichment includes the gallery, so gallery_backfilled_at is set right away.
+          await pool.query(`UPDATE species SET gallery_backfilled_at = now() WHERE id = $1`, [id]);
+        }
         speciesRes = await pool.query(
           `SELECT s.*, t.*, r.tier, r.composite
            FROM species s

@@ -22,6 +22,12 @@ vi.mock("../auth/session.js", () => {
   return { requireAuth: asUser, requireScope: () => asUser };
 });
 
+const enrichSpecies = vi.hoisted(() => vi.fn());
+vi.mock("@lifer/core/species/lazyEnrich.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  enrichSpecies,
+}));
+
 // Every string that looks like a filesystem path, with the key it sits under.
 function absolutePaths(value: unknown, key = ""): Array<{ key: string; value: string }> {
   if (typeof value === "string") return value.startsWith("/") && !value.startsWith("/api/") ? [{ key, value }] : [];
@@ -115,6 +121,41 @@ describe.skipIf(!url)("GET /species/:id", () => {
     expect(body.species.reference_photo_url).toMatch(/^\/api\/species\/.+\/reference-photo\/display/);
     expect(body.referencePhotos[0].photo_url).toMatch(/^\/api\/species\/reference-gallery-photo\//);
     expect(body.captures[0].photo_id).toEqual(expect.any(String));
+  });
+
+  it("serves an unenriched species when its lookup fails, and leaves it to retry", async () => {
+    const FRESH = "ffffffff-0000-4000-8000-000000000630";
+    await db.query(`DELETE FROM species WHERE id = $1`, [FRESH]);
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, taxon_class) VALUES ($1, 916130, 'Ardea novatestis', 'aves')`,
+      [FRESH],
+    );
+    const stamped = async () =>
+      (await db.query(`SELECT enriched_at, gallery_backfilled_at FROM species WHERE id = $1`, [FRESH])).rows[0];
+    try {
+      enrichSpecies.mockRejectedValueOnce(new Error("offline"));
+      expect((await app.inject({ method: "GET", url: `/api/species/${FRESH}` })).statusCode).toBe(200);
+      expect(await stamped()).toEqual({ enriched_at: null, gallery_backfilled_at: null });
+
+      // A failed iNaturalist answer reads nothing: no photo, no text.
+      enrichSpecies.mockResolvedValueOnce({
+        referencePhoto: null,
+        referenceCredit: null,
+        referenceLicense: null,
+        referenceDisplayPath: null,
+        referenceThumbPath: null,
+        description: null,
+        descriptionCredit: null,
+        descriptionSourceUrl: null,
+        habitatDescription: null,
+        descriptionChecked: false,
+        gallery: [],
+      });
+      expect((await app.inject({ method: "GET", url: `/api/species/${FRESH}` })).statusCode).toBe(200);
+      expect(await stamped()).toEqual({ enriched_at: null, gallery_backfilled_at: null });
+    } finally {
+      await db.query(`DELETE FROM species WHERE id = $1`, [FRESH]);
+    }
   });
 
   // Typed fields keep the shapes the web app reads: numeric columns as text, times as ISO text.
