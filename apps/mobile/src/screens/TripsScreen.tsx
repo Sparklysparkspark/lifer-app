@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
+import { localIsoDate } from "@lifer/shared";
 import { useLocal } from "../app/AppContext";
 import { rangeText } from "../format/dates";
 import { useTripBarInset } from "../navigation/clearance";
@@ -18,12 +19,10 @@ import { CoverCard, EmptyState, ProgressBar, Tap } from "../ui";
 import { CARD_MIN } from "../ui/sizeClass";
 import { useSizeClass } from "../ui/useSizeClass";
 
-const today = () => new Date().toISOString().slice(0, 10);
-
 function dayOf(trip: TripRow): { day: number; of: number | null } | null {
   if (!trip.startDate) return null;
   const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
-  const day = Math.floor((ms(today()) - ms(trip.startDate)) / 86_400_000) + 1;
+  const day = Math.floor((ms(localIsoDate()) - ms(trip.startDate)) / 86_400_000) + 1;
   return {
     day: Math.max(1, day),
     of: trip.endDate ? Math.floor((ms(trip.endDate) - ms(trip.startDate)) / 86_400_000) + 1 : null,
@@ -233,7 +232,7 @@ export function TripsScreen({ header }: { header?: ReactNode } = {}) {
   });
 
   const { data } = useLocal(async (db) => {
-    const trips = await listTrips(db, today());
+    const trips = await listTrips(db, localIsoDate());
     const active = trips.find((x) => x.active) ?? null;
     const regions = await listRegions(db);
     const tripKeys = active?.regionId ? await regionKeysByHubId(db, active.regionId) : [];
@@ -253,7 +252,7 @@ export function TripsScreen({ header }: { header?: ReactNode } = {}) {
     () => (data?.trips ?? []).filter((x) => !x.active && (!q || x.name.toLowerCase().includes(q))),
     [data, q],
   );
-  const upcoming = rest.filter((x) => x.startDate && x.startDate > today());
+  const upcoming = rest.filter((x) => x.startDate && x.startDate > localIsoDate());
   const past = rest.filter((x) => !upcoming.includes(x));
 
   const nothing = !!data && data.trips.length === 0;

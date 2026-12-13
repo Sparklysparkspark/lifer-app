@@ -4,6 +4,7 @@ import { createNativeBottomTabNavigator } from "@react-navigation/bottom-tabs/un
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from "@react-navigation/native-stack";
 import { unstable_getMaterialSymbolSourceAsync } from "expo-symbols";
 import { useTranslation } from "react-i18next";
+import { localIsoDate } from "@lifer/shared";
 import { useApp, useLocal } from "../app/AppContext";
 import { AlbumsScreen } from "../screens/AlbumsScreen";
 import { CollectionScreen } from "../screens/CollectionScreen";
@@ -21,8 +22,6 @@ import { useNav, type RootParams, type TabName } from "./types";
 
 const Tab = createNativeBottomTabNavigator();
 const Stack = createNativeStackNavigator<Pick<RootParams, "Photos"> & Record<`${TabName}Home`, undefined>>();
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Options every tab's stack shares: a large title that collapses, the canvas colour, the sage tint. */
 export function useStackOptions(): NativeStackNavigationOptions {
@@ -70,7 +69,7 @@ const STACKS: Record<TabName, () => React.JSX.Element> = {
 /** The active trip, with how far through its region's list the person is, for the bar above the tabs. */
 function useActiveTrip(): AccessoryTrip | null {
   const { data } = useLocal(async (db) => {
-    const trip = (await listTrips(db, today())).find((x) => x.active) ?? null;
+    const trip = (await listTrips(db, localIsoDate())).find((x) => x.active) ?? null;
     if (!trip) return null;
     const keys = trip.regionId ? await regionKeysByHubId(db, trip.regionId) : [];
     const progress = keys.length ? await regionProgress(db, keys[0]) : null;

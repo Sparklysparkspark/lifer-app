@@ -1,3 +1,4 @@
+import { isTripActive } from "@lifer/shared";
 import type { Db, Param } from "./db";
 import { FEATURED_SQL } from "./marks";
 
@@ -324,15 +325,6 @@ interface RawTrip {
   species: number;
 }
 
-/** A trip is active when forced on, or when today falls within its dates and it isn't forced off. */
-export function tripActive(
-  t: { startDate: string | null; endDate: string | null; override: number | null },
-  today: string,
-): boolean {
-  if (t.override != null) return !!t.override;
-  return !!t.startDate && t.startDate <= today && (!t.endDate || t.endDate >= today);
-}
-
 export async function listTrips(db: Db, today: string): Promise<TripRow[]> {
   const rows = await db.all<RawTrip>(
     `SELECT t.*, (SELECT count(*) FROM captures c WHERE c.trip_id = t.id AND c.photo_id IS NOT NULL) AS photos,
@@ -349,7 +341,14 @@ export async function listTrips(db: Db, today: string): Promise<TripRow[]> {
     local: !!r.local,
     photos: r.photos,
     species: r.species,
-    active: tripActive({ startDate: r.start_date, endDate: r.end_date, override: r.active_override }, today),
+    active: isTripActive(
+      {
+        startDate: r.start_date,
+        endDate: r.end_date,
+        activeOverride: r.active_override == null ? null : !!r.active_override,
+      },
+      today,
+    ),
   }));
 }
 

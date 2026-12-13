@@ -10,7 +10,8 @@ import {
   applyMembers,
   photosForSpecies,
   listTrips,
-  tripActive,
+  startLocalTrip,
+  endLocalTrip,
 } from "./library";
 import { regionProgress, removeRegion, saveRegion, targetsToFind } from "./regions";
 
@@ -165,11 +166,15 @@ describe("captures", () => {
 });
 
 describe("trips and regions", () => {
-  it("knows when a trip is active", () => {
-    expect(tripActive({ startDate: "2026-10-20", endDate: "2026-10-30", override: null }, "2026-10-25")).toBe(true);
-    expect(tripActive({ startDate: "2026-10-20", endDate: "2026-10-22", override: null }, "2026-10-25")).toBe(false);
-    expect(tripActive({ startDate: "2026-10-20", endDate: null, override: 0 }, "2026-10-25")).toBe(false);
-    expect(listTrips).toBeTypeOf("function");
+  it("knows when a trip is active", async () => {
+    const db = await migratedDb();
+    await startLocalTrip(db, "t", "Trip", null, "2026-10-20");
+    expect((await listTrips(db, "2026-10-19"))[0].active).toBe(true);
+    await endLocalTrip(db, "t", "2026-10-30");
+    expect((await listTrips(db, "2026-10-25"))[0].active).toBe(false);
+    await db.run("UPDATE trips SET active_override = NULL");
+    expect((await listTrips(db, "2026-10-25"))[0].active).toBe(true);
+    expect((await listTrips(db, "2026-10-31"))[0].active).toBe(false);
   });
 
   it("keeps a checklist, counts progress, lists targets, and removes it", async () => {

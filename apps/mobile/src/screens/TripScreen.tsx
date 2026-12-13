@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert, FlatList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import { localIsoDate } from "@lifer/shared";
 import { useApp, useLocal } from "../app/AppContext";
 import { useScopedPhotos } from "../collection/scopedPhotos";
 import { rangeText } from "../format/dates";
@@ -17,7 +18,6 @@ import { useTheme } from "../theme/useTheme";
 import { EmptyState, Icon, ListRow, ProgressBar, Segmented, PageTitle, TopScrim, type IconName } from "../ui";
 import { PART_LABEL } from "../labels";
 
-const today = () => new Date().toISOString().slice(0, 10);
 interface Row {
   scientificName: string;
   commonName: string | null;
@@ -39,7 +39,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
 
   const { data } = useLocal(
     async (db) => {
-      const trip = (await listTrips(db, today())).find((x) => x.id === id) ?? null;
+      const trip = (await listTrips(db, localIsoDate())).find((x) => x.id === id) ?? null;
       const keys = trip?.regionId ? await regionKeysByHubId(db, trip.regionId) : [];
       return {
         trip,
@@ -75,7 +75,7 @@ export function TripScreen({ route }: { route: { params: RootParams["Trip"] } })
                       {
                         text: t("trips.end"),
                         style: "destructive",
-                        onPress: () => void endLocalTrip(app.db, id, today()).then(app.bump),
+                        onPress: () => void endLocalTrip(app.db, id, localIsoDate()).then(app.bump),
                       },
                     ]),
                 } as const,

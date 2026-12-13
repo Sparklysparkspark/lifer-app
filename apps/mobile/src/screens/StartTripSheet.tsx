@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { NAME_MAX_LENGTH } from "@lifer/shared";
+import { localIsoDate, NAME_MAX_LENGTH } from "@lifer/shared";
 import { newLocalId } from "../app/actions";
 import { useApp, useLocal } from "../app/AppContext";
 import { useSheetHeader } from "../navigation/useHeader";
@@ -9,8 +9,6 @@ import { useNav } from "../navigation/types";
 import { startLocalTrip } from "../store/library";
 import { listRegions } from "../store/regions";
 import { Button, GroupHeader, InsetGroup, ListRow, Screen, TextField } from "../ui";
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Start a trip: a name and the region whose list it follows. Starting one turns on trip mode. */
 export function StartTripSheet() {
@@ -24,7 +22,13 @@ export function StartTripSheet() {
 
   async function start() {
     const id = newLocalId();
-    await startLocalTrip(app.db, id, name.trim() || t("trips.defaultName", { date: today() }), region, today());
+    await startLocalTrip(
+      app.db,
+      id,
+      name.trim() || t("trips.defaultName", { date: localIsoDate() }),
+      region,
+      localIsoDate(),
+    );
     app.bump();
     nav.goBack();
     setTimeout(() => nav.navigate("Trip", { id }), 350);

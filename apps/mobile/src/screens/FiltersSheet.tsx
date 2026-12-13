@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { TIER_ORDER } from "@lifer/shared";
+import { localIsoDate, TIER_ORDER } from "@lifer/shared";
 import { useLocal } from "../app/AppContext";
 import { activeFilterCount, galleryFilterCount, useCollectionView, type Show, type Trait } from "../collection/view";
 import { useHeader } from "../navigation/useHeader";
@@ -76,7 +76,7 @@ export function FiltersSheet({ route }: { route: { params: RootParams["Filters"]
   const { data: facets } = useLocal(async (db) => ({
     years: await photoYears(db),
     regions: gallery ? [] : await listRegions(db),
-    trips: scope === "gallery" ? await listTrips(db, new Date().toISOString().slice(0, 10)) : [],
+    trips: scope === "gallery" ? await listTrips(db, localIsoDate()) : [],
   }));
   const count = gallery ? galleryFilterCount(scoped ? v.photos : v.gallery) : activeFilterCount(v.view);
   useHeader({
