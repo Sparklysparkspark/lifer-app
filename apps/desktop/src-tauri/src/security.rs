@@ -166,10 +166,7 @@ pub(crate) fn grant_remote_capabilities(app: &AppHandle, cfg: &store::DesktopCon
             continue;
         }
         // Tauri panics on a pattern it can't parse, so check it first.
-        if origin
-            .parse::<tauri::utils::acl::RemoteUrlPattern>()
-            .is_err()
-        {
+        if origin.parse::<tauri::utils::url::UrlPattern>().is_err() {
             eprintln!("[lifer] skipping IPC grant for unparseable origin {origin:?}");
             continue;
         }
