@@ -1,6 +1,7 @@
 // Importing a folder again (knownFiles.ts): the batch lookup the Import page runs before uploading,
 // the memory of photos left out, and on the desktop the folders imported from.
 import { createReadStream } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
@@ -389,7 +390,11 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
         return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
       const px = request.query.size === "large" ? LARGE_PX : THUMB_PX;
       const embedded = DECODES_DIRECTLY.test(file) ? null : await extractEmbeddedPreview(file).catch(() => null);
-      const jpeg = await sharp(embedded ?? file, { ...originalSharpOptions(), failOn: "none" })
+      // libvips can't open a Windows path past 260 characters; Node can, so it reads that file.
+      const longPath = process.platform === "win32" && file.length >= 260;
+      const input = embedded ?? (longPath ? await readFile(file).catch(() => null) : file);
+      if (!input) return reply.code(404).send({ error: "No preview for that file" });
+      const jpeg = await sharp(input, { ...originalSharpOptions(), failOn: "none" })
         .rotate()
         .resize(px, px, { fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 75 })
