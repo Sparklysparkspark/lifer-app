@@ -19,7 +19,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pool } from "@lifer/core/db.js";
 import { PROVINCES_WITH_COUNTRY_SQL } from "@lifer/core/regions/regionTree.js";
-import { deleteListings, knownFeral, referenceListings } from "./remove-escapes.js";
+import { deleteListings } from "./compute-local-tiers.js";
+import { knownFeral, referenceListings } from "./remove-escapes.js";
 
 export const EBIRD_ONLY_MAX_RECORDS = 5;
 

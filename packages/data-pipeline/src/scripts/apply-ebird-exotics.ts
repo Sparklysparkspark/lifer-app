@@ -30,13 +30,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pool } from "@lifer/core/db.js";
 import { PROVINCES_WITH_COUNTRY_SQL, provinceIdsSql } from "@lifer/core/regions/regionTree.js";
-import {
-  deleteListings,
-  ESCAPE_MAX_RECORDS,
-  ESTABLISHED_MIN_RECORDS,
-  knownFeral,
-  referenceListings,
-} from "./remove-escapes.js";
+import { deleteListings } from "./compute-local-tiers.js";
+import { ESCAPE_MAX_RECORDS, ESTABLISHED_MIN_RECORDS, knownFeral, referenceListings } from "./remove-escapes.js";
 import { cachedEbirdRegions, exoticRegionCode } from "./fix-ebird-region-codes.js";
 import { requirePostgis } from "../pipeline/requirePostgis.js";
 import { ebirdGet, ebirdRequests } from "../regions/ebirdApi.js";

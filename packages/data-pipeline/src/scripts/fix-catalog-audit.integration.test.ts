@@ -76,6 +76,11 @@ beforeEach(async () => {
   await addSpecies("Testfixus successor");
   await addSpecies("Testfixus batus", { taxon_class: "mammalia" });
   for (const r of ["a", "a1", "b"]) await list(r, "Testfixus wrongus");
+  await client.query(
+    `INSERT INTO region_species_hotspots (region_id, species_id, centroid_lat, centroid_lon, point_count, bbox_diagonal_km)
+     VALUES ($1, $2, 0, 0, 1, 1)`,
+    [regions.a, ids["Testfixus wrongus"]],
+  );
   await list("a", "Testfixus splitus", "false, 0");
   await list("b", "Testfixus splitus", "false, 4");
   await list("a", "Testfixus successor");
@@ -131,6 +136,10 @@ describe("fix-catalog-audit passes", () => {
       ).rows.map((r) => r.name);
     // Only country ZZB keeps it; the province follows its country.
     expect(await listed("Testfixus wrongus")).toEqual(["Testland B"]);
+    const hotspots = await client.query(`SELECT 1 FROM region_species_hotspots WHERE species_id = $1`, [
+      ids["Testfixus wrongus"],
+    ]);
+    expect(hotspots.rows).toEqual([]);
     // Gone where the successor is listed and it has no records of its own; kept where it has some.
     expect(await listed("Testfixus splitus")).toEqual(["Testland B"]);
 

@@ -406,7 +406,9 @@ async function deleteRegionRows(
   params: unknown[],
 ): Promise<Array<{ region: string; rg: number | null }>> {
   const res = await client.query<{ region: string; rg: number | null }>(
-    `WITH gone AS (DELETE FROM region_species rs WHERE rs.species_id = $1 AND ${whereSql} RETURNING rs.region_id, rs.inat_rg_count)
+    `WITH gone AS (DELETE FROM region_species rs WHERE rs.species_id = $1 AND ${whereSql} RETURNING rs.region_id, rs.inat_rg_count),
+     -- No foreign key cascades from a listing to its hotspots.
+     hotspots AS (DELETE FROM region_species_hotspots h USING gone g WHERE h.region_id = g.region_id AND h.species_id = $1)
      SELECT r.name AS region, g.inat_rg_count AS rg FROM gone g JOIN regions r ON r.id = g.region_id ORDER BY 1`,
     [speciesId, ...params],
   );

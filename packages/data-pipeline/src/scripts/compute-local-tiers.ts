@@ -28,6 +28,7 @@ import { domesticSpeciesIn } from "../regions/domesticHere.js";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import type { Pool, PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import { cachedPlaceCounts } from "../regions/inatChecklist.js";
 import { cachedEbirdCodes } from "./add-new-species-to-checklists.js";
@@ -403,18 +404,7 @@ export async function removeUnconfirmed(
   }
   res.rows.length = 0;
   res.rows.push(...rows);
-  if (apply && res.rows.length > 0) {
-    await pool.query(
-      `DELETE FROM region_species rs USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
-       WHERE rs.region_id = v.region_id AND rs.species_id = v.species_id`,
-      [res.rows.map((r) => r.region_id), res.rows.map((r) => r.species_id)],
-    );
-    await pool.query(
-      `DELETE FROM region_species_hotspots h USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
-       WHERE h.region_id = v.region_id AND h.species_id = v.species_id`,
-      [res.rows.map((r) => r.region_id), res.rows.map((r) => r.species_id)],
-    );
-  }
+  if (apply) await deleteListings(pool, res.rows);
   return res.rows.map((r) => ({ region: r.region, species: r.species }));
 }
 
@@ -915,31 +905,23 @@ export async function removeNeverPhotographedHere(
     }
     return elsewhere >= NEVER_HERE_MIN_PHOTOS_ELSEWHERE;
   });
-  if (apply && found.length > 0) {
-    const args = [found.map((r) => r.region_id), found.map((r) => r.species_id)];
-    await pool.query(
-      `DELETE FROM region_species rs USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
-       WHERE rs.region_id = v.region_id AND rs.species_id = v.species_id`,
-      args,
-    );
-    await pool.query(
-      `DELETE FROM region_species_hotspots h USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
-       WHERE h.region_id = v.region_id AND h.species_id = v.species_id`,
-      args,
-    );
-  }
+  if (apply) await deleteListings(pool, found);
   return found.map((r) => ({ region: r.region, species: r.species }));
 }
 
-async function deleteRows(rows: Array<{ region_id: string; species_id: string }>): Promise<void> {
+/** Deletes listings and their hotspots, which no foreign key cascades to. */
+export async function deleteListings(
+  db: Pool | PoolClient,
+  rows: Array<{ region_id: string; species_id: string }>,
+): Promise<void> {
   if (rows.length === 0) return;
   const args = [rows.map((r) => r.region_id), rows.map((r) => r.species_id)];
-  await pool.query(
+  await db.query(
     `DELETE FROM region_species rs USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
      WHERE rs.region_id = v.region_id AND rs.species_id = v.species_id`,
     args,
   );
-  await pool.query(
+  await db.query(
     `DELETE FROM region_species_hotspots h USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
      WHERE h.region_id = v.region_id AND h.species_id = v.species_id`,
     args,
@@ -990,7 +972,7 @@ export async function removeBirdsEbirdNeverHad(
       !confirmed.has(`${r.region_id}|${r.species_id}`) &&
       (!r.ebird_code || !(lists.get(r.region_id) ?? countryList).has(r.ebird_code)),
   );
-  if (apply) await deleteRows(found);
+  if (apply) await deleteListings(pool, found);
   return found.map((r) => ({ region: names.get(r.region_id) ?? "", species: r.species }));
 }
 
@@ -1044,7 +1026,7 @@ export async function removeExtinct(
      WHERE rs.region_id = ANY($1) AND t.fully_extinct AND NOT ${RECORDED_ALIVE_SQL("$2")}`,
     [regionIdsOf(country), country.provinces.map((p) => p.id)],
   );
-  if (apply) await deleteRows(res.rows);
+  if (apply) await deleteListings(pool, res.rows);
   return res.rows.map(({ region, species }) => ({ region, species }));
 }
 
@@ -1061,7 +1043,7 @@ export async function removeNeverListed(
      WHERE rs.region_id = ANY($1) AND s.scientific_name = ANY($2)`,
     [regionIdsOf(country), NEVER_LISTED_SPECIES],
   );
-  if (apply) await deleteRows(res.rows);
+  if (apply) await deleteListings(pool, res.rows);
   return res.rows.map(({ region, species }) => ({ region, species }));
 }
 

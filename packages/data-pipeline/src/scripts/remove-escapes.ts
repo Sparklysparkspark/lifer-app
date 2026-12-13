@@ -40,7 +40,7 @@ import {
 import { fileURLToPath } from "node:url";
 import type { Pool, PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
-import { refreshInatInputs } from "./compute-local-tiers.js";
+import { deleteListings, refreshInatInputs } from "./compute-local-tiers.js";
 import { requirePostgis } from "../pipeline/requirePostgis.js";
 
 export const ESCAPE_MAX_RECORDS = 5;
@@ -155,24 +155,6 @@ export async function referenceListings(client: Pool | PoolClient, file: string)
       console.warn(`[${file}] matches no region or species: ${e.species} in ${e.region}, ${e.country}`);
   });
   return new Set(res.rows.map((r) => `${r.region_id}|${r.species_id}`));
-}
-
-export async function deleteListings(
-  client: PoolClient,
-  rows: Array<{ region_id: string; species_id: string }>,
-): Promise<void> {
-  if (rows.length === 0) return;
-  const args = [rows.map((r) => r.region_id), rows.map((r) => r.species_id)];
-  await client.query(
-    `DELETE FROM region_species rs USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
-     WHERE rs.region_id = v.region_id AND rs.species_id = v.species_id`,
-    args,
-  );
-  await client.query(
-    `DELETE FROM region_species_hotspots h USING unnest($1::uuid[], $2::uuid[]) AS v(region_id, species_id)
-     WHERE h.region_id = v.region_id AND h.species_id = v.species_id`,
-    args,
-  );
 }
 
 /** Candidates not linked, by a chain of listings each within NEIGHBOUR_KM of the next, to any
