@@ -95,8 +95,9 @@ jobs:
       - uses: ./.github/actions/linux-ffmpeg
         with:
           replace-npm: "true"
-      # The web app's tests; core, API and pipeline run once below, under coverage.
+      # The web and phone apps' tests; core, API and pipeline run once below, under coverage.
       - run: npm test -w web
+      - run: npm test -w mobile
       - name: Apply migrations
         run: npm run migrate
       # *.integration.test.ts files skip themselves unless TEST_DATABASE_URL is set. This runs the
