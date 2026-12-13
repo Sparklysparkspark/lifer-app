@@ -7,7 +7,7 @@
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { Type } from "typebox";
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { IdParams, Nullable, Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { addToRegionChecklist, findChecklistRegion } from "../regions/checklistAdditions.js";
@@ -98,21 +98,6 @@ export async function removeFromList(db: PoolClient, userId: string, listId: str
   );
 }
 
-async function inTransaction<T>(work: (db: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 const ownsList = async (userId: string, listId: string) =>
   ((await pool.query(`SELECT 1 FROM target_lists WHERE id = $1 AND user_id = $2`, [listId, userId])).rowCount ?? 0) > 0;
 
@@ -182,7 +167,7 @@ export async function targetListRoutes(fastify: FastifyInstance): Promise<void> 
       const userId = request.user!.id;
       const listId = request.params.id;
       if (!(await ownsList(userId, listId))) return reply.code(404).send({ error: "Target list not found" });
-      await inTransaction(async (db) => {
+      await withTransaction(async (db) => {
         await removeFromList(db, userId, listId, null);
         await db.query(`DELETE FROM target_lists WHERE id = $1`, [listId]);
       });
@@ -290,7 +275,7 @@ export async function targetListRoutes(fastify: FastifyInstance): Promise<void> 
       const region = regionId ? await findChecklistRegion(regionId) : null;
       if (regionId && !region) return reply.code(404).send({ error: "Region not found" });
 
-      return inTransaction(async (db) => {
+      return withTransaction(async (db) => {
         const listId =
           existingId ??
           (
@@ -352,7 +337,7 @@ export async function targetListRoutes(fastify: FastifyInstance): Promise<void> 
         [listId, userId],
       );
       if (!list.rowCount) return reply.code(404).send({ error: "Target list not found" });
-      await inTransaction(async (db) => {
+      await withTransaction(async (db) => {
         await removeFromList(db, userId, listId, createdList ? null : addedSpeciesIds);
         if (createdList) await db.query(`DELETE FROM target_lists WHERE id = $1`, [listId]);
         if (list.rows[0].region_id && checklistSpeciesIds.length > 0)
