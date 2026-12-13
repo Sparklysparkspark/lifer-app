@@ -40,6 +40,17 @@ describe("mapSmartRules", () => {
     });
   });
 
+  it("maps a rating of 0 to unrated and refuses ranges Lifer can't express", () => {
+    const rating = (op: string, value: number) => `{ criteria = "rating", operation = "${op}", value = ${value} }`;
+    expect(rules(rating("==", 0))).toEqual({ rules: { version: 2, query: { unrated: "1" } } });
+    expect(rules(rating("<", 1))).toEqual({ rules: { version: 2, query: { unrated: "1" } } });
+    expect(rules(`${rating(">=", 2)}, ${rating("<=", 4)}`)).toEqual({
+      rules: { version: 2, query: { ratingMin: "2", ratingMax: "4" } },
+    });
+    expect(rules(rating("<=", 3))).toMatchObject({ reason: expect.stringMatching(/unrated and rated/) });
+    expect(rules(rating(">", 5))).toMatchObject({ reason: expect.stringMatching(/match no photo/) });
+  });
+
   it("reports what has no match instead of guessing", () => {
     expect(
       mapSmartRules(

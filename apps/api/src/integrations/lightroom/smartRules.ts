@@ -4,7 +4,7 @@ import type { LuaValue } from "./luaTable.js";
 
 export interface MappedRules {
   version: 2;
-  query: { ratingMin?: string; ratingMax?: string; dateFrom?: string; dateTo?: string; tag?: string[] };
+  query: { ratingMin?: string; ratingMax?: string; unrated?: "1"; dateFrom?: string; dateTo?: string; tag?: string[] };
 }
 
 type Obj = { [key: string]: LuaValue };
@@ -18,7 +18,6 @@ const asList = (v: LuaValue | undefined): LuaValue[] => {
         .map((k) => v[k])
     : [];
 };
-const star = (n: number) => String(Math.min(5, Math.max(1, Math.round(n))));
 const day = (v: LuaValue) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
 /** The rules as Lifer filters, or why they can't be (and the collection is reported, not guessed at). */
@@ -29,14 +28,23 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
   const query: MappedRules["query"] = {};
   const rules = asList(parsed.rules);
   if (rules.length === 0) return { reason: "It has no rules" };
+  // Lightroom stores unrated as 0 stars; the rating rules narrow this whole-star range.
+  let lo = 0;
+  let hi = 5;
+  let rated = false;
   for (const rule of rules) {
     if (!isObj(rule)) return { reason: "A rule is in a form Lifer doesn't read" };
     const { criteria, operation, value } = rule;
     if (criteria === "rating" && typeof value === "number") {
-      if (operation === ">=" || operation === ">") query.ratingMin = star(operation === ">" ? value + 1 : value);
-      else if (operation === "<=" || operation === "<") query.ratingMax = star(operation === "<" ? value - 1 : value);
-      else if (operation === "==") query.ratingMin = query.ratingMax = star(value);
-      else return { reason: `Rating rule "${String(operation)}" has no Lifer match` };
+      rated = true;
+      if (operation === ">=") lo = Math.max(lo, Math.ceil(value));
+      else if (operation === ">") lo = Math.max(lo, Math.floor(value) + 1);
+      else if (operation === "<=") hi = Math.min(hi, Math.floor(value));
+      else if (operation === "<") hi = Math.min(hi, Math.ceil(value) - 1);
+      else if (operation === "==") {
+        lo = Math.max(lo, Math.round(value));
+        hi = Math.min(hi, Math.round(value));
+      } else return { reason: `Rating rule "${String(operation)}" has no Lifer match` };
     } else if (criteria === "captureTime") {
       const from = day(value);
       const to = day(rule.value2 ?? null);
@@ -60,6 +68,16 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
       if (query.tag) return { reason: "It needs several keywords at once, which Lifer's tag filter can't express" };
       query.tag = [value.trim()];
     } else return { reason: `The "${String(criteria)}" rule has no Lifer match` };
+  }
+  if (rated) {
+    if (lo > hi) return { reason: "Its rating rules match no photo" };
+    if (hi <= 0) query.unrated = "1";
+    else if (lo <= 0 && hi < 5)
+      return { reason: "It mixes unrated and rated photos, which Lifer's rating filter can't express" };
+    else {
+      if (lo >= 1) query.ratingMin = String(lo);
+      if (hi < 5) query.ratingMax = String(hi);
+    }
   }
   return { rules: { version: 2, query } };
 }
