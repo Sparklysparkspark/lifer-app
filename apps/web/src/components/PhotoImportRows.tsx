@@ -1020,7 +1020,7 @@ export default function PhotoImportRows({
   function rememberLeftOut() {
     const left: Array<{ file: File; reason: SkipReason }> = [
       ...removedFilesRef.current.map((file) => ({ file, reason: "removed" as const })),
-      ...rows.flatMap((r) =>
+      ...rowsRef.current.flatMap((r) =>
         r.notWildlife && !r.possibleDuplicate
           ? [{ file: r.file, reason: r.notWildlife.marked ? ("no_animal" as const) : ("not_wildlife" as const) }]
           : [],
@@ -1747,7 +1747,8 @@ export default function PhotoImportRows({
             albumId,
             volumeId,
             regionId,
-            locationLabel: row.label ?? "",
+            // A label staged while the import runs still goes in.
+            locationLabel: rowsRef.current.find((r) => r.key === row.key)?.label ?? "",
           },
           {
             ensureUploaded: () => ensureUploaded(row.key, row.file),

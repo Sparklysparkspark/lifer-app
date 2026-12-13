@@ -88,4 +88,52 @@ describe("PhotoImportRows: Import before the check finishes", () => {
     await waitFor(() => expect(post.mock.calls.some((c) => c[0] === "/uploads")).toBe(true));
     await waitFor(() => expect(onImported).toHaveBeenCalled());
   });
+
+  it("sends a label staged after Import was pressed", async () => {
+    let importing = false;
+    let answerSpace!: (v: unknown) => void;
+    post.mockImplementation((path: string) => {
+      if (path === "/uploads/inspect")
+        return Promise.resolve({
+          possibleDuplicate: null,
+          suggestions: [],
+          previewDataUrl: null,
+          editedVersionOf: {
+            captureId: "cap-0",
+            speciesId: "sp-sungrebe",
+            commonName: "Sungrebe",
+            scientificName: "Heliornis fulica",
+          },
+          takenAt: "2026-11-11T09:43:00Z",
+        });
+      // Import's own space check holds, so the label lands while the import is under way.
+      if (path === "/uploads/space" && importing) return new Promise((r) => (answerSpace = r));
+      if (path === "/uploads") return Promise.resolve({ captureId: "cap-1" });
+      if (path === "/places/apply") return Promise.resolve({});
+      return Promise.reject(new Error(`unexpected POST ${path}`));
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <ToastContext.Provider value={toast}>
+          <PhotoImportRows presetSpecies={sungrebe as never} onImported={vi.fn()} />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
+    fireEvent.change(input, { target: { files: [new File(["jpeg"], "6F9A9602.jpg", { type: "image/jpeg" })] } });
+    const importButton = await screen.findByRole("button", { name: "Import 1 photo" });
+    importing = true;
+    fireEvent.click(importButton);
+    await waitFor(() => expect(answerSpace).toBeDefined());
+
+    fireEvent.click(screen.getByRole("button", { name: "Set place" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Label" }));
+    fireEvent.change(await screen.findByLabelText("Label"), { target: { value: "Pond trail" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => answerSpace({ tier: "ok", free: null, toFree: 0 }));
+
+    await waitFor(() => expect(post.mock.calls.some((c) => c[0] === "/uploads")).toBe(true));
+    const form = post.mock.calls.find((c) => c[0] === "/uploads")![1] as FormData;
+    expect(form.get("locationLabel")).toBe("Pond trail");
+  });
 });

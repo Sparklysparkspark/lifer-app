@@ -165,4 +165,13 @@ describe("LibraryReimportSection, several folders", () => {
       delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
     }
   });
+
+  it("checks a Windows network share or forward-slash drive path for being a Lifer library", async () => {
+    for (const path of ["\\\\NAS\\Photos\\OldLifer", "C:/Photos/OldLifer"]) {
+      get.mockClear();
+      renderSection([path]);
+      await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("inspect-folder")));
+      cleanup();
+    }
+  });
 });

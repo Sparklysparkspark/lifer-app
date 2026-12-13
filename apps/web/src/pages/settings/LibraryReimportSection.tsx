@@ -114,7 +114,8 @@ export default function LibraryReimportSection() {
   const [liferLibraryAt, setLiferLibraryAt] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!folder.startsWith("/") && !/^[A-Za-z]:\\/.test(folder)) return;
+    // Absolute paths only: POSIX, a Windows drive with either slash, or a UNC share.
+    if (!/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(folder)) return;
     let current = true;
     const timer = setTimeout(() => {
       api

@@ -1,7 +1,7 @@
 // Settings > Integrations > Immich, on a server only: link an Immich server, pick the albums to
 // bring in, choose whether species tags go back, and sync in the background. Photos it couldn't
 // name wait with the other set-aside photos in Settings, Library.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { api, type ApiResponse } from "../../api/client";
@@ -128,22 +128,34 @@ function Linked({ status, onChanged }: { status: Status; onChanged: () => void }
       .catch((err) => setAlbumsError(errorMessage(err, t("settings.immich.albumsFailed"))));
   }, [t]);
 
-  async function save(body: { albumIds?: string[]; writeTags?: boolean }, undo: () => void) {
-    setSaveError(null);
-    try {
-      await api.put("/immich/settings", body);
-    } catch (err) {
-      undo();
-      setSaveError(errorMessage(err, t("settings.immich.saveFailed")));
-    }
+  // Saves run one at a time so the server ends on the last change made.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const savedAlbums = useRef(status.albumIds);
+  const albumSaves = useRef(0);
+
+  function save(body: { albumIds?: string[]; writeTags?: boolean }, undo: () => void) {
+    const run = saving.current.then(async () => {
+      setSaveError(null);
+      try {
+        await api.put("/immich/settings", body);
+        if (body.albumIds) savedAlbums.current = body.albumIds;
+      } catch (err) {
+        undo();
+        setSaveError(errorMessage(err, t("settings.immich.saveFailed")));
+      }
+    });
+    saving.current = run;
+    return run;
   }
 
   function toggleAlbums(ids: string[], on: boolean) {
-    const before = chosen;
     const next = on ? [...new Set([...chosen, ...ids])] : chosen.filter((a) => !ids.includes(a));
     setChosen(next);
+    const seq = ++albumSaves.current;
+    // Each save sends the whole list, so only a failed latest one rolls back, to what the server holds.
+    const undo = () => seq === albumSaves.current && setChosen(savedAlbums.current);
     // The server syncs right after albums change: follow it.
-    void save({ albumIds: next }, () => setChosen(before)).then(() => job.refresh());
+    void save({ albumIds: next }, undo).then(() => job.refresh());
   }
 
   const q = albumQuery.trim().toLowerCase();
