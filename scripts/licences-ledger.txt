@@ -1582,6 +1582,7 @@ npm	mutation-testing-report-schema	Apache-2.0
 npm	mute-stream	ISC
 npm	nanoid	MIT
 npm	napi-postinstall	MIT
+npm	napi-windows-process-start-time	MIT
 npm	natural-compare	MIT
 npm	negotiator	MIT
 npm	node-addon-api	MIT
