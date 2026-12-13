@@ -337,6 +337,44 @@ describe.skipIf(!url)("applyCatalogSeedFile (integration)", () => {
     }
   });
 
+  it("folds a local Other Taxa entry into a new seed species with its GBIF key", async () => {
+    const LOCAL = "99999999-9999-4999-8999-999999999998";
+    const USER = "77777777-7777-4777-8777-777777777776";
+    await pool.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await pool.query(`DELETE FROM species WHERE id = $1 OR gbif_key = 987654321`, [LOCAL]);
+    await pool.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'seedgbif@test', 'x')`, [USER]);
+    await pool.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, taxon_class, is_other_taxa)
+       VALUES ($1, 987654321, 'Zzlocal piscis', 'actinopterygii', true)`,
+      [LOCAL],
+    );
+    await pool.query(`INSERT INTO user_species (user_id, species_id, state) VALUES ($1, $2, 'collected')`, [
+      USER,
+      LOCAL,
+    ]);
+    const dump = [
+      "COPY public.species (id, gbif_key, scientific_name, taxon_class) FROM stdin;",
+      `${SPECIES}\t987654321\tZzlocal piscis\tactinopterygii`,
+      "\\.",
+      "",
+    ].join("\n");
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "lifer-seed-test-")), "seed.sql.gz");
+    writeFileSync(file, gzipSync(dump));
+    try {
+      const merged = await applyCatalogSeedFile(pool, file, null, noProgress);
+      expect(merged.speciesMerged).toBe(1);
+      expect((await pool.query(`SELECT 1 FROM species WHERE id = $1`, [LOCAL])).rowCount).toBe(0);
+      const key = await pool.query(`SELECT gbif_key::int AS k FROM species WHERE id = $1`, [SPECIES]);
+      expect(key.rows).toEqual([{ k: 987654321 }]);
+      const us = await pool.query(`SELECT species_id, state FROM user_species WHERE user_id = $1`, [USER]);
+      expect(us.rows).toEqual([{ species_id: SPECIES, state: "collected" }]);
+    } finally {
+      await pool.query(`DELETE FROM species_merges WHERE old_species_id = $1`, [LOCAL]);
+      await pool.query(`DELETE FROM species_synonyms WHERE synonym_name = 'Zzlocal piscis'`);
+      await pool.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    }
+  });
+
   it("keeps a removed photo's file while another photo still uses it", async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "lifer-seed-test-"));
     const shared = path.join(dir, "shared.webp");

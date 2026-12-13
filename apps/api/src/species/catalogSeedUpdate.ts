@@ -261,6 +261,12 @@ async function mergeGenericTable(
       `UPDATE species s SET gbif_key = -s.gbif_key - 1e15::bigint FROM ${ident(tmpName(table))} t
         WHERE t.id::uuid = s.id AND t.gbif_key::bigint IS DISTINCT FROM s.gbif_key`,
     );
+    // A local entry (an Other Taxa import) holding a key a new seed species takes is that species:
+    // park its key too, and fold it in below.
+    await client.query(
+      `UPDATE species s SET gbif_key = -s.gbif_key - 1e15::bigint FROM ${ident(tmpName(table))} t
+        WHERE t.gbif_key::bigint = s.gbif_key AND t.id::uuid <> s.id`,
+    );
   }
   const select = cols.map((c) => `${ident(c.name)}::${c.type}`);
   const updatable = cols.filter((c) => !pkColumns.includes(c.name) && !excludeFromUpdate.includes(c.name));
@@ -286,6 +292,15 @@ async function mergeGenericTable(
      SELECT ${select.join(", ")} FROM ${ident(tmpName(table))}
      ON CONFLICT (${pkColumns.map(ident).join(", ")}) ${onConflict}`,
   );
+  // Still parked after the upsert: a local entry whose key a seed species now has. applySpeciesMerges folds it in.
+  if (table === "species" && cols.some((c) => c.name === "gbif_key")) {
+    await client.query(
+      `INSERT INTO species_merges (old_species_id, new_species_id, old_scientific_name)
+       SELECT o.id, n.id, o.scientific_name FROM species o JOIN species n ON n.gbif_key = -o.gbif_key - 1e15::bigint
+        WHERE o.gbif_key < -1e15::bigint
+       ON CONFLICT (old_species_id) DO NOTHING`,
+    );
+  }
   return res.rowCount ?? 0;
 }
 
@@ -1098,7 +1113,7 @@ export async function applyCatalogSeedFile(
     if (loaded.has("species")) await dropStaleMainPhotoCaches(client);
     // After every table, so a survivor's fresh rows are in before the old entry's are weighed.
     let movedCaptures: Array<{ userId: string; captureId: string }> = [];
-    if (loaded.has("species_merges")) {
+    if (loaded.has("species_merges") || loaded.has("species")) {
       const result = await applySpeciesMerges(client);
       merged.speciesMerged = result.merged;
       movedCaptures = result.captures;
