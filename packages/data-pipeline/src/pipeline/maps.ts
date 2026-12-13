@@ -174,7 +174,7 @@ export async function mapCountries(
   return res.rows;
 }
 
-/** Uploads extracts the release lacks, then the index, then deletes extracts nothing lists. */
+/** Uploads extracts the release lacks, then the index, then deletes extracts neither it nor the index it replaced lists. */
 export function publishMapExtracts(outDir: string, log: (m: string) => void = console.log): void {
   const index = readMapIndex(outDir);
   if (!index) throw new Error(`No ${MAP_INDEX_NAME} in ${outDir}; run the maps stage first`);
@@ -207,13 +207,20 @@ export function publishMapExtracts(outDir: string, log: (m: string) => void = co
   }
   const used = new Set(index.extracts.map((e) => e.file));
   const onRelease = new Set(assetNames());
+  // Installs mid-download still fetch the replaced index's files, so they stay one more publish.
+  const previous: MapIndex | null = onRelease.has(MAP_INDEX_NAME)
+    ? (JSON.parse(
+        gh(["release", "download", MAP_RELEASE_TAG, "--pattern", MAP_INDEX_NAME, "--output", "-"], false),
+      ) as MapIndex)
+    : null;
+  const keep = new Set([...used, ...(previous?.extracts ?? []).map((e) => e.file)]);
   for (const name of [...used].filter((n) => !onRelease.has(n))) {
     log(`uploading ${name}`);
     gh(["release", "upload", MAP_RELEASE_TAG, path.join(outDir, name), "--clobber"]);
   }
   // After the files, so an install never reads an index naming a file not uploaded yet.
   gh(["release", "upload", MAP_RELEASE_TAG, path.join(outDir, MAP_INDEX_NAME), "--clobber"]);
-  for (const name of assetNames().filter((n) => n.startsWith(MAP_FILE_PREFIX) && !used.has(n))) {
+  for (const name of assetNames().filter((n) => n.startsWith(MAP_FILE_PREFIX) && !keep.has(n))) {
     log(`deleting ${name}, no longer used`);
     gh(["release", "delete-asset", MAP_RELEASE_TAG, name, "--yes"]);
   }
