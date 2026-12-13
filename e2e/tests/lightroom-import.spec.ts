@@ -36,7 +36,8 @@ const SCHEMA = `
   CREATE TABLE AgLibraryCollectionImage (id_local INTEGER PRIMARY KEY, collection INTEGER, image INTEGER);
 `;
 
-/** One photo Lifer has (rated 4, picked, keyworded, in a collection) and one it hasn't. */
+/** One photo Lifer has: rated 4, picked, keyworded and in a collection. With every photo in Lifer,
+ *  the page offers the marks by kind (one it hasn't would offer to import it instead). */
 function buildCatalogue(file: string, photo: string): void {
   const lr = new DatabaseSync(file);
   lr.exec(SCHEMA);
@@ -44,12 +45,11 @@ function buildCatalogue(file: string, photo: string): void {
   lr.prepare("INSERT INTO AgLibraryRootFolder VALUES (1, ?, 'photos')").run(path.dirname(photo) + path.sep);
   lr.exec(`
     INSERT INTO AgLibraryFolder VALUES (1, '', 1);
-    INSERT INTO AgLibraryFile VALUES (2, 'IMG_9999', 'CR3', 1);
-    INSERT INTO Adobe_images VALUES (1, 4, 1, NULL, '${TAKEN.lightroom}', 1, NULL), (2, 2, 0, NULL, '${TAKEN.lightroom}', 2, NULL);
+    INSERT INTO Adobe_images VALUES (1, 4, 1, NULL, '${TAKEN.lightroom}', 1, NULL);
     INSERT INTO AgLibraryKeyword VALUES (1, '${KEYWORD}', NULL);
     INSERT INTO AgLibraryKeywordImage VALUES (1, 1, 1);
     INSERT INTO AgLibraryCollection VALUES (1, '${COLLECTION}', NULL, 'com.adobe.ag.library.collection');
-    INSERT INTO AgLibraryCollectionImage VALUES (1, 1, 1), (2, 1, 2);
+    INSERT INTO AgLibraryCollectionImage VALUES (1, 1, 1);
   `);
   lr.prepare("INSERT INTO AgLibraryFile VALUES (1, ?, ?, 1)").run(path.basename(photo, ext), ext.slice(1));
   lr.close();
@@ -145,8 +145,9 @@ test("previews a catalogue by kind, applies it in the background and undoes it",
   await expect(page.getByRole("heading", { level: 1, name: "Lightroom Classic catalogue" })).toBeVisible();
   await page.getByRole("button", { name: "Choose catalogue" }).click();
 
-  await expect(page.getByText("Whole catalogue, 2 photos", { exact: true })).toBeVisible();
-  await expect(page.getByText("1 photo isn't in Lifer yet.")).toBeVisible();
+  await expect(page.getByText("Whole catalogue", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 photo in 1 folder", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 rated, 1 flagged, 1 with keywords, 1 collection", { exact: true })).toBeVisible();
   const ratings = page.getByRole("switch", { name: "Star ratings" });
   const keywords = page.getByRole("switch", { name: "Keywords as tags" });
   const albums = page.getByRole("switch", { name: "Collections as albums" });
