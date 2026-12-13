@@ -73,13 +73,15 @@ export async function buildCountryChecklist(
     const fromProvinces = (await client.query<{ n: string }>(`SELECT count(*) AS n FROM country_rows`)).rows[0].n;
     // The country's own records that fall outside every province boundary (coastal and offshore
     // species, above all): kept from its existing list when well evidenced, 10+ records or on its
-    // iNaturalist list, until the province scan keeps those records itself.
+    // iNaturalist list, until the province scan keeps those records itself. Rows last built from
+    // the provinces aren't the country's own: once every province drops one, the country does too.
     const keptOwn = await client.query(
       `INSERT INTO country_rows (species_id, local_frequency, is_vagrant, is_invasive, weekly_frequency, evidence)
        SELECT rs.species_id, rs.local_frequency, rs.is_vagrant, rs.is_invasive, rs.weekly_frequency, 'country'
        FROM region_species rs JOIN species s ON s.id = rs.species_id
        WHERE rs.region_id = $1 AND NOT s.is_other_taxa
          AND rs.species_id NOT IN (SELECT species_id FROM country_rows)
+         AND rs.evidence_source IS DISTINCT FROM 'provinces'
          AND (COALESCE(rs.local_frequency, 0) >= 10 OR rs.species_id = ANY($2))`,
       [country.id, inatIds],
     );
