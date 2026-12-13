@@ -8,6 +8,8 @@ banner.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-12
+
 ### Added
 
 - Keep your own folder structure: Lifer reads how your photos are already filed (from setup, Settings
