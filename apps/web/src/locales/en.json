@@ -4262,6 +4262,7 @@
     "title": "Portfolio",
     "description": "Pick what to show and Lifer builds a small website with your best photos and your life list.",
     "loadFailed": "Couldn't load your portfolio.",
+    "saveFailed": "Couldn't save your portfolio changes. Try again.",
     "name": "Title",
     "namePlaceholder": "My wildlife photos",
     "albums": {

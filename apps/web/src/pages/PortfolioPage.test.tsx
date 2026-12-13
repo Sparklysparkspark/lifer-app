@@ -56,7 +56,7 @@ function serve(spec = SPEC, shared = false) {
 }
 
 function renderPage() {
-  render(
+  return render(
     <ToastContext.Provider value={toast}>
       <MemoryRouter>
         <PortfolioPage />
@@ -86,6 +86,14 @@ describe("PortfolioPage", () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith("/portfolio", { ...SPEC, albumIds: ["a1"] }), {
       timeout: 3000,
     });
+  });
+
+  it("still saves a change made just before leaving", async () => {
+    const { unmount } = renderPage();
+    expect(await screen.findByText(/^2 photos\./, {}, { timeout: 3000 })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Herons at dawn" }));
+    unmount();
+    expect(put).toHaveBeenCalledWith("/portfolio", { ...SPEC, albumIds: ["a1"] }, { keepalive: true });
   });
 
   it("saves to a folder picked in the in-app browser on a server", async () => {

@@ -92,11 +92,19 @@ export default function PortfolioPage() {
   }, [loadAttempt]);
 
   // Changes save by themselves, and the preview follows them.
+  const pendingSave = useRef<Spec | null>(null);
   useEffect(() => {
     if (!spec) return;
+    if (loaded.current) pendingSave.current = spec;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const save = loaded.current ? api.put("/portfolio", spec) : Promise.resolve();
+      pendingSave.current = null;
+      const save = loaded.current
+        ? api.put("/portfolio", spec).catch((err: unknown) => {
+            toast.error(errorMessage(err, t("portfolio.saveFailed")));
+            throw err;
+          })
+        : Promise.resolve();
       loaded.current = true;
       save
         .then(() => api.post("/portfolio/preview", spec, { signal: controller.signal }))
@@ -107,7 +115,17 @@ export default function PortfolioPage() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [spec]);
+  }, [spec, toast, t]);
+  // Leaving before the delay is up still saves the last change.
+  useEffect(
+    () => () => {
+      if (pendingSave.current)
+        void api
+          .put("/portfolio", pendingSave.current, { keepalive: true })
+          .catch(ignore("Couldn't save the portfolio"));
+    },
+    [],
+  );
 
   const shownAlbums = useMemo(() => {
     const q = albumSearch.trim().toLowerCase();
