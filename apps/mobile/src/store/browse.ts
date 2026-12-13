@@ -6,6 +6,7 @@ import type { GridPhoto } from "./library";
 import { toCrop, type Crop } from "../photos/crop";
 import { FEATURED_SQL, SPECIES_SQL, speciesFrom, type RawSpecies, type SpeciesRow } from "./marks";
 import { getRegionTree, type TreeNode } from "../sync/regionTree";
+import { inBatches } from "../sync/yield";
 
 /** World 0, continent 1, country 2 in the hub's region tree. */
 const COUNTRY_DEPTH = 2;
@@ -462,22 +463,33 @@ export async function regionTargets(
     .map(({ tier: _t, seen, ...r }) => ({ ...r, seen: !!seen }));
 }
 
-/** Which of these photos are videos. */
+/** Rows of `captures` for these photos, a batch at a time: SQLite caps the values one query may hold. */
+async function capturesAmong<T>(db: Db, columns: string, where: string, photoIds: string[]): Promise<T[]> {
+  const rows: T[] = [];
+  await inBatches(photoIds, 5000, async (batch) => {
+    rows.push(
+      ...(await db.all<T>(
+        `SELECT ${columns} FROM captures WHERE ${where}photo_id IN (${batch.map(() => "?").join(",")})`,
+        batch,
+      )),
+    );
+  });
+  return rows;
+}
+
 /** Width over height of each of these photos whose size is known. */
 export async function aspectsAmong(db: Db, photoIds: string[]): Promise<Record<string, number>> {
-  if (photoIds.length === 0) return {};
-  const rows = await db.all<{ photo_id: string; width: number | null; height: number | null }>(
-    `SELECT photo_id, width, height FROM captures WHERE photo_id IN (${photoIds.map(() => "?").join(",")})`,
+  const rows = await capturesAmong<{ photo_id: string; width: number | null; height: number | null }>(
+    db,
+    "photo_id, width, height",
+    "",
     photoIds,
   );
   return Object.fromEntries(rows.filter((r) => r.width && r.height).map((r) => [r.photo_id, r.width! / r.height!]));
 }
 
+/** Which of these photos are videos. */
 export async function videoIdsAmong(db: Db, photoIds: string[]): Promise<Set<string>> {
-  if (photoIds.length === 0) return new Set();
-  const rows = await db.all<{ photo_id: string }>(
-    `SELECT photo_id FROM captures WHERE kind = 'video' AND photo_id IN (${photoIds.map(() => "?").join(",")})`,
-    photoIds,
-  );
+  const rows = await capturesAmong<{ photo_id: string }>(db, "photo_id", "kind = 'video' AND ", photoIds);
   return new Set(rows.map((r) => r.photo_id));
 }

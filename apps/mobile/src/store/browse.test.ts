@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  aspectsAmong,
   tripCoverCrops,
   libraryShapes,
   listAlbums,
@@ -9,6 +10,7 @@ import {
   photoInfo,
   stats,
   speciesFacts,
+  videoIdsAmong,
 } from "./browse";
 import { applyAlbums, applyCaptureChanges, applyMembers, applyTrips } from "./library";
 import { applyHubMark, editMark } from "./marks";
@@ -364,5 +366,17 @@ describe("speciesFacts and stats", () => {
     expect(s.mostPhotographed[0]).toMatchObject({ scientificName: "A a", n: 2 });
     expect(s.oneAndDoneCount).toBe(1);
     expect((await stats(db, "top")).photos).toBe(1);
+  });
+
+  it("finds videos and shapes among more photos than one query may hold", async () => {
+    const db = await migratedDb();
+    await applyCaptureChanges(
+      db,
+      [cap("v", "Aa a", "2026-01-01T00:00:00Z", { photo: { id: "p-v", width: 200, height: 100, kind: "video" } })],
+      [],
+    );
+    const ids = [...Array.from({ length: 40_000 }, (_, i) => `x${i}`), "p-v"];
+    expect([...(await videoIdsAmong(db, ids))]).toEqual(["p-v"]);
+    expect(await aspectsAmong(db, ids)).toEqual({ "p-v": 2 });
   });
 });
