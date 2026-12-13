@@ -133,7 +133,6 @@ export default function RawUpload({
         ref={folderInputRef}
         type="file"
         multiple
-        // @ts-expect-error non-standard, but supported in every browser Lifer targets (Chromium/Firefox/Safari)
         webkitdirectory=""
         className="hidden"
         id="raw-upload-folder-input"

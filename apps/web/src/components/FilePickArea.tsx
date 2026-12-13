@@ -66,7 +66,6 @@ export default function FilePickArea({
         ref={folderRef}
         type="file"
         multiple
-        // @ts-expect-error non-standard but supported in every browser Lifer targets
         webkitdirectory=""
         className="hidden"
         onChange={(e) => take(e.target, true)}

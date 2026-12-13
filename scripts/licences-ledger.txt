@@ -263,6 +263,7 @@ cargo	objc2-quartz-core	Zlib OR Apache-2.0 OR MIT
 cargo	objc2-security	Zlib OR Apache-2.0 OR MIT
 cargo	objc2-service-management	Zlib OR Apache-2.0 OR MIT
 cargo	objc2-ui-kit	Zlib OR Apache-2.0 OR MIT
+cargo	objc2-uniform-type-identifiers	Zlib OR Apache-2.0 OR MIT
 cargo	objc2-user-notifications	Zlib OR Apache-2.0 OR MIT
 cargo	objc2-web-kit	Zlib OR Apache-2.0 OR MIT
 cargo	oid-registry	MIT OR Apache-2.0
@@ -302,8 +303,6 @@ cargo	potential_utf	Unicode-3.0
 cargo	powerfmt	MIT OR Apache-2.0
 cargo	precomputed-hash	MIT
 cargo	proc-macro-crate	MIT OR Apache-2.0
-cargo	proc-macro-error	MIT OR Apache-2.0
-cargo	proc-macro-error-attr	MIT OR Apache-2.0
 cargo	proc-macro2	MIT OR Apache-2.0
 cargo	quick-xml	MIT
 cargo	quinn	MIT OR Apache-2.0
@@ -389,6 +388,7 @@ cargo	sqlx-macros	MIT OR Apache-2.0
 cargo	sqlx-macros-core	MIT OR Apache-2.0
 cargo	sqlx-postgres	MIT OR Apache-2.0
 cargo	stable_deref_trait	MIT OR Apache-2.0
+cargo	static_vcruntime	MIT OR Apache-2.0 OR Zlib
 cargo	string_cache	MIT OR Apache-2.0
 cargo	string_cache_codegen	MIT OR Apache-2.0
 cargo	stringprep	MIT/Apache-2.0
@@ -808,7 +808,6 @@ npm	@inquirer/search	MIT
 npm	@inquirer/select	MIT
 npm	@inquirer/type	MIT
 npm	@ioredis/commands	MIT
-npm	@isaacs/cliui	ISC
 npm	@isaacs/nonrecursive-glob-match	BlueOak-1.0.0
 npm	@isaacs/ttlcache	ISC
 npm	@istanbuljs/load-nyc-config	ISC
@@ -895,7 +894,6 @@ npm	@parcel/watcher-win32-arm64	MIT
 npm	@parcel/watcher-win32-x64	MIT
 npm	@photostructure/tz-lookup	CC0-1.0
 npm	@pinojs/redact	MIT
-npm	@pkgjs/parseargs	MIT
 npm	@pkgr/core	MIT
 npm	@playwright/test	Apache-2.0
 npm	@protobufjs/aspromise	BSD-3-Clause
@@ -1011,6 +1009,7 @@ npm	@types/babel__generator	MIT
 npm	@types/babel__template	MIT
 npm	@types/babel__traverse	MIT
 npm	@types/chai	MIT
+npm	@types/connect	MIT
 npm	@types/d3-array	MIT
 npm	@types/d3-color	MIT
 npm	@types/d3-ease	MIT
@@ -1022,7 +1021,6 @@ npm	@types/d3-time	MIT
 npm	@types/d3-timer	MIT
 npm	@types/deep-eql	MIT
 npm	@types/emscripten	MIT
-npm	@types/esrecurse	MIT
 npm	@types/estree	MIT
 npm	@types/gensync	MIT
 npm	@types/geojson	MIT
@@ -1041,9 +1039,11 @@ npm	@types/react	MIT
 npm	@types/react-dom	MIT
 npm	@types/react-reconciler	MIT
 npm	@types/react-test-renderer	MIT
+npm	@types/source-map	MIT
 npm	@types/stack-utils	MIT
 npm	@types/tough-cookie	MIT
 npm	@types/use-sync-external-store	MIT
+npm	@types/ws	MIT
 npm	@types/yargs	MIT
 npm	@types/yargs-parser	MIT
 npm	@typescript-eslint/eslint-plugin	MIT
@@ -1137,7 +1137,6 @@ npm	bcp-47	MIT
 npm	bcp-47-match	MIT
 npm	bidi-js	MIT
 npm	big-integer	Unlicense
-npm	binary	MIT
 npm	bl	MIT
 npm	bluebird	MIT
 npm	body-parser	MIT
@@ -1150,8 +1149,6 @@ npm	bser	MIT
 npm	buffer	MIT
 npm	buffer-crc32	MIT
 npm	buffer-from	MIT
-npm	buffer-indexof-polyfill	MIT
-npm	buffers	UNKNOWN
 npm	bytes	MIT
 npm	cacheable	MIT
 npm	call-bind-apply-helpers	MIT
@@ -1161,7 +1158,6 @@ npm	camelcase	MIT
 npm	caniuse-lite	CC-BY-4.0
 npm	caseless	Apache-2.0
 npm	chai	MIT
-npm	chainsaw	MIT/X11
 npm	chalk	MIT
 npm	change-case	MIT
 npm	char-regex	MIT
@@ -1173,7 +1169,6 @@ npm	cli-spinners	MIT
 npm	cli-width	ISC
 npm	cliui	ISC
 npm	clone	MIT
-npm	clsx	MIT
 npm	cluster-key-slot	Apache-2.0
 npm	co	MIT
 npm	collect-v8-coverage	MIT
@@ -1187,7 +1182,6 @@ npm	commander	MIT
 npm	compress-commons	MIT
 npm	compressible	MIT
 npm	compression	MIT
-npm	concat-map	MIT
 npm	concat-stream	MIT
 npm	connect	MIT
 npm	content-disposition	MIT
@@ -1241,7 +1235,6 @@ npm	dotenv	BSD-2-Clause
 npm	dunder-proto	MIT
 npm	duplexer2	BSD-3-Clause
 npm	earcut	ISC
-npm	eastasianwidth	MIT
 npm	ee-first	MIT
 npm	electron-to-chromium	ISC
 npm	emittery	MIT
@@ -1274,7 +1267,6 @@ npm	eslint-visitor-keys	Apache-2.0
 npm	espree	BSD-2-Clause
 npm	esprima	BSD-2-Clause
 npm	esquery	BSD-3-Clause
-npm	esrecurse	BSD-2-Clause
 npm	estraverse	BSD-2-Clause
 npm	estree-walker	MIT
 npm	esutils	BSD-2-Clause
@@ -1354,13 +1346,11 @@ npm	flow-enums-runtime	MIT
 npm	flow-estree	MIT
 npm	flow-parser	MIT
 npm	flru	MIT
-npm	foreground-child	ISC
 npm	forwarded	MIT
 npm	fresh	MIT
 npm	fs-constants	MIT
-npm	fs.realpath	ISC
+npm	fs-extra	MIT
 npm	fsevents	MIT
-npm	fstream	ISC
 npm	function-bind	MIT
 npm	gensync	MIT
 npm	get-caller-file	ISC
@@ -1369,7 +1359,7 @@ npm	get-package-type	MIT
 npm	get-proto	MIT
 npm	get-stream	MIT
 npm	gl-matrix	MIT
-npm	glob	BlueOak-1.0.0 ; ISC
+npm	glob	BlueOak-1.0.0
 npm	glob-parent	ISC
 npm	global-agent	BSD-3-Clause
 npm	globals	MIT
@@ -1411,7 +1401,6 @@ npm	import-meta-resolve	MIT
 npm	imurmurhash	MIT
 npm	indent-string	MIT
 npm	index-to-position	MIT
-npm	inflight	ISC
 npm	inherits	ISC
 npm	internmap	ISC
 npm	intl-messageformat	BSD-3-Clause
@@ -1443,7 +1432,6 @@ npm	istanbul-lib-instrument	BSD-3-Clause
 npm	istanbul-lib-report	BSD-3-Clause
 npm	istanbul-lib-source-maps	BSD-3-Clause
 npm	istanbul-reports	BSD-3-Clause
-npm	jackspeak	BlueOak-1.0.0
 npm	jest	MIT
 npm	jest-changed-files	MIT
 npm	jest-circus	MIT
@@ -1492,6 +1480,7 @@ npm	json-schema-typed	BSD-2-Clause
 npm	json-stable-stringify-without-jsonify	MIT
 npm	json-stringify-pretty-compact	MIT
 npm	json5	MIT
+npm	jsonfile	MIT
 npm	jszip	(MIT OR GPL-3.0-or-later)
 npm	jxl-oxide-wasm	MIT OR Apache-2.0
 npm	kdbush	ISC
@@ -1518,7 +1507,6 @@ npm	lightningcss-linux-x64-musl	MPL-2.0
 npm	lightningcss-win32-arm64-msvc	MPL-2.0
 npm	lightningcss-win32-x64-msvc	MPL-2.0
 npm	lines-and-columns	MIT
-npm	listenercount	ISC
 npm	locate-path	MIT
 npm	lodash	MIT
 npm	lodash._baseiteratee	MIT
@@ -1584,7 +1572,6 @@ npm	minimalistic-assert	ISC
 npm	minimatch	BlueOak-1.0.0 ; ISC
 npm	minimist	MIT
 npm	minipass	BlueOak-1.0.0
-npm	mkdirp	MIT
 npm	ms	MIT
 npm	multitars	MIT
 npm	murmurhash-js	MIT
@@ -1628,7 +1615,6 @@ npm	ora	MIT
 npm	p-limit	MIT
 npm	p-locate	MIT
 npm	p-try	MIT
-npm	package-json-from-dist	BlueOak-1.0.0
 npm	pako	(MIT AND Zlib)
 npm	parse-cache-control	UNKNOWN
 npm	parse-json	MIT
@@ -1638,7 +1624,6 @@ npm	parse5	MIT
 npm	parse5-parser-stream	MIT
 npm	parseurl	MIT
 npm	path-exists	MIT
-npm	path-is-absolute	MIT
 npm	path-key	MIT
 npm	path-parse	MIT
 npm	path-scurry	BlueOak-1.0.0
@@ -1736,14 +1721,12 @@ npm	reselect	MIT
 npm	resolve	MIT
 npm	resolve-cwd	MIT
 npm	resolve-from	MIT
-npm	resolve-protobuf-schema	MIT
 npm	resolve-workspace-root	MIT
 npm	restore-cursor	MIT
 npm	ret	MIT
 npm	retry	MIT
 npm	reusify	MIT
 npm	rfdc	MIT
-npm	rimraf	ISC
 npm	rolldown	MIT
 npm	router	MIT
 npm	rrweb-cssom	MIT
@@ -1800,10 +1783,8 @@ npm	std-env	MIT
 npm	stream-buffers	Unlicense
 npm	string-length	MIT
 npm	string-width	MIT
-npm	string-width-cjs	MIT
 npm	string_decoder	MIT
 npm	strip-ansi	MIT
-npm	strip-ansi-cjs	MIT
 npm	strip-bom	MIT
 npm	strip-final-newline	MIT
 npm	strip-indent	MIT
@@ -1841,7 +1822,6 @@ npm	toidentifier	MIT
 npm	toqr	MIT
 npm	tough-cookie	BSD-3-Clause
 npm	tr46	MIT
-npm	traverse	MIT/X11
 npm	tree-kill	MIT
 npm	ts-api-utils	MIT
 npm	tslib	0BSD
@@ -1867,6 +1847,7 @@ npm	unicode-match-property-ecmascript	MIT
 npm	unicode-match-property-value-ecmascript	MIT
 npm	unicode-property-aliases-ecmascript	MIT
 npm	unicorn-magic	MIT
+npm	universalify	MIT
 npm	unpipe	MIT
 npm	unrs-resolver	MIT
 npm	unzipper	MIT
@@ -1883,7 +1864,7 @@ npm	v8-to-istanbul	ISC
 npm	validate-npm-package-name	ISC
 npm	vary	MIT
 npm	verkit	MIT
-npm	victory-vendor	MIT AND ISC
+npm	victory-vendor	MIT AND ISC AND BSD-3-Clause
 npm	vite	MIT
 npm	vitest	MIT
 npm	vlq	MIT
@@ -1902,7 +1883,6 @@ npm	which	ISC
 npm	why-is-node-running	MIT
 npm	word-wrap	MIT
 npm	wrap-ansi	MIT
-npm	wrap-ansi-cjs	MIT
 npm	wrappy	ISC
 npm	write-file-atomic	ISC
 npm	ws	MIT
