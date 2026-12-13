@@ -1,5 +1,5 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -22,11 +22,13 @@ describe.skipIf(!url)("RAW catch-up folders", () => {
   };
 
   beforeAll(async () => {
-    root = mkdtempSync(path.join(tmpdir(), "lifer-catchup-"));
+    root = realpathSync(mkdtempSync(path.join(tmpdir(), "lifer-catchup-")));
     library = path.join(root, "library");
     process.env.DATABASE_URL = url;
     process.env.DATA_DIR = library;
     process.env.APP_DATA_DIR = path.join(root, "app-data");
+    // Server mode allows only DATA_DIR and these roots; the desktop allows any folder.
+    process.env.LIFER_LIBRARY_ROOTS = root;
     db = new pg.Pool({ connectionString: url });
     await cleanup();
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'catchup@test', 'x')`, [USER]);

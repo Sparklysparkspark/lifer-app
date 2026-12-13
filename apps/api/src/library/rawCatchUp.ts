@@ -3,7 +3,7 @@
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
 import { DATA_DIR } from "@lifer/core/config.js";
-import { assertAllowedPath } from "@lifer/core/lib/allowedPaths.js";
+import { allowedRootFor, assertAllowedPath } from "@lifer/core/lib/allowedPaths.js";
 import { isWithin } from "@lifer/core/lib/pathContainment.js";
 import { log } from "@lifer/core/lib/log.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
@@ -41,7 +41,8 @@ export async function catchUpFolders(userId: string): Promise<string[]> {
     try {
       allowed.push(assertAllowedPath(folder));
     } catch {
-      // A server only imports inside its allowed folders.
+      // A server only imports inside its allowed folders; one inside them that's unplugged waits in the queue.
+      if (allowedRootFor(folder)) allowed.push(path.resolve(folder));
     }
   }
   return allowed;
