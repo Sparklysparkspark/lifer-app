@@ -92,6 +92,8 @@ const runKey = (run: readonly SimilarCandidate[]) =>
 
 // Per user, each run's groups by the run's contents: a run that hasn't changed isn't compared again.
 const runGroupsCache = new Map<string, Map<string, string[][]>>();
+// Bumped by every dismissal, so a pass that started before one never writes its answers back.
+const dismissGeneration = new Map<string, number>();
 
 async function dismissedPairs(userId: string, captureIds: string[]): Promise<Set<string>> {
   const res = await pool.query<{ capture_a: string; capture_b: string }>(
@@ -122,11 +124,14 @@ export async function setDismissed(userId: string, captureIds: string[], dismiss
       : `DELETE FROM similar_dismissals WHERE user_id = $1 AND capture_a = ANY($2::uuid[]) AND capture_b = ANY($2::uuid[])`,
     [userId, ids],
   );
-  // The kept answers were worked out without this change.
+  // The kept answers, and any pass still running, were worked out without this change.
   runGroupsCache.delete(userId);
+  dismissGeneration.set(userId, (dismissGeneration.get(userId) ?? 0) + 1);
+  inFlight.delete(userId);
 }
 
 async function groupRuns(userId: string, runs: SimilarCandidate[][], keepOthers: boolean): Promise<string[][][]> {
+  const generation = dismissGeneration.get(userId);
   const cached = runGroupsCache.get(userId) ?? new Map<string, string[][]>();
   const keys = runs.map(runKey);
   const out: string[][][] = runs.map((_, i) => cached.get(keys[i]) ?? []);
@@ -147,6 +152,7 @@ async function groupRuns(userId: string, runs: SimilarCandidate[][], keepOthers:
     );
     for (const i of batch) out[i] = groupRun(runs[i], vectors, dismissed);
   }
+  if (dismissGeneration.get(userId) !== generation) return out;
   const next = keepOthers ? cached : new Map<string, string[][]>();
   runs.forEach((_, i) => next.set(keys[i], out[i]));
   runGroupsCache.set(userId, next);
@@ -171,16 +177,18 @@ const inFlight = new Map<string, Promise<string[][]>>();
 
 /** Every group of near-identical photos, largest first, then newest first. */
 export function similarGroups(userId: string): Promise<string[][]> {
-  let pass = inFlight.get(userId);
-  if (!pass) {
-    pass = (async () => {
-      const rows = await candidates(userId);
-      const takenAt = new Map(rows.map((r) => [r.id, r.takenAt]));
-      const groups = (await groupRuns(userId, candidateRuns(rows), false)).flat();
-      return groups.sort((a, b) => b.length - a.length || takenAt.get(b[0])! - takenAt.get(a[0])!);
-    })().finally(() => inFlight.delete(userId));
-    inFlight.set(userId, pass);
-  }
+  const running = inFlight.get(userId);
+  if (running) return running;
+  const pass: Promise<string[][]> = (async () => {
+    const rows = await candidates(userId);
+    const takenAt = new Map(rows.map((r) => [r.id, r.takenAt]));
+    const groups = (await groupRuns(userId, candidateRuns(rows), false)).flat();
+    return groups.sort((a, b) => b.length - a.length || takenAt.get(b[0])! - takenAt.get(a[0])!);
+  })().finally(() => {
+    // A dismissal may already have replaced this pass with a newer one.
+    if (inFlight.get(userId) === pass) inFlight.delete(userId);
+  });
+  inFlight.set(userId, pass);
   return pass;
 }
 
