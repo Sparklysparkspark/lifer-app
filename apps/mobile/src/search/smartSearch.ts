@@ -93,6 +93,7 @@ export class SmartSearch {
     this.stopRequested = false;
     try {
       this.set({ phase: this.usable ? "ready" : "downloading", done: 0, total: 0 });
+      const before = (await loadModelState(this.d.db))?.version;
       const model = await ensureModel({
         db: this.d.db,
         fs: this.d.fs,
@@ -101,10 +102,14 @@ export class SmartSearch {
         stopped: () => this.stopRequested,
         onProgress: (done, total) => this.set({ phase: "downloading", done, total }),
       });
-      if (model !== "ready") {
+      // The encoder in memory and its cached queries belong to the old model.
+      if (model !== "ready" || (await loadModelState(this.d.db))?.version !== before) {
         this.usable = false;
-        return this.set({ phase: model === "stopped" ? "off" : model });
+        void this.dropEmbedder()
+          ?.then((e) => e.release())
+          .catch(() => undefined);
       }
+      if (model !== "ready") return this.set({ phase: model === "stopped" ? "off" : model });
       const wasUsable = this.usable;
       this.set({
         phase: wasUsable ? "ready" : "syncing",
@@ -145,6 +150,16 @@ export class SmartSearch {
     }
   }
 
+  /** Forgets the encoder and everything built on it; returns it for the caller to release. */
+  private dropEmbedder(): Promise<TextEmbedder> | null {
+    const embedder = this.embedder;
+    this.embedder = null;
+    this.scorer = null;
+    this.backgroundScorer = null;
+    this.embed = null;
+    return embedder;
+  }
+
   private dropIndex(): void {
     this.index = null;
     this.loaded = null;
@@ -181,10 +196,7 @@ export class SmartSearch {
       const hasBackgrounds = (await vectorCount(this.d.db, "capture_backgrounds")) > 0;
       return await searchLocal(this.d.db, text, this.scorer, hasBackgrounds ? this.backgroundScorer : undefined);
     } catch {
-      this.embedder = null;
-      this.scorer = null;
-      this.backgroundScorer = null;
-      this.embed = null;
+      this.dropEmbedder();
       return null;
     }
   }
@@ -193,11 +205,7 @@ export class SmartSearch {
   async remove(): Promise<void> {
     this.stopRequested = true;
     this.usable = false;
-    const embedder = this.embedder;
-    this.embedder = null;
-    this.scorer = null;
-    this.backgroundScorer = null;
-    this.embed = null;
+    const embedder = this.dropEmbedder();
     this.dropIndex();
     await embedder?.then((e) => e.release()).catch(() => undefined);
     await removeModel(this.d.db, this.d.fs);

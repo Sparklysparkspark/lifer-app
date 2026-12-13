@@ -172,6 +172,11 @@ export class OfflineId {
         this.usable = null;
         return this.set({ phase: "unavailable" });
       }
+      // A new model swaps files and refills the species in place: no answers until both are whole.
+      if (this.usable && this.usable !== IMAGE_MODEL.version(manifest)) {
+        this.usable = null;
+        this.dropLoaded();
+      }
       const result = await ensureModel(
         {
           db: this.d.db,

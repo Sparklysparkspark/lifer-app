@@ -14,6 +14,8 @@ const ENCODER = Buffer.from("encoder bytes");
 const DETECTOR = Buffer.from("detector bytes");
 
 function world(o: { pipeline?: number; memory?: number | null; metered?: boolean } = {}) {
+  let modelVersion = "bioclip-2-v1";
+  let onPost = () => undefined as void;
   const files = new Map<string, Buffer>();
   const bodies: Record<string, Buffer> = { encoder: ENCODER, detector: DETECTOR };
   const fs: ModelFs = {
@@ -29,10 +31,10 @@ function world(o: { pipeline?: number; memory?: number | null; metered?: boolean
     remove: async (n) => void files.delete(n),
     clear: async () => files.clear(),
   };
-  const manifest = {
+  const manifest = () => ({
     available: true,
     space: "id",
-    modelVersion: "bioclip-2-v1",
+    modelVersion,
     pipelineVersion: o.pipeline ?? EMBED_PIPELINE_VERSION,
     files: Object.entries(bodies).map(([name, b]) => ({
       name,
@@ -40,7 +42,7 @@ function world(o: { pipeline?: number; memory?: number | null; metered?: boolean
       sha256: sha(b),
       url: `/api/companion/v1/model/image/${name}`,
     })),
-  };
+  });
   const species = ["Aa a", "Bb b"].map((name, k) => ({
     name,
     hash: "h",
@@ -58,14 +60,15 @@ function world(o: { pipeline?: number; memory?: number | null; metered?: boolean
   const api = {
     get: async (p: string) =>
       p.endsWith("/model/image")
-        ? manifest
-        : { space: "id", modelVersion: "bioclip-2-v1", species: species.map((s) => ({ name: s.name, hash: s.hash })) },
-    post: async () => ({ modelVersion: "bioclip-2-v1", items: species }),
+        ? manifest()
+        : { space: "id", modelVersion, species: species.map((s) => ({ name: s.name, hash: s.hash })) },
+    post: async () => (onPost(), { modelVersion, items: species }),
     target: (p: string) => ({ url: `https://hub/api${p}`, headers: {} }),
   } as unknown as HubApi;
   let settings: Settings = { ...DEFAULT_SETTINGS, offlineId: true };
   return {
     files,
+    upgrade: (v: string, hook: () => void) => ((modelVersion = v), (onPost = hook)),
     set: (patch: Partial<Settings>) => (settings = { ...settings, ...patch }),
     deps: async () => ({
       db: await migratedDb(),
@@ -124,6 +127,18 @@ describe("offline identification", () => {
     await small.refresh();
     expect(small.getStatus().phase).toBe("unsupported");
     expect(new OfflineId(await world({ memory: null }).deps()).supported).toBe(true);
+  });
+
+  it("stops answering while a new model's species are still coming in", async () => {
+    const w = world();
+    const id = new OfflineId(await w.deps());
+    await id.refresh();
+    let readyMidSync: boolean | null = null;
+    w.upgrade("bioclip-2-v2", () => void (readyMidSync ??= id.ready));
+    await id.refresh();
+    expect(readyMidSync).toBe(false);
+    const r = await id.identify("file:///p.jpg", { takenAt: null, lat: null, lon: null });
+    expect(r.modelVersion).toBe("bioclip-2-v2");
   });
 
   it("can't match before it's ready", async () => {
