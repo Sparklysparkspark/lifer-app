@@ -11,7 +11,16 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Lifer looks for your computer on this Wi-Fi so your life list can sync.",
-        "NSBonjourServices": ["_lifer-companion._tcp"]
+        "NSBonjourServices": ["_lifer-companion._tcp"],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": true,
+          "NSExceptionDomains": {
+            "lan": { "NSIncludesSubdomains": true, "NSExceptionAllowsInsecureHTTPLoads": true },
+            "home.arpa": { "NSIncludesSubdomains": true, "NSExceptionAllowsInsecureHTTPLoads": true },
+            "internal": { "NSIncludesSubdomains": true, "NSExceptionAllowsInsecureHTTPLoads": true }
+          }
+        }
       },
       "icon": {
         "light": "./assets/icon.png",
