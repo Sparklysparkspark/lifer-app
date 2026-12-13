@@ -415,7 +415,13 @@ const within = (outer: string, inner: string) => {
 
 /** Folders to import the photos not in Lifer from: the chosen folder holding each, else its own, nested ones dropped. */
 export function foldersToAdd(files: string[], chosen: string[]): string[] {
-  const roots = chosen.map((f) => path.normalize(f).replace(/[\\/]+$/, ""));
+  const roots = chosen.map((f) => {
+    // A loop, not /[\\/]+$/: that regex is quadratic on a long run of separators.
+    const p = path.normalize(f);
+    let end = p.length;
+    while (end > 0 && (p[end - 1] === "/" || p[end - 1] === "\\")) end--;
+    return p.slice(0, end);
+  });
   const dirs = [
     ...new Set(
       files.map((f) => {
