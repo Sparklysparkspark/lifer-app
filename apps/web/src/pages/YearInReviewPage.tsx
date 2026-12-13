@@ -10,7 +10,7 @@ import LibraryPhotoViewer from "../components/LibraryPhotoViewer";
 import ProgressiveImg from "../components/ProgressiveImg";
 import PageHeader from "../components/PageHeader";
 import Select from "../components/Select";
-import { formatDate, formatDateSpan, formatMonthName, formatNumber } from "../lib/format";
+import { formatDateSpan, formatMonthName, formatNumber, formatWallClock } from "../lib/format";
 import { taxaColour, taxaGroup } from "../lib/taxaColour";
 import { useSpeciesName } from "../lib/speciesName";
 
@@ -180,7 +180,9 @@ export default function YearInReviewPage() {
                 >
                   {name(f)}
                 </Link>
-                <span className="text-footnote text-muted">{formatDate(f.firstTakenAt)}</span>
+                <span className="text-footnote text-muted">
+                  {f.firstTakenAt && formatWallClock(Date.parse(f.firstTakenAt))}
+                </span>
               </li>
             ))}
           </ul>

@@ -443,6 +443,7 @@ export default function GalleryPage() {
             photoId: i.photoId,
             name: speciesName(i),
             takenAt: i.takenAt,
+            takenAtZoned: i.takenAtZoned,
             detail,
             rating: i.qualityRating,
             isFeatured: i.isFeatured,

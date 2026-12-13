@@ -5,7 +5,7 @@ import ManageListPage, { ManageList, RowThumb, type ManageRow } from "../compone
 import Button from "../components/Button";
 import PhotosIcon from "../components/PhotosIcon";
 import { errorMessage } from "../lib/errorMessage";
-import { formatDateSpan, formatWallClock, type DateStyle } from "../lib/format";
+import { formatDate, formatDateSpan, formatWallClock, type DateStyle } from "../lib/format";
 import { docsUrl } from "../lib/docs";
 import { useSpeciesName } from "../lib/speciesName";
 import { useApiRoute } from "../lib/resource";
@@ -13,8 +13,9 @@ import { useToast } from "../hooks/useToast";
 
 const PAGE = 200;
 
-// Camera times are a wall clock stored as UTC.
-const wall = (iso: string | null, style?: DateStyle) => (iso ? formatWallClock(Date.parse(iso), style) : "");
+// A camera's clock is stored as UTC and shown as is; a zoned time is an instant, shown in the viewer's zone.
+const when = (iso: string | null, zoned: boolean | null, style?: DateStyle) =>
+  !iso ? "" : zoned ? formatDate(iso, style) : formatWallClock(Date.parse(iso), style);
 
 // Groups of near-identical photos to review, largest first. A group opens in the Gallery, where
 // it can be compared, rated, hidden or deleted; this page only lists them.
@@ -42,14 +43,14 @@ export default function SimilarPhotosPage() {
   }
 
   const rows: ManageRow[] = (groups ?? []).map((g) => {
-    const sameDay = wall(g.firstTakenAt) === wall(g.lastTakenAt);
+    const sameDay = when(g.firstTakenAt, g.takenAtZoned) === when(g.lastTakenAt, g.takenAtZoned);
     return {
       key: g.captureId,
       to: `/gallery?similarTo=${g.captureId}`,
       primary: speciesName(g),
       secondary: sameDay
-        ? `${wall(g.firstTakenAt)} · ${wall(g.firstTakenAt, "time")}`
-        : formatDateSpan(g.firstTakenAt, g.lastTakenAt, "medium", true),
+        ? `${when(g.firstTakenAt, g.takenAtZoned)} · ${when(g.firstTakenAt, g.takenAtZoned, "time")}`
+        : formatDateSpan(g.firstTakenAt, g.lastTakenAt, "medium", !g.takenAtZoned),
       trailing: t("similar.count", { count: g.count }),
       thumb: (
         <div className="flex gap-1">

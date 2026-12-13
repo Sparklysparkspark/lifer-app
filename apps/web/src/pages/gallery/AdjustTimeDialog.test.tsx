@@ -109,6 +109,32 @@ describe("AdjustTimeDialog", () => {
     }
   });
 
+  it("opens with no change for a photo taken partway through a minute", async () => {
+    serve({ ...preview, first: { ...preview.first, takenAt: "2026-05-03T10:00:45.000Z" } });
+    renderDialog();
+    fireEvent.click(await screen.findByRole("button", { name: "Set this photo's time" }));
+    expect((screen.getByLabelText("Correct date and time") as HTMLInputElement).value).toBe("2026-05-03T10:00");
+    expect((screen.getByRole("button", { name: "Adjust" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows and reads a zoned photo's time in the viewer's zone", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Denver";
+    try {
+      serve({ ...preview, first: { ...preview.first, takenAt: "2026-05-04T00:00:00.000Z", takenAtZoned: true } });
+      renderDialog();
+      fireEvent.click(await screen.findByRole("button", { name: "Set this photo's time" }));
+      const input = screen.getByLabelText("Correct date and time") as HTMLInputElement;
+      expect(input.value).toBe("2026-05-03T18:00");
+      fireEvent.change(input, { target: { value: "2026-05-03T18:15" } });
+      fireEvent.click(screen.getByRole("button", { name: "Adjust" }));
+      await waitFor(() => expect(shiftCalls()).toHaveLength(1));
+      expect(shiftCalls()[0][1]).toMatchObject({ minutes: 15 });
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
   it("says when no selected photo has a date, and keeps Adjust off", async () => {
     serve({ dated: 0, undated: 3, earliest: null, latest: null, first: null });
     renderDialog();

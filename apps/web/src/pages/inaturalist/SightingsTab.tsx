@@ -24,7 +24,7 @@ import {
   type EditedRawFilter,
   type RawFilesFilter,
 } from "../../lib/photoListFilters";
-import { formatDate, formatDateSpan } from "../../lib/format";
+import { formatDateSpan, formatWallClock } from "../../lib/format";
 import { useSpeciesName } from "../../lib/speciesName";
 import { useToast } from "../../hooks/useToast";
 import { useConfirm } from "../../hooks/useConfirm";
@@ -374,7 +374,7 @@ export default function SightingsTab({
     s.captures.flatMap((c) => (c.currentPhotoId ? [{ kind: "local" as const, photoId: c.currentPhotoId }] : []));
   const caption = (s: Sighting) =>
     s.earliestTakenAt
-      ? t("inaturalist.previewCaption", { name: speciesName(s), date: formatDate(s.earliestTakenAt) })
+      ? t("inaturalist.previewCaption", { name: speciesName(s), date: formatWallClock(Date.parse(s.earliestTakenAt)) })
       : speciesName(s);
   function showPreview(key: string, index = 0) {
     if (bySpecies) {
@@ -458,6 +458,7 @@ export default function SightingsTab({
       photoCount: g.items.reduce((n, s) => n + included(s).length, 0),
       earliest: dates[0] ?? null,
       latest: dates[dates.length - 1] ?? null,
+      wallClock: true,
       photos: g.items.map((s) => ({ id: sightingKey(s), photoId: s.captures[0]?.currentPhotoId ?? null })),
       status: !g.items[0]?.matched
         ? [t("inaturalist.species.notMatched")]
@@ -743,7 +744,10 @@ function photoLine(t: TFunction, s: Sighting, kept: number) {
       : t("inaturalist.photoCount", { count: total });
   // No date shows nothing here: the note says it's missing.
   return s.earliestTakenAt
-    ? t("inaturalist.import.photosAndDate", { photos, date: formatDateSpan(s.earliestTakenAt, s.latestTakenAt) })
+    ? t("inaturalist.import.photosAndDate", {
+        photos,
+        date: formatDateSpan(s.earliestTakenAt, s.latestTakenAt, "medium", true),
+      })
     : photos;
 }
 

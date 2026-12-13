@@ -108,6 +108,8 @@ export function speciesCard<T>(
     photoCount: number;
     earliest: string | null;
     latest: string | null;
+    /** The dates are a camera's clock stored as UTC (local photos), not iNaturalist's instants. */
+    wallClock?: boolean;
     photos: Array<{ id: string; photoId: string | null }>;
     status: Array<string | null>;
     menu: MenuAction[];
@@ -122,7 +124,7 @@ export function speciesCard<T>(
         items: opts.itemsLabel,
         photos: t("inaturalist.photoCount", { count: opts.photoCount }),
       }),
-      opts.latest ? formatDateSpan(opts.earliest ?? opts.latest, opts.latest) : null,
+      opts.latest ? formatDateSpan(opts.earliest ?? opts.latest, opts.latest, "medium", opts.wallClock) : null,
       ...opts.status,
     ],
     menu: opts.menu,

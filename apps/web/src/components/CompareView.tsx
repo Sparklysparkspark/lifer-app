@@ -14,7 +14,7 @@ import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import { ignore } from "../lib/ignore";
 import { markDragBlocked } from "../lib/modalDragBlock";
 import { matches, type KeyAction } from "../lib/keymap";
-import { formatDate } from "../lib/format";
+import { formatTakenAt } from "../lib/format";
 import { FIT, zoomView, type View } from "../lib/compareZoom";
 
 const RATE_ACTIONS: KeyAction[] = ["rate1", "rate2", "rate3", "rate4", "rate5"];
@@ -35,6 +35,8 @@ export interface ComparePhoto {
   /** The species name, already in the user's naming style. */
   name: string;
   takenAt?: string | null;
+  /** takenAt is a true instant; otherwise the camera's clock stored as UTC (see formatTakenAt). */
+  takenAtZoned?: boolean | null;
   /** Camera, lens and exposure, one line. */
   detail?: string | null;
   rating: number | null;
@@ -56,8 +58,8 @@ function useNarrow(): boolean {
   );
 }
 
-function when(takenAt: string | null | undefined): string {
-  return [formatDate(takenAt, "medium"), formatDate(takenAt, "timeSeconds")].filter(Boolean).join(" · ");
+function when(photo: ComparePhoto): string {
+  return formatTakenAt(photo.takenAt, photo.takenAtZoned ?? false, { full: true });
 }
 
 // Two to four photos side by side with one zoom and pan for all, so a burst's frames can be told
@@ -234,7 +236,7 @@ function PhotoFacts({
         <StarRating rating={photo.rating} onRate={(r) => onRate(photo.captureId, r)} />
       </div>
       <p className="truncate text-footnote tabular-nums text-muted">
-        {[when(photo.takenAt), ...badges].filter(Boolean).join(" · ") || " "}
+        {[when(photo), ...badges].filter(Boolean).join(" · ") || " "}
       </p>
       {photo.detail && (
         <p className="truncate text-footnote text-muted" title={photo.detail}>
@@ -325,9 +327,7 @@ function PickBest({
             alt=""
             className="min-h-0 w-full flex-1 bg-surface-muted object-contain"
           />
-          <span className="truncate px-3 py-2 text-footnote tabular-nums text-muted">
-            {when(photo.takenAt) || photo.name}
-          </span>
+          <span className="truncate px-3 py-2 text-footnote tabular-nums text-muted">{when(photo) || photo.name}</span>
         </button>
       ))}
     </div>

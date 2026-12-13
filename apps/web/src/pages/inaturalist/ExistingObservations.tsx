@@ -11,7 +11,7 @@ import JobProgress from "../../components/JobProgress";
 import MediaCard, { Thumb } from "../../components/MediaCard";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatDate } from "../../lib/format";
+import { formatWallClock } from "../../lib/format";
 import { openExternal } from "../../lib/openExternal";
 import { useSpeciesName } from "../../lib/speciesName";
 import { PAGE_SIZE } from "./CardGrid";
@@ -237,7 +237,9 @@ export function MatchReview({ matches, onChanged }: { matches: PossibleMatch[]; 
             titleLines={2}
             lines={[
               m.likeness ? t(LIKENESS_KEYS[m.likeness]) : t("inaturalist.matches.likeness.unknown"),
-              [evidenceLine(t, m), m.takenAt ? formatDate(m.takenAt) : null].filter(Boolean).join(", "),
+              [evidenceLine(t, m), m.takenAt ? formatWallClock(Date.parse(m.takenAt)) : null]
+                .filter(Boolean)
+                .join(", "),
             ]}
             // Pinned to the bottom, so Link and Not a match line up across a row.
             footer={

@@ -10,7 +10,7 @@ import ProgressBar from "../../components/ProgressBar";
 import FormMessage from "../../components/FormMessage";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatNumber, formatWallClock } from "../../lib/format";
+import { formatNumber, formatTakenAt } from "../../lib/format";
 
 type Preview = ApiResponse<"/captures/taken-at/preview", "post">;
 type ShiftResult = NonNullable<ApiResponse<"/captures/taken-at/shift/status">["result"]>;
@@ -34,12 +34,16 @@ async function runTakenAtShift(
   }
 }
 
-// Camera times are a wall clock stored as UTC, so the field shows and reads them in UTC, never the viewer's zone.
-const toWallClockInput = (iso: string) => new Date(iso).toISOString().slice(0, 16);
+// A camera's clock is stored as UTC, so the field shows and reads it in UTC; a time whose file named
+// its zone is a true instant, typed in the viewer's zone (see formatTakenAt).
+const toInput = (ms: number, zoned: boolean | null) =>
+  new Date(zoned ? ms - new Date(ms).getTimezoneOffset() * 60_000 : ms).toISOString().slice(0, 16);
 /** Minutes from the photo's stored time to the typed correct time, 0 when the field is empty or invalid. */
-const minutesToCorrect = (correct: string, firstAt: number) =>
-  Math.round((Date.parse(`${correct}Z`) - firstAt) / 60_000) || 0;
-const show = (iso: string | null) => (iso ? formatWallClock(Date.parse(iso), "dateTime") : "");
+const minutesToCorrect = (correct: string, firstAt: number, zoned: boolean | null) =>
+  Math.round((Date.parse(zoned ? correct : `${correct}Z`) - firstAt) / 60_000) || 0;
+// To the minute, as the field shows it, so it opens with no change at all.
+const toMinute = (iso: string) => Math.floor(Date.parse(iso) / 60_000) * 60_000;
+const show = (iso: string | null, zoned: boolean | null) => formatTakenAt(iso, zoned ?? false);
 // The server's limit is about a century, so Days stops at 100 years.
 const MAX_DAYS = 36500;
 const whole = (value: string, max: number) => Math.min(max, Math.max(0, Math.floor(Number(value) || 0)));
@@ -82,7 +86,7 @@ export default function AdjustTimeDialog({
       .then((p) => {
         if (!live) return;
         setPreview(p);
-        if (p.first) setCorrect(toWallClockInput(p.first.takenAt));
+        if (p.first) setCorrect(toInput(toMinute(p.first.takenAt), p.first.takenAtZoned));
       })
       .catch((err) => live && setError(errorMessage(err, t("gallery.adjustTime.previewFailed"))));
     return () => {
@@ -90,15 +94,17 @@ export default function AdjustTimeDialog({
     };
   }, [captureIds, t]);
 
-  const firstAt = preview?.first ? Date.parse(preview.first.takenAt) : null;
+  const first = preview?.first ?? null;
+  const firstAt = first ? toMinute(first.takenAt) : null;
   const minutes =
     mode === "shift"
       ? (direction === "later" ? 1 : -1) * (whole(days, MAX_DAYS) * 1440 + whole(hours, 23) * 60 + whole(mins, 59))
       : firstAt != null && correct
-        ? minutesToCorrect(correct, firstAt)
+        ? minutesToCorrect(correct, firstAt, first!.takenAtZoned)
         : 0;
   const running = progress != null;
-  const moved = (iso: string | null) => (iso ? formatWallClock(Date.parse(iso) + minutes * 60_000, "dateTime") : "");
+  const moved = (iso: string | null, zoned: boolean | null) =>
+    iso ? show(new Date(Date.parse(iso) + minutes * 60_000).toISOString(), zoned) : "";
 
   async function apply() {
     setError(null);
@@ -201,7 +207,9 @@ export default function AdjustTimeDialog({
                   className="h-16 w-16 shrink-0 rounded-control object-cover"
                 />
               )}
-              <p className="text-muted">{t("gallery.adjustTime.takenAt", { date: show(preview.first.takenAt) })}</p>
+              <p className="text-muted">
+                {t("gallery.adjustTime.takenAt", { date: show(preview.first.takenAt, preview.first.takenAtZoned) })}
+              </p>
             </div>
             <label className={field}>
               {t("gallery.adjustTime.correctTime")}
@@ -217,15 +225,15 @@ export default function AdjustTimeDialog({
             <div className="text-muted">
               <p>
                 {t("gallery.adjustTime.earliest", {
-                  from: show(preview.earliest),
-                  to: moved(preview.earliest),
+                  from: show(preview.earliest, preview.earliestZoned),
+                  to: moved(preview.earliest, preview.earliestZoned),
                 })}
               </p>
               {preview.dated > 1 && (
                 <p>
                   {t("gallery.adjustTime.latest", {
-                    from: show(preview.latest),
-                    to: moved(preview.latest),
+                    from: show(preview.latest, preview.latestZoned),
+                    to: moved(preview.latest, preview.latestZoned),
                   })}
                 </p>
               )}

@@ -9,7 +9,7 @@ import { SelectAllLinks } from "../../components/SelectionActionRow";
 import { useSelectMode } from "../../hooks/useSelectMode";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatDate, metaLine } from "../../lib/format";
+import { formatWallClock, metaLine } from "../../lib/format";
 import { photoSlide } from "../../lib/photoSlide";
 import { useApiRoute } from "../../lib/resource";
 import { useSpeciesName } from "../../lib/speciesName";
@@ -113,7 +113,7 @@ export default function TripSuggestions({ trip, onChanged }: { trip: TripDetail;
           renderLabel={(item) => (
             <div className="mt-1 flex items-baseline gap-2 text-footnote">
               <span className="min-w-0 flex-1 truncate text-muted">
-                {metaLine([speciesName(item), item.takenAt && formatDate(item.takenAt)])}
+                {metaLine([speciesName(item), item.takenAt && formatWallClock(Date.parse(item.takenAt))])}
               </span>
               {item.photoId && (
                 <Button variant="link" size="sm" onClick={() => setViewing(withPhoto.indexOf(item))}>

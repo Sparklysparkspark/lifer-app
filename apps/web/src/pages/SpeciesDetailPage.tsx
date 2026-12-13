@@ -5,7 +5,7 @@ import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api, apiPath } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
-import { formatBytes, formatDate } from "../lib/format";
+import { formatBytes, formatWallClock } from "../lib/format";
 import PhotoImportRows from "../components/PhotoImportRows";
 import RawUpload from "../components/RawUpload";
 import { VolumeDestinationPicker } from "../components/VolumeDestinationPicker";
@@ -276,7 +276,9 @@ export default function SpeciesDetailPage() {
               <SpeciesNameText parts={nameParts.secondary} />
               {nameParts.secondary.length > 0 && encounters?.firstPhotographedAt && " · "}
               {encounters?.firstPhotographedAt &&
-                t("species.detail.firstObserved", { date: formatDate(encounters.firstPhotographedAt) })}
+                t("species.detail.firstObserved", {
+                  date: formatWallClock(Date.parse(encounters.firstPhotographedAt)),
+                })}
             </p>
           </div>
         </header>
