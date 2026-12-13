@@ -248,7 +248,7 @@ export async function scanTrip(
   onPhase?.("reading-cull-marks");
   const newFiles = await withCullMarks(sourceFolder, destinationFolder, unimported, signal);
   onPhase?.("linking-raws");
-  const rawsLinked = await autoLinkMissingRaws(tripId, destinationFolder);
+  const rawsLinked = await autoLinkMissingRaws(tripId, destinationFolder, true);
   return { relinked, markedStale, collisions, recovered, rawsLinked, newFiles };
 }
 

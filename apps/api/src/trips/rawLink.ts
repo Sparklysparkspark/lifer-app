@@ -86,7 +86,8 @@ export async function linkRawForCapture(
 
 // Tries to link a RAW for every capture in this trip that has a JPEG but no RAW yet, hidden ones
 // included (captures_all), so unhiding a photo finds its RAW already there.
-export async function autoLinkMissingRaws(tripId: string, sourceFolder: string): Promise<number> {
+// `managed`: the folder holds Lifer's own sorted copies (a trip's destination), RAWs included.
+export async function autoLinkMissingRaws(tripId: string, sourceFolder: string, managed = false): Promise<number> {
   const res = await pool.query<{ id: string; taken_at: string | null; jpeg_ref: string }>(
     `SELECT c.id, c.taken_at, o.ref AS jpeg_ref
      FROM captures_all c
@@ -102,6 +103,7 @@ export async function autoLinkMissingRaws(tripId: string, sourceFolder: string):
       path.basename(row.jpeg_ref),
       row.taken_at ? new Date(row.taken_at) : null,
       sourceFolder,
+      managed,
     );
     if (ok) linked++;
   }

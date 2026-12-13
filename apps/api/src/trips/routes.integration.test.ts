@@ -17,6 +17,8 @@ import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
+import sharp from "sharp";
+import { setTiffPhotometric } from "@lifer/core/uploads/testImages.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -80,6 +82,7 @@ describe.skipIf(!url)("trip route validation", () => {
 
   afterAll(async () => {
     await app?.close();
+    await (await import("../uploads/exif.js")).closeExiftool();
     if (db) {
       await cleanup();
       await db.end();
@@ -282,12 +285,45 @@ describe.skipIf(!url)("trip route validation", () => {
         [capture, path.join(dest, "Old name", `${name}.jpg`), `trip-renamed-${name}`],
       );
     }
+    // A RAW Lifer copied next to "a" links as Lifer's own file.
+    const raw = path.join(dest, "New name", "a.tif");
+    writeFileSync(
+      raw,
+      setTiffPhotometric(
+        await sharp({ create: { width: 8, height: 8, channels: 3, background: "#345" } })
+          .tiff()
+          .toBuffer(),
+        32803,
+      ),
+    );
+    const { extractExif, writeCaptureMetadata } = await import("../uploads/exif.js");
+    const takenAt = new Date("2024-06-01T08:30:00Z");
+    await writeCaptureMetadata(raw, {
+      species: [],
+      namingStyles: [],
+      rating: null,
+      isCover: false,
+      takenAt,
+      lat: null,
+      lon: null,
+      cameraModel: null,
+      lens: null,
+      focalLengthMm: null,
+      aperture: null,
+      shutter: null,
+      iso: null,
+    });
+    await db.query(`UPDATE captures SET taken_at = $1 WHERE fingerprint = 'trip-renamed-a'`, [
+      (await extractExif(raw)).takenAt,
+    ]);
     const locked = path.join(dest, "New name", "locked.jpg");
     writeFileSync(locked, "x");
     chmodSync(locked, 0);
     try {
       const { scanTrip } = await import("./scan.js");
-      expect(await scanTrip(id, OWNER, folder, dest)).toMatchObject({ relinked: 2, markedStale: 0 });
+      expect(await scanTrip(id, OWNER, folder, dest)).toMatchObject({ relinked: 2, markedStale: 0, rawsLinked: 1 });
+      const rawRow = await db.query(`SELECT managed FROM originals WHERE ref = $1`, [raw]);
+      expect(rawRow.rows).toEqual([{ managed: true }]);
     } finally {
       chmodSync(locked, 0o644);
     }
