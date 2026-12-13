@@ -62,6 +62,14 @@ test("redirects to the GitHub file even when counting fails", async () => {
   assert.equal((await worker.fetch(new Request("https://dl.liferwildlife.com/nope"), {}, {})).status, 404);
 });
 
+// GitHub's release download answers: a redirect for a real asset, 404 for anything else.
+const REAL = new Set(["Lifer-macos-arm64.zip", "Lifer_0.12.0_amd64.deb", "Lifer_0.12.0_x64-setup.exe"]);
+const heads = [];
+globalThis.fetch = async (url, init) => {
+  heads.push({ url, method: init?.method });
+  return new Response(null, { status: REAL.has(url.split("/").pop()) ? 302 : 404 });
+};
+
 // D1's API over Node's SQLite, enough for the worker.
 async function fakeD1() {
   const { DatabaseSync } = await import("node:sqlite");
@@ -92,6 +100,7 @@ test("counts every download and each visitor once per file per day, keeping no h
   await get("Mozilla/5.0 B", "2.2.2.2");
   await get("Googlebot", "3.3.3.3");
   await get("Mozilla/5.0 A", "1.1.1.1", "Lifer_0.12.0_amd64.deb");
+  await get("Mozilla/5.0 A", "1.1.1.1", "Lifer-a1.dmg");
   const rows = DB.raw.prepare("SELECT file, downloads, uniques FROM downloads ORDER BY file").all();
   assert.deepEqual(
     rows.map((r) => ({ ...r })),
@@ -103,4 +112,5 @@ test("counts every download and each visitor once per file per day, keeping no h
   assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM salts WHERE day = '2000-01-01'").get().n, 0);
   assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM visitors WHERE day = '2000-01-01'").get().n, 0);
   assert.equal(DB.raw.prepare("SELECT count(*) AS n FROM visitors").get().n, 3);
+  assert.ok(heads.some((h) => h.method === "HEAD" && h.url.endsWith("/v0.12.0/Lifer-a1.dmg")));
 });

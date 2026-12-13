@@ -9,7 +9,7 @@
 
 const RELEASES = "https://github.com/Sparklysparkspark/lifer-app/releases";
 const PATH = /^\/(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\/([0-9A-Za-z][0-9A-Za-z._+-]{0,120})$/;
-// Only the app's own installers are counted, so made-up names can't add rows.
+// Only the app's own installers are counted; the asset must also exist (see assetExists).
 const COUNTED = /^Lifer[-_][0-9A-Za-z._+-]*\.(zip|exe|msi|dmg|deb|rpm|AppImage|flatpak)$/;
 // Link checkers, crawlers and scripts follow the link without being a person downloading.
 const BOT = /bot|crawl|spider|slurp|preview|curl|wget|python|httpclient|go-http|java\/|headless/i;
@@ -49,7 +49,14 @@ async function saltFor(db, day) {
   return (await db.prepare("SELECT salt FROM salts WHERE day = ?").bind(day).first()).salt;
 }
 
-async function record(db, request, { tag, file }) {
+/** GitHub answers a real release asset with a redirect to its storage, and a made-up one with 404. */
+async function assetExists(url) {
+  const res = await fetch(url, { method: "HEAD", redirect: "manual" });
+  return res.status === 302 || res.ok;
+}
+
+async function record(db, request, { tag, file }, url) {
+  if (!(await assetExists(url))) return;
   const day = new Date().toISOString().slice(0, 10);
   const country = request.cf?.country ?? "XX";
   const salt = await saltFor(db, day);
@@ -75,12 +82,13 @@ export default {
     if (url.pathname === "/") return Response.redirect("https://liferwildlife.com/download", 302);
     const asset = parsePath(url.pathname);
     if (!asset) return new Response("Not found", { status: 404 });
+    const location = `${RELEASES}/download/${asset.tag}/${asset.file}`;
     if (request.method === "GET" && isCounted(asset.file) && !isBot(request.headers.get("user-agent"))) {
-      ctx.waitUntil(record(env.DB, request, asset).catch((err) => console.error("count failed", err)));
+      ctx.waitUntil(record(env.DB, request, asset, location).catch((err) => console.error("count failed", err)));
     }
     return new Response(null, {
       status: 302,
-      headers: { Location: `${RELEASES}/download/${asset.tag}/${asset.file}`, "Cache-Control": "no-store" },
+      headers: { Location: location, "Cache-Control": "no-store" },
     });
   },
 };
