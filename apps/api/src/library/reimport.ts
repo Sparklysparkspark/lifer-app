@@ -4,7 +4,7 @@
 // Species can come from embedded metadata, an XMP sidecar, or file and folder names, pooled into
 // one candidate set; the folder name also breaks ties. Matching is by scientific name (ids differ
 // between installs), and a name shared by several species is flagged, not guessed.
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
@@ -43,7 +43,7 @@ import { insertCapture, insertOriginal } from "../uploads/captureRows.js";
 import { previewDerivatives } from "../uploads/raw.js";
 import { proposeIdentificationForFile } from "../captures/identification.js";
 import { recoverAlbumMembership } from "../albums/albumIndex.js";
-import { tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
+import { resolveOriginalPath, tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
 import { markCollected } from "../lib/userSpecies.js";
 import type { CullMarksOption } from "@lifer/shared";
 import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
@@ -193,18 +193,22 @@ async function moveInIfLeftInPlace(
 // A file whose bytes are already known may still have a stale `ref` (a drive remounted under a
 // new name). Repairs it in place. Returns true if a repair was made.
 async function repairIfStale(
-  existingId: string,
-  existingRef: string,
-  existingVolumeId: string | null,
+  existing: { id: string; ref: string; volume_id: string | null; volume_relative_path: string | null },
   absolutePath: string,
   volumeContext: VolumeContext | null,
 ): Promise<boolean> {
   const wantVolumeId = volumeContext?.volumeId ?? null;
-  if (existingRef === absolutePath && existingVolumeId === wantVolumeId) return false;
+  if (existing.ref === absolutePath && existing.volume_id === wantVolumeId) return false;
+  // A duplicate copy never takes over a record whose file is still there (or on an unplugged
+  // drive): later corrections and the Trash would then move or delete the copy.
+  const current = await resolveOriginalPath(existing);
+  if (!current.connected) return false;
+  if (current.path && path.resolve(current.path) !== path.resolve(absolutePath) && existsSync(current.path))
+    return false;
   const volumeRelativePath = volumeContext ? absolutePath.slice(volumeContext.mountPath.length) : null;
   await pool.query(
     `UPDATE originals SET ref = $1, volume_id = $2, volume_relative_path = $3, last_seen_at = now() WHERE id = $4`,
-    [absolutePath, wantVolumeId, volumeRelativePath, existingId],
+    [absolutePath, wantVolumeId, volumeRelativePath, existing.id],
   );
   return true;
 }
@@ -330,9 +334,15 @@ export async function recoverJpeg(
 ): Promise<JpegOutcome> {
   const kind = (await isRawFile(absolutePath)) ? "raw" : "jpeg";
   const contentHash = read?.contentHash ?? (await computeContentHash(absolutePath));
-  const known = await pool.query<{ id: string; ref: string; volume_id: string | null; capture_id: string | null }>(
+  const known = await pool.query<{
+    id: string;
+    ref: string;
+    volume_id: string | null;
+    volume_relative_path: string | null;
+    capture_id: string | null;
+  }>(
     // Two originals can share bytes: the one at this very path first.
-    `SELECT id, ref, volume_id, capture_id FROM originals WHERE content_hash = $1 AND user_id = $2
+    `SELECT id, ref, volume_id, volume_relative_path, capture_id FROM originals WHERE content_hash = $1 AND user_id = $2
       ORDER BY (ref = $3) DESC LIMIT 1`,
     [contentHash, userId, absolutePath],
   );
@@ -341,7 +351,7 @@ export async function recoverJpeg(
     const captureId = row.capture_id;
     if (organize && foreign && (await moveInIfLeftInPlace(userId, row.id, absolutePath, kind)))
       return { status: "moved", captureId };
-    const repaired = await repairIfStale(row.id, row.ref, row.volume_id, absolutePath, volumeContext);
+    const repaired = await repairIfStale(row, absolutePath, volumeContext);
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 
@@ -555,9 +565,15 @@ export async function recoverRaw(
   foreign = false,
 ): Promise<RawOutcome> {
   const contentHash = await computeContentHash(absolutePath);
-  const known = await pool.query<{ id: string; ref: string; volume_id: string | null; capture_id: string | null }>(
+  const known = await pool.query<{
+    id: string;
+    ref: string;
+    volume_id: string | null;
+    volume_relative_path: string | null;
+    capture_id: string | null;
+  }>(
     // Two originals can share bytes: the one at this very path first.
-    `SELECT id, ref, volume_id, capture_id FROM originals WHERE content_hash = $1 AND user_id = $2
+    `SELECT id, ref, volume_id, volume_relative_path, capture_id FROM originals WHERE content_hash = $1 AND user_id = $2
       ORDER BY (ref = $3) DESC LIMIT 1`,
     [contentHash, userId, absolutePath],
   );
@@ -566,7 +582,7 @@ export async function recoverRaw(
     const captureId = row.capture_id;
     if (organize && foreign && (await moveInIfLeftInPlace(userId, row.id, absolutePath, "raw")))
       return { status: "moved", captureId };
-    const repaired = await repairIfStale(row.id, row.ref, row.volume_id, absolutePath, volumeContext);
+    const repaired = await repairIfStale(row, absolutePath, volumeContext);
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 

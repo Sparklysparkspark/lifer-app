@@ -3,7 +3,7 @@
 // Reimporting a folder with an edited TIFF next to a sensor-data TIFF (a RAW) and a HEIC: each
 // is sorted by content, matched by its keywords, and gets derivatives.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ExifTool, type WriteTags } from "exiftool-vendored";
@@ -140,6 +140,28 @@ describe.skipIf(!url)("library reimport of TIFF, RAW and HEIC", () => {
 
     const rawOutcome = await reimport.recoverRaw(USER, rawTiff);
     expect(rawOutcome).toEqual({ status: "recovered", captureId: tiffOutcome.captureId });
+  }, 60_000);
+
+  it("leaves a known photo's record on its own file when a copy turns up elsewhere", async () => {
+    const copy = path.join(dataDir, "Imports", "IMG_0001-copy.tif");
+    mkdirSync(path.dirname(copy), { recursive: true });
+    copyFileSync(editedTiff, copy);
+    expect(await reimport.recoverJpeg(USER, copy)).toMatchObject({ status: "already-known" });
+    const ref = async () =>
+      (await db.query<{ ref: string }>(`SELECT ref FROM originals WHERE ref IN ($1, $2)`, [editedTiff, copy])).rows;
+    expect(await ref()).toEqual([{ ref: editedTiff }]);
+
+    // Once the recorded file is really gone, the copy takes over.
+    const moved = `${editedTiff}.away`;
+    renameSync(editedTiff, moved);
+    try {
+      expect(await reimport.recoverJpeg(USER, copy)).toMatchObject({ status: "relinked" });
+      expect(await ref()).toEqual([{ ref: copy }]);
+    } finally {
+      renameSync(moved, editedTiff);
+      await db.query(`UPDATE originals SET ref = $1 WHERE ref = $2`, [editedTiff, copy]);
+      rmSync(copy, { force: true });
+    }
   }, 60_000);
 
   it.skipIf(!hasHeicEncoder)(
