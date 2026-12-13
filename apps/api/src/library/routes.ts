@@ -8,7 +8,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { requireAuth } from "../auth/session.js";
-import { assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js";
+import { allowedRootFor, assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
@@ -1002,7 +1002,8 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
             if (await isDirectory(candidate)) allowed.push(candidate);
             else gone.push(p);
           } catch (err) {
-            if (asked.length === 1 || (await isDirectory(p))) throw err;
+            // Only a folder inside the allowed roots counts as unplugged: never probe one outside them.
+            if (asked.length === 1 || !allowedRootFor(p)) throw err;
             gone.push(p);
           }
         }
