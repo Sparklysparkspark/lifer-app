@@ -105,42 +105,44 @@ export function useCaptureEdits({
     load();
   }
 
-  async function hide(captureIds: string[]) {
+  async function hide(selected: string[]) {
     closeMenu();
+    // The server takes 5,000 ids a call; Select all can pick more.
+    const res: ApiResponse<"/captures/hide", "post"> = { hidden: 0, covers: [] };
+    const captureIds: string[] = [];
     try {
-      // The server takes 5,000 ids a call; Select all can pick more.
-      const res: ApiResponse<"/captures/hide", "post"> = { hidden: 0, covers: [] };
-      for (let i = 0; i < captureIds.length; i += CHUNK) {
-        const part = await api.post("/captures/hide", { captureIds: captureIds.slice(i, i + CHUNK) });
+      for (let i = 0; i < selected.length; i += CHUNK) {
+        const part = await api.post("/captures/hide", { captureIds: selected.slice(i, i + CHUNK) });
         res.hidden += part.hidden;
         res.covers.push(...part.covers);
+        captureIds.push(...selected.slice(i, i + CHUNK));
       }
-      if (selectMode) exitSelectMode();
-      load();
-      const undo = () =>
-        void (async () => {
-          for (let i = 0; i < captureIds.length; i += CHUNK)
-            await api.post("/captures/unhide", { captureIds: captureIds.slice(i, i + CHUNK) });
-        })()
-          // Put back the featured photos the hide moved off.
-          .then(() =>
-            Promise.allSettled(
-              res.covers.map((c) =>
-                api.patch(apiPath("/species/{id}/cover", { id: c.speciesId }), { photoId: c.photoId }),
-              ),
-            ),
-          )
-          .then(load)
-          .catch((err) => toast.error(errorText(err, t("species.edits.unhideFailed"))));
-      toast.show(
-        captureIds.length === 1 ? t("species.edits.hidden") : t("species.edits.hiddenMany", { count: res.hidden }),
-        { tone: "success", actions: [{ label: t("species.edits.undo"), onClick: undo }] },
-      );
     } catch (err) {
       toast.error(errorText(err, t("species.edits.hideFailed")));
-      // Earlier chunks may have gone.
-      load();
+      // Earlier chunks did go: they still leave the page and get their Undo.
+      if (captureIds.length === 0) return;
     }
+    if (selectMode) exitSelectMode();
+    load();
+    const undo = () =>
+      void (async () => {
+        for (let i = 0; i < captureIds.length; i += CHUNK)
+          await api.post("/captures/unhide", { captureIds: captureIds.slice(i, i + CHUNK) });
+      })()
+        // Put back the featured photos the hide moved off.
+        .then(() =>
+          Promise.allSettled(
+            res.covers.map((c) =>
+              api.patch(apiPath("/species/{id}/cover", { id: c.speciesId }), { photoId: c.photoId }),
+            ),
+          ),
+        )
+        .then(load)
+        .catch((err) => toast.error(errorText(err, t("species.edits.unhideFailed"))));
+    toast.show(
+      captureIds.length === 1 ? t("species.edits.hidden") : t("species.edits.hiddenMany", { count: res.hidden }),
+      { tone: "success", actions: [{ label: t("species.edits.undo"), onClick: undo }] },
+    );
   }
 
   // shortcut: undo moves the photos back to this page's species, which for a photo listed here only

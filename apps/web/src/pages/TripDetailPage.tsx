@@ -82,6 +82,7 @@ const TRIP_PRESET_KEYS = {
 };
 // Trip photos don't say which are videos, so the trip has no media filter; it picks its own species.
 const TRIP_FILTER_SECTIONS = [...GRID_PHOTO_FILTER_SECTIONS.filter((s) => s !== "media"), "species" as const];
+const TRIP_CHUNK = 5000;
 // The Photos view's species picker, in the URL.
 const SPECIES_PARAM = "species";
 const ALSO_CLEAR = [SPECIES_PARAM];
@@ -191,27 +192,39 @@ function TripDetail() {
   // them back in.
   async function removeSelected() {
     if (!id) return;
-    const captureIds = [...edits.selectedCaptureIds];
+    const selected = [...edits.selectedCaptureIds];
+    // The server takes 10,000 ids a call; a big trip's Select all can pick more.
+    const captureIds: string[] = [];
     try {
-      await api.post(apiPath("/trips/{id}/captures/remove", { id }), { captureIds });
-      edits.exitSelectMode();
-      void load();
-      toast.show(t("trips.detail.removed", { count: captureIds.length }), {
-        tone: "success",
-        actions: [
-          {
-            label: t("common.undo"),
-            onClick: () =>
-              void api
-                .post(apiPath("/trips/{id}/captures", { id }), { captureIds })
-                .catch((err) => toast.error(errorMessage(err, t("trips.detail.addBackFailed"))))
-                .finally(() => void load()),
-          },
-        ],
-      });
+      for (let i = 0; i < selected.length; i += TRIP_CHUNK) {
+        const part = selected.slice(i, i + TRIP_CHUNK);
+        await api.post(apiPath("/trips/{id}/captures/remove", { id }), { captureIds: part });
+        captureIds.push(...part);
+      }
     } catch (err) {
       toast.error(errorMessage(err, t("trips.detail.removeFailed")));
+      // Earlier chunks did go: they still leave the trip and get their Undo.
+      if (captureIds.length === 0) return;
     }
+    edits.exitSelectMode();
+    void load();
+    toast.show(t("trips.detail.removed", { count: captureIds.length }), {
+      tone: "success",
+      actions: [
+        {
+          label: t("common.undo"),
+          onClick: () =>
+            void (async () => {
+              for (let i = 0; i < captureIds.length; i += TRIP_CHUNK)
+                await api.post(apiPath("/trips/{id}/captures", { id }), {
+                  captureIds: captureIds.slice(i, i + TRIP_CHUNK),
+                });
+            })()
+              .catch((err) => toast.error(errorMessage(err, t("trips.detail.addBackFailed"))))
+              .finally(() => void load()),
+        },
+      ],
+    });
   }
   useScrollMemory(!!trip && !!photos);
   const view: "gallery" | "species" =

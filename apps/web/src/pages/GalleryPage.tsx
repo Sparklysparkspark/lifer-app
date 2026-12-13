@@ -197,23 +197,28 @@ export default function GalleryPage() {
   const [unhiding, setUnhiding] = useState(false);
   async function unhide(captureIds: string[]) {
     setUnhiding(true);
+    // The server takes 5,000 ids a call; Select all can pick more.
+    const done = new Set<string>();
+    let unhidden = 0;
     try {
-      // The server takes 5,000 ids a call; Select all can pick more.
-      let unhidden = 0;
-      for (let i = 0; i < captureIds.length; i += 500)
-        unhidden += (await api.post("/captures/unhide", { captureIds: captureIds.slice(i, i + 500) })).unhidden;
-      const ids = new Set(captureIds);
-      listing.setItems((prev) => prev?.filter((it) => !ids.has(it.captureId)) ?? prev);
-      listing.setTotal((t) => (t === null ? t : Math.max(0, t - ids.size)));
-      setOpenMenuKey(null);
-      edits.exitSelectMode();
-      facets.refreshHiddenCount();
+      for (let i = 0; i < captureIds.length; i += 500) {
+        const part = captureIds.slice(i, i + 500);
+        unhidden += (await api.post("/captures/unhide", { captureIds: part })).unhidden;
+        for (const id of part) done.add(id);
+      }
       toast.success(t("gallery.hidden.unhidToast", { count: unhidden }));
     } catch (err) {
       toast.error(errorMessage(err, t("gallery.hidden.unhideFailed")));
     } finally {
       setUnhiding(false);
     }
+    // After a failure, earlier chunks did go: they still leave the Hidden list.
+    if (done.size === 0) return;
+    listing.setItems((prev) => prev?.filter((it) => !done.has(it.captureId)) ?? prev);
+    listing.setTotal((t) => (t === null ? t : Math.max(0, t - done.size)));
+    setOpenMenuKey(null);
+    edits.exitSelectMode();
+    facets.refreshHiddenCount();
   }
 
   function selectAllPhotos() {

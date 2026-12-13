@@ -76,11 +76,12 @@ function photo(captureId: string, commonName: string, originalKind = "jpeg", spe
 }
 
 // Answers by exact path or prefix; anything unlisted (job polls, volumes) never resolves.
-function serve({ empty = false, fail = false, kind = "jpeg" } = {}) {
+function serve({ empty = false, fail = false, kind = "jpeg", photos = 0 } = {}) {
+  const many = Array.from({ length: photos }, (_, i) => photo(`m${i}`, "Marsh Robin", kind));
   const answers: Array<[string, unknown]> = [
     [
       "/trips/t1/photos",
-      { items: empty ? [] : [photo("c1", "Marsh Robin", kind), photo("c2", "Ridge Jay", kind, "b")] },
+      { items: empty ? [] : [photo("c1", "Marsh Robin", kind), photo("c2", "Ridge Jay", kind, "b"), ...many] },
     ],
     ["/trips/t1/species", { items: empty ? [] : [species("a", "Marsh Robin"), species("b", "Ridge Jay", "mammalia")] }],
     ["/trips/t1/summary", { speciesCount: 0, liferCount: 0, rareCount: 0, endemicCount: 0 }],
@@ -286,6 +287,32 @@ describe("TripDetailPage", () => {
     expect(message).toBe("Removed 1 photo from the trip. Its file is moving out of the trip folder.");
     opts.actions[0].onClick();
     expect(post).toHaveBeenLastCalledWith("/trips/t1/captures", { captureIds: ["c2"] });
+  });
+
+  it("removes a big selection in batches, and offers Undo for the batches that went when one fails", async () => {
+    serve({ photos: 5000 });
+    let removes = 0;
+    post.mockImplementation((path: string) =>
+      path.endsWith("/remove") && ++removes === 2 ? Promise.reject(new Error("boom")) : Promise.resolve({}),
+    );
+    renderAt("/trips/t1?view=gallery");
+    await screen.findAllByRole("img");
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from trip" }));
+    await waitFor(() => expect(toast.show).toHaveBeenCalled());
+    expect(toast.error).toHaveBeenCalled();
+    const sent = post.mock.calls
+      .filter(([path]) => path === "/trips/t1/captures/remove")
+      .map(([, body]) => (body as { captureIds: string[] }).captureIds.length);
+    expect(sent).toEqual([5000, 2]);
+    const [message, opts] = toast.show.mock.calls[0] as [
+      string,
+      { actions: Array<{ label: string; onClick: () => void }> },
+    ];
+    expect(message).toMatch(/^Removed 5,000 photos/);
+    opts.actions[0].onClick();
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/trips/t1/captures", expect.anything()));
+    expect((post.mock.lastCall?.[1] as { captureIds: string[] }).captureIds).toHaveLength(5000);
   });
 
   it("deletes the selection at once with an Undo toast, asking nothing", async () => {
