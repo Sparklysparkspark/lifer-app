@@ -112,6 +112,9 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
   await page.goto("/import");
   // Desktop-only, so the folder dialog is the shell's from here on.
   await expect(page.getByRole("switch", { name: "Move photos into my library" })).toBeVisible();
+  // The page starts on the first downloaded country: chosen before that, the jobs check with no
+  // region and the page checks their photos again for it.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("lifer:lastRegionId"))).not.toBeNull();
 
   // The big folder is listed the moment it's chosen, counting as it goes.
   await chooseFolder(page, big);
