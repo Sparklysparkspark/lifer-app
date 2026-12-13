@@ -8,7 +8,7 @@ import type { PoolClient } from "pg";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
-import { DATA_DIR, ORIGINALS_DIR, LEGACY_ORIGINALS_DIR, APP_DATA_DIR } from "@lifer/core/config.js";
+import { ORIGINALS_DIR, LEGACY_ORIGINALS_DIR, APP_DATA_DIR } from "@lifer/core/config.js";
 import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
 import { findSidecarPath } from "../uploads/exif.js";
@@ -108,11 +108,6 @@ export async function deleteLocalLibraryRoutes(fastify: FastifyInstance): Promis
         await rm(file, { force: true });
         if (sidecar) await rm(sidecar, { force: true });
         await removeEmptyDirsUpward(path.dirname(file), ORIGINALS_DIR);
-      }
-      // Derivative caches left under DATA_DIR from before they moved to APP_DATA_DIR. Not
-      // recreated: nothing writes there anymore.
-      if (DATA_DIR !== APP_DATA_DIR) {
-        for (const sub of ["display", "thumb"]) await rm(path.join(DATA_DIR, sub), { recursive: true, force: true });
       }
 
       return { ok: true };
