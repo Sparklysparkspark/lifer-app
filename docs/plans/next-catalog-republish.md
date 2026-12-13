@@ -726,3 +726,5 @@ manatus`) with taxon class `actinopterygii` (fish), although its order is Sireni
 
 Items 1 to 5 change the schema or the pipeline. Any migration needs the maintainer's approval first.
 Data refreshes must stay one parameterised, resumable command; never rerun a finished long job.
+
+Open data question (2026-12-12): 5,230 `region_species` rows with `evidence_source = 'country'` and 10+ records sit in no province of that country. Many are likely real coastal or offshore records, but some (for example 84 land frogs, lizards and snakes) look like leftovers from older province rebuilds. Decide whether to review or drop them before this republish.
