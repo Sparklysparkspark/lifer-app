@@ -63,7 +63,12 @@ RUN set -eux; \
 # Runtime stage: the compiled server, the web app and the pruned dependencies.
 FROM base AS runtime
 # Vulkan and Mesa drivers let matching use a passed-in Intel/AMD GPU (python3-minimal: Mesa needs a python).
-RUN apt-get update && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers python3-minimal \
+# Mesa from backports: WebGPU (Dawn) rejects Debian 12's own 22.3 drivers, which also predate newer GPUs.
+# The software driver (lavapipe) goes, so a GPU that isn't reachable is never tested as one.
+RUN echo "deb http://deb.debian.org/debian bookworm-backports main" > /etc/apt/sources.list.d/backports.list \
+  && apt-get update && apt-get install -y --no-install-recommends libvulkan1 python3-minimal \
+  && apt-get install -y --no-install-recommends -t bookworm-backports mesa-vulkan-drivers \
+  && rm -f /usr/share/vulkan/icd.d/lvp_icd*.json \
   && rm -rf /var/lib/apt/lists/*
 # The package.json files mark dist/*.js as ES modules ("type": "module").
 COPY package.json ./

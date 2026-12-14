@@ -83,6 +83,24 @@ describe("selectAcceleration", () => {
     expect(currentPlan().placements.id?.backend).toBe("webgpu");
   });
 
+  it("runs an isolated GPU in its own process, on the bundled onnxruntime", async () => {
+    answers({
+      "model-int8.onnx|cpu": { ms: 500, vector: RIGHT },
+      "model-fp32.onnx|cpu": { ms: 600, vector: RIGHT },
+      "model-fp32.onnx|webgpu": { ms: 100, vector: RIGHT },
+    });
+    await selectAcceleration({
+      cacheFile: path.join(dir, "acceleration.json"),
+      gpuRuntimeRoot: path.join(dir, "gpu"),
+      force: true,
+      log: () => {},
+      backends: [{ ...gpu, isolate: true }],
+      models: [{ family: "id", cpuPath, gpuPath, downloadGpuCopy: async () => {}, dims: [1, 3, 224, 224] }],
+    });
+    expect(currentPlan().runtime).toMatchObject({ id: "webgpu", libraryPath: "" });
+    expect(existsSync(currentPlan().runtime!.ortModule)).toBe(true);
+  });
+
   it("tests again when a remembered GPU runtime's files are gone", async () => {
     answers({
       "model-int8.onnx|cpu": { ms: 500, vector: RIGHT },

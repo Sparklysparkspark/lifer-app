@@ -37,6 +37,8 @@ export interface Backend {
   providers: ProviderSpec[];
   /** Needs a downloaded runtime first (NVIDIA on Linux). */
   cuda?: NvidiaGpu;
+  /** Runs in its own process, so a driver crash can't take the server down. */
+  isolate?: boolean;
 }
 
 export interface AccelerationStatus {
@@ -90,8 +92,10 @@ async function candidateBackends(): Promise<Backend[]> {
     const nvidia = await detectNvidiaGpu();
     if (nvidia && nvidia.cudaMajor >= 12)
       out.push({ id: "cuda", label: nvidia.name, providers: ["cuda"], cuda: nvidia });
-    // Intel and AMD (and NVIDIA without CUDA) through Vulkan, when a GPU is passed in.
-    if (renderNodes().length > 0) out.push({ id: "webgpu", label: "the GPU (Vulkan)", providers: ["webgpu"] });
+    // Intel and AMD (and NVIDIA without CUDA) through Vulkan, when a GPU is passed in. onnxruntime's
+    // ARM Linux build has no WebGPU.
+    if (process.arch === "x64" && renderNodes().length > 0)
+      out.push({ id: "webgpu", label: "the GPU (Vulkan)", providers: ["webgpu"], isolate: true });
   }
   return out;
 }
@@ -258,6 +262,9 @@ async function run(opts: Parameters<typeof selectAcceleration>[0]): Promise<void
           continue;
         }
         if (cancelled()) return;
+      } else if (backend.isolate) {
+        const ortModule = createRequire(import.meta.url).resolve("onnxruntime-node");
+        runtime = { id: backend.id, ortModule, libraryPath: "" };
       }
       update({ state: "testing", message: `Testing species recognition on ${backend.label}`, progress: null });
       // Probes for a downloaded runtime run in its own process (inference.ts).
