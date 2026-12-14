@@ -8,6 +8,12 @@ banner.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-14
+
+### Fixed
+
+- The Windows app builds again, so Windows gets everything in 0.13.0.
+
 ## [0.13.0] - 2026-12-12
 
 ### Added
