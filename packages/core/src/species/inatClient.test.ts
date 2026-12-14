@@ -14,6 +14,7 @@ vi.mock("../db.js", () => ({
 const { resetHostPacing } = await import("../lib/http.js");
 const {
   fetchINaturalistTaxon,
+  fetchObservationPhotos,
   inatFetch,
   INAT_RESPONSE_CACHE_MAX_AGE_MS,
   isTaxaResponse,
@@ -64,6 +65,19 @@ describe("inatFetch", () => {
     fetchMock.mockImplementation(async () => new Response("jpeg"));
     await inatFetch("https://inaturalist-open-data.s3.amazonaws.com/photos/1/medium.jpg");
     expect(queries).toHaveLength(0);
+  });
+});
+
+describe("fetchObservationPhotos", () => {
+  it("reads research-grade observations, or captive ones for pets", async () => {
+    fetchMock.mockImplementation(async () => json({ results: [] }));
+    await fetchObservationPhotos(47144, ["cc-by"], 6);
+    await vi.advanceTimersByTimeAsync(1000);
+    await fetchObservationPhotos(47144, ["cc-by"], 6, true);
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(urls[0]).toContain("quality_grade=research");
+    expect(urls[1]).toContain("captive=true");
+    expect(urls[1]).not.toContain("quality_grade");
   });
 });
 

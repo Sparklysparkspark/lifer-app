@@ -25,6 +25,7 @@ import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { createGunzip } from "node:zlib";
 import { lockReferenceData } from "@lifer/core/lib/referenceDataLock.js";
+import { PET_SCIENTIFIC_NAMES } from "@lifer/core/species/pets.js";
 import { pool } from "../db.js";
 import { toTitleCase } from "../fetch/fetch-gbif-vernacular.js";
 import { inatGet } from "../inatApi.js";
@@ -124,7 +125,9 @@ export const WIDENED_MARINE_CLADES = new Set([
  *  when OBIS records it as marine or brackish somewhere. */
 export const MARINE_ONLY_CLADES = new Set(["Bivalvia", "Cerithioidea", "Cycloneritida"]);
 const VERTEBRATE_GROUPS = new Set(["aves", "mammalia", "actinopterygii", "squamata", "testudines", "amphibia"]);
-// Domestic animals and feral forms iNaturalist lists as their own species.
+// Domestic animals and feral forms iNaturalist lists as their own species. Pets are the exception:
+// the matcher offers them anywhere (core/species/pets.ts), so the catalog needs them.
+const PETS = new Set(PET_SCIENTIFIC_NAMES);
 const DOMESTIC = new Set([
   "Canis familiaris",
   "Felis catus",
@@ -417,7 +420,14 @@ export function placeTaxon(
   clades: Array<[number, string, string]>,
   isMarine: (name: string) => boolean,
 ): { group: string; clade: string } | null {
-  if (t.rank !== "species" || !t.active || t.extinct || t.name.includes("×") || DOMESTIC.has(t.name)) return null;
+  if (
+    t.rank !== "species" ||
+    !t.active ||
+    t.extinct ||
+    t.name.includes("×") ||
+    (DOMESTIC.has(t.name) && !PETS.has(t.name))
+  )
+    return null;
   const anc = new Set(t.ancestors);
   const hit = clades.find(([cid]) => anc.has(cid));
   if (!hit) return null;
@@ -467,6 +477,17 @@ export async function findMissingSpecies(opts: {
     }
   }
 
+  const currentTaxonCachePath = path.join(DATA_DIR, "inat-current-taxon-cache.json");
+  const currentTaxon: Record<string, number | null> = existsSync(currentTaxonCachePath)
+    ? JSON.parse(readFileSync(currentTaxonCachePath, "utf8"))
+    : {};
+  // Pets are mostly captive records, which research-grade place lists leave out: look them up by name.
+  for (const name of PET_SCIENTIFIC_NAMES) {
+    if (knownNames.has(name)) continue;
+    const id = await currentInatTaxonId(name, currentTaxon, opts.offline);
+    if (id != null && !knownInat.has(id) && !places.has(String(id))) places.set(String(id), { name, count: 0 });
+  }
+
   const cache = loadTaxaCache();
   const missingDetails = [...places.keys()].filter((id) => !(id in cache));
   if (missingDetails.length > 0) {
@@ -500,10 +521,6 @@ export async function findMissingSpecies(opts: {
 
   // Catalog entries with no iNaturalist id yet are the only ones a new name can be a respelling
   // of: an entry with its own id is a different iNaturalist taxon by definition.
-  const currentTaxonCachePath = path.join(DATA_DIR, "inat-current-taxon-cache.json");
-  const currentTaxon: Record<string, number | null> = existsSync(currentTaxonCachePath)
-    ? JSON.parse(readFileSync(currentTaxonCachePath, "utf8"))
-    : {};
   const unlinked = catalog.rows.filter((r) => !r.is_synonym && r.inat_taxon_id == null);
   const byGenusStem = new Map<string, (typeof unlinked)[number]>();
   const byStemFamily = new Map<string, (typeof unlinked)[number]>();

@@ -185,15 +185,17 @@ function isObservationPhotos(v: unknown): v is ObservationPhotos {
 
 /** The first photo of the taxon's most-voted research-grade observations whose photo carries one
  *  of `licenses`, the taxon itself before its subspecies. For a species whose taxon photos are all
- *  "all rights reserved" while its observers chose open licenses. Null when iNaturalist answered
- *  with an error, which says nothing about the photos. */
+ *  "all rights reserved" while its observers chose open licenses. `captive` reads captive
+ *  observations instead, for pets, whose research-grade ones are strays. Null when iNaturalist
+ *  answered with an error, which says nothing about the photos. */
 export async function fetchObservationPhotos(
   taxonId: number,
   licenses: string[],
   limit: number,
+  captive = false,
 ): Promise<INaturalistPhoto[] | null> {
   const url =
-    `${INAT_API}/observations?taxon_id=${taxonId}&quality_grade=research&photos=true` +
+    `${INAT_API}/observations?taxon_id=${taxonId}&${captive ? "captive=true" : "quality_grade=research"}&photos=true` +
     `&photo_license=${licenses.join(",")}&order_by=votes&per_page=${limit * 2}`;
   const data = await fetchInatJson(url, isObservationPhotos, "observations");
   if (!data) return null;

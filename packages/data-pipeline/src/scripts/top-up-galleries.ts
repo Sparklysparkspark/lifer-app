@@ -26,6 +26,7 @@ import {
   setInatResponseCacheMaxAge,
 } from "@lifer/core/species/inatClient.js";
 import { INAT_PUBLISHABLE_LICENSE_CODES } from "@lifer/core/species/licensePolicy.js";
+import { PET_SCIENTIFIC_NAMES } from "@lifer/core/species/pets.js";
 import { persistGalleryPromotingMainIfMissing } from "@lifer/core/species/persistReference.js";
 import { classifyReferencePhoto, PORTRAIT } from "@lifer/core/species/referencePortrait.js";
 import { pool } from "../db.js";
@@ -65,6 +66,7 @@ interface Row {
   id: string;
   taxon_class: string;
   inat_taxon_id: number;
+  scientific_name: string;
   reference_photo: string | null;
   gallery: Array<{ url: string; license: string | null }>;
   max_sort: number;
@@ -86,7 +88,7 @@ interface ClassTally {
 
 async function thinSpecies(): Promise<{ rows: Row[]; tally: Map<string, ClassTally> }> {
   const res = await pool.query<Row>(
-    `SELECT s.id, s.taxon_class, s.inat_taxon_id, s.reference_photo,
+    `SELECT s.id, s.taxon_class, s.inat_taxon_id, s.scientific_name, s.reference_photo,
             COALESCE(json_agg(json_build_object('url', p.photo_url, 'license', p.license))
                      FILTER (WHERE p.id IS NOT NULL), '[]') AS gallery,
             COALESCE(max(p.sort_order), -1) AS max_sort
@@ -142,7 +144,9 @@ function tallyFor(tally: Map<string, ClassTally>, cls: string): ClassTally {
 }
 
 async function topUp(r: Row, t: ClassTally): Promise<void> {
-  const photos = await fetchObservationPhotos(r.inat_taxon_id, INAT_PUBLISHABLE_LICENSE_CODES, FETCH);
+  // Pets are photographed at home: their galleries come from captive records.
+  const pet = PET_SCIENTIFIC_NAMES.includes(r.scientific_name);
+  const photos = await fetchObservationPhotos(r.inat_taxon_id, INAT_PUBLISHABLE_LICENSE_CODES, FETCH, pet);
   // An error answer is no answer: the species stays thin and the next run asks again.
   if (photos === null) {
     t.unanswered++;

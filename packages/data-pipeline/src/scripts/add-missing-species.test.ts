@@ -83,6 +83,11 @@ describe("marine clades", () => {
     expect(place(taxon("Acanthopleura granulata", "Polyplacophora"))).not.toBeNull();
   });
 
+  it("leaves domestic animals out but keeps pets the matcher offers", () => {
+    expect(place(taxon("Bos taurus", "Mammalia"))).toBeNull();
+    expect(place(taxon("Canis familiaris", "Mammalia"))?.group).toBe("mammalia");
+  });
+
   it("keeps the visibility floor for the new invertebrates", () => {
     expect(place(taxon("Ophiothrix suensoni", "Ophiuroidea", { common: null, obs: 9 }))).toBeNull();
     expect(place(taxon("Ophiothrix suensoni", "Ophiuroidea", { common: null, obs: 10 }))).not.toBeNull();
