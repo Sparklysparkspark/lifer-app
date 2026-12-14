@@ -702,6 +702,12 @@ manatus`) with taxon class `actinopterygii` (fish), although its order is Sireni
    Domestic Dog's gallery should span very different dogs (small and large, long and short coats,
    upright and floppy ears) so a husky isn't matched as a Gray Wolf. Rerun `build-captive-species.ts`
    too, so zoo and aquarium animals new to iNaturalist's captive records are offered.
+   **Done 2026-12-14 on the Docker `lifer` database:** Domestic Dog added (`add-missing-species.ts`
+   now keeps pets and looks missing ones up by name; only the dog was inserted, the 3,777 marine
+   species it also finds wait for the marine widening). Its gallery: a mountain dog as the main
+   photo, two street dogs and three pets (pets now top up from captive records). One graffiti photo
+   is blocklisted. Guinea Pig and Ball Python already had 5 photos each from the top-up.
+   `captiveSpecies.json` rebuilt (3,604 to 3,635). Ships with the next publish.
    9c. **Vertebrates the captive list found under names the catalog lacks** (checked 2026-11-30).
    The captive list matches the catalog by iNaturalist taxon id, and 26 vertebrates on it have none
    there. Most are iNaturalist splits or renames, and most are common wild species too, so this
