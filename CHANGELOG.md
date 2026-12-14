@@ -13,6 +13,9 @@ banner.
 ### Fixed
 
 - The Windows app builds again, so Windows gets everything in 0.13.0.
+- On a server, Intel and AMD graphics cards speed up species recognition on many more machines: the
+  image has newer graphics drivers, and a driver crash can no longer stop Lifer.
+- The import screen no longer updates after it's closed.
 
 ## [0.13.0] - 2026-12-12
 
