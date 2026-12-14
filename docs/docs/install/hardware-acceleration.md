@@ -43,7 +43,7 @@ The Lifer image doesn't include NVIDIA's software, so it stays small for everyon
 - NVIDIA's CUDA libraries, matched to your driver, about 1.5 GB.
 - A full-precision copy of the species identification model, about 1.2 GB.
 
-That's about 2.7 GB in total. Until it finishes, species recognition runs on the CPU as usual. Mac, Windows, Intel and AMD don't need any extra downloads.
+That's about 2.7 GB in total. Until it finishes, species recognition runs on the CPU as usual. Other GPUs need only the full-precision model copy.
 
 ## Give a Docker container the GPU {#docker}
 
@@ -104,6 +104,17 @@ Lifer isn't in the TrueNAS app catalog yet, so on TrueNAS you run it as a Custom
          - "107"
    ```
 
+## Give an Unraid container the GPU {#unraid}
+
+NVIDIA: use the Nvidia Driver plugin from Community Apps, then add the NVIDIA lines from [TrueNAS](#truenas) under `api:` in the Compose Manager stack.
+
+Intel or AMD: find the render group's number in Unraid's terminal with `stat -c %g /dev/dri/renderD128`, then:
+
+- **Compose Manager:** add the Intel or AMD lines from [TrueNAS](#truenas) under `api:`, with that number.
+- **A container template:** click Lifer's icon > **Edit**, and add a **Device** `/dev/dri/renderD128`. Under **Advanced View > Extra Parameters**, add `--group-add=` and the number, for example `--group-add=18`.
+
+Don't set `VK_DRIVER_FILES` or `VK_ICD_FILENAMES`. Lifer's image finds its GPU drivers by itself, and a path that doesn't match them hides the GPU.
+
 ## Check where species recognition runs {#check}
 
 **Settings > Offline data > Species recognition** shows whether species recognition runs on the CPU or a GPU, and which one.
@@ -120,6 +131,6 @@ Whatever happens with the GPU, Lifer keeps working on the CPU, so these only cos
 
 - **Species recognition stays on the CPU on a server with a GPU.** The GPU probably isn't passed into the container. Follow [Docker](#docker) or [TrueNAS](#truenas), then click **Test again**. For NVIDIA, `docker compose exec api nvidia-smi` should list your card.
 - **NVIDIA driver too old.** Lifer needs NVIDIA driver 525 or newer. `nvidia-smi` on the server shows the version. Update the driver, restart Lifer, and click **Test again**.
-- **Intel or AMD GPU isn't used.** Check that `/dev/dri` is passed in and the `render` group number is right. Some older or very new GPUs may not work yet. Please [let us know](https://github.com/Sparklysparkspark/lifer-app/issues) which GPU you have.
+- **Intel or AMD GPU isn't used.** Check that `/dev/dri` is passed in and the `render` group number is right, and that `VK_DRIVER_FILES` and `VK_ICD_FILENAMES` aren't set. Some older or very new GPUs may not work yet. Please [let us know](https://github.com/Sparklysparkspark/lifer-app/issues) which GPU you have.
 - **A GPU is found but not used.** Either it gave slightly different answers than the CPU, or it wasn't at least 15% faster. That's on purpose: Lifer only uses a GPU when it's both correct and clearly faster.
 - **The NVIDIA download failed.** Lifer keeps species recognition on the CPU. Check the server can reach the internet and has about 3 GB free for app data, then click **Test again**.
