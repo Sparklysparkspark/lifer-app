@@ -628,10 +628,12 @@ export default function PhotoImportRows({
 
   // Small list pictures arrive a few at a time; one update takes them all.
   const thumbBatch = useRef(new Map<string, string | null>());
+  const thumbTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(thumbTimer.current), []);
   function queueThumb(key: string, url: string | null) {
     thumbBatch.current.set(key, url);
     if (thumbBatch.current.size > 1) return;
-    setTimeout(() => {
+    thumbTimer.current = setTimeout(() => {
       const batch = thumbBatch.current;
       thumbBatch.current = new Map();
       setRows((prev) => prev.map((r) => (batch.has(r.key) ? { ...r, thumbUrl: batch.get(r.key) } : r)));
