@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type ComponentRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef } from "react";
 import { Animated, PanResponder, Text, View } from "react-native";
 import { type } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -46,6 +46,10 @@ export const Scrubber = forwardRef<ScrubberHandle, Props>(function Scrubber({ la
     shown: false,
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
   });
+  useEffect(() => {
+    const state = at.current;
+    return () => clearTimeout(state.timer);
+  }, []);
 
   const place = (f: number) => {
     at.current.fraction = f;
