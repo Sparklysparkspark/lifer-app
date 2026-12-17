@@ -299,7 +299,8 @@ const ReviewLine = memo(function ReviewLine({
               className="block h-14 w-14 rounded-badge object-cover"
             />
           ) : (
-            <img src={thumb!} alt="" className="block h-14 w-14 rounded-badge object-cover" />
+            // Only near the screen: a folder of thousands would hold up the page's other requests.
+            <img src={thumb!} alt="" loading="lazy" className="block h-14 w-14 rounded-badge object-cover" />
           )}
         </button>
       }

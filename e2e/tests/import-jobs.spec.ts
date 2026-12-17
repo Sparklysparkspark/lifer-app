@@ -157,9 +157,9 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
   await page.reload();
   await expect(line(page, BIG)).toBeVisible();
   await expect(line(page, SMALL)).toBeVisible();
-  await expect(page.locator("[data-import-row]").filter({ hasText: "HERON_0000.jpg" })).toBeVisible({
-    timeout: 30_000,
-  });
+  // waitFor, not expect: an expect that has to wait describes the whole page, which takes minutes
+  // with both folders' rows in it.
+  await page.locator("[data-import-row]").filter({ hasText: "HERON_0000.jpg" }).waitFor({ timeout: 30_000 });
 
   // Cancelled: gone, its work stops, the small one stays.
   await Promise.all([
