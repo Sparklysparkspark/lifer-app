@@ -49,9 +49,11 @@ interface FolderRun {
   busy: Set<number>;
   /** While the folder is listed: aborted by cancel. */
   scan: AbortController | null;
-  /** Wakes a listing waiting on a pause. */
-  unpause: (() => void) | null;
+  /** A listing's waits on a pause: it reads many files at once, and each one waits. */
+  waits: Array<() => void>;
 }
+
+const wake = (run: FolderRun) => run.waits.splice(0).forEach((go) => go());
 
 const runs = new Map<string, FolderRun>();
 // Cancelled, or replaced after a restart: its late answers are dropped.
@@ -101,7 +103,7 @@ function newRun(
     next: { quick: 0, match: 0 },
     busy: new Set(),
     scan: null,
-    unpause: null,
+    waits: [],
   };
 }
 
@@ -159,7 +161,7 @@ async function scan(run: FolderRun): Promise<void> {
       hash: true,
       found: async (n) => {
         run.found = n;
-        while (run.state === "paused" && !ctl.signal.aborted) await new Promise<void>((r) => (run.unpause = r));
+        while (run.state === "paused" && !ctl.signal.aborted) await new Promise<void>((r) => run.waits.push(r));
         if (ctl.signal.aborted) throw new Error("Cancelled");
       },
     });
@@ -445,8 +447,8 @@ export async function resumeFolderJob(run: FolderRun): Promise<void> {
     pump();
   } else {
     await save(run, "scanning");
-    if (run.unpause) run.unpause();
-    else if (!run.scan) void scan(run);
+    wake(run);
+    if (!run.scan) void scan(run);
   }
 }
 
@@ -454,7 +456,7 @@ export async function resumeFolderJob(run: FolderRun): Promise<void> {
 export async function removeFolderJob(run: FolderRun): Promise<void> {
   runs.delete(run.id);
   run.scan?.abort();
-  run.unpause?.();
+  wake(run);
   await pool.query(`DELETE FROM import_jobs WHERE id = $1`, [run.id]);
 }
 
@@ -551,7 +553,7 @@ export async function resumeFolderJobs(): Promise<void> {
 export function forgetRunsForTests(): void {
   for (const run of runs.values()) {
     run.scan?.abort();
-    run.unpause?.();
+    wake(run);
   }
   runs.clear();
   focus.clear();

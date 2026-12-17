@@ -150,6 +150,19 @@ describe.skipIf(!url)("import jobs", () => {
     await call("DELETE", `/imports/jobs/${b}`);
   });
 
+  it("carries on after a pause while its files are being read, many at once", async () => {
+    const at = await folder("paused listing", 12);
+    const { id } = (await call("POST", "/imports/jobs/folder", { path: at })).json<{ id: string }>();
+    const run = jobs.folderRun(userId, id)!;
+    // All listed, none read yet.
+    while (run.found < 12) await new Promise((r) => setImmediate(r));
+    await jobs.pauseFolderJob(run);
+    await vi.waitFor(() => expect(run.waits).toHaveLength(12));
+    await call("POST", `/imports/jobs/${id}/resume`);
+    expect(await until(id, (j) => j?.state === "done")).toMatchObject({ found: 12, processed: 12 });
+    await call("DELETE", `/imports/jobs/${id}`);
+  });
+
   it("puts the photos on screen first", async () => {
     const at = await folder("focus", 30);
     const last = path.join(at, "day 2", "IMG_29.jpg");

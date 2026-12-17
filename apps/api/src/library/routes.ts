@@ -148,13 +148,15 @@ const reimportJob = createJob<ReimportResult, ReimportExtra>("library-reimport",
 let currentJob: { id: string; kind: "library" | "watched"; paths: string[] } | null = null;
 // Its row being written, so a reply waits until the list has it.
 let listing: Promise<unknown> = Promise.resolve();
-let unpause: (() => void) | null = null;
+// Several files can be waiting on a pause at once.
+const waits: Array<() => void> = [];
+const wake = () => waits.splice(0).forEach((go) => go());
 async function whilePaused(signal: AbortSignal): Promise<void> {
-  while (reimportJob.status.paused && !signal.aborted) await new Promise<void>((r) => (unpause = r));
+  while (reimportJob.status.paused && !signal.aborted) await new Promise<void>((r) => waits.push(r));
 }
 function setPaused(paused: boolean): void {
   reimportJob.status.paused = paused;
-  if (!paused) unpause?.();
+  if (!paused) wake();
   if (currentJob)
     void pool
       .query(`UPDATE import_jobs SET state = $2 WHERE id = $1`, [currentJob.id, paused ? "paused" : "running"])
@@ -570,7 +572,7 @@ function track(userId: string, paths: string[], record: JobRecord): void {
 
 function cancelReimport(): boolean {
   const cancelled = reimportJob.cancel();
-  unpause?.();
+  wake();
   return cancelled;
 }
 
