@@ -238,6 +238,12 @@ describe("parseSearchQuery", () => {
     expect([...p.speciesIds!]).toEqual([idOf("Mallard")]);
     expect(p.description).toBe("mallard swimming");
   });
+
+  it("takes the word that places a scene along with it", () => {
+    expect(parse("mallard over water").description).toBeNull();
+    expect(parse("mallard flying over the water").description).toBe("mallard flying");
+    expect(parse("mallard flying over a hiker").description).toBe("mallard flying over a hiker");
+  });
 });
 
 describe("trips and albums in the query", () => {

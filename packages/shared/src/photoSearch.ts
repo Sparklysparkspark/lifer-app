@@ -20,6 +20,7 @@ import {
   FILLER_WORDS,
   BEST_WORDS,
   PLACE_PREPOSITIONS,
+  SCENE_PREPOSITIONS,
   DATE_PREPOSITIONS,
   READING_PHRASES,
   MAX_READING_WORDS,
@@ -719,7 +720,10 @@ function takeScenes(st: ParseState): void {
     } else st.spans.push({ kind: "scene", label, start: i, end: i + 1, exact: true });
     sceneAt.set(i, either ?? scene);
     used[i] = context[i] = true;
-    if (i > 0 && !used[i - 1] && PLACE_PREPOSITIONS.has(words[i - 1])) used[i - 1] = context[i - 1] = true;
+    let before = i - 1;
+    if (words[before] === "the" || words[before] === "a") before--;
+    if (before >= 0 && !used[before] && SCENE_PREPOSITIONS.has(words[before]))
+      for (let k = before; k < i; k++) used[k] = context[k] = true;
   }
 }
 

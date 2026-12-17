@@ -411,6 +411,18 @@ export const STYLE_PROMPTS: Record<string, string> = {
 };
 export const MAX_STYLE_WORDS = 6;
 export const PLACE_PREPOSITIONS = new Set(["in", "at", "near", "from", "around", "on"]);
+// Where a scene word is in the picture ("over the water"): it goes with the scene word.
+export const SCENE_PREPOSITIONS = new Set([
+  ...PLACE_PREPOSITIONS,
+  "over",
+  "above",
+  "under",
+  "across",
+  "through",
+  "into",
+  "by",
+  "beside",
+]);
 export const DATE_PREPOSITIONS = new Set(["in", "during", "from", "on"]);
 
 export const MONTHS: Record<string, number> = {
