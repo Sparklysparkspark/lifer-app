@@ -5,8 +5,6 @@ import { SPECIES } from "../support/fixtureCatalog.js";
 import { seedTrip } from "../support/library.js";
 import { expect, test } from "../support/test.js";
 
-const TRIP = "E2E Right Click";
-
 const focusedItem = (page: Page) =>
   page.evaluate(() => {
     const el = document.activeElement;
@@ -14,6 +12,8 @@ const focusedItem = (page: Page) =>
   });
 
 test("right-clicking cards, photos, a selection and the viewer opens their menus", async ({ page }) => {
+  // Its own name per run: a retry finds the first try's trip still there.
+  const TRIP = `E2E Right Click ${Date.now()}`;
   const trip = await seedTrip(
     page.request,
     TRIP,

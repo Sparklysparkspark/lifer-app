@@ -69,6 +69,14 @@ function markTargets(page: Page): Promise<string[]> {
   }, OFF_LIMITS.source);
 }
 
+/** Whether a key press would use a control the walker may not (a menu's focused Log out). */
+const focusIsOffLimits = (page: Page) =>
+  page.evaluate((offLimits) => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return false;
+    return new RegExp(offLimits, "i").test(el.getAttribute("aria-label") ?? el.textContent ?? "");
+  }, OFF_LIMITS.source);
+
 async function invariants(page: Page, problems: string[]): Promise<string[]> {
   // A full page load (a jump, or back across one) takes a moment to render the app.
   await page
@@ -126,7 +134,8 @@ test("a random walk keeps every invariant", async ({ page }) => {
       action = `go to ${pick(PAGES)}`;
       await page.goto(action.slice(6));
     } else if (roll < 0.3) {
-      const key = pick(KEYS);
+      const picked = pick(KEYS);
+      const key = picked === "Enter" && (await focusIsOffLimits(page)) ? "Escape" : picked;
       action = `press ${key}`;
       await page.keyboard.press(key);
     } else {
