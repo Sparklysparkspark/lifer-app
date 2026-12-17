@@ -29,6 +29,7 @@ export default function ImportReviewRow({
   focused,
   onFocus,
   onCancelPick,
+  draft,
   regionId,
   onPick,
   isActive,
@@ -52,6 +53,8 @@ export default function ImportReviewRow({
   onFocus: () => void;
   /** The open species box was left without a pick (Escape or focus moving away). */
   onCancelPick?: () => void;
+  /** Keeps what's typed in the species box (SpeciesPicker's draft). */
+  draft?: { get: () => string; set: (query: string) => void };
   regionId: string | null;
   onPick: (result: SpeciesResult) => void;
   /** This is the row the keyboard acts on: outlined, and its highlighted suggestion shows. */
@@ -120,8 +123,18 @@ export default function ImportReviewRow({
                 autoFocus
                 placeholder={t("import.rows.typeSpecies")}
                 regionId={regionId}
-                onSelect={onPick}
-                onCancel={onCancelPick}
+                draft={draft}
+                onSelect={(r) => {
+                  draft?.set("");
+                  onPick(r);
+                }}
+                onCancel={
+                  onCancelPick &&
+                  (() => {
+                    draft?.set("");
+                    onCancelPick();
+                  })
+                }
               />
             </div>
           ) : (

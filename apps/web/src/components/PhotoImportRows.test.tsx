@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
@@ -143,6 +143,38 @@ describe("PhotoImportRows", () => {
     expect(message).toBe("Removed 1 file from this import. Lifer won't offer it again from this folder.");
     options!.actions![0].onClick();
     expect(await screen.findByText("heron.jpg")).toBeTruthy();
+  });
+
+  it("keeps what's typed for a photo when an earlier photo arrives and its group is rebuilt", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ToastContext.Provider value={toast}>
+          <PhotoImportRows />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
+    const add = (name: string, minute: number) =>
+      fireEvent.change(input, {
+        target: {
+          files: [
+            new File(["jpeg"], name, { type: "image/jpeg", lastModified: new Date(2026, 4, 1, 12, minute).getTime() }),
+          ],
+        },
+      });
+    const line = (name: string) => screen.getByText(name).closest<HTMLElement>("[data-import-row]")!;
+    add("later.jpg", 30);
+    fireEvent.click(
+      await within(await waitFor(() => line("later.jpg"))).findByRole("button", { name: /Type a species/ }),
+    );
+    const box = within(line("later.jpg")).getByRole("combobox");
+    fireEvent.change(box, { target: { value: "chick" } });
+
+    add("earlier.jpg", 10);
+    await waitFor(() => line("earlier.jpg"));
+    const rebuilt = within(line("later.jpg")).getByRole<HTMLInputElement>("combobox");
+    expect(rebuilt).not.toBe(box);
+    expect(rebuilt.value).toBe("chick");
   });
 
   it("says matching is still downloading, then checks a waiting photo again once it's done", async () => {

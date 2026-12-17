@@ -222,6 +222,8 @@ interface LineActions {
   remove: (key: string) => void;
   toggle: (key: string) => void;
   focus: (key: string | null) => void;
+  draft: (key: string) => string;
+  setDraft: (key: string, text: string) => void;
   pick: (key: string, species: SpeciesResult) => void;
   dismiss: (key: string, warning: "possibleDuplicate" | "notWildlife" | "maybeNotWildlife") => void;
   compare: (key: string, speciesId?: string) => void;
@@ -339,6 +341,7 @@ const ReviewLine = memo(function ReviewLine({
       focused={focused}
       onFocus={() => actions.current.focus(key)}
       onCancelPick={() => actions.current.focus(null)}
+      draft={{ get: () => actions.current.draft(key), set: (text) => actions.current.setDraft(key, text) }}
       regionId={regionId}
       onPick={(r) => actions.current.pick(key, r)}
       presetSpecies={presetSpecies}
@@ -2043,11 +2046,16 @@ export default function PhotoImportRows({
   };
   // One stable object for every line, always calling this render's handlers, so a line renders
   // again only when its own row or state changes (ReviewLine).
+  const speciesDraft = useRef({ key: "", text: "" });
   const lineActions = useLatest<LineActions>({
     preview: setPreviewKey,
     remove: (key) => removeRows([key]),
     toggle: toggleSelected,
     focus: setFocusedRowKey,
+    draft: (key) => (speciesDraft.current.key === key ? speciesDraft.current.text : ""),
+    setDraft: (key, text) => {
+      speciesDraft.current = { key, text };
+    },
     pick: assignAndAdvance,
     dismiss: review.dismissWarning,
     compare: review.openCompare,

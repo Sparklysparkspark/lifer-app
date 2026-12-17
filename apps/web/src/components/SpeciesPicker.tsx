@@ -64,6 +64,7 @@ export default function SpeciesPicker({
   onCancel,
   addNew = true,
   addCustom = true,
+  draft,
 }: {
   onSelect?: (r: SpeciesResult) => void;
   autoFocus?: boolean;
@@ -84,11 +85,14 @@ export default function SpeciesPicker({
   addNew?: boolean;
   /** Off: no new custom entry (moving a custom entry's photos), iNaturalist still offered. */
   addCustom?: boolean;
+  /** What was typed, kept by the caller for a picker that can be rebuilt mid-word (an import row
+   *  moving to another group as photos arrive). */
+  draft?: { get: () => string; set: (query: string) => void };
 }) {
   // What it may add besides the library's species.
   const adds = !addNew ? "none" : addCustom ? "all" : "hybrids";
   const { t } = useTranslation();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => draft?.get() ?? "");
   const [results, setResults] = useState<SpeciesResult[]>([]);
   // The query `results` answer, so Enter never picks from an older query's list.
   const [resultsFor, setResultsFor] = useState<string | null>(null);
@@ -304,6 +308,7 @@ export default function SpeciesPicker({
         value={query}
         onChange={(v) => {
           setQuery(v);
+          draft?.set(v);
           setOpen(true);
         }}
         placeholder={placeholder ?? t("species.picker.placeholder")}

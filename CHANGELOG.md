@@ -22,6 +22,8 @@ banner.
   version too. Photos already switched are read again in the background.
 - Searches like "duck over water" sort by what's in the picture, without the leftover "over".
 - Pausing an import while it reads its files no longer leaves it stuck after you resume.
+- A species you're typing for a photo stays typed while more photos arrive in the same import.
+- Undoing **Import anyway** right away no longer imports the photo after all.
 - Importing a folder of thousands of photos keeps the page quick: it loads only the small pictures
   near the screen.
 
