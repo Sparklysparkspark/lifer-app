@@ -110,7 +110,7 @@ For whole species, open **Filters** on the Collection, or on a trip's or album's
 
 ## Working with photos
 
-Hover a photo and click its **⋯**, or right-click it, for:
+Hover a photo and click its **⋯**, or right-click it, here or full size, for the actions below. While selecting, right-click a selected photo for everything you can do to the whole selection.
 
 - **Rate**: click a star.
 - **View species**

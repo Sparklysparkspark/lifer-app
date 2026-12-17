@@ -106,7 +106,7 @@ export default function TripChecklists({ tripId }: { tripId: string }) {
       <FormMessage error={error} />
       <Panel grouped>
         {checklists.map((c) => (
-          <div key={c.subId} className="flex items-center justify-between gap-item px-panel py-3">
+          <div key={c.subId} data-context-menu className="flex items-center justify-between gap-item px-panel py-3">
             <div className="min-w-0">
               <p className="break-words text-body text-ink">{c.location || c.subId}</p>
               <p className="text-subheadline text-muted">

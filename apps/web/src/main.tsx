@@ -9,6 +9,7 @@ import CrashBoundary from "./components/CrashBoundary";
 import { applyLocalePreference, readCachedLocalePreference } from "./i18n";
 import { tauriCurrentWindow, tauriInvoke } from "./lib/tauri";
 import { ignore } from "./lib/ignore";
+import { handleContextMenu } from "./lib/contextMenu";
 import { startLocalApiSession } from "./lib/localApiSession";
 import "./index.css";
 
@@ -60,6 +61,8 @@ window.addEventListener("vite:preloadError", (event) => {
   event.preventDefault();
   window.location.reload();
 });
+
+document.addEventListener("contextmenu", handleContextMenu);
 
 // Tauri routes target="_blank" links through the shell plugin's "open", which the capabilities
 // deliberately don't grant. Send external links through the permitted opener plugin instead.

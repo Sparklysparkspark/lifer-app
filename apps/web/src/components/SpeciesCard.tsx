@@ -599,8 +599,16 @@ function SpeciesCard({
         selected={selectMode && selected}
         markLabel={selectMode ? t("speciesCard.select", { name: displayName }) : undefined}
         actions={
-          !selectMode && (
-            <Menu open={!!menuOpen} onToggle={toggleMenu} menuRef={menuRef} className="relative">
+          // Selecting hides the ⋯; a right-click still opens an unselected card's menu.
+          !(selectMode && selected) && (
+            <Menu
+              open={!!menuOpen}
+              onToggle={toggleMenu}
+              menuRef={menuRef}
+              className="relative"
+              contextMenu
+              trigger={selectMode ? () => null : "dots"}
+            >
               {/* Built only while open: a screen of cards would otherwise look up every label each render. */}
               {menuOpen && (
                 <MenuPanel className="min-w-[9rem]">

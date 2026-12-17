@@ -245,6 +245,7 @@ function LightboxMenu({ menu, buttonClass }: { menu: (close: () => void) => Reac
         onToggle={() => setOpenKey(openKey ? null : true)}
         menuRef={ref}
         className="relative"
+        contextMenu
         trigger={(props) => (
           <Tooltip content={{ label: t("ui.moreOptions") }}>
             {(tip) => (
@@ -725,6 +726,7 @@ export default function Lightbox({
   return createPortal(
     <div
       data-overlay
+      data-context-menu
       ref={dialogRef}
       role="dialog"
       aria-modal="true"

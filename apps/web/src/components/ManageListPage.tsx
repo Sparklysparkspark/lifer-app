@@ -238,7 +238,7 @@ export function ManageList({
       {sections.map((section, i) => (
         <section key={`${section.name ?? ""}-${i}`} aria-label={section.name ?? label}>
           {section.name && (
-            <div className="group mb-2 flex items-center gap-2 px-4">
+            <div data-context-menu className="group mb-2 flex items-center gap-2 px-4">
               <h2 className="min-w-0 flex-1 truncate text-subheadline font-semibold text-ink">
                 {section.name}{" "}
                 <span className="font-normal tabular-nums text-muted">{sectionTotals.get(section.name)}</span>

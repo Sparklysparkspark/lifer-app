@@ -1554,6 +1554,12 @@
       "uploadingFile": "Uploading {name}",
       "imported": "Imported",
       "uploading": "Uploading…",
+      "menu": {
+        "setSpecies": "Choose species",
+        "compare": "Compare",
+        "noAnimal": "{count, plural, one {Not wildlife} other {Mark # photos not wildlife}}",
+        "remove": "{count, plural, one {Remove from list} other {Remove # photos from list}}"
+      },
       "removePhoto": "Remove this photo from the import list",
       "removeVideo": "Remove this video from the import list",
       "uploadFailed": "Upload failed",

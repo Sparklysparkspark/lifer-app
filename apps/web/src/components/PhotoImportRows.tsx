@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
   type RefObject,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { isPackSetupPending } from "@lifer/shared";
 import { getPackDownloadState, subscribePackDownload } from "../lib/packDownloadStore";
@@ -38,7 +39,9 @@ import { discardUpload, uploadFile } from "../lib/tusUpload";
 import SpeciesPicker, { type SpeciesResult, type SuggestedSpecies } from "./SpeciesPicker";
 import RegionBrowser from "./RegionBrowser";
 import Lightbox from "./Lightbox";
-import { MenuItem, MenuPanel } from "./Menu";
+import Menu, { MenuItem, MenuItems, MenuPanel } from "./Menu";
+import { useDropdownMenu } from "../hooks/useDropdownMenu";
+import { keepsSystemMenu, menuPoint, type Point } from "../lib/contextMenu";
 import ImportReviewRow from "./importReview/ImportReviewRow";
 import ImportPlaceGroups from "./importReview/ImportPlaceGroups";
 import { groupImportRows, groupPlace, photoCount, type StagedPlace } from "./importReview/importGroups";
@@ -2051,8 +2054,54 @@ export default function PhotoImportRows({
     noAnimal: (key) => review.markNoAnimal([key]),
   });
 
+  // One right-click menu for the whole list. On a ticked photo still to confirm it acts on all of
+  // those; a confirmed photo's tick only means it's confirmed.
+  const rowMenu = useDropdownMenu<{ key: string; point: Point }>();
+  const menuRow = rowMenu.openKey && rows.find((r) => r.key === rowMenu.openKey!.key);
+  const menuKeys = menuRow && bulkKeys.includes(menuRow.key) ? bulkKeys : menuRow ? [menuRow.key] : [];
+  function openRowMenu(e: ReactMouseEvent) {
+    const el = (e.target as Element).closest<HTMLElement>("[data-import-row]");
+    const row = el && rows.find((r) => r.key === el.dataset.importRow);
+    if (!row || row.status === "uploading" || row.status === "done" || keepsSystemMenu(e.target)) return;
+    e.preventDefault();
+    rowMenu.setOpenKey({ key: row.key, point: menuPoint(e, el) });
+  }
+
   return (
-    <div className="space-y-item">
+    <div className="space-y-item" onContextMenu={openRowMenu}>
+      {menuRow && (
+        <Menu open onToggle={rowMenu.close} menuRef={rowMenu.ref} anchorPoint={rowMenu.openKey!.point}>
+          <MenuPanel className="w-max min-w-44">
+            <MenuItems
+              items={[
+                ...(menuKeys.length === 1 && !menuRow.notWildlife && !menuRow.possibleDuplicate
+                  ? [{ label: t("import.rows.menu.setSpecies"), onSelect: () => setFocusedRowKey(menuRow.key) }]
+                  : []),
+                ...(!menuRow.notWildlife &&
+                !menuRow.possibleDuplicate &&
+                !menuRow.rawMatch &&
+                !menuRow.editedVersionOf &&
+                !menuRow.samePhotoAs
+                  ? [{ label: t("import.rows.menu.compare"), onSelect: () => review.openCompare(menuRow.key) }]
+                  : []),
+                ...(!menuRow.notWildlife && !menuRow.possibleDuplicate && !menuRow.speciesId && !menuRow.samePhotoAs
+                  ? [
+                      {
+                        label: t("import.rows.menu.noAnimal", { count: menuKeys.length }),
+                        onSelect: () => review.markNoAnimal(menuKeys),
+                      },
+                    ]
+                  : []),
+                {
+                  label: t("import.rows.menu.remove", { count: menuKeys.length }),
+                  onSelect: () => removeRows(menuKeys),
+                  danger: true,
+                },
+              ]}
+            />
+          </MenuPanel>
+        </Menu>
+      )}
       {suggestEnabled && (
         <div>
           <p className="text-callout">

@@ -183,6 +183,8 @@ function Card({
             }
           }}
           onContextMenu={(e) => {
+            // A selected card gets the selection's menu (lib/contextMenu.ts).
+            if (selecting && selected) return;
             e.preventDefault();
             const box = e.currentTarget.getBoundingClientRect();
             // The keyboard's menu key reports no pointer, so the menu opens at the card.

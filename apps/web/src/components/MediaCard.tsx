@@ -108,7 +108,12 @@ export default function MediaCard({
     </>
   );
   return (
-    <Tag className={`group relative ${className}`} role={Tag === "li" ? "none" : undefined}>
+    <Tag
+      className={`group relative ${className}`}
+      role={Tag === "li" ? "none" : undefined}
+      data-context-menu
+      data-selected={(selected && markLabel !== undefined) || undefined}
+    >
       {renderBody({ className: `${FRAME} ${selected ? CARD_SELECTED : "border-line"}`, children: content })}
       {mediaOverlay && (
         <div className={`pointer-events-none absolute inset-x-px top-px ${mediaClassName}`}>{mediaOverlay}</div>

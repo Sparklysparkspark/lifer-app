@@ -6,6 +6,7 @@ import { CompactGridContext } from "./compactGrid";
 import ProgressiveImg from "./ProgressiveImg";
 import PhotoPlaceholder from "./PhotoPlaceholder";
 import Menu from "./Menu";
+import { isMac } from "../lib/platform";
 
 // Photo-grid tile: image, select checkbox, hover "..." menu trigger and optional caption. The page
 // owns which menu is open; pass `null` as menuContent for closed tiles. Memoized: pass stable callbacks.
@@ -103,7 +104,12 @@ function PhotoTile({
   return (
     // The tile's image shares its accessible name with the species card on the collection page,
     // so the e2e tests need this to know they're looking at a photo grid.
-    <div data-testid="photo-tile" className="group relative w-full min-w-0">
+    <div
+      data-testid="photo-tile"
+      data-context-menu
+      data-selected={(selectMode && selected) || undefined}
+      className="group relative w-full min-w-0"
+    >
       {/* raw-control: the whole photo is the button (open, select, drag-select, right-click). */}
       <button
         onClick={(e) => {
@@ -111,6 +117,8 @@ function PhotoTile({
           if (!onDragSelectStart) onToggleSelect(e.shiftKey);
         }}
         onMouseDown={(e) => {
+          // The right button (a Ctrl-click on a Mac) is for the menu, never the selection.
+          if (e.button !== 0 || (isMac && e.ctrlKey)) return;
           if (selectMode && onDragSelectStart) {
             // Stops the native image-drag ghost from hijacking the range-select gesture.
             e.preventDefault();
@@ -125,7 +133,8 @@ function PhotoTile({
           if (isVideo) setVideoHovering(false);
         }}
         onContextMenu={(e) => {
-          if (!onOpenContextMenu || selectMode) return;
+          // A selected photo gets the selection's menu (lib/contextMenu.ts).
+          if (!onOpenContextMenu || (selectMode && selected)) return;
           e.preventDefault();
           onOpenContextMenu({ x: e.clientX, y: e.clientY });
         }}
@@ -208,7 +217,7 @@ function PhotoTile({
           {menuContent}
         </Menu>
       )}
-      {!selectMode && menuContent !== undefined && contextMenuOpen && (
+      {menuContent !== undefined && contextMenuOpen && (
         <Menu open={contextMenuOpen} onToggle={onToggleMenu} menuRef={menuRef} anchorPoint={contextMenuAnchor}>
           {menuContent}
         </Menu>

@@ -29,7 +29,7 @@ export function SettingRow({
   children?: ReactNode;
 }) {
   return (
-    <div className="px-panel py-3">
+    <div data-context-menu className="px-panel py-3">
       <div className="flex items-center justify-between gap-item">
         <div className="min-w-0">
           <p className="text-body text-ink">{label}</p>

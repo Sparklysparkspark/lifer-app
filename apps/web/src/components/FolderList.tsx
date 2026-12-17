@@ -45,7 +45,7 @@ export default function FolderList<T extends FolderListItem>({
       )}
       <ul aria-label={label} className="max-h-72 divide-y divide-line overflow-y-auto">
         {shown.map((f) => (
-          <li key={f.path} className="flex min-h-9 items-center justify-between gap-item py-1">
+          <li key={f.path} data-context-menu className="flex min-h-9 items-center justify-between gap-item py-1">
             <div className="min-w-0 flex-1">
               <FolderPath path={f.path} className="text-callout" />
               {f.available === false && (

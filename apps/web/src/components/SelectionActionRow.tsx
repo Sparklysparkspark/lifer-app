@@ -28,6 +28,7 @@ export default function ActionRow({ actions: items }: { actions: BarAction[] }) 
   const measureRef = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(actions.length);
   const { openKey, setOpenKey, ref: menuRef } = useDropdownMenu<true>();
+  const rightClick = useDropdownMenu<true>();
   const labels = items.map((a) => a.label).join("|");
   const alwaysMore = menuOnly.length > 0;
 
@@ -55,10 +56,15 @@ export default function ActionRow({ actions: items }: { actions: BarAction[] }) 
   }, [labels, alwaysMore]);
 
   const visible = actions.slice(0, shown);
-  // Delete stays last in the menu.
-  const rest = [...actions.slice(shown), ...menuOnly].sort(
-    (a, b) => Number(a.variant === "danger") - Number(b.variant === "danger"),
-  );
+  // MenuItems puts Delete last.
+  const toItems = (list: BarAction[]) =>
+    list.map((a) => ({
+      label: a.label,
+      onSelect: a.onClick,
+      danger: a.variant === "danger",
+      disabled: a.loading,
+    }));
+  const rest = [...actions.slice(shown), ...menuOnly];
   return (
     <div ref={rowRef} className="relative flex min-w-0 flex-1 items-center justify-end gap-2">
       <div
@@ -100,12 +106,24 @@ export default function ActionRow({ actions: items }: { actions: BarAction[] }) 
           )}
         >
           <MenuPanel>
-            <MenuItems
-              items={rest.map((a) => ({ label: a.label, onSelect: a.onClick, danger: a.variant === "danger" }))}
-            />
+            <MenuItems items={toItems(rest)} />
           </MenuPanel>
         </Menu>
       )}
+      {/* Right-clicking a selected item: every action, wherever the row put it. */}
+      <div data-selection-menu className="absolute">
+        <Menu
+          contextMenu
+          open={!!rightClick.openKey}
+          onToggle={() => rightClick.setOpenKey(rightClick.openKey ? null : true)}
+          menuRef={rightClick.ref}
+          trigger={() => null}
+        >
+          <MenuPanel className="w-max min-w-48">
+            <MenuItems items={toItems(items)} />
+          </MenuPanel>
+        </Menu>
+      </div>
     </div>
   );
 }

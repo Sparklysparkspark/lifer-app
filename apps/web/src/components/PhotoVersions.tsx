@@ -383,7 +383,7 @@ function PhotoVersionsPanel({
         {view === "grid" ? (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 py-2">
             {files.map((f) => (
-              <li key={f.originalId} className="min-w-0">
+              <li key={f.originalId} data-context-menu className="min-w-0">
                 <div className="relative">
                   {thumb(f, TILE_THUMB)}
                   {f.shown && (
@@ -415,7 +415,7 @@ function PhotoVersionsPanel({
         ) : (
           <ul className="divide-y divide-line">
             {files.map((f) => (
-              <li key={f.originalId} className="group flex items-center gap-3 py-3">
+              <li key={f.originalId} data-context-menu className="group flex items-center gap-3 py-3">
                 {thumb(f, ROW_THUMB)}
                 <div className="min-w-0 flex-1">
                   <Tooltip content={{ label: f.ref }}>

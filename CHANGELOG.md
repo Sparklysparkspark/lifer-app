@@ -8,7 +8,15 @@ banner.
 
 ## [Unreleased]
 
+### Added
+
+- Right-click more of Lifer for its actions: species, album and trip cards, the full-size photo,
+  photos waiting to be imported, and rows in Settings. While selecting, right-clicking a selected
+  item acts on the whole selection.
+
 ### Fixed
+
+- Arrow keys and letters work in right-click menus, and no longer reach the page behind an open menu.
 
 - Showing another version of a photo, such as an edit, now updates search and matching to that
   version too. Photos already switched are read again in the background.

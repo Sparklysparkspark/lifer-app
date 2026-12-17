@@ -164,7 +164,7 @@ export function SpeciesListRow({
   const photosPending = list.addedCount > 0 && list.photosReady < list.addedCount;
 
   return (
-    <div className="px-panel py-3" aria-busy={busy !== null || undefined}>
+    <div data-context-menu className="px-panel py-3" aria-busy={busy !== null || undefined}>
       <div className="flex items-start justify-between gap-item">
         <div className="min-w-0 flex-1">
           <p className="break-words text-body text-ink">

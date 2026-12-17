@@ -23,7 +23,9 @@ import { createPortal } from "react-dom";
 import { OVERLAY_REVEAL, buttonClasses, iconButtonClasses } from "../lib/buttonClasses";
 import { MENU_ITEM, MENU_ITEM_DANGER, MENU_PANEL, MENU_SEPARATOR } from "../lib/menuClasses";
 import { useExclusiveOpen } from "../lib/exclusivePopover";
+import { OPEN_AT, type Point } from "../lib/contextMenu";
 import { useAnchoredPosition } from "../hooks/useAnchoredPosition";
+import { useLatest } from "../hooks/useLatest";
 import DotsIcon from "./DotsIcon";
 import { Tooltip } from "./Tooltip";
 
@@ -46,8 +48,9 @@ export default function Menu({
   menuRef,
   children,
   className,
-  anchorPoint,
+  anchorPoint: fixedPoint,
   trigger = "dots",
+  contextMenu = typeof trigger !== "function",
 }: {
   open: boolean;
   onToggle: () => void;
@@ -63,9 +66,28 @@ export default function Menu({
   /** "dots" over a photo (a dark pill shown on hover), "plain" on a card or row, "toolbar" beside a
    *  toolbar's other buttons, or a custom trigger given these props. */
   trigger?: "dots" | "plain" | "toolbar" | ((props: MenuTriggerProps) => ReactNode);
+  /** Also opens on a right-click of the data-context-menu item around it (lib/contextMenu.ts). On
+   *  for the ⋯ triggers. */
+  contextMenu?: boolean;
 }) {
   const { t } = useTranslation();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // Opened by a right-click: there, until it closes.
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [rightClick, setRightClick] = useState<Point | null>(null);
+  if (!open && rightClick) setRightClick(null);
+  const anchorPoint = fixedPoint ?? rightClick;
+  const openAt = useLatest((point: Point) => {
+    setRightClick(point);
+    if (!open) onToggle();
+  });
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !contextMenu) return;
+    const onOpenAt = (e: Event) => openAt.current((e as CustomEvent<Point>).detail);
+    el.addEventListener(OPEN_AT, onOpenAt);
+    return () => el.removeEventListener(OPEN_AT, onOpenAt);
+  }, [contextMenu, openAt]);
   // Back to the trigger once closed, unless the menu's action moved focus somewhere (a dialog).
   // Opening this menu closes any other menu or popover that's open.
   useExclusiveOpen(open, () => {
@@ -87,6 +109,7 @@ export default function Menu({
   // effects below measure it.
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [fixedPosition, setFixedPosition] = useState<{ top: number; left: number } | null>(null);
+  if (!open && fixedPosition) setFixedPosition(null);
   // A trigger menu sits on the top layer against its trigger, so a dialog body or card never clips it.
   const align = isValidElement(children) ? (children.props as { align?: "left" | "right" }).align : undefined;
   const anchored = useAnchoredPosition(triggerRef, panelRef, open && !anchorPoint, { align: align ?? "right" });
@@ -133,7 +156,7 @@ export default function Menu({
     if (open) onToggle();
   };
 
-  if (anchorPoint) {
+  if (fixedPoint) {
     // Portaled so overflow-hidden tiles don't clip it; on the dialog layer so it opens inside one too.
     return open
       ? createPortal(
@@ -158,7 +181,14 @@ export default function Menu({
     "aria-expanded": open,
   };
   return (
-    <div className={className ?? "absolute right-2 top-1.5"} ref={open ? menuRef : undefined}>
+    <div
+      className={className ?? "absolute right-2 top-1.5"}
+      data-menu-trigger={contextMenu || undefined}
+      ref={(el) => {
+        wrapRef.current = el;
+        if (open && menuRef) menuRef.current = el;
+      }}
+    >
       {typeof trigger === "function" ? (
         // eslint-disable-next-line react-hooks/refs -- the trigger only attaches the ref, as ref={triggerRef} would in JSX
         trigger(triggerProps)
@@ -223,12 +253,16 @@ export function MenuPanel({
 }) {
   const close = useContext(MenuClose);
   const own = useRef<HTMLDivElement | null>(null);
-  // Opening a menu puts focus on its first item, as a native menu does.
+  // Opening a menu puts focus on its first item, as a native menu does. Once it's placed: until
+  // then it's hidden, and nothing hidden can take focus.
+  const placed = style?.visibility !== "hidden";
   useEffect(() => {
-    own.current?.querySelector<HTMLElement>(ITEMS)?.focus({ preventScroll: true });
-  }, []);
+    if (placed) own.current?.querySelector<HTMLElement>(ITEMS)?.focus({ preventScroll: true });
+  }, [placed]);
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // The page behind must not act on a key meant for the menu. Escape is closed by useEscapeToClose.
+    if (!matches(e, "close")) e.stopPropagation();
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>(ITEMS)];
     if (items.length === 0) return;
     const at = items.indexOf(document.activeElement as HTMLElement);
