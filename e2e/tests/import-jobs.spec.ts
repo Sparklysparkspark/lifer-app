@@ -48,7 +48,8 @@ async function folder(name: string, count: number, prefix: string): Promise<stri
 }
 
 test.describe.configure({ mode: "serial" });
-test.use({ baseURL: DESKTOP_URL });
+// No trace on a retry: it copies the whole page, thousands of rows, at every step.
+test.use({ baseURL: DESKTOP_URL, trace: "off" });
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -137,7 +138,9 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
 
   // A species confirmed in the small folder's review, quickly, while the big one runs.
   const row = page.locator("[data-import-row]").filter({ hasText: "HERON_0000.jpg" });
-  await expect(row).toBeVisible({ timeout: 60_000 });
+  // waitFor, not expect: an expect that has to wait describes the whole page, which takes minutes
+  // once the big folder's rows are in it.
+  await row.waitFor({ timeout: 60_000 });
   await row.scrollIntoViewIfNeeded();
   const picker = row.getByRole("combobox", { name: "Type a species…" });
   if (!(await picker.isVisible())) await row.getByRole("button", { name: "Type a species…" }).click();
@@ -157,8 +160,6 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
   await page.reload();
   await expect(line(page, BIG)).toBeVisible();
   await expect(line(page, SMALL)).toBeVisible();
-  // waitFor, not expect: an expect that has to wait describes the whole page, which takes minutes
-  // with both folders' rows in it.
   await page.locator("[data-import-row]").filter({ hasText: "HERON_0000.jpg" }).waitFor({ timeout: 30_000 });
 
   // Cancelled: gone, its work stops, the small one stays.
