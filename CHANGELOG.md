@@ -8,6 +8,12 @@ banner.
 
 ## [Unreleased]
 
+### Fixed
+
+- Showing another version of a photo, such as an edit, now updates search and matching to that
+  version too. Photos already switched are read again in the background.
+- Searches like "duck over water" sort by what's in the picture, without the leftover "over".
+
 ## [0.13.1] - 2026-12-14
 
 ### Fixed

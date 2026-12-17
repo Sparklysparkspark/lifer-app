@@ -19,7 +19,7 @@ import {
 import { idModel } from "@lifer/core/species/idModel.js";
 import { storeCaptureScene } from "@lifer/core/species/sceneModel.js";
 import type { ImageSource } from "@lifer/core/species/inference.js";
-import { storeSubjectCount } from "../species/detectAndCrop.js";
+import { captureShowing, storeSubjectCount } from "../species/detectAndCrop.js";
 import { storeCaptureFrame } from "../species/frames.js";
 import type { CaptureTime } from "./exif.js";
 import { stripForbiddenNameChars } from "./speciesFolderName.js";
@@ -167,12 +167,17 @@ export function queueCaptureVectors(
       // Both in one job (one read and decode); storeIdCaptureEmbedding then reuses the second.
       // The animal count comes from the same job's detection pass.
       const { vectors, presence } = photoVectors(image, { kinds, key, presence: true, priority: "commit" });
-      await storeSubjectCount(captureId, await presence);
-      await storeCaptureEmbedding(pool, captureId, await vectors.clip);
-      await storeIdCaptureEmbedding(pool, captureId, image, { key, priority: "commit" });
-      if (photoId) await storeCaptureScene(pool, captureId, photoId, image, { priority: "commit" });
+      const count = await presence;
+      const countedAs = photoId ? await captureShowing(photoId) : captureId;
+      if (countedAs) await storeSubjectCount(countedAs, count);
+      const clip = await vectors.clip;
+      const shownAs = photoId ? await captureShowing(photoId) : captureId;
+      if (!shownAs) return;
+      await storeCaptureEmbedding(pool, shownAs, clip);
+      await storeIdCaptureEmbedding(pool, shownAs, image, { key, priority: "commit" });
+      if (photoId) await storeCaptureScene(pool, shownAs, photoId, image, { priority: "commit" });
       // Reuses the detection above by content hash; the background vector is one more CLIP pass.
-      if (photoId) await storeCaptureFrame(captureId, photoId, image, { key, priority: "commit" });
+      if (photoId) await storeCaptureFrame(shownAs, photoId, image, { key, priority: "commit" });
     } finally {
       bufferedCommitBytes -= heldBytes;
     }

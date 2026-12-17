@@ -14,7 +14,7 @@ import { EMBEDDING_MODEL_VERSION, ID_MODEL_VERSION, SCENE_MODEL_VERSION } from "
 import { idModel } from "@lifer/core/species/idModel.js";
 import { sceneModel, storeCaptureScene } from "@lifer/core/species/sceneModel.js";
 import { createJob } from "../lib/job.js";
-import { countCaptureSubjects } from "./detectAndCrop.js";
+import { captureShowing, countCaptureSubjects } from "./detectAndCrop.js";
 import { runFrameBackfill } from "./frames.js";
 import { log } from "@lifer/core/lib/log.js";
 
@@ -22,15 +22,16 @@ export const embeddingBackfillJob = createJob("embedding-backfill");
 
 /** Embeds each capture's display photo (never the original) at background priority. A hung
  * model run is stopped by inference.ts, so one bad image can't stall the rest. */
-async function backfillOne(captureId: string, displayPath: string): Promise<void> {
+async function backfillOne(photoId: string, displayPath: string): Promise<void> {
   const embedding = await photoVector("clip", { path: displayPath }, { priority: "background" });
-  await storeCaptureEmbedding(pool, captureId, embedding);
+  const captureId = await captureShowing(photoId);
+  if (captureId) await storeCaptureEmbedding(pool, captureId, embedding);
 }
 
 export async function runEmbeddingBackfill(): Promise<void> {
   embeddingBackfillJob.start(async (ctx) => {
-    const missingRes = await pool.query<{ id: string; display_path: string }>(
-      `SELECT c.id, p.display_path
+    const missingRes = await pool.query<{ photo_id: string; display_path: string }>(
+      `SELECT p.id AS photo_id, p.display_path
        FROM captures c
        JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN capture_embeddings ce ON ce.capture_id = c.id AND ce.model_version = $1
@@ -44,7 +45,7 @@ export async function runEmbeddingBackfill(): Promise<void> {
       // Stop rather than queue thousands of calls behind a hung native inference.
       if (isInferenceStuck()) throw new Error("Stopped: species recognition is stuck on an earlier photo");
       try {
-        await backfillOne(row.id, row.display_path);
+        await backfillOne(row.photo_id, row.display_path);
       } catch {
         // An unreadable display file leaves that capture without suggestions; the backfill goes on.
       }
@@ -105,8 +106,8 @@ export const idEmbeddingBackfillJob = createJob("id-embedding-backfill");
 export async function runIdEmbeddingBackfill(): Promise<void> {
   if (!idModel.isDownloaded()) return;
   idEmbeddingBackfillJob.start(async (ctx) => {
-    const captures = await pool.query<{ id: string; display_path: string }>(
-      `SELECT c.id, p.display_path
+    const captures = await pool.query<{ photo_id: string; display_path: string }>(
+      `SELECT p.id AS photo_id, p.display_path
        FROM captures c
        JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN id_model_capture_embeddings ce ON ce.capture_id = c.id AND ce.model_version = $1
@@ -126,7 +127,9 @@ export async function runIdEmbeddingBackfill(): Promise<void> {
     for (const row of captures.rows) {
       if (idModel.isStuck()) throw new Error("Stopped: species identification is stuck on an earlier photo");
       try {
-        await storeIdCaptureEmbedding(pool, row.id, { path: row.display_path }, { priority: "background" });
+        const captureId = await captureShowing(row.photo_id);
+        if (captureId)
+          await storeIdCaptureEmbedding(pool, captureId, { path: row.display_path }, { priority: "background" });
       } catch {
         // one unreadable display file shouldn't stop the whole backfill
       }
@@ -205,8 +208,8 @@ export const subjectCountBackfillJob = createJob("subject-count-backfill");
 
 export async function runSubjectCountBackfill(): Promise<void> {
   subjectCountBackfillJob.start(async (ctx) => {
-    const captures = await pool.query<{ id: string; display_path: string }>(
-      `SELECT c.id, p.display_path
+    const captures = await pool.query<{ photo_id: string; display_path: string }>(
+      `SELECT p.id AS photo_id, p.display_path
        FROM captures c
        JOIN photos p ON p.id = c.current_photo_id
        WHERE c.subject_count IS NULL AND p.display_path IS NOT NULL`,
@@ -217,7 +220,8 @@ export async function runSubjectCountBackfill(): Promise<void> {
     for (const row of captures.rows) {
       if (isInferenceStuck()) throw new Error("Stopped: the animal detector is stuck on an earlier photo");
       try {
-        await countCaptureSubjects(row.id, { path: row.display_path }, "background");
+        const captureId = await captureShowing(row.photo_id);
+        if (captureId) await countCaptureSubjects(captureId, { path: row.display_path }, "background");
       } catch {
         // one unreadable display file shouldn't stop the whole backfill
       }

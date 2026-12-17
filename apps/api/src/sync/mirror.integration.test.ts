@@ -223,15 +223,22 @@ describe.skipIf(!url)("mirror", () => {
       (await db.query(`SELECT subject_count FROM captures_all WHERE id = $1`, [local(c.captureId)])).rows[0]
         .subject_count;
     await db.query(`UPDATE captures_all SET subject_count = 3 WHERE id = $1`, [local(c.captureId)]);
+    await db.query(`INSERT INTO capture_embeddings (capture_id, embedding, model_version) VALUES ($1, '{1}', 'm')`, [
+      local(c.captureId),
+    ]);
+    const vectors = async () =>
+      (await db.query(`SELECT 1 FROM capture_embeddings WHERE capture_id = $1`, [local(c.captureId)])).rowCount;
     const before = fetched.length;
     await apply(items, "medium");
     expect(fetched.slice(before)).toEqual([`medium:${local(c.photoId)}`]);
     const photo = (await db.query(`SELECT display_path FROM photos WHERE id = $1`, [local(c.photoId)])).rows[0];
     expect(photo.display_path).toBe(path.join(dataDir, "medium", `${local(c.photoId)}.webp`));
-    // The same photo keeps its animal count; a different one is counted again.
+    // The same photo keeps its animal count and search vector; a different one is read again.
     expect(await count()).toBe(3);
+    expect(await vectors()).toBe(1);
     await apply([{ ...items[0], photo: { ...items[0].photo!, id: randomUUID() } }], "thumb");
     expect(await count()).toBeNull();
+    expect(await vectors()).toBe(0);
   });
 
   it("refuses a photo id that isn't a uuid, and forgets the cursor", async () => {

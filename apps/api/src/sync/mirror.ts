@@ -240,7 +240,13 @@ export async function applyChanges(
             item.photo.durationSeconds,
           ],
         );
-        // A new photo needs its animals counted again, which the background catch-up does.
+        // A new photo needs reading and its animals counted again, which the background catch-up does.
+        for (const table of ["capture_embeddings", "id_model_capture_embeddings"])
+          await db.query(
+            `DELETE FROM ${table} e USING captures_all c
+              WHERE e.capture_id = c.id AND c.id = $2 AND c.current_photo_id IS DISTINCT FROM $1`,
+            [item.photo.id, localId],
+          );
         await db.query(
           `UPDATE captures_all
               SET subject_count = CASE WHEN current_photo_id IS DISTINCT FROM $1 THEN NULL ELSE subject_count END,

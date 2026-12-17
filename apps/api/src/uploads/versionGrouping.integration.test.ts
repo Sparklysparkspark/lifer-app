@@ -239,6 +239,48 @@ describe.skipIf(!url)("photo versions", () => {
     expect(files[0]).toMatchObject({ captureId: ids.dng, shown: true });
   });
 
+  it("moves what was read from each photo along with it, both ways", async () => {
+    const { captureShowing } = await import("../species/detectAndCrop.js");
+    const photoOf = async (id: string) =>
+      (await db.query(`SELECT current_photo_id FROM captures_all WHERE id = $1`, [id])).rows[0].current_photo_id;
+    const [edit, exported] = [await photoOf(ids.raw), await photoOf(ids.fox2)];
+    // The edit has every reading; the export only a search vector.
+    for (const [capture, photo, v] of [
+      [ids.raw, edit, 1],
+      [ids.fox2, exported, 2],
+    ] as const) {
+      await db.query(`INSERT INTO capture_embeddings (capture_id, embedding, model_version) VALUES ($1, $2, 'm')`, [
+        capture,
+        [v],
+      ]);
+      await db.query(`UPDATE captures_all SET subject_count = $2 WHERE id = $1`, [capture, v]);
+      if (v === 1)
+        await db.query(
+          `INSERT INTO capture_scenes (capture_id, photo_id, model_version, labels, colors) VALUES ($1, $2, 'm', '{}', '{}')`,
+          [capture, photo],
+        );
+    }
+    const readings = async (id: string) =>
+      (
+        await db.query(
+          `SELECT c.current_photo_id AS photo, c.subject_count AS count, e.embedding AS vector, s.photo_id AS scene
+           FROM captures_all c LEFT JOIN capture_embeddings e ON e.capture_id = c.id
+           LEFT JOIN capture_scenes s ON s.capture_id = c.id WHERE c.id = $1`,
+          [id],
+        )
+      ).rows[0];
+    const ofEdit = { photo: edit, count: 1, vector: [1], scene: edit };
+    const ofExport = { photo: exported, count: 2, vector: [2], scene: null };
+
+    await call("POST", `/api/captures/${ids.raw}/versions/show`, { captureId: ids.fox2 });
+    expect(await readings(ids.raw)).toEqual(ofExport);
+    // A reading still running when the photo moved is saved where the photo is now.
+    expect(await captureShowing(exported)).toBe(ids.raw);
+    await call("POST", `/api/captures/${ids.raw}/versions/show`, { captureId: ids.dng });
+    expect(await readings(ids.raw)).toEqual(ofEdit);
+    expect(await readings(ids.fox2)).toEqual(ofExport);
+  });
+
   it("splits a version out and links it back", async () => {
     const split = await call("POST", `/api/captures/${ids.moose6}/versions/split`);
     expect(split.json()).toEqual({ groupCaptureId: ids.moose });

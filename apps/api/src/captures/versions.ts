@@ -13,6 +13,7 @@ import {
 } from "./identicalCopies.js";
 import { idleJobStatus } from "@lifer/shared";
 import { requireAuth } from "../auth/session.js";
+import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { jobStatusFields } from "../lib/schema.js";
 import { galleryFiltersFor, searchGallery } from "../gallery/routes.js";
@@ -368,6 +369,8 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       await withVersionChanges(userId, (client, after) =>
         showVersionTx(client, groupId, target === groupId ? null : target, after.recrop),
       );
+      // A photo hidden until now may never have been read for search.
+      catchUpPhotoBackfills();
       return { shownCaptureId: before.rows[0]?.capture_id ?? groupId };
     },
   );

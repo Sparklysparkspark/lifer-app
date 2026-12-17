@@ -45,6 +45,13 @@ export async function detectSubjectPresence(buffer: Buffer): Promise<SubjectPres
   return result.presence;
 }
 
+/** The capture a photo is shown as now, or null when none is. Linking versions moves a photo to
+ *  another capture, so a reading that took a while is saved under this, not where it started. */
+export async function captureShowing(photoId: string): Promise<string | null> {
+  const res = await pool.query<{ id: string }>(`SELECT id FROM captures_all WHERE current_photo_id = $1`, [photoId]);
+  return res.rows[0]?.id ?? null;
+}
+
 /** Saves how many animals the detector found, for Gallery search by number of animals. */
 export async function storeSubjectCount(captureId: string, presence: SubjectPresence | null): Promise<void> {
   if (!presence) return;

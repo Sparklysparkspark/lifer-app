@@ -156,7 +156,16 @@ export async function linkVersionTx(
   return true;
 }
 
-/** Swaps two captures' shown photos (rows and covers), so the group's capture shows a version's
+// What was read from a capture's shown photo, by table: it goes wherever the photo goes.
+const PHOTO_READINGS = {
+  capture_embeddings: "embedding, model_version",
+  id_model_capture_embeddings: "embedding, model_version",
+  capture_scenes: "photo_id, model_version, labels, colors",
+  capture_frames: "photo_id, version, box, box_unsure, aspect, light",
+  capture_background_embeddings: "photo_id, embedding, model_version",
+};
+
+/** Swaps two captures' shown photos (rows, readings and covers), so the group's capture shows a version's
  *  file while each file keeps its own capture. Returns species whose card crop was reset. */
 async function swapPhotos(client: PoolClient, groupId: string, versionId: string): Promise<string[]> {
   const res = await client.query<{ id: string; current_photo_id: string | null }>(
@@ -171,10 +180,20 @@ async function swapPhotos(client: PoolClient, groupId: string, versionId: string
     [shown, other, groupId, versionId],
   );
   await client.query(
-    `UPDATE captures_all SET current_photo_id = CASE WHEN id = $1 THEN $3::uuid ELSE $4::uuid END, updated_at = now()
-     WHERE id = ANY(ARRAY[$1, $2]::uuid[])`,
-    [groupId, versionId, other, shown],
+    `UPDATE captures_all c SET current_photo_id = o.current_photo_id, subject_count = o.subject_count, updated_at = now()
+     FROM captures_all o
+     WHERE (c.id = $1 AND o.id = $2) OR (c.id = $2 AND o.id = $1)`,
+    [groupId, versionId],
   );
+  // The sort reads every deleted row before the first insert, so the two never collide. The new
+  // computed_at makes the cached vectors and smart tags read again.
+  for (const [table, columns] of Object.entries(PHOTO_READINGS))
+    await client.query(
+      `WITH moved AS (DELETE FROM ${table} WHERE capture_id = ANY(ARRAY[$1, $2]::uuid[]) RETURNING *)
+       INSERT INTO ${table} (capture_id, ${columns}, computed_at)
+       SELECT CASE WHEN capture_id = $1 THEN $2::uuid ELSE $1::uuid END, ${columns}, now() FROM moved ORDER BY 1`,
+      [groupId, versionId],
+    );
   // The group's card and album covers follow it to the newly shown photo. Only the group's own
   // species: a version linked from another species keeps that species' hand-picked cover.
   await client.query(
