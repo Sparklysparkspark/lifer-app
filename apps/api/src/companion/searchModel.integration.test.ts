@@ -175,13 +175,22 @@ describe.skipIf(!url)("offline search model and vectors", () => {
     expect(seen.sort()).toEqual([SHOWN, HIDDEN, TRASHED, PURGED].sort());
 
     const before = (await get("/api/companion/v1/model/vectors?limit=500")).json().last;
-    await db.query(`UPDATE captures_all SET hidden_at = NULL WHERE id = $1`, [HIDDEN]);
-    const after = (
-      await get(
-        `/api/companion/v1/model/vectors?since=${encodeURIComponent(before.since)}&after=${before.after}&limit=500`,
-      )
-    ).json();
-    expect(after.items.map((i: { id: string }) => i.id)).toEqual([HIDDEN]);
+    const since = `?since=${encodeURIComponent(before.since)}&after=${before.after}&limit=500`;
+    const after = async () =>
+      (await get(`/api/companion/v1/model/vectors${since}`)).json().items.map((i: { id: string }) => i.id);
+    // Held back while an earlier transaction is open, then sent on a later ask (commitHorizon).
+    const open = await db.connect();
+    try {
+      await open.query("BEGIN");
+      await open.query("SELECT 1");
+      await db.query(`UPDATE captures_all SET hidden_at = NULL WHERE id = $1`, [HIDDEN]);
+      expect(await after()).toEqual([]);
+      await open.query("COMMIT");
+    } finally {
+      open.release(true);
+    }
+    // Asked again, as the phone does: other tests' transactions can hold it back for a moment too.
+    await vi.waitFor(async () => expect(await after()).toEqual([HIDDEN]), { timeout: 10_000, interval: 50 });
   });
 
   it("sends each photo's frame, with its background vector only when asked", async () => {

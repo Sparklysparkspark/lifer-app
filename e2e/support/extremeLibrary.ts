@@ -289,7 +289,7 @@ async function insertAlbums(db: ClientBase, n: Sizes): Promise<void> {
   );
 }
 
-async function inTransaction(db: ClientBase, work: () => Promise<void>): Promise<void> {
+async function inTransaction(db: ClientBase, work: () => Promise<void>, tries = 3): Promise<void> {
   await assertTestDatabase(db);
   await db.query("BEGIN");
   try {
@@ -298,6 +298,8 @@ async function inTransaction(db: ClientBase, work: () => Promise<void>): Promise
     await db.query("COMMIT");
   } catch (err) {
     await db.query("ROLLBACK").catch(() => {});
+    // The running server's background work can lock the same rows in another order.
+    if ((err as { code?: string }).code === "40P01" && tries > 1) return inTransaction(db, work, tries - 1);
     throw err;
   }
   // Fresh statistics, so the next seed's cascading delete isn't planned for empty tables (the
