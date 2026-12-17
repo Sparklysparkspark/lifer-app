@@ -46,21 +46,21 @@ export function refreshImportJobs(): Promise<void> {
   return poll();
 }
 
+// Outside the hook: a new function each render would subscribe again, and look again, every render.
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  if (listeners.size === 1) void poll();
+  return () => {
+    listeners.delete(l);
+    if (listeners.size === 0 && timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+}
+
 export function useImportJobs(): ImportJob[] {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      if (listeners.size === 1) void poll();
-      return () => {
-        listeners.delete(l);
-        if (listeners.size === 0 && timer) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      };
-    },
-    () => jobs,
-  );
+  return useSyncExternalStore(subscribe, () => jobs);
 }
 
 /** Pause, Resume, or Cancel (Clear once finished). Shown at once; the next look confirms it. */
