@@ -214,13 +214,17 @@ describe.skipIf(!url)("photos without wildlife", () => {
     expect(leftOut.files.map((f: { id: string }) => f.id)).toEqual([dusk.id]);
     expect((await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`)).statusCode).toBe(404);
 
-    // Undone before its import ran: nothing is imported later.
-    const again = (await call("POST", "/api/library/set-aside/import-anyway", { kind: "notWildlife" })).json();
-    expect((await call("POST", `/api/library/set-aside/import-anyway/${again.batchId}/undo`)).json()).toMatchObject({
-      restored: 1,
-    });
-    await setAside.retrySetAside();
-    expect(await captures()).toEqual([{ id: made.id, trashed: true }]);
+    // Undone before its import ran: nothing is imported later. Several times, as the import starts in
+    // the background and the undo can land at any point of that.
+    for (let i = 0; i < 15; i++) {
+      const again = (await call("POST", "/api/library/set-aside/import-anyway", { kind: "notWildlife" })).json();
+      await new Promise((r) => setTimeout(r, i % 5));
+      expect((await call("POST", `/api/library/set-aside/import-anyway/${again.batchId}/undo`)).json()).toMatchObject({
+        restored: 1,
+      });
+      await setAside.retrySetAside();
+      expect(await captures()).toEqual([{ id: made.id, trashed: true }]);
+    }
 
     // Imported once more: the same photo comes back from the Trash.
     await call("POST", "/api/library/set-aside/import-anyway", { ids: [dusk.id] });

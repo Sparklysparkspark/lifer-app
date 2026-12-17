@@ -294,6 +294,8 @@ async function tick(): Promise<void> {
   );
   for (const row of places.rows)
     if ((await locate(row)) !== null) {
+      // An undo may have begun during the looks above; a pass now would import what it takes back.
+      if (undoing > 0) return;
       retryJob.start((ctx) => runRetry(ctx.signal));
       return;
     }
