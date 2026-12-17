@@ -13,7 +13,8 @@ on:
     paths:
       - "docs/**"
       - ".github/workflows/docs.yml"
-  # Rebuilds the download page with the new release.
+  # A release published by hand. One published by a workflow starts this through workflow_dispatch
+  # (scripts/publish-release.sh).
   release:
     types: [published]
   workflow_dispatch:

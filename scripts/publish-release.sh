@@ -25,3 +25,6 @@ case "$tag" in
   *-*) gh release edit "$tag" --draft=false --prerelease --latest=false ;;
   *) gh release edit "$tag" --draft=false --latest ;;
 esac
+# GitHub starts no workflow for a release its own token published, so the site's download page is
+# rebuilt from here. The release is already public: a failure only warns.
+gh workflow run docs.yml --ref main || echo "::warning::Couldn't rebuild the site. Run the Docs workflow by hand."
