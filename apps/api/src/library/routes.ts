@@ -92,6 +92,9 @@ interface ReimportExtra {
   folders: ReimportFolder[];
   /** Photos found so far while the folders are listed. */
   found: number;
+  /** An app's folder being copied into the library first: bytes copied and to copy. */
+  copied: number;
+  copyTotal: number;
   paused: boolean;
 }
 
@@ -137,6 +140,8 @@ function freshExtra(): ReimportExtra {
     currentFolder: 0,
     folders: [],
     found: 0,
+    copied: 0,
+    copyTotal: 0,
     paused: false,
   };
 }
@@ -585,6 +590,9 @@ export function libraryJobProgress(id: string) {
     paused: s.paused,
     // Still listing its folders: nothing is being read yet.
     listing: s.running && !s.phase,
+    copying: s.running && s.phase === "copying",
+    copied: s.copied,
+    copyTotal: s.copyTotal,
     found: s.found,
     processed: s.processedJpegs + s.processedRaws,
     total: s.totalJpegs + s.totalRaws,
@@ -789,18 +797,32 @@ export function startFolderImport(
   if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
   const staged = path.join(ORIGINALS_DIR, "Imported by apps", `${path.basename(folder)} ${Date.now()}`);
   const started = reimportJob.start(async (ctx) => {
-    ctx.update({ phase: "copying", currentItem: path.basename(folder) });
+    // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
+    ctx.update({ currentItem: path.basename(folder) });
     try {
       let bytes = 0;
-      for await (const { absolutePath, name } of walkFiles(folder))
-        if (COPIED_EXTENSIONS.has(path.extname(name).toLowerCase()))
-          bytes += (await stat(absolutePath).catch(() => null))?.size ?? 0;
+      let found = 0;
+      for await (const { absolutePath, name } of walkFiles(folder)) {
+        ctx.throwIfCancelled();
+        const ext = path.extname(name).toLowerCase();
+        if (!COPIED_EXTENSIONS.has(ext)) continue;
+        bytes += (await stat(absolutePath).catch(() => null))?.size ?? 0;
+        if (ext !== ".xmp") ctx.update({ found: ++found });
+      }
       await ensureRoom(ORIGINALS_DIR, bytes);
+      ctx.update({ phase: "copying", copied: 0, copyTotal: bytes });
+      let copied = 0;
       await cp(folder, staged, {
         recursive: true,
-        filter: async (src) =>
-          COPIED_EXTENSIONS.has(path.extname(src).toLowerCase()) ||
-          !!(await stat(src).catch(() => null))?.isDirectory(),
+        filter: async (src) => {
+          ctx.throwIfCancelled();
+          const st = await stat(src).catch(() => null);
+          if (st?.isDirectory()) return true;
+          if (!COPIED_EXTENSIONS.has(path.extname(src).toLowerCase())) return false;
+          // Counted as each file starts: close enough for a progress bar.
+          ctx.update({ copied: (copied += st?.size ?? 0) });
+          return true;
+        },
       });
       ctx.throwIfCancelled();
     } catch (err) {

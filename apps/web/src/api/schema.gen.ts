@@ -15911,10 +15911,10 @@ export interface paths {
                 kind: "folder" | "library" | "watched";
                 paths: string[];
                 /**
-                 * @description scanning: its photos are being found; offline: its drive is gone, it carries on once back
+                 * @description scanning: its photos are being found; copying: an app's folder is copied into the library first (processed and total count bytes); offline: its drive is gone, it carries on once back
                  * @enum {unknown}
                  */
-                state: "scanning" | "running" | "paused" | "offline" | "done" | "failed";
+                state: "scanning" | "copying" | "running" | "paused" | "offline" | "done" | "failed";
                 /** @description Photos found so far */
                 found: number;
                 processed: number;

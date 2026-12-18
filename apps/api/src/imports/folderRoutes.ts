@@ -1,11 +1,12 @@
 // Folder imports for connected apps (imports.write, desktop only): the same scan a library
 // reimport runs, so marks, species keywords and duplicates behave exactly as in Lifer's own import.
+import os from "node:os";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
 import { ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
-import { isWithin } from "@lifer/core/lib/pathContainment.js";
+import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
 import { Nullable, replies, withSchemas } from "../lib/schema.js";
@@ -70,6 +71,19 @@ const SpeciesLookupReply = Type.Object({
   unmatched: Type.Array(Type.String(), { description: "Names with no match" }),
 });
 
+/** Why an app may not import this folder: the home folder, a folder holding it, or a personal
+ *  folder in it (Desktop, Documents, Downloads), which hold far more than photos. Null when fine. */
+export function personalFolderRefusal(dir: string, home = os.homedir()): string | null {
+  const real = canonicalPath(dir);
+  const homeReal = canonicalPath(home);
+  if (isWithin(real, homeReal))
+    return "Lifer doesn't import your whole home folder. Choose a folder with just the photos.";
+  const name = ["Desktop", "Documents", "Downloads"].find(
+    (n) => path.join(homeReal, n).toLowerCase() === real.toLowerCase(),
+  );
+  return name ? `Lifer doesn't import your whole ${name} folder. Choose a folder with just the photos.` : null;
+}
+
 // The import job is one shared scan, so only the latest run's id has progress to show.
 let currentRun = 0;
 // The latest run's folder as the app sent it, so `files` paths read back in the app's own terms.
@@ -107,6 +121,8 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       if (!path.isAbsolute(folder)) return reply.code(400).send({ error: "path must be an absolute folder path" });
       const dir = path.resolve(folder);
       if (!(await isDirectory(dir))) return reply.code(400).send({ error: "That folder doesn't exist." });
+      const refusal = personalFolderRefusal(dir);
+      if (refusal) return reply.code(400).send({ error: refusal });
 
       const userId = request.user!.id;
       // In place only where Lifer already knows the location, so the files can be found again.

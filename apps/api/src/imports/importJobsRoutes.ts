@@ -21,7 +21,7 @@ import {
 } from "./importJobs.js";
 import { controlLibraryJob, libraryJobProgress } from "../library/routes.js";
 
-const STATES = ["scanning", "running", "paused", "offline", "done", "failed"] as const;
+const STATES = ["scanning", "copying", "running", "paused", "offline", "done", "failed"] as const;
 const PAGE = 5000;
 
 const ImportJob = Type.Object({
@@ -31,7 +31,8 @@ const ImportJob = Type.Object({
   }),
   paths: Type.Array(Type.String()),
   state: Type.Enum([...STATES], {
-    description: "scanning: its photos are being found; offline: its drive is gone, it carries on once back",
+    description:
+      "scanning: its photos are being found; copying: an app's folder is copied into the library first (processed and total count bytes); offline: its drive is gone, it carries on once back",
   }),
   found: Type.Integer({ description: "Photos found so far" }),
   processed: Type.Integer(),
@@ -113,19 +114,21 @@ export async function importJobsRoutes(fastify: FastifyInstance): Promise<void> 
             };
           }
           const live = libraryJobProgress(r.id);
-          const state: ImportJobState = !live?.running
+          const state: ImportJobState | "copying" = !live?.running
             ? r.state
             : live.paused
               ? "paused"
-              : live.listing
-                ? "scanning"
-                : "running";
+              : live.copying
+                ? "copying"
+                : live.listing
+                  ? "scanning"
+                  : "running";
           return {
             ...base,
             state,
             found: live?.found ?? 0,
-            processed: live?.processed ?? 0,
-            total: live?.total ?? 0,
+            processed: (state === "copying" ? live?.copied : live?.processed) ?? 0,
+            total: (state === "copying" ? live?.copyTotal : live?.total) ?? 0,
           };
         }),
       };

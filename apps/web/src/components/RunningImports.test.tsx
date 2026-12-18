@@ -49,6 +49,27 @@ describe("RunningImports", () => {
     expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(4);
   });
 
+  it("says when it's still finding photos or copying an app's folder, which can only be cancelled", () => {
+    render(
+      <RunningImports
+        jobs={[
+          job({ id: "a", state: "scanning" }),
+          job({
+            id: "b",
+            paths: ["/Users/me/Desktop"],
+            state: "copying",
+            processed: 1_200_000_000,
+            total: 6_900_000_000,
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Finding photos…")).toBeTruthy();
+    expect(screen.getByText("Copying photos: 1.2 GB of 6.9 GB")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Pause" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(2);
+  });
+
   it("pauses, resumes and cancels each on its own", () => {
     render(<RunningImports jobs={[job({ id: "a" }), job({ id: "b", state: "paused" })]} compact />);
     expect(screen.getByRole("heading", { name: "2 imports running" })).toBeTruthy();

@@ -2,7 +2,7 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { folderName } from "@lifer/shared";
 import { controlImportJob, isActive, type ImportJob } from "../lib/importJobs";
-import { formatNumber } from "../lib/format";
+import { formatBytes, formatNumber } from "../lib/format";
 import { ignore } from "../lib/ignore";
 import ProgressBar from "./ProgressBar";
 import Button from "./Button";
@@ -47,18 +47,22 @@ function JobLine({ job, compact }: { job: ImportJob; compact: boolean }) {
         });
   const detail =
     job.state === "scanning"
-      ? t("import.jobs.found", { count: job.found, formatted: n(job.found) })
-      : job.state === "running"
-        ? t("import.jobs.reading", { processed: n(job.processed), total: n(job.total) })
-        : job.state === "paused"
-          ? job.total > 0
-            ? t("import.jobs.pausedAt", { processed: n(job.processed), total: n(job.total) })
-            : t("import.jobs.paused")
-          : job.state === "offline"
-            ? t("import.jobs.offline")
-            : job.state === "done"
-              ? t("import.jobs.done")
-              : (job.error ?? t("import.jobs.failed"));
+      ? job.found === 0
+        ? t("import.jobs.finding")
+        : t("import.jobs.found", { count: job.found, formatted: n(job.found) })
+      : job.state === "copying"
+        ? t("import.jobs.copying", { copied: formatBytes(job.processed), total: formatBytes(job.total) })
+        : job.state === "running"
+          ? t("import.jobs.reading", { processed: n(job.processed), total: n(job.total) })
+          : job.state === "paused"
+            ? job.total > 0
+              ? t("import.jobs.pausedAt", { processed: n(job.processed), total: n(job.total) })
+              : t("import.jobs.paused")
+            : job.state === "offline"
+              ? t("import.jobs.offline")
+              : job.state === "done"
+                ? t("import.jobs.done")
+                : (job.error ?? t("import.jobs.failed"));
   const active = isActive(job);
   const act = (action: "pause" | "resume" | "cancel") => () =>
     void controlImportJob(job.id, action).catch(ignore("Couldn't change an import"));
@@ -82,7 +86,8 @@ function JobLine({ job, compact }: { job: ImportJob; compact: boolean }) {
         )}
       </div>
       <div className="flex shrink-0 gap-2">
-        {active && (
+        {/* A copy can't pause, only be cancelled. */}
+        {active && job.state !== "copying" && (
           <Button variant="secondary" size="sm" aria-describedby={nameId} onClick={toggle}>
             {job.state === "paused" ? t("import.jobs.resume") : t("import.jobs.pause")}
           </Button>

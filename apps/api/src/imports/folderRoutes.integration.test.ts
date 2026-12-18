@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Folder imports for connected apps, through the desktop gate as the app runs it.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
@@ -68,6 +68,26 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
     expect((await post({ path: "relative/dir", mode: "copy" })).statusCode).toBe(400);
     expect((await post({ path: path.join(outside, "missing"), mode: "copy" })).statusCode).toBe(400);
     expect((await post({ path: outside, mode: "move" })).statusCode).toBe(400);
+  });
+
+  it("refuses the home folder, a folder holding it, and the Desktop, Documents or Downloads in it", async () => {
+    const { personalFolderRefusal } = await import("./folderRoutes.js");
+    const home = path.join(outside, "home");
+    for (const n of ["Desktop", "Documents", "Downloads", "Pictures", "Desktop/Birds"])
+      mkdirSync(path.join(home, n), { recursive: true });
+    expect(personalFolderRefusal(home, home)).toMatch(/whole home folder/);
+    expect(personalFolderRefusal(outside, home)).toMatch(/whole home folder/);
+    expect(personalFolderRefusal(path.join(home, "Desktop"), home)).toMatch(/whole Desktop folder/);
+    expect(personalFolderRefusal(path.join(home, "downloads"), home)).toMatch(/whole Downloads folder/);
+    expect(personalFolderRefusal(path.join(home, "Documents"), home)).toMatch(/whole Documents folder/);
+    expect(personalFolderRefusal(path.join(home, "Desktop", "Birds"), home)).toBeNull();
+    expect(personalFolderRefusal(path.join(home, "Pictures"), home)).toBeNull();
+
+    const res = await post({ path: os.homedir(), mode: "copy" });
+    expect([res.statusCode, res.json()]).toEqual([
+      400,
+      { error: "Lifer doesn't import your whole home folder. Choose a folder with just the photos." },
+    ]);
   });
 
   it("copies a folder Lifer doesn't know, even when in-place was asked, and reports progress", async () => {
