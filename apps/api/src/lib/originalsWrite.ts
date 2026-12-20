@@ -87,6 +87,13 @@ export async function moveOriginal(from: string, to: string, commit?: () => Prom
     try {
       await rm(fresh, { force: true });
       await copyVerified(from, fresh);
+      // A write that already found the new path wins: neither copy is replaced then.
+      const there = await stat(to);
+      if (there.size !== copiedAs.size || !sameMtime(there, copiedAs)) {
+        await rm(fresh, { force: true });
+        log.warn({ ref: from }, "A moved original changed in both places, so its old copy stays");
+        return;
+      }
       await rename(fresh, to);
       copiedAs = now;
     } catch (err) {
