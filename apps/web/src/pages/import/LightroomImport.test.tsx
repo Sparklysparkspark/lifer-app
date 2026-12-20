@@ -144,6 +144,8 @@ describe("LightroomImport", () => {
   it("points out photos waiting for a species and opens their folders on the Import page to match", async () => {
     mode("desktop");
     polls.preview = previewOf({ notInLifer: 1, needSpecies: 2, needSpeciesFolders: ["/photos/pond"] });
+    // The Import page's region, so its suggestions work for photos with no GPS.
+    localStorage.setItem("lifer:lastRegionId", "r-ca");
     // The filing check stays pending.
     post.mockImplementation((url: string) =>
       url === "/imports/jobs/folder" ? Promise.resolve({ id: "job-1" }) : new Promise(() => {}),
@@ -159,7 +161,7 @@ describe("LightroomImport", () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/imports/jobs/folder", {
         path: "/photos/pond",
-        regionId: null,
+        regionId: "r-ca",
         scope: "import",
       }),
     );

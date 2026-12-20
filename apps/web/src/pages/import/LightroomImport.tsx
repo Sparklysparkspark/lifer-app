@@ -16,6 +16,7 @@ import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatList, formatNumber, metaLine } from "../../lib/format";
 import { pickFolderNative } from "../../lib/pickFolderNative";
+import { storedLastRegionId } from "../collection/useCollectionData";
 import { showSetupImport } from "../../lib/setupImport";
 import { SettingRow, SettingsGroup } from "../settings/shared";
 import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
@@ -230,7 +231,8 @@ export default function LightroomImport() {
     setError(null);
     try {
       for (const folder of folders)
-        await api.post("/imports/jobs/folder", { path: folder, regionId: null, scope: "import" });
+        // The Import page's region, which its suggestions need for photos with no GPS.
+        await api.post("/imports/jobs/folder", { path: folder, regionId: storedLastRegionId(), scope: "import" });
       navigate("/import");
     } catch (err) {
       setError(errorMessage(err, t("lightroom.needSpecies.failed")));
