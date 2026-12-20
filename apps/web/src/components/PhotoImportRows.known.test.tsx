@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Importing a folder again: known files never become rows, and what the user leaves out is remembered.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
@@ -389,7 +389,7 @@ describe("PhotoImportRows, picking a folder again", () => {
     vi.unstubAllGlobals();
   });
 
-  it("takes a folder's photo out of its job as its import starts, and a failed one can be imported again", async () => {
+  it("leaves a folder's photo in its job until imported: a visit mid-upload skips it, and takes it back if it fails", async () => {
     let fail: (err: Error) => void = () => {};
     desktopFolder((path) =>
       path === "/uploads"
@@ -398,19 +398,30 @@ describe("PhotoImportRows, picking a folder again", () => {
           : Promise.resolve({ captureId: "cap-1" })
         : undefined,
     );
+    const listings = () => get.mock.calls.filter((c) => /\/files\?after=0$/.test(c[0] as string)).length;
+    const forgets = () => post.mock.calls.filter((c) => /\/forget$/.test(c[0] as string));
     renderRows();
     fireEvent.click(await screen.findByRole("button", { name: "Import new photos from Tofino" }));
     fireEvent.click(await screen.findByRole("button", { name: /Great Blue Heron.*match/ }));
     fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
-
-    // Forgotten while the upload still runs, so coming back doesn't list it again.
     await waitFor(() => expect(post.mock.calls.some((c) => c[0] === "/uploads")).toBe(true));
-    expect(post.mock.calls.find((c) => /\/forget$/.test(c[0] as string))![1]).toEqual({ idx: [1] });
+    // Still in its job while it uploads, so a reload or quit lists it again.
+    expect(forgets()).toEqual([]);
+
+    // Back on the page mid-upload: not listed twice.
+    cleanup();
+    renderRows();
+    await waitFor(() => expect(listings()).toBe(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("new.jpg")).toBeNull();
+
+    // It fails: this visit takes it back, ready to import again.
     fail(new Error("Network down"));
-    const retry = await screen.findByRole("button", { name: "Import 1 photo" });
-    await waitFor(() => expect(retry.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(retry);
-    await waitFor(() => expect(post.mock.calls.filter((c) => c[0] === "/uploads")).toHaveLength(2));
+    expect(await screen.findByText("new.jpg")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Great Blue Heron.*match/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+    await waitFor(() => expect(forgets().map((c) => c[1])).toEqual([{ idx: [1] }]));
+    expect(post.mock.calls.filter((c) => c[0] === "/uploads")).toHaveLength(2);
   });
 
   it("counts as stayed only the originals the server chose to leave, not ones it never tried to move", async () => {

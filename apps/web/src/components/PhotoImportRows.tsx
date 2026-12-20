@@ -129,6 +129,10 @@ type CheckResult = ApiResponse<"/uploads/inspect", "post">;
 type JobFileResult = ApiResponse<"/imports/jobs/{id}/files">["files"][number];
 // A row made from an import job's file, so its check comes from the job.
 const isJobRow = (key: string) => key.startsWith("job:");
+// Job rows being imported, kept across the page's visits: coming back mid-upload leaves them to
+// the upload, and takes back any that doesn't go in. They stay in their job until imported.
+const importingJobRows = new Set<string>();
+const notImported = new Set<(keys: string[]) => void>();
 
 // Species suggestions are one-click only; nothing is ever assigned automatically.
 type RowStatus = "pending" | "ready" | "uploading" | "done" | "error";
@@ -873,6 +877,22 @@ export default function PhotoImportRows({
     };
   }, [following, readJobsRef]);
 
+  // Files an earlier visit is importing: listed here only if that import doesn't take them.
+  const parked = useRef(new Map<string, { job: ImportJob; file: JobFileResult }>());
+  const takeBack = useLatest((keys: string[]) => {
+    for (const k of keys) {
+      const p = parked.current.get(k);
+      parked.current.delete(k);
+      const f = p && followed.current.get(p.job.id);
+      if (f) takeJobFiles(p.job, f.rows, [p.file]);
+    }
+  });
+  useEffect(() => {
+    const listen = (keys: string[]) => takeBack.current(keys);
+    notImported.add(listen);
+    return () => void notImported.delete(listen);
+  }, [takeBack]);
+
   function takeJobFiles(job: ImportJob, rowOf: Map<number, string | null>, files: JobFileResult[]) {
     const fresh: File[] = [];
     const keys = new Map<File, string>();
@@ -906,6 +926,9 @@ export default function PhotoImportRows({
             mtimeMs: file.mtimeMs,
             fingerprint: file.fingerprint,
           });
+        } else if (importingJobRows.has(`job:${job.id}:${file.idx}`)) {
+          parked.current.set(`job:${job.id}:${file.idx}`, { job, file });
+          continue;
         } else {
           const pf = pathFile(file);
           if (file.fingerprint) fingerprintsRef.current.set(pf, file.fingerprint);
@@ -1715,9 +1738,7 @@ export default function PhotoImportRows({
           : r,
       ),
     );
-    // Out of their jobs now, so coming back mid-upload doesn't list them again. One that fails
-    // stays here to retry.
-    toImport.forEach((r) => forgetJobFile(r.key));
+    for (const r of toImport) if (isJobRow(r.key)) importingJobRows.add(r.key);
     // Rows already imported earlier count as covered; anything still unassigned would be lost.
     onImportStarted?.(
       rowsRef.current.every(
@@ -1764,6 +1785,7 @@ export default function PhotoImportRows({
       const onProgress = (sent: number, total: number) => setRowProgress(row.key, sent, total);
       const raw = rawWith.get(row.key);
       const keys = raw ? [row.key, raw.key] : [row.key];
+      let imported = false;
       try {
         if (stop) return holdBack(keys, jobId);
         const outcome = await commitImport(
@@ -1849,6 +1871,8 @@ export default function PhotoImportRows({
           : undefined;
         if (moveNote) lastMoveNote = moveNote;
         setRows((prev) => prev.map((r) => (keys.includes(r.key) ? { ...r, status: "done", captureId, moveNote } : r)));
+        keys.forEach(forgetJobFile);
+        imported = true;
         settleExternalJob(jobId);
         if (++sinceCheck % SPACE_CHECK_EVERY === 0 && (await refreshSpace()).tier === "critical") stop = true;
       } catch (err) {
@@ -1865,6 +1889,8 @@ export default function PhotoImportRows({
         if (raw) uploadsRef.current.delete(raw.key);
       } finally {
         rowJobsRef.current.delete(row.key);
+        keys.forEach((k) => importingJobRows.delete(k));
+        if (!imported) notImported.forEach((listen) => listen(keys));
         for (const k of keys) importingKeysRef.current.delete(k);
       }
     });
