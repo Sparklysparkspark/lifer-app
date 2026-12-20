@@ -25,6 +25,7 @@ export default function GalleryGrid({
   groupBy,
   namingStyles,
   missingDate,
+  markUnplaced = false,
   selectMode,
   selectedIds,
   dragPreviewIds,
@@ -45,6 +46,8 @@ export default function GalleryGrid({
   groupBy: GalleryGroupBy;
   namingStyles: string[];
   missingDate: boolean;
+  /** Mark photos with no location: a region filter shows them where their species lives. */
+  markUnplaced?: boolean;
   selectMode: boolean;
   selectedIds: ReadonlySet<string>;
   dragPreviewIds: ReadonlySet<string> | null;
@@ -93,6 +96,9 @@ export default function GalleryGrid({
           onRate={(rating) => onRate(item.captureId, rating)}
           shotLine={showCameraInfo ? (shotLines.get(item.photoId) ?? null) : null}
         />
+        {markUnplaced && item.regionId === null && item.lat === null && (
+          <p className="text-footnote text-muted">{t("gallery.noLocation")}</p>
+        )}
         {item.version && onShowPhoto && (
           <Button variant="link" size="sm" onClick={() => onShowPhoto(item.version!.of)}>
             {t("versions.showPhoto")}
@@ -118,6 +124,7 @@ export default function GalleryGrid({
       onRate,
       shotLines,
       missingDate,
+      markUnplaced,
       savingDateCaptureId,
       onSetTakenAt,
       onShowPhoto,

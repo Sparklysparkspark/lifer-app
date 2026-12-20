@@ -835,6 +835,7 @@
     "desktop": "Lifer can't take dropped folders here. Use {button}."
   },
   "gallery": {
+    "noLocation": "No location",
     "adjustTime": {
       "action": "Adjust date and time",
       "applying": "Adjusting…",

@@ -51,6 +51,8 @@ banner.
 - Undoing **Import anyway** right away no longer imports the photo after all.
 - Importing a folder of thousands of photos keeps the page quick: it loads only the small pictures
   near the screen.
+- Photos with no GPS get species suggestions on the Import page even before you pick a region.
+- A photo with no location shows when the Gallery is filtered to a region its species lives in, marked "No location", so an import never seems to vanish.
 
 ## [0.13.1] - 2026-12-14
 

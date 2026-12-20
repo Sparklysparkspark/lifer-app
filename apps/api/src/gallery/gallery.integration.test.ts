@@ -354,6 +354,14 @@ describe.skipIf(!url)("GET /gallery keyset pages", () => {
       const search = await get(`/gallery/search?q=paging%20warbler&quick=1&regionId=${bc}&regionId=${ab}`);
       expect(search.body.items).toHaveLength(3);
       expect((await get(`/gallery/ids?regionId=${bc}&regionId=${ab}`)).body.captureIds).toHaveLength(3);
+      // A photo with no location shows under a region whose checklist has its species.
+      await db.query(
+        `INSERT INTO region_species (region_id, species_id)
+           SELECT $1, species_id FROM captures_all WHERE user_id = $2 AND fingerprint = $3`,
+        [yukon, USER, fps[3]],
+      );
+      expect(await count(`${mine}&regionId=${yukon}`)).toBe(2);
+      expect(await count(`${mine}&regionId=${ab}`)).toBe(1);
     } finally {
       // Back to what the seed gave them.
       for (const [i, fp] of fps.entries())

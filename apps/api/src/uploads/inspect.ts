@@ -303,8 +303,7 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
 
     // One worker job computes both the whole-photo and cropped vectors, so the photo is decoded
     // once. The commit reuses both from memory.
-    const suggestionModel =
-      !quick && !dup && regionId && embedSource ? await suggestionVectorKind(pool).catch(() => null) : null;
+    const suggestionModel = !quick && !dup && embedSource ? await suggestionVectorKind(pool).catch(() => null) : null;
     const photoKey = embedSource?.key ?? null;
     const analysis =
       !quick && !dup && embedSource
@@ -394,8 +393,9 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
     let suggestions: SpeciesSuggestion[] = [];
     // The other frames of this photo's burst, which the import screen gives the same ranking.
     let burst: { uploadIds: string[]; suggestions: SpeciesSuggestion[] } | null = null;
-    if (cameraRegion && regionId) regionId = (await gpsRead)?.regionId ?? regionId;
-    if (!possibleDuplicate && !knownPhoto && regionId && embedSource && analysis && suggestionModel) {
+    // The camera's region when it has one; with neither that nor a region picked, every species.
+    if (cameraRegion) regionId = (await gpsRead)?.regionId ?? regionId;
+    if (!possibleDuplicate && !knownPhoto && embedSource && analysis && suggestionModel) {
       try {
         // The identification model when it's ready, CLIP otherwise: the subject crop and the
         // whole photo, pooled with the rest of the burst.
@@ -451,12 +451,7 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
 
     // Matched before its species are installed: checked again once they are (imports/importJobs.ts).
     const waitingForSpecies =
-      !quick &&
-      !possibleDuplicate &&
-      !knownPhoto &&
-      !!regionId &&
-      !!embedSource &&
-      speciesSetupPending(!!suggestionModel);
+      !quick && !possibleDuplicate && !knownPhoto && !!embedSource && speciesSetupPending(!!suggestionModel);
 
     // Where the animal sits, for the import screen's compare view. Only after matching ran the
     // detector here, so this reuses its detection; client vectors mean it never ran, so none.

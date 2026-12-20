@@ -293,6 +293,7 @@
     "upOneLevel": "Row that goes to the parent folder. Keep the leading two dots."
   },
   "gallery": {
+    "noLocation": "Line under a photo with no location, shown while the Gallery is filtered to a region because its species lives there.",
     "albumPicker": {
       "title": "Heading when the Gallery is opened to pick photos for an album. {album} is the album's name.",
       "titleUnnamed": "Same heading while the album's name is still loading."

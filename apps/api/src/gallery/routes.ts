@@ -62,17 +62,20 @@ export const UNCATEGORIZED_REGION_ID = "uncategorized";
 /** A region filter matches that region and every descendant. The root region (World) also
  *  matches captures with no region, so it never hides untagged photos. */
 function regionMatchClause(paramIdx: number): string {
-  return `(
-             c.region_id IN (
-               WITH RECURSIVE region_tree AS (
+  const tree = `WITH RECURSIVE region_tree AS (
                  SELECT id FROM regions WHERE id = ANY($${paramIdx}::uuid[])
                  UNION ALL
                  -- home_country_id: a province shown under its continent still belongs to its country.
                  SELECT r.id FROM regions r JOIN region_tree rt ON r.parent_id = rt.id OR r.home_country_id = rt.id
-               )
-               SELECT id FROM region_tree
-             )
-             OR (c.region_id IS NULL AND EXISTS (SELECT 1 FROM regions WHERE id = ANY($${paramIdx}::uuid[]) AND parent_id IS NULL))
+               )`;
+  // A photo with no location shows wherever its species lives, so it never seems to vanish.
+  return `(
+             c.region_id IN (${tree} SELECT id FROM region_tree)
+             OR (c.region_id IS NULL AND (
+               EXISTS (SELECT 1 FROM regions WHERE id = ANY($${paramIdx}::uuid[]) AND parent_id IS NULL)
+               OR EXISTS (${tree} SELECT 1 FROM region_species rs
+                          WHERE rs.species_id = c.species_id AND rs.region_id IN (SELECT id FROM region_tree))
+             ))
            )`;
 }
 

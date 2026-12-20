@@ -666,6 +666,7 @@ export default function GalleryPage() {
         ) : (
           <GalleryGrid
             items={gridItems ?? items}
+            markUnplaced={query.regionIds.some((id) => id !== UNCATEGORIZED_REGION_ID)}
             bursts={foldBursts ? bursts : undefined}
             display={display}
             groupBy={groupBy}
