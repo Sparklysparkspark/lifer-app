@@ -53,6 +53,32 @@ banner.
   near the screen.
 - Photos with no GPS get species suggestions on the Import page even before you pick a region.
 - A photo with no location shows when the Gallery is filtered to a region its species lives in, marked "No location", so an import never seems to vanish.
+- Undoing a Lightroom import leaves alone what you changed since: ratings, flags, places and tags you edited stay, and albums you renamed or added photos to are kept.
+- Applying a Lightroom catalogue again no longer makes a second copy of every album, and Undo still covers the first import.
+- Find folder can correct a folder it already found, and the closest saved folder wins.
+- A Windows catalogue on a Mac imports the folders it can find instead of failing with "Pick a folder".
+- Videos and other files Lifer can't import no longer keep a Lightroom import from finishing.
+- Matching a catalogue's unnamed photos opens just their folders, skipping any on an unplugged drive.
+- Reloading during a Lightroom import shows the catalogue it's importing.
+- A smart collection's "Keywords contains" rule is listed as one Lifer can't match, instead of making an empty album.
+- Your answers about photos in both Lifer and Lightroom are kept after Find folder.
+- Undoing Import anyway on Review never trashes a photo you already had.
+- The RAW of a RAW+JPEG pair is no longer left out: it pairs on Windows and with repeated camera file names, and shows on Review if it still can't.
+- The same photo imported twice at once is kept once.
+- A folder import whose drive is unplugged waits and carries on when it's back, and a paused one stays paused after a restart.
+- Review only says photos were imported when they were.
+- Coming back to the Import page mid-upload no longer shows those photos again to import twice.
+- Changing the trip on the Import page keeps the photos and species you picked.
+- Picking a folder skips Photos and Lightroom libraries, NAS thumbnail folders, recycle bins and folders Lifer may not read.
+- Photos matched while species were still downloading are matched after a restart.
+- Photos that failed to import can be imported again.
+- Picking the same folder twice no longer lists every photo twice.
+- Each imported photo is filed under the region of its own place or GPS.
+- "Pick photos first" keeps your grid after a reload.
+- A life list's first-seen date no longer moves a day depending on your time zone.
+- A video import cut off midway can be tried again without restarting Lifer.
+- Sending photos to a linked server leaves out videos and sounds it can't take yet, instead of failing on them every time.
+- A full disk during an import pauses it with that reason, instead of saying the file is gone.
 
 ## [0.13.1] - 2026-12-14
 
