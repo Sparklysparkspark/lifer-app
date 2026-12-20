@@ -68,6 +68,10 @@ export default function ReviewPage() {
   const [files, setFiles] = useState<SetAsideList | null>(null);
   const [doneFiles, setDoneFiles] = useState<Set<string>>(new Set());
   const [compare, setCompare] = useState<CompareTarget | null>(null);
+  const comparing = useRef(false);
+  useEffect(() => {
+    comparing.current = compare !== null;
+  }, [compare]);
   // "All like this in the folder", ticked for one photo only.
   const [allFor, setAllFor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -234,7 +238,9 @@ export default function ReviewPage() {
         pending.current.delete(key);
         mark(false);
       };
-      toast.show(message, { tone: "success", actions: [{ label: t("common.undo"), onClick: undo }] });
+      // In Compare, as on the Import page, confirming just moves on: a notice would cover its buttons.
+      if (!comparing.current)
+        toast.show(message, { tone: "success", actions: [{ label: t("common.undo"), onClick: undo }] });
     },
     [toast, t],
   );
