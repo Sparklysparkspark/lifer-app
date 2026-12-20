@@ -163,13 +163,16 @@ describe.skipIf(!url)("applyChangeSet", () => {
       false,
     );
     // Applied again: its albums are there already, and nothing else changes.
+    const herons = (
+      await db.query<{ id: string }>(`SELECT id FROM albums WHERE user_id = $1 AND name = 'Herons'`, [USER])
+    ).rows[0].id;
     expect(
       await mod.applyChangeSet(
         ctx,
         USER,
         CATALOG,
         cs({
-          albums: [{ lrId: 1, albumId: "x", name: "Herons", path: [], captureIds: [a], missing: 0, rules: null }],
+          albums: [{ lrId: 1, albumId: herons, name: "Herons", path: [], captureIds: [a], missing: 0, rules: null }],
         }),
         new Set(ALL),
         false,
@@ -185,6 +188,36 @@ describe.skipIf(!url)("applyChangeSet", () => {
     expect(albums.rows.map((r) => r.name)).toEqual(["My herons"]);
     await db.query(`DELETE FROM albums WHERE user_id = $1`, [USER]);
     await db.query(`UPDATE captures SET quality_rating = NULL, tags = '{pond}' WHERE id = $1`, [a]);
+  });
+
+  it("adds photos imported since to an album an earlier import made, and undo takes out only those", async () => {
+    const cs = (albumId: string | null, captureIds: string[]): ChangeSet => ({
+      inBoth: [],
+      photos: [],
+      albums: [{ lrId: 1, albumId, name: "Kenya 2024", path: [], captureIds, missing: 0, rules: null }],
+      unmapped: [],
+      notInLifer: [],
+      addFolders: [],
+      addFiles: null,
+      noWildlife: 0,
+      needSpecies: 0,
+      needSpeciesFolders: [],
+      total: 2,
+    });
+    await mod.applyChangeSet(ctx, USER, CATALOG, cs(null, [a]), new Set(ALL), false);
+    const kenya = (await db.query<{ id: string }>(`SELECT id FROM albums WHERE user_id = $1`, [USER])).rows[0].id;
+    // Renamed by the user, so undo keeps the album itself.
+    await db.query(`UPDATE albums SET name = 'Kenya' WHERE id = $1`, [kenya]);
+    await mod.applyChangeSet(ctx, USER, CATALOG, cs(kenya, [a, b]), new Set(ALL), false);
+    const members = async () =>
+      (await db.query(`SELECT capture_id FROM album_captures WHERE album_id = $1`, [kenya])).rows
+        .map((r) => r.capture_id as string)
+        .sort();
+    expect(await members()).toEqual([a, b].sort());
+
+    expect(await mod.undoImport(USER, CATALOG)).toBe(true);
+    expect(await members()).toEqual([a]);
+    await db.query(`DELETE FROM albums WHERE user_id = $1`, [USER]);
   });
 
   it("undoes only the catalogue it's asked for", async () => {

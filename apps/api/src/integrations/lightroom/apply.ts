@@ -31,6 +31,8 @@ interface Step {
   tags: { id: string; added: string[] }[];
   locations: { id: string; lat: number | null; lon: number | null; appliedLat: number; appliedLon: number }[];
   albums: { id: string; name: string; rules: MappedRules | null; members: string[] }[];
+  /** Photos added to albums an earlier import made. */
+  joined?: { id: string; members: string[] }[];
 }
 
 interface Undo {
@@ -68,13 +70,28 @@ const PLACE = [
 ] as const;
 
 /** Albums are made with the catalogue's name, or "<name> (Lightroom)" when one already has it.
- *  A collection that already has its album is skipped. */
+ *  A collection that already has its album only adds the photos it lacks. */
 async function createAlbums(db: PoolClient, userId: string, cs: ChangeSet, groups: ReadonlySet<Group>) {
   const made: Step["albums"] = [];
+  const joined: NonNullable<Step["joined"]> = [];
   const byCollection: Record<string, string> = {};
   const members: string[] = [];
   for (const a of plannedAlbums(cs, groups)) {
-    if (a.albumId) continue;
+    if (a.albumId) {
+      if (a.rules || a.captureIds.length === 0) continue;
+      const added = await db.query<{ capture_id: string }>(
+        `INSERT INTO album_captures (album_id, capture_id)
+         SELECT a.id, unnest($3::uuid[]) FROM albums a WHERE a.id = $1 AND a.user_id = $2
+         ON CONFLICT DO NOTHING RETURNING capture_id`,
+        [a.albumId, userId, a.captureIds],
+      );
+      const ids = added.rows.map((r) => r.capture_id);
+      if (ids.length > 0) {
+        joined.push({ id: a.albumId, members: ids });
+        members.push(...ids);
+      }
+      continue;
+    }
     const taken = await db.query(`SELECT 1 FROM albums WHERE user_id = $1 AND lower(name) = lower($2)`, [
       userId,
       a.name,
@@ -98,7 +115,7 @@ async function createAlbums(db: PoolClient, userId: string, cs: ChangeSet, group
       members.push(...a.captureIds);
     }
   }
-  return { made, byCollection, members };
+  return { made, joined, byCollection, members };
 }
 
 export async function applyChangeSet(
@@ -167,6 +184,7 @@ export async function applyChangeSet(
 
     const albums = await createAlbums(db, userId, cs, groups);
     step.albums = albums.made;
+    step.joined = albums.joined;
     albumMembers = albums.members;
     await saveMadeAlbums(db, userId, file, albums.byCollection);
     if (ratings.length > 0) await recomputeBestQuality(db, userId);
@@ -274,6 +292,11 @@ export async function undoImport(userId: string, file: string): Promise<boolean>
       await revert(UNDO_FLAG, step.flags);
       await revert(UNDO_TAGS, step.tags);
       await revert(UNDO_PLACE, step.locations);
+      await db.query(
+        `DELETE FROM album_captures ac USING albums a, jsonb_to_recordset($2::jsonb) AS v(id uuid, members jsonb)
+         WHERE a.id = v.id AND a.user_id = $1 AND ac.album_id = a.id AND v.members ? ac.capture_id::text`,
+        [userId, JSON.stringify(step.joined ?? [])],
+      );
       // An album renamed, re-ruled or given more photos since is the user's now, and stays.
       await db.query(
         `DELETE FROM albums a USING jsonb_to_recordset($2::jsonb) AS v(id uuid, name text, rules jsonb, members jsonb)

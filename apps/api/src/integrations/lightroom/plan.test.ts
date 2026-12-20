@@ -117,7 +117,9 @@ describe("plannedAlbums", () => {
     });
     expect(plannedAlbums(cs, new Set<Group>(["smartAlbums"])).map((a) => a.name)).toEqual(["B"]);
     expect(plannedAlbums(cs, new Set<Group>(["albums"])).map((a) => a.name)).toEqual(["A", "C"]);
-    // An album an earlier import made isn't made again.
+    // An album an earlier import made isn't made again, but gains the photos it lacks.
     expect(buildPreview(cs).groups.find((g) => g.group === "albums")).toMatchObject({ total: 2, willChange: 1 });
+    cs.albums[2].toAdd = 1;
+    expect(buildPreview(cs).groups.find((g) => g.group === "albums")).toMatchObject({ total: 2, willChange: 2 });
   });
 });

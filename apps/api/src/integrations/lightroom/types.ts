@@ -41,6 +41,8 @@ export interface AlbumChange {
   captureIds: string[];
   /** Photos in the collection that aren't in Lifer. */
   missing: number;
+  /** With albumId: its captureIds not in that album yet. */
+  toAdd?: number;
   /** A smart collection's rules as Lifer filters; captureIds is empty for these. */
   rules: import("./smartRules.js").MappedRules | null;
 }

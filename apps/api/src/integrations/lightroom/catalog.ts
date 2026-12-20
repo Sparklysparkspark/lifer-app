@@ -674,6 +674,13 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       ).rows.map((r) => r.id),
     );
     for (const a of albums) a.albumId = live.has(made[a.lrId]) ? made[a.lrId] : null;
+    const inAlbums = await pool.query<{ album_id: string; capture_id: string }>(
+      `SELECT album_id, capture_id FROM album_captures WHERE album_id = ANY($1::uuid[])`,
+      [[...live]],
+    );
+    const inAlbum = new Set(inAlbums.rows.map((r) => `${r.album_id}:${r.capture_id}`));
+    for (const a of albums)
+      if (a.albumId) a.toAdd = a.captureIds.filter((id) => !inAlbum.has(`${a.albumId}:${id}`)).length;
     // Photos a folder import set aside, and their RAWs, aren't waiting to be added: they're left out
     // as not wildlife, or wait on the Review page for a species.
     const setAside = await setAsideStems(userId);

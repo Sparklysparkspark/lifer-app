@@ -314,6 +314,14 @@ describe.skipIf(!url)("readCatalog", () => {
     }
     const pond = async () => (await readCatalog(file, USER)).albums.find((a) => a.name === "Pond")!.albumId;
     expect(await pond()).toBe(album);
+    // Its photos not in the album yet are counted, to be added.
+    const before = (await readCatalog(file, USER)).albums.find((a) => a.name === "Pond")!;
+    expect(before.captureIds.length).toBeGreaterThan(0);
+    expect(before.toAdd).toBe(before.captureIds.length);
+    await db.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2)`, [album, before.captureIds[0]]);
+    expect((await readCatalog(file, USER)).albums.find((a) => a.name === "Pond")!.toAdd).toBe(
+      before.captureIds.length - 1,
+    );
     await db.query(`DELETE FROM albums WHERE id = $1`, [album]);
     expect(await pond()).toBeNull();
     await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_albums:${USER}:%`]);
