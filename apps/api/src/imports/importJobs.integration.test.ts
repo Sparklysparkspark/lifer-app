@@ -306,6 +306,23 @@ describe.skipIf(!url)("import jobs", () => {
     for (const j of [first, second]) await call("DELETE", `/imports/jobs/${j}`);
   });
 
+  it("lists every photo of a folder whose earlier job failed, in place of that job", async () => {
+    const at = await folder("failed before", 2);
+    const start = () =>
+      call("POST", "/imports/jobs/folder", { path: at, scope: "import" }).then((r) => r.json<{ id: string }>().id);
+    const first = await start();
+    await until(first, (j) => j?.state === "done");
+    // Failed after listing its files, then a restart.
+    await db.query(`UPDATE import_jobs SET state = 'failed' WHERE id = $1`, [first]);
+    jobs.forgetRunsForTests();
+    await jobs.resumeFolderJobs();
+    const second = await start();
+    await until(second, (j) => j?.state === "done");
+    const files = (await call("GET", `/imports/jobs/${second}/files`)).json<{ files: object[] }>().files;
+    expect([files.length, await job(first)]).toEqual([2, undefined]);
+    await call("DELETE", `/imports/jobs/${second}`);
+  });
+
   it("keeps a pick-first folder until its last photo is picked or cleared", async () => {
     const at = await folder("pick first", 2);
     const id = (await call("POST", "/imports/jobs/folder", { path: at, pickFirst: true })).json<{ id: string }>().id;

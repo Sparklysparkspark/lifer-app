@@ -153,6 +153,15 @@ export async function startFolderJob(
       isWithin(canonicalPath(run.root), target)
     )
       return run.id;
+  // A failed job never checks the files it holds: the new one takes them over.
+  for (const run of [...runs.values()])
+    if (
+      run.userId === userId &&
+      run.scope === params.scope &&
+      run.state === "failed" &&
+      (isWithin(target, canonicalPath(run.root)) || isWithin(canonicalPath(run.root), target))
+    )
+      await removeFolderJob(run);
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO import_jobs (user_id, kind, paths, state, params) VALUES ($1, 'folder', $2, 'scanning', $3)
      RETURNING id`,
