@@ -210,6 +210,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/library/reimport/status",
   "/api/library/set-aside",
   "/api/library/set-aside/:id/preview",
+  "/api/library/set-aside/:id/suggestions",
   "/api/storage-volumes",
   "/api/storage-volumes/library-locations",
   "/api/moved-photos/status",
