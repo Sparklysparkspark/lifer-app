@@ -102,6 +102,10 @@ export default function LightroomImport() {
         .get("/lightroom/import-all")
         .then((r) => {
           if (!live) return;
+          // After a reload mid-import, the page picks up the catalogue it's importing.
+          // shortcut: cast until schema.gen.ts is regenerated with `path`, then drop it.
+          const going = (r as { path?: string | null }).path;
+          if (r.waiting && going && shownPath.current === null) openCatalog(going);
           setWaiting(r.waiting);
           if (r.waiting) timer = setTimeout(look, 3000);
           else void loadLast();
@@ -112,6 +116,7 @@ export default function LightroomImport() {
       live = false;
       clearTimeout(timer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- openCatalog only sets state; it isn't a reason to look again
   }, [mode, waiting, loadLast]);
   // A re-read after fixing photos in both keeps the page as it was until the new preview lands.
   const [stale, setStale] = useState<Preview | null>(null);
@@ -161,29 +166,33 @@ export default function LightroomImport() {
     applying: { label: t("lightroom.applying"), progress: "count" as const },
   };
 
+  function openCatalog(chosen: string) {
+    setPath(chosen);
+    shownPath.current = chosen;
+    setTree(null);
+    setScope(WHOLE);
+    setEditingScope(false);
+    setOff(new Set());
+    setUndone(false);
+    setFilingDone(false);
+    // The folder and collection list loads beside the preview, which reads with the remembered scope.
+    void api
+      .post("/lightroom/tree", { path: chosen })
+      .then((r) => {
+        if (shownPath.current !== chosen) return;
+        setTree(r);
+        setScope(r.scope ?? WHOLE);
+      })
+      .catch((err) => setError(errorMessage(err, t("lightroom.treeFailed"))));
+  }
+
   async function choose() {
     setError(null);
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const chosen = await open({ filters: [{ name: t("lightroom.fileKind"), extensions: ["lrcat"] }] });
       if (typeof chosen !== "string") return;
-      setPath(chosen);
-      shownPath.current = chosen;
-      setTree(null);
-      setScope(WHOLE);
-      setEditingScope(false);
-      setOff(new Set());
-      setUndone(false);
-      setFilingDone(false);
-      // The folder and collection list loads beside the preview, which reads with the remembered scope.
-      void api
-        .post("/lightroom/tree", { path: chosen })
-        .then((r) => {
-          if (shownPath.current !== chosen) return;
-          setTree(r);
-          setScope(r.scope ?? WHOLE);
-        })
-        .catch((err) => setError(errorMessage(err, t("lightroom.treeFailed"))));
+      openCatalog(chosen);
       await read.start("/lightroom/preview", { path: chosen });
     } catch (err) {
       setError(errorMessage(err, t("lightroom.chooseFailed")));
@@ -214,7 +223,7 @@ export default function LightroomImport() {
     setError(null);
     setUndone(false);
     try {
-      await api.post("/lightroom/import-all", { path, folders: preview.addFolders });
+      await api.post("/lightroom/import-all", { path, folders: preview.addFolders.filter((f) => !offline.has(f)) });
       setWaiting(true);
       showSetupImport();
     } catch (err) {
@@ -229,13 +238,20 @@ export default function LightroomImport() {
   async function matchSpecies(folders = preview?.needSpeciesFolders ?? []) {
     setMatching(true);
     setError(null);
-    try {
-      for (const folder of folders)
+    let started = false;
+    let failed: unknown = null;
+    // A folder on a drive that isn't connected is skipped; the others still open.
+    for (const folder of folders)
+      try {
         // The Import page's region, which its suggestions need for photos with no GPS.
         await api.post("/imports/jobs/folder", { path: folder, regionId: storedLastRegionId(), scope: "import" });
-      navigate("/import");
-    } catch (err) {
-      setError(errorMessage(err, t("lightroom.needSpecies.failed")));
+        started = true;
+      } catch (err) {
+        failed = err;
+      }
+    if (started) navigate("/import");
+    else {
+      setError(errorMessage(failed, t("lightroom.needSpecies.failed")));
       setMatching(false);
     }
   }
@@ -332,7 +348,12 @@ export default function LightroomImport() {
                 {path ? t("lightroom.change") : t("lightroom.choose")}
               </Button>
             }
-          />
+          >
+            {/* Why the button waits, when the section below that says so isn't showing. */}
+            {waiting && !(preview && preview.notInLifer > 0) && (
+              <p className="text-footnote text-muted">{t("lightroom.bring.importing")}</p>
+            )}
+          </SettingRow>
           {path && (
             <SettingRow
               label={t("lightroom.scope.title")}

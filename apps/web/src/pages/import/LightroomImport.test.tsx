@@ -141,14 +141,36 @@ describe("LightroomImport", () => {
     );
   });
 
+  it("after a reload mid-import, shows the catalogue it's importing and why it can't be changed yet", async () => {
+    mode("desktop");
+    const settings = get.getMockImplementation()!;
+    get.mockImplementation((url: string) =>
+      url === "/lightroom/import-all" ? Promise.resolve({ waiting: true, path: "/c/Cat.lrcat" }) : settings(url),
+    );
+    post.mockImplementation(() => new Promise(() => {}));
+    render(
+      <MemoryRouter>
+        <LightroomImport />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Cat.lrcat")).toBeTruthy();
+    expect(screen.getByText(/^Importing\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose another" }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("points out photos waiting for a species and opens their folders on the Import page to match", async () => {
     mode("desktop");
-    polls.preview = previewOf({ notInLifer: 1, needSpecies: 2, needSpeciesFolders: ["/photos/pond"] });
+    polls.preview = previewOf({ notInLifer: 1, needSpecies: 2, needSpeciesFolders: ["/gone", "/photos/pond"] });
     // The Import page's region, so its suggestions work for photos with no GPS.
     localStorage.setItem("lifer:lastRegionId", "r-ca");
     // The filing check stays pending.
-    post.mockImplementation((url: string) =>
-      url === "/imports/jobs/folder" ? Promise.resolve({ id: "job-1" }) : new Promise(() => {}),
+    // A folder on a drive that isn't connected is skipped.
+    post.mockImplementation((url: string, body: { path?: string }) =>
+      url !== "/imports/jobs/folder"
+        ? new Promise(() => {})
+        : body.path === "/gone"
+          ? Promise.reject(new Error("That folder isn't there any more"))
+          : Promise.resolve({ id: "job-1" }),
     );
     render(
       <MemoryRouter>
