@@ -213,6 +213,25 @@ describe.skipIf(!url)("push", () => {
     await db.query(`UPDATE user_species SET pushed_at = NULL WHERE user_id = $1`, [USER]);
     expect(await unpushedCount(USER, db)).toBe(before + 1);
   });
+  it("leaves a never-sent video out of what's due, but not once it has a photo", async () => {
+    process.env.DATABASE_URL = url;
+    const { unpushedCount } = await import("./push.js");
+    const before = await unpushedCount(USER, db);
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, 'push-video') RETURNING id`,
+      [USER, SPECIES],
+    );
+    const original = (kind: string) =>
+      db.query(
+        `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size) VALUES ($1, $2, 'path', $3, true, $3, 1)`,
+        [c.rows[0].id, kind, `/push-video.${kind}`],
+      );
+    await original("video");
+    expect(await unpushedCount(USER, db)).toBe(before);
+    await original("jpeg");
+    expect(await unpushedCount(USER, db)).toBe(before + 1);
+    await db.query(`DELETE FROM captures_all WHERE id = $1`, [c.rows[0].id]);
+  });
   it("answers a stale push with the server's copy and changes nothing; a current one is written", async () => {
     const base = await stamp(db, SHARED_ID);
     // Edited on the server after the desktop's copy.

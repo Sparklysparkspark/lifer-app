@@ -80,6 +80,12 @@ interface LocalCapture extends PushedCapture {
   }[];
 }
 
+// A capture with only a video or recording, never sent: the server's import takes photos, so it
+// waits here unpushed rather than failing every sync.
+const DUE = `((c.origin = 'local' AND c.pushed_at IS NULL) OR c.updated_at > c.pushed_at)
+  AND NOT (c.pushed_at IS NULL AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('jpeg', 'raw'))
+           AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('video', 'audio')))`;
+
 async function unpushedCaptures(userId: string): Promise<LocalCapture[]> {
   const res = await pool.query(
     `SELECT c.id AS local_id, COALESCE(c.remote_id, c.id) AS id, c.origin, c.updated_at::text AS updated_at,
@@ -88,7 +94,7 @@ async function unpushedCaptures(userId: string): Promise<LocalCapture[]> {
               'volume_relative_path', o.volume_relative_path) ORDER BY (o.kind = 'jpeg') DESC)
               FROM originals o WHERE o.capture_id = c.id), '[]') AS files
      FROM captures_all c JOIN species s ON s.id = c.species_id LEFT JOIN photos p ON p.id = c.current_photo_id
-     WHERE c.user_id = $1 AND ((c.origin = 'local' AND c.pushed_at IS NULL) OR c.updated_at > c.pushed_at)
+     WHERE c.user_id = $1 AND ${DUE}
      ORDER BY c.updated_at, c.id`,
     [userId],
   );
@@ -222,7 +228,7 @@ export async function waitingCounts(
   db: Db = pool,
 ): Promise<{ photos: number; albums: number; trips: number }> {
   const res = await db.query<{ n: number }>(
-    `SELECT ((SELECT count(*) FROM captures_all WHERE user_id = $1 AND ((origin = 'local' AND pushed_at IS NULL) OR updated_at > pushed_at))
+    `SELECT ((SELECT count(*) FROM captures_all c WHERE c.user_id = $1 AND ${DUE})
           + (SELECT count(*) FROM user_species WHERE user_id = $1 AND (pushed_at IS NULL OR updated_at > pushed_at))
           + (SELECT count(*) FROM species_split_kept k JOIN captures_all c ON c.id = k.capture_id
              WHERE c.user_id = $1 AND (k.pushed_at IS NULL OR k.updated_at > k.pushed_at))
