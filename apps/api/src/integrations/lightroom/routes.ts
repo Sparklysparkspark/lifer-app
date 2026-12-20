@@ -268,20 +268,29 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const file = catalogPath(request.body.path);
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
+      const { addFiles } =
+        cached?.path === file && cached.userId === userId
+          ? cached.changes
+          : await readCatalog(file, userId, await savedScope(userId, file));
       const folders: string[] = [];
+      const files: Record<string, string[]> = {};
       for (const folder of request.body.folders) {
         // A folder on a drive that isn't connected, or from another system ("E:/" on a Mac), is left
         // for later rather than waited on.
         if (!path.isAbsolute(folder)) continue;
         const allowed = assertAllowedPath(folder);
-        if (await isFolder(allowed)) folders.push(allowed);
+        if (!(await isFolder(allowed))) continue;
+        folders.push(allowed);
+        // A chosen scope brings just its photos, not the rest of their folders.
+        if (addFiles)
+          files[allowed] = (addFiles[folder] ?? []).map((f) => path.join(allowed, path.relative(folder, f)));
       }
       if (folders.length === 0)
         return reply
           .code(400)
           .send({ error: "None of the catalogue's folders are there. Connect the drive that holds them." });
       await setInstallSetting(pool, FOLLOW_UP, { userId, path: file, at: Date.now() } satisfies FollowUp);
-      await queueInPlace(userId, folders);
+      await queueInPlace(userId, folders, files);
       void applyAfterImport();
       return { ok: true };
     },

@@ -89,6 +89,8 @@ export interface ChangeSet {
   notInLifer: string[];
   /** The folders to import them from: a chosen folder that holds them, else each one's own. */
   addFolders: string[];
+  /** In a scoped read, each of addFolders' photos to import; null imports the folders whole. */
+  addFiles: Record<string, string[]> | null;
   /** Lightroom photos a folder import left out because they show no wildlife. */
   noWildlife: number;
   /** Lightroom photos a folder import couldn't name, waiting on the Review page for a species. */

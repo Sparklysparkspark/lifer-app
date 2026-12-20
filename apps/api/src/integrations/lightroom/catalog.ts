@@ -442,6 +442,21 @@ export function foldersToAdd(files: string[], chosen: string[]): string[] {
   return kept;
 }
 
+/** Each folder's files among `files`, a file going to the nearest folder above it. */
+export function filesUnder(folders: string[], files: string[]): Record<string, string[]> {
+  const byKey = new Map(folders.map((f) => [pathKey(f), [] as string[]]));
+  for (const file of files)
+    for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+      const list = byKey.get(pathKey(dir));
+      if (list) {
+        list.push(file);
+        break;
+      }
+      if (path.dirname(dir) === dir) break;
+    }
+  return Object.fromEntries(folders.map((f) => [f, byKey.get(pathKey(f))!]));
+}
+
 // Catalogue folders the person found elsewhere ("Find folder"), per catalogue: the folder as the
 // catalogue has it, to where it is now. Lightroom's own "Find missing folder", kept in Lifer.
 const movedKey = (userId: string, file: string) => `lightroom_moved:${userId}:${file.toLowerCase()}`;
@@ -658,13 +673,15 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     const waiting = notInLifer.filter((p) => !setAside.has(stemKey(p)));
     const leftOut = notInLifer.filter((p) => setAside.get(stemKey(p)) === true).length;
     const needSpecies = notInLifer.filter((p) => setAside.get(stemKey(p)) === false);
+    const addFolders = foldersToAdd(waiting, roots);
     return {
       photos,
       inBoth,
       albums,
       unmapped,
       notInLifer: waiting,
-      addFolders: foldersToAdd(waiting, roots),
+      addFolders,
+      addFiles: scoped ? filesUnder(addFolders, waiting) : null,
       noWildlife: leftOut,
       needSpecies: needSpecies.length,
       // Their own folders: the matching import reads a whole folder, so a root would bring far more.

@@ -33,9 +33,12 @@ vi.mock("../../auth/session.js", async (importOriginal) => ({
 }));
 
 // The folder import itself is the library's; here it reports pending a set number of times.
-const inPlace = vi.hoisted(() => ({ pending: 0, queued: [] as string[][] }));
+const inPlace = vi.hoisted(() => ({ pending: 0, queued: [] as string[][], files: {} as Record<string, string[]> }));
 vi.mock("../../library/routes.js", () => ({
-  queueInPlace: async (_userId: string, folders: string[]) => void inPlace.queued.push(folders),
+  queueInPlace: async (_userId: string, folders: string[], files: Record<string, string[]> = {}) => {
+    inPlace.queued.push(folders);
+    inPlace.files = files;
+  },
   inPlacePending: async () => inPlace.pending-- > 0,
 }));
 
@@ -594,6 +597,44 @@ describe.skipIf(!url)("readCatalog", () => {
     } finally {
       rmSync(link);
     }
+  });
+
+  it("imports only the chosen photos and their pairs, not the rest of their folders", async () => {
+    const trip = path.join(dir, "trip");
+    mkdirSync(path.join(trip, "sub"), { recursive: true });
+    for (const name of ["A.jpg", "A.CR3", "B.jpg", "C.jpg", "D.jpg", "E.jpg", "sub/F.jpg"])
+      writeFileSync(path.join(trip, name), "x");
+    const file = path.join(dir, "picks.lrcat");
+    build(file, (lr) => {
+      lr.exec(`INSERT INTO AgLibraryRootFolder VALUES (3, '${trip}/', 'trip');
+        INSERT INTO AgLibraryFolder VALUES (40, '', 3), (41, 'sub/', 3);
+        INSERT INTO AgLibraryCollection VALUES (40, 'Picks', NULL, 'com.adobe.ag.library.collection');`);
+      ["A", "B", "C", "D", "E", "F"].forEach((name, i) => {
+        lr.exec(`INSERT INTO AgLibraryFile VALUES (${40 + i}, '${name}', 'jpg', ${name === "F" ? 41 : 40})`);
+        lr.exec(`INSERT INTO Adobe_images VALUES (${40 + i}, 0, 0, NULL, '2024-08-01T10:00:00', ${40 + i}, NULL)`);
+      });
+      lr.exec(`INSERT INTO AgLibraryCollectionImage VALUES (40, 40, 40), (41, 40, 41)`);
+    });
+    const { listManagedFiles } = await import("../../library/reimport.js");
+    const names = (files: string[]) => files.map((f) => path.relative(trip, f)).sort();
+
+    // A collection of 2 in a folder of 5: the 2, and A's RAW beside it.
+    const collection = { folders: [], subfolders: false, collections: [40] };
+    expect((await call("POST", "/api/lightroom/preview", { path: file, scope: collection })).statusCode).toBe(200);
+    for (let i = 0; i < 200 && (await call("GET", "/api/lightroom/preview")).json().running; i++)
+      await new Promise((r) => setTimeout(r, 20));
+    expect((await call("POST", "/api/lightroom/import-all", { path: file, folders: [trip] })).statusCode).toBe(200);
+    expect(names(inPlace.files[trip])).toEqual(["A.jpg", "B.jpg"]);
+    const picked = await listManagedFiles(trip, undefined, inPlace.files[trip]);
+    expect([names(picked.jpegs), names(picked.raws)]).toEqual([["A.jpg", "B.jpg"], ["A.CR3"]]);
+
+    // The folder without its subfolders leaves sub/F.jpg out.
+    const set = await readCatalog(file, USER, { folders: [`${trip}/`], subfolders: false, collections: [] });
+    const own = await listManagedFiles(trip, undefined, set.addFiles![set.addFolders[0]]);
+    expect(names(own.jpegs)).toEqual(["A.jpg", "B.jpg", "C.jpg", "D.jpg", "E.jpg"]);
+    // Nothing chosen imports the folders whole.
+    expect((await readCatalog(file, USER)).addFiles).toBeNull();
+    await db.query(`DELETE FROM install_settings WHERE key = 'lightroom_import_all'`);
   });
 
   it("imports the folders, then applies every mark once they're in, after a restart too", async () => {

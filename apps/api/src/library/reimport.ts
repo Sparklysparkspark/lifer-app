@@ -49,7 +49,8 @@ import type { CullMarksOption } from "@lifer/shared";
 import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
 import { matchingSourceRaw } from "../trips/import.js";
 import { walkFiles } from "./walkFiles.js";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { stemOf } from "../trips/rawLink.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { computeEmbedding } from "@lifer/core/species/embeddings.js";
 import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
@@ -64,16 +65,32 @@ export interface LibraryFiles {
   raws: string[];
 }
 
-// Depth-agnostic walk: files are bucketed by type, so any folder layout works.
+const stemPath = (file: string) => path.join(path.dirname(file), stemOf(path.basename(file)));
+
+// Just the chosen files and their same-stem pairs beside them (a RAW and its JPEG), not their folders.
+async function* filesBeside(only: string[]): AsyncGenerator<{ absolutePath: string; name: string }> {
+  const wanted = new Set(only.map(stemPath));
+  for (const dir of new Set(only.map((f) => path.dirname(f))))
+    for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const absolutePath = path.join(dir, entry.name);
+      if (!entry.isDirectory() && !entry.name.startsWith(".") && wanted.has(stemPath(absolutePath)))
+        yield { absolutePath, name: entry.name };
+    }
+}
+
+// Depth-agnostic walk: files are bucketed by type, so any folder layout works. `only` lists the
+// files to read instead of walking the whole folder.
 export async function listManagedFiles(
   originalsDir: string,
   found?: (count: number) => Promise<void> | void,
+  only: string[] | null = null,
 ): Promise<LibraryFiles> {
   const jpegs: string[] = [];
   const raws: string[] = [];
   // Upload scratch files and app data (WebP derivatives) are never library photos.
   const skipDirs = new Set([path.resolve(uploadWorkDir()), path.resolve(APP_DATA_DIR)]);
-  for await (const { absolutePath, name } of walkFiles(originalsDir, (dir) => skipDirs.has(path.resolve(dir)))) {
+  const files = only ? filesBeside(only) : walkFiles(originalsDir, (dir) => skipDirs.has(path.resolve(dir)));
+  for await (const { absolutePath, name } of files) {
     const ext = path.extname(name).toLowerCase();
     if (!PHOTO_EXTENSIONS.has(ext) && !VENDOR_RAW_EXTENSIONS.has(ext)) continue;
     // A TIFF is a RAW only when it holds sensor data; an edited TIFF is a photo.

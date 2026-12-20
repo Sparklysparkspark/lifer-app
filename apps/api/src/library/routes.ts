@@ -242,6 +242,7 @@ async function runReimportJob(
   app: AppImport | null = null,
   mergeRecord = false,
   goneAlready: string[] = [],
+  only: string[] | null = null,
 ): Promise<ReimportResult> {
   const job = reimportJob.status;
   const filed = (relativePath: string, captureId: string | null | undefined) => {
@@ -273,11 +274,15 @@ async function runReimportJob(
         continue;
       }
       const before = job.found;
-      const listed = await listManagedFiles(dir, async (n) => {
-        ctx.update({ found: before + n });
-        await whilePaused(ctx.signal);
-        ctx.throwIfCancelled();
-      });
+      const listed = await listManagedFiles(
+        dir,
+        async (n) => {
+          ctx.update({ found: before + n });
+          await whilePaused(ctx.signal);
+          ctx.throwIfCancelled();
+        },
+        only,
+      );
       const root = roots.push({ dir, entry: folder }) - 1;
       folder.files = listed.jpegs.length + listed.raws.length;
       for (const file of listed.jpegs) jpegs.push({ root, file });
@@ -513,6 +518,7 @@ function startScan(
   mergeRecord = false,
   goneAlready: string[] = [],
   record: JobRecord = { kind: "library", params: null },
+  only: string[] | null = null,
 ): boolean {
   const started = reimportJob.start(
     (ctx) =>
@@ -527,6 +533,7 @@ function startScan(
         app,
         mergeRecord,
         goneAlready,
+        only,
       ),
     freshExtra(),
   );
@@ -727,8 +734,8 @@ async function nextInPlace(): Promise<boolean> {
   }
   if (Date.now() < inPlaceRetryAt) return true;
   const item = (
-    await pool.query<{ user_id: string; folder: string }>(
-      `SELECT user_id, folder FROM in_place_imports ORDER BY created_at, folder LIMIT 1`,
+    await pool.query<{ user_id: string; folder: string; files: string[] | null }>(
+      `SELECT user_id, folder, files FROM in_place_imports ORDER BY created_at, folder LIMIT 1`,
     )
   ).rows[0];
   if (!item) return false;
@@ -747,24 +754,41 @@ async function nextInPlace(): Promise<boolean> {
   if (!(await speciesListsIn())) return true;
   const paused = pausedInPlace.delete(`${item.user_id}:${item.folder}`);
   if (
-    startScan(item.user_id, item.folder, null, false, true, "skip", null, false, [], {
-      kind: "library",
-      params: null,
-      paused,
-    })
+    startScan(
+      item.user_id,
+      item.folder,
+      null,
+      false,
+      true,
+      "skip",
+      null,
+      false,
+      [],
+      { kind: "library", params: null, paused },
+      item.files,
+    )
   )
     inPlaceScanning = { userId: item.user_id, folder: item.folder };
   return true;
 }
 
 /** Queues folders to import where they are once the species lists are in (setup's kept folders,
- *  a Lightroom catalogue's). Callers check each is an allowed folder first. */
-export async function queueInPlace(userId: string, folders: string[]): Promise<void> {
+ *  a Lightroom catalogue's). `files` limits a folder to those of its files; one without is imported
+ *  whole. Callers check each is an allowed folder first. */
+export async function queueInPlace(
+  userId: string,
+  folders: string[],
+  files: Record<string, string[]> = {},
+): Promise<void> {
   for (const folder of new Set(folders))
-    await pool.query(`INSERT INTO in_place_imports (user_id, folder) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
-      userId,
-      folder,
-    ]);
+    // Queued again: the whole folder wins, else both lists.
+    await pool.query(
+      `INSERT INTO in_place_imports (user_id, folder, files) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, folder) DO UPDATE SET files = CASE
+         WHEN in_place_imports.files IS NULL OR EXCLUDED.files IS NULL THEN NULL
+         ELSE ARRAY(SELECT DISTINCT unnest(in_place_imports.files || EXCLUDED.files)) END`,
+      [userId, folder, files[folder] ?? null],
+    );
   pumpInPlace();
 }
 
