@@ -186,8 +186,27 @@ describe.skipIf(!url)("set-aside photos", () => {
     expect(list.total).toBe(2);
     const finch = list.files.find((f: { path: string }) => f.path === files.finch);
     const picked = await call("POST", "/api/library/set-aside/import", { ids: [finch.id], speciesId: GAMMA });
-    expect([picked.statusCode, picked.json()]).toEqual([200, { imported: 1 }]);
+    expect([picked.statusCode, picked.json()]).toEqual([200, { imported: 1, gone: 0 }]);
     expect(await capturesOf(GAMMA)).toBe(1);
+    // One deleted since it was listed is counted apart: it drops off rather than coming back.
+    const deleted = path.join(dataDir, "Trip", "deleted-since.jpg");
+    const ctx = {
+      root: path.join(dataDir, "Trip"),
+      volumeContext: null,
+      organize: false,
+      foreign: true,
+      cullOption: "skip" as const,
+    };
+    await setAside.noteOutcome(
+      USER,
+      deleted,
+      { status: "unrecognized", candidates: [], contentHash: "gone-since" },
+      ctx,
+      await setAside.currentVersions(),
+    );
+    const goneRow = await db.query<{ id: string }>(`SELECT id FROM set_aside_files WHERE path = $1`, [deleted]);
+    const gone = await call("POST", "/api/library/set-aside/import", { ids: [goneRow.rows[0].id], speciesId: GAMMA });
+    expect(gone.json()).toEqual({ imported: 0, gone: 1 });
 
     const untagged = list.files.find((f: { path: string }) => f.path === files.untagged);
     const ignored = await call("POST", "/api/library/ignore", { contentHash: untagged.contentHash });

@@ -321,7 +321,7 @@ export default function ReviewPage() {
           (option.kind === "species"
             ? api
                 .post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id }, opts)
-                .then((res) => res.imported)
+                .then((res) => ({ imported: res.imported, gone: res.gone }))
             : api
                 .post(
                   "/library/reimport/assign",
@@ -332,12 +332,14 @@ export default function ReviewPage() {
                   },
                   opts,
                 )
-                .then((res) => res.assigned)
+                .then((res) => ({ imported: res.assigned, gone: res.gone }))
           ).then(
-            (imported) => {
+            ({ imported, gone }) => {
               // An unplugged drive or a file in use imports nothing: those come back in the list.
-              if (imported >= some.length) return;
-              toast.info(t("review.setAside.notImported", { count: some.length - imported }));
+              const waiting = some.length - imported - gone;
+              if (waiting <= 0 && gone === 0) return;
+              if (waiting > 0) toast.info(t("review.setAside.notImported", { count: waiting }));
+              if (gone > 0) toast.info(t("review.setAside.gone", { count: gone }));
               void flushPending().then(loadFiles);
             },
             (err: unknown) => failedFiles(err, t("settings.reimport.review.importFailed")),

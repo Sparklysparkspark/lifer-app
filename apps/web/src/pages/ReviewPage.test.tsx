@@ -215,15 +215,29 @@ describe("ReviewPage", () => {
   it("says so and lists the photo again when it wasn't imported", async () => {
     encounters = [];
     filesReply = { total: 1, files: [setAside("f1", "/a/one.jpg")], leftOut: noFiles.leftOut };
-    post.mockResolvedValue({ imported: 0 });
+    post.mockResolvedValue({ imported: 0, gone: 0 });
     renderPage();
     const pick = await screen.findByRole("button", { name: "2. Eurasian Red Squirrel" });
     vi.useFakeTimers();
     fireEvent.click(pick);
     const loads = get.mock.calls.filter(([p]) => String(p).startsWith("/library/set-aside")).length;
     await act(async () => void vi.advanceTimersByTime(8000));
-    expect(toast.info).toHaveBeenCalledWith("1 photo wasn't imported. Its drive may be unplugged, or the file moved.");
+    expect(toast.info).toHaveBeenCalledWith("1 photo wasn't imported. Its drive may be unplugged.");
     expect(get.mock.calls.filter(([p]) => String(p).startsWith("/library/set-aside")).length).toBe(loads + 1);
+  });
+
+  it("says a photo no longer in its folder was removed, not that it comes back", async () => {
+    encounters = [];
+    filesReply = { total: 1, files: [setAside("f1", "/a/one.jpg")], leftOut: noFiles.leftOut };
+    post.mockResolvedValue({ imported: 0, gone: 1 });
+    renderPage();
+    const pick = await screen.findByRole("button", { name: "2. Eurasian Red Squirrel" });
+    vi.useFakeTimers();
+    fireEvent.click(pick);
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(vi.mocked(toast.info).mock.calls).toEqual([
+      ["1 photo is no longer in its folder, so it was removed from Review."],
+    ]);
   });
 
   it("acts on every photo like it in the folder when ticked, also from Compare", async () => {

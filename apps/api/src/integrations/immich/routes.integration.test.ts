@@ -229,7 +229,7 @@ describe.skipIf(!url)("immich routes", () => {
     ).rows[0];
     expect(row.path).toBe("Immich/IMG_0001.jpg");
     const { importAs } = await import("../../library/setAside.js");
-    expect(await importAs(USER, [row.id], SPECIES)).toBe(1);
+    expect(await importAs(USER, [row.id], SPECIES)).toEqual({ imported: 1, gone: 0 });
     const asset = (
       await db.query(`SELECT outcome, capture_id FROM immich_assets WHERE user_id = $1 AND immich_asset_id = $2`, [
         USER,

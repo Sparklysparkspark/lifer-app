@@ -19440,8 +19440,14 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["assigned"],
-                  "properties": { "assigned": { "type": "integer" } }
+                  "required": ["assigned", "gone"],
+                  "properties": {
+                    "assigned": { "type": "integer" },
+                    "gone": {
+                      "type": "integer",
+                      "description": "Files no longer in their folder, dropped from the list"
+                    }
+                  }
                 }
               }
             }
@@ -19848,8 +19854,14 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["imported"],
-                  "properties": { "imported": { "type": "integer", "description": "Files that left the list" } }
+                  "required": ["imported", "gone"],
+                  "properties": {
+                    "imported": { "type": "integer" },
+                    "gone": {
+                      "type": "integer",
+                      "description": "Files no longer in their folder, dropped from the list"
+                    }
+                  }
                 }
               }
             }

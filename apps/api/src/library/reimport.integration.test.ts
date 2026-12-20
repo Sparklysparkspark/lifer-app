@@ -182,7 +182,7 @@ describe.skipIf(!url)("library reimport of TIFF, RAW and HEIC", () => {
       USER,
       rawA,
     ]);
-    expect(await setAside.importAs(USER, [row.rows[0].id], SPECIES)).toBe(1);
+    expect(await setAside.importAs(USER, [row.rows[0].id], SPECIES)).toEqual({ imported: 1, gone: 0 });
     const owners = await db.query<{ capture_id: string }>(`SELECT capture_id FROM originals WHERE ref = $1`, [rawA]);
     expect(owners.rows).toEqual([{ capture_id: a }]);
     await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);

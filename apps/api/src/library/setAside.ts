@@ -334,21 +334,27 @@ export function startSetAsideRetries(): void {
   retrySoon();
 }
 
-/** Imports set-aside files as the species the user picked. Returns how many left the list. */
-export async function importAs(userId: string, ids: string[], speciesId: string): Promise<number> {
+/** Imports set-aside files as the species the user picked: how many were, and how many were no
+ *  longer in their folder (dropped from the list). The rest stay listed. */
+export async function importAs(
+  userId: string,
+  ids: string[],
+  speciesId: string,
+): Promise<{ imported: number; gone: number }> {
   const rows = await pool.query<Row>(`SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE user_id = $1 AND id = ANY($2)`, [
     userId,
     ids,
   ]);
   const versions = await currentVersions();
   let settled = 0;
+  let gone = 0;
   for (const row of rows.rows) {
     const status = await tryAgain(row, versions, speciesId);
-    // Gone isn't imported: the list just drops it.
-    if (!["waiting", "busy", "gone", "ambiguous", "unrecognized"].includes(status)) settled++;
+    if (status === "gone") gone++;
+    else if (!["waiting", "busy", "ambiguous", "unrecognized"].includes(status)) settled++;
   }
   if (settled > 0) catchUpPhotoBackfills();
-  return settled;
+  return { imported: settled, gone };
 }
 
 const Suggestion = Type.Object({
@@ -807,7 +813,12 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           { ids: Type.Array(Uuid(), { minItems: 1, maxItems: 500 }), speciesId: Uuid() },
           { additionalProperties: false },
         ),
-        response: replies(Type.Object({ imported: Type.Integer({ description: "Files that left the list" }) })),
+        response: replies(
+          Type.Object({
+            imported: Type.Integer(),
+            gone: Type.Integer({ description: "Files no longer in their folder, dropped from the list" }),
+          }),
+        ),
       },
     },
     async (request, reply) => {
@@ -815,7 +826,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(409).send({ error: "Wait for the import to finish" });
       const species = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [request.body.speciesId]);
       if (species.rows.length === 0) return reply.code(404).send({ error: "That species isn't in Lifer" });
-      return { imported: await importAs(request.user!.id, request.body.ids, request.body.speciesId) };
+      return importAs(request.user!.id, request.body.ids, request.body.speciesId);
     },
   );
 }

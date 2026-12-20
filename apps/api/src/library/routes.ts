@@ -1003,7 +1003,12 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           },
           { additionalProperties: false },
         ),
-        response: replies(Type.Object({ assigned: Type.Integer() })),
+        response: replies(
+          Type.Object({
+            assigned: Type.Integer(),
+            gone: Type.Integer({ description: "Files no longer in their folder, dropped from the list" }),
+          }),
+        ),
       },
     },
     async (request, reply) => {
@@ -1014,7 +1019,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         `SELECT id FROM set_aside_files WHERE user_id = $1 AND content_hash = ANY($2)`,
         [userId, contentHashes],
       );
-      if (files.rows.length === 0) return { assigned: 0 };
+      if (files.rows.length === 0) return { assigned: 0, gone: 0 };
       const inCatalog = await pool.query<{ id: string }>(
         `SELECT id FROM species WHERE inat_taxon_id = $1 OR lower(scientific_name) = lower($2)
          ORDER BY is_other_taxa ASC LIMIT 1`,
@@ -1030,13 +1035,12 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           return reply.code(502).send({ error: describeError(err) });
         }
       }
-      return {
-        assigned: await importAs(
-          userId,
-          files.rows.map((f) => f.id),
-          speciesId,
-        ),
-      };
+      const { imported, gone } = await importAs(
+        userId,
+        files.rows.map((f) => f.id),
+        speciesId,
+      );
+      return { assigned: imported, gone };
     },
   );
 

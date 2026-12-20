@@ -19766,6 +19766,8 @@ export interface paths {
           content: {
             "application/json": {
               assigned: number;
+              /** @description Files no longer in their folder, dropped from the list */
+              gone: number;
             };
           };
         };
@@ -20259,8 +20261,9 @@ export interface paths {
           };
           content: {
             "application/json": {
-              /** @description Files that left the list */
               imported: number;
+              /** @description Files no longer in their folder, dropped from the list */
+              gone: number;
             };
           };
         };
