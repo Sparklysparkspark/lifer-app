@@ -111,7 +111,26 @@ export default function ReviewPage() {
     () => (queue?.encounters ?? []).filter((e) => !doneKeys.has(encounterKey(e))),
     [queue, doneKeys],
   );
-  const waitingFiles = useMemo(() => (files?.files ?? []).filter((f) => !doneFiles.has(f.id)), [files, doneFiles]);
+  // Lifer's guesses from the picture, per waiting photo, for those whose folders and keywords named nothing.
+  const [guesses, setGuesses] = useState<Record<string, Suggestion[]>>({});
+  const waitingFiles = useMemo(
+    () =>
+      (files?.files ?? [])
+        .filter((f) => !doneFiles.has(f.id))
+        .map((f) =>
+          f.candidates.length > 0 || !guesses[f.id]?.length
+            ? f
+            : {
+                ...f,
+                candidates: guesses[f.id].map((s) => ({
+                  id: s.id,
+                  scientificName: s.scientific_name,
+                  commonName: s.common_name,
+                })),
+              },
+        ),
+    [files, doneFiles, guesses],
+  );
   const items: Item[] = useMemo(
     () => [
       ...waiting.map((e) => ({ kind: "sighting" as const, e })),
@@ -122,6 +141,26 @@ export default function ReviewPage() {
   const item = items[Math.min(index, items.length - 1)] ?? null;
   const current = item?.kind === "sighting" ? item.e : null;
   const currentFile = item?.kind === "file" ? item.f : null;
+  // Asked one at a time: the photo shown, or every waiting photo while Compare is open.
+  const asked = useRef(new Set<string>());
+  const guessFor = (compare ? waitingFiles : currentFile ? [currentFile] : [])
+    .filter((f) => f.candidates.length === 0 && !f.suggestion)
+    .map((f) => f.id)
+    .join(",");
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      for (const id of guessFor ? guessFor.split(",") : []) {
+        if (!live || asked.current.has(id)) continue;
+        asked.current.add(id);
+        const r = await api.get(apiPath("/library/set-aside/{id}/suggestions", { id })).catch(() => null);
+        if (r?.suggestions.length) setGuesses((g) => ({ ...g, [id]: r.suggestions }));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [guessFor]);
   const currentKey = current ? encounterKey(current) : null;
   const frame = frameState.key === currentKey ? frameState.i : 0;
   const alternatives = useMemo(() => (altState.key === currentKey ? altState.list : []), [altState, currentKey]);

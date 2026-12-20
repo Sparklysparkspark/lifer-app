@@ -19682,6 +19682,134 @@
         }
       }
     },
+    "/library/set-aside/{id}/suggestions": {
+      "get": {
+        "summary": "GET /library/set-aside/{id}/suggestions",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["suggestions"],
+                  "properties": {
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "scientific_name", "common_name", "score", "source"],
+                        "properties": {
+                          "id": { "type": "string", "format": "uuid" },
+                          "scientific_name": { "type": "string" },
+                          "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "score": { "type": "number" },
+                          "source": {
+                            "type": "string",
+                            "description": "your_photos, reference_photo, keyword_tag or file_name"
+                          },
+                          "confident": { "type": "boolean" },
+                          "matchPercent": { "type": "number" },
+                          "probably": {
+                            "type": "object",
+                            "required": ["rank", "name", "taxonClass"],
+                            "properties": {
+                              "rank": { "enum": ["genus", "family"] },
+                              "name": { "type": "string", "description": "Scientific name of the genus or family" },
+                              "taxonClass": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "The top candidate's catalog class, e.g. amphibia"
+                                  },
+                                  { "type": "null" }
+                                ]
+                              }
+                            },
+                            "additionalProperties": true,
+                            "description": "Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog'"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    },
+                    "code": { "type": "string" },
+                    "current": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["id", "scientific_name", "common_name", "score", "source"],
+                          "properties": {
+                            "id": { "type": "string", "format": "uuid" },
+                            "scientific_name": { "type": "string" },
+                            "common_name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "score": { "type": "number" },
+                            "source": {
+                              "type": "string",
+                              "description": "your_photos, reference_photo, keyword_tag or file_name"
+                            },
+                            "confident": { "type": "boolean" },
+                            "matchPercent": { "type": "number" },
+                            "probably": {
+                              "type": "object",
+                              "required": ["rank", "name", "taxonClass"],
+                              "properties": {
+                                "rank": { "enum": ["genus", "family"] },
+                                "name": { "type": "string", "description": "Scientific name of the genus or family" },
+                                "taxonClass": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "description": "The top candidate's catalog class, e.g. amphibia"
+                                    },
+                                    { "type": "null" }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": true,
+                              "description": "Only on a top suggestion that isn't confident: the genus (else family) most close candidates share, e.g. 'Probably a Lithobates frog'"
+                            }
+                          },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "photo": {
+                      "type": "object",
+                      "required": ["id", "speciesId", "commonName", "scientificName"],
+                      "properties": {
+                        "id": { "type": "string", "format": "uuid" },
+                        "speciesId": { "type": "string", "format": "uuid" },
+                        "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                        "scientificName": { "type": "string" }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/library/set-aside/import": {
       "post": {
         "summary": "POST /library/set-aside/import",

@@ -19,7 +19,8 @@ export const fileNameOf = (p: string) => p.slice(folderOf(p).length + 1) || p;
 export const previewUrl = (f: SetAsideFile) => `/api/library/set-aside/${f.id}/preview?size=full`;
 
 export function optionsOf(f: SetAsideFile): SetAsideOption[] {
-  if (f.status === "ambiguous")
+  // Several species its tags named, or Lifer's guesses from the picture (ReviewPage).
+  if (f.candidates.length > 0)
     return f.candidates.slice(0, MAX_OPTIONS).map((species) => ({ kind: "species", species }));
   return f.suggestion ? [{ kind: "suggestion", suggestion: f.suggestion }] : [];
 }

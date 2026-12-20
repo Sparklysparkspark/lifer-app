@@ -22,6 +22,8 @@ banner.
 
 ### Fixed
 
+- Photos waiting for a species on the Review page get Lifer's suggestions from the picture, in the
+  choices and in Compare, when their folders and keywords name nothing.
 - On a Mac, photos imported in place from a folder in your home folder (Downloads, Desktop,
   Pictures) could read as being on an unplugged drive called "Data", so their previews never
   showed. Lifer now knows that's the Mac's own disk, and puts back any photos caught by it. A photo
