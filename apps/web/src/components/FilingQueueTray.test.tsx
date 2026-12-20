@@ -68,6 +68,20 @@ describe("FilingQueueTray", () => {
     expect(screen.queryByRole("button", { name: "Use another drive this time" })).toBeNull();
   });
 
+  it("says files are being saved to the library, and why when that keeps failing", async () => {
+    serve({ saving: 4, savingError: null });
+    render(<FilingQueueTray />);
+    expect(await screen.findByText("Saving 4 to your library…")).toBeTruthy();
+    cleanup();
+    serve({ saving: 4, savingError: "The library folder isn't connected." });
+    render(<FilingQueueTray />);
+    expect(
+      await screen.findByText(
+        "Couldn't save 4 to your library: The library folder isn't connected. Lifer keeps trying.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("shows nothing when no file waits", async () => {
     serve({});
     const { container } = render(<FilingQueueTray />);

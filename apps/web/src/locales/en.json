@@ -6068,7 +6068,8 @@
       "failedFallback": "Lifer will try again.",
       "moved": "{count, plural, one {Moved # file} other {Moved # files}} to {drive}",
       "redirectFailed": "Couldn't switch drives.",
-      "saving": "Saving {formatted} to your library…"
+      "saving": "Saving {formatted} to your library…",
+      "savingFailed": "Couldn't save {formatted} to your library: {reason}. Lifer keeps trying."
     },
     "counts": {
       "raw": "{count, plural, one {# RAW} other {# RAWs}}",

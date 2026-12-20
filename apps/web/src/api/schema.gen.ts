@@ -12831,6 +12831,7 @@ export interface paths {
               }[];
               /** @description New files on their way into a library folder on another drive */
               saving: number;
+              savingError: string | null;
             };
           };
         };

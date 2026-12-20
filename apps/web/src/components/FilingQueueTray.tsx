@@ -58,6 +58,7 @@ export default function FilingQueueTray() {
   const waiting = (status?.waiting ?? []).filter((w) => !w.connected && w.moves + w.copies > 0);
   const failing = (status?.waiting ?? []).filter((w) => w.connected && w.failed > 0);
   const saving = status?.saving ?? 0;
+  const savingError = status?.savingError?.replace(/\.$/, "");
   if (!status || (!status.running && saving === 0 && waiting.length === 0 && failing.length === 0)) return null;
 
   return (
@@ -67,7 +68,11 @@ export default function FilingQueueTray() {
       className="w-96 max-w-full space-y-2 rounded-panel border border-line bg-surface p-3 text-footnote shadow-sm"
     >
       {saving > 0 ? (
-        <p className="text-ink">{t("filing.queue.saving", { formatted: formatNumber(saving) })}</p>
+        <p className="text-ink">
+          {savingError
+            ? t("filing.queue.savingFailed", { formatted: formatNumber(saving), reason: savingError })
+            : t("filing.queue.saving", { formatted: formatNumber(saving) })}
+        </p>
       ) : (
         status.running && (
           <JobProgress

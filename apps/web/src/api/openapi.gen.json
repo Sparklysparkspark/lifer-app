@@ -11783,7 +11783,8 @@
                     "moved",
                     "failed",
                     "waiting",
-                    "saving"
+                    "saving",
+                    "savingError"
                   ],
                   "properties": {
                     "running": { "type": "boolean" },
@@ -11867,6 +11868,15 @@
                     "saving": {
                       "type": "integer",
                       "description": "New files on their way into a library folder on another drive"
+                    },
+                    "savingError": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Why saving them into the library keeps failing; null while it isn't"
+                        },
+                        { "type": "null" }
+                      ]
                     }
                   }
                 }
