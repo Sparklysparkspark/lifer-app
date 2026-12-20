@@ -731,8 +731,11 @@ async function nextInPlace(): Promise<boolean> {
     inPlaceScanning = null;
     const key = `${userId}:${folder}`;
     const here = await isDirectory(folder);
-    // Failed: tried again later. Unplugged mid-run: kept, to be imported once it's back.
-    if (reimportJob.status.error && here) {
+    // Another library job ran since: the outcome is its, so the folder is simply tried again.
+    if (currentJob?.id !== jobId) {
+      // Kept as it is.
+    } else if (reimportJob.status.error && here) {
+      // Failed: tried again later. Unplugged mid-run: kept, to be imported once it's back.
       const tries = (inPlaceFailures.get(key)?.tries ?? 0) + 1;
       if (tries >= IN_PLACE_TRIES) {
         // Given up: its failed import stays listed with the reason.

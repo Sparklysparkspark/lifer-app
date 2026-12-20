@@ -169,6 +169,48 @@ describe.skipIf(!url)("library routes input", () => {
     }
   }, 60_000);
 
+  it("reads a kept folder's outcome from its own run, not a scan started after it", async () => {
+    const routes = await import("./routes.js");
+    const fine = path.join(dataDir, "kept fine");
+    const failing = path.join(dataDir, "scan failing");
+    mkdirSync(fine);
+    mkdirSync(failing);
+    chmodSync(failing, 0o000);
+    await db.query(`INSERT INTO downloaded_packs (pack_id) VALUES ('test-in-place-other') ON CONFLICT DO NOTHING`);
+    await db.query(`INSERT INTO in_place_imports (user_id, folder, created_at) VALUES ($1, $2, '2000-01-01')`, [
+      USER,
+      fine,
+    ]);
+    const state = async (folder: string) =>
+      (
+        await db.query<{ state: string }>(`SELECT state FROM import_jobs WHERE user_id = $1 AND $2 = ANY(paths)`, [
+          USER,
+          folder,
+        ])
+      ).rows[0]?.state;
+    const until = async (done: () => Promise<boolean>) => {
+      for (let i = 0; i < 150 && !(await done()); i++) await new Promise((r) => setTimeout(r, 50));
+    };
+    try {
+      routes.pumpInPlace();
+      await until(async () => (await state(fine)) === "done");
+      // A failing scan of another folder, finished before the queue looks again.
+      expect(routes.startWatchedFolderScan(USER, failing)).toBe(true);
+      await until(async () => (await state(failing)) === "failed");
+      await until(
+        async () =>
+          (await db.query(`SELECT 1 FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [USER, fine])).rows
+            .length === 0,
+      );
+      expect(await routes.inPlacePending(USER)).toBe(false);
+    } finally {
+      chmodSync(failing, 0o755);
+      await db.query(`DELETE FROM in_place_imports WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM import_jobs WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM downloaded_packs WHERE pack_id = 'test-in-place-other'`);
+    }
+  }, 60_000);
+
   it("needs a content hash to ignore a file", async () => {
     for (const [body, message] of [
       [{}, /^Invalid body: contentHash is required$/],
