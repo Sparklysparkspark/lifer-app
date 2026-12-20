@@ -263,6 +263,16 @@ describe.skipIf(!url)("upload modes and filing", () => {
     const copy = await post("/uploads", await form({ speciesId: SPECIES }, file));
     expect(copy.statusCode, copy.body).toBe(201);
     expect(copy.json().captureId).not.toBe(first.json().captureId);
+
+    // A RAW sent on its own is checked too.
+    const raw = [
+      { field: "file", name: "IMG_0601.dng", bytes: await shot(61, "2024:06:05 10:00:00"), type: "image/x-adobe-dng" },
+    ];
+    const rawFirst = await post("/uploads", await form({ speciesId: SPECIES, skipDuplicates: "1" }, raw));
+    expect(rawFirst.statusCode, rawFirst.body).toBe(201);
+    const rawAgain = await post("/uploads", await form({ speciesId: SPECIES, skipDuplicates: "1" }, raw));
+    expect(rawAgain.statusCode, rawAgain.body).toBe(200);
+    expect(rawAgain.json()).toMatchObject({ captureId: rawFirst.json().captureId, duplicate: true });
   }, 60_000);
 
   it("never takes a RAW another capture claimed while this import was saving", async () => {

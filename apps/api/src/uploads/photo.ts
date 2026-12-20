@@ -378,6 +378,8 @@ export async function importPhoto(
 
   // A camera RAW (or a sensor-data TIFF) as the main file.
   if (mode === "store" && photo && fileName && (await isRawFile(photo.path, fileName))) {
+    const duplicate = await findDuplicate(userId, fields, photo.sha256);
+    if (duplicate) return duplicate;
     const rawMarks = await readCullMarks(photo.path);
     const rawDecision = cullDecision(rawMarks, cullOption);
     if (rawDecision === "skip") return result(200, { skipped: "rejected" });
@@ -406,23 +408,8 @@ export async function importPhoto(
     return result(400, { error: "rawFile doesn't look like a supported RAW format" });
   }
 
-  // skipDuplicates=1: an exact copy you already have comes back as that photo (200, duplicate:
-  // true) instead of a second capture, so a sync or import script can re-send files safely.
-  // The app's own importer checks first via /uploads/inspect and asks instead.
-  if (fields.skipDuplicates === "1") {
-    const existing = await pool.query<{ id: string; current_photo_id: string | null }>(
-      `SELECT id, current_photo_id FROM captures WHERE user_id = $1 AND fingerprint = $2 LIMIT 1`,
-      [userId, source.fingerprint],
-    );
-    if (existing.rows[0]) {
-      return result(200, {
-        captureId: existing.rows[0].id,
-        photoId: existing.rows[0].current_photo_id,
-        duplicate: true,
-        sha256: source.fingerprint,
-      });
-    }
-  }
+  const duplicate = await findDuplicate(userId, fields, source.fingerprint);
+  if (duplicate) return duplicate;
 
   // A verdict on the photo or on the RAW sent with it applies to both. Only the reading happens
   // here: a mark never changes or removes the file it's on.
@@ -489,6 +476,25 @@ export async function importPhoto(
   });
 }
 
+// skipDuplicates=1: an exact copy you already have comes back as that photo (200, duplicate:
+// true) instead of a second capture, so a sync or import script can re-send files safely.
+// The app's own importer checks first via /uploads/inspect and asks instead.
+async function findDuplicate(
+  userId: string,
+  fields: Record<string, string>,
+  fingerprint: string,
+): Promise<ImportResult | null> {
+  if (fields.skipDuplicates !== "1") return null;
+  const existing = await pool.query<{ id: string; current_photo_id: string | null }>(
+    `SELECT id, current_photo_id FROM captures WHERE user_id = $1 AND fingerprint = $2 LIMIT 1`,
+    [userId, fingerprint],
+  );
+  const row = existing.rows[0];
+  return row
+    ? result(200, { captureId: row.id, photoId: row.current_photo_id, duplicate: true, sha256: fingerprint })
+    : null;
+}
+
 /** The photo on disk: the linked file itself (link) or the received upload (store). */
 async function resolveSource(
   mode: UploadMode,
@@ -538,7 +544,7 @@ async function findFilenameVerifiedRaw(
   const candidates = await pool.query<RawRef>(
     `SELECT id, ref, managed FROM originals
      WHERE kind = 'raw' AND capture_id IS NULL AND user_id = $1
-       AND lower(regexp_replace(regexp_replace(ref, '^.*/', ''), '(-[0-9]+)?\\.[^.]+$', '')) = $2`,
+       AND lower(regexp_replace(regexp_replace(ref, '^.*[/\\\\]', ''), '(-[0-9]+)?\\.[^.]+$', '')) = $2`,
     [userId, stem],
   );
   if (candidates.rows.length !== 1 || !(await stat(candidates.rows[0].ref).catch(() => null))) return null;
