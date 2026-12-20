@@ -79,6 +79,13 @@ banner.
 - A video import cut off midway can be tried again without restarting Lifer.
 - Sending photos to a linked server leaves out videos and sounds it can't take yet, instead of failing on them every time.
 - A full disk during an import pauses it with that reason, instead of saying the file is gone.
+- Importing a Lightroom collection, or a folder without its subfolders, brings in just those photos instead of whole folders.
+- Undo import on a Lightroom catalogue's page undoes only that catalogue's imports.
+- A RAW joins the edited copy beside it in its folder, even when other cards used the same file name, and picking its species on Review adds it to that photo.
+- Reloading or quitting during an import keeps the photos not yet imported listed, and adding a folder again shows the photos copied in since.
+- A folder Lifer can't read no longer holds up the other folders being imported; it's tried a few times, then shown as failed with its reason.
+- Review counts photos that left their folder apart from ones still waiting.
+- Review lists the photos you ignored under Ignored, where Stop ignoring brings them back.
 
 ## [0.13.1] - 2026-12-14
 
