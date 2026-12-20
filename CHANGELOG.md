@@ -10,6 +10,8 @@ banner.
 
 ### Added
 
+- With the library on another drive, such as a NAS, imported photos are saved on this computer at once and moved into the library in the background, checked before the copy here is removed.
+- Imports work while a library drive Lifer knows is unplugged: the photos wait on this computer and move in when it's back.
 - Right-click more of Lifer for its actions: species, album and trip cards, the full-size photo,
   photos waiting to be imported, and rows in Settings. While selecting, right-clicking a selected
   item acts on the whole selection.
@@ -87,6 +89,11 @@ banner.
 - Review counts photos that left their folder apart from ones still waiting.
 - Review lists the photos you ignored under Ignored, where Stop ignoring brings them back.
 - With the library folder's drive unplugged, Import says so and doesn't start, instead of failing every photo after you've left the page.
+- Review's species suggestions use a photo's place and date, as the Import page's do.
+- Ignored photos no longer show as needing a species on the Lightroom page.
+- Adding a folder again after its import failed lists its photos.
+- A RAW only joins a same-named photo in its folder when they were taken together.
+- Photos imported later join their Lightroom collection's album.
 
 ## [0.13.1] - 2026-12-14
 
