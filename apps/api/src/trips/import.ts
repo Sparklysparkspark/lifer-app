@@ -113,7 +113,7 @@ export async function importTripFile(
 
     // A trip photo counts as collected like any upload, even though the file stays in place. A
     // hidden one doesn't until it's unhidden (captures/hidden.ts).
-    if (!hidden) await markCollected(client, userId, speciesId, photoId, exif.takenAt);
+    if (!hidden) await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
 
     await insertOriginal(client, {
       userId,

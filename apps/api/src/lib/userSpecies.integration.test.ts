@@ -52,4 +52,17 @@ describe.skipIf(!url)("markCollected", () => {
     await markCollected(db, USER, SPECIES, null, null);
     expect((await first()).first).toBe("2023-02-03");
   });
+
+  it("keeps the camera's day in a zone behind UTC", async () => {
+    const { markCollected } = await import("./userSpecies.js");
+    const tz = process.env.TZ;
+    process.env.TZ = "America/Denver";
+    try {
+      await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
+      await markCollected(db, USER, SPECIES, null, new Date("2026-01-01T05:30:00Z"));
+      expect((await first()).first).toBe("2026-01-01");
+    } finally {
+      process.env.TZ = tz;
+    }
+  });
 });

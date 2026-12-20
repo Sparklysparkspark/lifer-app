@@ -5,7 +5,7 @@ type Queryable = Pick<PoolClient, "query">;
 
 // A photo of a species marks it collected. Keeps an existing cover photo; first_collected moves
 // earlier for an older photo and falls back to today for an undated one. takenAt is the camera's
-// clock (takenAtLocal), so the day is the one the camera showed.
+// clock stored as UTC (takenAtLocal), so the day is the one the camera showed.
 export async function markCollected(
   db: Queryable,
   userId: string,
@@ -21,7 +21,8 @@ export async function markCollected(
        cover_photo_id = COALESCE(user_species.cover_photo_id, EXCLUDED.cover_photo_id),
        -- The earliest dated photo wins; an undated one only fills a date that was never set.
        first_collected = COALESCE(LEAST(user_species.first_collected, $4::date), EXCLUDED.first_collected)`,
-    [userId, speciesId, coverPhotoId, takenAt],
+    // Sent as text: pg writes a Date in the process's zone, which would shift the day.
+    [userId, speciesId, coverPhotoId, takenAt instanceof Date ? takenAt.toISOString().slice(0, 10) : takenAt],
   );
 }
 
