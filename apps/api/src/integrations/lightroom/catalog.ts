@@ -6,6 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { pool } from "@lifer/core/db.js";
+import type { PoolClient } from "pg";
+import { ACCEPTED_PHOTO_EXTENSIONS, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
@@ -171,8 +173,9 @@ export function matchOf<T extends MatchEntry>(
   filePath: string,
   takenAt: string | null | undefined,
   choices: Choices = new Map(),
+  choicePath = filePath,
 ): Match<T> | null {
-  const said = (l: T) => choices.get(choiceKey(filePath, l.captureId));
+  const said = (l: T) => choices.get(choiceKey(choicePath, l.captureId));
   const exact = index.byPath.get(pathKey(filePath));
   const wall = takenAt ? Date.parse(`${takenAt.slice(0, 19)}Z`) : NaN;
   const near = Number.isNaN(wall)
@@ -479,15 +482,43 @@ export async function fitMovedFolder(file: string, from: string, picked: string)
   }
 }
 
-/** `p` with a moved folder it's in swapped for where that folder is now. */
+/** `p` with the innermost moved folder it's in swapped for where that folder is now. */
 export function relocate(moved: Record<string, string>, p: string): string {
-  for (const [from, to] of Object.entries(moved)) {
-    if (!within(from, p)) continue;
-    const rest = p.replace(/\\/g, "/").slice(from.replace(/[\\/]+$/, "").length);
-    return path.join(to, ...rest.split("/").filter(Boolean));
-  }
-  return p;
+  let best: string | null = null;
+  for (const from of Object.keys(moved))
+    if (within(from, p) && (best === null || from.length > best.length)) best = from;
+  if (best === null) return p;
+  const rest = p.replace(/\\/g, "/").slice(best.replace(/[\\/]+$/, "").length);
+  return path.join(moved[best], ...rest.split("/").filter(Boolean));
 }
+
+/** The folder as the catalogue has it, for one shown where a found folder put it. */
+export async function catalogFolder(userId: string, file: string, p: string): Promise<string> {
+  return unrelocate((await getInstallSetting<Record<string, string>>(pool, movedKey(userId, file))) ?? {}, p);
+}
+
+/** `relocate` turned round: `p` with where a moved folder is now swapped back for the catalogue's folder. */
+export function unrelocate(moved: Record<string, string>, p: string): string {
+  let best: string | null = null;
+  for (const [from, to] of Object.entries(moved))
+    if (within(to, p) && (best === null || to.length > moved[best].length)) best = from;
+  if (best === null) return p;
+  const rest = p.replace(/\\/g, "/").slice(moved[best].replace(/[\\/]+$/, "").replace(/\\/g, "/").length);
+  const parts = rest.split("/").filter(Boolean);
+  return parts.length === 0 ? best : [best.replace(/[\\/]+$/, ""), ...parts].join("/");
+}
+
+// Albums made from this catalogue's collections: collection id to album id.
+const albumsKey = (userId: string, file: string) => `lightroom_albums:${userId}:${file.toLowerCase()}`;
+
+export async function saveMadeAlbums(db: PoolClient, userId: string, file: string, made: Record<string, string>) {
+  if (Object.keys(made).length === 0) return;
+  const had = (await getInstallSetting<Record<string, string>>(db, albumsKey(userId, file))) ?? {};
+  await setInstallSetting(db, albumsKey(userId, file), { ...had, ...made });
+}
+
+// What a folder import reads (listManagedFiles); a video or PSD would wait to be added forever.
+const IMPORTED = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_EXTENSIONS]);
 
 /** Reads the catalogue at `file` and works out what it would change for this user's Lifer library,
  *  for the photos in `scope` only (the whole catalogue when it chooses nothing). */
@@ -563,16 +594,19 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     )) {
       if (scoped && !fromCollections.has(row.id) && !inFolders(`${row.absolutePath ?? ""}${row.pathFromRoot ?? ""}`))
         continue;
-      const filePath = relocate(moved, imagePath(row));
-      const found = matchOf(lifer, filePath, row.captureTime, choices);
+      const ownPath = imagePath(row);
+      const filePath = relocate(moved, ownPath);
+      const found = matchOf(lifer, filePath, row.captureTime, choices, ownPath);
       const match = found?.lifer;
-      if (!found) notInLifer.push(filePath);
-      else {
+      if (!found) {
+        if (IMPORTED.has(path.extname(filePath).toLowerCase())) notInLifer.push(filePath);
+      } else {
         const kind = found.others.length > 0 ? "double" : found.byPath ? "same" : "pending";
         inBoth.push({
           ...fileOf(found.lifer),
           kind,
           lrPath: filePath,
+          catalogPath: ownPath,
           managed: found.lifer.managed,
           others: found.others.map(fileOf),
           ...(kind === "pending" && {
@@ -608,6 +642,16 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       )
     ).map((r) => relocate(moved, r));
     const { albums, unmapped } = mapCollections(loaded, byImage, scoped !== null);
+    const made = (await getInstallSetting<Record<string, string>>(pool, albumsKey(userId, file))) ?? {};
+    const live = new Set(
+      (
+        await pool.query<{ id: string }>(`SELECT id FROM albums WHERE user_id = $1 AND id = ANY($2::uuid[])`, [
+          userId,
+          Object.values(made),
+        ])
+      ).rows.map((r) => r.id),
+    );
+    for (const a of albums) a.albumId = live.has(made[a.lrId]) ? made[a.lrId] : null;
     // Photos a folder import set aside, and their RAWs, aren't waiting to be added: they're left out
     // as not wildlife, or wait on the Review page for a species.
     const setAside = await setAsideStems(userId);
@@ -623,7 +667,8 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       addFolders: foldersToAdd(waiting, roots),
       noWildlife: leftOut,
       needSpecies: needSpecies.length,
-      needSpeciesFolders: foldersToAdd(needSpecies, roots),
+      // Their own folders: the matching import reads a whole folder, so a root would bring far more.
+      needSpeciesFolders: foldersToAdd(needSpecies, []),
       total: photos.length,
     };
   } finally {
@@ -662,14 +707,31 @@ function mapCollections(
     if (kind === "smart") {
       try {
         const mapped = c.content ? mapSmartRules(parseLuaTable(c.content)) : { reason: "It has no rules" };
-        if ("rules" in mapped) albums.push({ name, path: setPath(c), captureIds: [], missing: 0, rules: mapped.rules });
+        if ("rules" in mapped)
+          albums.push({
+            lrId: c.id,
+            albumId: null,
+            name,
+            path: setPath(c),
+            captureIds: [],
+            missing: 0,
+            rules: mapped.rules,
+          });
         else unmapped.push({ kind: "smartCollection", name, reason: mapped.reason });
       } catch (err) {
         unmapped.push({ kind: "smartCollection", name, reason: (err as Error).message });
       }
     } else if (kind === "collection") {
       const captureIds = [...new Set(images.flatMap((i) => (i.captureId ? [i.captureId] : [])))];
-      albums.push({ name, path: setPath(c), captureIds, missing: images.length - captureIds.length, rules: null });
+      albums.push({
+        lrId: c.id,
+        albumId: null,
+        name,
+        path: setPath(c),
+        captureIds,
+        missing: images.length - captureIds.length,
+        rules: null,
+      });
     } else
       unmapped.push({
         kind: "publishService",

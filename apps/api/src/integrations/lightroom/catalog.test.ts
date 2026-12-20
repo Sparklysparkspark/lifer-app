@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { foldersToAdd, relocate } from "./catalog.js";
+import { foldersToAdd, relocate, unrelocate } from "./catalog.js";
 
 const n = (p: string) => path.normalize(p);
 
@@ -28,5 +28,15 @@ describe("relocate", () => {
       path.join("/Users/me/Downloads/Lifer Test Catalog", "Photos"),
     );
     expect(relocate(moved, "E:/Lifer Test Catalog 2/x.CR3")).toBe("E:/Lifer Test Catalog 2/x.CR3");
+  });
+
+  it("uses the innermost moved folder, and turns round to the catalogue's own folder", () => {
+    const moved = { "E:/Photos/": "/Volumes/A", "E:/Photos/2024/": "/Volumes/B/2024" };
+    expect(relocate(moved, "E:/Photos/2024/x.CR3")).toBe(path.join("/Volumes/B/2024", "x.CR3"));
+    expect(relocate(moved, "E:/Photos/2023/x.CR3")).toBe(path.join("/Volumes/A", "2023", "x.CR3"));
+    // The found folder itself is its catalogue folder, so Find folder replaces that entry.
+    expect(unrelocate(moved, "/Volumes/A")).toBe("E:/Photos/");
+    expect(unrelocate(moved, "/Volumes/B/2024/birds")).toBe("E:/Photos/2024/birds");
+    expect(unrelocate(moved, "/Volumes/C")).toBe("/Volumes/C");
   });
 });

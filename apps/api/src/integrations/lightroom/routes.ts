@@ -17,7 +17,7 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { fitMovedFolder, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
+import { catalogFolder, fitMovedFolder, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { ChangeSet, Scope } from "./types.js";
@@ -97,7 +97,7 @@ export function applyAfterImport(): Promise<void> {
             ctx.update({ phase: "reading" });
             const changes = await readCatalog(next.path, next.userId, await savedScope(next.userId, next.path));
             cached = null;
-            return applyChangeSet(ctx, next.userId, changes, new Set(GROUPS), false);
+            return applyChangeSet(ctx, next.userId, next.path, changes, new Set(GROUPS), false);
           });
         else log.warn("[lightroom] the catalogue is gone, so its marks weren't applied");
         await applyJob.settled();
@@ -199,12 +199,14 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (!path.isAbsolute(request.body.to)) return reply.code(400).send({ error: "Pick a folder" });
       const to = assertAllowedPath(request.body.to);
       if (!(await isFolder(to))) return reply.code(400).send({ error: "That folder isn't there" });
-      const fit = await fitMovedFolder(file, request.body.from, to);
+      // A folder found before and missing again is shown where it was found: its catalogue folder is replaced.
+      const from = await catalogFolder(request.user!.id, file, request.body.from);
+      const fit = await fitMovedFolder(file, from, to);
       if (!fit)
         return reply
           .code(400)
           .send({ error: "This catalogue's photos aren't in that folder. Choose the folder they're in." });
-      await saveMovedFolder(request.user!.id, file, request.body.from, fit);
+      await saveMovedFolder(request.user!.id, file, from, fit);
       return { ok: true };
     },
   );
@@ -236,7 +238,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         // Read afresh: Lifer's tags, ratings and flags may have changed since the preview.
         const changes = await readCatalog(file, userId, await savedScope(userId, file));
         cached = null;
-        return applyChangeSet(ctx, userId, changes, groups, request.body.lightroomWins);
+        return applyChangeSet(ctx, userId, file, changes, groups, request.body.lightroomWins);
       });
       if (!started) return reply.code(409).send({ error: "An import is already running" });
       return { ok: true };
@@ -268,9 +270,10 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const folders: string[] = [];
       for (const folder of request.body.folders) {
-        if (!path.isAbsolute(folder)) return reply.code(400).send({ error: "Pick a folder" });
+        // A folder on a drive that isn't connected, or from another system ("E:/" on a Mac), is left
+        // for later rather than waited on.
+        if (!path.isAbsolute(folder)) continue;
         const allowed = assertAllowedPath(folder);
-        // A folder on a drive that isn't connected is left for later rather than waited on.
         if (await isFolder(allowed)) folders.push(allowed);
       }
       if (folders.length === 0)
@@ -290,13 +293,18 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       ...guard,
       schema: {
         response: replies(
-          Type.Object({ waiting: Type.Boolean({ description: "Marks still to apply once the photos are in" }) }),
+          Type.Object({
+            waiting: Type.Boolean({ description: "Marks still to apply once the photos are in" }),
+            path: Nullable(Type.String({ description: "The catalogue they're from, while waiting" })),
+          }),
         ),
       },
     },
-    async (request) => ({
-      waiting: (await getInstallSetting<FollowUp>(pool, FOLLOW_UP))?.userId === request.user!.id,
-    }),
+    async (request) => {
+      const next = await getInstallSetting<FollowUp>(pool, FOLLOW_UP);
+      const waiting = next?.userId === request.user!.id;
+      return { waiting, path: waiting ? next!.path : null };
+    },
   );
 
   app.get(

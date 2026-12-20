@@ -163,7 +163,8 @@ export function buildPreview(cs: ChangeSet): Preview {
       .filter((a) => (a.rules !== null) === smart)
       .map((a) => ({
         name: a.name,
-        change: true,
+        // An album made by an earlier import is left as it is.
+        change: a.albumId === null,
         conflict: false,
         note: smart ? "smart album" : `${a.captureIds.length} photos`,
       }));

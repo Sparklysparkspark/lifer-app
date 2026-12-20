@@ -12,6 +12,7 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000931";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000932";
 const ALL: Group[] = ["ratings", "flags", "keywords", "locations", "albums", "smartAlbums"];
+const CATALOG = "/c/apply.lrcat";
 
 describe.skipIf(!url)("applyChangeSet", () => {
   let db: pg.Pool;
@@ -66,6 +67,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
 
   afterAll(async () => {
     if (db) {
+      await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_albums:${USER}:%`]);
       await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
       await db.end();
@@ -90,8 +92,16 @@ describe.skipIf(!url)("applyChangeSet", () => {
         photo(b, { rating: 5, current: { rating: 2, flag: null, lat: null, lon: null, tags: ["pond"] } }),
       ],
       albums: [
-        { name: "Herons", path: [], captureIds: [a, b], missing: 0, rules: null },
-        { name: "Good", path: [], captureIds: [], missing: 0, rules: { version: 2, query: { ratingMin: "4" } } },
+        { lrId: 1, albumId: null, name: "Herons", path: [], captureIds: [a, b], missing: 0, rules: null },
+        {
+          lrId: 2,
+          albumId: null,
+          name: "Good",
+          path: [],
+          captureIds: [],
+          missing: 0,
+          rules: { version: 2, query: { ratingMin: "4" } },
+        },
       ],
       unmapped: [],
       notInLifer: [],
@@ -101,7 +111,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
       needSpeciesFolders: [],
       total: 2,
     };
-    const result = await mod.applyChangeSet(ctx, USER, cs, new Set(ALL), false);
+    const result = await mod.applyChangeSet(ctx, USER, CATALOG, cs, new Set(ALL), false);
     expect(result).toEqual({ photos: 1, albums: 2 });
     expect(await row(a)).toMatchObject({ quality_rating: 4, cull_verdict: "pick", tags: ["pond", "Heron"], lat: 49.1 });
     expect((await row(b)).quality_rating).toBe(2);
@@ -113,6 +123,66 @@ describe.skipIf(!url)("applyChangeSet", () => {
     expect(await row(a)).toMatchObject({ quality_rating: null, cull_verdict: null, tags: ["pond"], lat: null });
     expect((await db.query(`SELECT 1 FROM albums WHERE user_id = $1`, [USER])).rowCount).toBe(0);
     expect(await mod.undoImport(USER)).toBe(false);
+  });
+
+  it("undoes every apply since the last undo, leaving what the user changed since", async () => {
+    const cs = (over: Partial<ChangeSet>): ChangeSet => ({
+      inBoth: [],
+      photos: [],
+      albums: [],
+      unmapped: [],
+      notInLifer: [],
+      addFolders: [],
+      noWildlife: 0,
+      needSpecies: 0,
+      needSpeciesFolders: [],
+      total: 1,
+      ...over,
+    });
+    await mod.applyChangeSet(
+      ctx,
+      USER,
+      CATALOG,
+      cs({
+        photos: [
+          photo(a, {
+            rating: 4,
+            flag: "pick",
+            keywords: ["Heron"],
+            current: { rating: null, flag: null, lat: null, lon: null, tags: ["pond"] },
+          }),
+        ],
+        albums: [
+          { lrId: 1, albumId: null, name: "Herons", path: [], captureIds: [a], missing: 0, rules: null },
+          { lrId: 2, albumId: null, name: "Egrets", path: [], captureIds: [a], missing: 0, rules: null },
+        ],
+      }),
+      new Set(ALL),
+      false,
+    );
+    // Applied again: its albums are there already, and nothing else changes.
+    expect(
+      await mod.applyChangeSet(
+        ctx,
+        USER,
+        CATALOG,
+        cs({
+          albums: [{ lrId: 1, albumId: "x", name: "Herons", path: [], captureIds: [a], missing: 0, rules: null }],
+        }),
+        new Set(ALL),
+        false,
+      ),
+    ).toEqual({ photos: 0, albums: 0 });
+    // The user's own edits since.
+    await db.query(`UPDATE captures SET quality_rating = 1, tags = array_append(tags, 'mine') WHERE id = $1`, [a]);
+    await db.query(`UPDATE albums SET name = 'My herons' WHERE user_id = $1 AND name = 'Herons'`, [USER]);
+
+    expect(await mod.undoImport(USER)).toBe(true);
+    expect(await row(a)).toMatchObject({ quality_rating: 1, cull_verdict: null, tags: ["pond", "mine"] });
+    const albums = await db.query(`SELECT name FROM albums WHERE user_id = $1`, [USER]);
+    expect(albums.rows.map((r) => r.name)).toEqual(["My herons"]);
+    await db.query(`DELETE FROM albums WHERE user_id = $1`, [USER]);
+    await db.query(`UPDATE captures SET quality_rating = NULL, tags = '{pond}' WHERE id = $1`, [a]);
   });
 
   it("lets Lightroom win a conflict when asked", async () => {
@@ -128,7 +198,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
       needSpeciesFolders: [],
       total: 1,
     };
-    await mod.applyChangeSet(ctx, USER, cs, new Set<Group>(["ratings"]), true);
+    await mod.applyChangeSet(ctx, USER, CATALOG, cs, new Set<Group>(["ratings"]), true);
     expect((await row(b)).quality_rating).toBe(5);
     await mod.undoImport(USER);
     expect((await row(b)).quality_rating).toBe(2);

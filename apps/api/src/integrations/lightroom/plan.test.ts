@@ -81,7 +81,7 @@ describe("buildPreview", () => {
         photo({ ...none, path: "/p/2024/b.jpg", rating: 5 }),
         photo({ ...none, path: "/p/2025/c.jpg" }),
       ],
-      { albums: [{ name: "Pond", path: [], captureIds: [], missing: 2, rules: null }] },
+      { albums: [{ lrId: 1, albumId: null, name: "Pond", path: [], captureIds: [], missing: 2, rules: null }] },
     );
     const p = buildPreview(cs);
     expect(p.matched).toBe(0);
@@ -109,11 +109,14 @@ describe("plannedAlbums", () => {
   it("follows the album and smart album switches", () => {
     const cs = set([], {
       albums: [
-        { name: "A", path: [], captureIds: ["x"], missing: 0, rules: null },
-        { name: "B", path: [], captureIds: [], missing: 0, rules: { version: 2, query: {} } },
+        { lrId: 1, albumId: null, name: "A", path: [], captureIds: ["x"], missing: 0, rules: null },
+        { lrId: 2, albumId: null, name: "B", path: [], captureIds: [], missing: 0, rules: { version: 2, query: {} } },
+        { lrId: 3, albumId: "made", name: "C", path: [], captureIds: ["x"], missing: 0, rules: null },
       ],
     });
     expect(plannedAlbums(cs, new Set<Group>(["smartAlbums"])).map((a) => a.name)).toEqual(["B"]);
-    expect(plannedAlbums(cs, new Set<Group>(["albums"])).map((a) => a.name)).toEqual(["A"]);
+    expect(plannedAlbums(cs, new Set<Group>(["albums"])).map((a) => a.name)).toEqual(["A", "C"]);
+    // An album an earlier import made isn't made again.
+    expect(buildPreview(cs).groups.find((g) => g.group === "albums")).toMatchObject({ total: 2, willChange: 1 });
   });
 });

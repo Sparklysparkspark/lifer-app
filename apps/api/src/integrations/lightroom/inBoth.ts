@@ -45,7 +45,7 @@ export async function checkCopies(ctx: Ctx, userId: string, cs: ChangeSet): Prom
   ctx.update({ phase: "checking", processed, total: pending.length });
   await mapWithConcurrency(pending, CHECKS_AT_ONCE, async (b) => {
     ctx.throwIfCancelled();
-    const said = choices.get(choiceKey(b.lrPath, b.captureId));
+    const said = choices.get(choiceKey(b.catalogPath, b.captureId));
     const same = said === "keep" ? true : await sameContent(b.lrPath, b.check!).catch(() => false);
     b.kind = said === "keep" ? "kept" : same === null ? "offline" : same || said === "same" ? "copy" : "unsure";
     delete b.check;
@@ -234,8 +234,8 @@ async function remember(userId: string, action: InBothAction, items: InBoth[]): 
   ];
   const rows =
     action === "separate"
-      ? items.flatMap((b) => b.others.map((o) => ({ lr: pathKey(b.lrPath), capture: o.captureId })))
-      : items.map((b) => ({ lr: pathKey(b.lrPath), capture: b.captureId }));
+      ? items.flatMap((b) => b.others.map((o) => ({ lr: pathKey(b.catalogPath), capture: o.captureId })))
+      : items.map((b) => ({ lr: pathKey(b.catalogPath), capture: b.captureId }));
   if (rows.length === 0) return { action, count: 0, batchId: null };
   const batchId = await newBatch(userId, {});
   await pool.query(

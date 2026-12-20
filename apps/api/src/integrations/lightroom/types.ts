@@ -30,6 +30,10 @@ export interface PhotoChange {
 }
 
 export interface AlbumChange {
+  /** The collection's id in the catalogue. */
+  lrId: number;
+  /** The album an earlier import made of it, while Lifer still has it; null when there's none. */
+  albumId: string | null;
   name: string;
   /** Collection sets it sits in, outermost first. */
   path: string[];
@@ -63,7 +67,10 @@ export interface InBothFile {
 
 export interface InBoth extends InBothFile {
   kind: InBothKind;
+  /** Lightroom's file where it is now, a found folder applied. */
   lrPath: string;
+  /** The file as the catalogue has it, which the user's answers are kept by. */
+  catalogPath: string;
   /** Lifer wrote its file (store mode), so it can go once Lightroom's file is used. */
   managed: boolean;
   /** "double": Lifer's other captures of the same file, merged into this one. */

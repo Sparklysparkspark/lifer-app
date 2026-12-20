@@ -191,8 +191,18 @@ describe.skipIf(!url)("readCatalog", () => {
     expect(p3).toMatchObject({ captureId: null, current: null, rating: null, flag: null });
     expect(set.notInLifer).toEqual([path.normalize("/photos/2024/pond/IMG_0003.CR3")]);
     expect(set.albums).toEqual([
-      { name: "Pond", path: ["Trips"], captureIds: [capture1, capture2], missing: 1, rules: null },
       {
+        lrId: 2,
+        albumId: null,
+        name: "Pond",
+        path: ["Trips"],
+        captureIds: [capture1, capture2],
+        missing: 1,
+        rules: null,
+      },
+      {
+        lrId: 3,
+        albumId: null,
         name: "Good ones",
         path: ["Trips"],
         captureIds: [],
@@ -254,6 +264,58 @@ describe.skipIf(!url)("readCatalog", () => {
     }
   });
 
+  it("leaves files a folder import doesn't read out of those to add", async () => {
+    const file = path.join(dir, "video.lrcat");
+    build(file, (lr) =>
+      lr.exec(`
+        INSERT INTO AgLibraryFile VALUES (40, 'clip', 'MOV', 1), (41, 'edit', 'psd', 1);
+        INSERT INTO Adobe_images VALUES (40, NULL, 0, NULL, NULL, 40, NULL), (41, NULL, 0, NULL, NULL, 41, NULL);
+      `),
+    );
+    const set = await readCatalog(file, USER);
+    expect(set.total).toBe(5);
+    expect(set.notInLifer).toEqual([path.normalize("/photos/2024/pond/IMG_0003.CR3")]);
+  });
+
+  it("finds a folder again from where it was found before", async () => {
+    const file = path.join(dir, "refind.lrcat");
+    build(file);
+    const first = path.join(dir, "refind-first");
+    const now = path.join(dir, "refind-now");
+    mkdirSync(path.join(now, "2024", "pond"), { recursive: true });
+    writeFileSync(path.join(now, "2024", "pond", "IMG_0003.CR3"), "x");
+    try {
+      await saveMovedFolder(USER, file, path.normalize("/photos/"), first);
+      // The page shows the folder where it was found, now missing again.
+      const res = await call("POST", "/api/lightroom/moved-folder", { path: file, from: first, to: now });
+      expect(res.statusCode).toBe(200);
+      expect((await readCatalog(file, USER)).addFolders).toEqual([now]);
+    } finally {
+      await db.query(`DELETE FROM install_settings WHERE key LIKE 'lightroom_moved:%'`);
+    }
+  });
+
+  it("knows the albums an earlier import made, until they're deleted", async () => {
+    const file = path.join(dir, "made.lrcat");
+    build(file);
+    const album = (
+      await db.query<{ id: string }>(`INSERT INTO albums (user_id, name) VALUES ($1, 'Pond') RETURNING id`, [USER])
+    ).rows[0].id;
+    const { pool } = await import("@lifer/core/db.js");
+    const { saveMadeAlbums } = await import("./catalog.js");
+    const client = await pool.connect();
+    try {
+      await saveMadeAlbums(client, USER, file, { 2: album });
+    } finally {
+      client.release();
+    }
+    const pond = async () => (await readCatalog(file, USER)).albums.find((a) => a.name === "Pond")!.albumId;
+    expect(await pond()).toBe(album);
+    await db.query(`DELETE FROM albums WHERE id = $1`, [album]);
+    expect(await pond()).toBeNull();
+    await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_albums:${USER}:%`]);
+  });
+
   it("counts a photo a folder import couldn't name apart, so it isn't offered for import again", async () => {
     const file = path.join(dir, "need-species.lrcat");
     build(file);
@@ -267,7 +329,7 @@ describe.skipIf(!url)("readCatalog", () => {
       expect(set.notInLifer).toEqual([]);
       expect(set.noWildlife).toBe(0);
       expect(set.needSpecies).toBe(1);
-      expect(set.needSpeciesFolders).toEqual([path.normalize("/photos")]);
+      expect(set.needSpeciesFolders).toEqual([path.normalize("/photos/2024/pond")]);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
     }
@@ -313,7 +375,9 @@ describe.skipIf(!url)("readCatalog", () => {
     expect(set.notInLifer.map((p) => path.basename(p))).toEqual(["A1.CR3", "B1.CR3"]);
     expect(set.addFolders).toEqual([path.normalize("/PHOTOS/2025/animals")]);
     // Only collections holding a photo in scope, and no smart ones.
-    expect(set.albums).toEqual([{ name: "Pond", path: ["Trips"], captureIds: [], missing: 1, rules: null }]);
+    expect(set.albums).toEqual([
+      { lrId: 2, albumId: null, name: "Pond", path: ["Trips"], captureIds: [], missing: 1, rules: null },
+    ]);
     expect(set.unmapped).toEqual([]);
     expect((await readCatalog(file, USER, { ...scope, subfolders: false })).total).toBe(1);
   });
@@ -547,16 +611,17 @@ describe.skipIf(!url)("readCatalog", () => {
 
     inPlace.pending = 1;
     inPlace.queued = [];
-    expect((await call("POST", "/api/lightroom/import-all", { path: file, folders: [dir, gone] })).statusCode).toBe(
-      200,
-    );
+    // A Windows catalogue's drive letter on this computer is skipped like a missing drive.
+    expect(
+      (await call("POST", "/api/lightroom/import-all", { path: file, folders: [dir, gone, "E:/Photos"] })).statusCode,
+    ).toBe(200);
     expect(inPlace.queued).toEqual([[dir]]);
-    expect((await call("GET", "/api/lightroom/import-all")).json()).toEqual({ waiting: true });
+    expect((await call("GET", "/api/lightroom/import-all")).json()).toEqual({ waiting: true, path: file });
     // Nothing applied while the import is still going.
     expect((await verdict()).cull_verdict).toBeNull();
     const { applyAfterImport } = await import("./routes.js");
     await applyAfterImport();
-    expect((await call("GET", "/api/lightroom/import-all")).json()).toEqual({ waiting: false });
+    expect((await call("GET", "/api/lightroom/import-all")).json()).toEqual({ waiting: false, path: null });
     const status = (await call("GET", "/api/lightroom/apply")).json();
     expect(status.error).toBeNull();
     // Lightroom's reject lands; capture1's own rating (2) wins over Lightroom's 5.

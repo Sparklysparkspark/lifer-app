@@ -1,6 +1,6 @@
-// Writes a Lightroom plan into Lifer and keeps what it replaced, so the whole import can be undone
-// once. The undo record is a file next to the library's app data, not a table: it only serves the
-// one "Undo import" button.
+// Writes a Lightroom plan into Lifer and keeps what it replaced, so the imports since the last undo
+// can be undone together. The undo record is a file next to the library's app data, not a table: it
+// only serves the one "Undo import" button.
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PoolClient } from "pg";
@@ -10,7 +10,9 @@ import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { syncAlbumIndexForCaptures } from "../../albums/albumIndex.js";
 import { syncCaptureXmpSidecarsLogged } from "../../uploads/xmpSidecarSync.js";
 import type { JobContext } from "../../lib/job.js";
+import { saveMadeAlbums } from "./catalog.js";
 import { planEdits, plannedAlbums, type CaptureEdit, type Group } from "./plan.js";
+import type { MappedRules } from "./smartRules.js";
 import type { ChangeSet, LightroomFlag } from "./types.js";
 
 const BATCH = 500;
@@ -21,15 +23,21 @@ export interface ApplyResult {
   albums: number;
 }
 
+/** One apply: each value it replaced beside the one it wrote, so undo leaves later edits alone. */
+interface Step {
+  ratings: { id: string; rating: number | null; applied: number }[];
+  flags: { id: string; flag: LightroomFlag | null; applied: LightroomFlag }[];
+  /** Only the tags the import added. */
+  tags: { id: string; added: string[] }[];
+  locations: { id: string; lat: number | null; lon: number | null; appliedLat: number; appliedLon: number }[];
+  albums: { id: string; name: string; rules: MappedRules | null; members: string[] }[];
+}
+
 interface Undo {
   userId: string;
   createdAt: string;
-  summary: { photos: number; albums: number };
-  ratings: { id: string; rating: number | null }[];
-  flags: { id: string; flag: LightroomFlag | null }[];
-  tags: { id: string; tags: string[] }[];
-  locations: { id: string; lat: number | null; lon: number | null }[];
-  albumIds: string[];
+  /** Oldest first; undone newest first. */
+  steps: Step[];
 }
 
 type Extra = { processed: number | null };
@@ -38,10 +46,10 @@ type Ctx = JobContext<ApplyResult, Extra>;
 const chunks = <T>(rows: T[]) =>
   Array.from({ length: Math.ceil(rows.length / BATCH) }, (_, i) => rows.slice(i * BATCH, (i + 1) * BATCH));
 
-async function writeRows(db: PoolClient, userId: string, set: string, shape: string, rows: object[]) {
+async function writeRows(db: PoolClient, userId: string, set: string, shape: string, rows: object[], only = "TRUE") {
   for (const part of chunks(rows))
     await db.query(
-      `UPDATE captures c SET ${set} FROM jsonb_to_recordset($1::jsonb) AS v(${shape}) WHERE c.id = v.id AND c.user_id = $2`,
+      `UPDATE captures c SET ${set} FROM jsonb_to_recordset($1::jsonb) AS v(${shape}) WHERE c.id = v.id AND c.user_id = $2 AND ${only}`,
       [JSON.stringify(part), userId],
     );
 }
@@ -54,24 +62,29 @@ const PLACE = [
   "id uuid, lat float8, lon float8",
 ] as const;
 
-/** Albums are made with the catalogue's name, or "<name> (Lightroom)" when one already has it. */
+/** Albums are made with the catalogue's name, or "<name> (Lightroom)" when one already has it.
+ *  A collection that already has its album is skipped. */
 async function createAlbums(db: PoolClient, userId: string, cs: ChangeSet, groups: ReadonlySet<Group>) {
-  const ids: string[] = [];
+  const made: Step["albums"] = [];
+  const byCollection: Record<string, string> = {};
   const members: string[] = [];
   for (const a of plannedAlbums(cs, groups)) {
+    if (a.albumId) continue;
     const taken = await db.query(`SELECT 1 FROM albums WHERE user_id = $1 AND lower(name) = lower($2)`, [
       userId,
       a.name,
     ]);
-    const res = await db.query<{ id: string }>(
-      `INSERT INTO albums (user_id, name, rules) VALUES ($1, $2, $3) RETURNING id`,
+    const res = await db.query<{ id: string; name: string }>(
+      `INSERT INTO albums (user_id, name, rules) VALUES ($1, $2, $3) RETURNING id, name`,
       [
         userId,
         (taken.rowCount ? `${a.name.slice(0, 480)} (Lightroom)` : a.name).slice(0, 500),
         a.rules ? JSON.stringify(a.rules) : null,
       ],
     );
-    ids.push(res.rows[0].id);
+    const { id, name } = res.rows[0];
+    made.push({ id, name, rules: a.rules, members: a.rules ? [] : a.captureIds });
+    byCollection[a.lrId] = id;
     if (!a.rules && a.captureIds.length > 0) {
       await db.query(
         `INSERT INTO album_captures (album_id, capture_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
@@ -80,12 +93,13 @@ async function createAlbums(db: PoolClient, userId: string, cs: ChangeSet, group
       members.push(...a.captureIds);
     }
   }
-  return { ids, members };
+  return { made, byCollection, members };
 }
 
 export async function applyChangeSet(
   ctx: Ctx,
   userId: string,
+  file: string,
   cs: ChangeSet,
   groups: ReadonlySet<Group>,
   lightroomWins: boolean,
@@ -94,16 +108,7 @@ export async function applyChangeSet(
   const before = new Map(
     cs.photos.flatMap((p) => (p.captureId && p.current ? [[p.captureId, p.current] as const] : [])),
   );
-  const undo: Undo = {
-    userId,
-    createdAt: new Date().toISOString(),
-    summary: { photos: edits.length, albums: 0 },
-    ratings: [],
-    flags: [],
-    tags: [],
-    locations: [],
-    albumIds: [],
-  };
+  const step: Step = { ratings: [], flags: [], tags: [], locations: [], albums: [] };
   const pick = <K extends keyof CaptureEdit>(key: K) => edits.filter((e) => e[key] !== undefined);
 
   ctx.update({ phase: "applying", processed: 0, total: edits.length });
@@ -118,7 +123,7 @@ export async function applyChangeSet(
       ...RATING,
       ratings.map((e) => ({ id: e.id, rating: e.rating })),
     );
-    undo.ratings = ratings.map((e) => ({ id: e.id, rating: before.get(e.id)!.rating }));
+    step.ratings = ratings.map((e) => ({ id: e.id, rating: before.get(e.id)!.rating, applied: e.rating! }));
     ctx.update({ processed: Math.round(edits.length * 0.25) });
 
     const flags = pick("flag");
@@ -128,7 +133,7 @@ export async function applyChangeSet(
       ...FLAG,
       flags.map((e) => ({ id: e.id, flag: e.flag })),
     );
-    undo.flags = flags.map((e) => ({ id: e.id, flag: before.get(e.id)!.flag }));
+    step.flags = flags.map((e) => ({ id: e.id, flag: before.get(e.id)!.flag, applied: e.flag! }));
 
     const tags = pick("tags");
     await writeRows(
@@ -137,7 +142,7 @@ export async function applyChangeSet(
       ...TAGS,
       tags.map((e) => ({ id: e.id, tags: e.tags })),
     );
-    undo.tags = tags.map((e) => ({ id: e.id, tags: before.get(e.id)!.tags }));
+    step.tags = tags.map((e) => ({ id: e.id, added: e.tags!.slice(before.get(e.id)!.tags.length) }));
     ctx.update({ processed: Math.round(edits.length * 0.5) });
 
     const places = pick("lat");
@@ -147,12 +152,18 @@ export async function applyChangeSet(
       ...PLACE,
       places.map((e) => ({ id: e.id, lat: e.lat, lon: e.lon })),
     );
-    undo.locations = places.map((e) => ({ id: e.id, lat: before.get(e.id)!.lat, lon: before.get(e.id)!.lon }));
+    step.locations = places.map((e) => ({
+      id: e.id,
+      lat: before.get(e.id)!.lat,
+      lon: before.get(e.id)!.lon,
+      appliedLat: e.lat!,
+      appliedLon: e.lon!,
+    }));
 
     const albums = await createAlbums(db, userId, cs, groups);
-    undo.albumIds = albums.ids;
-    undo.summary.albums = albums.ids.length;
+    step.albums = albums.made;
     albumMembers = albums.members;
+    await saveMadeAlbums(db, userId, file, albums.byCollection);
     if (ratings.length > 0) await recomputeBestQuality(db, userId);
     ctx.throwIfCancelled();
     await db.query("COMMIT");
@@ -163,16 +174,19 @@ export async function applyChangeSet(
     db.release();
   }
 
+  // Added to the imports not undone yet, so an apply that changes nothing doesn't lose the earlier ones.
+  const earlier = await readUndo(userId);
+  const undo: Undo = { userId, createdAt: new Date().toISOString(), steps: [...(earlier?.steps ?? []), step] };
   await mkdir(path.dirname(UNDO_FILE), { recursive: true });
   await writeFile(UNDO_FILE, JSON.stringify(undo));
   ctx.update({ processed: edits.length });
   syncFiles(
     userId,
-    [...new Set([...undo.ratings, ...undo.tags, ...undo.flags].map((r) => r.id))],
-    undo.locations.map((l) => l.id),
+    [...new Set([...step.ratings, ...step.tags, ...step.flags].map((r) => r.id))],
+    step.locations.map((l) => l.id),
   );
   void syncAlbumIndexForCaptures([...new Set(albumMembers)]).catch(() => {});
-  return { photos: edits.length, albums: undo.albumIds.length };
+  return { photos: edits.length, albums: step.albums.length };
 }
 
 async function recomputeBestQuality(db: PoolClient, userId: string) {
@@ -194,7 +208,7 @@ function syncFiles(userId: string, ids: string[], placeIds: string[]) {
 async function readUndo(userId: string): Promise<Undo | null> {
   try {
     const undo = JSON.parse(await readFile(UNDO_FILE, "utf8")) as Undo;
-    return undo.userId === userId ? undo : null;
+    return undo.userId === userId && Array.isArray(undo.steps) ? undo : null;
   } catch {
     return null;
   }
@@ -205,8 +219,34 @@ export async function undoSummary(
   userId: string,
 ): Promise<{ createdAt: string; photos: number; albums: number } | null> {
   const undo = await readUndo(userId);
-  return undo && { createdAt: undo.createdAt, ...undo.summary };
+  if (!undo) return null;
+  const photos = new Set(
+    undo.steps.flatMap((s) => [...s.ratings, ...s.flags, ...s.tags, ...s.locations].map((r) => r.id)),
+  );
+  return {
+    createdAt: undo.createdAt,
+    photos: photos.size,
+    albums: undo.steps.reduce((n, s) => n + s.albums.length, 0),
+  };
 }
+
+// Each reverts only where Lifer still has what the import wrote: a later edit stays.
+const UNDO_RATING = [
+  "quality_rating = v.rating",
+  "id uuid, rating int, applied int",
+  "c.quality_rating IS NOT DISTINCT FROM v.applied",
+] as const;
+const UNDO_FLAG = ["cull_verdict = v.flag", "id uuid, flag text, applied text", "c.cull_verdict = v.applied"] as const;
+const UNDO_TAGS = [
+  "tags = ARRAY(SELECT t FROM unnest(c.tags) t WHERE NOT (v.added ? t))",
+  "id uuid, added jsonb",
+  "TRUE",
+] as const;
+const UNDO_PLACE = [
+  "lat = v.lat, lon = v.lon, location_source = NULL, location_accuracy_m = NULL",
+  'id uuid, lat float8, lon float8, "appliedLat" float8, "appliedLon" float8',
+  'c.lat = v."appliedLat"::numeric AND c.lon = v."appliedLon"::numeric',
+] as const;
 
 export async function undoImport(userId: string): Promise<boolean> {
   const undo = await readUndo(userId);
@@ -214,12 +254,22 @@ export async function undoImport(userId: string): Promise<boolean> {
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
-    await writeRows(db, userId, ...RATING, undo.ratings);
-    await writeRows(db, userId, ...FLAG, undo.flags);
-    await writeRows(db, userId, ...TAGS, undo.tags);
-    await writeRows(db, userId, ...PLACE, undo.locations);
-    await db.query(`DELETE FROM albums WHERE user_id = $1 AND id = ANY($2::uuid[])`, [userId, undo.albumIds]);
-    if (undo.ratings.length > 0) await recomputeBestQuality(db, userId);
+    const revert = ([set, shape, only]: readonly [string, string, string], rows: object[]) =>
+      writeRows(db, userId, set, shape, rows, only);
+    for (const step of [...undo.steps].reverse()) {
+      await revert(UNDO_RATING, step.ratings);
+      await revert(UNDO_FLAG, step.flags);
+      await revert(UNDO_TAGS, step.tags);
+      await revert(UNDO_PLACE, step.locations);
+      // An album renamed, re-ruled or given more photos since is the user's now, and stays.
+      await db.query(
+        `DELETE FROM albums a USING jsonb_to_recordset($2::jsonb) AS v(id uuid, name text, rules jsonb, members jsonb)
+         WHERE a.id = v.id AND a.user_id = $1 AND a.name = v.name AND a.rules IS NOT DISTINCT FROM v.rules
+           AND NOT EXISTS (SELECT 1 FROM album_captures ac WHERE ac.album_id = a.id AND NOT (v.members ? ac.capture_id::text))`,
+        [userId, JSON.stringify(step.albums)],
+      );
+    }
+    if (undo.steps.some((s) => s.ratings.length > 0)) await recomputeBestQuality(db, userId);
     await db.query("COMMIT");
   } catch (err) {
     await db.query("ROLLBACK").catch(() => {});
@@ -229,8 +279,8 @@ export async function undoImport(userId: string): Promise<boolean> {
   }
   syncFiles(
     userId,
-    [...undo.ratings, ...undo.tags, ...undo.flags].map((r) => r.id),
-    undo.locations.map((l) => l.id),
+    undo.steps.flatMap((s) => [...s.ratings, ...s.tags, ...s.flags].map((r) => r.id)),
+    undo.steps.flatMap((s) => s.locations.map((l) => l.id)),
   );
   await rm(UNDO_FILE, { force: true });
   return true;
