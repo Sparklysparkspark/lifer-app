@@ -209,6 +209,12 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     );
 
     const recropSpecies: string[] = [];
+    const movedSince: Array<{
+      id: string;
+      ref: string;
+      volume_id: string | null;
+      volume_relative_path: string | null;
+    }> = [];
     const purgedIds = await withTransaction(async (client) => {
       // A purge runs for minutes: a photo restored since it was listed stays, files and all.
       const live = await client.query<{ id: string }>(
@@ -273,6 +279,18 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
         );
       }
 
+      // Where their files are as they go: a move into the library may have finished since they
+      // were listed, and holding the rows makes a move still saving wait and then find them gone.
+      const current = await client.query<{
+        id: string;
+        ref: string;
+        volume_id: string | null;
+        volume_relative_path: string | null;
+      }>(`SELECT id, ref, volume_id, volume_relative_path FROM originals WHERE id = ANY($1::uuid[]) FOR UPDATE`, [
+        originalFiles.map((f) => f.id),
+      ]);
+      movedSince.push(...current.rows.filter((r) => r.ref !== originalFiles.find((f) => f.id === r.id)?.ref));
+
       // captures_all again: DELETE FROM the view would filter out these trashed rows and delete
       // nothing.
       const deleted = await client.query<{ id: string }>(
@@ -292,6 +310,12 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       return gone;
     });
     if (purgedIds.size === 0) return { purged: 0 };
+    const nowAt = await resolveOriginalPaths(movedSince);
+    movedSince.forEach((row, i) => {
+      const f = originalFiles.find((o) => o.id === row.id)!;
+      f.ref = row.ref;
+      f.path = nowAt[i].path ?? f.path;
+    });
     invalidateUserVectors(userId);
     // A cover may have moved to another photo above: frame the card on the animal.
     for (const speciesId of recropSpecies) ensureDefaultCardCropLater(userId, speciesId);

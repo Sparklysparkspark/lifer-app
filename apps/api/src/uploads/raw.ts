@@ -467,11 +467,16 @@ export async function rawUploadRoutes(fastify: FastifyInstance): Promise<void> {
       );
       if (!found.rows[0]) return reply.code(404).send({ error: "That RAW is no longer part of a photo" });
       // A disconnected drive would leave the file behind untracked, so nothing changes then.
-      const { path: file } = await resolveOriginalPath(found.rows[0]);
-      if (!file) return reply.code(409).send({ error: "The drive holding this RAW isn't connected" });
+      if (!(await resolveOriginalPath(found.rows[0])).path)
+        return reply.code(409).send({ error: "The drive holding this RAW isn't connected" });
       const copies = await copiesOf(pool, [request.body.originalId]);
-      const removed = await pool.query(`DELETE FROM originals WHERE ${undoableRaw}`, params);
-      if (!removed.rowCount) return reply.code(404).send({ error: "That RAW is no longer part of a photo" });
+      const removed = await pool.query<{ ref: string; volume_id: string | null; volume_relative_path: string | null }>(
+        `DELETE FROM originals WHERE ${undoableRaw} RETURNING ref, volume_id, volume_relative_path`,
+        params,
+      );
+      if (!removed.rows[0]) return reply.code(404).send({ error: "That RAW is no longer part of a photo" });
+      // Where it is as it goes: a move into the library may have finished since it was looked up.
+      const file = (await resolveOriginalPath(removed.rows[0])).path ?? found.rows[0].ref;
       // On the desktop it goes to the system Trash, where it can be put back; its copies too, once it's gone.
       await (SINGLE_USER_MODE ? moveToSystemTrash([file]) : removeOriginal(file)).catch((err: unknown) =>
         log.warn({ err, file }, "Took an undone RAW off its photo but couldn't remove the file"),
