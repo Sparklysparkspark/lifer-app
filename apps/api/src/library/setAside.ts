@@ -11,7 +11,7 @@ import type { CullMarksOption } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
-import { claimedPhotoFormat, sniffPhotoFormat, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
+import { claimedPhotoFormat, isRawFile, sniffPhotoFormat, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { suggestSpecies } from "@lifer/core/species/embeddings.js";
 import { PhotoSuggestions } from "../captures/responses.js";
 import { extractEmbeddedPreview } from "../uploads/exif.js";
@@ -206,6 +206,14 @@ async function tryAgain(
       foreign: row.foreign_folder,
       cullOption: row.cull_option,
     };
+    // A RAW whose edited copy is in Lifer joins that photo rather than becoming another.
+    if (await isRawFile(where.path)) {
+      const raw = await recoverRaw(row.user_id, where.path, ctx.volumeContext, ctx.organize, ctx.foreign);
+      if (raw.status === "recovered") {
+        await pool.query(`DELETE FROM set_aside_files WHERE id = $1`, [row.id]);
+        return raw.status;
+      }
+    }
     const outcome = await recoverJpeg(
       row.user_id,
       where.path,

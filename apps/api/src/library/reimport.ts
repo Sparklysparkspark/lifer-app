@@ -650,7 +650,6 @@ async function importRaw(
   const tags = await readExifTagsWithSidecarGps(absolutePath);
   const unmatched = { status: "unmatched", contentHash, tags } as const;
   const exif = await extractExif(absolutePath, tags);
-  if (!exif.takenAt) return unmatched;
 
   const stem = sanitizeFilenameStem(path.basename(absolutePath, path.extname(absolutePath))).toLowerCase();
   if (!stem) return unmatched;
@@ -670,12 +669,13 @@ async function importRaw(
        AND lower(regexp_replace(regexp_replace(o.ref, '^.*[/\\\\]', ''), '(-[0-9]+)?\\.[^.]+$', '')) = $2`,
     [userId, stem],
   );
-  // The same stem on other cards (DSC_0001) is told apart by the time.
+  // Its edited copy beside it first; the same stem on other cards (DSC_0001) is told apart by the time.
+  const beside = candidates.rows.filter((c) => path.dirname(c.jpeg_ref) === path.dirname(absolutePath));
   const fits = candidates.rows.filter(
-    (c) => c.taken_at && Math.abs(new Date(c.taken_at).getTime() - exif.takenAt!.getTime()) <= 1000,
+    (c) => c.taken_at && exif.takenAt && Math.abs(new Date(c.taken_at).getTime() - exif.takenAt.getTime()) <= 1000,
   );
-  if (fits.length !== 1) return unmatched;
-  const match = fits[0];
+  const match = beside.length === 1 ? beside[0] : fits.length === 1 ? fits[0] : null;
+  if (!match) return unmatched;
 
   // The RAW's folder names another species than the photo was filed under from its edited copy's
   // folder: one of the two is misfiled, so the user decides in Review. A species the user chose by

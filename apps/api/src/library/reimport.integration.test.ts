@@ -142,6 +142,52 @@ describe.skipIf(!url)("library reimport of TIFF, RAW and HEIC", () => {
     expect(rawOutcome).toEqual({ status: "recovered", captureId: tiffOutcome.captureId });
   }, 60_000);
 
+  it("pairs a RAW with the edited copy beside it when its stem is on other cards too", async () => {
+    const capture = async (dir: string, n: number) => {
+      mkdirSync(dir, { recursive: true });
+      const c = await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, species_id, fingerprint, taken_at) VALUES ($1, $2, $3, NULL) RETURNING id`,
+        [USER, SPECIES, `stem-${n}`],
+      );
+      await db.query(
+        `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+         VALUES ($1, $2, 'jpeg', 'path', $3, false, $4, 1)`,
+        [USER, c.rows[0].id, path.join(dir, "DSC_0001.jpg"), `stem-hash-${n}`],
+      );
+      return c.rows[0].id;
+    };
+    const cardA = path.join(dataDir, "Cards", "A");
+    const cardB = path.join(dataDir, "Cards", "B");
+    const a = await capture(cardA, 1);
+    const b = await capture(cardB, 2);
+    // RAWs with no capture time, so only the folder tells the two DSC_0001s apart.
+    const raw = async (dir: string, shade: number) => {
+      const file = path.join(dir, "DSC_0001.tif");
+      const tiff = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: shade, g: 0, b: 0 } } })
+        .tiff()
+        .toBuffer();
+      writeFileSync(file, setTiffPhotometric(tiff, 32803));
+      return file;
+    };
+    expect(await reimport.recoverRaw(USER, await raw(cardB, 150))).toEqual({ status: "recovered", captureId: b });
+
+    // Set aside for Review, then given a species there: it joins its edited copy, not a new photo.
+    const setAside = await import("./setAside.js");
+    const rawA = await raw(cardA, 160);
+    const { computeContentHash } = await import("../uploads/fileFingerprint.js");
+    const ctx = { root: cardA, volumeContext: null, organize: false, foreign: true, cullOption: "skip" as const };
+    const outcome = { status: "unrecognized" as const, candidates: [], contentHash: await computeContentHash(rawA) };
+    await setAside.noteOutcome(USER, rawA, outcome, ctx, await setAside.currentVersions());
+    const row = await db.query<{ id: string }>(`SELECT id FROM set_aside_files WHERE user_id = $1 AND path = $2`, [
+      USER,
+      rawA,
+    ]);
+    expect(await setAside.importAs(USER, [row.rows[0].id], SPECIES)).toBe(1);
+    const owners = await db.query<{ capture_id: string }>(`SELECT capture_id FROM originals WHERE ref = $1`, [rawA]);
+    expect(owners.rows).toEqual([{ capture_id: a }]);
+    await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+  }, 30_000);
+
   it("leaves a known photo's record on its own file when a copy turns up elsewhere", async () => {
     const copy = path.join(dataDir, "Imports", "IMG_0001-copy.tif");
     mkdirSync(path.dirname(copy), { recursive: true });
