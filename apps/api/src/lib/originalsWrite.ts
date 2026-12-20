@@ -2,13 +2,13 @@
 // direct fs writes elsewhere. Every move copies with copyVerified across drives and deletes the
 // source only once the copy is proven identical, and nothing here replaces an existing file.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, type Stats } from "node:fs";
 import { link, lstat, mkdir, readdir, readlink, rm, rmdir, stat, symlink, writeFile } from "node:fs/promises";
 import { rename } from "@lifer/core/lib/retryRename.js";
 import path from "node:path";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";
-import { copyVerified, hashFile } from "@lifer/core/lib/verifiedCopy.js";
+import { copyVerified, hashFile, sameMtime } from "@lifer/core/lib/verifiedCopy.js";
 import { promisify } from "node:util";
 import { isRawExtension, photoFormatFor } from "@lifer/core/uploads/formats.js";
 import { imageDataHash } from "../uploads/exif.js";
@@ -56,26 +56,48 @@ export async function removeOriginalsFolder(dir: string): Promise<void> {
  *  failed delete only leaves a spare copy, since the move is already recorded. */
 export async function moveOriginal(from: string, to: string, commit?: () => Promise<void>): Promise<void> {
   guard(from, to);
-  let copied = false;
+  let copiedAs: Stats | null = null;
   try {
     await renameOriginal(from, to);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") throw err;
-    await ensureRoom(to, (await stat(from)).size);
+    const before = await stat(from);
+    await ensureRoom(to, before.size);
     await copyVerified(from, to);
-    copied = true;
+    copiedAs = before;
   }
   try {
     await commit?.();
   } catch (err) {
-    if (copied) await rm(to, { force: true }).catch(() => {});
+    if (copiedAs) await rm(to, { force: true }).catch(() => {});
     else await rename(to, from).catch(() => {});
     throw err;
   }
-  if (copied)
-    await rm(from, { force: true }).catch((err: unknown) =>
-      log.warn({ err, ref: from }, "Moved an original but couldn't delete its old copy"),
-    );
+  if (!copiedAs) return;
+  // A write that found the old path before the commit (keywords, a rating) lands on the old file:
+  // the new one takes it before the old one goes. Still changing, the old one stays as a spare.
+  for (let tries = 0; ; tries++) {
+    const now = await stat(from).catch(() => null);
+    if (!now || (now.size === copiedAs.size && sameMtime(now, copiedAs))) break;
+    if (tries === 3) {
+      log.warn({ ref: from }, "An original kept changing after its move, so its old copy stays");
+      return;
+    }
+    const fresh = to + ".lifer-refresh";
+    try {
+      await rm(fresh, { force: true });
+      await copyVerified(from, fresh);
+      await rename(fresh, to);
+      copiedAs = now;
+    } catch (err) {
+      await rm(fresh, { force: true }).catch(() => {});
+      log.warn({ err, ref: from }, "Couldn't bring a moved original's late change across, so its old copy stays");
+      return;
+    }
+  }
+  await rm(from, { force: true }).catch((err: unknown) =>
+    log.warn({ err, ref: from }, "Moved an original but couldn't delete its old copy"),
+  );
 }
 
 /** A second copy of `from` at the new path `to`, leaving `from` alone: a hard link on the same

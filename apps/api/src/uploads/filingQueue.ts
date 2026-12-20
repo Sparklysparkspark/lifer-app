@@ -481,14 +481,19 @@ export function startFilingQueue(): void {
 const SAVING_TO_LIBRARY = `starts_with(o.ref, $2)`;
 const localHoldPrefix = () => LOCAL_HOLD_DIR + path.sep;
 
-/** New files still on their way into the library folder on another drive. */
-export async function savingToLibrary(userId: string): Promise<number> {
-  const res = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM filing_queue q JOIN originals o ON o.id = q.original_id
+/** New files still on their way into the library folder on another drive, and why the latest of
+ *  them that failed couldn't go (a retry mid-write isn't a failure). */
+export async function savingToLibrary(userId: string): Promise<{ saving: number; savingError: string | null }> {
+  const res = await pool.query<{ n: number; error: string | null }>(
+    `SELECT count(*)::int AS n,
+            (array_agg(q.last_error ORDER BY q.retry_at DESC) FILTER (WHERE q.attempts > 0 AND q.last_error IS NOT NULL))[1] AS error
+       FROM filing_queue q JOIN originals o ON o.id = q.original_id
       WHERE q.user_id = $1 AND q.action = 'move' AND ${SAVING_TO_LIBRARY}`,
     [userId, localHoldPrefix()],
   );
-  return res.rows[0].n;
+  const { n, error } = res.rows[0];
+  if (n === 0) return { saving: 0, savingError: null };
+  return { saving: n, savingError: isReadableDir(ORIGINALS_DIR) ? error : "The library folder isn't connected" };
 }
 
 /** What waits for each drive or folder, for the Activity tray. Files on their way into the
@@ -573,6 +578,9 @@ export async function filingQueueRoutes(fastify: FastifyInstance): Promise<void>
             failed: Type.Integer(),
             waiting: Type.Array(Waiting),
             saving: Type.Integer({ description: "New files on their way into a library folder on another drive" }),
+            savingError: Nullable(
+              Type.String({ description: "Why saving them into the library keeps failing; null while it isn't" }),
+            ),
           }),
         ),
       },
@@ -581,7 +589,7 @@ export async function filingQueueRoutes(fastify: FastifyInstance): Promise<void>
       // A look at the drives on every poll, so a drive plugged in is noticed within seconds.
       nudgeFilingQueue();
       const userId = request.user!.id;
-      return { ...filingQueueJob.status, waiting: await waitingFiles(userId), saving: await savingToLibrary(userId) };
+      return { ...filingQueueJob.status, waiting: await waitingFiles(userId), ...(await savingToLibrary(userId)) };
     },
   );
 

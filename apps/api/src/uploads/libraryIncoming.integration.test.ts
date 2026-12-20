@@ -27,7 +27,13 @@ const LOCAL_EMAIL = "local@lifer.app";
 const LAUNCH_TOKEN = "library-incoming-test-launch-token";
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000231a";
 
-const fake = vi.hoisted(() => ({ trash: "", corrupt: false, hold: "" }));
+const fake = vi.hoisted(() => ({
+  trash: "",
+  corrupt: false,
+  hold: "",
+  /** Runs once, after a copy is verified and before the move is recorded. */
+  afterCopy: null as ((from: string) => void) | null,
+}));
 // The library is on another drive: a file leaves the holding folder by copy, never by rename.
 vi.mock("@lifer/core/lib/retryRename.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("@lifer/core/lib/retryRename.js")>();
@@ -55,8 +61,13 @@ vi.mock("@lifer/core/lib/verifiedCopy.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("@lifer/core/lib/verifiedCopy.js")>();
   return {
     ...real,
-    copyVerified: (from: string, to: string, options?: Parameters<typeof real.copyVerified>[2]) =>
-      real.copyVerified(from, to, fake.corrupt ? { rehash: async () => "not the same" } : options),
+    copyVerified: async (from: string, to: string, options?: Parameters<typeof real.copyVerified>[2]) => {
+      const out = await real.copyVerified(from, to, fake.corrupt ? { rehash: async () => "not the same" } : options);
+      const hook = fake.afterCopy;
+      fake.afterCopy = null;
+      hook?.(from);
+      return out;
+    },
   };
 });
 
@@ -184,6 +195,7 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
 
   beforeEach(async () => {
     fake.corrupt = false;
+    fake.afterCopy = null;
     setLibraryDriveCheck(async () => true);
     if (existsSync(`${lib}-off`)) plugIn();
     await clearLibrary();
@@ -251,11 +263,40 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     expect(row.attempts).toBe(1);
     expect(row.retry_at!.getTime()).toBeGreaterThan(Date.now());
     expect(row.last_error).toBeTruthy();
+    const status = (await app.inject({ method: "GET", url: "/api/filing/queue", headers })).json();
+    expect(status).toMatchObject({ saving: 1, savingError: "The copy didn't match the original, so it was removed" });
 
     fake.corrupt = false;
     await processFilingQueue();
     expect((await original())[0].ref).toBe(planned(held.ref));
     expect(existsSync(held.ref)).toBe(false);
+  }, 60_000);
+
+  it("brings a write that lands mid-move across before the local file goes", async () => {
+    await importHeld(await jpeg("IMG_8.jpg"));
+    const [held] = await original();
+    plugIn();
+    // Keywords written to the old path after the copy was checked, as a slow metadata write might.
+    const { appendFileSync, utimesSync } = await import("node:fs");
+    let late: Buffer | null = null;
+    fake.afterCopy = (from) => {
+      appendFileSync(from, "late keywords");
+      utimesSync(from, new Date(), new Date(Date.now() + 5000));
+      late = readFileSync(from);
+    };
+    await processFilingQueue();
+    const [moved] = await original();
+    expect(moved.ref).toBe(planned(held.ref));
+    expect(late).not.toBeNull();
+    expect(readFileSync(moved.ref)).toEqual(late);
+    expect(existsSync(held.ref)).toBe(false);
+    expect(files(path.dirname(moved.ref))).toEqual([moved.ref]);
+  }, 60_000);
+
+  it("says why saving keeps failing when the library folder is gone", async () => {
+    await importHeld(await jpeg("IMG_9.jpg"));
+    const status = (await app.inject({ method: "GET", url: "/api/filing/queue", headers })).json();
+    expect(status).toMatchObject({ saving: 1, savingError: "The library folder isn't connected" });
   }, 60_000);
 
   it("recovers a move cut short, with neither a second copy nor a lost one", async () => {
