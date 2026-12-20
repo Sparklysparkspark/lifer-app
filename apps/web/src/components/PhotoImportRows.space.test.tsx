@@ -176,3 +176,22 @@ describe("PhotoImportRows with the library folder's drive unplugged", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 });
+
+describe("PhotoImportRows with a known library drive unplugged", () => {
+  it("imports anyway: the photos wait on this computer", async () => {
+    await addAndPick(["a.jpg"]);
+    get.mockImplementation((path: string) =>
+      path === "/library/folder-status"
+        ? Promise.resolve({
+            ok: false,
+            importsHeldLocally: true,
+            problems: [{ folder: "library", path: "/Volumes/home/Lifer Photos" }],
+          })
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    );
+    uploads = [async () => ({ captureId: "cap-1" })];
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+    await waitFor(() => expect(uploadCalls()).toBe(1));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
