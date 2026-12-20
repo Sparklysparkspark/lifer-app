@@ -377,8 +377,11 @@ export default function PhotoImportRows({
   presetSpecies,
   volumeId,
   actionsTarget,
+  scope,
 }: {
   tripId?: string;
+  /** Which folder imports and pick grid this follows; its trip or album when unset. */
+  scope?: string;
   /** A dialog's footer: the Import button goes there instead of above the rows. */
   actionsTarget?: HTMLElement | null;
   /** Started from a species page: every photo starts as this species, with a different match
@@ -699,7 +702,7 @@ export default function PhotoImportRows({
         actions: [{ label: t("common.undo"), onClick: () => choosePickFirst(true) }],
       });
   }
-  const pickScope = tripId ?? albumId ?? "import";
+  const pickScope = scope ?? tripId ?? albumId ?? "import";
   const [pick, setPick] = useState(() => pickSession(pickScope));
   useEffect(() => savePickSession(pickScope, pick), [pickScope, pick]);
   const pickFirstRef = useLatest(pickFirst);
@@ -713,6 +716,7 @@ export default function PhotoImportRows({
   });
   // Matched photos leave the grid for the review list; the rest stay as they were.
   async function matchPicked(items: PickItem[]) {
+    forgetPicked(items);
     const keys = new Set(items.map((i) => i.key));
     setPick((prev) => ({
       items: prev.items.filter((i) => !keys.has(i.key)),
@@ -844,8 +848,9 @@ export default function PhotoImportRows({
         f.after = res.version;
         if (!res.more) break;
       }
-      // Nothing for it to check (all known, or picked from first): its files are listed here now.
-      if (job.state === "done" && job.total === 0) {
+      // Nothing for it to check (all known): its files are listed here now. One with photos still
+      // in the pick grid stays, so a reload rebuilds the grid.
+      if (job.state === "done" && job.total === 0 && ![...jobFiles.current.values()].some((j) => j.jobId === job.id)) {
         followed.current.delete(job.id);
         void controlImportJob(job.id, "cancel").catch(ignore("Couldn't clear an import"));
       }
@@ -892,7 +897,8 @@ export default function PhotoImportRows({
               path: file.path,
               match: file.match as KnownFile["match"],
             });
-        } else if (!file.wanted)
+        } else if (!file.wanted) {
+          jobFiles.current.set(pickKey(file.path), { jobId: job.id, idx: file.idx, path: file.path });
           toPick.push({
             name: file.name,
             path: file.path,
@@ -900,7 +906,7 @@ export default function PhotoImportRows({
             mtimeMs: file.mtimeMs,
             fingerprint: file.fingerprint,
           });
-        else {
+        } else {
           const pf = pathFile(file);
           if (file.fingerprint) fingerprintsRef.current.set(pf, file.fingerprint);
           key = `job:${job.id}:${file.idx}`;
@@ -962,6 +968,8 @@ export default function PhotoImportRows({
     const file = jobFiles.current.get(key);
     if (!file) return;
     jobFiles.current.delete(key);
+    // The page's now: a cancelled job leaves it be.
+    followed.current.get(file.jobId)?.rows.set(file.idx, null);
     const list = forgetting.current.get(file.jobId) ?? [];
     if (list.push(file.idx) > 1) return;
     forgetting.current.set(file.jobId, list);
@@ -971,6 +979,11 @@ export default function PhotoImportRows({
         .post(apiPath("/imports/jobs/{id}/forget", { id: file.jobId }), { idx: list })
         .catch(ignore("Couldn't update an import"));
     });
+  }
+
+  const pickKey = (path: string) => `pick:${path}`;
+  function forgetPicked(items: PickItem[]) {
+    for (const f of pickedFiles(items)) if (f.path) forgetJobFile(pickKey(f.path));
   }
 
   // What's on screen goes first in the jobs too, matched for the batch's region.
@@ -1464,7 +1477,10 @@ export default function PhotoImportRows({
     forgetJobFile(key);
   }
 
-  const readyRows = rows.filter((r) => r.speciesId && r.status === "ready" && !skipsRow(r) && !skipKind(r));
+  // Failed ones count: Import tries them again.
+  const readyRows = rows.filter(
+    (r) => r.speciesId && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r),
+  );
   const readyCount = photoCount(readyRows);
 
   // Photos this import leaves out (not wildlife, marked "No animal", already in the library) wait in
@@ -1699,6 +1715,9 @@ export default function PhotoImportRows({
           : r,
       ),
     );
+    // Out of their jobs now, so coming back mid-upload doesn't list them again. One that fails
+    // stays here to retry.
+    toImport.forEach((r) => forgetJobFile(r.key));
     // Rows already imported earlier count as covered; anything still unassigned would be lost.
     onImportStarted?.(
       rowsRef.current.every(
@@ -1755,7 +1774,8 @@ export default function PhotoImportRows({
             tripId: row.tripId ?? tripId,
             albumId,
             volumeId,
-            regionId,
+            // Its own GPS, place or group region wins over the batch's.
+            regionId: rowRegions.get(row.key) ?? regionId,
             // A label staged while the import runs still goes in.
             locationLabel: rowsRef.current.find((r) => r.key === row.key)?.label ?? "",
           },
@@ -1829,7 +1849,6 @@ export default function PhotoImportRows({
           : undefined;
         if (moveNote) lastMoveNote = moveNote;
         setRows((prev) => prev.map((r) => (keys.includes(r.key) ? { ...r, status: "done", captureId, moveNote } : r)));
-        keys.forEach(forgetJobFile);
         settleExternalJob(jobId);
         if (++sinceCheck % SPACE_CHECK_EVERY === 0 && (await refreshSpace()).tier === "critical") stop = true;
       } catch (err) {
@@ -2217,7 +2236,10 @@ export default function PhotoImportRows({
           initialSelected={pick.selected}
           onSelectionChange={(selected) => setPick((prev) => ({ ...prev, selected }))}
           onMatch={(items) => void matchPicked(items)}
-          onClear={() => setPick({ items: [], selected: new Set() })}
+          onClear={() => {
+            forgetPicked(pick.items);
+            setPick({ items: [], selected: new Set() });
+          }}
         />
       )}
 

@@ -280,6 +280,16 @@ describe.skipIf(!url)("import jobs", () => {
     for (const j of [id, other]) await call("DELETE", `/imports/jobs/${j}`);
   });
 
+  it("keeps a pick-first folder until its last photo is picked or cleared", async () => {
+    const at = await folder("pick first", 2);
+    const id = (await call("POST", "/imports/jobs/folder", { path: at, pickFirst: true })).json<{ id: string }>().id;
+    await until(id, (j) => j?.state === "done");
+    await call("POST", `/imports/jobs/${id}/forget`, { idx: [0] });
+    expect(await job(id)).toBeDefined();
+    await call("POST", `/imports/jobs/${id}/forget`, { idx: [1] });
+    expect(await job(id)).toBeUndefined();
+  });
+
   it("leaves out NAS and catalog folders", async () => {
     const at = await folder("nas", 2);
     for (const skip of ["@eaDir", "Photos Library.photoslibrary"]) {

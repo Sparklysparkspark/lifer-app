@@ -491,7 +491,11 @@ export async function forgetFiles(run: FolderRun, idx: number[]): Promise<void> 
     run.total--;
     if (!file.done) run.left--;
   }
-  if (run.scanned && run.files.every((f) => !f.wanted)) await removeFolderJob(run);
+  // Gone once no new photo is left: one waiting to be picked keeps it, for the grid after a reload.
+  const left = run.scanned
+    ? await pool.query(`SELECT 1 FROM import_job_files WHERE job_id = $1 AND status = 'new' LIMIT 1`, [run.id])
+    : null;
+  if (left?.rows.length === 0) await removeFolderJob(run);
   else if (run.left === 0 && run.state === "running") await save(run, "done");
 }
 

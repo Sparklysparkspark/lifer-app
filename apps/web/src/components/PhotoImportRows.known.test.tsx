@@ -11,6 +11,7 @@ import PhotoImportRows from "./PhotoImportRows";
 
 const get = vi.fn();
 const post = vi.fn();
+const del = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: {
@@ -18,7 +19,7 @@ vi.mock("../api/client", async (importOriginal) => ({
     post: (...a: unknown[]) => post(...a),
     put: vi.fn(),
     patch: vi.fn(),
-    delete: vi.fn(),
+    delete: (...a: unknown[]) => del(...a),
   },
 }));
 const mode = vi.hoisted(() => ({ value: "server" }));
@@ -352,6 +353,64 @@ describe("PhotoImportRows, picking a folder again", () => {
     expect(vi.mocked(toast.show).mock.calls[0][0]).toBe(
       "1 photo filed under 1 species. Moved 1 photo and 2 sidecar files into your library. Moved 1 already in Lifer to the Trash, with 1 sidecar file.",
     );
+  });
+
+  it("keeps a pick-first folder's job while its photos wait to be picked, so a reload finds them", async () => {
+    localStorage.setItem("lifer:import.pickFirst", "1");
+    desktopFolder();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const base = get.getMockImplementation()!;
+    type Listed = { jobs?: Array<{ total: number }>; files?: Array<{ wanted: boolean }> };
+    get.mockImplementation(async (path: string) => {
+      const res = (await base(path)) as Listed;
+      // Nothing for the job to check: the grid picks first.
+      res.jobs = res.jobs?.map((j) => ({ ...j, total: 0 }));
+      res.files = res.files?.map((f) => ({ ...f, wanted: false, quick: null, result: null }));
+      return res;
+    });
+    renderRows();
+    fireEvent.click(await screen.findByRole("button", { name: "Import new photos from Tofino" }));
+    expect(await screen.findByText("new.jpg")).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(del).not.toHaveBeenCalled();
+
+    const grid = screen.getByRole("region", { name: "Photos to pick from" });
+    fireEvent.click(within(grid).getByRole("button", { name: "Clear" }));
+    await waitFor(() =>
+      expect(post.mock.calls.find((c) => /\/forget$/.test(c[0] as string))?.[1]).toEqual({ idx: [1] }),
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("takes a folder's photo out of its job as its import starts, and a failed one can be imported again", async () => {
+    let fail: (err: Error) => void = () => {};
+    desktopFolder((path) =>
+      path === "/uploads"
+        ? post.mock.calls.filter((c) => c[0] === "/uploads").length === 1
+          ? new Promise((_, reject) => (fail = reject))
+          : Promise.resolve({ captureId: "cap-1" })
+        : undefined,
+    );
+    renderRows();
+    fireEvent.click(await screen.findByRole("button", { name: "Import new photos from Tofino" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Great Blue Heron.*match/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+
+    // Forgotten while the upload still runs, so coming back doesn't list it again.
+    await waitFor(() => expect(post.mock.calls.some((c) => c[0] === "/uploads")).toBe(true));
+    expect(post.mock.calls.find((c) => /\/forget$/.test(c[0] as string))![1]).toEqual({ idx: [1] });
+    fail(new Error("Network down"));
+    const retry = await screen.findByRole("button", { name: "Import 1 photo" });
+    await waitFor(() => expect(retry.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(retry);
+    await waitFor(() => expect(post.mock.calls.filter((c) => c[0] === "/uploads")).toHaveLength(2));
   });
 
   it("counts as stayed only the originals the server chose to leave, not ones it never tried to move", async () => {

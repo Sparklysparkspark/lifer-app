@@ -35,6 +35,9 @@ interface RawImportOutcome {
   pending?: boolean;
 }
 
+// Fixed, so changing the trip never changes which folder imports the page follows.
+const JOB_SCOPE = "import";
+
 export default function BulkImportPage() {
   // RAWs need no species: each is matched to an imported JPEG by filename and EXIF timestamp
   // (same as RawUpload) and filed under that species. No match or an ambiguous one is skipped.
@@ -163,6 +166,7 @@ export default function BulkImportPage() {
               continue in the background). Stays put when some rows weren't included, since leaving
               would drop them. */}
           <PhotoImportRows
+            scope={JOB_SCOPE}
             tripId={tripId}
             suggestedRegionId={chosenTrip?.regionId}
             onImportStarted={(everyRowIncluded, regionId) =>
