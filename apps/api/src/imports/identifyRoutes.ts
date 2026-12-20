@@ -164,12 +164,12 @@ interface Refusal {
   code: string;
   error: string;
 }
-const MODELS_NOT_READY: Refusal = {
+export const MODELS_NOT_READY: Refusal = {
   status: 409,
   code: "models_not_ready",
   error: "Lifer's species-matching model isn't ready. Download it in Lifer's Settings.",
 };
-const UNREADABLE: Refusal = { status: 415, code: "unreadable", error: "Lifer can't read this file's format." };
+export const UNREADABLE: Refusal = { status: 415, code: "unreadable", error: "Lifer can't read this file's format." };
 const isRefusal = (err: unknown): err is Refusal => err === MODELS_NOT_READY || err === UNREADABLE;
 
 const wallClockDate = (s: string | undefined) => {

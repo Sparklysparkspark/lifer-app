@@ -20112,7 +20112,10 @@ export interface paths {
     /** GET /library/set-aside/{id}/suggestions */
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Where to rank for when the photo has no GPS */
+          regionId?: string;
+        };
         header?: never;
         path: {
           id: string;

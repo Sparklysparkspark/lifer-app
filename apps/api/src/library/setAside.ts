@@ -3,7 +3,7 @@
 // (MATCHER_VERSION) or the catalog change, and listed in Settings > Library for the user to settle.
 // A file on an unplugged drive waits until the drive is back.
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
@@ -11,11 +11,9 @@ import type { CullMarksOption } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
-import { claimedPhotoFormat, isRawFile, sniffPhotoFormat, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
-import { suggestSpecies } from "@lifer/core/species/embeddings.js";
+import { isRawFile, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { PhotoSuggestions } from "../captures/responses.js";
-import { extractEmbeddedPreview } from "../uploads/exif.js";
-import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
+import { identifyFile, MODELS_NOT_READY, UNREADABLE } from "../imports/identifyRoutes.js";
 import { requireAuth } from "../auth/session.js";
 import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
 import { restoreCaptures, trashCaptures } from "../captures/trash.js";
@@ -684,7 +682,13 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     "/library/set-aside/:id/suggestions",
     {
       preValidation: requireAuth,
-      schema: { params: Type.Object({ id: Uuid() }), response: replies(PhotoSuggestions) },
+      schema: {
+        params: Type.Object({ id: Uuid() }),
+        querystring: Type.Object({
+          regionId: Type.Optional(Uuid({ description: "Where to rank for when the photo has no GPS" })),
+        }),
+        response: replies(PhotoSuggestions),
+      },
     },
     async (request, reply) => {
       const userId = request.user!.id;
@@ -701,24 +705,16 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       if (user.rows[0]?.species_suggest_enabled === false || row.immich_asset_id) return { suggestions: [] };
       const where = await locate(row);
       if (!where || where === "gone") return { suggestions: [], code: "unavailable" };
-      let working: WorkingImage | null = null;
       try {
-        let bytes: Buffer | null;
-        if (VENDOR_RAW_EXTENSIONS.has(path.extname(where.path).toLowerCase())) {
-          bytes = await extractEmbeddedPreview(where.path);
-        } else {
-          const format = (await sniffPhotoFormat(where.path)) ?? claimedPhotoFormat(null, where.path);
-          if (format) working = await prepareWorkingImage(where.path, format);
-          bytes = await readFile(working?.inferencePath ?? where.path);
-        }
-        if (!bytes) return { suggestions: [], code: "unreadable" };
-        return { suggestions: await suggestSpecies(pool, userId, bytes, null) };
+        const found = await identifyFile(userId, where.path, path.basename(where.path), null, {
+          regionId: request.query.regionId,
+        });
+        return { suggestions: found.suggestions };
       } catch (err) {
+        if (err === UNREADABLE) return { suggestions: [], code: "unreadable" };
         // Usually the identification model isn't downloaded yet.
-        request.log.warn({ err }, "Species suggestion failed");
+        if (err !== MODELS_NOT_READY) request.log.warn({ err }, "Species suggestion failed");
         return { suggestions: [], code: "suggestion_failed" };
-      } finally {
-        await working?.release();
       }
     },
   );

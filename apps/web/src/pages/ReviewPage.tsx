@@ -35,6 +35,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { formatNumber } from "../lib/format";
 import { matchAction, matches, matchesChord, KEYMAP, shortcutLabel } from "../lib/keymap";
 import { useSpeciesName } from "../lib/speciesName";
+import { storedLastRegionId } from "./collection/useCollectionData";
 
 type Queue = ApiResponse<"/identifications/suggested">;
 type Encounter = Queue["encounters"][number];
@@ -160,7 +161,9 @@ export default function ReviewPage() {
       for (const id of guessFor ? guessFor.split(",") : []) {
         if (!live || asked.current.has(id)) continue;
         asked.current.add(id);
-        const r = await api.get(apiPath("/library/set-aside/{id}/suggestions", { id })).catch(() => null);
+        const r = await api
+          .get(apiPath("/library/set-aside/{id}/suggestions", { id }, { regionId: storedLastRegionId() ?? undefined }))
+          .catch(() => null);
         if (r?.suggestions.length) setGuesses((g) => ({ ...g, [id]: r.suggestions }));
       }
     })();

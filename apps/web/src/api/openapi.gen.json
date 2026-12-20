@@ -19698,7 +19698,14 @@
         "summary": "GET /library/set-aside/{id}/suggestions",
         "tags": ["library"],
         "parameters": [
-          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "name": "regionId",
+            "in": "query",
+            "required": false,
+            "description": "Where to rank for when the photo has no GPS",
+            "schema": { "type": "string", "format": "uuid" }
+          }
         ],
         "responses": {
           "200": {
