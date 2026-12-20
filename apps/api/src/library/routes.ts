@@ -296,7 +296,7 @@ async function runReimportJob(
     // skipped quietly instead of each listed as unreadable.
     const gone = async (root: number) => {
       const entry = roots[root].entry;
-      if (multi && !entry.missing) entry.missing = !(await isDirectory(roots[root].dir));
+      if (!entry.missing) entry.missing = !(await isDirectory(roots[root].dir));
       return entry.missing;
     };
     ctx.update({ totalJpegs: jpegs.length, totalRaws: raws.length, phase: "jpegs", processed: 0, total: jpegs.length });
@@ -624,10 +624,13 @@ export async function resumeLibraryJobs(): Promise<void> {
     user_id: string;
     kind: "library" | "watched";
     state: string;
+    paths: string[];
     params: ResumeParams | null;
-  }>(`SELECT id, user_id, kind, state, params FROM import_jobs WHERE kind <> 'folder' ORDER BY created_at`);
+  }>(`SELECT id, user_id, kind, state, paths, params FROM import_jobs WHERE kind <> 'folder' ORDER BY created_at`);
   for (const row of rows) {
     const p = row.params;
+    // A kept folder restarts from in_place_imports; it comes back paused if it was.
+    if (!p && row.state === "paused" && row.paths.length === 1) pausedInPlace.add(`${row.user_id}:${row.paths[0]}`);
     if (!p || (row.state !== "running" && row.state !== "paused") || reimportJob.status.running) {
       await pool.query(`DELETE FROM import_jobs WHERE id = $1`, [row.id]);
       continue;
@@ -676,6 +679,10 @@ export function startLibraryRescan(userId: string): boolean {
 // its import is done, so a restart picks it up again (a rescan skips the photos already in).
 let inPlaceTimer: NodeJS.Timeout | null = null;
 let inPlaceScanning: { userId: string; folder: string } | null = null;
+// Kept folders whose import was paused when Lifer quit.
+const pausedInPlace = new Set<string>();
+// After a failed run, so a folder that keeps failing isn't rescanned every pass.
+let inPlaceRetryAt = 0;
 
 const speciesListsIn = async () =>
   !runningJobNames.has("pack-download") && (await pool.query(`SELECT 1 FROM downloaded_packs LIMIT 1`)).rows.length > 0;
@@ -711,12 +718,14 @@ async function queuedInPlace(userId: string): Promise<string[]> {
 async function nextInPlace(): Promise<boolean> {
   if (reimportJob.status.running || libraryMoving()) return true;
   if (inPlaceScanning) {
-    await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [
-      inPlaceScanning.userId,
-      inPlaceScanning.folder,
-    ]);
+    const { userId, folder } = inPlaceScanning;
     inPlaceScanning = null;
+    // Unplugged mid-run, or failed: kept, to be imported again.
+    if (reimportJob.status.error) inPlaceRetryAt = Date.now() + 60_000;
+    else if (await isDirectory(folder))
+      await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [userId, folder]);
   }
+  if (Date.now() < inPlaceRetryAt) return true;
   const item = (
     await pool.query<{ user_id: string; folder: string }>(
       `SELECT user_id, folder FROM in_place_imports ORDER BY created_at, folder LIMIT 1`,
@@ -736,7 +745,14 @@ async function nextInPlace(): Promise<boolean> {
   }
   await missingTooLong(item.user_id, item.folder, false);
   if (!(await speciesListsIn())) return true;
-  if (startScan(item.user_id, item.folder, null, false, true, "skip"))
+  const paused = pausedInPlace.delete(`${item.user_id}:${item.folder}`);
+  if (
+    startScan(item.user_id, item.folder, null, false, true, "skip", null, false, [], {
+      kind: "library",
+      params: null,
+      paused,
+    })
+  )
     inPlaceScanning = { userId: item.user_id, folder: item.folder };
   return true;
 }
