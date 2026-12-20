@@ -103,9 +103,7 @@ export default function LightroomImport() {
         .then((r) => {
           if (!live) return;
           // After a reload mid-import, the page picks up the catalogue it's importing.
-          // shortcut: cast until schema.gen.ts is regenerated with `path`, then drop it.
-          const going = (r as { path?: string | null }).path;
-          if (r.waiting && going && shownPath.current === null) openCatalog(going);
+          if (r.waiting && r.path && shownPath.current === null) openCatalog(r.path);
           setWaiting(r.waiting);
           if (r.waiting) timer = setTimeout(look, 3000);
           else void loadLast();

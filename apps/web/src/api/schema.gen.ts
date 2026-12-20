@@ -21033,6 +21033,7 @@ export interface paths {
             "application/json": {
               /** @description Marks still to apply once the photos are in */
               waiting: boolean;
+              path: string | null;
             };
           };
         };

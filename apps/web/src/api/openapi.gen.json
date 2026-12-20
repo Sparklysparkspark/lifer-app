@@ -20499,9 +20499,15 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["waiting"],
+                  "required": ["waiting", "path"],
                   "properties": {
-                    "waiting": { "type": "boolean", "description": "Marks still to apply once the photos are in" }
+                    "waiting": { "type": "boolean", "description": "Marks still to apply once the photos are in" },
+                    "path": {
+                      "anyOf": [
+                        { "type": "string", "description": "The catalogue they're from, while waiting" },
+                        { "type": "null" }
+                      ]
+                    }
                   }
                 }
               }
