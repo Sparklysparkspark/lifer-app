@@ -685,11 +685,13 @@ export function startLibraryRescan(userId: string): boolean {
 // the species lists are in, so matching knows every species. Each stays in in_place_imports until
 // its import is done, so a restart picks it up again (a rescan skips the photos already in).
 let inPlaceTimer: NodeJS.Timeout | null = null;
-let inPlaceScanning: { userId: string; folder: string } | null = null;
+let inPlaceScanning: { userId: string; folder: string; jobId: string | undefined } | null = null;
 // Kept folders whose import was paused when Lifer quit.
 const pausedInPlace = new Set<string>();
-// After a failed run, so a folder that keeps failing isn't rescanned every pass.
-let inPlaceRetryAt = 0;
+// Failed runs per kept folder, and the job that lists them, so retries reuse it.
+const inPlaceFailures = new Map<string, { tries: number; jobId: string | undefined }>();
+// A folder that keeps failing waits longer each time, behind the others, then is given up on.
+const IN_PLACE_TRIES = 5;
 
 const speciesListsIn = async () =>
   !runningJobNames.has("pack-download") && (await pool.query(`SELECT 1 FROM downloaded_packs LIMIT 1`)).rows.length > 0;
@@ -725,20 +727,36 @@ async function queuedInPlace(userId: string): Promise<string[]> {
 async function nextInPlace(): Promise<boolean> {
   if (reimportJob.status.running || libraryMoving()) return true;
   if (inPlaceScanning) {
-    const { userId, folder } = inPlaceScanning;
+    const { userId, folder, jobId } = inPlaceScanning;
     inPlaceScanning = null;
-    // Unplugged mid-run, or failed: kept, to be imported again.
-    if (reimportJob.status.error) inPlaceRetryAt = Date.now() + 60_000;
-    else if (await isDirectory(folder))
+    const key = `${userId}:${folder}`;
+    const here = await isDirectory(folder);
+    // Failed: tried again later. Unplugged mid-run: kept, to be imported once it's back.
+    if (reimportJob.status.error && here) {
+      const tries = (inPlaceFailures.get(key)?.tries ?? 0) + 1;
+      if (tries >= IN_PLACE_TRIES) {
+        // Given up: its failed import stays listed with the reason.
+        inPlaceFailures.delete(key);
+        await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [userId, folder]);
+      } else {
+        inPlaceFailures.set(key, { tries, jobId });
+        await pool.query(
+          `UPDATE in_place_imports SET created_at = now() + make_interval(mins => $3) WHERE user_id = $1 AND folder = $2`,
+          [userId, folder, 2 ** (tries - 1)],
+        );
+      }
+    } else if (!reimportJob.status.error && here) {
+      inPlaceFailures.delete(key);
       await pool.query(`DELETE FROM in_place_imports WHERE user_id = $1 AND folder = $2`, [userId, folder]);
+    }
   }
-  if (Date.now() < inPlaceRetryAt) return true;
   const item = (
-    await pool.query<{ user_id: string; folder: string; files: string[] | null }>(
-      `SELECT user_id, folder, files FROM in_place_imports ORDER BY created_at, folder LIMIT 1`,
+    await pool.query<{ user_id: string; folder: string; files: string[] | null; later: boolean }>(
+      `SELECT user_id, folder, files, created_at > now() AS later FROM in_place_imports ORDER BY created_at, folder LIMIT 1`,
     )
   ).rows[0];
   if (!item) return false;
+  if (item.later) return true;
   if (!(await isDirectory(item.folder))) {
     // Unplugged since: tried again once it's back, after the others, and dropped once gone a month.
     if (await missingTooLong(item.user_id, item.folder))
@@ -764,11 +782,11 @@ async function nextInPlace(): Promise<boolean> {
       null,
       false,
       [],
-      { kind: "library", params: null, paused },
+      { kind: "library", params: null, paused, id: inPlaceFailures.get(`${item.user_id}:${item.folder}`)?.jobId },
       item.files,
     )
   )
-    inPlaceScanning = { userId: item.user_id, folder: item.folder };
+    inPlaceScanning = { userId: item.user_id, folder: item.folder, jobId: currentJob?.id };
   return true;
 }
 

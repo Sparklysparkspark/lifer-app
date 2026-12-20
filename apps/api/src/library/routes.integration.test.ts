@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Input validation on the library routes. No test here starts a reimport: every request either
 // fails validation or stops in the handler before the job.
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -121,6 +121,53 @@ describe.skipIf(!url)("library routes input", () => {
       await setInstallSetting(db, "in_place_missing_since", before);
     }
   });
+
+  it("moves a kept folder that keeps failing behind the others, under one job, then gives up on it", async () => {
+    const routes = await import("./routes.js");
+    const failing = path.join(dataDir, "unreadable");
+    const fine = path.join(dataDir, "readable");
+    mkdirSync(failing);
+    mkdirSync(fine);
+    // Listing it fails though the folder is there.
+    chmodSync(failing, 0o000);
+    await db.query(`INSERT INTO downloaded_packs (pack_id) VALUES ('test-in-place-retry') ON CONFLICT DO NOTHING`);
+    await db.query(
+      `INSERT INTO in_place_imports (user_id, folder, created_at) VALUES ($1, $2, '2000-01-01'), ($1, $3, '2000-01-02')`,
+      [USER, failing, fine],
+    );
+    const row = async (folder: string) =>
+      (
+        await db.query<{ later: boolean }>(
+          `SELECT created_at > now() AS later FROM in_place_imports WHERE user_id = $1 AND folder = $2`,
+          [USER, folder],
+        )
+      ).rows[0];
+    const until = async (done: () => Promise<boolean>) => {
+      for (let i = 0; i < 150 && !(await done()); i++) await new Promise((r) => setTimeout(r, 100));
+    };
+    try {
+      routes.pumpInPlace();
+      await until(async () => !(await row(fine)));
+      expect(await row(fine)).toBeUndefined();
+      expect(await row(failing)).toEqual({ later: true });
+      for (let tries = 2; tries <= 5; tries++) {
+        await db.query(`UPDATE in_place_imports SET created_at = '2000-01-01' WHERE folder = $1`, [failing]);
+        await until(async () => (await row(failing))?.later !== false);
+      }
+      expect(await row(failing)).toBeUndefined();
+      expect(await routes.inPlacePending(USER)).toBe(false);
+      const jobs = await db.query(`SELECT state, error FROM import_jobs WHERE user_id = $1 AND $2 = ANY(paths)`, [
+        USER,
+        failing,
+      ]);
+      expect(jobs.rows).toEqual([{ state: "failed", error: expect.any(String) }]);
+    } finally {
+      chmodSync(failing, 0o755);
+      await db.query(`DELETE FROM in_place_imports WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM import_jobs WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM downloaded_packs WHERE pack_id = 'test-in-place-retry'`);
+    }
+  }, 60_000);
 
   it("needs a content hash to ignore a file", async () => {
     for (const [body, message] of [
