@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
-import { api } from "../../api/client";
+import { api, apiPath } from "../../api/client";
 import Button from "../../components/Button";
 import { FilingOffer } from "../../components/FilingSummary";
 import FolderList from "../../components/FolderList";
@@ -79,16 +79,15 @@ export default function LightroomImport() {
   const [matching, setMatching] = useState(false);
   const [undone, setUndone] = useState(false);
   const [undoing, setUndoing] = useState(false);
-  // What "Undo import" would undo; kept on disk, so it is still there after a restart.
+  // What "Undo import" would undo for this catalogue; kept on disk, so it is still there after a restart.
   const [last, setLast] = useState<{ photos: number; albums: number } | null>(null);
-  const loadLast = useCallback(
-    () =>
-      api
-        .get("/lightroom/undo")
-        .then((r) => setLast(r.last))
-        .catch(() => {}),
-    [],
-  );
+  const loadLast = useCallback(async () => {
+    if (!path) return setLast(null);
+    await api
+      .get(apiPath("/lightroom/undo", {}, { path }))
+      .then((r) => setLast(r.last))
+      .catch(() => {});
+  }, [path]);
   // Photos importing, with their marks still to follow; kept on the server, so leaving is fine.
   const [waiting, setWaiting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -271,9 +270,10 @@ export default function LightroomImport() {
   }
 
   async function undo() {
+    if (!path) return;
     setUndoing(true);
     try {
-      await api.post("/lightroom/undo");
+      await api.post("/lightroom/undo", { path });
       setUndone(true);
       setLast(null);
     } catch (err) {

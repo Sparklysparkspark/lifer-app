@@ -158,6 +158,25 @@ describe("LightroomImport", () => {
     expect(screen.getByRole("button", { name: "Choose another" }).hasAttribute("disabled")).toBe(true);
   });
 
+  it("undoes the chosen catalogue's imports only", async () => {
+    mode("desktop");
+    const settings = get.getMockImplementation()!;
+    get.mockImplementation((url: string) =>
+      url === "/lightroom/undo?path=%2Fc%2FCat.lrcat"
+        ? Promise.resolve({ last: { photos: 2, albums: 0 } })
+        : settings(url),
+    );
+    post.mockResolvedValue({ ok: true });
+    render(
+      <MemoryRouter>
+        <LightroomImport />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo import" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/lightroom/undo", { path: "/c/Cat.lrcat" }));
+  });
+
   it("points out photos waiting for a species and opens their folders on the Import page to match", async () => {
     mode("desktop");
     polls.preview = previewOf({ notInLifer: 1, needSpecies: 2, needSpeciesFolders: ["/gone", "/photos/pond"] });

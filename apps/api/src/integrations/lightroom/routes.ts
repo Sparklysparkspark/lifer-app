@@ -411,6 +411,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
     {
       ...guard,
       schema: {
+        querystring: PathBody,
         response: replies(
           Type.Object({
             last: Nullable(Type.Object({ createdAt: Type.String(), photos: Type.Integer(), albums: Type.Integer() })),
@@ -418,13 +419,19 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         ),
       },
     },
-    async (request) => ({ last: await undoSummary(request.user!.id) }),
+    async (request) => ({ last: await undoSummary(request.user!.id, assertAllowedPath(request.query.path)) }),
   );
 
-  app.post("/lightroom/undo", { ...guard, schema: { response: replies(Ok) } }, async (request, reply) => {
-    if (applyJob.status.running) return reply.code(409).send({ error: "Wait for the import to finish" });
-    if (!(await undoImport(request.user!.id))) return reply.code(404).send({ error: "Nothing to undo" });
-    log.info("Undid the last Lightroom import");
-    return { ok: true };
-  });
+  // Per catalogue: a catalogue's page undoes only its own imports. Its file may be gone by now.
+  app.post(
+    "/lightroom/undo",
+    { ...guard, schema: { body: PathBody, response: replies(Ok) } },
+    async (request, reply) => {
+      if (applyJob.status.running) return reply.code(409).send({ error: "Wait for the import to finish" });
+      if (!(await undoImport(request.user!.id, assertAllowedPath(request.body.path))))
+        return reply.code(404).send({ error: "Nothing to undo" });
+      log.info("Undid the last Lightroom import");
+      return { ok: true };
+    },
+  );
 }

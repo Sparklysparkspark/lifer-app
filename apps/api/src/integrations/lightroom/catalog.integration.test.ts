@@ -670,7 +670,7 @@ describe.skipIf(!url)("readCatalog", () => {
     expect(
       (await db.query(`SELECT quality_rating FROM captures WHERE id = $1`, [capture1])).rows[0].quality_rating,
     ).toBe(2);
-    expect((await call("POST", "/api/lightroom/undo")).statusCode).toBe(200);
+    expect((await call("POST", "/api/lightroom/undo", { path: file })).statusCode).toBe(200);
     expect((await verdict()).cull_verdict).toBeNull();
 
     // As after a restart: the follow-up was saved, and starting again applies it.
@@ -681,7 +681,7 @@ describe.skipIf(!url)("readCatalog", () => {
     );
     await applyAfterImport();
     expect((await verdict()).cull_verdict).toBe("reject");
-    expect((await call("POST", "/api/lightroom/undo")).statusCode).toBe(200);
+    expect((await call("POST", "/api/lightroom/undo", { path: file })).statusCode).toBe(200);
   }, 30_000);
 
   it("reads a 100,000-photo catalogue well inside a minute", async () => {

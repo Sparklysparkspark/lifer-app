@@ -118,12 +118,12 @@ describe.skipIf(!url)("applyChangeSet", () => {
     expect((await row(b)).quality_rating).toBe(2);
     const albums = await db.query(`SELECT name FROM albums WHERE user_id = $1 ORDER BY name`, [USER]);
     expect(albums.rows.map((r) => r.name)).toEqual(["Good", "Herons"]);
-    expect(await mod.undoSummary(USER)).toMatchObject({ photos: 1, albums: 2 });
+    expect(await mod.undoSummary(USER, CATALOG)).toMatchObject({ photos: 1, albums: 2 });
 
-    expect(await mod.undoImport(USER)).toBe(true);
+    expect(await mod.undoImport(USER, CATALOG)).toBe(true);
     expect(await row(a)).toMatchObject({ quality_rating: null, cull_verdict: null, tags: ["pond"], lat: null });
     expect((await db.query(`SELECT 1 FROM albums WHERE user_id = $1`, [USER])).rowCount).toBe(0);
-    expect(await mod.undoImport(USER)).toBe(false);
+    expect(await mod.undoImport(USER, CATALOG)).toBe(false);
   });
 
   it("undoes every apply since the last undo, leaving what the user changed since", async () => {
@@ -179,12 +179,40 @@ describe.skipIf(!url)("applyChangeSet", () => {
     await db.query(`UPDATE captures SET quality_rating = 1, tags = array_append(tags, 'mine') WHERE id = $1`, [a]);
     await db.query(`UPDATE albums SET name = 'My herons' WHERE user_id = $1 AND name = 'Herons'`, [USER]);
 
-    expect(await mod.undoImport(USER)).toBe(true);
+    expect(await mod.undoImport(USER, CATALOG)).toBe(true);
     expect(await row(a)).toMatchObject({ quality_rating: 1, cull_verdict: null, tags: ["pond", "mine"] });
     const albums = await db.query(`SELECT name FROM albums WHERE user_id = $1`, [USER]);
     expect(albums.rows.map((r) => r.name)).toEqual(["My herons"]);
     await db.query(`DELETE FROM albums WHERE user_id = $1`, [USER]);
     await db.query(`UPDATE captures SET quality_rating = NULL, tags = '{pond}' WHERE id = $1`, [a]);
+  });
+
+  it("undoes only the catalogue it's asked for", async () => {
+    const other = CATALOG.replace(/\.lrcat$/, "-2.lrcat");
+    const cs = (id: string, rating: number): ChangeSet => ({
+      inBoth: [],
+      photos: [photo(id, { rating, current: { rating: null, flag: null, lat: null, lon: null, tags: ["pond"] } })],
+      albums: [],
+      unmapped: [],
+      notInLifer: [],
+      addFolders: [],
+      addFiles: null,
+      noWildlife: 0,
+      needSpecies: 0,
+      needSpeciesFolders: [],
+      total: 1,
+    });
+    await mod.applyChangeSet(ctx, USER, CATALOG, cs(a, 4), new Set<Group>(["ratings"]), false);
+    await mod.applyChangeSet(ctx, USER, other, cs(b, 3), new Set<Group>(["ratings"]), false);
+    // Letter case doesn't matter, as for the catalogue's other settings.
+    expect(await mod.undoSummary(USER, other.toUpperCase())).toMatchObject({ photos: 1 });
+    expect(await mod.undoImport(USER, other)).toBe(true);
+    expect((await row(b)).quality_rating).toBeNull();
+    expect((await row(a)).quality_rating).toBe(4);
+    expect(await mod.undoImport(USER, other)).toBe(false);
+    expect(await mod.undoImport(USER, CATALOG)).toBe(true);
+    expect((await row(a)).quality_rating).toBeNull();
+    await db.query(`UPDATE captures SET quality_rating = 2 WHERE id = $1`, [b]);
   });
 
   it("lets Lightroom win a conflict when asked", async () => {
@@ -203,7 +231,7 @@ describe.skipIf(!url)("applyChangeSet", () => {
     };
     await mod.applyChangeSet(ctx, USER, CATALOG, cs, new Set<Group>(["ratings"]), true);
     expect((await row(b)).quality_rating).toBe(5);
-    await mod.undoImport(USER);
+    await mod.undoImport(USER, CATALOG);
     expect((await row(b)).quality_rating).toBe(2);
   });
 });

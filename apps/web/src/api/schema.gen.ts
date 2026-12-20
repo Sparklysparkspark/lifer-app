@@ -21823,7 +21823,9 @@ export interface paths {
     /** GET /lightroom/undo */
     get: {
       parameters: {
-        query?: never;
+        query: {
+          path: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -21883,7 +21885,13 @@ export interface paths {
         path?: never;
         cookie?: never;
       };
-      requestBody?: never;
+      requestBody: {
+        content: {
+          "application/json": {
+            path: string;
+          };
+        };
+      };
       responses: {
         /** @description OK */
         200: {

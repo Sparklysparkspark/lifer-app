@@ -1,7 +1,7 @@
-// Writes a Lightroom plan into Lifer and keeps what it replaced, so the imports since the last undo
-// can be undone together. The undo record is a file next to the library's app data, not a table: it
+// Writes a Lightroom plan into Lifer and keeps what it replaced, so a catalogue's imports since its
+// last undo can be undone together. The undo record is a file next to the library's app data, not a table: it
 // only serves the one "Undo import" button.
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PoolClient } from "pg";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
@@ -34,10 +34,15 @@ interface Step {
 }
 
 interface Undo {
-  userId: string;
   createdAt: string;
   /** Oldest first; undone newest first. */
   steps: Step[];
+}
+
+/** Each catalogue's imports, by its file lowercased. */
+interface UndoFile {
+  userId: string;
+  catalogs: Record<string, Undo>;
 }
 
 type Extra = { processed: number | null };
@@ -174,11 +179,12 @@ export async function applyChangeSet(
     db.release();
   }
 
-  // Added to the imports not undone yet, so an apply that changes nothing doesn't lose the earlier ones.
-  const earlier = await readUndo(userId);
-  const undo: Undo = { userId, createdAt: new Date().toISOString(), steps: [...(earlier?.steps ?? []), step] };
+  // Added to the catalogue's imports not undone yet, so an apply that changes nothing doesn't lose the earlier ones.
+  const all = await readUndoFile(userId);
+  const earlier = all.catalogs[file.toLowerCase()];
+  all.catalogs[file.toLowerCase()] = { createdAt: new Date().toISOString(), steps: [...(earlier?.steps ?? []), step] };
   await mkdir(path.dirname(UNDO_FILE), { recursive: true });
-  await writeFile(UNDO_FILE, JSON.stringify(undo));
+  await writeFile(UNDO_FILE, JSON.stringify(all));
   ctx.update({ processed: edits.length });
   syncFiles(
     userId,
@@ -205,20 +211,26 @@ function syncFiles(userId: string, ids: string[], placeIds: string[]) {
     void limit(() => syncCaptureXmpSidecarsLogged(userId, id, { replaceGps: places.has(id) }));
 }
 
-async function readUndo(userId: string): Promise<Undo | null> {
+// Another user's record, or one from before it was kept per catalogue, starts afresh.
+async function readUndoFile(userId: string): Promise<UndoFile> {
   try {
-    const undo = JSON.parse(await readFile(UNDO_FILE, "utf8")) as Undo;
-    return undo.userId === userId && Array.isArray(undo.steps) ? undo : null;
+    const all = JSON.parse(await readFile(UNDO_FILE, "utf8")) as UndoFile;
+    if (all.userId === userId && all.catalogs && typeof all.catalogs === "object") return all;
   } catch {
-    return null;
+    // None yet, or unreadable.
   }
+  return { userId, catalogs: {} };
 }
 
-/** What "Undo import" would undo, or null when nothing can be. */
+const readUndo = async (userId: string, file: string): Promise<Undo | null> =>
+  (await readUndoFile(userId)).catalogs[file.toLowerCase()] ?? null;
+
+/** What "Undo import" would undo for this catalogue, or null when nothing can be. */
 export async function undoSummary(
   userId: string,
+  file: string,
 ): Promise<{ createdAt: string; photos: number; albums: number } | null> {
-  const undo = await readUndo(userId);
+  const undo = await readUndo(userId, file);
   if (!undo) return null;
   const photos = new Set(
     undo.steps.flatMap((s) => [...s.ratings, ...s.flags, ...s.tags, ...s.locations].map((r) => r.id)),
@@ -248,8 +260,9 @@ const UNDO_PLACE = [
   'c.lat = v."appliedLat"::numeric AND c.lon = v."appliedLon"::numeric',
 ] as const;
 
-export async function undoImport(userId: string): Promise<boolean> {
-  const undo = await readUndo(userId);
+/** Undoes this catalogue's imports since its last undo; other catalogues' stay undoable. */
+export async function undoImport(userId: string, file: string): Promise<boolean> {
+  const undo = await readUndo(userId, file);
   if (!undo) return false;
   const db = await pool.connect();
   try {
@@ -282,6 +295,8 @@ export async function undoImport(userId: string): Promise<boolean> {
     undo.steps.flatMap((s) => [...s.ratings, ...s.tags, ...s.flags].map((r) => r.id)),
     undo.steps.flatMap((s) => s.locations.map((l) => l.id)),
   );
-  await rm(UNDO_FILE, { force: true });
+  const all = await readUndoFile(userId);
+  delete all.catalogs[file.toLowerCase()];
+  await writeFile(UNDO_FILE, JSON.stringify(all));
   return true;
 }
