@@ -140,13 +140,16 @@ export async function startFolderJob(
   folder: string,
   params: { regionId: string | null; wanted: boolean; scope: string | null },
 ): Promise<string> {
-  // The same folder, or one inside a folder already being read there, joins that job.
+  // The same folder, or one inside a folder still being read there the same way, joins that job.
+  // A finished one doesn't: the folder is listed again for its new photos.
   const target = canonicalPath(folder);
   for (const run of runs.values())
     if (
       run.userId === userId &&
       run.scope === params.scope &&
+      run.wanted === params.wanted &&
       run.state !== "failed" &&
+      run.state !== "done" &&
       isWithin(canonicalPath(run.root), target)
     )
       return run.id;
@@ -183,18 +186,28 @@ async function scan(run: FolderRun): Promise<void> {
     // A drive unplugged mid-listing reads as an empty folder.
     if (!(await isDirectory(run.root))) return void (await goOffline(run));
     await pool.query(`DELETE FROM import_job_files WHERE job_id = $1`, [run.id]);
-    const rows = files.map((f, idx) => ({
-      idx,
-      path: f.path,
-      name: f.name,
-      size: f.size,
-      mtime_ms: f.mtimeMs,
-      fingerprint: f.fingerprint,
-      status: f.status,
-      match: f.match,
-      edited: f.edited,
-      wanted: run.wanted && f.status === "new",
-    }));
+    // Files another job on the same page still holds (the folder added again) stay with it.
+    const held = await pool.query<{ path: string }>(
+      `SELECT f.path FROM import_job_files f JOIN import_jobs j ON j.id = f.job_id
+        WHERE j.user_id = $1 AND j.id <> $2 AND j.params->>'scope' IS NOT DISTINCT FROM $3::text
+          AND f.path = ANY($4::text[])`,
+      [run.userId, run.id, run.scope, files.map((f) => f.path)],
+    );
+    const heldPaths = new Set(held.rows.map((r) => r.path));
+    const rows = files
+      .filter((f) => !heldPaths.has(f.path))
+      .map((f, idx) => ({
+        idx,
+        path: f.path,
+        name: f.name,
+        size: f.size,
+        mtime_ms: f.mtimeMs,
+        fingerprint: f.fingerprint,
+        status: f.status,
+        match: f.match,
+        edited: f.edited,
+        wanted: run.wanted && f.status === "new",
+      }));
     for (let i = 0; i < rows.length; i += 2000)
       await pool.query(
         `INSERT INTO import_job_files (job_id, idx, path, name, size, mtime_ms, fingerprint, status, match, edited, wanted)
@@ -216,7 +229,7 @@ async function scan(run: FolderRun): Promise<void> {
         done: false,
       })),
     );
-    run.found = files.length;
+    run.found = rows.length;
     run.scanned = true;
     await save(run, run.left === 0 ? "done" : run.state === "paused" ? "paused" : "running");
     pump();

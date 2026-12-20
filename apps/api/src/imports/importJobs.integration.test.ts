@@ -272,12 +272,38 @@ describe.skipIf(!url)("import jobs", () => {
     const start = (p: string, scope = "import") =>
       call("POST", "/imports/jobs/folder", { path: p, scope }).then((r) => r.json<{ id: string }>().id);
     const id = await start(at);
+    // Still being read: paused keeps it from finishing first.
+    await call("POST", `/imports/jobs/${id}/pause`);
     expect(await start(at)).toBe(id);
     expect(await start(path.join(at, "day 2"))).toBe(id);
-    // Another place on the page keeps its own.
+    // Another place on the page keeps its own, and so does picking first.
     const other = await start(at, "trip");
     expect(other).not.toBe(id);
-    for (const j of [id, other]) await call("DELETE", `/imports/jobs/${j}`);
+    const picking = (await call("POST", "/imports/jobs/folder", { path: at, scope: "import", pickFirst: true })).json<{
+      id: string;
+    }>().id;
+    expect(picking).not.toBe(id);
+    for (const j of [id, other, picking]) await call("DELETE", `/imports/jobs/${j}`);
+  });
+
+  it("lists a finished folder again for its new photos, leaving the ones its first job holds", async () => {
+    const at = await folder("added again", 2);
+    const start = () =>
+      call("POST", "/imports/jobs/folder", { path: at, scope: "import" }).then((r) => r.json<{ id: string }>().id);
+    const first = await start();
+    await until(first, (j) => j?.state === "done");
+    copyFileSync(path.join(at, "IMG_0.jpg"), path.join(at, "IMG_new.jpg"));
+    await sharp({ create: { width: 24, height: 16, channels: 3, background: { r: 9, g: 9, b: 200 } } })
+      .jpeg()
+      .toFile(path.join(at, "IMG_new.jpg"));
+    const second = await start();
+    expect(second).not.toBe(first);
+    await until(second, (j) => j?.state === "done");
+    const names = (await call("GET", `/imports/jobs/${second}/files`))
+      .json<{ files: Array<{ name: string }> }>()
+      .files.map((f) => f.name);
+    expect(names).toEqual(["IMG_new.jpg"]);
+    for (const j of [first, second]) await call("DELETE", `/imports/jobs/${j}`);
   });
 
   it("keeps a pick-first folder until its last photo is picked or cleared", async () => {
