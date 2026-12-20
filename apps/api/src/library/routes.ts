@@ -10,11 +10,12 @@ import { Type } from "typebox";
 import { requireAuth } from "../auth/session.js";
 import { allowedRootFor, assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js";
 import { Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
-import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { APP_DATA_DIR, DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { ACCEPTED_PHOTO_EXTENSIONS, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { walkFiles } from "./walkFiles.js";
+import { releaseStaging, stageFolderFor } from "./appStaging.js";
 import {
   listManagedFiles,
   recoverJpeg,
@@ -855,8 +856,8 @@ export function startWatchedFolderScan(userId: string, folder: string): boolean 
 const COPIED_EXTENSIONS = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_EXTENSIONS, ".xmp"]);
 
 /** A folder import a connected app asked for: files stay where they are (`copy` false) or a copy is
- *  staged in the library and filed by species. `keyId` is the app's key, recorded on new captures.
- *  Returns false while another scan runs. */
+ *  staged in Lifer's data folder and filed by species. `keyId` is the app's key, recorded on new
+ *  captures. Returns false while another scan runs. */
 export function startFolderImport(
   userId: string,
   folder: string,
@@ -865,21 +866,21 @@ export function startFolderImport(
 ): AppImport | null {
   const app: AppImport = { keyId, filed: [] };
   if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
-  const staged = path.join(ORIGINALS_DIR, "Imported by apps", `${path.basename(folder)} ${Date.now()}`);
   const started = reimportJob.start(async (ctx) => {
     // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
     ctx.update({ currentItem: path.basename(folder) });
+    let bytes = 0;
+    let found = 0;
+    for await (const { absolutePath, name } of walkFiles(folder)) {
+      ctx.throwIfCancelled();
+      const ext = path.extname(name).toLowerCase();
+      if (!COPIED_EXTENSIONS.has(ext)) continue;
+      bytes += (await stat(absolutePath).catch(() => null))?.size ?? 0;
+      if (ext !== ".xmp") ctx.update({ found: ++found });
+    }
+    await ensureRoom(APP_DATA_DIR, bytes);
+    const staged = await stageFolderFor(folder);
     try {
-      let bytes = 0;
-      let found = 0;
-      for await (const { absolutePath, name } of walkFiles(folder)) {
-        ctx.throwIfCancelled();
-        const ext = path.extname(name).toLowerCase();
-        if (!COPIED_EXTENSIONS.has(ext)) continue;
-        bytes += (await stat(absolutePath).catch(() => null))?.size ?? 0;
-        if (ext !== ".xmp") ctx.update({ found: ++found });
-      }
-      await ensureRoom(ORIGINALS_DIR, bytes);
       ctx.update({ phase: "copying", copied: 0, copyTotal: bytes });
       let copied = 0;
       await cp(folder, staged, {
@@ -896,11 +897,17 @@ export function startFolderImport(
       });
       ctx.throwIfCancelled();
     } catch (err) {
-      // Only our own staged copy: the app's folder is never touched.
+      // Only our own copy, never filed from yet: the app's folder is never touched.
       await rm(staged, { recursive: true, force: true });
+      await releaseStaging(staged);
       throw err;
     }
-    return runReimportJob(ctx, userId, [staged], null, true, true, "skip", app);
+    try {
+      return await runReimportJob(ctx, userId, [staged], null, true, true, "skip", app);
+    } finally {
+      // Copies Lifer already had and skipped ones go; set-aside photos wait in staging for Review.
+      await releaseStaging(staged);
+    }
   }, freshExtra());
   if (!started) return null;
   appImport = app;

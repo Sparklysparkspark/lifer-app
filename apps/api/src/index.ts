@@ -69,6 +69,7 @@ import { queueRawCatchUp } from "./library/rawCatchUp.js";
 import { applyAfterImport } from "./integrations/lightroom/routes.js";
 import { resumeFolderJobs } from "./imports/importJobs.js";
 import { startSetAsideRetries } from "./library/setAside.js";
+import { startAppImportTidy } from "./library/appStaging.js";
 import { startImmichSync } from "./integrations/immich/sync.js";
 import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
 import { startTreeWarming } from "./collection/tree.js";
@@ -385,6 +386,8 @@ seedCatalogIfEmpty(pool)
       // Photos an import set aside, tried again with newer matching or a newer catalog, now and after
       // each catalog update or a drive coming back (library/setAside.ts).
       startSetAsideRetries();
+      // Staged copies of app imports nothing needs any more (library/appStaging.ts).
+      startAppImportTidy();
       // Each linked Immich, hourly (integrations/immich/sync.ts).
       startImmichSync();
     }, STARTUP_QUIET_MS).unref();

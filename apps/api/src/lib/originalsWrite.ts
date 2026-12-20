@@ -140,7 +140,8 @@ export async function copyOriginalsFolder(from: string, to: string, copied: stri
 }
 
 const OS_JUNK = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
-async function pruneEmptyFolders(dir: string): Promise<string[]> {
+/** Removes each folder under `dir`, and `dir`, left with nothing but OS junk. Answers the files left. */
+export async function pruneEmptyFolders(dir: string): Promise<string[]> {
   const left: string[] = [];
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const p = path.join(dir, entry.name);
