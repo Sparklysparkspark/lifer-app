@@ -204,6 +204,46 @@ describe.skipIf(!url)("folder import of RAWs with and without an edited copy", (
     expect((await filesOf()).map((f) => f.name)).not.toContain("IMG_0300.CR3");
   }, 60_000);
 
+  it("pairs a RAW by time when another card has a photo of the same name, and lists one that doesn't fit", async () => {
+    const edited = async (file: string, taken: string) => {
+      mkdirSync(path.dirname(file), { recursive: true });
+      await sharp({ create: { width: 48, height: 32, channels: 3, background: { r: taken.length * 9, g: 1, b: 2 } } })
+        .jpeg()
+        .toFile(file);
+      await writer.write(file, { DateTimeOriginal: taken, "XMP-dc:Subject": [COMMON] } as never, {
+        writeArgs: ["-overwrite_original"],
+      });
+    };
+    const day = (n: number) => path.join(speciesDir, `Day ${n}`);
+    mkdirSync(path.join(day(1), "RAW"), { recursive: true });
+    mkdirSync(path.join(day(3), "RAW"), { recursive: true });
+    await fakeRaw(path.join(day(1), "RAW", "IMG_0500.CR3"), "2026:01:13 11:00:00");
+    await edited(path.join(day(1), "Adjusted", "IMG_0500.jpg"), "2026:01:13 11:00:00");
+    // Another card's photo of the same name, later.
+    await edited(path.join(day(2), "Adjusted", "IMG_0500.jpg"), "2026:01:14 12:00:00");
+    // Its edited copy's time was changed: it doesn't pair, so it waits in Review.
+    await fakeRaw(path.join(day(3), "RAW", "IMG_0600.CR3"), "2026:01:15 13:00:00");
+    await edited(path.join(day(3), "Adjusted", "IMG_0600.jpg"), "2026:01:15 13:05:00");
+
+    const status = await runImport();
+    // IMG_0300's edited copy was never filed: that RAW still waits for it.
+    expect(status).toMatchObject({ error: null, jpegsRecovered: 3, rawsRecovered: 1, rawsUnmatched: 1 });
+    expect((status.unmatched as { relativePath: string }[]).map((f) => f.relativePath)).toContain(
+      path.join("Belize", "Wildlife", "Birds", COMMON, "Day 3", "RAW", "IMG_0600.CR3"),
+    );
+    const pair = (await filesOf()).filter((f) => f.name === "IMG_0500.CR3" || f.name === "IMG_0500.jpg");
+    const raw = pair.find((f) => f.kind === "raw")!;
+    const day1 = await db.query(`SELECT capture_id FROM originals WHERE ref = $1`, [
+      path.join(day(1), "Adjusted", "IMG_0500.jpg"),
+    ]);
+    expect(raw.capture_id).toBe(day1.rows[0].capture_id);
+    const waiting = await db.query(
+      `SELECT status FROM set_aside_files WHERE user_id = $1 AND path LIKE '%IMG_0600.CR3'`,
+      [USER],
+    );
+    expect(waiting.rows).toEqual([{ status: "unrecognized" }]);
+  }, 60_000);
+
   it("sends a photo to Review with both species when its RAW's folder names another", async () => {
     const birds = path.join(dir, "Mixup", "Birds");
     mkdirSync(path.join(birds, HAWK.name, "Adjusted"), { recursive: true });

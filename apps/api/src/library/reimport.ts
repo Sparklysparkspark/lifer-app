@@ -318,6 +318,21 @@ async function lookAtUnnamedPhoto(
   }
 }
 
+// Files being imported, by content hash: two imports of the same bytes at once (parallel walk
+// workers, a set-aside retry beside a rescan) would both miss the known check and add it twice.
+const importing = new Map<string, Promise<unknown>>();
+async function oneAtATime<T>(contentHash: string, run: () => Promise<T>): Promise<T> {
+  const before = importing.get(contentHash) ?? Promise.resolve();
+  const mine = before.then(run, run);
+  const settled = mine.catch(() => {});
+  importing.set(contentHash, settled);
+  try {
+    return await mine;
+  } finally {
+    if (importing.get(contentHash) === settled) importing.delete(contentHash);
+  }
+}
+
 /** Recovers one photo as its own capture. A RAW comes here only when it has no edited copy to join
  *  (recoverRaw): its photo is then the camera's embedded preview. */
 export async function recoverJpeg(
@@ -334,6 +349,23 @@ export async function recoverJpeg(
 ): Promise<JpegOutcome> {
   const kind = (await isRawFile(absolutePath)) ? "raw" : "jpeg";
   const contentHash = read?.contentHash ?? (await computeContentHash(absolutePath));
+  return oneAtATime(contentHash, () =>
+    importJpeg(userId, absolutePath, volumeContext, organize, foreign, cull, forcedSpeciesId, read, kind, contentHash),
+  );
+}
+
+async function importJpeg(
+  userId: string,
+  absolutePath: string,
+  volumeContext: VolumeContext | null,
+  organize: boolean,
+  foreign: boolean,
+  cull: ReimportCullHandling,
+  forcedSpeciesId: string | null,
+  read: { contentHash: string; tags: ExifTags } | null,
+  kind: "raw" | "jpeg",
+  contentHash: string,
+): Promise<JpegOutcome> {
   const known = await pool.query<{
     id: string;
     ref: string;
@@ -565,6 +597,17 @@ export async function recoverRaw(
   foreign = false,
 ): Promise<RawOutcome> {
   const contentHash = await computeContentHash(absolutePath);
+  return oneAtATime(contentHash, () => importRaw(userId, absolutePath, volumeContext, organize, foreign, contentHash));
+}
+
+async function importRaw(
+  userId: string,
+  absolutePath: string,
+  volumeContext: VolumeContext | null,
+  organize: boolean,
+  foreign: boolean,
+  contentHash: string,
+): Promise<RawOutcome> {
   const known = await pool.query<{
     id: string;
     ref: string;
@@ -607,14 +650,15 @@ export async function recoverRaw(
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
      WHERE c.user_id = $1
        AND NOT EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind = 'raw')
-       AND lower(regexp_replace(regexp_replace(o.ref, '^.*/', ''), '(-[0-9]+)?\\.[^.]+$', '')) = $2`,
+       AND lower(regexp_replace(regexp_replace(o.ref, '^.*[/\\\\]', ''), '(-[0-9]+)?\\.[^.]+$', '')) = $2`,
     [userId, stem],
   );
-  if (candidates.rows.length !== 1) return unmatched;
-  const match = candidates.rows[0];
-  if (!match.taken_at || Math.abs(new Date(match.taken_at).getTime() - exif.takenAt.getTime()) > 1000) {
-    return unmatched;
-  }
+  // The same stem on other cards (DSC_0001) is told apart by the time.
+  const fits = candidates.rows.filter(
+    (c) => c.taken_at && Math.abs(new Date(c.taken_at).getTime() - exif.takenAt!.getTime()) <= 1000,
+  );
+  if (fits.length !== 1) return unmatched;
+  const match = fits[0];
 
   // The RAW's folder names another species than the photo was filed under from its edited copy's
   // folder: one of the two is misfiled, so the user decides in Review. A species the user chose by

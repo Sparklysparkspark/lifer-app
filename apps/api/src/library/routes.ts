@@ -345,6 +345,7 @@ async function runReimportJob(
           log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
         );
         if ("captureId" in outcome) filed(relativePath, outcome.captureId);
+        if ("captureId" in outcome && outcome.captureId) addEdited(inLifer, absolutePath);
         // A failure here only leaves the app unable to tag the photo, never fails its import.
         if (outcome.status === "recovered" && app?.keyId)
           await markImportedByKey(outcome.captureId, app.keyId).catch((err: unknown) =>
@@ -391,19 +392,23 @@ async function runReimportJob(
     };
     // A RAW's edited copy (same stem, in its folder or one beside a RAW folder) settles it, imported,
     // set aside or left out, so the RAW never becomes a second photo of it.
-    const inFolder = new Set<string>();
-    const besideFolder = new Set<string>();
-    for (const { file } of jpegs) {
+    const stemKeys = (file: string) => {
       const stem = stemOf(path.basename(file));
-      inFolder.add(path.join(path.dirname(file), stem));
-      besideFolder.add(path.join(path.dirname(path.dirname(file)), stem));
-    }
-    const hasEditedCopy = (raw: string) => {
-      const stem = stemOf(path.basename(raw));
-      const dir = path.dirname(raw);
+      return [path.join(path.dirname(file), stem), path.join(path.dirname(path.dirname(file)), stem)] as const;
+    };
+    const editedCopies = { inFolder: new Set<string>(), beside: new Set<string>() };
+    // Those now in Lifer: a RAW that still didn't join one is listed for review, not dropped.
+    const inLifer = { inFolder: new Set<string>(), beside: new Set<string>() };
+    const addEdited = (to: typeof inLifer, file: string) => {
+      const [inFolder, beside] = stemKeys(file);
+      to.inFolder.add(inFolder);
+      to.beside.add(beside);
+    };
+    for (const { file } of jpegs) addEdited(editedCopies, file);
+    const hasEditedCopy = (raw: string, among = editedCopies) => {
+      const [inFolder, beside] = stemKeys(raw);
       return (
-        inFolder.has(path.join(dir, stem)) ||
-        (/raw/i.test(path.basename(dir)) && besideFolder.has(path.join(path.dirname(dir), stem)))
+        among.inFolder.has(inFolder) || (/raw/i.test(path.basename(path.dirname(raw))) && among.beside.has(beside))
       );
     };
 
@@ -445,7 +450,11 @@ async function runReimportJob(
           folder.alreadyKnown++;
         } else if (outcome.status === "relinked") job.rawsRelinked++;
         else if (outcome.status === "moved") job.rawsMoved++;
-        else if (hasEditedCopy(absolutePath)) job.rawsUnmatched++;
+        else if (hasEditedCopy(absolutePath, inLifer)) {
+          const unrecognized = { status: "unrecognized" as const, candidates: [], contentHash: outcome.contentHash };
+          await noteOutcome(userId, absolutePath, unrecognized, importCtx(root), versions);
+          job.unmatched.push({ relativePath, contentHash: outcome.contentHash, scientificNames: null });
+        } else if (hasEditedCopy(absolutePath)) job.rawsUnmatched++;
         else await importPhoto(root, absolutePath, relativePath, undefined, outcome);
       } catch {
         if (!(await gone(root))) job.rawsUnmatched++;
