@@ -670,10 +670,13 @@ async function importRaw(
     [userId, stem],
   );
   // Its edited copy beside it first; the same stem on other cards (DSC_0001) is told apart by the time.
-  const beside = candidates.rows.filter((c) => path.dirname(c.jpeg_ref) === path.dirname(absolutePath));
-  const fits = candidates.rows.filter(
-    (c) => c.taken_at && exif.takenAt && Math.abs(new Date(c.taken_at).getTime() - exif.takenAt.getTime()) <= 1000,
+  // A reused card name in the same folder is still told apart by the time, when both have one.
+  const sameTime = (c: { taken_at: string | null }) =>
+    !!c.taken_at && !!exif.takenAt && Math.abs(new Date(c.taken_at).getTime() - exif.takenAt.getTime()) <= 1000;
+  const beside = candidates.rows.filter(
+    (c) => path.dirname(c.jpeg_ref) === path.dirname(absolutePath) && (!c.taken_at || !exif.takenAt || sameTime(c)),
   );
+  const fits = candidates.rows.filter(sameTime);
   const match = beside.length === 1 ? beside[0] : fits.length === 1 ? fits[0] : null;
   if (!match) return unmatched;
 

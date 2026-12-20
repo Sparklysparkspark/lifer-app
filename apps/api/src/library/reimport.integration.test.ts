@@ -188,6 +188,34 @@ describe.skipIf(!url)("library reimport of TIFF, RAW and HEIC", () => {
     await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
   }, 30_000);
 
+  it("pairs a RAW with a same-name edit beside it only when their times agree", async () => {
+    const dir = path.join(dataDir, "Cards", "C");
+    mkdirSync(dir, { recursive: true });
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, species_id, fingerprint, taken_at)
+       VALUES ($1, $2, 'stem-time', '2019-03-01T10:00:00Z') RETURNING id`,
+      [USER, SPECIES],
+    );
+    await db.query(
+      `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+       VALUES ($1, $2, 'jpeg', 'path', $3, false, 'stem-time-hash', 1)`,
+      [USER, c.rows[0].id, path.join(dir, "DSC_0002.jpg")],
+    );
+    const file = path.join(dir, "DSC_0002.tif");
+    const tiff = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 170, g: 0, b: 0 } } })
+      .tiff()
+      .toBuffer();
+    writeFileSync(file, setTiffPhotometric(tiff, 32803));
+    await exiftool.write(file, { DateTimeOriginal: TAKEN } as WriteTags, { writeArgs: ["-overwrite_original"] });
+    // The same card name from another shoot: years apart.
+    expect(await reimport.recoverRaw(USER, file)).toMatchObject({ status: "unmatched" });
+
+    const { extractExif, readExifTags } = await import("../uploads/exif.js");
+    const { takenAt } = await extractExif(file, await readExifTags(file));
+    await db.query(`UPDATE captures_all SET taken_at = $2 WHERE id = $1`, [c.rows[0].id, takenAt]);
+    expect(await reimport.recoverRaw(USER, file)).toEqual({ status: "recovered", captureId: c.rows[0].id });
+  }, 30_000);
+
   it("leaves a known photo's record on its own file when a copy turns up elsewhere", async () => {
     const copy = path.join(dataDir, "Imports", "IMG_0001-copy.tif");
     mkdirSync(path.dirname(copy), { recursive: true });
