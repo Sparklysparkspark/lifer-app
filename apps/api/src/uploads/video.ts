@@ -117,281 +117,284 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
       let resumable: ReceivedFile | null = null;
       // A RAW clip's proxy (proxyUploadId): its picture and playable copy, then let go.
       let proxy: ReceivedFile | null = null;
-      // Whatever way this request ends, the temp file goes with it (the video is moved into the
-      // library before that).
-      reply.raw.once("finish", () => {
-        if (proxy) void proxy.finish(reply.statusCode < 400);
-        if (resumable) void resumable.finish(reply.statusCode < 400);
-        else if (tmpPath) rmSync(tmpPath, { force: true });
-      });
-      for await (const part of request.parts()) {
-        if (part.type === "file") {
-          // One video per request; any other file part is drained, not left behind as a temp file.
-          if (tmpPath) {
-            part.file.resume();
-            continue;
+      // Released however the request ends, a dropped connection included (the video is moved
+      // into the library before that); a failed import hands back a resumable upload for a retry.
+      let ok = false;
+      try {
+        for await (const part of request.parts()) {
+          if (part.type === "file") {
+            // One video per request; any other file part is drained, not left behind as a temp file.
+            if (tmpPath) {
+              part.file.resume();
+              continue;
+            }
+            fileExtension = extensionFor(spec, part.mimetype, part.filename);
+            fileName = part.filename;
+            tmpPath = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
+            ({ fingerprint } = await receiveToFile(part.file, tmpPath));
+          } else {
+            fields[part.fieldname] = String(part.value);
           }
-          fileExtension = extensionFor(spec, part.mimetype, part.filename);
-          fileName = part.filename;
-          tmpPath = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
-          ({ fingerprint } = await receiveToFile(part.file, tmpPath));
-        } else {
-          fields[part.fieldname] = String(part.value);
         }
-      }
-      // The video was already sent: as a resumable upload (uploadId), or once to be checked for
-      // species (stagedId). 410 when it's gone, so the app sends the file after all.
-      if (!tmpPath && fields.uploadId) {
-        try {
-          resumable = await claimUploadById(request.user!.id, fields.uploadId);
-        } catch (err) {
-          if (isUploadSourceError(err)) return reply.code(err.statusCode).send({ error: err.message });
-          throw err;
-        }
-        fileExtension = extensionFor(
-          spec,
-          fields.fileType || resumable.mimetype,
-          fields.fileName || resumable.filename,
-        );
-        fileName = fields.fileName || resumable.filename;
-        // Moved to a temp name with the right extension (same folder tree, so a rename); moved
-        // back if the import fails.
-        const claimed = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
-        await moveFile(resumable.path, claimed);
-        const original = resumable.path;
-        const finishResumable = resumable.finish;
-        resumable = {
-          ...resumable,
-          path: claimed,
-          finish: async (ok) => {
-            if (!ok && existsSync(claimed)) await moveFile(claimed, original).catch(() => {});
-            await finishResumable(ok);
-          },
-        };
-        tmpPath = claimed;
-        fingerprint = resumable.sha256;
-      } else if (!tmpPath && fields.stagedId) {
-        fileName = fields.fileName || null;
-        fileExtension = extensionFor(spec, fields.fileType || null, fileName);
-        const claimed = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
-        if (!(await claimStagedUpload(request.user!.id, fields.stagedId, claimed))) {
-          return reply
-            .code(410)
-            .send({ error: `The checked copy of this ${spec.noun} has expired. Send the file again.` });
-        }
-        tmpPath = claimed;
-        fingerprint = fields.stagedId;
-      }
-
-      if (spec.kind === "video" && fields.proxyUploadId) {
-        try {
-          proxy = await claimUploadById(request.user!.id, fields.proxyUploadId);
-        } catch (err) {
-          if (isUploadSourceError(err)) return reply.code(err.statusCode).send({ error: err.message });
-          throw err;
-        }
-      }
-
-      const speciesId = fields.speciesId;
-      if (!speciesId) return reply.code(400).send({ error: "speciesId field is required" });
-      const regionId = fields.regionId || null;
-      if (regionId !== null && !isUuid(regionId))
-        return reply.code(400).send({ error: "regionId must be a region id" });
-      if (!isUuid(speciesId)) return reply.code(400).send({ error: "Unknown species" });
-      if (fields.tripId && !isUuid(fields.tripId)) return reply.code(400).send({ error: "Unknown trip" });
-      if (fields.albumId && !isUuid(fields.albumId)) return reply.code(400).send({ error: "Unknown album" });
-      if (!tmpPath || !fingerprint) return reply.code(400).send({ error: "No file uploaded" });
-      if (!fileExtension) {
-        return reply.code(400).send({ error: spec.unsupported });
-      }
-      const mediaExtension = fileExtension;
-
-      let chosenVolume: ChosenVolume | null = null;
-      if (fields.volumeId) {
-        chosenVolume = isUuid(fields.volumeId)
-          ? await resolveChosenVolumeDestination(request.user!.id, fields.volumeId)
-          : null;
-        if (!chosenVolume) return reply.code(400).send({ error: "That drive isn't connected right now" });
-      }
-
-      let tripBaseDir: string | null = null;
-      let tripId: string | null = null;
-      if (fields.tripId) {
-        const tripRes = await pool.query<{ id: string; destination_folder: string }>(
-          `SELECT id, destination_folder FROM trips WHERE id = $1 AND user_id = $2`,
-          [fields.tripId, request.user!.id],
-        );
-        if (tripRes.rows.length === 0) return reply.code(400).send({ error: "Unknown trip" });
-        tripBaseDir = tripRes.rows[0].destination_folder;
-        tripId = tripRes.rows[0].id;
-      }
-
-      let albumId: string | null = null;
-      if (fields.albumId) {
-        const albumRes = await pool.query<{ id: string }>(`SELECT id FROM albums WHERE id = $1 AND user_id = $2`, [
-          fields.albumId,
-          request.user!.id,
-        ]);
-        if (albumRes.rows.length === 0) return reply.code(400).send({ error: "Unknown album" });
-        albumId = albumRes.rows[0].id;
-      }
-
-      const speciesRes = await pool.query<{ id: string }>(`SELECT id FROM species WHERE id = $1`, [speciesId]);
-      if (speciesRes.rows.length === 0) return reply.code(400).send({ error: "Unknown species" });
-      const species = speciesRes.rows[0];
-
-      let exif: ExtractedExif;
-      let time: CaptureTime | null = null;
-      try {
-        // exiftool reads QuickTime/MP4 metadata too. The capture time is DateTimeOriginal, else the
-        // video's own creation dates (captureTimeFromTags). A video without them or GPS just gets
-        // null takenAt/lat/lon.
-        const tags = await readExifTags(tmpPath);
-        exif = await extractExif(tmpPath, tags);
-        time = captureTimeFromTags(tags);
-      } catch {
-        exif = {
-          takenAt: null,
-          localTakenAt: null,
-          lat: null,
-          lon: null,
-          cameraModel: null,
-          lens: null,
-          focalLengthMm: null,
-          aperture: null,
-          shutter: null,
-          iso: null,
-          rating: null,
-        };
-      }
-
-      const userId = request.user!.id;
-      const locationLabel = fields.locationLabel?.trim() || null;
-
-      // The poster frame, any playback transcode and the copy into the library all happen before
-      // the transaction opens: a transcode can take minutes and must not hold a pool connection.
-      const written: string[] = [];
-      const photoId = randomUUID();
-      written.push(...derivativeFiles(photoId));
-      if (spec.kind === "video") written.push(path.join(APP_DATA_DIR, "video-preview", `${photoId}.mp4`));
-      let derivatives: Awaited<ReturnType<typeof generateVideoDerivatives>>;
-      let finalRef: string | null = null;
-      const fileSize = (await stat(tmpPath)).size;
-      // The library copy is the upload itself, moved (a rename on the same drive); a failed import
-      // moves it back, and the end of the request removes it or keeps a resumable upload.
-      const moveBack = async () => {
-        if (finalRef && existsSync(finalRef))
-          await moveFile(finalRef, tmpPath!).catch(() => rmSync(finalRef!, { force: true }));
-      };
-      // Before the derivatives, so a missing drive fails before any file work.
-      const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume, bytes: fileSize });
-      try {
-        derivatives =
-          spec.kind === "video"
-            ? await generateVideoDerivatives(tmpPath, photoId, proxy?.path ?? null)
-            : { ...(await generateAudioDerivatives(tmpPath, photoId)), previewPath: null };
-        const folder = await speciesFolder(userId, species.id, target.base, {
-          subfolder: spec.subfolder,
-          takenAt: exif.takenAt,
-          wallClock: time?.wallClock,
-          locationLabel,
-          regionId,
-          tripId,
-          allowLocation: !tripBaseDir,
-        });
-        finalRef = await moveIntoLibraryNamed(
-          userId,
-          tmpPath,
-          folder,
-          {
-            facts: {
-              speciesId: species.id,
-              takenAt: exif.takenAt,
-              wallClock: time?.wallClock,
-              locationLabel,
-              regionId,
-              tripId,
-              camera: exif.cameraModel,
-              lens: exif.lens,
-              rating: null,
-            },
-            uploadedName: fileName,
-            time,
-          },
-          mediaExtension,
-        );
-      } catch (err) {
-        removeFiles(written);
-        await moveBack();
-        throw err;
-      }
-      const filedRef = finalRef;
-      const { displayPath, thumbPath, width, height, durationSeconds, previewPath } = derivatives;
-      const volumeTag = target.volume
-        ? { volumeId: target.volume.volumeId, volumeRelativePath: filedRef.slice(target.volume.mountPath.length) }
-        : { volumeId: null, volumeRelativePath: null };
-
-      // Connected inside the try, so a failed connect still moves the file back.
-      let client: PoolClient | undefined;
-      let captureId: string;
-      try {
-        client = await pool.connect();
-        await client.query("BEGIN");
-        await client.query(UPLOAD_TX_TIMEOUTS);
-
-        captureId = await insertCapture(client, {
-          userId,
-          speciesId,
-          fingerprint,
-          exif,
-          tripId,
-          regionId,
-          locationLabel,
-        });
-
-        await client.query(
-          `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height, kind, duration_seconds, preview_path)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [photoId, captureId, displayPath, thumbPath, width, height, spec.kind, durationSeconds, previewPath],
-        );
-
-        await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
-
-        if (spec.kind === "video")
-          await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
-        else await markHeard(client, userId, speciesId);
-
-        await insertOriginal(client, {
-          userId,
-          captureId,
-          kind: spec.kind,
-          ref: filedRef,
-          managed: true,
-          contentHash: fingerprint,
-          fileSize,
-          ...volumeTag,
-          transfers: target.transfers,
-        });
-
-        if (albumId) {
-          await client.query(
-            `INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-            [albumId, captureId],
+        // The video was already sent: as a resumable upload (uploadId), or once to be checked for
+        // species (stagedId). 410 when it's gone, so the app sends the file after all.
+        if (!tmpPath && fields.uploadId) {
+          try {
+            resumable = await claimUploadById(request.user!.id, fields.uploadId);
+          } catch (err) {
+            if (isUploadSourceError(err)) return reply.code(err.statusCode).send({ error: err.message });
+            throw err;
+          }
+          fileExtension = extensionFor(
+            spec,
+            fields.fileType || resumable.mimetype,
+            fields.fileName || resumable.filename,
           );
+          fileName = fields.fileName || resumable.filename;
+          // Moved to a temp name with the right extension (same folder tree, so a rename); moved
+          // back if the import fails.
+          const claimed = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
+          await moveFile(resumable.path, claimed);
+          const original = resumable.path;
+          const finishResumable = resumable.finish;
+          resumable = {
+            ...resumable,
+            path: claimed,
+            finish: async (ok) => {
+              if (!ok && existsSync(claimed)) await moveFile(claimed, original).catch(() => {});
+              await finishResumable(ok);
+            },
+          };
+          tmpPath = claimed;
+          fingerprint = resumable.sha256;
+        } else if (!tmpPath && fields.stagedId) {
+          fileName = fields.fileName || null;
+          fileExtension = extensionFor(spec, fields.fileType || null, fileName);
+          const claimed = path.join(tmpDir, `${randomUUID()}${fileExtension ?? ".upload"}`);
+          if (!(await claimStagedUpload(request.user!.id, fields.stagedId, claimed))) {
+            return reply
+              .code(410)
+              .send({ error: `The checked copy of this ${spec.noun} has expired. Send the file again.` });
+          }
+          tmpPath = claimed;
+          fingerprint = fields.stagedId;
         }
 
-        await client.query("COMMIT");
-      } catch (err) {
-        await client?.query("ROLLBACK").catch(() => {});
-        removeFiles(written);
-        await moveBack();
-        throw err;
+        if (spec.kind === "video" && fields.proxyUploadId) {
+          try {
+            proxy = await claimUploadById(request.user!.id, fields.proxyUploadId);
+          } catch (err) {
+            if (isUploadSourceError(err)) return reply.code(err.statusCode).send({ error: err.message });
+            throw err;
+          }
+        }
+
+        const speciesId = fields.speciesId;
+        if (!speciesId) return reply.code(400).send({ error: "speciesId field is required" });
+        const regionId = fields.regionId || null;
+        if (regionId !== null && !isUuid(regionId))
+          return reply.code(400).send({ error: "regionId must be a region id" });
+        if (!isUuid(speciesId)) return reply.code(400).send({ error: "Unknown species" });
+        if (fields.tripId && !isUuid(fields.tripId)) return reply.code(400).send({ error: "Unknown trip" });
+        if (fields.albumId && !isUuid(fields.albumId)) return reply.code(400).send({ error: "Unknown album" });
+        if (!tmpPath || !fingerprint) return reply.code(400).send({ error: "No file uploaded" });
+        if (!fileExtension) {
+          return reply.code(400).send({ error: spec.unsupported });
+        }
+        const mediaExtension = fileExtension;
+
+        let chosenVolume: ChosenVolume | null = null;
+        if (fields.volumeId) {
+          chosenVolume = isUuid(fields.volumeId)
+            ? await resolveChosenVolumeDestination(request.user!.id, fields.volumeId)
+            : null;
+          if (!chosenVolume) return reply.code(400).send({ error: "That drive isn't connected right now" });
+        }
+
+        let tripBaseDir: string | null = null;
+        let tripId: string | null = null;
+        if (fields.tripId) {
+          const tripRes = await pool.query<{ id: string; destination_folder: string }>(
+            `SELECT id, destination_folder FROM trips WHERE id = $1 AND user_id = $2`,
+            [fields.tripId, request.user!.id],
+          );
+          if (tripRes.rows.length === 0) return reply.code(400).send({ error: "Unknown trip" });
+          tripBaseDir = tripRes.rows[0].destination_folder;
+          tripId = tripRes.rows[0].id;
+        }
+
+        let albumId: string | null = null;
+        if (fields.albumId) {
+          const albumRes = await pool.query<{ id: string }>(`SELECT id FROM albums WHERE id = $1 AND user_id = $2`, [
+            fields.albumId,
+            request.user!.id,
+          ]);
+          if (albumRes.rows.length === 0) return reply.code(400).send({ error: "Unknown album" });
+          albumId = albumRes.rows[0].id;
+        }
+
+        const speciesRes = await pool.query<{ id: string }>(`SELECT id FROM species WHERE id = $1`, [speciesId]);
+        if (speciesRes.rows.length === 0) return reply.code(400).send({ error: "Unknown species" });
+        const species = speciesRes.rows[0];
+
+        let exif: ExtractedExif;
+        let time: CaptureTime | null = null;
+        try {
+          // exiftool reads QuickTime/MP4 metadata too. The capture time is DateTimeOriginal, else the
+          // video's own creation dates (captureTimeFromTags). A video without them or GPS just gets
+          // null takenAt/lat/lon.
+          const tags = await readExifTags(tmpPath);
+          exif = await extractExif(tmpPath, tags);
+          time = captureTimeFromTags(tags);
+        } catch {
+          exif = {
+            takenAt: null,
+            localTakenAt: null,
+            lat: null,
+            lon: null,
+            cameraModel: null,
+            lens: null,
+            focalLengthMm: null,
+            aperture: null,
+            shutter: null,
+            iso: null,
+            rating: null,
+          };
+        }
+
+        const userId = request.user!.id;
+        const locationLabel = fields.locationLabel?.trim() || null;
+
+        // The poster frame, any playback transcode and the copy into the library all happen before
+        // the transaction opens: a transcode can take minutes and must not hold a pool connection.
+        const written: string[] = [];
+        const photoId = randomUUID();
+        written.push(...derivativeFiles(photoId));
+        if (spec.kind === "video") written.push(path.join(APP_DATA_DIR, "video-preview", `${photoId}.mp4`));
+        let derivatives: Awaited<ReturnType<typeof generateVideoDerivatives>>;
+        let finalRef: string | null = null;
+        const fileSize = (await stat(tmpPath)).size;
+        // The library copy is the upload itself, moved (a rename on the same drive); a failed import
+        // moves it back, and the end of the request removes it or keeps a resumable upload.
+        const moveBack = async () => {
+          if (finalRef && existsSync(finalRef))
+            await moveFile(finalRef, tmpPath!).catch(() => rmSync(finalRef!, { force: true }));
+        };
+        // Before the derivatives, so a missing drive fails before any file work.
+        const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume, bytes: fileSize });
+        try {
+          derivatives =
+            spec.kind === "video"
+              ? await generateVideoDerivatives(tmpPath, photoId, proxy?.path ?? null)
+              : { ...(await generateAudioDerivatives(tmpPath, photoId)), previewPath: null };
+          const folder = await speciesFolder(userId, species.id, target.base, {
+            subfolder: spec.subfolder,
+            takenAt: exif.takenAt,
+            wallClock: time?.wallClock,
+            locationLabel,
+            regionId,
+            tripId,
+            allowLocation: !tripBaseDir,
+          });
+          finalRef = await moveIntoLibraryNamed(
+            userId,
+            tmpPath,
+            folder,
+            {
+              facts: {
+                speciesId: species.id,
+                takenAt: exif.takenAt,
+                wallClock: time?.wallClock,
+                locationLabel,
+                regionId,
+                tripId,
+                camera: exif.cameraModel,
+                lens: exif.lens,
+                rating: null,
+              },
+              uploadedName: fileName,
+              time,
+            },
+            mediaExtension,
+          );
+        } catch (err) {
+          removeFiles(written);
+          await moveBack();
+          throw err;
+        }
+        const filedRef = finalRef;
+        const { displayPath, thumbPath, width, height, durationSeconds, previewPath } = derivatives;
+        const volumeTag = target.volume
+          ? { volumeId: target.volume.volumeId, volumeRelativePath: filedRef.slice(target.volume.mountPath.length) }
+          : { volumeId: null, volumeRelativePath: null };
+
+        // Connected inside the try, so a failed connect still moves the file back.
+        let client: PoolClient | undefined;
+        let captureId: string;
+        try {
+          client = await pool.connect();
+          await client.query("BEGIN");
+          await client.query(UPLOAD_TX_TIMEOUTS);
+
+          captureId = await insertCapture(client, {
+            userId,
+            speciesId,
+            fingerprint,
+            exif,
+            tripId,
+            regionId,
+            locationLabel,
+          });
+
+          await client.query(
+            `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height, kind, duration_seconds, preview_path)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [photoId, captureId, displayPath, thumbPath, width, height, spec.kind, durationSeconds, previewPath],
+          );
+
+          await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+
+          if (spec.kind === "video")
+            await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
+          else await markHeard(client, userId, speciesId);
+
+          await insertOriginal(client, {
+            userId,
+            captureId,
+            kind: spec.kind,
+            ref: filedRef,
+            managed: true,
+            contentHash: fingerprint,
+            fileSize,
+            ...volumeTag,
+            transfers: target.transfers,
+          });
+
+          if (albumId) {
+            await client.query(
+              `INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+              [albumId, captureId],
+            );
+          }
+
+          await client.query("COMMIT");
+        } catch (err) {
+          await client?.query("ROLLBACK").catch(() => {});
+          removeFiles(written);
+          await moveBack();
+          throw err;
+        } finally {
+          client?.release();
+        }
+        // This photo may just have become the species' cover: frame the card on the animal.
+        if (spec.kind === "video") ensureDefaultCardCropLater(userId, speciesId);
+        ok = true;
+        return reply.code(201).send({ captureId, photoId });
       } finally {
-        client?.release();
+        if (proxy) await proxy.finish(ok).catch(() => {});
+        if (resumable) await resumable.finish(ok).catch(() => {});
+        else if (tmpPath) rmSync(tmpPath, { force: true });
       }
-      // This photo may just have become the species' cover: frame the card on the animal.
-      if (spec.kind === "video") ensureDefaultCardCropLater(userId, speciesId);
-      return reply.code(201).send({ captureId, photoId });
     },
   );
 }

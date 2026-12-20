@@ -88,7 +88,10 @@ export async function moveIntoLibrary(source: string, dir: string, filename: str
       if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
       throw err;
     }
-    await removeOriginal(source);
+    // As above: the copy is in the library, so a source that won't go stays behind.
+    await removeOriginal(source).catch((err) =>
+      log.warn({ err, source }, "Couldn't remove an imported file's upload copy"),
+    );
     return candidate;
   }
   throw new Error(`Couldn't find a free file name for ${filename} in ${dir}`);

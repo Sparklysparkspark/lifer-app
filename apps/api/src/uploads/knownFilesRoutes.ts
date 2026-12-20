@@ -423,7 +423,11 @@ export async function knownFilesRoutes(fastify: FastifyInstance): Promise<void> 
       const file = request.body.path;
       if (!(await isAllowedSource(request.user!.id, file)))
         return reply.code(403).send({ error: "Not a photo in a folder you imported from" });
-      const uploadId = await stageLocalFile(request.user!.id, file, path.basename(file)).catch(() => null);
+      // Only a vanished file is a 404; a full disk goes on to the 507 handler.
+      const uploadId = await stageLocalFile(request.user!.id, file, path.basename(file)).catch((err) => {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw err;
+      });
       if (!uploadId) return reply.code(404).send({ error: "That file isn't there any more" });
       return { uploadId };
     },
