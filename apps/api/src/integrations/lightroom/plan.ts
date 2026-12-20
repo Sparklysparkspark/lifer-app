@@ -47,6 +47,9 @@ export interface Preview {
   addFolders: string[];
   /** Left out by a folder import as not wildlife. */
   noWildlife: number;
+  /** Set aside by a folder import, waiting on the Review page for a species. */
+  needSpecies: number;
+  needSpeciesFolders: string[];
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
   /** What the catalogue holds across every photo in scope, in Lifer or not: photos with each mark. */
@@ -172,6 +175,8 @@ export function buildPreview(cs: ChangeSet): Preview {
     notInLifer: cs.notInLifer.length,
     addFolders: cs.addFolders,
     noWildlife: cs.noWildlife,
+    needSpecies: cs.needSpecies,
+    needSpeciesFolders: cs.needSpeciesFolders,
     groups: [
       row("ratings", ratings),
       row("flags", flags),

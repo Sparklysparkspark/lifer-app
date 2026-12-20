@@ -16,9 +16,15 @@ banner.
 - Bird family folders can be numbered by the page each family starts on in the National Geographic
   Field Guide to the Birds of North America (7th edition), like 68 Grebes. Lifer also recognises
   folders already numbered this way and gives new families their real page.
+- Find folder… on a Lightroom Classic catalogue folder Lifer can't find (another drive letter, or a
+  catalogue from another computer): pick where it is now, and Lifer reads its photos from there.
 
 ### Fixed
 
+- Importing a Lightroom Classic catalogue no longer seems to do nothing when Lifer can't tell
+  photos' species from their folders or keywords. A notice and the catalogue page say how many
+  need a species, and Match species opens them on the Import page to confirm, instead of offering
+  to import them again.
 - Arrow keys and letters work in right-click menus, and no longer reach the page behind an open menu.
 
 - Showing another version of a photo, such as an edit, now updates search and matching to that

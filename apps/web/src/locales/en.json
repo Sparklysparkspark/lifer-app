@@ -2371,7 +2371,9 @@
       "importStarted": "Importing your photos where they are. You can keep going meanwhile.",
       "importFailed": "Couldn't start importing your photos.",
       "lightroom": "Yes, in Lightroom Classic",
-      "addingMarks": "Adding your Lightroom ratings, flags, keywords and collections"
+      "addingMarks": "Adding your Lightroom ratings, flags, keywords and collections",
+      "needSpecies": "{count, plural, one {# photo needs} other {# photos need}} a species before {count, plural, one {it joins} other {they join}} your library. Lifer couldn't tell from {count, plural, one {its folder or keywords} other {their folders or keywords}}.",
+      "matchSpecies": "Match species"
     }
   },
   "speciesLists": {
@@ -2686,6 +2688,13 @@
     "undone": "The import was undone.",
     "undoFailed": "Couldn't undo the import",
     "noWildlife": "{count, plural, one {# photo was} other {# photos were}} left out for showing no wildlife. <a>See them</a>",
+    "needSpecies": {
+      "title": "Waiting for a species",
+      "label": "{count, plural, one {# photo needs} other {# photos need}} a species",
+      "description": "Lifer couldn't tell what {count, plural, one {it shows} other {they show}} from {count, plural, one {its folder or keywords} other {their folders or keywords}}. On the Import page, each gets a suggestion to confirm.",
+      "button": "Match species",
+      "failed": "Couldn't open these photos for matching"
+    },
     "inBoth": {
       "title": "In both Lifer and Lightroom",
       "photos": "{count, plural, one {# photo} other {# photos}}",
@@ -2770,7 +2779,9 @@
       "marksFollow": "Marks are added once the photos are in. You can leave this page.",
       "importing": "Importing. The marks are added once the photos are in.",
       "button": "{count, plural, one {Import # photo} other {Import # photos}}",
-      "failed": "Couldn't start the import"
+      "failed": "Couldn't start the import",
+      "find": "Find folder…",
+      "findFailed": "Couldn't use that folder"
     },
     "plugin": {
       "title": "Lightroom plugin",

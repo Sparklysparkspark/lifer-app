@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
 import { api, type ApiResponse } from "../api/client";
 import { SETUP_IMPORT_STARTED, followSetupImport, followingSetupImport } from "../lib/setupImport";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import { useJobPoll } from "../hooks/useJobPoll";
+import { useToast } from "../hooks/useToast";
 import JobProgress from "./JobProgress";
 
 type InPlaceStatus = ApiResponse<"/library/import-in-place/status">;
 
 /** Setup's folders importing where they are, on every page (positioned by StatusTray): waiting
- *  for the species lists, then the import's progress. Gone once they're all in. */
+ *  for the species lists, then the import's progress. Once they're all in, photos it couldn't name
+ *  are pointed out, since they wait on the Review page rather than showing in the Gallery. */
 export default function SetupImportTray() {
   const { t } = useTranslation();
   const [on, setOn] = useState(followingSetupImport);
@@ -18,6 +21,8 @@ export default function SetupImportTray() {
   // A Lightroom catalogue's marks, applied once its photos are in (desktop only).
   const desktop = useDeploymentMode(false) === "desktop";
   const [marks, setMarks] = useState(false);
+  const toast = useToast();
+  const navigate = useNavigate();
   useEffect(() => {
     const start = () => setOn(true);
     window.addEventListener(SETUP_IMPORT_STARTED, start);
@@ -38,6 +43,15 @@ export default function SetupImportTray() {
           if (s.queued === 0 && !s.scanning && !waiting) {
             followSetupImport(false);
             setOn(false);
+            void api.get("/library/set-aside").then(
+              ({ total }) =>
+                total > 0 &&
+                toast.show(t("onboarding.photos.needSpecies", { count: total }), {
+                  durationMs: null,
+                  actions: [{ label: t("onboarding.photos.matchSpecies"), onClick: () => navigate("/review") }],
+                }),
+              () => {},
+            );
           }
         })
         .catch(() => {});
@@ -47,7 +61,7 @@ export default function SetupImportTray() {
       live = false;
       clearInterval(timer);
     };
-  }, [on, desktop]);
+  }, [on, desktop, t, toast, navigate]);
   const scan = useJobPoll<JobStatus<{ imported?: number }>>(on && state?.scanning ? "/library/reimport/status" : null);
   if (!on || !state) return null;
   return (
@@ -63,7 +77,9 @@ export default function SetupImportTray() {
           {t(
             marks && state.queued === 0 && !state.scanning
               ? "onboarding.photos.addingMarks"
-              : "onboarding.photos.importWaiting",
+              : state.waitingForSpecies
+                ? "onboarding.photos.importWaiting"
+                : "onboarding.photos.importing",
           )}
         </p>
       )}

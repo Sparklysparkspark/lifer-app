@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
 import { api } from "../../api/client";
 import Button from "../../components/Button";
@@ -15,6 +15,7 @@ import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber, metaLine } from "../../lib/format";
+import { pickFolderNative } from "../../lib/pickFolderNative";
 import { showSetupImport } from "../../lib/setupImport";
 import { SettingRow, SettingsGroup } from "../settings/shared";
 import { OPEN_LEFT_OUT } from "../settings/SetAsideReview";
@@ -40,6 +41,8 @@ interface Preview {
   /** Of addFolders, those on a drive that isn't connected. */
   offlineFolders: string[];
   noWildlife: number;
+  needSpecies: number;
+  needSpeciesFolders: string[];
   groups: GroupPreview[];
   unmapped: { kind: string; name: string; reason: string }[];
   leftOut: { labels: number; captions: number };
@@ -71,6 +74,8 @@ export default function LightroomImport() {
   const [off, setOff] = useState<ReadonlySet<Group>>(new Set());
   const [lightroomWins, setLightroomWins] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const [matching, setMatching] = useState(false);
   const [undone, setUndone] = useState(false);
   const [undoing, setUndoing] = useState(false);
   // What "Undo import" would undo; kept on disk, so it is still there after a restart.
@@ -208,6 +213,38 @@ export default function LightroomImport() {
     }
   }
 
+  // Photos a folder import couldn't name: their folders import again from the Import page, where
+  // each new photo is a row with Lifer's suggestion to confirm. Photos already in Lifer are skipped.
+  async function matchSpecies() {
+    if (!preview) return;
+    setMatching(true);
+    setError(null);
+    try {
+      for (const folder of preview.needSpeciesFolders)
+        await api.post("/imports/jobs/folder", { path: folder, regionId: null, scope: "import" });
+      navigate("/import");
+    } catch (err) {
+      setError(errorMessage(err, t("lightroom.needSpecies.failed")));
+      setMatching(false);
+    }
+  }
+
+  // A folder that isn't where the catalogue says (another drive letter, another computer): picked
+  // where it is now, remembered for this catalogue, and the catalogue read again.
+  async function findFolder(from: string) {
+    if (!path || !preview) return;
+    const to = await pickFolderNative();
+    if (!to) return;
+    setError(null);
+    try {
+      await api.post("/lightroom/moved-folder", { path, from, to });
+      setStale(preview);
+      void read.start("/lightroom/preview", { path });
+    } catch (err) {
+      setError(errorMessage(err, t("lightroom.bring.findFailed")));
+    }
+  }
+
   async function undo() {
     setUndoing(true);
     try {
@@ -333,6 +370,20 @@ export default function LightroomImport() {
           </SettingsGroup>
         )}
 
+        {preview && preview.needSpecies > 0 && (
+          <SettingsGroup title={t("lightroom.needSpecies.title")}>
+            <SettingRow
+              label={t("lightroom.needSpecies.label", { count: preview.needSpecies })}
+              description={t("lightroom.needSpecies.description", { count: preview.needSpecies })}
+              control={
+                <Button onClick={() => void matchSpecies()} loading={matching} disabled={busy || reading}>
+                  {t("lightroom.needSpecies.button")}
+                </Button>
+              }
+            />
+          </SettingsGroup>
+        )}
+
         {preview && preview.notInLifer > 0 && (
           <>
             <SettingsGroup title={t("lightroom.bring.title")}>
@@ -356,6 +407,13 @@ export default function LightroomImport() {
                 <FolderList
                   label={t("lightroom.bring.folders", { count: preview.addFolders.length })}
                   folders={preview.addFolders.map((f) => ({ path: f, available: !offline.has(f) }))}
+                  renderControl={(f) =>
+                    f.available === false && (
+                      <Button size="sm" variant="secondary" onClick={() => void findFolder(f.path)} disabled={busy}>
+                        {t("lightroom.bring.find")}
+                      </Button>
+                    )
+                  }
                 />
               </SettingRow>
             </SettingsGroup>

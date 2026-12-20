@@ -84,6 +84,10 @@ export interface ChangeSet {
   addFolders: string[];
   /** Lightroom photos a folder import left out because they show no wildlife. */
   noWildlife: number;
+  /** Lightroom photos a folder import couldn't name, waiting on the Review page for a species. */
+  needSpecies: number;
+  /** The folders holding them, to import them from with a species picked for each. */
+  needSpeciesFolders: string[];
   /** Photos in the catalogue (or its scope), virtual copies left out. */
   total: number;
 }

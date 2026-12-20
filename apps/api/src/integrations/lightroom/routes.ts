@@ -17,7 +17,7 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { readCatalog, readCatalogTree } from "./catalog.js";
+import { readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { ChangeSet, Scope } from "./types.js";
@@ -174,6 +174,35 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   app.get("/lightroom/preview", { ...guard, schema: { response: replies(Job) } }, async () => readJob.status);
+
+  app.post(
+    "/lightroom/moved-folder",
+    {
+      ...guard,
+      schema: {
+        description:
+          "A catalogue folder that isn't where the catalogue says (another drive letter, another computer): where it is now, remembered for this catalogue. Read the catalogue again to see its photos",
+        body: Type.Object(
+          {
+            path: Type.String({ minLength: 1 }),
+            from: Type.String({ minLength: 1, maxLength: 4096, description: "The folder as the catalogue has it" }),
+            to: Type.String({ minLength: 1, maxLength: 4096, description: "Where it is now" }),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const file = catalogPath(request.body.path);
+      if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
+      if (!path.isAbsolute(request.body.to)) return reply.code(400).send({ error: "Pick a folder" });
+      const to = assertAllowedPath(request.body.to);
+      if (!(await isFolder(to))) return reply.code(400).send({ error: "That folder isn't there" });
+      await saveMovedFolder(request.user!.id, file, request.body.from, to);
+      return { ok: true };
+    },
+  );
 
   app.post(
     "/lightroom/apply",

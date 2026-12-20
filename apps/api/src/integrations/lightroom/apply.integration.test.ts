@@ -97,6 +97,8 @@ describe.skipIf(!url)("applyChangeSet", () => {
       notInLifer: [],
       addFolders: [],
       noWildlife: 0,
+      needSpecies: 0,
+      needSpeciesFolders: [],
       total: 2,
     };
     const result = await mod.applyChangeSet(ctx, USER, cs, new Set(ALL), false);
@@ -122,6 +124,8 @@ describe.skipIf(!url)("applyChangeSet", () => {
       notInLifer: [],
       addFolders: [],
       noWildlife: 0,
+      needSpecies: 0,
+      needSpeciesFolders: [],
       total: 1,
     };
     await mod.applyChangeSet(ctx, USER, cs, new Set<Group>(["ratings"]), true);

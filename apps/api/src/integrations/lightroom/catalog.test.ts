@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { foldersToAdd } from "./catalog.js";
+import { foldersToAdd, relocate } from "./catalog.js";
 
 const n = (p: string) => path.normalize(p);
 
@@ -15,5 +15,18 @@ describe("foldersToAdd", () => {
     const started = performance.now();
     foldersToAdd(["/a/1.cr3"], [hostile, "/b///"]);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("relocate", () => {
+  it("swaps a moved folder for where it is now, a Windows drive's on a Mac too, and leaves others be", () => {
+    const moved = { "E:/Lifer Test Catalog": "/Users/me/Downloads/Lifer Test Catalog" };
+    expect(relocate(moved, "E:/Lifer Test Catalog/Photos/_5II6270.CR3")).toBe(
+      path.join("/Users/me/Downloads/Lifer Test Catalog", "Photos", "_5II6270.CR3"),
+    );
+    expect(relocate(moved, "e:\\lifer test catalog\\Photos")).toBe(
+      path.join("/Users/me/Downloads/Lifer Test Catalog", "Photos"),
+    );
+    expect(relocate(moved, "E:/Lifer Test Catalog 2/x.CR3")).toBe("E:/Lifer Test Catalog 2/x.CR3");
   });
 });

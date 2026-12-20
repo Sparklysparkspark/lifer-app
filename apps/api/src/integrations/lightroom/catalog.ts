@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { pool } from "@lifer/core/db.js";
+import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
 import { mapSmartRules } from "./smartRules.js";
@@ -253,12 +254,14 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
 // A file's folder and stem: a RAW and its edited JPEG share one.
 const stemKey = (p: string) => pathKey(path.join(path.dirname(p), stemOf(path.basename(p))));
 
-async function leftOutStems(userId: string): Promise<Set<string>> {
-  const res = await pool.query<{ path: string }>(
-    `SELECT path FROM set_aside_files WHERE user_id = $1 AND status IN ('not_wildlife', 'maybe_wildlife')`,
+/** Photos a folder import set aside, by stem: true for those left out as not wildlife, false for
+ *  those waiting for a species on the Review page. */
+async function setAsideStems(userId: string): Promise<Map<string, boolean>> {
+  const res = await pool.query<{ path: string; status: string }>(
+    `SELECT path, status FROM set_aside_files WHERE user_id = $1`,
     [userId],
   );
-  return new Set(res.rows.map((r) => stemKey(r.path)));
+  return new Map(res.rows.map((r) => [stemKey(r.path), r.status === "not_wildlife" || r.status === "maybe_wildlife"]));
 }
 
 interface Collection {
@@ -436,11 +439,31 @@ export function foldersToAdd(files: string[], chosen: string[]): string[] {
   return kept;
 }
 
+// Catalogue folders the person found elsewhere ("Find folder"), per catalogue: the folder as the
+// catalogue has it, to where it is now. Lightroom's own "Find missing folder", kept in Lifer.
+const movedKey = (userId: string, file: string) => `lightroom_moved:${userId}:${file.toLowerCase()}`;
+
+export async function saveMovedFolder(userId: string, file: string, from: string, to: string): Promise<void> {
+  const moved = (await getInstallSetting<Record<string, string>>(pool, movedKey(userId, file))) ?? {};
+  await setInstallSetting(pool, movedKey(userId, file), { ...moved, [from]: to });
+}
+
+/** `p` with a moved folder it's in swapped for where that folder is now. */
+export function relocate(moved: Record<string, string>, p: string): string {
+  for (const [from, to] of Object.entries(moved)) {
+    if (!within(from, p)) continue;
+    const rest = p.replace(/\\/g, "/").slice(from.replace(/[\\/]+$/, "").length);
+    return path.join(to, ...rest.split("/").filter(Boolean));
+  }
+  return p;
+}
+
 /** Reads the catalogue at `file` and works out what it would change for this user's Lifer library,
  *  for the photos in `scope` only (the whole catalogue when it chooses nothing). */
 export async function readCatalog(file: string, userId: string, scope?: Scope | null): Promise<ChangeSet> {
   const { db, cleanup } = await openReadOnly(file);
   try {
+    const moved = (await getInstallSetting<Record<string, string>>(pool, movedKey(userId, file))) ?? {};
     const lifer = await liferIndex(userId);
     const scoped = scope && (scope.folders.length > 0 || scope.collections.length > 0) ? scope : null;
     const loaded = await loadCollections(db);
@@ -509,7 +532,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     )) {
       if (scoped && !fromCollections.has(row.id) && !inFolders(`${row.absolutePath ?? ""}${row.pathFromRoot ?? ""}`))
         continue;
-      const filePath = imagePath(row);
+      const filePath = relocate(moved, imagePath(row));
       const found = matchOf(lifer, filePath, row.captureTime, choices);
       const match = found?.lifer;
       if (!found) notInLifer.push(filePath);
@@ -547,15 +570,19 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     }
 
     // Unscoped, each photo imports from its Lightroom root folder, so a deep tree is one import.
-    const roots =
+    const roots = (
       scoped?.folders ??
       (db.prepare(`SELECT absolutePath FROM AgLibraryRootFolder`).all() as { absolutePath: string | null }[]).flatMap(
         (r) => (r.absolutePath ? [r.absolutePath] : []),
-      );
+      )
+    ).map((r) => relocate(moved, r));
     const { albums, unmapped } = mapCollections(loaded, byImage, scoped !== null);
-    // Photos a folder import left out as not wildlife, and their RAWs, aren't waiting to be added.
-    const leftOut = await leftOutStems(userId);
-    const waiting = notInLifer.filter((p) => !leftOut.has(stemKey(p)));
+    // Photos a folder import set aside, and their RAWs, aren't waiting to be added: they're left out
+    // as not wildlife, or wait on the Review page for a species.
+    const setAside = await setAsideStems(userId);
+    const waiting = notInLifer.filter((p) => !setAside.has(stemKey(p)));
+    const leftOut = notInLifer.filter((p) => setAside.get(stemKey(p)) === true).length;
+    const needSpecies = notInLifer.filter((p) => setAside.get(stemKey(p)) === false);
     return {
       photos,
       inBoth,
@@ -563,7 +590,9 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
       unmapped,
       notInLifer: waiting,
       addFolders: foldersToAdd(waiting, roots),
-      noWildlife: notInLifer.length - waiting.length,
+      noWildlife: leftOut,
+      needSpecies: needSpecies.length,
+      needSpeciesFolders: foldersToAdd(needSpecies, roots),
       total: photos.length,
     };
   } finally {

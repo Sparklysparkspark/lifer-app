@@ -178,3 +178,55 @@ test("onboarding offers a Lightroom Classic catalogue", async ({ page }) => {
   const entry = /Lightroom Classic catalogue/;
   await expect(page.getByRole("button", { name: entry }).or(page.getByRole("link", { name: entry }))).toBeVisible();
 });
+
+// A catalogue with no species folders or keywords: the folder import can't name its photos, so they
+// wait for a species, and the page says so and opens them on the Import page to match.
+test("a catalogue's photos Lifer can't name are pointed out and matched on the Import page", async ({ page }) => {
+  test.setTimeout(180_000);
+  const folder = path.join(dir, "elsewhere", "Photos");
+  mkdirSync(folder, { recursive: true });
+  for (const [i, name] of ["lr-new-1.jpg", "lr-new-2.jpg"].entries())
+    await makeCameraJpeg(path.join(folder, name), { taken: TAKEN.exif, tint: 90 + i * 40 });
+  // E2E_LRCAT: a real catalogue instead, its root folder already pointing at its photos.
+  const real = process.env.E2E_LRCAT;
+  catalogue = real ?? path.join(dir, "elsewhere", "New.lrcat");
+  if (!real) {
+    const lr = new DatabaseSync(catalogue);
+    lr.exec(SCHEMA);
+    lr.prepare("INSERT INTO AgLibraryRootFolder VALUES (1, ?, 'elsewhere')").run(path.dirname(folder) + path.sep);
+    lr.exec(`
+      INSERT INTO AgLibraryFolder VALUES (1, 'Photos/', 1);
+      INSERT INTO AgLibraryFile VALUES (1, 'lr-new-1', 'jpg', 1), (2, 'lr-new-2', 'jpg', 1);
+      INSERT INTO Adobe_images VALUES (1, 3, 0, NULL, '${TAKEN.lightroom}', 1, NULL),
+                                      (2, NULL, 0, NULL, '${TAKEN.lightroom}', 2, NULL);
+    `);
+    lr.close();
+  }
+  const count = real ? Number(process.env.E2E_LRCAT_PHOTOS) : 2;
+  const photos = `${count} photo${count === 1 ? "" : "s"}`;
+  await stubShell(page);
+
+  await page.goto("/import/lightroom");
+  await page.getByRole("button", { name: /^Choose (catalogue|another)$/ }).click();
+  await page.getByRole("button", { name: `Import ${photos}` }).click();
+  // Once in, the photos it couldn't name are pointed out rather than left to vanish.
+  const notice = page.getByText(`${photos} need a species before they join your library.`, { exact: false });
+  await notice.waitFor({ timeout: 120_000 });
+  await expect(
+    page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: "Match species" }),
+  ).toBeVisible();
+
+  // The catalogue no longer offers them for import, it offers to match them.
+  await page.goto("/import/lightroom");
+  await page.getByRole("button", { name: /^Choose (catalogue|another)$/ }).click();
+  await page.getByText(`${photos} need a species`, { exact: true }).waitFor({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Import \d+ photos?$/ })).toHaveCount(0);
+  await page.getByRole("main").getByRole("button", { name: "Match species" }).click();
+
+  await expect(page).toHaveURL(/\/import$/);
+  // Each a row to confirm, as a folder picked here would give.
+  await page.getByText(`${count} files`, { exact: true }).waitFor({ timeout: 60_000 });
+  const names = real ? [] : ["lr-new-1.jpg", "lr-new-2.jpg"];
+  for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await page.screenshot({ path: "test-results/lightroom-match-species.png", fullPage: true });
+});

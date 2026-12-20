@@ -72,6 +72,7 @@ describe.skipIf(!url)("readCatalog", () => {
   let db: pg.Pool;
   let dir: string;
   let readCatalog: typeof import("./catalog.js").readCatalog;
+  let saveMovedFolder: typeof import("./catalog.js").saveMovedFolder;
   let readCatalogTree: typeof import("./catalog.js").readCatalogTree;
   let app: FastifyInstance;
   let capture1: string;
@@ -112,7 +113,7 @@ describe.skipIf(!url)("readCatalog", () => {
     process.env.SINGLE_USER_MODE = "1";
     dir = mkdtempSync(path.join(tmpdir(), "lifer-lrcat-test-"));
     db = new pg.Pool({ connectionString: url });
-    ({ readCatalog, readCatalogTree } = await import("./catalog.js"));
+    ({ readCatalog, readCatalogTree, saveMovedFolder } = await import("./catalog.js"));
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
     await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_scope:${USER}:%`]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
@@ -215,6 +216,41 @@ describe.skipIf(!url)("readCatalog", () => {
       const set = await readCatalog(file, USER);
       expect(set.notInLifer).toEqual([]);
       expect(set.noWildlife).toBe(1);
+    } finally {
+      await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+    }
+  });
+
+  it("reads a folder the person found elsewhere from where it is now", async () => {
+    const file = path.join(dir, "moved.lrcat");
+    build(file);
+    const now = path.join(dir, "found-again");
+    try {
+      await saveMovedFolder(USER, file, path.normalize("/photos/"), now);
+      const set = await readCatalog(file, USER);
+      expect(set.notInLifer.length).toBeGreaterThan(0);
+      for (const p of set.notInLifer) expect(p.startsWith(now + path.sep)).toBe(true);
+      for (const p of set.notInLifer) expect(path.relative(now, p)).toMatch(/^2024[\\/]pond[\\/]IMG_000\d\.CR3$/);
+      expect(set.addFolders).toEqual([now]);
+    } finally {
+      await db.query(`DELETE FROM install_settings WHERE key LIKE 'lightroom_moved:%'`);
+    }
+  });
+
+  it("counts a photo a folder import couldn't name apart, so it isn't offered for import again", async () => {
+    const file = path.join(dir, "need-species.lrcat");
+    build(file);
+    await db.query(
+      `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
+       VALUES ($1, $2, '/photos', 'h', 'unrecognized', false, true, 'skip', 2)`,
+      [USER, path.normalize("/photos/2024/pond/IMG_0003.jpg")],
+    );
+    try {
+      const set = await readCatalog(file, USER);
+      expect(set.notInLifer).toEqual([]);
+      expect(set.noWildlife).toBe(0);
+      expect(set.needSpecies).toBe(1);
+      expect(set.needSpeciesFolders).toEqual([path.normalize("/photos")]);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
     }

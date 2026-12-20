@@ -25,6 +25,8 @@ const set = (photos: PhotoChange[], over: Partial<ChangeSet> = {}): ChangeSet =>
   notInLifer: [],
   addFolders: [],
   noWildlife: 0,
+  needSpecies: 0,
+  needSpeciesFolders: [],
   total: photos.length,
   ...over,
 });

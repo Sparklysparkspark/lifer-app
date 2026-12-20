@@ -1069,6 +1069,13 @@
     "done": "Shown after the import. {photos} is a count formatted with digit grouping; {albums} a count.",
     "undo": "Button that reverses the whole Lightroom import.",
     "noWildlife": "Lightroom catalogue import: photos in the catalogue a folder import left out because they show no wildlife. <a> wraps a link to that list.",
+    "needSpecies": {
+      "title": "Lightroom catalogue import: heading over photos in the catalogue Lifer couldn't name a species for (no species folder or keyword Lifer knows).",
+      "label": "Row label in that section: how many photos need a species picked.",
+      "description": "Row description: why, and what the button does (opens them on the Import page as photos to confirm, each with a suggested species).",
+      "button": "Button: opens those photos on the Import page to pick or confirm each one's species.",
+      "failed": "Error when those photos couldn't be opened for matching."
+    },
     "scope": {
       "title": "Heading: which of the Lightroom catalogue's photos the import looks at.",
       "folders": "Part of a summary line, like \"3 folders, 3,775 photos\".",
@@ -1097,7 +1104,9 @@
       "marksFollow": "Description under the import row: the marks are added by themselves after the photos import, which runs in the background.",
       "importing": "Description under the import row while the import runs in the background.",
       "button": "Button that imports the catalogue's photos Lifer doesn't have yet.",
-      "failed": "Error when the import couldn't be started for an unknown reason."
+      "failed": "Error when the import couldn't be started for an unknown reason.",
+      "find": "Button beside a catalogue folder that isn't where the catalogue says (another drive or computer): pick where it is now, as Lightroom's Find Missing Folder does.",
+      "findFailed": "Error when the picked folder couldn't be used for that catalogue folder."
     },
     "plugin": {
       "title": "Heading of the group holding the Lightroom Classic plugin install row.",
@@ -2051,7 +2060,9 @@
     },
     "photos": {
       "lightroom": "Third answer to 'Do you already have wildlife photos?' in setup: yes, and they're in Lightroom Classic. Opens the catalogue import.",
-      "addingMarks": "Status tray line after a Lightroom catalogue's photos imported, while their ratings, flags, keywords and collections are added."
+      "addingMarks": "Status tray line after a Lightroom catalogue's photos imported, while their ratings, flags, keywords and collections are added.",
+      "needSpecies": "Notice once photos imported where they are (setup's folders or a Lightroom catalogue): this many photos had no species folder or keyword Lifer knows, so they wait on the Review page instead of the Gallery.",
+      "matchSpecies": "Button on that notice: opens the Review page, where each photo gets a suggested species to confirm."
     }
   },
   "movedPhotos": {

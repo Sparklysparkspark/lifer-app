@@ -20521,6 +20521,57 @@
         }
       }
     },
+    "/lightroom/moved-folder": {
+      "post": {
+        "summary": "POST /lightroom/moved-folder",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path", "from", "to"],
+                "properties": {
+                  "path": { "type": "string", "minLength": 1 },
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "description": "The folder as the catalogue has it"
+                  },
+                  "to": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "Where it is now" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/lightroom/plugin": {
       "get": {
         "summary": "GET /lightroom/plugin",
