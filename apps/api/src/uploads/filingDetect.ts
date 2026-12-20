@@ -106,7 +106,8 @@ export async function catalogNameLookup(): Promise<NameLookup> {
 }
 
 // Folders that never hold someone's own filing: system, NAS and catalog-preview folders.
-const SKIP_DIR = /^(\.|@eaDir$|#recycle$|\$RECYCLE\.BIN$|System Volume Information$|.*\.(lrdata|photoslibrary)$)/i;
+export const SKIP_DIR =
+  /^(\.|@eaDir$|#recycle$|\$RECYCLE\.BIN$|System Volume Information$|.*\.(lrdata|photoslibrary)$)/i;
 const MEDIA =
   /\.(cr2|cr3|crw|nef|nrw|arw|sr2|raf|rw2|orf|ori|pef|srw|x3f|rwl|mrw|erf|3fr|iiq|dng|mp4|mov|m4v|avi|mts|m2ts|mkv|jpe?g|tiff?|psd|psb|heic|heif|png|webp|avif)$/i;
 

@@ -13,6 +13,7 @@ import { quickHash } from "../movedPhotos/fingerprint.js";
 import { walkFiles } from "../library/walkFiles.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
+import { SKIP_DIR } from "./filingDetect.js";
 
 export type KnownStatus = "imported" | "skipped";
 export type SkipReason = "removed" | "not_wildlife" | "no_animal";
@@ -116,7 +117,8 @@ export async function lookAtFolder(
   { hash, found }: { hash: boolean; found?: (count: number) => Promise<void> | void },
 ): Promise<FolderFile[]> {
   const seen: Array<{ path: string; name: string }> = [];
-  for await (const f of walkFiles(folder))
+  // System, NAS and catalog folders (a Photos library, @eaDir) hold no photos to import.
+  for await (const f of walkFiles(folder, (dir) => SKIP_DIR.test(path.basename(dir))))
     if (isImportableName(f.name)) {
       seen.push({ path: f.absolutePath, name: f.name });
       await found?.(seen.length);
