@@ -12829,6 +12829,8 @@ export interface paths {
                 /** @description Some were queued in the last 15 minutes, by the import going on now */
                 recent: boolean;
               }[];
+              /** @description New files on their way into a library folder on another drive */
+              saving: number;
             };
           };
         };
@@ -26864,6 +26866,7 @@ export interface paths {
                       | "no_library_copy"
                       | "partner_stays"
                       | "trash_failed"
+                      | "after_library_save"
                     )
                   | null;
                 /** @description XMP sidecars that went to the Trash with it */
@@ -52894,6 +52897,7 @@ export interface paths {
                       | "no_library_copy"
                       | "partner_stays"
                       | "trash_failed"
+                      | "after_library_save"
                     )
                   | null;
                 /** @description XMP sidecars that went to the Trash with it */
@@ -54011,7 +54015,8 @@ export interface paths {
                   | "unreadable"
                   | "no_library_copy"
                   | "partner_stays"
-                  | "trash_failed";
+                  | "trash_failed"
+                  | "after_library_save";
               }[];
             };
           };

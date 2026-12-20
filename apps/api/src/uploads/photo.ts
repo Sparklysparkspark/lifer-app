@@ -9,7 +9,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
-import { trashSourceGroup, type TrashOutcome } from "./sourceTrash.js";
+import { deferSourceTrash, trashSourceGroup, type TrashOutcome } from "./sourceTrash.js";
 import { assertImportRoom } from "../lib/importSpace.js";
 import { generateDerivatives } from "@lifer/core/uploads/image.js";
 import { settlePreparedAhead, takePreparedAhead, whileImporting, type PreparedAhead } from "./preparedAhead.js";
@@ -151,7 +151,7 @@ export type ImportResult = { code: number; body: unknown };
 const pendingMetadataWrites = new Map<string, Promise<void>>();
 
 /** "Move photos into my library": the desktop's own files go to the Trash once the capture is
- *  saved, the RAW and JPG of one request together. Never on a server, where they aren't the
+ *  saved in the library folder, the RAW and JPG of one request together. Never on a server, where they aren't the
  *  user's disk. A file that stays is reported, never an error for the import. */
 async function moveSourceAway(
   request: FastifyRequest,
@@ -160,11 +160,14 @@ async function moveSourceAway(
 ): Promise<ImportResult> {
   const body = outcome.body as { captureId: string; sha256: string; rawSha256?: string };
   if (!SINGLE_USER_MODE) return outcome;
+  const members = [{ path: fields.moveSourcePath, expect: body.sha256 }];
+  if (fields.moveRawSourcePath) members.push({ path: fields.moveRawSourcePath, expect: body.rawSha256 ?? "" });
+  // Still on its way to a library folder on another drive: the originals go once it's there.
+  if (await deferSourceTrash(request.user!.id, body.captureId, members))
+    return { ...outcome, body: { ...body, sourceMove: { moved: false, reason: "after_library_save", sidecars: 0 } } };
   // That write replaces the library copy, which on a network drive is briefly missing: checking
   // the copy mid-write found nothing, and the original stayed.
   await pendingMetadataWrites.get(body.captureId);
-  const members = [{ path: fields.moveSourcePath, expect: body.sha256 }];
-  if (fields.moveRawSourcePath) members.push({ path: fields.moveRawSourcePath, expect: body.rawSha256 ?? "" });
   const moved = await trashSourceGroup(request.user!.id, members).catch((): TrashOutcome => ({
     moved: false,
     reason: "trash_failed",

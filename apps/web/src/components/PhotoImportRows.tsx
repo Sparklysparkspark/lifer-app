@@ -1867,11 +1867,13 @@ export default function PhotoImportRows({
             .catch((err: unknown) => toast.error(errorMessage(err, t("import.rows.reassignFailed"))));
         }
         for (const key of keys) committed.push({ key, captureId, joined });
-        if (outcome.sourceMove?.moved) movedCount++;
+        // Goes to the Trash once it's in the library folder (on another drive, a moment later).
+        const movesLater = outcome.sourceMove?.reason === "after_library_save";
+        if (outcome.sourceMove?.moved || movesLater) movedCount++;
         else if (outcome.sourceMove) stayedCount++;
         sidecarCount += outcome.sourceMove?.sidecars ?? 0;
         const stayedWhy =
-          outcome.sourceMove && !outcome.sourceMove.moved
+          outcome.sourceMove && !outcome.sourceMove.moved && !movesLater
             ? outcome.sourceMove.reason
             : unmovable.has(row.key)
               ? "not_picked"

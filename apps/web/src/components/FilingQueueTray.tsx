@@ -7,6 +7,7 @@ import { useJobPoll } from "../hooks/useJobPoll";
 import { useStorageVolumes } from "../hooks/useStorageVolumes";
 import { useToast } from "../hooks/useToast";
 import { errorMessage } from "../lib/errorMessage";
+import { formatNumber } from "../lib/format";
 import Button from "./Button";
 import JobProgress from "./JobProgress";
 import Menu, { MenuItem, MenuPanel } from "./Menu";
@@ -56,7 +57,8 @@ export default function FilingQueueTray() {
   const status = job.status;
   const waiting = (status?.waiting ?? []).filter((w) => !w.connected && w.moves + w.copies > 0);
   const failing = (status?.waiting ?? []).filter((w) => w.connected && w.failed > 0);
-  if (!status || (!status.running && waiting.length === 0 && failing.length === 0)) return null;
+  const saving = status?.saving ?? 0;
+  if (!status || (!status.running && saving === 0 && waiting.length === 0 && failing.length === 0)) return null;
 
   return (
     <div
@@ -64,12 +66,16 @@ export default function FilingQueueTray() {
       aria-label={t("filing.queue.trayLabel")}
       className="w-96 max-w-full space-y-2 rounded-panel border border-line bg-surface p-3 text-footnote shadow-sm"
     >
-      {status.running && (
-        <JobProgress
-          compact
-          status={status}
-          phases={{ moving: { label: t("filing.queue.moving", { drive: status.label ?? "" }), progress: "count" } }}
-        />
+      {saving > 0 ? (
+        <p className="text-ink">{t("filing.queue.saving", { formatted: formatNumber(saving) })}</p>
+      ) : (
+        status.running && (
+          <JobProgress
+            compact
+            status={status}
+            phases={{ moving: { label: t("filing.queue.moving", { drive: status.label ?? "" }), progress: "count" } }}
+          />
+        )
       )}
       {waiting.map((w) => (
         <WaitingDrive key={w.volumeId ?? w.folder} waiting={w} onChanged={() => void job.refresh()} />

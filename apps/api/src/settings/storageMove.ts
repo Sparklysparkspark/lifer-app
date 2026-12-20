@@ -133,6 +133,12 @@ async function relinkAbsolutePaths(client: PoolClient, oldDir: string, newDir: s
      WHERE managed = true AND ref_type = 'path' AND left(ref, length($1) + 1) = $1 || '/'`,
     [oldDir, newDir],
   );
+  // Files still on their way into the library (on this computer, so not moved) go to the new one.
+  await client.query(
+    `UPDATE filing_queue SET folder = $2 || substring(folder from length($1) + 1)
+     WHERE folder = $1 OR left(folder, length($1) + 1) = $1 || '/'`,
+    [oldDir, newDir],
+  );
 }
 
 // A merge's files may have new names ("-2"), so each moved file's records follow it by its old path.

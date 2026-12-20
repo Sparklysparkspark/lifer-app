@@ -1,0 +1,327 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database:
+//   TEST_DATABASE_URL=postgres://lifer:lifer@localhost:5432/lifer_test npx vitest run libraryIncoming
+// A library folder on another drive (a network share) on the desktop: an import keeps the photo on
+// this computer and returns at once, and the filing queue moves it into the library afterwards,
+// verified, recorded, and only then removed here. "Move photos into my library" waits for that.
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import multipart from "@fastify/multipart";
+import pg from "pg";
+import sharp from "sharp";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const LOCAL_EMAIL = "local@lifer.app";
+const LAUNCH_TOKEN = "library-incoming-test-launch-token";
+const SPECIES = "eeeeeeee-0000-4000-8000-00000000231a";
+
+const fake = vi.hoisted(() => ({ trash: "", corrupt: false, hold: "" }));
+// The library is on another drive: a file leaves the holding folder by copy, never by rename.
+vi.mock("@lifer/core/lib/retryRename.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@lifer/core/lib/retryRename.js")>();
+  return {
+    ...real,
+    rename: async (from: string, to: string) => {
+      if (fake.hold && from.startsWith(fake.hold) && !to.startsWith(fake.hold))
+        throw Object.assign(new Error("cross-device link"), { code: "EXDEV" });
+      return real.rename(from, to);
+    },
+  };
+});
+vi.mock("../lib/originalsWrite.js", async (importOriginal) => {
+  const { renameSync: rename } = await import("node:fs");
+  const { basename, join } = await import("node:path");
+  return {
+    ...(await importOriginal<typeof import("../lib/originalsWrite.js")>()),
+    moveToSystemTrash: async (files: string[]) => {
+      for (const f of files) rename(f, join(fake.trash, basename(f)));
+    },
+  };
+});
+// A copy that reads back differently, as a flaky network share might give.
+vi.mock("@lifer/core/lib/verifiedCopy.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@lifer/core/lib/verifiedCopy.js")>();
+  return {
+    ...real,
+    copyVerified: (from: string, to: string, options?: Parameters<typeof real.copyVerified>[2]) =>
+      real.copyVerified(from, to, fake.corrupt ? { rehash: async () => "not the same" } : options),
+  };
+});
+
+const files = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? files(path.join(dir, e.name)) : [path.join(dir, e.name)],
+      )
+    : [];
+
+describe.skipIf(!url)("importing into a library folder on another drive", () => {
+  let app: FastifyInstance;
+  let db: pg.Pool;
+  let dir: string;
+  let src: string;
+  let lib: string;
+  let hold: string;
+  let userId: string;
+  let localUserExisted = false;
+  let n = 0;
+  let processFilingQueue: () => Promise<void>;
+  let setLibraryDriveCheck: (check: (() => Promise<boolean>) | null) => void;
+
+  const headers = { "x-lifer-launch-token": LAUNCH_TOKEN };
+
+  async function jpeg(name: string): Promise<string> {
+    const file = path.join(src, name);
+    n++;
+    await sharp({ create: { width: 16, height: 12, channels: 3, background: { r: n * 9, g: 60, b: 120 } } })
+      .jpeg()
+      .toFile(file);
+    return file;
+  }
+
+  async function importFile(file: string, fields: Record<string, string> = {}) {
+    const form = new FormData();
+    form.append("speciesId", SPECIES);
+    form.append("mode", "store");
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append("file", new Blob([new Uint8Array(readFileSync(file))], { type: "image/jpeg" }), path.basename(file));
+    const res = new Response(form);
+    return app.inject({
+      method: "POST",
+      url: "/api/uploads",
+      payload: Buffer.from(await res.arrayBuffer()),
+      headers: { "content-type": res.headers.get("content-type")!, ...headers },
+    });
+  }
+
+  /** Imports while the library folder is unplugged, past the queue's own first look, so nothing
+   *  moves until the test plugs it back in. */
+  async function importHeld(file: string, fields: Record<string, string> = {}) {
+    renameSync(lib, `${lib}-off`);
+    const res = await importFile(file, fields);
+    await new Promise((r) => setTimeout(r, 2000));
+    return res;
+  }
+  const plugIn = () => renameSync(`${lib}-off`, lib);
+
+  const original = async () =>
+    (
+      await db.query<{ id: string; ref: string; content_hash: string }>(
+        `SELECT id, ref, content_hash FROM originals WHERE user_id = $1`,
+        [userId],
+      )
+    ).rows;
+  const queue = async () =>
+    (
+      await db.query<{ attempts: number; retry_at: Date | null; last_error: string | null }>(
+        `SELECT attempts, retry_at, last_error FROM filing_queue WHERE user_id = $1`,
+        [userId],
+      )
+    ).rows;
+  const saving = async () =>
+    (await app.inject({ method: "GET", url: "/api/filing/queue", headers })).json<{ saving: number }>().saving;
+  /** Where the queue files a held file: its place under the holding folder, in the library. */
+  const planned = (ref: string) => path.join(lib, path.relative(path.join(hold, "edit"), ref));
+
+  async function clearLibrary() {
+    await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE user_id = $1`, [userId]);
+    await db.query(`DELETE FROM user_species WHERE user_id = $1`, [userId]);
+    await db.query(`DELETE FROM originals WHERE user_id = $1`, [userId]);
+    await db.query(`DELETE FROM photos WHERE capture_id IN (SELECT id FROM captures_all WHERE user_id = $1)`, [userId]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [userId]);
+  }
+
+  beforeAll(async () => {
+    dir = realpathSync(mkdtempSync(path.join(tmpdir(), "lifer-library-incoming-")));
+    src = path.join(dir, "Desktop");
+    lib = path.join(dir, "NAS Photos");
+    fake.trash = path.join(dir, "Trash");
+    for (const d of [src, lib, fake.trash]) mkdirSync(d, { recursive: true });
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = lib;
+    process.env.APP_DATA_DIR = path.join(dir, "app-data");
+    process.env.SINGLE_USER_MODE = "1";
+    process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
+    process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
+    db = new pg.Pool({ connectionString: url });
+    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
+    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+       VALUES ($1, 923101, 'Ibis incomingus', 'Incoming Ibis', 'aves')`,
+      [SPECIES],
+    );
+    const folders = await import("./managedFolders.js");
+    hold = folders.LOCAL_HOLD_DIR;
+    fake.hold = hold;
+    setLibraryDriveCheck = folders.setLibraryDriveCheck;
+    ({ processFilingQueue } = await import("./filingQueue.js"));
+    const { uploadRoutes } = await import("./routes.js");
+    const { filingQueueRoutes } = await import("./filingQueue.js");
+    const { trashRoutes } = await import("../captures/trash.js");
+    app = Fastify();
+    await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } });
+    await app.register(uploadRoutes, { prefix: "/api" });
+    await app.register(filingQueueRoutes, { prefix: "/api" });
+    await app.register(trashRoutes, { prefix: "/api" });
+    await app.ready();
+    await app.inject({ method: "GET", url: "/api/uploads/skipped", headers });
+    userId = (await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows[0].id;
+    await db.query(`INSERT INTO import_source_folders (user_id, path, photo_count) VALUES ($1, $2, 0)`, [userId, src]);
+  }, 60_000);
+
+  beforeEach(async () => {
+    fake.corrupt = false;
+    setLibraryDriveCheck(async () => true);
+    if (existsSync(`${lib}-off`)) plugIn();
+    await clearLibrary();
+    rmSync(lib, { recursive: true, force: true });
+    mkdirSync(lib);
+  });
+
+  afterAll(async () => {
+    setLibraryDriveCheck?.(null);
+    await app?.close();
+    if (db) {
+      await clearLibrary();
+      for (const t of ["import_skipped_files", "import_source_folders", "import_source_files"])
+        await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
+      await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
+      await db.end();
+    }
+    const { closeExiftool } = await import("./exif.js");
+    await closeExiftool();
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("saves the photo on this computer, waits for a missing library, then moves it in", async () => {
+    const file = await jpeg("IMG_1.jpg");
+    const res = await importHeld(file);
+    expect(res.statusCode).toBe(201);
+    const [held] = await original();
+    expect(held.ref.startsWith(hold + path.sep)).toBe(true);
+    expect(readFileSync(held.ref).length).toBeGreaterThan(0);
+    expect(await saving()).toBe(1);
+
+    // Still missing: it waits, untouched.
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(held.ref);
+    expect(await queue()).toMatchObject([{ attempts: 0 }]);
+
+    // The file as it is now: Lifer's keywords were written into it after the import.
+    const bytes = readFileSync(held.ref);
+    plugIn();
+    await processFilingQueue();
+    const [moved] = await original();
+    expect(moved.ref).toBe(planned(held.ref));
+    expect(readFileSync(moved.ref)).toEqual(bytes);
+    expect(existsSync(held.ref)).toBe(false);
+    expect(files(hold)).toEqual([]);
+    expect(await queue()).toEqual([]);
+    expect(await saving()).toBe(0);
+  }, 60_000);
+
+  it("keeps the local file when the copy doesn't verify, and tries again later", async () => {
+    const res = await importHeld(await jpeg("IMG_2.jpg"));
+    expect(res.statusCode).toBe(201);
+    const [held] = await original();
+    const bytes = readFileSync(held.ref);
+    plugIn();
+    fake.corrupt = true;
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(held.ref);
+    expect(readFileSync(held.ref)).toEqual(bytes);
+    expect(files(lib).filter((f) => !f.includes(`${path.sep}.lifer`))).toEqual([]);
+    const [row] = await queue();
+    expect(row.attempts).toBe(1);
+    expect(row.retry_at!.getTime()).toBeGreaterThan(Date.now());
+    expect(row.last_error).toBeTruthy();
+
+    fake.corrupt = false;
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(planned(held.ref));
+    expect(existsSync(held.ref)).toBe(false);
+  }, 60_000);
+
+  it("recovers a move cut short, with neither a second copy nor a lost one", async () => {
+    // Cut short mid-copy: a partial file beside the destination.
+    await importHeld(await jpeg("IMG_3.jpg"));
+    const [a] = await original();
+    mkdirSync(path.dirname(planned(a.ref).replace(lib, `${lib}-off`)), { recursive: true });
+    writeFileSync(`${planned(a.ref).replace(lib, `${lib}-off`)}.lifer-partial`, "half a photo");
+    plugIn();
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(planned(a.ref));
+    expect(files(path.dirname(planned(a.ref)))).toEqual([planned(a.ref)]);
+
+    // Cut short after copying, before recording: the finished copy is adopted.
+    await clearLibrary();
+    rmSync(path.dirname(planned(a.ref)), { recursive: true });
+    await importHeld(await jpeg("IMG_4.jpg"));
+    const [b] = await original();
+    const dest = planned(b.ref).replace(lib, `${lib}-off`);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    writeFileSync(dest, readFileSync(b.ref));
+    plugIn();
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(planned(b.ref));
+    expect(files(path.dirname(planned(b.ref)))).toEqual([planned(b.ref)]);
+    expect(existsSync(b.ref)).toBe(false);
+  }, 60_000);
+
+  it("purges a capture still on its way, local file and all, and the queue lets it go", async () => {
+    await importHeld(await jpeg("IMG_5.jpg"));
+    const [held] = await original();
+    plugIn();
+    await db.query(`UPDATE captures_all SET deleted_at = now() WHERE user_id = $1`, [userId]);
+    const res = await app.inject({ method: "POST", url: "/api/trash/empty", headers, payload: {} });
+    expect(res.json()).toEqual({ purged: 1 });
+    expect(existsSync(held.ref)).toBe(false);
+    expect(await queue()).toEqual([]);
+    await processFilingQueue();
+    expect(files(lib).filter((f) => f.endsWith(".jpg"))).toEqual([]);
+  }, 60_000);
+
+  it("moves the original to the Trash only once the library folder holds the photo", async () => {
+    const file = await jpeg("IMG_6.jpg");
+    const res = await importHeld(file, { moveSourcePath: file });
+    expect(res.json().sourceMove).toEqual({ moved: false, reason: "after_library_save", sidecars: 0 });
+    expect(existsSync(file)).toBe(true);
+
+    // Unplugged: the source stays.
+    await processFilingQueue();
+    expect(existsSync(file)).toBe(true);
+
+    plugIn();
+    await processFilingQueue();
+    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+    expect(existsSync(file)).toBe(false);
+    expect(existsSync(path.join(fake.trash, "IMG_6.jpg"))).toBe(true);
+    expect((await db.query(`SELECT 1 FROM deferred_source_trash WHERE user_id = $1`, [userId])).rows).toEqual([]);
+  }, 60_000);
+
+  it("files straight into a library on this computer's own drive, as before", async () => {
+    setLibraryDriveCheck(null);
+    const file = await jpeg("IMG_7.jpg");
+    const res = await importFile(file, { moveSourcePath: file });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().sourceMove).toMatchObject({ moved: true });
+    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+    expect(await queue()).toEqual([]);
+  }, 60_000);
+});

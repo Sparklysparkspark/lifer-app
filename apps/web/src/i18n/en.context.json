@@ -2309,6 +2309,9 @@
     "tabPaste": "Tab: paste species names, one per line, to import them. Hidden when the iNaturalist search setting is off."
   },
   "filing": {
+    "queue": {
+      "saving": "Sidebar status while new photos, kept on this computer for speed, are still being copied to the library folder on another drive (often a network share). {formatted} is how many files are left."
+    },
     "whereLabel": "Accessible name of the menu choosing where one kind of file is filed. {kind} is a kind like Camera RAWs.",
     "levels": {
       "fixed": "In the custom folder list: a folder with the same name every time. {name} is that folder name, kept as on disk.",

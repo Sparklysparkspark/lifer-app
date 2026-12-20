@@ -2,7 +2,8 @@
 // (the Import page's "Move photos into my library") or because the library already holds the same
 // bytes ("Clear out the ones already in Lifer"). Only files in a folder the user imported from on
 // this computer or picked in its Choose files dialog (pickedFiles.ts), never one the library
-// itself uses, and only once the library's copy is proven.
+// itself uses, and only once the library's copy is proven. A photo still on its way to a library
+// folder on another drive waits for the filing queue to move it in (deferSourceTrash).
 import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { moveToSystemTrash } from "../lib/originalsWrite.js";
 import { imageDataHash } from "./exif.js";
 import { inSourceFolder, isImportableName } from "./knownFiles.js";
+import { LOCAL_HOLD_DIR, isHeldLocally } from "./managedFolders.js";
 import { wasPicked } from "./pickedFiles.js";
 
 export type TrashBlock =
@@ -103,6 +105,10 @@ async function libraryCopyOk(userId: string, sha256: string, source: string): Pr
   for (const r of res.rows) {
     // The source itself under another spelling is no copy of it.
     if (await sameFile(r.ref, source)) continue;
+    if (isHeldLocally(r.ref)) {
+      misses.push({ ref: r.ref, why: "not in the library folder yet" });
+      continue;
+    }
     const now = await hashFile(r.ref).catch(() => null);
     if (!now) {
       misses.push({ ref: r.ref, why: "unreadable" });
@@ -225,4 +231,41 @@ export async function clearKnownSources(
     } else for (const m of members) kept.push({ path: m, reason: out.reason! });
   });
   return { cleared, sidecars, trashed, kept };
+}
+
+type Member = { path: string; expect?: string };
+const localHoldPrefix = () => LOCAL_HOLD_DIR + path.sep;
+
+/** Holds the trashing of `members` while the capture's files are on their way to a library folder
+ *  on another drive. False when none are, so they can go now. */
+export async function deferSourceTrash(userId: string, captureId: string, members: Member[]): Promise<boolean> {
+  const res = await pool.query(
+    `INSERT INTO deferred_source_trash (user_id, capture_id, members)
+     SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM originals WHERE capture_id = $2 AND starts_with(ref, $4))`,
+    [userId, captureId, JSON.stringify(members), localHoldPrefix()],
+  );
+  return res.rowCount === 1;
+}
+
+/** Trashes held sources whose capture is in the library now. A source that can't go stays, as on
+ *  import; a capture deleted meanwhile has no library copy, so its source stays too. */
+export async function trashDeferredSources(): Promise<void> {
+  const rows = (
+    await pool.query<{ id: string; user_id: string; members: Member[] }>(
+      `SELECT d.id, d.user_id, d.members FROM deferred_source_trash d
+        WHERE NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = d.capture_id AND starts_with(o.ref, $1))
+        ORDER BY d.created_at`,
+      [localHoldPrefix()],
+    )
+  ).rows;
+  for (const r of rows) {
+    const out = await trashSourceGroup(r.user_id, r.members).catch((): TrashOutcome => ({
+      moved: false,
+      reason: "trash_failed",
+      trashed: [],
+      sidecars: 0,
+    }));
+    if (!out.moved) log.warn({ members: r.members, reason: out.reason }, "An imported original stayed in its folder");
+    await pool.query(`DELETE FROM deferred_source_trash WHERE id = $1`, [r.id]);
+  }
 }

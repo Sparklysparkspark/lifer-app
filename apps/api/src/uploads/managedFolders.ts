@@ -2,12 +2,15 @@
 // library is reorganized. Each kind of file follows its own filing rule (users.filing_rules): the
 // library, a folder, or one or more drives (filled in turn, or each file copied to every one). A
 // file whose drive isn't connected is held in the library drive's holding folder and moved on by
-// filingQueue.ts once it is. A species change keeps a file under the folder it was filed under (its
-// root); Reorganize also moves files between drives to follow their rule.
+// filingQueue.ts once it is. A new file for a library folder on another drive (a network share)
+// waits in Lifer's own data folder the same way, so an import runs at local disk speed. A species
+// change keeps a file under the folder it was filed under (its root); Reorganize also moves files
+// between drives to follow their rule.
 import { existsSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
-import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { APP_DATA_DIR, DATA_DIR, ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { formatBytes, freeSpace, ROOM_MARGIN } from "@lifer/core/lib/freeSpace.js";
 import { isWithin, isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
@@ -50,7 +53,28 @@ export const KIND_WORD: Record<FilingKind, string> = {
 /** Files waiting for their drive, on the library's drive. Never a filing root, so nothing else
  *  refiles them while they wait. */
 export const HOLD_DIR = path.join(DATA_DIR, ".lifer-held");
-export const isHeld = (file: string) => isWithinResolved(HOLD_DIR, file);
+/** New files for a library folder on another drive, on this computer until they're moved in. */
+export const LOCAL_HOLD_DIR = path.join(APP_DATA_DIR, "library-incoming");
+export const isHeldLocally = (file: string) => isWithinResolved(LOCAL_HOLD_DIR, file);
+export const isHeld = (file: string) => isWithinResolved(HOLD_DIR, file) || isHeldLocally(file);
+
+const deviceOf = (dir: string) =>
+  stat(dir).then(
+    (s) => s.dev,
+    () => null,
+  );
+// Desktop only: a server's data volume is no faster than its library. A library that can't be
+// read isn't held for: Import refuses to start then.
+const onAnotherDrive = async () => {
+  if (!SINGLE_USER_MODE) return false;
+  const [library, appData] = await Promise.all([deviceOf(ORIGINALS_DIR), deviceOf(APP_DATA_DIR)]);
+  return library !== null && appData !== null && library !== appData;
+};
+let libraryOnAnotherDrive = onAnotherDrive;
+/** Tests stand in another drive. */
+export function setLibraryDriveCheck(check: (() => Promise<boolean>) | null): void {
+  libraryOnAnotherDrive = check ?? onAnotherDrive;
+}
 
 /** Neither the rule's drive nor the library's drive has room for the file. */
 export class FilingNoRoomError extends Error {
@@ -211,7 +235,13 @@ export async function filingTarget(
   if (picked.tripBaseDir) return { base: picked.tripBaseDir, volume: picked.chosenVolume ?? null, transfers: [] };
   if (picked.chosenVolume) return { base: picked.chosenVolume.baseDir, volume: picked.chosenVolume, transfers: [] };
   const s = settings ?? (await getUserFileSettings(userId));
-  return ruleTarget(userId, filingRuleFor(s.rules, kind), kind, picked.bytes ?? 0);
+  const target = await ruleTarget(userId, filingRuleFor(s.rules, kind), kind, picked.bytes ?? 0);
+  if (target.base !== ORIGINALS_DIR || !(await libraryOnAnotherDrive())) return target;
+  return {
+    base: path.join(LOCAL_HOLD_DIR, kind),
+    volume: null,
+    transfers: [{ action: "move", volumeId: null, folder: ORIGINALS_DIR, kind }],
+  };
 }
 
 /** Where Reorganize puts a managed original of `kind` now on `volumeId`: its own drive when the

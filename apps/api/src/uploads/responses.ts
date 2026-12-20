@@ -139,6 +139,7 @@ export const TrashReason = Type.Enum([
   "no_library_copy",
   "partner_stays",
   "trash_failed",
+  "after_library_save",
 ]);
 
 export const UploadResponses = {

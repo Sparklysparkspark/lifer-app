@@ -6067,7 +6067,8 @@
       "failed": "{count, plural, one {# file couldn't move} other {# files couldn't move}}: {reason}",
       "failedFallback": "Lifer will try again.",
       "moved": "{count, plural, one {Moved # file} other {Moved # files}} to {drive}",
-      "redirectFailed": "Couldn't switch drives."
+      "redirectFailed": "Couldn't switch drives.",
+      "saving": "Saving {formatted} to your library…"
     },
     "counts": {
       "raw": "{count, plural, one {# RAW} other {# RAWs}}",
