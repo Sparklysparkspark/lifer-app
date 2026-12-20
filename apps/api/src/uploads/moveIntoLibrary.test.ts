@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fail = vi.hoisted(() => ({ link: null as string | null, unlink: null as string | null }));
+const fail = vi.hoisted(() => ({
+  link: null as string | null,
+  unlink: null as string | null,
+  removeOriginal: null as string | null,
+}));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs/promises")>();
   const failing =
@@ -16,6 +20,17 @@ vi.mock("node:fs/promises", async (importOriginal) => {
       return fn(...args);
     };
   return { ...real, default: real, link: failing("link", real.link), unlink: failing("unlink", real.unlink) };
+});
+
+vi.mock("../lib/originalsWrite.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/originalsWrite.js")>();
+  return {
+    ...real,
+    removeOriginal: async (file: string) => {
+      if (fail.removeOriginal) throw Object.assign(new Error(fail.removeOriginal), { code: fail.removeOriginal });
+      return real.removeOriginal(file);
+    },
+  };
 });
 
 const { moveIntoLibrary } = await import("./common.js");
@@ -31,6 +46,7 @@ describe("moveIntoLibrary", () => {
   afterEach(() => {
     fail.link = null;
     fail.unlink = null;
+    fail.removeOriginal = null;
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -47,5 +63,15 @@ describe("moveIntoLibrary", () => {
     const placed = await moveIntoLibrary(source, lib, "IMG_1.jpg");
     expect(path.basename(placed)).toBe("IMG_1.jpg");
     expect(readdirSync(lib)).toEqual(["IMG_1.jpg"]);
+  });
+
+  it("keeps the library copy when the source on another drive can't be removed", async () => {
+    fail.link = "EXDEV";
+    fail.removeOriginal = "EBUSY";
+    const lib = path.join(dir, "lib");
+    const placed = await moveIntoLibrary(source, lib, "IMG_1.jpg");
+    expect(path.basename(placed)).toBe("IMG_1.jpg");
+    expect(readFileSync(placed, "utf8")).toBe("photo bytes");
+    expect(readFileSync(source, "utf8")).toBe("photo bytes");
   });
 });

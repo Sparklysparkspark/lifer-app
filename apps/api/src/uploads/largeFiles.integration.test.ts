@@ -68,6 +68,8 @@ describe.skipIf(!url)("large files and new formats", () => {
   let exiftool: ExifTool;
   let cookieName = "";
   const tusDir = () => path.join(dataDir, "app-data", "uploads", "tus");
+  // A dropped connection: the response's "finish" never reaches the route.
+  let dropFinish = false;
 
   async function cleanup() {
     for (const u of [USER, OTHER_USER]) {
@@ -125,6 +127,14 @@ describe.skipIf(!url)("large files and new formats", () => {
     app.addHook("onRequest", async (request, reply) => {
       if (isBlockedCrossSiteWrite(request.method, request.headers, [request.headers.host, request.host])) {
         return reply.code(403).send({ error: "Cross-site request blocked" });
+      }
+    });
+    app.addHook("onRequest", async (_request, reply) => {
+      if (!dropFinish) return;
+      const raw = reply.raw as unknown as Record<"on" | "once", (ev: string, fn: () => void) => unknown>;
+      for (const name of ["on", "once"] as const) {
+        const real = raw[name].bind(raw);
+        raw[name] = (ev, fn) => (ev === "finish" ? raw : real(ev, fn));
       }
     });
     await app.register(cookie);
@@ -577,6 +587,38 @@ describe.skipIf(!url)("large files and new formats", () => {
     expect(row.rows[0].content_hash).toBe(createHash("sha256").update(bytes).digest("hex"));
     expect(readFileSync(row.rows[0].ref).equals(bytes)).toBe(true);
   }, 60_000);
+
+  it("lets go of a resumable video upload when the connection drops, keeping its file for a retry", async () => {
+    const bytes = Buffer.from("not really a video, refused before it's read");
+    const cookies = { [cookieName]: SESSION };
+    const { id } = await tusUpload(app, bytes, {
+      headers: { "x-lifer-client": "1" },
+      cookies,
+      filename: "CLIP_0002.mp4",
+      filetype: "video/mp4",
+    });
+    const send = async () => {
+      const body = await form({ speciesId: "00000000-0000-4000-8000-000000000000", uploadId: id });
+      return app.inject({
+        method: "POST",
+        url: "/api/uploads/video",
+        payload: body.payload,
+        headers: { "content-type": body.headers["content-type"], "x-lifer-client": "1" },
+        cookies,
+      });
+    };
+    dropFinish = true;
+    try {
+      expect((await send()).statusCode).toBe(400);
+    } finally {
+      dropFinish = false;
+    }
+    const { finishedTusUpload } = await import("../lib/tusUploads.js");
+    const kept = await finishedTusUpload(USER, id);
+    expect(kept && readFileSync(kept.path).equals(bytes)).toBe(true);
+    // Claimable again, so the retry isn't 409 "already being imported".
+    expect((await send()).statusCode).toBe(400);
+  });
 
   it.skipIf(!hasHeicEncoder)(
     "imports a HEIC upright, reading its EXIF, and matches on the decoded image",

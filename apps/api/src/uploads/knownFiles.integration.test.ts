@@ -8,7 +8,20 @@ import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import sharp from "sharp";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Staging can be made to fail as a full disk would.
+const stageFails = vi.hoisted(() => ({ code: null as string | null }));
+vi.mock("../lib/tusUploads.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/tusUploads.js")>();
+  return {
+    ...real,
+    stageLocalFile: (...args: Parameters<typeof real.stageLocalFile>) =>
+      stageFails.code
+        ? Promise.reject(Object.assign(new Error(stageFails.code), { code: stageFails.code }))
+        : real.stageLocalFile(...args),
+  };
+});
 
 const url = process.env.TEST_DATABASE_URL;
 const LOCAL_EMAIL = "local@lifer.app";
@@ -50,7 +63,13 @@ describe.skipIf(!url)("importing a folder again", () => {
     db = new pg.Pool({ connectionString: url });
     localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     const { knownFilesRoutes } = await import("./knownFilesRoutes.js");
+    const { diskFullBody } = await import("../lib/importSpace.js");
     app = Fastify();
+    // As the app's own handler answers a full disk.
+    app.setErrorHandler((err, _request, reply) => {
+      const full = diskFullBody(err);
+      return full ? reply.code(507).send(full) : reply.send(err);
+    });
     await app.register(knownFilesRoutes, { prefix: "/api" });
     await app.ready();
     // The first request provisions the desktop user.
@@ -261,5 +280,20 @@ describe.skipIf(!url)("importing a folder again", () => {
     });
     const outside = await call("POST", "/uploads/source-folders/stage", { path: path.join(dir, "elsewhere.jpg") });
     expect(outside.statusCode).toBe(403);
+  });
+
+  it("answers a vanished file with 404, and a full disk while staging with 507", async () => {
+    const gone = photo("gone.jpg", Buffer.from("soon gone"));
+    rmSync(gone);
+    const missing = await call("POST", "/uploads/source-folders/stage", { path: gone });
+    expect([missing.statusCode, missing.json()]).toEqual([404, { error: "That file isn't there any more" }]);
+
+    stageFails.code = "ENOSPC";
+    try {
+      const full = await call("POST", "/uploads/source-folders/stage", { path: photo("full.jpg", Buffer.from("x")) });
+      expect([full.statusCode, full.json().code]).toEqual([507, "disk_full"]);
+    } finally {
+      stageFails.code = null;
+    }
   });
 });
