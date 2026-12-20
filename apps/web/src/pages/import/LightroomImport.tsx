@@ -14,7 +14,7 @@ import Switch from "../../components/Switch";
 import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatNumber, metaLine } from "../../lib/format";
+import { formatList, formatNumber, metaLine } from "../../lib/format";
 import { pickFolderNative } from "../../lib/pickFolderNative";
 import { showSetupImport } from "../../lib/setupImport";
 import { SettingRow, SettingsGroup } from "../settings/shared";
@@ -427,7 +427,9 @@ export default function LightroomImport() {
                   label={t("lightroom.bring.folders", { count: preview.addFolders.length })}
                   folders={preview.addFolders.map((f) => ({ path: f, available: !offline.has(f) }))}
                   renderControl={(f) =>
-                    f.available === false && (
+                    // One missing folder has its button in the row above.
+                    f.available === false &&
+                    offline.size > 1 && (
                       <Button size="sm" variant="secondary" onClick={() => void findFolder(f.path)} disabled={busy}>
                         {t("lightroom.bring.find")}
                       </Button>
@@ -505,14 +507,17 @@ export default function LightroomImport() {
         )}
 
         {preview && preview.unmapped.length > 0 && (
-          <SettingsGroup title={t("lightroom.unmapped", { count: preview.unmapped.length })}>
-            {preview.unmapped.slice(0, UNMAPPED_SHOWN).map((u, i) => (
-              <SettingRow key={i} label={<span className="break-words">{u.name}</span>} description={u.reason} />
-            ))}
-            {preview.unmapped.length > UNMAPPED_SHOWN && (
-              <SettingRow label={t("lightroom.unmappedMore", { count: preview.unmapped.length - UNMAPPED_SHOWN })} />
-            )}
-          </SettingsGroup>
+          // Nothing to do about these, so a line rather than a section.
+          <p className="break-words text-footnote text-muted">
+            {t("lightroom.unmapped", {
+              names: formatList([
+                ...preview.unmapped.slice(0, UNMAPPED_SHOWN).map((u) => u.name),
+                ...(preview.unmapped.length > UNMAPPED_SHOWN
+                  ? [t("lightroom.unmappedMore", { count: preview.unmapped.length - UNMAPPED_SHOWN })]
+                  : []),
+              ]),
+            })}
+          </p>
         )}
         {preview && preview.noWildlife > 0 && (
           <p className="text-footnote text-muted">

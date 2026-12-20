@@ -2660,8 +2660,8 @@
     "wins": "Use Lightroom's value when they differ",
     "winsDescription": "Off by default: where Lifer already has a different rating, flag or place, Lifer's stays.",
     "leftOut": "{labels, plural, one {# colour label} other {# colour labels}} and {captions, plural, one {# caption} other {# captions}} aren't brought over, because Lifer has no place for them.",
-    "unmapped": "{count, plural, one {# collection not brought over} other {# collections not brought over}}",
-    "unmappedMore": "And {count} more",
+    "unmapped": "Collections Lifer can't make albums of: {names}.",
+    "unmappedMore": "{count} more",
     "treeFailed": "Couldn't read the catalogue's folders and collections",
     "scope": {
       "title": "Which photos",
@@ -2782,7 +2782,7 @@
       "failed": "Couldn't start the import",
       "find": "Find folder…",
       "missing": "{count, plural, one {Lifer can't find # folder} other {Lifer can't find # folders}}",
-      "missingHelp": "Its photos aren't where the catalogue says, maybe on another drive or computer. Click Find folder… and choose where {folder} is now.",
+      "missingHelp": "Its photos aren't where the catalogue says. Choose where {folder} is now.",
       "findFailed": "Couldn't use that folder"
     },
     "plugin": {

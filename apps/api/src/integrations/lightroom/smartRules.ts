@@ -26,7 +26,8 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
   if (parsed.combine !== undefined && parsed.combine !== "intersect")
     return { reason: "It matches photos that meet any one rule; Lifer's filters need all of them" };
   const query: MappedRules["query"] = {};
-  const rules = asList(parsed.rules);
+  // Lightroom lists the rules in the table itself, beside `combine`.
+  const rules = asList(parsed.rules ?? parsed);
   if (rules.length === 0) return { reason: "It has no rules" };
   // Lightroom stores unrated as 0 stars; the rating rules narrow this whole-star range.
   let lo = 0;

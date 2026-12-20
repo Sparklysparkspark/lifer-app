@@ -22,6 +22,8 @@ banner.
 
 ### Fixed
 
+- Lightroom Classic smart collections, such as Five Stars, come over as smart albums again; Lifer
+  had been reading them as having no rules. The ones Lifer can't match are named in one line.
 - Importing a Lightroom Classic catalogue no longer seems to do nothing when Lifer can't tell
   photos' species from their folders or keywords. A notice and the catalogue page say how many
   need a species, and Match species opens them on the Import page to confirm, instead of offering

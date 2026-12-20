@@ -69,3 +69,10 @@ describe("mapSmartRules", () => {
     ).toMatchObject({ reason: expect.stringMatching(/several keywords/) });
   });
 });
+
+describe("Lightroom's own smart collections", () => {
+  it("reads rules listed beside combine, as a catalogue stores them", () => {
+    const stored = `s = {\n\t{\n\t\tcriteria = "rating",\n\t\toperation = ">=",\n\t\tvalue = 5,\n\t},\n\tcombine = "intersect",\n}`;
+    expect(mapSmartRules(parseLuaTable(stored))).toEqual({ rules: { version: 2, query: { ratingMin: "5" } } });
+  });
+});
