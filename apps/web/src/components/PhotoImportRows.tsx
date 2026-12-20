@@ -15,7 +15,7 @@ import { getPackDownloadState, subscribePackDownload } from "../lib/packDownload
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { api, apiPath, ApiError, type ApiResponse } from "../api/client";
+import { api, apiPath, ApiError, LIBRARY_FOLDER_UNAVAILABLE, type ApiResponse } from "../api/client";
 import { errorMessage } from "../lib/errorMessage";
 import { photosDeleted } from "../lib/resource";
 import { mapWithConcurrency } from "../lib/concurrency";
@@ -1727,6 +1727,17 @@ export default function PhotoImportRows({
       setImporting(false);
       return;
     }
+    // Every photo would fail with the library folder's drive unplugged: say so and don't start.
+    const folder = await api
+      .get<{ problems: Array<{ folder: string; path: string }> }>("/library/folder-status")
+      .catch(() => null);
+    const gone = folder?.problems.find((p) => p.folder === "library");
+    if (gone) {
+      setImporting(false);
+      toast.error(t("import.rows.libraryFolderMissing", { folder: gone.path }));
+      window.dispatchEvent(new Event(LIBRARY_FOLDER_UNAVAILABLE));
+      return;
+    }
     rememberLeftOut();
     for (const row of toImport) importingKeysRef.current.add(row.key);
     // Going in as they are: a match still waiting would only be thrown away.
@@ -1876,7 +1887,7 @@ export default function PhotoImportRows({
         settleExternalJob(jobId);
         if (++sinceCheck % SPACE_CHECK_EVERY === 0 && (await refreshSpace()).tier === "critical") stop = true;
       } catch (err) {
-        if (isDiskFullError(err)) {
+        if (isDiskFullError(err) || (err instanceof ApiError && err.code === "library_folder_unavailable")) {
           stop = true;
           return holdBack(keys, jobId);
         }

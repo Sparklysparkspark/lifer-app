@@ -86,6 +86,7 @@ banner.
 - A folder Lifer can't read no longer holds up the other folders being imported; it's tried a few times, then shown as failed with its reason.
 - Review counts photos that left their folder apart from ones still waiting.
 - Review lists the photos you ignored under Ignored, where Stop ignoring brings them back.
+- With the library folder's drive unplugged, Import says so and doesn't start, instead of failing every photo after you've left the page.
 
 ## [0.13.1] - 2026-12-14
 

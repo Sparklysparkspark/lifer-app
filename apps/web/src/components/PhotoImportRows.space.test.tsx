@@ -146,3 +146,20 @@ describe("PhotoImportRows on a nearly full disk", () => {
     expect(uploadCalls()).toBe(0);
   });
 });
+
+describe("PhotoImportRows with the library folder's drive unplugged", () => {
+  it("doesn't start: nothing is sent and the page says to connect it", async () => {
+    await addAndPick(["a.jpg"]);
+    get.mockImplementation((path: string) =>
+      path === "/library/folder-status"
+        ? Promise.resolve({ ok: false, problems: [{ folder: "library", path: "/Volumes/home/Lifer Photos" }] })
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Lifer Photos\) isn't connected/)),
+    );
+    expect(uploadCalls()).toBe(0);
+    expect(screen.getByRole("button", { name: "Import 1 photo" })).toBeTruthy();
+  });
+});

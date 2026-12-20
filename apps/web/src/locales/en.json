@@ -1565,6 +1565,7 @@
       "removePhoto": "Remove this photo from the import list",
       "removeVideo": "Remove this video from the import list",
       "uploadFailed": "Upload failed",
+      "libraryFolderMissing": "Your library folder ({folder}) isn't connected, so nothing was imported. Connect its drive, or choose another folder in Settings > Storage.",
       "nothingLeftToImport": "Nothing left to import: the checks found these photos are already in Lifer or aren't wildlife.",
       "tripHint": "{count, plural, one {# photo was} other {# photos were}} taken during {name}.",
       "unsupported": "Skipped {count, plural, one {a file that isn't} other {# files that aren't}} a photo, RAW or video Lifer can read: {names}{more, plural, =0 {} other {, and # more}}",

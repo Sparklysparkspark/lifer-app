@@ -45,8 +45,8 @@ export async function ensureDir(dir: string): Promise<void> {
     } catch (err) {
       if (isCode(err, "EEXIST") && (await isDirectory(folder))) continue;
       // Parent "exists" but can't be written into: most likely the library folder was moved away
-      // while Lifer runs, so say that instead of a bare ENOENT.
-      if (isCode(err, "ENOENT")) {
+      // or its drive unplugged (/Volumes refuses a new folder), so say that instead of the code.
+      if (isCode(err, "ENOENT") || isCode(err, "EACCES") || isCode(err, "EPERM")) {
         const explained = explainMissingLibraryFolder(folder);
         if (explained) throw explained;
       }

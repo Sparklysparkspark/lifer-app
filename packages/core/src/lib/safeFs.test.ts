@@ -126,9 +126,16 @@ describe("ensureDir", () => {
     expect(err.message).toBe(`Couldn't create folder ${path.join(root, "Birds")} (ENOENT)`);
   });
 
-  it("doesn't blame a permission error on a missing library folder", async () => {
+  it("says the library folder is missing when its drive refuses a new folder", async () => {
+    // An unplugged drive's mount point (/Volumes/name) can't be recreated: EACCES, not ENOENT.
     fake.mkdir = () => Promise.reject(fsError("EACCES"));
-    expect((await rejection(ensureDir(path.join(missingLibrary, "Birds")))).message).toMatch(/\(EACCES\)$/);
+    const err = await rejection(ensureDir(path.join(missingLibrary, "Birds")));
+    expect(err).toMatchObject({ statusCode: 503, message: expect.stringMatching(/is missing/) });
+  });
+
+  it("reports a permission error as such outside the library folder", async () => {
+    fake.mkdir = () => Promise.reject(fsError("EACCES"));
+    expect((await rejection(ensureDir(path.join(root, "Birds")))).message).toMatch(/\(EACCES\)$/);
   });
 
   it("uses the error message when the filesystem gives no code", async () => {
