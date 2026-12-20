@@ -68,12 +68,12 @@ beforeEach(() => {
   });
 });
 
-function renderRows() {
+function renderRows(props: { tripId?: string } = {}) {
   const { container } = render(
     <MemoryRouter>
       <ConfirmContext.Provider value={vi.fn(async () => true)}>
         <ToastContext.Provider value={toast}>
-          <PhotoImportRows />
+          <PhotoImportRows {...props} />
         </ToastContext.Provider>
       </ConfirmContext.Provider>
     </MemoryRouter>,
@@ -81,8 +81,8 @@ function renderRows() {
   return container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
 }
 
-async function addAndPick(names: string[]) {
-  fireEvent.change(renderRows(), { target: { files: names.map(jpeg) } });
+async function addAndPick(names: string[], props: { tripId?: string } = {}) {
+  fireEvent.change(renderRows(props), { target: { files: names.map(jpeg) } });
   for (const name of names) await screen.findByText(name);
   await waitFor(() =>
     expect(screen.getAllByRole("button", { name: /Great Blue Heron.*match/ })).toHaveLength(names.length),
@@ -161,5 +161,18 @@ describe("PhotoImportRows with the library folder's drive unplugged", () => {
     );
     expect(uploadCalls()).toBe(0);
     expect(screen.getByRole("button", { name: "Import 1 photo" })).toBeTruthy();
+  });
+
+  it("still imports photos going to a trip's own folder", async () => {
+    await addAndPick(["a.jpg"], { tripId: "trip-1" });
+    get.mockImplementation((path: string) =>
+      path === "/library/folder-status"
+        ? Promise.resolve({ ok: false, problems: [{ folder: "library", path: "/Volumes/home/Lifer Photos" }] })
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    );
+    uploads = [async () => ({ captureId: "cap-1" })];
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+    await waitFor(() => expect(uploadCalls()).toBe(1));
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

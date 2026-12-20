@@ -1728,9 +1728,11 @@ export default function PhotoImportRows({
       return;
     }
     // Every photo would fail with the library folder's drive unplugged: say so and don't start.
-    const folder = await api
-      .get<{ problems: Array<{ folder: string; path: string }> }>("/library/folder-status")
-      .catch(() => null);
+    // Ones filed in a trip's folder or a chosen drive don't need it; any that do fail on their own.
+    const toLibrary = !volumeId && toImport.every((r) => !(r.tripId ?? tripId));
+    const folder = toLibrary
+      ? await api.get<{ problems: Array<{ folder: string; path: string }> }>("/library/folder-status").catch(() => null)
+      : null;
     const gone = folder?.problems.find((p) => p.folder === "library");
     if (gone) {
       setImporting(false);
