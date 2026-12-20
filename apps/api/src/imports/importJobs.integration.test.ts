@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Imports in the background: an Import page folder is listed and checked by the job, several run at
 // once, each pauses, resumes and cancels on its own, and a restart finds them as they were.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -244,6 +244,52 @@ describe.skipIf(!url)("import jobs", () => {
     expect(await until(id, (j) => j?.state === "done")).toMatchObject({ processed: 3, total: 3 });
     await call("DELETE", `/imports/jobs/${id}`);
   }, 40_000);
+
+  it("matches photos left waiting for species again after a restart", async () => {
+    const at = await folder("restart first run", 2);
+    setup.pending = true;
+    const id = (
+      await call("POST", "/imports/jobs/folder", { path: at, regionId: "00000000-0000-4000-8000-000000000001" })
+    ).json<{ id: string }>().id;
+    await until(id, (j) => j?.state === "done");
+    jobs.forgetRunsForTests();
+    setup.pending = false;
+    await jobs.resumeFolderJobs();
+    await vi.waitFor(
+      async () => {
+        const files = (await call("GET", `/imports/jobs/${id}/files`)).json<{
+          files: Array<{ result: { waitingForSpecies?: boolean } | null }>;
+        }>().files;
+        expect(files.map((f) => f.result?.waitingForSpecies)).toEqual([false, false]);
+      },
+      { timeout: 20_000, interval: 100 },
+    );
+    await call("DELETE", `/imports/jobs/${id}`);
+  }, 40_000);
+
+  it("joins a folder already being read, or one inside it, to that job", async () => {
+    const at = await folder("twice", 2);
+    const start = (p: string, scope = "import") =>
+      call("POST", "/imports/jobs/folder", { path: p, scope }).then((r) => r.json<{ id: string }>().id);
+    const id = await start(at);
+    expect(await start(at)).toBe(id);
+    expect(await start(path.join(at, "day 2"))).toBe(id);
+    // Another place on the page keeps its own.
+    const other = await start(at, "trip");
+    expect(other).not.toBe(id);
+    for (const j of [id, other]) await call("DELETE", `/imports/jobs/${j}`);
+  });
+
+  it("leaves out NAS and catalog folders", async () => {
+    const at = await folder("nas", 2);
+    for (const skip of ["@eaDir", "Photos Library.photoslibrary"]) {
+      mkdirSync(path.join(at, skip));
+      copyFileSync(path.join(at, "IMG_0.jpg"), path.join(at, skip, "IMG_0.jpg"));
+    }
+    const id = (await call("POST", "/imports/jobs/folder", { path: at })).json<{ id: string }>().id;
+    expect(await until(id, (j) => j?.state === "done")).toMatchObject({ found: 2 });
+    await call("DELETE", `/imports/jobs/${id}`);
+  });
 
   it("lists a library import with the others, paused and resumed from the list", async () => {
     const at = await folder("library import", 6);

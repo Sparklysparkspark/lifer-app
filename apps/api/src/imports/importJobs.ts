@@ -11,6 +11,7 @@ import path from "node:path";
 import { pool } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
+import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { ACCEPTED_VIDEO_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { lookAtFolder } from "../uploads/knownFiles.js";
 import { inspectFile, speciesSetupPending } from "../uploads/inspect.js";
@@ -36,6 +37,8 @@ interface FolderRun {
   state: ImportJobState;
   scanned: boolean;
   regionId: string | null;
+  /** Where on the page it was started. */
+  scope: string | null;
   /** New files are checked at once; false when the page picks photos first. */
   wanted: boolean;
   found: number;
@@ -85,7 +88,7 @@ function newRun(
   userId: string,
   root: string,
   state: ImportJobState,
-  params: { regionId: string | null; wanted: boolean },
+  params: { regionId: string | null; wanted: boolean; scope?: string | null },
 ): FolderRun {
   return {
     id,
@@ -94,6 +97,7 @@ function newRun(
     state,
     scanned: false,
     regionId: params.regionId,
+    scope: params.scope ?? null,
     wanted: params.wanted,
     found: 0,
     files: [],
@@ -136,6 +140,16 @@ export async function startFolderJob(
   folder: string,
   params: { regionId: string | null; wanted: boolean; scope: string | null },
 ): Promise<string> {
+  // The same folder, or one inside a folder already being read there, joins that job.
+  const target = canonicalPath(folder);
+  for (const run of runs.values())
+    if (
+      run.userId === userId &&
+      run.scope === params.scope &&
+      run.state !== "failed" &&
+      isWithin(canonicalPath(run.root), target)
+    )
+      return run.id;
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO import_jobs (user_id, kind, paths, state, params) VALUES ($1, 'folder', $2, 'scanning', $3)
      RETURNING id`,
@@ -326,7 +340,7 @@ async function check(run: FolderRun, file: JobFile, step: Step, onScreen: boolea
     );
     if (!live(run)) return;
     const region = (regionId && res.gps?.regionId) || regionId;
-    await pool.query(
+    await bump(
       `UPDATE import_job_files SET ${quick ? "quick" : "result"} = $3, version = nextval('import_job_file_version')
         WHERE job_id = $1 AND idx = $2`,
       [run.id, file.idx, slim(res, region)],
@@ -343,13 +357,11 @@ async function check(run: FolderRun, file: JobFile, step: Step, onScreen: boolea
     if (!(await isDirectory(run.root))) return void (await goOffline(run));
     log.warn({ err, file: file.path }, "[import-jobs] couldn't check a photo");
     // Left for the person to name by hand, as a failed check on the page is.
-    await pool
-      .query(
-        `UPDATE import_job_files SET result = '{"failed":true}', version = nextval('import_job_file_version')
-          WHERE job_id = $1 AND idx = $2`,
-        [run.id, file.idx],
-      )
-      .catch(() => {});
+    await bump(
+      `UPDATE import_job_files SET result = '{"failed":true}', version = nextval('import_job_file_version')
+        WHERE job_id = $1 AND idx = $2`,
+      [run.id, file.idx],
+    ).catch(() => {});
     file.quick = true;
     settle(run, file);
   } finally {
@@ -358,6 +370,14 @@ async function check(run: FolderRun, file: JobFile, step: Step, onScreen: boolea
     run.busy.delete(file.idx);
     pump();
   }
+}
+
+// One at a time, so they commit in version order: a page reading after a version never skips one.
+let bumping: Promise<unknown> = Promise.resolve();
+function bump(sql: string, params: unknown[]): Promise<unknown> {
+  const next = bumping.then(() => pool.query(sql, params));
+  bumping = next.catch(() => {});
+  return next;
 }
 
 function settle(run: FolderRun, file: JobFile): void {
@@ -416,7 +436,7 @@ async function poolBurst(run: FolderRun, burst: { uploadIds: string[]; suggestio
     const suggestions = keyword
       ? [keyword, ...burst.suggestions.filter((s) => s.id !== keyword.id)]
       : burst.suggestions;
-    await pool.query(
+    await bump(
       `UPDATE import_job_files SET result = $3, version = nextval('import_job_file_version')
         WHERE job_id = $1 AND idx = $2`,
       [run.id, idx, { ...result, suggestions }],
@@ -497,7 +517,7 @@ export async function resumeFolderJobs(): Promise<void> {
     user_id: string;
     paths: string[];
     state: ImportJobState;
-    params: { regionId: string | null; wanted: boolean };
+    params: { regionId: string | null; wanted: boolean; scope?: string | null };
     scanned: boolean;
     found: number;
   }>(
@@ -544,6 +564,10 @@ export async function resumeFolderJobs(): Promise<void> {
     else if (row.state === "offline") {
       run.state = "running";
       await goOffline(run);
+    } else if (row.state === "done" && run.left > 0) {
+      // Matched while species were being set up: matched again once they're in.
+      if (speciesSetupPending(false)) waitForSpecies();
+      else await save(run, "running");
     }
   }
   pump();
