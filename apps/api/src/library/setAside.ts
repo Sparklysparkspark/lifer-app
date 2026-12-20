@@ -219,12 +219,22 @@ async function tryAgain(
     if (where.path !== row.path) await pool.query(`DELETE FROM set_aside_files WHERE id = $1`, [row.id]);
     await noteOutcome(row.user_id, where.path, outcome, ctx, versions);
     if (outcome.status === "recovered") await attachRawTwin(row.user_id, where.path, ctx);
-    if (row.import_batch_id && "captureId" in outcome && outcome.captureId) {
-      // Imported again after an undo: its capture comes back from the Trash.
-      if (outcome.status !== "recovered") await restoreCaptures(row.user_id, [outcome.captureId]);
+    const captureId = "captureId" in outcome ? outcome.captureId : null;
+    // Only a photo this import brings in is the batch's to undo. One already in Lifer counts only
+    // when it's this file's own photo an earlier undo put in the Trash: it comes back from there.
+    let ours = outcome.status === "recovered";
+    if (!ours && row.import_batch_id && captureId) {
+      const undone = await pool.query(
+        `SELECT 1 FROM originals o JOIN captures_all c ON c.id = o.capture_id
+          WHERE o.capture_id = $1 AND o.ref = $2 AND c.deleted_at IS NOT NULL`,
+        [captureId, where.path],
+      );
+      ours = undone.rows.length > 0 && (await restoreCaptures(row.user_id, [captureId])).length > 0;
+    }
+    if (ours && row.import_batch_id && captureId) {
       await pool.query(
         `UPDATE set_aside_import_batch_files SET capture_id = $3 WHERE batch_id = $1 AND set_aside_id = $2`,
-        [row.import_batch_id, row.id, outcome.captureId],
+        [row.import_batch_id, row.id, captureId],
       );
     }
     return outcome.status;
@@ -327,7 +337,8 @@ export async function importAs(userId: string, ids: string[], speciesId: string)
   let settled = 0;
   for (const row of rows.rows) {
     const status = await tryAgain(row, versions, speciesId);
-    if (status !== "waiting" && status !== "busy" && status !== "ambiguous" && status !== "unrecognized") settled++;
+    // Gone isn't imported: the list just drops it.
+    if (!["waiting", "busy", "gone", "ambiguous", "unrecognized"].includes(status)) settled++;
   }
   if (settled > 0) catchUpPhotoBackfills();
   return settled;
@@ -406,10 +417,10 @@ export async function importAnyway(
     const batchId = batch.rows[0].id;
     const res = await client.query(
       `WITH picked AS (
-         SELECT * FROM set_aside_files
-          WHERE user_id = $1 AND status IN ('not_wildlife', 'maybe_wildlife')
-            AND ($2::uuid[] IS NULL OR id = ANY($2)) AND ($3::text[] IS NULL OR status = ANY($3))
-          FOR UPDATE),
+         SELECT f.* FROM set_aside_files f
+          WHERE ${STILL_SET_ASIDE} AND f.status IN ('not_wildlife', 'maybe_wildlife')
+            AND ($2::uuid[] IS NULL OR f.id = ANY($2)) AND ($3::text[] IS NULL OR f.status = ANY($3))
+          FOR UPDATE OF f),
        kept AS (
          INSERT INTO set_aside_import_batch_files (batch_id, set_aside_id, snapshot)
          SELECT $4, id, to_jsonb(picked) FROM picked)

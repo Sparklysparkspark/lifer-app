@@ -273,4 +273,33 @@ describe.skipIf(!url)("photos without wildlife", () => {
     const leftOut = (await call("GET", "/api/library/set-aside?kind=notWildlife")).json();
     expect(leftOut.files.map((f: { path: string }) => f.path)).toContain(moved.path);
   });
+  it("leaves a photo already in Lifer out of Import all, so its undo can't trash it", async () => {
+    const known = await db.query<{ id: string; content_hash: string }>(
+      `SELECT c.id, o.content_hash FROM originals o JOIN captures c ON c.id = o.capture_id
+        WHERE o.user_id = $1 AND o.ref LIKE '%tagged.jpg'`,
+      [USER],
+    );
+    const left = await db.query<{ id: string }>(
+      `SELECT id FROM set_aside_files WHERE user_id = $1 AND status = 'not_wildlife' LIMIT 1`,
+      [USER],
+    );
+    // The same bytes as a photo in Lifer, left out from another folder.
+    const copy = await db.query<{ id: string }>(
+      `INSERT INTO set_aside_files SELECT (jsonb_populate_record(NULL::set_aside_files, to_jsonb(f) ||
+         jsonb_build_object('id', gen_random_uuid(), 'path', f.path || '.copy', 'content_hash', $2::text))).*
+         FROM set_aside_files f WHERE f.id = $1 RETURNING id`,
+      [left.rows[0].id, known.rows[0].content_hash],
+    );
+    await call("POST", "/api/library/set-aside/import-anyway", { kind: "notWildlife" });
+    const row = await db.query(`SELECT status, import_batch_id FROM set_aside_files WHERE id = $1`, [copy.rows[0].id]);
+    expect(row.rows).toEqual([{ status: "not_wildlife", import_batch_id: null }]);
+  });
+
+  it("imports the same file once when two imports reach it at once", async () => {
+    await photo("twice.jpg", 250, ["Notwild Test Heron"]);
+    const { recoverJpeg } = await import("./reimport.js");
+    const file = path.join(dataDir, "Card", "twice.jpg");
+    const outcomes = await Promise.all([recoverJpeg(USER, file), recoverJpeg(USER, file)]);
+    expect(outcomes.map((o) => o.status).sort()).toEqual(["already-known", "recovered"]);
+  });
 });

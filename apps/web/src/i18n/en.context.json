@@ -2138,7 +2138,8 @@
       "previewLoading": "Screen-reader label of the spinner shown while a waiting photo's preview loads.",
       "previewFailed": "Shown in place of a waiting photo's preview when it couldn't be loaded.",
       "allLikeThis": "Checkbox: act on every listed photo in the same folder that was set aside for the same reason. {formatted} is the count with digit grouping.",
-      "keys": "Keyboard hint under a photo waiting for a species. {compare} and {notSure} are key names; {total} is already formatted."
+      "keys": "Keyboard hint under a photo waiting for a species. {compare} and {notSure} are key names; {total} is already formatted.",
+      "notImported": "Notice after importing waiting photos as a species when some of them couldn't be imported (their drive isn't connected, or the file is gone). {count} is how many."
     }
   },
   "explorer": {

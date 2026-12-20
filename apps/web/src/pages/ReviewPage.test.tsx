@@ -184,6 +184,20 @@ describe("ReviewPage", () => {
     expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-f2" });
   });
 
+  it("says so and lists the photo again when it wasn't imported", async () => {
+    encounters = [];
+    filesReply = { total: 1, files: [setAside("f1", "/a/one.jpg")], leftOut: noFiles.leftOut };
+    post.mockResolvedValue({ imported: 0 });
+    renderPage();
+    const pick = await screen.findByRole("button", { name: "2. Eurasian Red Squirrel" });
+    vi.useFakeTimers();
+    fireEvent.click(pick);
+    const loads = get.mock.calls.filter(([p]) => String(p).startsWith("/library/set-aside")).length;
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(toast.info).toHaveBeenCalledWith("1 photo wasn't imported. Its drive may be unplugged, or the file moved.");
+    expect(get.mock.calls.filter(([p]) => String(p).startsWith("/library/set-aside")).length).toBe(loads + 1);
+  });
+
   it("acts on every photo like it in the folder when ticked, also from Compare", async () => {
     encounters = [];
     filesReply = {

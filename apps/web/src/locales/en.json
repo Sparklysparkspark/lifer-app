@@ -5655,6 +5655,7 @@
       "previewLoading": "Loading the photo",
       "previewFailed": "Couldn't show this photo. Its file may have moved or can't be read.",
       "ignored": "Ignored {count, plural, one {# photo} other {# photos}}",
+      "notImported": "{count, plural, one {# photo wasn't imported} other {# photos weren't imported}}. Its drive may be unplugged, or the file moved.",
       "more": "{count, plural, one {# more photo} other {# more photos}} after these",
       "keys": "1 to 5 choose, {compare} compares, {notSure} skips. Photo {position} of {total}."
     }

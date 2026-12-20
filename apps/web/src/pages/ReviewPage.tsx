@@ -316,20 +316,32 @@ export default function ReviewPage() {
         t("settings.reimport.review.imported", { count: some.length, species }),
         (opts) =>
           (option.kind === "species"
-            ? api.post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id }, opts)
-            : api.post(
-                "/library/reimport/assign",
-                {
-                  contentHashes: some.map((f) => f.contentHash),
-                  inatTaxonId: option.suggestion.inatTaxonId,
-                  scientificName: option.suggestion.scientificName,
-                },
-                opts,
-              )
-          ).catch((err: unknown) => failedFiles(err, t("settings.reimport.review.importFailed"))),
+            ? api
+                .post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id }, opts)
+                .then((res) => res.imported)
+            : api
+                .post(
+                  "/library/reimport/assign",
+                  {
+                    contentHashes: some.map((f) => f.contentHash),
+                    inatTaxonId: option.suggestion.inatTaxonId,
+                    scientificName: option.suggestion.scientificName,
+                  },
+                  opts,
+                )
+                .then((res) => res.assigned)
+          ).then(
+            (imported) => {
+              // An unplugged drive or a file in use imports nothing: those come back in the list.
+              if (imported >= some.length) return;
+              toast.info(t("review.setAside.notImported", { count: some.length - imported }));
+              void flushPending().then(loadFiles);
+            },
+            (err: unknown) => failedFiles(err, t("settings.reimport.review.importFailed")),
+          ),
       );
     },
-    [decide, markFiles, failedFiles, name, t],
+    [decide, markFiles, failedFiles, name, t, toast, flushPending, loadFiles],
   );
   const ignoreFiles = useCallback(
     (some: SetAsideFile[]) =>
