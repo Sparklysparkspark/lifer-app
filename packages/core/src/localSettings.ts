@@ -29,6 +29,9 @@ interface LocalSettings {
   // After a merge, the library folder is scanned once at the next start for the photos it already
   // held, so they join Lifer in place.
   scanLibraryOnStart?: boolean;
+  // The library folder last found at this path, so its absence later reads as an unplugged drive
+  // rather than a folder that was never there.
+  librarySeen?: string;
 }
 
 // Windows can briefly lock the file (AV, indexer): EPERM/EBUSY/EACCES reads are retried a few times.

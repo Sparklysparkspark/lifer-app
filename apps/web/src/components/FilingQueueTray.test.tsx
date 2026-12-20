@@ -69,17 +69,21 @@ describe("FilingQueueTray", () => {
   });
 
   it("says files are being saved to the library, and why when that keeps failing", async () => {
-    serve({ saving: 4, savingError: null });
+    serve({ saving: 4, savingWaits: false, savingError: null });
     render(<FilingQueueTray />);
     expect(await screen.findByText("Saving 4 to your library…")).toBeTruthy();
     cleanup();
-    serve({ saving: 4, savingError: "The library folder isn't connected." });
+    serve({ saving: 4, savingWaits: false, savingError: "Lifer isn't allowed to write there." });
     render(<FilingQueueTray />);
     expect(
       await screen.findByText(
-        "Couldn't save 4 to your library: The library folder isn't connected. Lifer keeps trying.",
+        "Couldn't save 4 to your library: Lifer isn't allowed to write there. Lifer keeps trying.",
       ),
     ).toBeTruthy();
+    cleanup();
+    serve({ saving: 4, savingWaits: true, savingError: null });
+    render(<FilingQueueTray />);
+    expect(await screen.findByText("Waiting for your library drive to save 4.")).toBeTruthy();
   });
 
   it("shows nothing when no file waits", async () => {

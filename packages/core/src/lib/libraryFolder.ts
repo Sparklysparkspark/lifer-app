@@ -3,6 +3,7 @@
 // moved bind-mounted folder still stats as a directory (link count 0) but every create fails.
 import { statSync } from "node:fs";
 import { APP_DATA_DIR, DATA_DIR, SINGLE_USER_MODE } from "../config.js";
+import { readLocalSettings, writeLocalSettings } from "../localSettings.js";
 import { isWithinResolved } from "./pathContainment.js";
 import { log } from "./log.js";
 
@@ -10,6 +11,9 @@ export type FolderProblem = "missing" | "moved";
 
 export interface LibraryFolderStatus {
   ok: boolean;
+  /** Desktop: the library folder is missing but was here before (an unplugged drive), so imports
+   *  are kept on this computer and moved in once it's back. */
+  importsHeldLocally: boolean;
   problems: Array<{ folder: "library" | "appData"; path: string; problem: FolderProblem; message: string }>;
 }
 
@@ -45,8 +49,22 @@ export function libraryFolderStatus(): LibraryFolderStatus {
     const problem = problemFor(dir);
     if (problem) problems.push({ folder, path: dir, problem, message: describe(folder, dir, problem) });
   }
-  return { ok: problems.length === 0, problems };
+  const library = problems.find((p) => p.folder === "library");
+  if (!library) noteLibrarySeen();
+  const importsHeldLocally = problems.length === 1 && library?.problem === "missing" && librarySeenBefore();
+  return { ok: problems.length === 0, importsHeldLocally, problems };
 }
+
+let noted: string | null = null;
+/** Desktop: remembers the library folder was here (in the settings on this computer). */
+export function noteLibrarySeen(): void {
+  if (!SINGLE_USER_MODE || noted === DATA_DIR) return;
+  if (readLocalSettings().librarySeen !== DATA_DIR) writeLocalSettings({ librarySeen: DATA_DIR });
+  noted = DATA_DIR;
+}
+
+/** Desktop: the library folder has been found at this path before. */
+export const librarySeenBefore = () => SINGLE_USER_MODE && readLocalSettings().librarySeen === DATA_DIR;
 
 export class LibraryFolderUnavailableError extends Error {
   statusCode = 503;

@@ -69,9 +69,11 @@ export default function FilingQueueTray() {
     >
       {saving > 0 ? (
         <p className="text-ink">
-          {savingError
-            ? t("filing.queue.savingFailed", { formatted: formatNumber(saving), reason: savingError })
-            : t("filing.queue.saving", { formatted: formatNumber(saving) })}
+          {status.savingWaits
+            ? t("filing.queue.savingWaits", { formatted: formatNumber(saving) })
+            : savingError
+              ? t("filing.queue.savingFailed", { formatted: formatNumber(saving), reason: savingError })
+              : t("filing.queue.saving", { formatted: formatNumber(saving) })}
         </p>
       ) : (
         status.running && (

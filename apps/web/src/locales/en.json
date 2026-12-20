@@ -6069,7 +6069,8 @@
       "moved": "{count, plural, one {Moved # file} other {Moved # files}} to {drive}",
       "redirectFailed": "Couldn't switch drives.",
       "saving": "Saving {formatted} to your library…",
-      "savingFailed": "Couldn't save {formatted} to your library: {reason}. Lifer keeps trying."
+      "savingFailed": "Couldn't save {formatted} to your library: {reason}. Lifer keeps trying.",
+      "savingWaits": "Waiting for your library drive to save {formatted}."
     },
     "counts": {
       "raw": "{count, plural, one {# RAW} other {# RAWs}}",

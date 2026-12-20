@@ -12831,6 +12831,8 @@ export interface paths {
               }[];
               /** @description New files on their way into a library folder on another drive */
               saving: number;
+              /** @description They wait for the library folder's drive to be connected */
+              savingWaits: boolean;
               savingError: string | null;
             };
           };

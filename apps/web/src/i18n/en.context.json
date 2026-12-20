@@ -2311,7 +2311,8 @@
   "filing": {
     "queue": {
       "saving": "Sidebar status while new photos, kept on this computer for speed, are still being copied to the library folder on another drive (often a network share). {formatted} is how many files are left.",
-      "savingFailed": "Replaces that status while copying them keeps failing. {reason} is a short English explanation from Lifer, like The library folder isn't connected. Lifer retries by itself."
+      "savingFailed": "Replaces that status while copying them keeps failing. {reason} is a short English explanation from Lifer, like The library folder isn't connected. Lifer retries by itself.",
+      "savingWaits": "Replaces that status while the library folder's drive is unplugged: the photos are safe on this computer and move once it's connected. {formatted} is how many files wait."
     },
     "whereLabel": "Accessible name of the menu choosing where one kind of file is filed. {kind} is a kind like Camera RAWs.",
     "levels": {

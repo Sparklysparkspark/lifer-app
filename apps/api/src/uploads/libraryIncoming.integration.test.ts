@@ -296,7 +296,43 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
   it("says why saving keeps failing when the library folder is gone", async () => {
     await importHeld(await jpeg("IMG_9.jpg"));
     const status = (await app.inject({ method: "GET", url: "/api/filing/queue", headers })).json();
-    expect(status).toMatchObject({ saving: 1, savingError: "The library folder isn't connected" });
+    expect(status).toMatchObject({ saving: 1, savingWaits: true, savingError: null });
+  }, 60_000);
+
+  it("holds imports while a library folder it has seen is unplugged, then moves them in", async () => {
+    const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
+    const { libraryFolderStatus } = await import("@lifer/core/lib/libraryFolder.js");
+    setLibraryDriveCheck(null);
+    writeLocalSettings({ librarySeen: lib });
+    const res = await importHeld(await jpeg("IMG_10.jpg"));
+    expect(res.statusCode).toBe(201);
+    const [held] = await original();
+    expect(held.ref.startsWith(hold + path.sep)).toBe(true);
+    expect(libraryFolderStatus().importsHeldLocally).toBe(true);
+    // Nothing made an empty library folder in its place meanwhile.
+    expect(existsSync(lib)).toBe(false);
+    plugIn();
+    expect(libraryFolderStatus().importsHeldLocally).toBe(false);
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(planned(held.ref));
+  }, 60_000);
+
+  it("refuses an import while a library folder it has never seen is missing", async () => {
+    const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
+    const { chmodSync } = await import("node:fs");
+    setLibraryDriveCheck(null);
+    writeLocalSettings({ librarySeen: undefined });
+    const file = await jpeg("IMG_11.jpg");
+    renameSync(lib, `${lib}-off`);
+    // Its drive's mount point refuses new folders, as an unplugged drive's does.
+    chmodSync(dir, 0o555);
+    try {
+      const res = await importFile(file);
+      expect(res.statusCode).toBe(503);
+      expect(await original()).toEqual([]);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
   }, 60_000);
 
   it("recovers a move cut short, with neither a second copy nor a lost one", async () => {

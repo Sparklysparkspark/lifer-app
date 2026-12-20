@@ -26,7 +26,7 @@ async function load(dataDir: string, singleUser: boolean) {
 describe("libraryFolderStatus", () => {
   it("is ok while the library folder exists", async () => {
     const { libraryFolderStatus } = await load(root, false);
-    expect(libraryFolderStatus()).toEqual({ ok: true, problems: [] });
+    expect(libraryFolderStatus()).toEqual({ ok: true, importsHeldLocally: false, problems: [] });
   });
 
   it("reports a missing library folder with the Docker fix on a server", async () => {
