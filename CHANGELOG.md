@@ -13,6 +13,9 @@ banner.
 - Right-click more of Lifer for its actions: species, album and trip cards, the full-size photo,
   photos waiting to be imported, and rows in Settings. While selecting, right-clicking a selected
   item acts on the whole selection.
+- Bird family folders can be numbered by the page each family starts on in the National Geographic
+  Field Guide to the Birds of North America (7th edition), like 68 Grebes. Lifer also recognises
+  folders already numbered this way and gives new families their real page.
 
 ### Fixed
 

@@ -530,7 +530,7 @@ describe("detectFolderLayout learns how each level is named", () => {
     expect(family?.pattern).toEqual({
       name: "common",
       separator: "_",
-      number: "asFolders",
+      number: "natgeo7",
       numberSeparator: "_",
       numberWidth: 0,
     });
@@ -539,14 +539,23 @@ describe("detectFolderLayout learns how each level is named", () => {
     const rule = ruleLayoutFrom(raw);
     expect(rule.layout).toEqual(["date:YYYY Pictures", "fixed:Animals", "group", "family", "species"]);
     expect(rule.topFolder).toBe("Camera Raw");
-    // A family without a folder yet: numbered after the family before it in eBird order, its words
-    // joined the same way.
+    // Their numbers are the National Geographic guide's pages, so a family without a folder yet gets
+    // its page and the guide's name; one the guide lacks is fitted between theirs.
     const name = (key: string, common: string) =>
       namedFolder("family", key, { common, scientific: key }, rule.naming!.family);
     expect(name("Anatidae", "Ducks, Geese, and Waterfowl")).toBe("14_Ducks_Geese_Swans");
-    expect(name("Gaviidae", "Loons")).toBe("181_Loons");
-    expect(name("Turdidae", "Thrushes and Allies")).toBe("365_Thrushes_Allies");
+    expect(name("Gaviidae", "Loons")).toBe("216_Loons");
+    expect(name("Turdidae", "Thrushes and Allies")).toBe("408_Thrushes");
+    expect(name("Leiothrichidae", "Laughingthrushes and Allies")).toMatch(/^\d+_Laughingthrushes_Allies$/);
     expect(name("Ranidae", "Ranidae")).toBe("Ranidae");
+  });
+
+  it("the National Geographic preset: the guide's page and name, nothing made up where it has none", () => {
+    const natgeo = { style: "natgeo" as const, pattern: null, folders: {} };
+    const name = (key: string, common: string) => namedFolder("family", key, { common, scientific: key }, natgeo);
+    expect(name("Podicipedidae", "Grebes")).toBe("68 Grebes");
+    expect(name("Strigidae", "Owls")).toBe("294 Barn Owls and Typical Owls");
+    expect(name("Leiothrichidae", "Laughingthrushes and Allies")).toBe("Laughingthrushes and Allies");
   });
 
   it("family folders by eBird name without numbers", () => {

@@ -2301,7 +2301,8 @@
     "naming": {
       "label": "Settings, Where files go: label of the menu that picks how the folders of one level are named. {taxon} is a level like family or species, lower case.",
       "mine": "Option: name new folders the way the person's existing folders are named, reusing those folders exactly.",
-      "numbered": "Option: folder names start with a number giving their place in field-guide (eBird) order, like 08 Ducks, Geese, and Waterfowl."
+      "numbered": "Option: folder names start with a number giving their place in field-guide (eBird) order, like 08 Ducks, Geese, and Waterfowl.",
+      "natgeo": "Option: bird family folders start with the page the family begins on in the National Geographic Field Guide to the Birds of North America (7th edition), with the book's name for it, like 68 Grebes. Keep the book's title as it is."
     }
   },
   "coverLoop": {

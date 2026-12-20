@@ -11,7 +11,7 @@ export const FolderLayout = Type.Array(Type.String({ minLength: 1, maxLength: 13
 /** packages/shared/src/folderNaming.ts LevelNaming. */
 const LevelNaming = Type.Object(
   {
-    style: Type.Enum(["mine", "common", "scientific", "numbered"], {
+    style: Type.Enum(["mine", "common", "scientific", "numbered", "natgeo"], {
       description: "mine: the pattern learned from the person's folders; the others are presets",
     }),
     pattern: Nullable(
@@ -19,7 +19,7 @@ const LevelNaming = Type.Object(
         {
           name: Type.Enum(["common", "scientific"]),
           separator: Nullable(Type.Enum(["_", "-", ".", " "])),
-          number: Type.Enum(["none", "taxonomic", "asFolders"]),
+          number: Type.Enum(["none", "taxonomic", "asFolders", "natgeo7"]),
           numberSeparator: Type.String({ maxLength: 3 }),
           numberWidth: Type.Integer({ minimum: 0, maximum: 6 }),
         },

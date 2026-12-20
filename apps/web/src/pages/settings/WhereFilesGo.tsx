@@ -247,13 +247,14 @@ const NAMING_LABEL: Record<NamingStyle | "lifer", string> = {
   mine: "filing.naming.mine",
   common: "filing.naming.common",
   numbered: "filing.naming.numbered",
+  natgeo: "filing.naming.natgeo",
   scientific: "filing.naming.lifer",
 };
 // Lifer's own names are already scientific for orders and families; English names exist for bird families.
 const NAMING_OPTIONS: Record<NamedLevel, Array<NamingStyle | "lifer">> = {
   group: ["lifer"],
   order: ["lifer", "numbered"],
-  family: ["lifer", "common", "numbered"],
+  family: ["lifer", "common", "numbered", "natgeo"],
   genus: ["lifer"],
   species: ["lifer"],
 };

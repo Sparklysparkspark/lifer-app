@@ -3,6 +3,7 @@
 // learned by folderLayoutDetect.ts. An existing folder is always reused by its exact name; a new
 // one is written in the same pattern, numbered the way the person numbers.
 import { BIRD_FAMILIES } from "./birdFamilies.gen.js";
+import { NATGEO_BIRDS_7 } from "./fieldGuides.js";
 import { BIRD_ORDER_SEQUENCE, TAXON_CLASS_SEQUENCE } from "./taxonomicOrder.js";
 
 export const NAMED_LEVELS = ["group", "order", "family", "genus", "species"] as const;
@@ -13,15 +14,16 @@ export interface NamingPattern {
   name: "common" | "scientific";
   /** Joins the words, leaving out commas and "and"; null writes the name as it is. */
   separator: "_" | "-" | "." | " " | null;
-  /** A leading number: none, the place in eBird order, or fitted between the person's own. */
-  number: "none" | "taxonomic" | "asFolders";
+  /** A leading number: none, the place in eBird order, fitted between the person's own, or the page
+   *  a bird family starts on in the National Geographic guide, 7th edition (with the guide's name). */
+  number: "none" | "taxonomic" | "asFolders" | "natgeo7";
   /** Between the number and the name. */
   numberSeparator: string;
   /** Zero-padded to this many digits; 0 for none. */
   numberWidth: number;
 }
 
-export const NAMING_STYLES = ["mine", "common", "scientific", "numbered"] as const;
+export const NAMING_STYLES = ["mine", "common", "scientific", "numbered", "natgeo"] as const;
 export type NamingStyle = (typeof NAMING_STYLES)[number];
 
 export interface LevelNaming {
@@ -39,7 +41,10 @@ const PRESETS: Record<Exclude<NamingStyle, "mine">, NamingPattern> = {
   common: { name: "common", separator: null, number: "none", numberSeparator: "", numberWidth: 0 },
   scientific: { name: "scientific", separator: null, number: "none", numberSeparator: "", numberWidth: 0 },
   numbered: { name: "common", separator: null, number: "taxonomic", numberSeparator: " ", numberWidth: 2 },
+  natgeo: { name: "common", separator: null, number: "natgeo7", numberSeparator: " ", numberWidth: 0 },
 };
+
+const natgeoPage = (level: NamedLevel, key: string) => (level === "family" ? NATGEO_BIRDS_7[key] : undefined);
 
 const FAMILY_COMMON = new Map(BIRD_FAMILIES.map(([sci, com]) => [sci, com]));
 const FAMILY_RANK = new Map(BIRD_FAMILIES.map(([sci], i) => [sci, i]));
@@ -106,22 +111,28 @@ export function namedFolder(
   if (naming.style === "mine" && naming.folders[key]) return naming.folders[key];
   const p = naming.style === "mine" ? naming.pattern : PRESETS[naming.style];
   if (!p) return base.common ?? base.scientific;
-  const name = p.name === "scientific" ? base.scientific : (base.common ?? base.scientific);
+  const guide = p.number === "natgeo7" ? natgeoPage(level, key) : undefined;
+  const name = p.name === "scientific" ? base.scientific : (guide?.[1] ?? base.common ?? base.scientific);
   const text = p.separator == null ? name : words(name, p.separator);
   const n =
     p.number === "none"
       ? null
-      : p.number === "taxonomic" || naming.style !== "mine"
-        ? (() => {
-            const rank = taxonomicRank(level, key);
-            return rank == null ? null : rank + 1;
-          })()
-        : fittedNumber(level, key, naming.folders);
+      : guide
+        ? guide[0]
+        : p.number === "natgeo7" && naming.style !== "mine"
+          ? null // Not in the guide: no page to give it, and an eBird number would read as one.
+          : p.number === "taxonomic" || naming.style !== "mine"
+            ? (() => {
+                const rank = taxonomicRank(level, key);
+                return rank == null ? null : rank + 1;
+              })()
+            : fittedNumber(level, key, naming.folders);
   return n == null ? text : `${String(n).padStart(p.numberWidth, "0")}${p.numberSeparator}${text}`;
 }
 
 /** The pattern a level's existing folders follow, from each folder and the catalog name it stands
- *  for. Numbers that match eBird order are read as that order, other numbers as the person's own. */
+ *  for. Numbers that match the National Geographic guide's pages or eBird order are read as those,
+ *  other numbers as the person's own. */
 export function learnNaming(level: NamedLevel, folders: Record<string, string>): LevelNaming {
   const entries = Object.entries(folders);
   const numbered = entries.map(([k, f]) => ({ k, f, m: LEADING_NUMBER.exec(f) })).filter((e) => e.m);
@@ -141,7 +152,14 @@ export function learnNaming(level: NamedLevel, folders: Record<string, string>):
   if (isNumbered) {
     const ranked = numbered.filter((e) => taxonomicRank(level, e.k) != null);
     const exact = ranked.filter((e) => Number(e.m![1]) === taxonomicRank(level, e.k)! + 1).length;
-    number = ranked.length > 0 && exact >= ranked.length * 0.8 ? "taxonomic" : "asFolders";
+    const inGuide = numbered.filter((e) => natgeoPage(level, e.k));
+    const onPage = inGuide.filter((e) => Number(e.m![1]) === natgeoPage(level, e.k)![0]).length;
+    number =
+      inGuide.length >= 2 && onPage >= inGuide.length * 0.8
+        ? "natgeo7"
+        : ranked.length > 0 && exact >= ranked.length * 0.8
+          ? "taxonomic"
+          : "asFolders";
   }
   const digits = numbered.map((e) => e.m![1]);
   const padded =
@@ -202,7 +220,7 @@ export function parseFolderNaming(v: unknown): FolderNaming | undefined {
         ? {
             name: p.name === "scientific" ? "scientific" : "common",
             separator: SEPARATORS.has(p.separator as string) ? (p.separator as NamingPattern["separator"]) : null,
-            number: p.number === "taxonomic" || p.number === "asFolders" ? p.number : "none",
+            number: p.number === "taxonomic" || p.number === "asFolders" || p.number === "natgeo7" ? p.number : "none",
             numberSeparator:
               typeof p.numberSeparator === "string" && /^[\s._)-]{0,3}$/.test(p.numberSeparator)
                 ? p.numberSeparator

@@ -33155,13 +33155,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33175,13 +33175,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33195,13 +33195,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33215,13 +33215,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33235,13 +33235,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33274,13 +33274,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33294,13 +33294,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33314,13 +33314,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33334,13 +33334,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33354,13 +33354,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33393,13 +33393,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33413,13 +33413,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33433,13 +33433,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33453,13 +33453,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33473,13 +33473,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33512,13 +33512,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33532,13 +33532,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33552,13 +33552,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33572,13 +33572,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33592,13 +33592,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33631,13 +33631,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33651,13 +33651,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33671,13 +33671,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33691,13 +33691,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -33711,13 +33711,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35253,13 +35253,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35273,13 +35273,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35293,13 +35293,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35313,13 +35313,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35333,13 +35333,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35372,13 +35372,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35392,13 +35392,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35412,13 +35412,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35432,13 +35432,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35452,13 +35452,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35491,13 +35491,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35511,13 +35511,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35531,13 +35531,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35551,13 +35551,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35571,13 +35571,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35610,13 +35610,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35630,13 +35630,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35650,13 +35650,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35670,13 +35670,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35690,13 +35690,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35729,13 +35729,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35749,13 +35749,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35769,13 +35769,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35789,13 +35789,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35809,13 +35809,13 @@ export interface paths {
                    * @description mine: the pattern learned from the person's folders; the others are presets
                    * @enum {unknown}
                    */
-                  style: "mine" | "common" | "scientific" | "numbered";
+                  style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                   pattern: {
                     /** @enum {unknown} */
                     name: "common" | "scientific";
                     separator: ("_" | "-" | "." | " ") | null;
                     /** @enum {unknown} */
-                    number: "none" | "taxonomic" | "asFolders";
+                    number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                     numberSeparator: string;
                     numberWidth: number;
                   } | null;
@@ -35860,13 +35860,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35880,13 +35880,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35900,13 +35900,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35920,13 +35920,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35940,13 +35940,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35979,13 +35979,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -35999,13 +35999,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36019,13 +36019,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36039,13 +36039,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36059,13 +36059,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36098,13 +36098,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36118,13 +36118,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36138,13 +36138,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36158,13 +36158,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36178,13 +36178,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36217,13 +36217,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36237,13 +36237,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36257,13 +36257,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36277,13 +36277,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36297,13 +36297,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36336,13 +36336,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36356,13 +36356,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36376,13 +36376,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36396,13 +36396,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36416,13 +36416,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36543,13 +36543,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36563,13 +36563,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36583,13 +36583,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36603,13 +36603,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;
@@ -36623,13 +36623,13 @@ export interface paths {
                        * @description mine: the pattern learned from the person's folders; the others are presets
                        * @enum {unknown}
                        */
-                      style: "mine" | "common" | "scientific" | "numbered";
+                      style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
                       pattern: {
                         /** @enum {unknown} */
                         name: "common" | "scientific";
                         separator: ("_" | "-" | "." | " ") | null;
                         /** @enum {unknown} */
-                        number: "none" | "taxonomic" | "asFolders";
+                        number: "none" | "taxonomic" | "asFolders" | "natgeo7";
                         numberSeparator: string;
                         numberWidth: number;
                       } | null;

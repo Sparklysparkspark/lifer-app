@@ -30054,7 +30054,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30067,7 +30067,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30091,7 +30091,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30104,7 +30104,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30128,7 +30128,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30141,7 +30141,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30165,7 +30165,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30178,7 +30178,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30202,7 +30202,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30215,7 +30215,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30298,7 +30298,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30311,7 +30311,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30335,7 +30335,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30348,7 +30348,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30372,7 +30372,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30385,7 +30385,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30409,7 +30409,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30422,7 +30422,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30446,7 +30446,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30459,7 +30459,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30542,7 +30542,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30555,7 +30555,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30579,7 +30579,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30592,7 +30592,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30616,7 +30616,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30629,7 +30629,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30653,7 +30653,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30666,7 +30666,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30690,7 +30690,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30703,7 +30703,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30786,7 +30786,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30799,7 +30799,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30823,7 +30823,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30836,7 +30836,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30860,7 +30860,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30873,7 +30873,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30897,7 +30897,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30910,7 +30910,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -30934,7 +30934,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -30947,7 +30947,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -31030,7 +31030,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -31043,7 +31043,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -31067,7 +31067,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -31080,7 +31080,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -31104,7 +31104,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -31117,7 +31117,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -31141,7 +31141,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -31154,7 +31154,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -31178,7 +31178,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -31191,7 +31191,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -32252,7 +32252,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32263,7 +32263,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32285,7 +32285,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32296,7 +32296,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32318,7 +32318,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32329,7 +32329,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32351,7 +32351,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32362,7 +32362,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32384,7 +32384,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32395,7 +32395,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32468,7 +32468,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32479,7 +32479,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32501,7 +32501,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32512,7 +32512,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32534,7 +32534,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32545,7 +32545,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32567,7 +32567,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32578,7 +32578,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32600,7 +32600,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32611,7 +32611,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32684,7 +32684,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32695,7 +32695,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32717,7 +32717,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32728,7 +32728,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32750,7 +32750,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32761,7 +32761,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32783,7 +32783,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32794,7 +32794,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32816,7 +32816,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32827,7 +32827,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32900,7 +32900,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32911,7 +32911,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32933,7 +32933,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32944,7 +32944,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32966,7 +32966,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -32977,7 +32977,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -32999,7 +32999,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33010,7 +33010,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33032,7 +33032,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33043,7 +33043,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33116,7 +33116,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33127,7 +33127,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33149,7 +33149,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33160,7 +33160,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33182,7 +33182,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33193,7 +33193,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33215,7 +33215,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33226,7 +33226,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33248,7 +33248,7 @@
                             "required": ["style", "pattern", "folders"],
                             "properties": {
                               "style": {
-                                "enum": ["mine", "common", "scientific", "numbered"],
+                                "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                 "description": "mine: the pattern learned from the person's folders; the others are presets"
                               },
                               "pattern": {
@@ -33259,7 +33259,7 @@
                                     "properties": {
                                       "name": { "enum": ["common", "scientific"] },
                                       "separator": { "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }] },
-                                      "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                      "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                       "numberSeparator": { "type": "string", "maxLength": 3 },
                                       "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                     },
@@ -33359,7 +33359,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33372,7 +33372,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33396,7 +33396,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33409,7 +33409,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33433,7 +33433,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33446,7 +33446,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33470,7 +33470,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33483,7 +33483,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33507,7 +33507,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33520,7 +33520,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33603,7 +33603,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33616,7 +33616,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33640,7 +33640,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33653,7 +33653,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33677,7 +33677,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33690,7 +33690,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33714,7 +33714,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33727,7 +33727,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33751,7 +33751,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33764,7 +33764,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33847,7 +33847,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33860,7 +33860,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33884,7 +33884,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33897,7 +33897,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33921,7 +33921,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33934,7 +33934,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33958,7 +33958,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -33971,7 +33971,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -33995,7 +33995,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34008,7 +34008,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34091,7 +34091,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34104,7 +34104,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34128,7 +34128,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34141,7 +34141,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34165,7 +34165,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34178,7 +34178,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34202,7 +34202,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34215,7 +34215,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34239,7 +34239,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34252,7 +34252,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34335,7 +34335,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34348,7 +34348,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34372,7 +34372,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34385,7 +34385,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34409,7 +34409,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34422,7 +34422,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34446,7 +34446,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34459,7 +34459,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34483,7 +34483,7 @@
                                   "required": ["style", "pattern", "folders"],
                                   "properties": {
                                     "style": {
-                                      "enum": ["mine", "common", "scientific", "numbered"],
+                                      "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                       "description": "mine: the pattern learned from the person's folders; the others are presets"
                                     },
                                     "pattern": {
@@ -34496,7 +34496,7 @@
                                             "separator": {
                                               "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                             },
-                                            "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                            "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                             "numberSeparator": { "type": "string", "maxLength": 3 },
                                             "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                           },
@@ -34670,7 +34670,7 @@
                                     "required": ["style", "pattern", "folders"],
                                     "properties": {
                                       "style": {
-                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                         "description": "mine: the pattern learned from the person's folders; the others are presets"
                                       },
                                       "pattern": {
@@ -34689,7 +34689,7 @@
                                               "separator": {
                                                 "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                               },
-                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                               "numberSeparator": { "type": "string", "maxLength": 3 },
                                               "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                             },
@@ -34713,7 +34713,7 @@
                                     "required": ["style", "pattern", "folders"],
                                     "properties": {
                                       "style": {
-                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                         "description": "mine: the pattern learned from the person's folders; the others are presets"
                                       },
                                       "pattern": {
@@ -34732,7 +34732,7 @@
                                               "separator": {
                                                 "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                               },
-                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                               "numberSeparator": { "type": "string", "maxLength": 3 },
                                               "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                             },
@@ -34756,7 +34756,7 @@
                                     "required": ["style", "pattern", "folders"],
                                     "properties": {
                                       "style": {
-                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                         "description": "mine: the pattern learned from the person's folders; the others are presets"
                                       },
                                       "pattern": {
@@ -34775,7 +34775,7 @@
                                               "separator": {
                                                 "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                               },
-                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                               "numberSeparator": { "type": "string", "maxLength": 3 },
                                               "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                             },
@@ -34799,7 +34799,7 @@
                                     "required": ["style", "pattern", "folders"],
                                     "properties": {
                                       "style": {
-                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                         "description": "mine: the pattern learned from the person's folders; the others are presets"
                                       },
                                       "pattern": {
@@ -34818,7 +34818,7 @@
                                               "separator": {
                                                 "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                               },
-                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                               "numberSeparator": { "type": "string", "maxLength": 3 },
                                               "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                             },
@@ -34842,7 +34842,7 @@
                                     "required": ["style", "pattern", "folders"],
                                     "properties": {
                                       "style": {
-                                        "enum": ["mine", "common", "scientific", "numbered"],
+                                        "enum": ["mine", "common", "scientific", "numbered", "natgeo"],
                                         "description": "mine: the pattern learned from the person's folders; the others are presets"
                                       },
                                       "pattern": {
@@ -34861,7 +34861,7 @@
                                               "separator": {
                                                 "anyOf": [{ "enum": ["_", "-", ".", " "] }, { "type": "null" }]
                                               },
-                                              "number": { "enum": ["none", "taxonomic", "asFolders"] },
+                                              "number": { "enum": ["none", "taxonomic", "asFolders", "natgeo7"] },
                                               "numberSeparator": { "type": "string", "maxLength": 3 },
                                               "numberWidth": { "type": "integer", "minimum": 0, "maximum": 6 }
                                             },
