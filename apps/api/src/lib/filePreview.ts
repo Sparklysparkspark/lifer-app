@@ -1,5 +1,5 @@
 import path from "node:path";
-import { stat } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import type { FastifyReply } from "fastify";
 import sharp from "sharp";
 import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
@@ -10,12 +10,19 @@ import {
   sniffPhotoFormat,
 } from "@lifer/core/uploads/formats.js";
 import { extractEmbeddedPreview } from "../uploads/exif.js";
+import { friendlyFsErrorMessage } from "./friendlyFsError.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
 
 /** Sends a WebP of a photo on disk that Lifer hasn't imported, at most `width` wide. Callers pick
  *  the file from their own records and check it is one the user may see; this never does. */
 export async function sendFilePreview(absolutePath: string, reply: FastifyReply, width: number) {
-  if (!(await stat(absolutePath).catch(() => null))) return reply.code(404).send({ error: "Not found" });
+  // Opened first, so a missing file or one macOS won't let Lifer read says so.
+  try {
+    await (await open(absolutePath)).close();
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return reply.code(code === "EPERM" || code === "EACCES" ? 403 : 404).send({ error: friendlyFsErrorMessage(err) });
+  }
   let working: WorkingImage | null = null;
   try {
     let source: string | Buffer = absolutePath;
@@ -38,7 +45,8 @@ export async function sendFilePreview(absolutePath: string, reply: FastifyReply,
     reply.header("Content-Type", "image/webp");
     reply.header("X-Content-Type-Options", "nosniff");
     return reply.send(buffer);
-  } catch {
+  } catch (err) {
+    reply.log.warn({ err, file: absolutePath }, "Couldn't make a preview");
     return reply.code(404).send({ error: "Couldn't read this file" });
   } finally {
     await working?.release();

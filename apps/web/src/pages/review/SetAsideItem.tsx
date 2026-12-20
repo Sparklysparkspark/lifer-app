@@ -55,7 +55,15 @@ export default function SetAsideItem({
   const count = allInGroup ? group.length : 1;
   const optionName = (o: SetAsideOption) => speciesName(o.kind === "species" ? o.species : o.suggestion);
 
-  const [shown, setShown] = useState<Record<string, "loaded" | "failed">>({});
+  // Per photo: loaded, or why it couldn't be shown (the server's reason, read once the image fails).
+  const [shown, setShown] = useState<Record<string, "loaded" | { failed: string | null }>>({});
+  function failed(id: string, url: string) {
+    setShown((s) => ({ ...s, [id]: { failed: null } }));
+    void fetch(url)
+      .then((r) => (r.ok ? null : r.json()))
+      .then((body: { error?: string } | null) => setShown((s) => ({ ...s, [id]: { failed: body?.error ?? null } })))
+      .catch(() => {});
+  }
   return (
     <section aria-label={name} className="flex min-w-0 flex-1 flex-col gap-4">
       {/* Fixed frame, letterboxed, as for a sighting. Opens full size. */}
@@ -66,8 +74,10 @@ export default function SetAsideItem({
         onClick={() => viewer.open([{ url: previewUrl(file), caption: file.path }], 0)}
         className="flex h-[55vh] min-h-64 cursor-zoom-in items-center justify-center overflow-hidden rounded-panel bg-surround focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        {shown[file.id] === "failed" ? (
-          <span className="text-callout text-muted">{t("review.setAside.previewFailed")}</span>
+        {typeof shown[file.id] === "object" ? (
+          <span className="max-w-prose px-6 text-callout text-muted">
+            {(shown[file.id] as { failed: string | null }).failed ?? t("review.setAside.previewFailed")}
+          </span>
         ) : (
           <>
             {/* A RAW's preview is read from the file, which takes a moment. */}
@@ -78,7 +88,7 @@ export default function SetAsideItem({
               alt=""
               className={`max-h-full max-w-full object-contain ${shown[file.id] === "loaded" ? "" : "hidden"}`}
               onLoad={() => setShown((s) => ({ ...s, [file.id]: "loaded" }))}
-              onError={() => setShown((s) => ({ ...s, [file.id]: "failed" }))}
+              onError={() => failed(file.id, previewUrl(file))}
             />
           </>
         )}

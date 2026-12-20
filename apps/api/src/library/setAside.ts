@@ -13,6 +13,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { requireAuth } from "../auth/session.js";
+import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
 import { restoreCaptures, trashCaptures } from "../captures/trash.js";
 import { sendFilePreview } from "../lib/filePreview.js";
 import { createJob, runningJobNames } from "../lib/job.js";
@@ -615,8 +616,18 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         if (!thumb) return reply.code(404).send({ error: "Not found" });
         return reply.type(thumb.type).header("cache-control", "private, max-age=3600").send(thumb.body);
       }
-      const where = row.rows[0] ? await locate(row.rows[0]) : null;
-      if (!where || where === "gone") return reply.code(404).send({ error: "Not found" });
+      const found = row.rows[0];
+      if (!found) return reply.code(404).send({ error: "Not found" });
+      const where = await locate(found);
+      if (where === "gone") return reply.code(404).send({ error: "This file isn't in its folder anymore" });
+      if (!where) {
+        // Why the folder can't be read: not allowed (macOS privacy), or not there (a drive unplugged).
+        const why = await readdir(found.root).then(
+          () => "Its folder isn't available right now",
+          (err: unknown) => friendlyFsErrorMessage(err),
+        );
+        return reply.code(404).send({ error: why });
+      }
       return sendFilePreview(where.path, reply, request.query.size === "full" ? 2048 : 300);
     },
   );

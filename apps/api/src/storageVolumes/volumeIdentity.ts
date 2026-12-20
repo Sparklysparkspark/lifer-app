@@ -37,7 +37,10 @@ export function parseDfMountPath(output: string): string {
   const lines = output.trim().split("\n");
   const last = lines[lines.length - 1] ?? "";
   const match = last.match(/\s\d+\s+\d+\s+\d+\s+\d+%\s+(.+)$/);
-  return match?.[1].trim() || "/";
+  const mount = match?.[1].trim() || "/";
+  // macOS keeps /Users and the rest of the startup disk's data here, reached through "/": it's the
+  // startup disk, not a drive of its own.
+  return mount === "/System/Volumes/Data" ? "/" : mount;
 }
 
 async function macVolumeId(mountPath: string): Promise<string | null> {

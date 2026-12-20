@@ -22,6 +22,10 @@ banner.
 
 ### Fixed
 
+- On a Mac, photos imported in place from a folder in your home folder (Downloads, Desktop,
+  Pictures) could read as being on an unplugged drive called "Data", so their previews never
+  showed. Lifer now knows that's the Mac's own disk, and puts back any photos caught by it. A photo
+  that can't be shown on the Review page now says why.
 - After importing a Lightroom Classic catalogue, photos Lifer can't name open straight on the
   Import page to match. On the Review page a waiting photo shows a spinner while it loads, or says
   it couldn't be shown, instead of a blank box; the progress bar hides once everything's confirmed.

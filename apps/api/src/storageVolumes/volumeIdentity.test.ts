@@ -19,6 +19,12 @@ describe("parseDfMountPath", () => {
     expect(parseDfMountPath(out)).toBe("/System/Volumes/Data/home");
   });
 
+  it("reads macOS's startup disk data as the startup disk", () => {
+    const out =
+      "Filesystem 512-blocks Used Available Capacity Mounted on\n/dev/disk3s5 1942700360 1205329896 712213040 63% /System/Volumes/Data\n";
+    expect(parseDfMountPath(out)).toBe("/");
+  });
+
   it("falls back to / on unexpected output", () => {
     expect(parseDfMountPath("garbage")).toBe("/");
   });
