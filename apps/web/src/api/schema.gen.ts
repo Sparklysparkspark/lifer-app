@@ -19942,8 +19942,8 @@ export interface paths {
       parameters: {
         query?: {
           offset?: number;
-          /** @description Waiting for a species (the default), or left out as not wildlife, sure or maybe */
-          kind?: "review" | "notWildlife" | "maybeWildlife";
+          /** @description Waiting for a species (the default), left out as not wildlife (sure or maybe), or ignored */
+          kind?: "review" | "notWildlife" | "maybeWildlife" | "ignored";
           /** @description Only paths containing this */
           q?: string;
         };
@@ -19992,6 +19992,8 @@ export interface paths {
                 notWildlife: number;
                 maybeWildlife: number;
               };
+              /** @description Photos ignored in Review, listed with kind=ignored */
+              ignored: number;
             };
           };
         };
@@ -20403,6 +20405,84 @@ export interface paths {
               restored: number;
               /** @description Photos the import had added, now in the Trash */
               trashed: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/set-aside/unignore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/set-aside/unignore */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            ids?: string[];
+            /**
+             * @description Every ignored photo, or every one matching q
+             * @constant
+             */
+            all?: true;
+            /** @description Only paths containing this */
+            q?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
             };
           };
         };

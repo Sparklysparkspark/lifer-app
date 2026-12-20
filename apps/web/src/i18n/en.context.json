@@ -2134,6 +2134,11 @@
     "section": {
       "setAside": "List heading in Review over photos an import couldn't name, which are not imported until given a species."
     },
+    "ignored": {
+      "open": "Link at the top of the Review page opening the list of photos the user chose to ignore. {formatted} is the count.",
+      "stop": "Button under one ignored photo: Lifer stops ignoring it, so it waits in Review again.",
+      "stopAll": "Button over the list of ignored photos: stop ignoring every one listed (all, or all matching the filter). {formatted} is the count."
+    },
     "setAside": {
       "option": "Button on a photo waiting for a species: {n} is the number key that picks it, {name} a species name.",
       "previewLoading": "Screen-reader label of the spinner shown while a waiting photo's preview loads.",

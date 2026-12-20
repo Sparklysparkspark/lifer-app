@@ -19522,12 +19522,13 @@
             "name": "kind",
             "in": "query",
             "required": false,
-            "description": "Waiting for a species (the default), or left out as not wildlife, sure or maybe",
+            "description": "Waiting for a species (the default), left out as not wildlife (sure or maybe), or ignored",
             "schema": {
               "anyOf": [
                 { "type": "string", "const": "review" },
                 { "type": "string", "const": "notWildlife" },
-                { "type": "string", "const": "maybeWildlife" }
+                { "type": "string", "const": "maybeWildlife" },
+                { "type": "string", "const": "ignored" }
               ]
             }
           },
@@ -19546,7 +19547,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["total", "files", "leftOut"],
+                  "required": ["total", "files", "leftOut", "ignored"],
                   "properties": {
                     "total": { "type": "integer", "description": "Files of this kind matching q" },
                     "files": {
@@ -19630,6 +19631,10 @@
                       "type": "object",
                       "required": ["notWildlife", "maybeWildlife"],
                       "properties": { "notWildlife": { "type": "integer" }, "maybeWildlife": { "type": "integer" } }
+                    },
+                    "ignored": {
+                      "type": "integer",
+                      "description": "Photos ignored in Review, listed with kind=ignored"
                     }
                   }
                 }
@@ -19954,6 +19959,60 @@
                     "trashed": { "type": "integer", "description": "Photos the import had added, now in the Trash" }
                   }
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/unignore": {
+      "post": {
+        "summary": "POST /library/set-aside/unignore",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "all": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Every ignored photo, or every one matching q"
+                  },
+                  "q": { "type": "string", "maxLength": 200, "description": "Only paths containing this" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
               }
             }
           },

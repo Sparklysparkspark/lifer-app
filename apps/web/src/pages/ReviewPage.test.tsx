@@ -70,7 +70,7 @@ const encounter = (id: string, name: string) => ({
   possibleLifer: false,
 });
 
-const noFiles = { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 } };
+const noFiles = { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 }, ignored: 0 };
 const squirrels = [
   { id: "sp-red", scientificName: "Tamiasciurus hudsonicus", commonName: "American Red Squirrel" },
   { id: "sp-eur", scientificName: "Sciurus vulgaris", commonName: "Eurasian Red Squirrel" },
@@ -182,6 +182,34 @@ describe("ReviewPage", () => {
     await act(async () => void vi.advanceTimersByTime(8000));
     expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["f1"], speciesId: "sp-eur" });
     expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-f2" });
+  });
+
+  it("lists ignored photos only when there are some, and Stop ignoring brings them back", async () => {
+    const { unmount } = renderPage();
+    await screen.findByRole("heading", { name: "Osprey" });
+    expect(screen.queryByRole("button", { name: /^Ignored/ })).toBeNull();
+    unmount();
+
+    const long = `/Volumes/Card/${"Very long folder name ".repeat(20)}/${"x".repeat(300)}.jpg`;
+    const hidden = { ...noFiles, total: 2, files: [setAside("f1", long), setAside("f2", "/Trip/b.jpg")], ignored: 2 };
+    get.mockImplementation((path: string) =>
+      path === "/identifications/suggested"
+        ? Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] })
+        : path.includes("kind=ignored")
+          ? Promise.resolve(hidden)
+          : Promise.resolve({ ...noFiles, ignored: 2 }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Ignored (2)" }));
+    expect(await screen.findByText("b.jpg")).toBeTruthy();
+    expect(screen.getByText(`${"x".repeat(300)}.jpg`)).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Stop ignoring" })[0]);
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/unignore", { ids: ["f1"] }));
+    const all = screen.getByRole<HTMLButtonElement>("button", { name: "Stop ignoring all 2" });
+    await vi.waitFor(() => expect(all.disabled).toBe(false));
+    fireEvent.click(all);
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/unignore", { all: true }));
   });
 
   it("says so and lists the photo again when it wasn't imported", async () => {

@@ -21,7 +21,7 @@ import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
 import { restoreCaptures, trashCaptures } from "../captures/trash.js";
 import { sendFilePreview } from "../lib/filePreview.js";
 import { createJob, runningJobNames } from "../lib/job.js";
-import { Nullable, Uuid, replies, withSchemas } from "../lib/schema.js";
+import { Nullable, Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { getAppliedCatalogVersion } from "../species/catalogSeedUpdate.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { MATCHER_VERSION } from "../species/matchByKeywords.js";
@@ -49,7 +49,7 @@ export async function currentVersions(): Promise<Versions> {
 }
 
 /** Keeps a file the import couldn't settle, or forgets it once it's settled (imported, already
- *  known, ignored, or left out as a reject). */
+ *  known, or left out as a reject). An ignored file keeps its row, so it can be brought back. */
 export async function noteOutcome(
   userId: string,
   absolutePath: string,
@@ -57,6 +57,7 @@ export async function noteOutcome(
   ctx: ImportContext,
   versions: Versions,
 ): Promise<void> {
+  if (outcome.status === "ignored") return;
   if (outcome.status !== "ambiguous" && outcome.status !== "unrecognized" && outcome.status !== "not-wildlife") {
     await pool.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND path = $2`, [userId, absolutePath]);
     return;
@@ -106,10 +107,6 @@ export async function saveSuggestion(userId: string, contentHash: string, sugges
     contentHash,
     JSON.stringify(suggestion),
   ]);
-}
-
-export async function forgetByHash(userId: string, contentHash: string): Promise<void> {
-  await pool.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND content_hash = $2`, [userId, contentHash]);
 }
 
 interface Row {
@@ -251,8 +248,10 @@ async function tryAgain(
   }
 }
 
-// Photos left out as not wildlife wait for the person ("Import anyway"), never a retry.
-const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2))`;
+// Photos left out as not wildlife wait for the person ("Import anyway"), never a retry; ignored ones too.
+const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)
+  AND NOT EXISTS (SELECT 1 FROM ignored_library_files i
+    WHERE i.user_id = set_aside_files.user_id AND i.content_hash = set_aside_files.content_hash))`;
 const BATCH = 100;
 // Jobs that rewrite paths or the catalog under a retry's feet, or a walk that writes these rows.
 const PAUSE_JOBS = [
@@ -381,24 +380,32 @@ const SetAsideFile = Type.Object({
 
 const PAGE = 50;
 
-// Already in Lifer or ignored since (another import, a drop): not worth listing, and the next
-// retry forgets them. A photo in the Trash (an undone import) is listed again.
-const STILL_SET_ASIDE = `f.user_id = $1
+// Already in Lifer since (another import, a drop): not worth listing, and the next retry forgets
+// them. A photo in the Trash (an undone import) is listed again.
+const NOT_IN_LIFER = `f.user_id = $1
   AND NOT EXISTS (SELECT 1 FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id
-    WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash AND c.deleted_at IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
+    WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash AND c.deleted_at IS NULL)`;
+const IGNORED = `EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
+const STILL_SET_ASIDE = `${NOT_IN_LIFER} AND NOT ${IGNORED}`;
 
 const STATUSES = {
   review: ["ambiguous", "unrecognized"],
   notWildlife: ["not_wildlife"],
   maybeWildlife: ["maybe_wildlife"],
+  ignored: ["ambiguous", "unrecognized", "not_wildlife", "maybe_wildlife"],
 } as const;
 type Kind = keyof typeof STATUSES;
+// A path filter as typed, escaped so a % or _ matches itself.
+const pathLike = (q: string | undefined) => (q?.trim() ? `%${q.trim().replace(/[\\%_]/g, "\\$&")}%` : null);
+
+// Ignored photos are listed apart, so they can be brought back.
+const ofKind = (kind: Kind) =>
+  `${kind === "ignored" ? `${NOT_IN_LIFER} AND ${IGNORED}` : STILL_SET_ASIDE} AND f.status = ANY($2)`;
 
 /** Photos waiting for a species: the Review badge. Those left out as not wildlife don't count. */
 export async function setAsideCount(userId: string, kind: Kind = "review"): Promise<number> {
   const res = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${STILL_SET_ASIDE} AND f.status = ANY($2)`,
+    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${ofKind(kind)}`,
     [userId, STATUSES[kind]],
   );
   return res.rows[0].n;
@@ -539,9 +546,18 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         querystring: Type.Object({
           offset: Type.Optional(Type.Integer({ minimum: 0 })),
           kind: Type.Optional(
-            Type.Union([Type.Literal("review"), Type.Literal("notWildlife"), Type.Literal("maybeWildlife")], {
-              description: "Waiting for a species (the default), or left out as not wildlife, sure or maybe",
-            }),
+            Type.Union(
+              [
+                Type.Literal("review"),
+                Type.Literal("notWildlife"),
+                Type.Literal("maybeWildlife"),
+                Type.Literal("ignored"),
+              ],
+              {
+                description:
+                  "Waiting for a species (the default), left out as not wildlife (sure or maybe), or ignored",
+              },
+            ),
           ),
           q: Type.Optional(Type.String({ maxLength: 200, description: "Only paths containing this" })),
         }),
@@ -550,6 +566,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             total: Type.Integer({ description: "Files of this kind matching q" }),
             files: Type.Array(SetAsideFile),
             leftOut: Type.Object({ notWildlife: Type.Integer(), maybeWildlife: Type.Integer() }),
+            ignored: Type.Integer({ description: "Photos ignored in Review, listed with kind=ignored" }),
           }),
         ),
       },
@@ -557,9 +574,8 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const userId = request.user!.id;
       const kind = request.query.kind ?? "review";
-      // Escaped, so a typed % or _ matches itself.
-      const q = request.query.q?.trim() ? `%${request.query.q.trim().replace(/[\\%_]/g, "\\$&")}%` : null;
-      const matching = `${STILL_SET_ASIDE} AND f.status = ANY($2) AND ($3::text IS NULL OR f.path ILIKE $3)`;
+      const q = pathLike(request.query.q);
+      const matching = `${ofKind(kind)} AND ($3::text IS NULL OR f.path ILIKE $3)`;
       const files = await pool.query<{
         id: string;
         path: string;
@@ -599,6 +615,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           notWildlife: await setAsideCount(userId, "notWildlife"),
           maybeWildlife: await setAsideCount(userId, "maybeWildlife"),
         },
+        ignored: await setAsideCount(userId, "ignored"),
         files: files.rows.map((f) => ({
           id: f.id,
           path: f.path,
@@ -725,6 +742,37 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       const { ids, kind } = request.body;
       if (!ids && !kind) return reply.code(400).send({ error: "Pick photos or a group" });
       return importAnyway(request.user!.id, ids ?? null, kind ?? null);
+    },
+  );
+
+  // "Stop ignoring": the photos are waiting again, and every scan offers them again.
+  app.post(
+    "/library/set-aside/unignore",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          {
+            ids: Type.Optional(Type.Array(Uuid(), { minItems: 1, maxItems: 500 })),
+            all: Type.Optional(Type.Literal(true, { description: "Every ignored photo, or every one matching q" })),
+            q: Type.Optional(Type.String({ maxLength: 200, description: "Only paths containing this" })),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const { ids, all, q } = request.body;
+      if (!ids && !all) return reply.code(400).send({ error: "Pick photos or all" });
+      // All with no filter also clears ignored files Lifer has no row for, so a scan offers them again.
+      await pool.query(
+        `DELETE FROM ignored_library_files i WHERE i.user_id = $1 AND (($3 AND $4::text IS NULL) OR i.content_hash IN
+           (SELECT content_hash FROM set_aside_files
+             WHERE user_id = $1 AND (id = ANY($2::uuid[]) OR ($3 AND path ILIKE $4))))`,
+        [request.user!.id, ids ?? [], all === true, pathLike(q)],
+      );
+      return { ok: true };
     },
   );
 

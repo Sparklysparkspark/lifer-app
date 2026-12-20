@@ -19,6 +19,7 @@ import { useToast } from "../hooks/useToast";
 import { refreshReviewCount } from "../hooks/useReviewCount";
 import ImportCompareView from "../components/importReview/ImportCompareView";
 import type { CompareTarget } from "../components/importReview/useImportReview";
+import IgnoredPhotos from "./review/IgnoredPhotos";
 import SetAsideItem from "./review/SetAsideItem";
 import {
   fileNameOf,
@@ -107,7 +108,9 @@ export default function ReviewPage() {
         setFiles(list);
         setDoneFiles(new Set());
       })
-      .catch(() => setFiles((f) => f ?? { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 } }));
+      .catch(() =>
+        setFiles((f) => f ?? { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 }, ignored: 0 }),
+      );
   }, []);
   useEffect(loadFiles, [loadFiles]);
 
@@ -469,7 +472,21 @@ export default function ReviewPage() {
   const total = queue.confirmedCount + queue.suggestedCount;
   const confirmed = queue.confirmedCount + confirmedExtra;
   const header = (
-    <PageHeader topLevel title={t("review.title")}>
+    <PageHeader
+      topLevel
+      title={t("review.title")}
+      actions={
+        files.ignored > 0 && (
+          <IgnoredPhotos
+            count={files.ignored}
+            onChanged={() => {
+              refreshReviewCount();
+              void flushPending().then(loadFiles);
+            }}
+          />
+        )
+      }
+    >
       {/* Only while there's something left to confirm: a full bar says nothing. */}
       {confirmed < total && (
         <div className="flex max-w-md flex-col gap-1.5">

@@ -44,7 +44,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { markImportedByKey } from "../uploads/captureRows.js";
-import { currentVersions, forgetByHash, importAs, noteOutcome, saveSuggestion, setAsideRoutes } from "./setAside.js";
+import { currentVersions, importAs, noteOutcome, saveSuggestion, setAsideRoutes } from "./setAside.js";
 
 // Each file costs an exiftool round-trip and often a resize, so files run in parallel.
 const CONCURRENCY = 4;
@@ -1197,7 +1197,8 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // Marks an unmatched file so it stops resurfacing, and drops it from the current job's list.
+  // Marks an unmatched file so it stops resurfacing, and drops it from the current job's list. Its
+  // set-aside row stays, hidden, for Stop ignoring.
   app.post(
     "/library/ignore",
     {
@@ -1210,7 +1211,6 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const { contentHash } = request.body;
       await ignoreLibraryFile(request.user!.id, contentHash);
-      await forgetByHash(request.user!.id, contentHash);
       if (isJobOwner(request.user!.id)) {
         reimportJob.status.unmatched = reimportJob.status.unmatched.filter((f) => f.contentHash !== contentHash);
       }

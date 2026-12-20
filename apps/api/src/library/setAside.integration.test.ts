@@ -181,7 +181,7 @@ describe.skipIf(!url)("set-aside photos", () => {
     expect((await rows()).map((r) => path.basename(r.path))).toEqual(["finch.jpg", "untagged.jpg"]);
   }, 60_000);
 
-  it("imports a photo as the species picked, and forgets one ignored", async () => {
+  it("imports a photo as the species picked, and hides one ignored", async () => {
     const list = (await call("GET", "/api/library/set-aside")).json();
     expect(list.total).toBe(2);
     const finch = list.files.find((f: { path: string }) => f.path === files.finch);
@@ -192,11 +192,41 @@ describe.skipIf(!url)("set-aside photos", () => {
     const untagged = list.files.find((f: { path: string }) => f.path === files.untagged);
     const ignored = await call("POST", "/api/library/ignore", { contentHash: untagged.contentHash });
     expect(ignored.statusCode).toBe(200);
-    expect(await rows()).toEqual([]);
     expect((await call("GET", "/api/library/set-aside")).json()).toEqual({
       total: 0,
       files: [],
       leftOut: { notWildlife: 0, maybeWildlife: 0 },
+      ignored: 1,
     });
+    // Listed apart, and neither a scan nor a retry brings it back.
+    await walk(path.join(dataDir, "Trip"));
+    await bumpMatcher();
+    await setAside.retrySetAside();
+    expect(await setAside.setAsideCount(USER)).toBe(0);
+    const hidden = (await call("GET", "/api/library/set-aside?kind=ignored")).json();
+    expect(hidden.files.map((f: { path: string }) => f.path)).toEqual([files.untagged]);
   }, 60_000);
+
+  it("brings an ignored photo back with Stop ignoring", async () => {
+    const bad = await call("POST", "/api/library/set-aside/unignore", {});
+    expect(bad.statusCode).toBe(400);
+    const [hidden] = (await call("GET", "/api/library/set-aside?kind=ignored")).json().files;
+    const res = await call("POST", "/api/library/set-aside/unignore", { ids: [hidden.id] });
+    expect([res.statusCode, res.json()]).toEqual([200, { ok: true }]);
+    const back = (await call("GET", "/api/library/set-aside")).json();
+    expect([back.ignored, back.files.map((f: { path: string }) => f.path)]).toEqual([0, [files.untagged]]);
+
+    // All matching a filter.
+    await call("POST", "/api/library/ignore", { contentHash: hidden.contentHash });
+    await call("POST", "/api/library/set-aside/unignore", { all: true, q: "Elsewhere" });
+    expect((await call("GET", "/api/library/set-aside")).json().ignored).toBe(1);
+    await call("POST", "/api/library/set-aside/unignore", { all: true, q: "untagged" });
+    expect((await call("GET", "/api/library/set-aside")).json().ignored).toBe(0);
+
+    // All clears ignored files Lifer has no row for too, so a scan offers them again.
+    await call("POST", "/api/library/ignore", { contentHash: "no-row-hash" });
+    await call("POST", "/api/library/set-aside/unignore", { all: true });
+    const left = await db.query(`SELECT 1 FROM ignored_library_files WHERE user_id = $1`, [USER]);
+    expect(left.rows).toEqual([]);
+  });
 });

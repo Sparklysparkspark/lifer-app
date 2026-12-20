@@ -5649,6 +5649,14 @@
     "otherSpecies": "Another species",
     "filedAs": "Filed {count, plural, one {# photo} other {# photos}} as {name}",
     "fileFailed": "Couldn't file the photos as {name}. Try again.",
+    "ignored": {
+      "open": "Ignored ({formatted})",
+      "title": "Ignored photos",
+      "description": "Imports skip these. Stop ignoring a photo to review it again.",
+      "stop": "Stop ignoring",
+      "stopAll": "Stop ignoring all {formatted}",
+      "failed": "Couldn't stop ignoring those photos. Try again."
+    },
     "setAside": {
       "option": "{n}. {name}",
       "importAs": "Import {count, plural, one {this photo} other {these # photos}} as {species}",
