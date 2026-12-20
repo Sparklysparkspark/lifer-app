@@ -28,7 +28,7 @@ describe("mapSmartRules", () => {
     expect(
       rules(`{ criteria = "rating", operation = ">=", value = 4 },
              { criteria = "captureTime", operation = "in", value = "2024-05-01", value2 = "2024-05-31" },
-             { criteria = "keywords", operation = "any", value = "heron" }`),
+             { criteria = "keywords", operation = "==", value = "heron" }`),
     ).toEqual({
       rules: {
         version: 2,
@@ -64,9 +64,13 @@ describe("mapSmartRules", () => {
     });
     expect(
       rules(
-        `{ criteria = "keywords", operation = "any", value = "a" }, { criteria = "keywords", operation = "any", value = "b" }`,
+        `{ criteria = "keywords", operation = "==", value = "a" }, { criteria = "keywords", operation = "==", value = "b" }`,
       ),
     ).toMatchObject({ reason: expect.stringMatching(/several keywords/) });
+    // "contains" matches part of a keyword; Lifer's tag filter only a whole tag.
+    expect(rules(`{ criteria = "keywords", operation = "any", value = "heron" }`)).toMatchObject({
+      reason: expect.stringMatching(/keywords/),
+    });
   });
 });
 

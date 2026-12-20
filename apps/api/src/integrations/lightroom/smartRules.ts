@@ -63,7 +63,8 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
       criteria === "keywords" &&
       typeof value === "string" &&
       value.trim() &&
-      (operation === "any" || operation === "==" || operation === "all")
+      // Only "is": Lightroom's "contains" matches part of a keyword, and Lifer's tag filter the whole tag.
+      operation === "=="
     ) {
       // Several tag values would be read as "any of", not "all of", so only one is taken.
       if (query.tag) return { reason: "It needs several keywords at once, which Lifer's tag filter can't express" };
