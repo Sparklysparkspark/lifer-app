@@ -333,8 +333,13 @@ describe.skipIf(!url)("readCatalog", () => {
       expect(set.noWildlife).toBe(0);
       expect(set.needSpecies).toBe(1);
       expect(set.needSpeciesFolders).toEqual([path.normalize("/photos/2024/pond")]);
+      // Ignored: neither waiting for a species nor offered for import again.
+      await db.query(`INSERT INTO ignored_library_files (user_id, content_hash) VALUES ($1, 'h')`, [USER]);
+      const ignored = await readCatalog(file, USER);
+      expect([ignored.notInLifer, ignored.needSpecies, ignored.needSpeciesFolders]).toEqual([[], 0, []]);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM ignored_library_files WHERE user_id = $1`, [USER]);
     }
   });
 

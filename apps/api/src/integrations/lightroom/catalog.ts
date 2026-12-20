@@ -258,13 +258,20 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
 const stemKey = (p: string) => pathKey(path.join(path.dirname(p), stemOf(path.basename(p))));
 
 /** Photos a folder import set aside, by stem: true for those left out as not wildlife, false for
- *  those waiting for a species on the Review page. */
-async function setAsideStems(userId: string): Promise<Map<string, boolean>> {
-  const res = await pool.query<{ path: string; status: string }>(
-    `SELECT path, status FROM set_aside_files WHERE user_id = $1`,
+ *  those waiting for a species on the Review page, null for those the user ignored. */
+async function setAsideStems(userId: string): Promise<Map<string, boolean | null>> {
+  const res = await pool.query<{ path: string; status: string; ignored: boolean }>(
+    `SELECT path, status, EXISTS (SELECT 1 FROM ignored_library_files i
+              WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash) AS ignored
+       FROM set_aside_files f WHERE user_id = $1`,
     [userId],
   );
-  return new Map(res.rows.map((r) => [stemKey(r.path), r.status === "not_wildlife" || r.status === "maybe_wildlife"]));
+  return new Map(
+    res.rows.map((r) => [
+      stemKey(r.path),
+      r.ignored ? null : r.status === "not_wildlife" || r.status === "maybe_wildlife",
+    ]),
+  );
 }
 
 interface Collection {
