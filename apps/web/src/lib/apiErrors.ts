@@ -45,6 +45,7 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   storage_move_failed: "errors.api.storage_move_failed",
   undo_expired: "errors.api.undo_expired",
   suggestion_failed: "errors.api.suggestion_failed",
+  unavailable: "errors.api.unavailable",
   unknown_species: "errors.api.unknown_species",
   unplayable: "errors.api.unplayable",
   unreadable: "errors.api.unreadable",

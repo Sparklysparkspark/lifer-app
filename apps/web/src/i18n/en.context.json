@@ -279,6 +279,7 @@
       "storage_move_failed": "API error code storage_move_failed: moving the photo library to another folder or drive failed.",
       "undo_expired": "API error code undo_expired: undoing a batch of smart tag decisions after its undo expired (an hour) or for an unknown batch.",
       "suggestion_failed": "API error code suggestion_failed: the species suggestion model couldn't analyse a photo or video (often because it isn't downloaded yet).",
+      "unavailable": "API error code unavailable: a photo waiting on Review can't be read for suggestions because its drive is unplugged or the file moved.",
       "server_only": "API error code server_only: the Immich photo server link only works on a self-hosted Lifer server, so the single-user desktop app refuses it.",
       "version_link_refused": "API error code version_link_refused: stacking a photo as a version of another failed because the photo already has versions of its own, which must be split out first.",
       "maybe_on_inaturalist": "Error when a send is held back because the photos may already be on iNaturalist (added there by hand).",

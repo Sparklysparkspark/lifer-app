@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,5 +27,16 @@ describe("walkFiles", () => {
 
   it("yields nothing for a folder that doesn't exist", async () => {
     expect(await names(path.join(root, "gone"))).toEqual([]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("skips a subfolder it may not read", async () => {
+    mkdirSync(path.join(root, "locked"));
+    writeFileSync(path.join(root, "a.jpg"), "x");
+    chmodSync(path.join(root, "locked"), 0);
+    try {
+      expect(await names(root)).toEqual(["a.jpg"]);
+    } finally {
+      chmodSync(path.join(root, "locked"), 0o755);
+    }
   });
 });

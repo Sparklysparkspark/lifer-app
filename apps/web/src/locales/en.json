@@ -795,6 +795,7 @@
       "plugin_id_taken": "Another connected app already uses this app's id. Revoke it in Settings > Integrations > Connected apps first.",
       "undo_expired": "That can no longer be undone",
       "suggestion_failed": "Couldn't suggest a species for this file",
+      "unavailable": "This file isn't available right now",
       "server_only": "Immich works with a Lifer server, not the desktop app",
       "version_link_refused": "This photo has versions of its own. Split them out first.",
       "maybe_on_inaturalist": "This looks like it may already be on iNaturalist.",
@@ -5655,7 +5656,7 @@
       "previewLoading": "Loading the photo",
       "previewFailed": "Couldn't show this photo. Its file may have moved or can't be read.",
       "ignored": "Ignored {count, plural, one {# photo} other {# photos}}",
-      "notImported": "{count, plural, one {# photo wasn't imported} other {# photos weren't imported}}. Its drive may be unplugged, or the file moved.",
+      "notImported": "{count, plural, one {# photo wasn't imported} other {# photos weren't imported}}. {count, plural, one {Its drive may be unplugged, or the file moved.} other {Their drive may be unplugged, or the files moved.}}",
       "more": "{count, plural, one {# more photo} other {# more photos}} after these",
       "keys": "1 to 5 choose, {compare} compares, {notSure} skips. Photo {position} of {total}."
     }
