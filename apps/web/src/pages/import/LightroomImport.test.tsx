@@ -129,7 +129,9 @@ describe("LightroomImport", () => {
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Find folder…" }));
+    expect(await screen.findByText("Lifer can't find 1 folder")).toBeTruthy();
+    expect(screen.getByText(/choose where Lifer Test is now/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Find folder…" })[0]);
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/lightroom/moved-folder", {
         path: "/c/Cat.lrcat",

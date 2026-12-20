@@ -280,6 +280,7 @@ export default function LightroomImport() {
         .filter(Boolean)
         .join(", ");
   const offline = new Set(preview?.offlineFolders);
+  const firstMissing = preview?.addFolders.find((f) => offline.has(f)) ?? "";
   const detectFolders = (preview?.addFolders ?? []).filter((f) => !offline.has(f)).slice(0, DETECT_MAX);
   const holds = preview?.holds;
   const marks =
@@ -387,11 +388,29 @@ export default function LightroomImport() {
         {preview && preview.notInLifer > 0 && (
           <>
             <SettingsGroup title={t("lightroom.bring.title")}>
+              {offline.size > 0 && (
+                // Said first, as the step to take: the import can't read photos it can't find.
+                <SettingRow
+                  label={t("lightroom.bring.missing", { count: offline.size })}
+                  description={t("lightroom.bring.missingHelp", {
+                    folder: firstMissing
+                      .replace(/[\\/]+$/, "")
+                      .split(/[\\/]/)
+                      .pop(),
+                  })}
+                  control={
+                    <Button onClick={() => void findFolder(firstMissing)} disabled={busy}>
+                      {t("lightroom.bring.find")}
+                    </Button>
+                  }
+                />
+              )}
               <SettingRow
                 label={t("lightroom.bring.label")}
                 description={waiting ? t("lightroom.bring.importing") : t("lightroom.bring.marksFollow")}
                 control={
                   <Button
+                    variant={offline.size > 0 ? "secondary" : undefined}
                     onClick={() => void importAll()}
                     loading={importing}
                     disabled={busy || reading || offline.size === preview.addFolders.length}

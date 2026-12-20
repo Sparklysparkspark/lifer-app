@@ -1105,6 +1105,8 @@
       "importing": "Description under the import row while the import runs in the background.",
       "button": "Button that imports the catalogue's photos Lifer doesn't have yet.",
       "failed": "Error when the import couldn't be started for an unknown reason.",
+      "missing": "Row label shown first when catalogue folders aren't where the catalogue says, so their photos can't be imported yet.",
+      "missingHelp": "Description under that row: what to do. {folder} is the first missing folder's path; Find folder… is the button beside it.",
       "find": "Button beside a catalogue folder that isn't where the catalogue says (another drive or computer): pick where it is now, as Lightroom's Find Missing Folder does.",
       "findFailed": "Error when the picked folder couldn't be used for that catalogue folder."
     },

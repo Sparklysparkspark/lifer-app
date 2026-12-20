@@ -2781,6 +2781,8 @@
       "button": "{count, plural, one {Import # photo} other {Import # photos}}",
       "failed": "Couldn't start the import",
       "find": "Find folder…",
+      "missing": "{count, plural, one {Lifer can't find # folder} other {Lifer can't find # folders}}",
+      "missingHelp": "Its photos aren't where the catalogue says, maybe on another drive or computer. Click Find folder… and choose where {folder} is now.",
       "findFailed": "Couldn't use that folder"
     },
     "plugin": {
