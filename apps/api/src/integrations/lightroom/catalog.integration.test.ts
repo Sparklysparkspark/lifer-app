@@ -73,6 +73,7 @@ describe.skipIf(!url)("readCatalog", () => {
   let dir: string;
   let readCatalog: typeof import("./catalog.js").readCatalog;
   let saveMovedFolder: typeof import("./catalog.js").saveMovedFolder;
+  let fitMovedFolder: typeof import("./catalog.js").fitMovedFolder;
   let readCatalogTree: typeof import("./catalog.js").readCatalogTree;
   let app: FastifyInstance;
   let capture1: string;
@@ -113,7 +114,7 @@ describe.skipIf(!url)("readCatalog", () => {
     process.env.SINGLE_USER_MODE = "1";
     dir = mkdtempSync(path.join(tmpdir(), "lifer-lrcat-test-"));
     db = new pg.Pool({ connectionString: url });
-    ({ readCatalog, readCatalogTree, saveMovedFolder } = await import("./catalog.js"));
+    ({ readCatalog, readCatalogTree, saveMovedFolder, fitMovedFolder } = await import("./catalog.js"));
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
     await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_scope:${USER}:%`]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
@@ -219,6 +220,22 @@ describe.skipIf(!url)("readCatalog", () => {
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
     }
+  });
+
+  it("fits a found folder picked one level off, and refuses one without the photos", async () => {
+    const file = path.join(dir, "fit.lrcat");
+    build(file);
+    const now = path.join(dir, "fit", "photos");
+    mkdirSync(path.join(now, "2024", "pond"), { recursive: true });
+    writeFileSync(path.join(now, "2024", "pond", "IMG_0001.CR3"), "x");
+    const from = path.normalize("/photos/");
+    expect(await fitMovedFolder(file, from, now)).toBe(now);
+    // The photos' own folder, or one inside the missing one.
+    expect(await fitMovedFolder(file, from, path.join(now, "2024"))).toBe(now);
+    // The folder that holds it.
+    expect(await fitMovedFolder(file, from, path.join(dir, "fit"))).toBe(now);
+    mkdirSync(path.join(dir, "elsewhere", "inside"), { recursive: true });
+    expect(await fitMovedFolder(file, from, path.join(dir, "elsewhere", "inside"))).toBeNull();
   });
 
   it("reads a folder the person found elsewhere from where it is now", async () => {

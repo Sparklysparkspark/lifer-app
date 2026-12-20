@@ -19,6 +19,8 @@ banner.
 - Find folder… on a Lightroom Classic catalogue folder Lifer can't find (another drive letter, or a
   catalogue from another computer): pick where it is now, and Lifer reads its photos from there.
   The catalogue page says first when folders can't be found, with Find folder… right there.
+  Picking the photos' own folder, or the one holding the missing folder, works too; a folder
+  without the catalogue's photos is turned down with a reason.
 
 ### Fixed
 

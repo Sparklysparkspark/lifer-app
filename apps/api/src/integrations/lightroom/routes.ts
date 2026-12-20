@@ -17,7 +17,7 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
+import { fitMovedFolder, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { ChangeSet, Scope } from "./types.js";
@@ -199,7 +199,12 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (!path.isAbsolute(request.body.to)) return reply.code(400).send({ error: "Pick a folder" });
       const to = assertAllowedPath(request.body.to);
       if (!(await isFolder(to))) return reply.code(400).send({ error: "That folder isn't there" });
-      await saveMovedFolder(request.user!.id, file, request.body.from, to);
+      const fit = await fitMovedFolder(file, request.body.from, to);
+      if (!fit)
+        return reply
+          .code(400)
+          .send({ error: "This catalogue's photos aren't in that folder. Choose the folder they're in." });
+      await saveMovedFolder(request.user!.id, file, request.body.from, fit);
       return { ok: true };
     },
   );

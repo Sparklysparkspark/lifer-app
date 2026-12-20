@@ -448,6 +448,37 @@ export async function saveMovedFolder(userId: string, file: string, from: string
   await setInstallSetting(pool, movedKey(userId, file), { ...moved, [from]: to });
 }
 
+/** Where `from` is now, given the folder the person picked for it: that folder, or the one its
+ *  photos turn up under when they picked the folder above or inside it. Null when none of a
+ *  sample of the catalogue's photos under `from` is there. */
+export async function fitMovedFolder(file: string, from: string, picked: string): Promise<string | null> {
+  const { db, cleanup } = await openReadOnly(file);
+  try {
+    const sample: string[] = [];
+    for await (const row of rowsOf<ImageRow>(
+      db,
+      `SELECT f.baseName, f.extension, fo.pathFromRoot, r.absolutePath
+       FROM AgLibraryFile f
+       JOIN AgLibraryFolder fo ON fo.id_local = f.folder
+       JOIN AgLibraryRootFolder r ON r.id_local = fo.rootFolder`,
+    )) {
+      const p = imagePath(row);
+      if (within(from, p)) sample.push(p);
+      if (sample.length === 20) break;
+    }
+    const name = path.basename(from.replace(/[\\/]+$/, "").replace(/\\/g, "/"));
+    const up = path.dirname(picked);
+    for (const to of [picked, up, path.dirname(up), path.join(picked, name)]) {
+      const hits = await Promise.all(sample.map((p) => exists(relocate({ [from]: to }, p))));
+      if (hits.some(Boolean)) return to;
+    }
+    return null;
+  } finally {
+    db.close();
+    await cleanup();
+  }
+}
+
 /** `p` with a moved folder it's in swapped for where that folder is now. */
 export function relocate(moved: Record<string, string>, p: string): string {
   for (const [from, to] of Object.entries(moved)) {
