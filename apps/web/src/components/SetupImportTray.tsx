@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import type { JobStatus } from "@lifer/shared";
 import { api, type ApiResponse } from "../api/client";
 import { SETUP_IMPORT_STARTED, followSetupImport, followingSetupImport } from "../lib/setupImport";
@@ -23,6 +23,11 @@ export default function SetupImportTray() {
   const [marks, setMarks] = useState(false);
   const toast = useToast();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const where = useRef(pathname);
+  useEffect(() => {
+    where.current = pathname;
+  }, [pathname]);
   useEffect(() => {
     const start = () => setOn(true);
     window.addEventListener(SETUP_IMPORT_STARTED, start);
@@ -46,6 +51,8 @@ export default function SetupImportTray() {
             void api.get("/library/set-aside").then(
               ({ total }) =>
                 total > 0 &&
+                // The Import pages open the matching themselves.
+                !where.current.startsWith("/import") &&
                 toast.show(t("onboarding.photos.needSpecies", { count: total }), {
                   durationMs: null,
                   actions: [{ label: t("onboarding.photos.matchSpecies"), onClick: () => navigate("/review") }],

@@ -1,7 +1,9 @@
 // One photo an import set aside because it couldn't settle its species (none, or several), shown in
 // Review like a sighting: the photo large, why, the species it could be, Compare, or any species.
 // The file isn't in Lifer yet; picking a species imports it.
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import InlineSpinner from "../../components/InlineSpinner";
 import Button from "../../components/Button";
 import Checkbox from "../../components/Checkbox";
 import FolderPath from "../../components/FolderPath";
@@ -53,6 +55,7 @@ export default function SetAsideItem({
   const count = allInGroup ? group.length : 1;
   const optionName = (o: SetAsideOption) => speciesName(o.kind === "species" ? o.species : o.suggestion);
 
+  const [shown, setShown] = useState<Record<string, "loaded" | "failed">>({});
   return (
     <section aria-label={name} className="flex min-w-0 flex-1 flex-col gap-4">
       {/* Fixed frame, letterboxed, as for a sighting. Opens full size. */}
@@ -63,15 +66,22 @@ export default function SetAsideItem({
         onClick={() => viewer.open([{ url: previewUrl(file), caption: file.path }], 0)}
         className="flex h-[55vh] min-h-64 cursor-zoom-in items-center justify-center overflow-hidden rounded-panel bg-surround focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <img
-          key={file.id}
-          src={previewUrl(file)}
-          alt=""
-          className="max-h-full max-w-full object-contain"
-          onError={(e) => {
-            (e.target as HTMLImageElement).style.visibility = "hidden";
-          }}
-        />
+        {shown[file.id] === "failed" ? (
+          <span className="text-callout text-muted">{t("review.setAside.previewFailed")}</span>
+        ) : (
+          <>
+            {/* A RAW's preview is read from the file, which takes a moment. */}
+            {shown[file.id] !== "loaded" && <InlineSpinner size="md" label={t("review.setAside.previewLoading")} />}
+            <img
+              key={file.id}
+              src={previewUrl(file)}
+              alt=""
+              className={`max-h-full max-w-full object-contain ${shown[file.id] === "loaded" ? "" : "hidden"}`}
+              onLoad={() => setShown((s) => ({ ...s, [file.id]: "loaded" }))}
+              onError={() => setShown((s) => ({ ...s, [file.id]: "failed" }))}
+            />
+          </>
+        )}
       </button>
       {viewer.node}
 

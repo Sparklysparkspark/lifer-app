@@ -413,7 +413,8 @@ export default function ReviewPage() {
   const confirmed = queue.confirmedCount + confirmedExtra;
   const header = (
     <PageHeader topLevel title={t("review.title")}>
-      {total > 0 && (
+      {/* Only while there's something left to confirm: a full bar says nothing. */}
+      {confirmed < total && (
         <div className="flex max-w-md flex-col gap-1.5">
           <p className="text-callout text-muted">
             {t("review.progress", { confirmed: formatNumber(confirmed), total: formatNumber(total) })}

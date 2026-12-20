@@ -117,12 +117,22 @@ export default function LightroomImport() {
   const read = useJobPoll<ReadStatus>("/lightroom/preview", {
     intervalMs: 1000,
     enabled: path !== null,
-    onFinish: () => setStale(null),
+    onFinish: (s) => {
+      setStale(null);
+      // Straight on to matching the photos the import couldn't name.
+      const fresh = s.result?.preview;
+      if (matchAfterRead.current && fresh && fresh.needSpecies > 0) void matchSpecies(fresh.needSpeciesFolders);
+      matchAfterRead.current = false;
+    },
   });
   // Once the photos and their marks are in, the summary reads them as in Lifer.
   const wasWaiting = useRef(false);
+  const matchAfterRead = useRef(false);
   useEffect(() => {
-    if (wasWaiting.current && !waiting && path) void read.start("/lightroom/preview", { path });
+    if (wasWaiting.current && !waiting && path) {
+      matchAfterRead.current = true;
+      void read.start("/lightroom/preview", { path });
+    }
     wasWaiting.current = waiting;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the import finishes
   }, [waiting]);
@@ -215,12 +225,11 @@ export default function LightroomImport() {
 
   // Photos a folder import couldn't name: their folders import again from the Import page, where
   // each new photo is a row with Lifer's suggestion to confirm. Photos already in Lifer are skipped.
-  async function matchSpecies() {
-    if (!preview) return;
+  async function matchSpecies(folders = preview?.needSpeciesFolders ?? []) {
     setMatching(true);
     setError(null);
     try {
-      for (const folder of preview.needSpeciesFolders)
+      for (const folder of folders)
         await api.post("/imports/jobs/folder", { path: folder, regionId: null, scope: "import" });
       navigate("/import");
     } catch (err) {

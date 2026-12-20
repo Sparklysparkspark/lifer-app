@@ -22,6 +22,9 @@ banner.
 
 ### Fixed
 
+- After importing a Lightroom Classic catalogue, photos Lifer can't name open straight on the
+  Import page to match. On the Review page a waiting photo shows a spinner while it loads, or says
+  it couldn't be shown, instead of a blank box; the progress bar hides once everything's confirmed.
 - Lightroom Classic smart collections, such as Five Stars, come over as smart albums again; Lifer
   had been reading them as having no rules. The ones Lifer can't match are named in one line.
 - Importing a Lightroom Classic catalogue no longer seems to do nothing when Lifer can't tell

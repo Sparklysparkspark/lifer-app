@@ -209,24 +209,22 @@ test("a catalogue's photos Lifer can't name are pointed out and matched on the I
   await page.goto("/import/lightroom");
   await page.getByRole("button", { name: /^Choose (catalogue|another)$/ }).click();
   await page.getByRole("button", { name: `Import ${photos}` }).click();
-  // Once in, the photos it couldn't name are pointed out rather than left to vanish.
-  const notice = page.getByText(`${photos} need a species before they join your library.`, { exact: false });
-  await notice.waitFor({ timeout: 120_000 });
-  await expect(
-    page.getByRole("region", { name: "Notifications" }).getByRole("button", { name: "Match species" }),
-  ).toBeVisible();
+  // Once in, the photos it couldn't name open on the Import page to match, each a row to confirm.
+  await expect(page).toHaveURL(/\/import$/, { timeout: 120_000 });
+  await page.getByText(`${count} files`, { exact: true }).waitFor({ timeout: 60_000 });
+  const names = real ? [] : ["lr-new-1.jpg", "lr-new-2.jpg"];
+  for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText(/need a species/)).toHaveCount(0);
 
   // The catalogue no longer offers them for import, it offers to match them.
   await page.goto("/import/lightroom");
   await page.getByRole("button", { name: /^Choose (catalogue|another)$/ }).click();
   await page.getByText(`${photos} need a species`, { exact: true }).waitFor({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Import \d+ photos?$/ })).toHaveCount(0);
-  await page.getByRole("main").getByRole("button", { name: "Match species" }).click();
 
-  await expect(page).toHaveURL(/\/import$/);
-  // Each a row to confirm, as a folder picked here would give.
-  await page.getByText(`${count} files`, { exact: true }).waitFor({ timeout: 60_000 });
-  const names = real ? [] : ["lr-new-1.jpg", "lr-new-2.jpg"];
-  for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  // The Review page shows each one, its photo too.
+  const preview = page.waitForResponse(/\/set-aside\/[^/]+\/preview/, { timeout: 60_000 });
+  await page.goto("/review");
+  expect((await preview).status()).toBe(200);
   await page.screenshot({ path: "test-results/lightroom-match-species.png", fullPage: true });
 });
