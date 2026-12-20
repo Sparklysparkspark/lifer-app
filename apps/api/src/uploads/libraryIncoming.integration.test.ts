@@ -32,7 +32,7 @@ const fake = vi.hoisted(() => ({
   corrupt: false,
   hold: "",
   /** Runs once, after a copy is verified and before the move is recorded. */
-  afterCopy: null as ((from: string) => void) | null,
+  afterCopy: null as ((from: string, to: string) => void) | null,
 }));
 // The library is on another drive: a file leaves the holding folder by copy, never by rename.
 vi.mock("@lifer/core/lib/retryRename.js", async (importOriginal) => {
@@ -65,7 +65,7 @@ vi.mock("@lifer/core/lib/verifiedCopy.js", async (importOriginal) => {
       const out = await real.copyVerified(from, to, fake.corrupt ? { rehash: async () => "not the same" } : options);
       const hook = fake.afterCopy;
       fake.afterCopy = null;
-      hook?.(from);
+      hook?.(from, to);
       return out;
     },
   };
@@ -196,6 +196,8 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
   beforeEach(async () => {
     fake.corrupt = false;
     fake.afterCopy = null;
+    (await import("@lifer/core/lib/libraryFolder.js")).setMountParentCheck(null);
+    (await import("../lib/importSpace.js")).setVolumeProbe(null);
     setLibraryDriveCheck(async () => true);
     if (existsSync(`${lib}-off`)) plugIn();
     await clearLibrary();
@@ -301,8 +303,10 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
 
   it("holds imports while a library folder it has seen is unplugged, then moves them in", async () => {
     const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
-    const { libraryFolderStatus } = await import("@lifer/core/lib/libraryFolder.js");
+    const { libraryFolderStatus, setMountParentCheck } = await import("@lifer/core/lib/libraryFolder.js");
     setLibraryDriveCheck(null);
+    // The folder above the library stands in for where its drive mounted.
+    setMountParentCheck((d) => d === dir);
     writeLocalSettings({ librarySeen: lib });
     const res = await importHeld(await jpeg("IMG_10.jpg"));
     expect(res.statusCode).toBe(201);
@@ -333,6 +337,111 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     } finally {
       chmodSync(dir, 0o755);
     }
+  }, 60_000);
+
+  it("files into a library folder deleted from this computer's own drive as before, not held", async () => {
+    const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
+    setLibraryDriveCheck(null);
+    writeLocalSettings({ librarySeen: lib });
+    const res = await importHeld(await jpeg("IMG_12.jpg"));
+    expect(res.statusCode).toBe(201);
+    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+    expect(await queue()).toEqual([]);
+    rmSync(`${lib}-off`, { recursive: true });
+  }, 60_000);
+
+  it("goes straight to a connected library when this computer is short of room", async () => {
+    const { setVolumeProbe } = await import("../lib/importSpace.js");
+    setVolumeProbe(async () => ({ free: 10e9, total: 1e12, dev: 1 }));
+    const res = await importFile(await jpeg("IMG_13.jpg"));
+    expect(res.statusCode).toBe(201);
+    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+    expect(await queue()).toEqual([]);
+  }, 60_000);
+
+  it("waits while a library move runs, even mid-pass", async () => {
+    const { runningJobNames } = await import("../lib/job.js");
+    await importHeld(await jpeg("IMG_14.jpg"));
+    const [held] = await original();
+    plugIn();
+    runningJobNames.add("storage-move");
+    try {
+      await processFilingQueue();
+      expect((await original())[0].ref).toBe(held.ref);
+    } finally {
+      runningJobNames.delete("storage-move");
+    }
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(planned(held.ref));
+  }, 60_000);
+
+  it("files into the library's Lifer Photos folder when that turns up with its drive", async () => {
+    await importHeld(await jpeg("IMG_15.jpg"));
+    const [held] = await original();
+    mkdirSync(path.join(`${lib}-off`, "Lifer Photos"));
+    plugIn();
+    await processFilingQueue();
+    expect((await original())[0].ref).toBe(
+      path.join(lib, "Lifer Photos", path.relative(path.join(hold, "edit"), held.ref)),
+    );
+  }, 60_000);
+
+  it("keeps a write that reached the library copy over a late one on the old file", async () => {
+    await importHeld(await jpeg("IMG_16.jpg"));
+    const [held] = await original();
+    plugIn();
+    const { appendFileSync, utimesSync } = await import("node:fs");
+    let mine: Buffer | null = null;
+    fake.afterCopy = (from, to) => {
+      for (const [file, text] of [
+        [from, "old path write"],
+        [to, "new path write"],
+      ]) {
+        appendFileSync(file, text);
+        utimesSync(file, new Date(), new Date(Date.now() + 5000));
+      }
+      mine = readFileSync(to);
+    };
+    await processFilingQueue();
+    const [moved] = await original();
+    expect(moved.ref).toBe(planned(held.ref));
+    expect(readFileSync(moved.ref)).toEqual(mine);
+    // The old file stays as a spare, for the sweep.
+    expect(existsSync(held.ref)).toBe(true);
+  }, 60_000);
+
+  it("sends files nobody points at on this computer to the Trash, keeping held photos' sidecars", async () => {
+    const { sweepLocalHold } = await import("./filingQueue.js");
+    await importHeld(await jpeg("IMG_17.jpg"));
+    const [held] = await original();
+    const sidecar = held.ref.replace(/\.jpg$/, ".xmp");
+    const orphan = path.join(path.dirname(held.ref), "IMG_99.jpg");
+    writeFileSync(sidecar, "<x/>");
+    writeFileSync(orphan, "left behind");
+    await sweepLocalHold(0);
+    expect(existsSync(held.ref) && existsSync(sidecar)).toBe(true);
+    expect(existsSync(orphan)).toBe(false);
+    expect(existsSync(path.join(fake.trash, "IMG_99.jpg"))).toBe(true);
+  }, 60_000);
+
+  it("replaces its own unrecorded copy of a photo whose tags changed since, with no -2", async () => {
+    await importHeld(await jpeg("IMG_18.jpg"));
+    const [held] = await original();
+    const dest = planned(held.ref).replace(lib, `${lib}-off`);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    writeFileSync(dest, readFileSync(held.ref));
+    // Tags written to the held file after that copy: the picture itself is the same.
+    const { ExifTool } = await import("exiftool-vendored");
+    const tool = new ExifTool();
+    await tool
+      .write(held.ref, { Title: "Changed since" }, { writeArgs: ["-overwrite_original"] })
+      .finally(() => tool.end());
+    expect(readFileSync(dest)).not.toEqual(readFileSync(held.ref));
+    plugIn();
+    await processFilingQueue();
+    const [moved] = await original();
+    expect(moved.ref).toBe(planned(held.ref));
+    expect(files(path.dirname(moved.ref))).toEqual([moved.ref]);
   }, 60_000);
 
   it("recovers a move cut short, with neither a second copy nor a lost one", async () => {
@@ -372,6 +481,20 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     expect(await queue()).toEqual([]);
     await processFilingQueue();
     expect(files(lib).filter((f) => f.endsWith(".jpg"))).toEqual([]);
+  }, 60_000);
+
+  it("keeps a held original's Trash trip for later when its folder is away, as with a card taken out", async () => {
+    mkdirSync(path.join(src, "card"));
+    const file = await jpeg("card/IMG_19.jpg");
+    await importHeld(file, { moveSourcePath: file });
+    renameSync(path.join(src, "card"), path.join(src, "card-out"));
+    plugIn();
+    await processFilingQueue();
+    expect((await db.query(`SELECT 1 FROM deferred_source_trash WHERE user_id = $1`, [userId])).rows).toHaveLength(1);
+    renameSync(path.join(src, "card-out"), path.join(src, "card"));
+    await processFilingQueue();
+    expect(existsSync(file)).toBe(false);
+    expect((await db.query(`SELECT 1 FROM deferred_source_trash WHERE user_id = $1`, [userId])).rows).toEqual([]);
   }, 60_000);
 
   it("moves the original to the Trash only once the library folder holds the photo", async () => {

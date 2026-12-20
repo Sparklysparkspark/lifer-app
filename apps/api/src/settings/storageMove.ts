@@ -61,7 +61,7 @@ export async function libraryMoveGate(request: FastifyRequest, reply: FastifyRep
 }
 
 // Jobs that move or write library files: a move waits for them, or it would copy a half-moved tree.
-const FILE_JOBS = /^(trip-|library-reimport|reorganize-originals|refile-originals|apply-file-writing)/;
+const FILE_JOBS = /^(trip-|library-reimport|reorganize-originals|refile-originals|apply-file-writing|filing-queue)/;
 
 export async function moveDirectoryContents(oldDir: string, newDir: string, onCopied?: () => void): Promise<void> {
   await mkdir(path.dirname(newDir), { recursive: true });

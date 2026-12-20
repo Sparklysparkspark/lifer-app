@@ -89,6 +89,8 @@ async function statVolume(dir: string): Promise<Volume | null> {
 }
 
 let probe: Probe = statVolume;
+/** The drive holding `dir`, as the space checks see it. */
+export const volumeOf = (dir: string) => probe(dir);
 /** Tests stand in a fake drive. */
 export function setVolumeProbe(fake: Probe | null): void {
   probe = fake ?? statVolume;

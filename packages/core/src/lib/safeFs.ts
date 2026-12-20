@@ -5,7 +5,7 @@ import { constants } from "node:fs";
 import { access, mkdir, stat, writeFile, copyFile, link, unlink, rm } from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR } from "../config.js";
-import { explainMissingLibraryFolder, librarySeenBefore } from "./libraryFolder.js";
+import { explainMissingLibraryFolder, libraryUnplugged } from "./libraryFolder.js";
 import { copyVerified } from "./verifiedCopy.js";
 
 // Far more than any real folder of same-named photos needs.
@@ -42,7 +42,7 @@ export async function ensureDir(dir: string): Promise<void> {
   }
   for (const folder of missing.reverse()) {
     // A library folder that was here is on a drive that's gone: never a new empty one in its place.
-    if (folder === path.resolve(DATA_DIR) && librarySeenBefore())
+    if (folder === path.resolve(DATA_DIR) && libraryUnplugged())
       throw explainMissingLibraryFolder(folder) ?? new Error(`The library folder ${folder} is missing`);
     try {
       await mkdir(folder);

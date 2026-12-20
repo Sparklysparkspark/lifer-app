@@ -2,6 +2,7 @@
 // a running Lifer, so saving fails with an explanation and the app can show a banner. In Docker a
 // moved bind-mounted folder still stats as a directory (link count 0) but every create fails.
 import { statSync } from "node:fs";
+import path from "node:path";
 import { APP_DATA_DIR, DATA_DIR, SINGLE_USER_MODE } from "../config.js";
 import { readLocalSettings, writeLocalSettings } from "../localSettings.js";
 import { isWithinResolved } from "./pathContainment.js";
@@ -51,7 +52,7 @@ export function libraryFolderStatus(): LibraryFolderStatus {
   }
   const library = problems.find((p) => p.folder === "library");
   if (!library) noteLibrarySeen();
-  const importsHeldLocally = problems.length === 1 && library?.problem === "missing" && librarySeenBefore();
+  const importsHeldLocally = problems.length === 1 && library?.problem === "missing" && libraryUnplugged();
   return { ok: problems.length === 0, importsHeldLocally, problems };
 }
 
@@ -65,6 +66,42 @@ export function noteLibrarySeen(): void {
 
 /** Desktop: the library folder has been found at this path before. */
 export const librarySeenBefore = () => SINGLE_USER_MODE && readLocalSettings().librarySeen === DATA_DIR;
+
+const devOf = (dir: string) => {
+  try {
+    return statSync(dir).dev;
+  } catch {
+    return null;
+  }
+};
+// Where drives mount: macOS, then Linux's usual places (a drive or a user's folder of drives).
+const MOUNT_PARENTS = /^\/(Volumes|mnt|media|run\/media)(\/[^/]+)?$/;
+const looksLikeMountParent = (dir: string) => {
+  const parent = path.dirname(dir);
+  if (parent === dir || MOUNT_PARENTS.test(dir)) return true;
+  const [here, up, appData] = [devOf(dir), devOf(parent), devOf(APP_DATA_DIR)];
+  return here !== null && (here !== up || here !== appData);
+};
+let mountParentCheck = looksLikeMountParent;
+/** Tests stand a folder in for where drives mount. */
+export function setMountParentCheck(check: ((dir: string) => boolean) | null): void {
+  mountParentCheck = check ?? looksLikeMountParent;
+}
+
+/** Desktop: the library folder is missing but was here before, on a drive that's gone (its nearest
+ *  folder left is where drives mount, or no part of its path is there: a missing drive letter).
+ *  One deleted from this computer's own drive is just missing. */
+export function libraryUnplugged(): boolean {
+  if (!librarySeenBefore()) return false;
+  let at = path.resolve(DATA_DIR);
+  if (devOf(at) !== null) return false;
+  for (;;) {
+    const parent = path.dirname(at);
+    if (parent === at) return true;
+    at = parent;
+    if (devOf(at) !== null) return mountParentCheck(at);
+  }
+}
 
 export class LibraryFolderUnavailableError extends Error {
   statusCode = 503;

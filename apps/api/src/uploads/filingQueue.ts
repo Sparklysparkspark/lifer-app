@@ -6,14 +6,14 @@
 // when that moves, and goes once its file is purged for good. New files for a library folder on
 // another drive wait on this computer (managedFolders.ts LOCAL_HOLD_DIR) and move in the same way.
 import { existsSync } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { Type } from "typebox";
 import { filingRuleFor, FILING_KINDS, type FilingKind } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
-import { ORIGINALS_DIR } from "@lifer/core/config.js";
+import { DATA_DIR, LEGACY_ORIGINALS_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";
 import { uniqueDestination } from "@lifer/core/lib/safeFs.js";
@@ -30,7 +30,7 @@ import {
   resolveOriginalPath,
   type ChosenVolumeDestination,
 } from "../storageVolumes/resolve.js";
-import { captureTimeFromTags, metadataGoesInFile, readExifTags } from "./exif.js";
+import { captureTimeFromTags, imageDataHash, metadataGoesInFile, readExifTags } from "./exif.js";
 import {
   HOLD_DIR,
   LOCAL_HOLD_DIR,
@@ -86,8 +86,11 @@ interface Target {
 
 /** Where a waiting row's files go now, or null while its drive or folder isn't there. */
 async function targetFor(row: QueueRow): Promise<Target | null> {
-  if (row.folder)
-    return isReadableDir(row.folder) ? { volume: null, label: path.basename(row.folder), base: row.folder } : null;
+  if (row.folder) {
+    // Queued while the drive was unplugged at startup, before its "Lifer Photos" folder could be seen.
+    const base = row.folder === DATA_DIR && isReadableDir(LEGACY_ORIGINALS_DIR) ? LEGACY_ORIGINALS_DIR : row.folder;
+    return isReadableDir(base) ? { volume: null, label: path.basename(base), base } : null;
+  }
   const dest = await resolveChosenVolumeDestination(row.user_id, row.volume_id!);
   if (!dest) return null;
   const label = await pool.query<{ label: string }>(`SELECT label FROM storage_volumes WHERE id = $1`, [row.volume_id]);
@@ -99,6 +102,14 @@ async function targetFor(row: QueueRow): Promise<Target | null> {
 
 const sameFile = async (a: string, b: string) =>
   (await stat(a)).size === (await stat(b)).size && (await hashFile(a)) === (await hashFile(b));
+
+/** `copy` is an earlier, unrecorded copy of `from`: no original points at it and its picture is
+ *  the same, only its tags differ. */
+async function staleCopyOf(from: string, copy: string): Promise<boolean> {
+  if ((await pool.query(`SELECT 1 FROM originals WHERE ref = $1`, [copy])).rows.length > 0) return false;
+  const [a, b] = await Promise.all([imageDataHash(from).catch(() => null), imageDataHash(copy).catch(() => null)]);
+  return a !== null && a === b;
+}
 
 /** Moves or copies one waiting file onto its drive. Throws to leave it waiting. */
 async function transferOne(row: QueueRow, target: Target): Promise<void> {
@@ -169,6 +180,8 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   await mkdir(folder, { recursive: true });
   // A run cut short after copying but before recording leaves the very same file there: adopt it.
   const adopt = existsSync(planned) && (await sameFile(from, planned));
+  // Its keywords changed since: that copy is this photo's own and nobody's file, so it's replaced.
+  if (!adopt && existsSync(planned) && (await staleCopyOf(from, planned))) await removeOriginal(planned);
   const dest = adopt ? planned : await uniqueDestination(folder, name);
   const where = (file: string) =>
     target.volume
@@ -386,12 +399,14 @@ async function runQueue(ctx: JobContext<QueueExtra, QueueExtra>, all = false): P
     if (target) ready.push({ rows: g, target });
   }
   ctx.update({ phase: "moving", total: ready.reduce((n, g) => n + g.rows.length, 0), processed: 0 });
-  for (const { rows: group, target } of ready) {
+  outer: for (const { rows: group, target } of ready) {
     // Saving new files into the library shows as its own line in the tray, with no toast.
-    const label = target.base === ORIGINALS_DIR ? null : target.label;
+    const label = [ORIGINALS_DIR, LEGACY_ORIGINALS_DIR].includes(target.base) ? null : target.label;
     totals.label = label;
     for (const row of group) {
       ctx.throwIfCancelled();
+      // A library move that started meanwhile copies the folder this would write into.
+      if (PAUSE_JOBS.some((name) => runningJobNames.has(name))) break outer;
       ctx.update({ label, currentItem: null });
       try {
         await transferOne(row, target);
@@ -428,14 +443,50 @@ async function runQueue(ctx: JobContext<QueueExtra, QueueExtra>, all = false): P
 const PAUSE_JOBS = ["storage-move", "reorganize-originals", "refile-originals"];
 const POLL_MS = 15_000;
 
+const shotStem = (name: string) => (name.indexOf(".") > 0 ? name.slice(0, name.indexOf(".")) : name);
+
+/** Files left on this computer that no original points at (a move cut short after it was
+ *  recorded, a spare kept because it kept changing) go to the Trash once a day old. A held
+ *  photo's sidecars share its name up to the first dot, so they stay with it. */
+export async function sweepLocalHold(maxAgeMs = 24 * 60 * 60_000): Promise<void> {
+  if (!existsSync(LOCAL_HOLD_DIR)) return;
+  const refs = await pool.query<{ ref: string }>(`SELECT ref FROM originals WHERE starts_with(ref, $1)`, [
+    localHoldPrefix(),
+  ]);
+  const keyOf = (file: string) => path.join(path.dirname(file), shotStem(path.basename(file)));
+  const held = new Set(refs.rows.map((r) => keyOf(r.ref)));
+  const orphans: string[] = [];
+  for (const rel of await readdir(LOCAL_HOLD_DIR, { recursive: true })) {
+    const file = path.join(LOCAL_HOLD_DIR, rel);
+    if (held.has(keyOf(file))) continue;
+    const s = await stat(file).catch(() => null);
+    // ctime: a rename into this folder sets it, where a camera file keeps its old modification time.
+    if (s?.isFile() && Date.now() - s.ctimeMs >= maxAgeMs) orphans.push(file);
+  }
+  if (orphans.length === 0) return;
+  log.warn(
+    { files: orphans.slice(0, 20) },
+    `[filing-queue] ${orphans.length} file(s) left on this computer went to the Trash`,
+  );
+  await moveToSystemTrash(orphans);
+  for (const dir of new Set(orphans.map((f) => path.dirname(f))))
+    await removeEmptyDirsUpward(dir, LOCAL_HOLD_DIR).catch(() => {});
+}
+
 /** Starts a pass when a waiting file's drive is connected. */
 let removing = false;
+let lastSweep = 0;
 async function tick(): Promise<void> {
   if (filingQueueJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
   if (!removing) {
     removing = true;
     void removeOwedCopies()
       .then(trashDeferredSources)
+      .then(() => {
+        if (Date.now() - lastSweep < 60 * 60_000) return;
+        lastSweep = Date.now();
+        return sweepLocalHold();
+      })
       .catch((err: unknown) => log.warn({ err }, "[filing-queue] Removing copies failed"))
       .finally(() => (removing = false));
   }

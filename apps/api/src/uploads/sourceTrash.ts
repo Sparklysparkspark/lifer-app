@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { isReadableDir } from "../storageVolumes/resolve.js";
 import { pool } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
@@ -247,12 +248,21 @@ export async function deferSourceTrash(userId: string, captureId: string, member
   return res.rowCount === 1;
 }
 
-/** Trashes held sources whose capture is in the library now. A source that can't go stays, as on
- *  import; a capture deleted meanwhile has no library copy, so its source stays too. */
-export async function trashDeferredSources(): Promise<void> {
+let trashing: Promise<void> | null = null;
+/** Trashes held sources whose capture is in the library now, one run at a time. A source that can't
+ *  go stays, as on import; a capture deleted meanwhile has no library copy, so its source stays
+ *  too. One whose folder (a card taken out) or the library can't be reached is tried again later,
+ *  for up to a month. */
+export function trashDeferredSources(): Promise<void> {
+  trashing ??= trashReadySources().finally(() => (trashing = null));
+  return trashing;
+}
+
+async function trashReadySources(): Promise<void> {
   const rows = (
-    await pool.query<{ id: string; user_id: string; members: Member[] }>(
-      `SELECT d.id, d.user_id, d.members FROM deferred_source_trash d
+    await pool.query<{ id: string; user_id: string; members: Member[]; expired: boolean }>(
+      `SELECT d.id, d.user_id, d.members, d.created_at < now() - interval '30 days' AS expired
+         FROM deferred_source_trash d
         WHERE NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = d.capture_id AND starts_with(o.ref, $1))
         ORDER BY d.created_at`,
       [localHoldPrefix()],
@@ -265,6 +275,9 @@ export async function trashDeferredSources(): Promise<void> {
       trashed: [],
       sidecars: 0,
     }));
+    const unreachable =
+      !out.moved && (r.members.some((m) => !existsSync(path.dirname(m.path))) || !isReadableDir(ORIGINALS_DIR));
+    if (unreachable && !r.expired) continue;
     if (!out.moved) log.warn({ members: r.members, reason: out.reason }, "An imported original stayed in its folder");
     await pool.query(`DELETE FROM deferred_source_trash WHERE id = $1`, [r.id]);
   }
