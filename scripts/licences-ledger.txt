@@ -1462,6 +1462,7 @@ npm	json-schema-typed	BSD-2-Clause
 npm	json-stable-stringify-without-jsonify	MIT
 npm	json-stringify-pretty-compact	MIT
 npm	json5	MIT
+npm	jsonc-parser	MIT
 npm	jsonfile	MIT
 npm	jszip	(MIT OR GPL-3.0-or-later)
 npm	jxl-oxide-wasm	MIT OR Apache-2.0
