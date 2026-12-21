@@ -263,9 +263,9 @@ describe("GalleryPage Filters from Stats", () => {
     renderGallery();
     await screen.findByRole("img", { name: "Mallard" });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    fireEvent.pointerDown(screen.getByRole("button", { name: "3 stars" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "3 stars" }), { pointerId: 1 });
     fireEvent.pointerUp(screen.getByRole("button", { name: "3 stars" }));
-    fireEvent.pointerDown(screen.getByRole("button", { name: "4 stars" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "4 stars" }), { pointerId: 1 });
     await vi.waitFor(() =>
       expect([lastListing().get("ratingMin"), lastListing().get("ratingMax")]).toEqual(["3", "4"]),
     );

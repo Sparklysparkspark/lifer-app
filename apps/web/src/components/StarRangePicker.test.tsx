@@ -9,11 +9,11 @@ describe("StarRangePicker", () => {
   it("two clicks make a range", () => {
     const onChange = vi.fn();
     const { rerender } = render(<StarRangePicker value={none} onChange={onChange} />);
-    fireEvent.pointerDown(screen.getByRole("button", { name: "3 stars" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "3 stars" }), { pointerId: 1 });
     expect(onChange).toHaveBeenLastCalledWith({ min: 3, max: 3, unrated: false });
     rerender(<StarRangePicker value={{ min: 3, max: 3, unrated: false }} onChange={onChange} />);
     fireEvent.pointerUp(screen.getByRole("button", { name: "3 stars" }));
-    fireEvent.pointerDown(screen.getByRole("button", { name: "5 stars" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "5 stars" }), { pointerId: 1 });
     expect(onChange).toHaveBeenLastCalledWith({ min: 3, max: 5, unrated: false });
   });
 
