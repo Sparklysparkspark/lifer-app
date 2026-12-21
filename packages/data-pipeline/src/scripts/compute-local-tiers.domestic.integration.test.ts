@@ -32,7 +32,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe("writeTiers", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("writeTiers", () => {
   it("clears the vagrant flag on a domestic row only", async () => {
     const row = (speciesId: string, reason: ComputedTier["reason"]): ComputedTier =>
       ({

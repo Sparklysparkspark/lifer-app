@@ -24,10 +24,13 @@ export function strykerConfig({ name, mutate, integration = false }) {
     reporters: ["clear-text", "progress", "html", "json"],
     htmlReporter: { fileName: `../../reports/mutation/${name}.html` },
     jsonReporter: { fileName: `../../reports/mutation/${name}.json` },
-    // Stryker copies the package into a sandbox per run. Copy only what the tests need: the data
-    // pipeline's data/ folder alone is many gigabytes and would fill the disk.
-    ignorePatterns: ["/*", "!/src", "!/migrations", "!/package.json", "!/tsconfig*.json", "!/vitest.config.ts"],
-    tempDirName: ".stryker-tmp",
+    // Mutate the checkout itself, restoring each file afterwards: tests read files across the repo
+    // (the desktop's Rust lists, docs, other packages' fixtures) that a sandbox copy doesn't have,
+    // and copying the data pipeline's many-gigabyte data/ folder would fill the disk. Don't edit
+    // files while it runs.
+    inPlace: true,
+    // Outside the package, so vitest doesn't pick up the backed-up test files.
+    tempDirName: `../../.stryker-tmp/${name}`,
     cleanTempDir: "always",
     // Report only; the score is a guide for where tests are weak, not a gate yet.
     thresholds: { high: 90, low: 80, break: null },

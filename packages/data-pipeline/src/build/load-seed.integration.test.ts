@@ -25,7 +25,7 @@ afterEach(async () => {
   client.release();
 });
 
-describe("insertSeedRarity", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("insertSeedRarity", () => {
   it("starts a species new to the catalog as unrated, with the tiers stage's no-data reason", async () => {
     await insertSeedRarity(client, speciesId);
 
@@ -51,7 +51,7 @@ describe("insertSeedRarity", () => {
   });
 });
 
-describe("upsertSeedRegion", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("upsertSeedRegion", () => {
   const region = (name: string, parentName: string | null): SeedRegion => ({
     name,
     parentName,

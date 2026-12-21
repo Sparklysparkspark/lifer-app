@@ -84,7 +84,7 @@ afterEach(async () => {
   client.release();
 });
 
-describe("replaceSeaZones", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("replaceSeaZones", () => {
   it("removes old zones with their species and pack rows, keeps an unchanged zone, inserts the rest", async () => {
     const result = await replaceSeaZones(client, NEW_ZONES);
     expect(result.removed.sort()).toEqual(["North Sea", "Puget Trough/Georgia Basin"]);

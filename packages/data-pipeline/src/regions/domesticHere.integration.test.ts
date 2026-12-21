@@ -48,7 +48,7 @@ afterEach(async () => {
   client.release();
 });
 
-describe("domesticSpeciesIn", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("domesticSpeciesIn", () => {
   const breeds = ["Testus gallus"];
 
   it("counts a breed as domestic in a country, and its provinces, where it's introduced", async () => {

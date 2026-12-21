@@ -11,7 +11,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe("writeNames", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("writeNames", () => {
   it("renames, keeps the old name searchable and drops the text embedding", async () => {
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO species (gbif_key, scientific_name, common_name, common_name_aliases, taxon_class, inat_taxon_id)

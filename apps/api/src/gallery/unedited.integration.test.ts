@@ -65,9 +65,9 @@ describe.skipIf(!url)("the editing backlog", () => {
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'backlog@test', 'x')`, [USER]);
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES
-         ($1, 914101, 'Crudus omnis', 'All Raw Owl', 'aves'),
-         ($2, 914102, 'Crudus mixtus', 'Mixed Owl', 'aves'),
-         ($3, 914103, 'Crudus iunctus', 'Linked Owl', 'aves')
+         ($1, 914141, 'Crudus omnis', 'All Raw Owl', 'aves'),
+         ($2, 914142, 'Crudus mixtus', 'Mixed Owl', 'aves'),
+         ($3, 914143, 'Crudus iunctus', 'Linked Owl', 'aves')
        ON CONFLICT (id) DO NOTHING`,
       [ALL_RAW, MIXED, LINKED],
     );
@@ -122,6 +122,7 @@ describe.skipIf(!url)("the editing backlog", () => {
     await app?.close();
     if (db) {
       await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+      await db.query(`DELETE FROM species WHERE id = ANY($1)`, [[ALL_RAW, MIXED, LINKED]]);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");

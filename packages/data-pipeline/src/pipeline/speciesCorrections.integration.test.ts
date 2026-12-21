@@ -30,7 +30,7 @@ afterEach(async () => {
   client.release();
 });
 
-describe("applySpeciesCorrections", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("applySpeciesCorrections", () => {
   it("gives the shipped tortoise correction its expected name, no Red List status and alive", async () => {
     const tortoise = loadSpeciesCorrections().filter((c) => c.scientificName === "Chelonoidis niger");
     expect(await applySpeciesCorrections(client, tortoise)).toEqual([]);

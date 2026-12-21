@@ -110,7 +110,7 @@ async function runAll(): Promise<Decision[]> {
   return out;
 }
 
-describe("fix-catalog-audit passes", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("fix-catalog-audit passes", () => {
   it("renames, clears a wrong name, trims ranges and old split names, and pins resident flags", async () => {
     const out = await runAll();
 
@@ -178,7 +178,7 @@ describe("fix-catalog-audit passes", () => {
   });
 });
 
-describe("fix-catalog-audit list passes", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("fix-catalog-audit list passes", () => {
   it("adds a listed species to its country once, with list evidence", async () => {
     const out: Decision[] = [];
     await additionsPass(client, fixes, out);
@@ -267,7 +267,7 @@ describe("fix-catalog-audit list passes", () => {
   });
 });
 
-describe("bird-names and extinct passes", () => {
+describe.skipIf(!process.env.TEST_DATABASE_URL)("bird-names and extinct passes", () => {
   it("names a bird from its eBird code and hides only unlisted dead taxa, once", async () => {
     await addSpecies("Testavis vivus", { taxon_class: "aves", ebird_code: "tstviv1" });
     await addSpecies("Testavis fossilis", { taxon_class: "aves" });
