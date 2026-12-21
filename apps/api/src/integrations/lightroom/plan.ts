@@ -166,7 +166,7 @@ export function buildPreview(cs: ChangeSet): Preview {
         // An album made by an earlier import only gains the photos it lacks.
         change: a.albumId === null || (a.toAdd ?? 0) > 0,
         conflict: false,
-        note: smart ? "smart album" : `${a.captureIds.length} photos`,
+        note: smart ? "smart album" : `${a.captureIds.length} ${a.captureIds.length === 1 ? "photo" : "photos"}`,
       }));
 
   return {

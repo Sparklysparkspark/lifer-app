@@ -158,7 +158,7 @@ test("previews a catalogue by kind, applies it in the background and undoes it",
   await keywords.click();
   await expect(keywords).toHaveAttribute("aria-checked", "false");
   await page.getByRole("button", { name: "Import changes" }).click();
-  await expect(page.getByText(/^Updated 1 photo and added 1 album\.$/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Updated 1 photo\. Added 1 album\.$/)).toBeVisible({ timeout: 30_000 });
 
   const applied = await galleryItem();
   expect(applied.captureId).toBe(captureId);
