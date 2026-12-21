@@ -15,8 +15,8 @@ import { isTripBusy, tripJobRoutes } from "./jobs.js";
 import { TripDetail, TripList, TripPhotos, TripSpecies, TripSummary } from "./responses.js";
 import { removeTripRecord } from "../lib/libraryRecords.js";
 import { ORIGINALS_DIR } from "@lifer/core/config.js";
-import { tripMembershipRoutes } from "./membership.js";
-import { tripFileMoveRoutes } from "./moveFiles.js";
+import { FILES_MOVING, tripMembershipRoutes } from "./membership.js";
+import { movingTripId, tripFileMoveRoutes } from "./moveFiles.js";
 import { GALLERY_TIER_SQL } from "../gallery/routes.js";
 import { filesCaptureOf } from "../lib/versionFiles.js";
 import { BEST_PHOTO_ORDER, rawPreviewOf } from "../lib/bestPhotoOrder.js";
@@ -298,6 +298,8 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const { sourceFolder, destinationFolder, name, description, coverLayout } = request.body;
       if (Object.keys(request.body).length === 0) return reply.code(400).send({ error: "Nothing to change" });
+      if ((sourceFolder ?? destinationFolder) !== undefined && movingTripId() === request.params.id)
+        return reply.code(409).send({ error: FILES_MOVING });
       let allowedDestination: string | undefined;
       if (destinationFolder !== undefined) {
         const destination = await prepareDestinationFolder(destinationFolder);

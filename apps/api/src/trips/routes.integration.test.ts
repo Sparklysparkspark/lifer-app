@@ -382,4 +382,55 @@ describe.skipIf(!url)("trip route validation", () => {
     const preview = await call("GET", `/api/trips/${tripId}/scan-preview`);
     expect([preview.statusCode, preview.json()]).toEqual([400, invalid(/^Invalid query: file is required$/)]);
   });
+
+  it("carries a photo's linked versions in and out of a trip, and waits while its files move", async () => {
+    const add = async (fp: string) =>
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
+          [OWNER, SPECIES, fp],
+        )
+      ).rows[0].id;
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+       VALUES ($1, 920641, 'Testus tripus', 'Trip Bird', 'aves') ON CONFLICT (id) DO NOTHING`,
+      [SPECIES],
+    );
+    const group = await add("trip-versions-group");
+    const version = await add("trip-versions-edit");
+    await db.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [version]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture)
+       VALUES ($1, $2, $3, 'manual', 'linked', true)`,
+      [version, group, OWNER],
+    );
+    const tripOf = async (id: string) =>
+      (await db.query(`SELECT trip_id FROM captures_all WHERE id = $1`, [id])).rows[0].trip_id;
+    const { refileJob } = await import("../uploads/reorganizeOriginals.js");
+
+    expect((await call("POST", `/api/trips/${tripId}/captures`, { captureIds: [group] })).json().changed).toBe(1);
+    expect(await tripOf(version)).toBe(tripId);
+    await call("POST", `/api/trips/${tripId}/captures/remove`, { captureIds: [group] });
+    expect(await tripOf(version)).toBeNull();
+    await refileJob.settled();
+
+    const { tripFileMoveJob } = await import("./moveFiles.js");
+    let finish = () => {};
+    tripFileMoveJob.start(() => new Promise((done) => (finish = () => done({} as never))), { tripId });
+    try {
+      const busy = { error: "This trip's files are moving. Try again when that's done." };
+      for (const [method, route, body] of [
+        ["POST", `/api/trips/${tripId}/captures`, { captureIds: [group] }],
+        ["POST", `/api/trips/${tripId}/captures/remove`, { captureIds: [group] }],
+        ["PATCH", `/api/trips/${tripId}`, { sourceFolder }],
+      ] as const) {
+        const res = await call(method, route, body);
+        expect([res.statusCode, res.json()]).toEqual([409, busy]);
+      }
+      expect((await call("PATCH", `/api/trips/${tripId}`, { description: "Moving" })).statusCode).toBe(200);
+    } finally {
+      finish();
+      await tripFileMoveJob.settled();
+    }
+  });
 });

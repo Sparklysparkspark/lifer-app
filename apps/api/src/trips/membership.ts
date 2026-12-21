@@ -18,6 +18,7 @@ import {
 } from "../lib/schema.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import { refileCaptures } from "../uploads/reorganizeOriginals.js";
+import { movingTripId } from "./moveFiles.js";
 import { tripSpan, tripsToOffer, type Point, type TripFacts } from "./tripFit.js";
 
 const tripNotFound = notFoundOnInvalidId("Trip not found");
@@ -43,9 +44,22 @@ async function ownsTrip(tripId: string, userId: string): Promise<boolean> {
 }
 
 /** Moves the changed photos' files to match their new trip, in the background. */
-function followTripChange(userId: string, captureIds: string[]) {
-  refileCaptures(userId, { captureIds, followTrip: true });
+function followTripChange(userId: string, captureIds: string[], versionIds: string[]) {
+  refileCaptures(userId, { captureIds: [...captureIds, ...versionIds], followTrip: true });
   return { changed: captureIds.length, movingFiles: captureIds.length > 0 };
+}
+
+export const FILES_MOVING = "This trip's files are moving. Try again when that's done.";
+
+// Linked versions are hidden from `captures` but belong to the same trip as their photo.
+async function carryVersions(userId: string, groupIds: string[], tripId: string | null): Promise<string[]> {
+  const res = await pool.query<{ id: string }>(
+    `UPDATE captures_all SET trip_id = $1
+     WHERE id IN (SELECT capture_id FROM capture_versions WHERE group_capture_id = ANY($2::uuid[]) AND state = 'linked')
+       AND user_id = $3 AND deleted_at IS NULL AND trip_id IS DISTINCT FROM $1 RETURNING id`,
+    [tripId, groupIds, userId],
+  );
+  return res.rows.map((r) => r.id);
 }
 
 export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<void> {
@@ -129,6 +143,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
     async (request, reply) => {
       const userId = request.user!.id;
       if (!(await ownsTrip(request.params.id, userId))) return reply.code(404).send({ error: "Trip not found" });
+      if (movingTripId() === request.params.id) return reply.code(409).send({ error: FILES_MOVING });
       const res = await pool.query<{ id: string }>(
         `UPDATE captures SET trip_id = $1
           WHERE id = ANY($2::uuid[]) AND user_id = $3 AND trip_id IS DISTINCT FROM $1
@@ -138,6 +153,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
       return followTripChange(
         userId,
         res.rows.map((r) => r.id),
+        await carryVersions(userId, request.body.captureIds, request.params.id),
       );
     },
   );
@@ -152,14 +168,13 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
     async (request, reply) => {
       const userId = request.user!.id;
       if (!(await ownsTrip(request.params.id, userId))) return reply.code(404).send({ error: "Trip not found" });
+      if (movingTripId() === request.params.id) return reply.code(409).send({ error: FILES_MOVING });
       const res = await pool.query<{ id: string }>(
         `UPDATE captures SET trip_id = NULL WHERE id = ANY($2::uuid[]) AND user_id = $3 AND trip_id = $1 RETURNING id`,
         [request.params.id, request.body.captureIds, userId],
       );
-      return followTripChange(
-        userId,
-        res.rows.map((r) => r.id),
-      );
+      const moved = res.rows.map((r) => r.id);
+      return followTripChange(userId, moved, await carryVersions(userId, moved, null));
     },
   );
 
