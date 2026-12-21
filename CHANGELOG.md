@@ -98,7 +98,8 @@ banner.
   cleared once Lifer has the photos. A photo that couldn't be brought in waits on Review with the
   reason and is tried again.
 - Restoring a photo from the Trash puts its species back on your life list, and first-seen dates
-  follow your photos when one is trashed, hidden, moved to another species or given a date.
+  follow your photos when one is trashed, hidden, moved to another species or given a date. Dates
+  already left behind this way are put right.
 - Mark as seen works on a target species, and Not seen keeps the target. Sound recordings count
   as heard, not photographed.
 - A sensitive species tagged as a photo's second species keeps its place private in share links,
