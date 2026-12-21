@@ -252,7 +252,9 @@ describe.skipIf(!url)("identify routes", () => {
   });
 
   it("uses Lifer's species and place for a photo it has, when the file carries no place", async () => {
-    const region = (await db.query<{ id: string }>(`SELECT id FROM regions LIMIT 1`)).rows[0].id;
+    const region = (
+      await db.query<{ id: string }>(`INSERT INTO regions (name) VALUES ('Identify Testland') RETURNING id`)
+    ).rows[0].id;
     const id = await capture(photoPath, SP[1], "confirmed");
     await db.query(`UPDATE captures_all SET region_id = $2 WHERE id = $1`, [id, region]);
     try {
@@ -272,6 +274,7 @@ describe.skipIf(!url)("identify routes", () => {
       expect([unknown.json().inLifer, fake.calls[1].regionId]).toEqual([null, null]);
     } finally {
       await db.query(`DELETE FROM captures_all WHERE id = $1`, [id]);
+      await db.query(`DELETE FROM regions WHERE id = $1`, [region]);
     }
   });
 
