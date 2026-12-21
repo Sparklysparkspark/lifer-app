@@ -745,11 +745,25 @@ export async function tripFileMoveRoutes(fastify: FastifyInstance): Promise<void
       if (!(await isDirectory(target))) return reply.code(400).send({ error: "That folder doesn't exist" });
 
       const rows = await tripOriginals(userId, trip.id);
-      const { found, details, missing, sizeDiffers, outside } = await findUnderNewRoot(
-        rows,
-        onDisk(trip.destination_folder),
-        target,
-      );
+      const dest = onDisk(trip.destination_folder);
+      const byDest = await findUnderNewRoot(rows, dest, target);
+      // A source folder holding the destination moved with it: its own files are looked for there too.
+      const source = onDisk(trip.source_folder);
+      const newSource =
+        source !== dest && isWithin(source, dest) ? path.join(target, path.relative(dest, source)) : null;
+      const bySource = newSource
+        ? await findUnderNewRoot(
+            rows.filter((r) => !isWithin(dest, canonicalPath(r.ref))),
+            source,
+            newSource,
+          )
+        : null;
+      const found = [...byDest.found, ...(bySource?.found ?? [])];
+      const details = [...byDest.details, ...(bySource?.details ?? [])];
+      const missing = byDest.missing + (bySource?.missing ?? 0);
+      const sizeDiffers = byDest.sizeDiffers + (bySource?.sizeDiffers ?? 0);
+      const outside = bySource?.outside ?? byDest.outside;
+      const sourceFound = (bySource?.found.length ?? 0) > 0;
 
       const apply = request.body.apply === true;
       if (apply) {
@@ -769,9 +783,10 @@ export async function tripFileMoveRoutes(fastify: FastifyInstance): Promise<void
           );
           await client.query(
             `UPDATE trips SET destination_folder = $2,
-                    source_folder = CASE WHEN source_folder = destination_folder AND NOT $3 THEN $2 ELSE source_folder END
+                    source_folder = CASE WHEN $4::text IS NOT NULL THEN $4
+                      WHEN source_folder = destination_folder AND NOT $3 THEN $2 ELSE source_folder END
               WHERE id = $1`,
-            [trip.id, target, isWithin(onDisk(trip.source_folder), onDisk(target))],
+            [trip.id, target, isWithin(onDisk(trip.source_folder), onDisk(target)), sourceFound ? newSource : null],
           );
           await client.query("COMMIT");
         } catch (err) {

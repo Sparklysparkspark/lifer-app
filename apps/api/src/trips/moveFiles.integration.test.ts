@@ -429,6 +429,24 @@ describe.skipIf(!url)("moving a trip's files", () => {
     expect((await tripFolders()).destination_folder).toBe(target);
   });
 
+  it("finds the trip's files in its source folder too when that moved with its Wildlife folder", async () => {
+    const sorted = await photo("Birds/a.jpg", { bytes: "aaaa" });
+    // Linked where it was, in the trip's folder beside Wildlife.
+    const card = await photo("../Card/x.jpg", { bytes: "xxxx", managed: false });
+    const movedTrip = path.join(dir, "elsewhere", "trip");
+    mkdirSync(path.dirname(movedTrip), { recursive: true });
+    renameSync(path.join(dir, "trip"), movedTrip);
+
+    const res = await post(`/trips/${tripId}/relink`, { folder: path.join(movedTrip, "Wildlife"), apply: true });
+    expect(res.json()).toMatchObject({ total: 2, found: 2, outside: 0, applied: true });
+    expect(await refOf(sorted)).toBe(path.join(movedTrip, "Wildlife", "Birds/a.jpg"));
+    expect(await refOf(card)).toBe(path.join(movedTrip, "Card", "x.jpg"));
+    expect(await tripFolders()).toEqual({
+      source_folder: movedTrip,
+      destination_folder: path.join(movedTrip, "Wildlife"),
+    });
+  });
+
   it("won't point at a folder holding none of the trip's photos", async () => {
     await photo("a.jpg");
     mkdirSync(target, { recursive: true });
