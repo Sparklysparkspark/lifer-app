@@ -183,7 +183,11 @@ jobs:
           cache: npm
       - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # Microsoft's package source sometimes answers 403 and fails apt-get update; nothing here needs it.
+        shell: bash
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* 2>/dev/null || true
+          npx playwright install --with-deps chromium
       # Builds the web app and API, then runs the tests against that production build.
       - run: npm run test:e2e:${{ matrix.group }}
       - name: Upload the Playwright report
@@ -244,7 +248,11 @@ jobs:
           postgres-version: "18"
       - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # Microsoft's package source sometimes answers 403 and fails apt-get update; nothing here needs it.
+        shell: bash
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* 2>/dev/null || true
+          npx playwright install --with-deps chromium
       # A native crash in the API (exit code 0xC0000409 and the like) leaves a minidump in
       # test-results, which the report upload below keeps.
       - name: Keep crash dumps (Windows)
@@ -303,7 +311,11 @@ jobs:
           postgres-version: "18"
       - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # Microsoft's package source sometimes answers 403 and fails apt-get update; nothing here needs it.
+        shell: bash
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* 2>/dev/null || true
+          npx playwright install --with-deps chromium
       - run: npm run build -w web
       - run: npm run build -w api
       - name: Measure
@@ -355,7 +367,11 @@ jobs:
           cache: npm
       - run: node scripts/npm-ci-retry.mjs
       - name: Install Chromium and WebKit
-        run: npx playwright install --with-deps chromium webkit
+        # Microsoft's package source sometimes answers 403 and fails apt-get update; nothing here needs it.
+        shell: bash
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* 2>/dev/null || true
+          npx playwright install --with-deps chromium webkit
       - name: Promotion date check
         run: |
           if [ "$(date -u +%F)" \> "2027-01-15" ]; then echo "::warning::e2e-behaviour is past its promotion date, make it gating"; fi
