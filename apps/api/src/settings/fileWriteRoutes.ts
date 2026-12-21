@@ -7,7 +7,6 @@ import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { requireAuth } from "../auth/session.js";
 import { createJob, type JobContext } from "../lib/job.js";
 import { Flag, Open, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
-import { metadataGoesInFile } from "../uploads/exif.js";
 import { linkedSidecarPlans } from "../uploads/fileWriting.js";
 import type { FileWriteSettings } from "../uploads/sidecarNames.js";
 import { syncCaptureXmpSidecars } from "../uploads/xmpSidecarSync.js";
@@ -43,26 +42,26 @@ const ApplyStatus = Open({ ...jobStatusFields(Type.Unknown()), written: Type.Int
 export const applyFileWriteJob = createJob<ApplyCounts, ApplyCounts>("apply-file-writing", APPLY_IDLE);
 let applyJobUserId: string | null = null;
 
-/** True when this file's metadata goes to a sidecar under `s`, so a settings change touches it. */
-const writesSidecar = (ref: string, managed: boolean, s: FileWriteSettings) =>
-  managed ? !s.insideFiles || !metadataGoesInFile(ref) : s.linkedFolders;
+/** True when Lifer writes this file's metadata under `s`: every library file (in the file or a
+ *  sidecar), linked ones only once opted in. The writer skips files already in line. */
+const written = (managed: boolean, s: FileWriteSettings) => managed || s.linkedFolders;
 
-/** Rewrites every photo whose files get a sidecar under the current settings, so a new sidecar
- *  name, sidecars instead of in-file writes, or linked folders cover existing photos too. */
+/** Rewrites every photo Lifer writes metadata for under the current settings, so a new sidecar
+ *  name, in-file writes on or off, or linked folders cover existing photos too. */
 export async function runApplyFileWriting(
   ctx: JobContext<ApplyCounts, ApplyCounts>,
   userId: string,
   counts: ApplyCounts,
 ): Promise<ApplyCounts> {
   const settings = await getFileWriteSettings(userId);
-  const res = await pool.query<{ capture_id: string; refs: string[]; managed: boolean[] }>(
-    `SELECT o.capture_id, array_agg(o.ref) AS refs, array_agg(o.managed) AS managed
+  const res = await pool.query<{ capture_id: string; managed: boolean[] }>(
+    `SELECT o.capture_id, array_agg(o.managed) AS managed
        FROM originals o JOIN captures_all c ON c.id = o.capture_id AND c.deleted_at IS NULL
       WHERE o.user_id = $1
       GROUP BY o.capture_id ORDER BY o.capture_id`,
     [userId],
   );
-  const due = res.rows.filter((r) => r.refs.some((ref, i) => writesSidecar(ref, r.managed[i], settings)));
+  const due = res.rows.filter((r) => r.managed.some((managed) => written(managed, settings)));
   ctx.update({ phase: "writing", total: due.length, processed: 0 });
   const limit = createLimiter(4);
   let processed = 0;

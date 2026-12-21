@@ -190,6 +190,15 @@ describe.skipIf(!url)("file writing settings", () => {
     expect(list((await tags(`${managedJpeg}.xmp`)).Subject)).toContain("perched");
   });
 
+  it("writes keywords into a lone JPEG once in-file writes are back on", async () => {
+    await call("PUT", "/settings/file-writing", { insideFiles: true });
+    const lone = path.join(lib, "IMG_0002.JPG");
+    await jpeg(lone);
+    await capture([{ kind: "jpeg", ref: lone, managed: true }]);
+    await call("POST", "/settings/file-writing/apply");
+    expect(list((await tags(lone)).Keywords)).toContain("Test Eagle");
+  });
+
   it("keeps Send keywords to Apple Photos hidden outside the Mac desktop app", async () => {
     expect((await call("GET", "/apple-photos/status")).json()).toEqual({ available: false });
     const res = await call("POST", "/apple-photos/send", { mode: "check", captureIds: [] });
