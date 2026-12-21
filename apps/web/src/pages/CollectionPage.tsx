@@ -159,11 +159,14 @@ export default function CollectionPage() {
     firstRunPrompt,
     photographedIn: prefs.photographedIn,
     // Nearby water is ticked by default, so the first fetch waits for the pack index and the region's
-    // zones unless the user unticked them all.
+    // zones unless the user unticked them all, or the zones failed to load (the list goes on without them).
     ready:
       regionResolved &&
       tree.regionsLoaded &&
-      (!regionId || packsKnown || (seaZonesChosen && explicitSeaZoneIds.length === 0)),
+      (!regionId ||
+        packsKnown ||
+        (seaZonesChosen && explicitSeaZoneIds.length === 0) ||
+        (tree.downloadedRegionTaxons !== null && nearbySeaZones.failed)),
   });
   const newlyNamed = data.downloadedHubCountryNames.filter((n) => !namedCountries.includes(n));
   if (newlyNamed.length > 0) setNamedCountries([...namedCountries, ...newlyNamed]);
