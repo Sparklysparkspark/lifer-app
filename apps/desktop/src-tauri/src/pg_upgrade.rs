@@ -228,7 +228,7 @@ const LIMITS: Limits = Limits {
     poll: Duration::from_secs(2),
 };
 
-fn bytes_at(path: &Path) -> u64 {
+pub(crate) fn bytes_at(path: &Path) -> u64 {
     std::fs::metadata(path)
         .map(|m| if m.is_dir() { dir_size(path) } else { m.len() })
         .unwrap_or(0)

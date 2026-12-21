@@ -20,8 +20,9 @@ pub const NEWER_LIBRARY: &str = "newer-library";
 const MAX_RESTARTS: usize = 2;
 const RESTART_WINDOW: Duration = Duration::from_secs(5 * 60);
 // Generous, since a big library's migration can take a while, but a hung one must not block
-// startup forever.
+// startup forever. Counted from the end of the backup before it.
 const MIGRATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const BACKUP_STALL: Duration = Duration::from_secs(10 * 60);
 // The first launch creates and migrates the database before the API answers.
 const LOCAL_API_TIMEOUT: Duration = Duration::from_secs(120);
 // Inherited from the user's shell, these could switch off the API's launch-token gate.
@@ -577,6 +578,7 @@ async fn run_migrations(
 
     let mut envs = child_env(std::env::vars());
     envs.insert("DATABASE_URL".into(), database_url.to_string());
+    let backup_dir = backups.as_ref().map(|(_, dir)| dir.clone());
     if let Some((pg_dump, dir)) = backups {
         envs.insert(
             "LIFER_PG_DUMP".into(),
@@ -601,46 +603,91 @@ async fn run_migrations(
     let state = app.state::<ApiState>();
     *lock(&state.migration_child) = Some(child);
 
+    // A big library's backup can take far longer than any deadline, so until migrate prints its
+    // first line (it is silent until the backup is done) only a backup that stops growing is
+    // given up on.
     let mut stderr_output = String::new();
-    let outcome = tokio::time::timeout(MIGRATION_TIMEOUT, async {
-        while let Some(event) = rx.recv().await {
-            match event {
-                CommandEvent::Stderr(line) => {
-                    stderr_output.push_str(&String::from_utf8_lossy(&line))
-                }
-                CommandEvent::Terminated(payload) => {
-                    return match payload.code {
-                        Some(0) => Ok(()),
-                        Some(3) => {
-                            eprintln!("[migrate] {stderr_output}");
-                            Err(NEWER_LIBRARY.to_string())
-                        }
-                        code => Err(format!(
-                            "Database migrations failed (exit code {code:?}):\n{stderr_output}"
-                        )),
-                    };
-                }
-                _ => {}
+    let mut deadline: Option<Instant> = None;
+    let mut backup_bytes = 0;
+    let mut last_growth = Instant::now();
+    let outcome = loop {
+        match tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
+            Ok(Some(CommandEvent::Stdout(_))) => {
+                deadline.get_or_insert_with(|| Instant::now() + MIGRATION_TIMEOUT);
             }
-        }
-        Err(format!(
-            "Database migrations stopped without reporting a result:\n{stderr_output}"
-        ))
-    })
-    .await;
-    let child = lock(&state.migration_child).take();
-    match outcome {
-        Ok(result) => result,
-        Err(_) => {
-            if let Some(child) = child {
-                let _ = child.kill();
+            Ok(Some(CommandEvent::Stderr(line))) => {
+                stderr_output.push_str(&String::from_utf8_lossy(&line))
             }
-            Err(format!(
-                "Database migrations didn't finish within {} minutes.",
-                MIGRATION_TIMEOUT.as_secs() / 60
-            ))
+            Ok(Some(CommandEvent::Terminated(payload))) => {
+                break match payload.code {
+                    Some(0) => Ok(()),
+                    Some(3) => {
+                        eprintln!("[migrate] {stderr_output}");
+                        Err(NEWER_LIBRARY.to_string())
+                    }
+                    code => Err(format!(
+                        "Database migrations failed (exit code {code:?}):\n{stderr_output}"
+                    )),
+                };
+            }
+            Ok(None) => {
+                break Err(format!(
+                    "Database migrations stopped without reporting a result:\n{stderr_output}"
+                ))
+            }
+            Ok(Some(_)) | Err(_) => {}
         }
-    }
+        if let Some(deadline) = deadline {
+            if Instant::now() >= deadline {
+                kill_with_children(lock(&state.migration_child).take());
+                break Err(format!(
+                    "Database migrations didn't finish within {} minutes.",
+                    MIGRATION_TIMEOUT.as_secs() / 60
+                ));
+            }
+            continue;
+        }
+        let bytes = backup_dir
+            .as_deref()
+            .map(crate::pg_upgrade::bytes_at)
+            .unwrap_or(0);
+        if bytes != backup_bytes {
+            backup_bytes = bytes;
+            last_growth = Instant::now();
+        } else if last_growth.elapsed() >= BACKUP_STALL {
+            kill_with_children(lock(&state.migration_child).take());
+            break Err(format!(
+                "The database backup before updating made no progress for {} minutes.",
+                BACKUP_STALL.as_secs() / 60
+            ));
+        }
+    };
+    lock(&state.migration_child).take();
+    outcome
+}
+
+#[cfg(unix)]
+const PKILL: &str = if cfg!(target_os = "macos") {
+    "/usr/bin/pkill"
+} else {
+    "pkill"
+};
+
+// Killing node alone would leave the pg_dump it started running.
+fn kill_with_children(child: Option<CommandChild>) {
+    let Some(child) = child else {
+        return;
+    };
+    let pid = child.pid().to_string();
+    #[cfg(unix)]
+    let _ = crate::pg_upgrade::command(Path::new(PKILL))
+        .args(["-KILL", "-P", &pid])
+        .status();
+    #[cfg(windows)]
+    let _ = crate::pg_upgrade::command(Path::new("taskkill"))
+        .args(["/F", "/T", "/PID", &pid])
+        .status();
+    let _ = child.kill();
 }
 
 pub async fn stop_api_async(app: &AppHandle) {
@@ -651,10 +698,7 @@ pub async fn stop_api_async(app: &AppHandle) {
         running.stopping.store(true, Ordering::SeqCst);
         let _ = running.child.kill();
     }
-    let migration = lock(&state.migration_child).take();
-    if let Some(child) = migration {
-        let _ = child.kill();
-    }
+    kill_with_children(lock(&state.migration_child).take());
     let taken_postgres = lock(&state.postgres).take();
     if let Some(postgresql) = taken_postgres {
         if tokio::time::timeout(Duration::from_secs(10), postgresql.stop())
