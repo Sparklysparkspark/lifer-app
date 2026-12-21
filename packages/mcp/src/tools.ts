@@ -79,7 +79,7 @@ export function smartRules(f: Filters & { query?: string }) {
 }
 
 export function createServer(client: LiferClient): McpServer {
-  const server = new McpServer({ name: "lifer", version: "0.13.1" });
+  const server = new McpServer({ name: "lifer", version: "0.14.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
 
   server.registerTool(

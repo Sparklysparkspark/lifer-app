@@ -2,7 +2,7 @@
   "expo": {
     "name": "Lifer",
     "slug": "lifer",
-    "version": "0.13.1",
+    "version": "0.14.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {

@@ -8,6 +8,8 @@ banner.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-20
+
 ### Added
 
 - With the library on another drive, such as a NAS, imported photos are saved on this computer at once and moved into the library in the background, checked before the copy here is removed.
