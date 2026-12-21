@@ -10,8 +10,8 @@ import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 export const takenAtLocal = (alias: string) =>
   `(${alias}.taken_at + make_interval(mins => COALESCE(${alias}.taken_at_offset_minutes, 0)))`;
 
-/** Each species' earliest photo day on the camera (primary or secondary tag): what
- *  first_collected comes from. Takes the user id and a uuid[] of species. */
+/** Each species' earliest photo day on the camera (primary or secondary tag), recordings aside:
+ *  what first_collected comes from. Takes the user id and a uuid[] of species. */
 export const firstDaysSql = (
   user: string,
   species: string,
@@ -19,6 +19,7 @@ export const firstDaysSql = (
   FROM captures c
   CROSS JOIN LATERAL (SELECT c.species_id UNION SELECT cs.species_id FROM capture_species cs WHERE cs.capture_id = c.id) e
   WHERE c.user_id = ${user} AND e.species_id = ANY(${species}::uuid[]) AND c.taken_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.id = c.current_photo_id AND p.kind = 'audio')
   GROUP BY e.species_id`;
 
 /** The offset to store at import: only a zoned time has one. */

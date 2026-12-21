@@ -15,7 +15,7 @@ import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 import { moveManagedOriginalToSpeciesFolder } from "../uploads/routes.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
-import { cleanupStaleUserSpecies, markCollected } from "../lib/userSpecies.js";
+import { cleanupStaleUserSpecies, followFirstCollected, markCollected } from "../lib/userSpecies.js";
 import { followPlaceChange } from "../uploads/reorganizeOriginals.js";
 import { captureTagRoutes } from "./tags.js";
 import { PLACE_NAME_MAX, capturePlaceRoutes } from "./places.js";
@@ -318,12 +318,30 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
       // A bare day ("2026-06-04") is stored as noon UTC so it reads as that day in every time zone.
       const takenAt = dateOnlyToTakenAt(request.body.takenAt) ?? request.body.takenAt;
 
-      const res = await pool.query(`UPDATE captures SET taken_at = $1 WHERE id = $2 AND user_id = $3 RETURNING id`, [
-        takenAt,
-        captureId,
-        userId,
-      ]);
-      if (res.rows.length === 0) return reply.code(404).send({ error: "Capture not found" });
+      const updated = await withTransaction(async (client) => {
+        const daysSql = `SELECT e.species_id, ${takenAtLocal("c")}::date::text AS day FROM captures c
+          CROSS JOIN LATERAL (SELECT c.species_id UNION SELECT cs.species_id FROM capture_species cs WHERE cs.capture_id = c.id) e
+          WHERE c.id = $1 AND c.taken_at IS NOT NULL`;
+        const old = await client.query<{ species_id: string; day: string }>(daysSql, [captureId]);
+        const res = await client.query(
+          `UPDATE captures SET taken_at = $1 WHERE id = $2 AND user_id = $3 RETURNING id`,
+          [takenAt, captureId, userId],
+        );
+        if (res.rows.length === 0) return false;
+        // An undated photo's species got its import day as first seen; old and new days both count.
+        const days = [
+          ...old.rows,
+          ...(await client.query<{ species_id: string; day: string }>(daysSql, [captureId])).rows,
+        ];
+        await followFirstCollected(
+          client,
+          userId,
+          days.map((d) => d.species_id),
+          days.map((d) => d.day),
+        );
+        return true;
+      });
+      if (!updated) return reply.code(404).send({ error: "Capture not found" });
       // Into the file too, when it has no date of its own, so a reimport brings it back.
       if (takenAt !== null) void syncCaptureXmpSidecarsLogged(userId, captureId);
 
