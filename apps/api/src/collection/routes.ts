@@ -417,7 +417,12 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
                UNION ALL
                SELECT r.id FROM regions r JOIN region_tree rt ON r.parent_id = rt.id
              )
-             SELECT COALESCE(rs.local_tier, 'unrated') AS tier, COUNT(*)::int AS count
+             -- The user's own tier first, as on the region's checklist.
+             SELECT COALESCE(
+                      (SELECT o.tier FROM user_tier_overrides o
+                        WHERE o.user_id = $1 AND o.species_id = us.species_id AND (o.region_id = $2 OR o.region_id IS NULL)
+                        ORDER BY o.region_id NULLS LAST LIMIT 1),
+                      rs.local_tier, 'unrated') AS tier, COUNT(*)::int AS count
                FROM user_species us
                LEFT JOIN region_species rs ON rs.species_id = us.species_id AND rs.region_id = $2
               WHERE us.user_id = $1 AND us.state = 'collected'
@@ -427,11 +432,12 @@ export async function collectionRoutes(fastify: FastifyInstance): Promise<void> 
             [userId, regionId],
           )
         : await pool.query<{ tier: string; count: number }>(
-            `SELECT r.tier, COUNT(*)::int AS count
+            `SELECT COALESCE(uto.tier, r.tier, 'unrated') AS tier, COUNT(*)::int AS count
              FROM user_species us
-             JOIN species_rarity r ON r.species_id = us.species_id
+             LEFT JOIN species_rarity r ON r.species_id = us.species_id
+             LEFT JOIN user_tier_overrides uto ON uto.user_id = $1 AND uto.species_id = us.species_id AND uto.region_id IS NULL
              WHERE us.user_id = $1 AND us.state = 'collected'
-             GROUP BY r.tier`,
+             GROUP BY 1`,
             [userId],
           );
 
