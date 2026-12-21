@@ -39,7 +39,11 @@ const FIRST_DATES = firstDaysSql("$1", "$2");
 
 /** Shifts one page of captures in Lifer. A species' first_collected follows only when it was
  *  its earliest photo's date, so a date entered by hand or imported stays. */
-async function shiftPage(userId: string, ids: string[], minutes: number): Promise<string[]> {
+async function shiftPage(
+  userId: string,
+  ids: string[],
+  minutes: number,
+): Promise<{ moved: string[]; versions: string[] }> {
   return withTransaction(async (client) => {
     const species = await client.query<{ species_id: string }>(
       `SELECT DISTINCT e.species_id FROM captures c
@@ -58,6 +62,14 @@ async function shiftPage(userId: string, ids: string[], minutes: number): Promis
        WHERE id = ANY($1::uuid[]) AND user_id = $2 AND taken_at IS NOT NULL RETURNING id`,
       [ids, userId, minutes],
     );
+    // Linked versions are hidden from `captures` but are the same moment as their photo.
+    const versions = await client.query<{ id: string }>(
+      `UPDATE captures_all SET taken_at = taken_at + make_interval(mins => $3)
+       WHERE id IN (SELECT capture_id FROM capture_versions
+                    WHERE group_capture_id = ANY($1::uuid[]) AND user_id = $2 AND state = 'linked')
+         AND user_id = $2 AND deleted_at IS NULL AND taken_at IS NOT NULL RETURNING id`,
+      [moved.rows.map((r) => r.id), userId, minutes],
+    );
     await client.query(
       `UPDATE user_species us SET first_collected = f.first
        FROM (${FIRST_DATES}) f, unnest($3::uuid[], $4::date[]) AS b(species_id, first)
@@ -65,7 +77,7 @@ async function shiftPage(userId: string, ids: string[], minutes: number): Promis
          AND us.first_collected = b.first AND f.first <> b.first`,
       [userId, speciesIds, before.rows.map((r) => r.species_id), before.rows.map((r) => r.first)],
     );
-    return moved.rows.map((r) => r.id);
+    return { moved: moved.rows.map((r) => r.id), versions: versions.rows.map((r) => r.id) };
   });
 }
 
@@ -80,13 +92,13 @@ export function startTakenAtShift(userId: string, captureIds: string[], minutes:
       for (let i = 0; i < ids.length; i += SHIFT_PAGE_SIZE) {
         ctx.throwIfCancelled();
         const page = ids.slice(i, i + SHIFT_PAGE_SIZE);
-        const moved = await shiftPage(userId, page, minutes);
+        const { moved, versions } = await shiftPage(userId, page, minutes);
         result.shifted += moved.length;
         result.undated += page.length - moved.length;
         // Only Lifer's own copies: a linked file in someone's folder is never rewritten.
         const files = await pool.query<{ ref: string; volume_id: string | null; volume_relative_path: string | null }>(
           `SELECT ref, volume_id, volume_relative_path FROM originals WHERE capture_id = ANY($1::uuid[]) AND managed = true`,
-          [moved],
+          [[...moved, ...versions]],
         );
         // Where each file is now; one on a drive that isn't connected keeps its old time.
         const paths = (await resolveOriginalPaths(files.rows)).map((r) => r.path);

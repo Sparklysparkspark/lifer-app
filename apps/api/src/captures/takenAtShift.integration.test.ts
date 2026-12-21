@@ -222,6 +222,23 @@ describe.skipIf(!url)("adjust date and time", () => {
     expect(await fileTime(file)).toBe("2026-05-03T07:00:00");
   });
 
+  it("moves a photo's linked versions and their files with it", async () => {
+    const edit = path.join(dir, "edit.jpg");
+    await writeJpeg(edit, "2026:06:01 10:00:00");
+    const group = await addCapture("2026-06-01T10:00:00Z");
+    const version = await addCapture("2026-06-01T10:00:00Z", [{ file: edit, kind: "jpeg" }]);
+    await db.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [version]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture)
+       VALUES ($1, $2, $3, 'manual', 'linked', true)`,
+      [version, group, USER],
+    );
+    const done = await shift([group], HOUR);
+    expect(done.result).toEqual({ shifted: 1, undated: 0, filesFailed: 0 });
+    expect(await takenAt(version)).toBe("2026-06-01T11:00:00.000Z");
+    expect(await fileTime(edit)).toBe("2026-06-01T11:00:00");
+  });
+
   it("shows another user's run as idle", async () => {
     const id = await addCapture("2026-05-03T06:12:00Z");
     await shift([id], HOUR);
