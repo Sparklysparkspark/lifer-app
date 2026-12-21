@@ -33,6 +33,7 @@ import { getMetadataTemplate, sensitiveCapturesAmong } from "../settings/metadat
 import { captureFacts, templateValues } from "../uploads/templateVars.js";
 import { resolveSpeciesFolderName } from "../uploads/speciesFolderName.js";
 import { albumItemRows } from "./routes.js";
+import { filesCaptureOf } from "../lib/versionFiles.js";
 
 interface ExportExtra {
   albumId: string | null;
@@ -159,15 +160,21 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
   try {
     const items = await albumItemRows(albumId, userId);
     const captureIds = items.map((r) => r.capture_id as string);
+    // The files of the photo on screen, which a linked version may keep on another capture,
+    // plus the RAWs of either capture.
     const origRes = await pool.query<{
       capture_id: string;
       kind: string;
       ref: string;
       volume_id: string | null;
       volume_relative_path: string | null;
+      shown: boolean;
     }>(
-      `SELECT capture_id, kind, ref, volume_id, volume_relative_path FROM originals
-        WHERE capture_id = ANY($1::uuid[]) AND user_id = $2 AND ref_type = 'path'`,
+      `SELECT c.id AS capture_id, o.kind, o.ref, o.volume_id, o.volume_relative_path,
+              o.capture_id = ${filesCaptureOf("c")} AS shown
+         FROM captures_all c
+         JOIN originals o ON o.capture_id = ${filesCaptureOf("c")} OR (o.kind = 'raw' AND o.capture_id = c.id)
+        WHERE c.id = ANY($1::uuid[]) AND o.user_id = $2 AND o.ref_type = 'path'`,
       [captureIds, userId],
     );
     const byCapture = new Map<string, typeof origRes.rows>();
@@ -179,8 +186,9 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
     const seen = new Set<string>();
     for (const item of items) {
       const originals = byCapture.get(item.capture_id) ?? [];
+      const shown = originals.filter((o) => o.shown);
       // The photo's main file is its edited one when there is one, as the gallery picks it.
-      const main = originals.find((o) => o.kind === "jpeg") ?? originals.find((o) => o.kind !== "raw") ?? originals[0];
+      const main = shown.find((o) => o.kind === "jpeg") ?? shown.find((o) => o.kind !== "raw") ?? shown[0];
       const wanted = [main, ...(opts.include.raw ? originals.filter((o) => o.kind === "raw") : [])].filter(
         (o): o is NonNullable<typeof o> => o != null,
       );

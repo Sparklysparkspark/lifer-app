@@ -65,6 +65,7 @@ describe.skipIf(!url)("album export", () => {
       );
     }
     await db.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2)`, [album, captureId]);
+    return captureId;
   }
 
   async function cleanup() {
@@ -194,6 +195,33 @@ describe.skipIf(!url)("album export", () => {
     const dest = freshDest();
     await exportTo(options(dest, { include: { raw: false, sidecars: true } }));
     expect(readdirSync(dest).sort()).toEqual(["IMG_1.jpg", "IMG_1.xmp", "IMG_2.jpg"]);
+  });
+
+  it("copies the file of the version shown for a photo, and that version's RAW", async () => {
+    const linked = (
+      await db.query<{ id: string }>(`INSERT INTO albums (user_id, name) VALUES ($1, 'Linked') RETURNING id`, [OWNER])
+    ).rows[0].id;
+    for (const [f, body] of [
+      ["GRP.jpg", "group jpeg"],
+      ["VER.jpg", "shown version"],
+      ["VER.CR3", "version raw"],
+    ])
+      writeFileSync(path.join(srcDir, f), body);
+    const group = await addCapture(linked, "group", [{ kind: "jpeg", file: path.join(srcDir, "GRP.jpg") }]);
+    const version = await addCapture(linked, "version", [
+      { kind: "jpeg", file: path.join(srcDir, "VER.jpg") },
+      { kind: "raw", file: path.join(srcDir, "VER.CR3") },
+    ]);
+    await db.query(`DELETE FROM album_captures WHERE capture_id = $1`, [version]);
+    await db.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [version]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture, displayed)
+       VALUES ($1, $2, $3, 'document_id', 'linked', true, true)`,
+      [version, group, OWNER],
+    );
+    const dest = freshDest();
+    await exportTo(options(dest, { include: { raw: true, sidecars: false } }), linked);
+    expect(readdirSync(dest).sort()).toEqual(["VER.CR3", "VER.jpg"]);
   });
 
   it("refuses a folder a server isn't allowed to write to, or one inside the library", async () => {
