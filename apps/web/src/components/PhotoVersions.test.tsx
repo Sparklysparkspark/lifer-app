@@ -386,10 +386,16 @@ describe("the Versions dialog", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "More options" })[1]);
     // Only the whole photo: its versions would be left under nothing.
     expect(screen.queryByRole("menuitem", { name: /^Delete (photo|this)/ })).toBeNull();
+    post.mockResolvedValue({ trashedIds: ["v2", "g1"] });
+    vi.mocked(toast.show).mockClear();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete the photo and its versions" }));
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/captures/batch-delete", { captureIds: ["v2", "g1"], deleteRaw: false }),
     );
+    // Undo puts back exactly what went, in one call.
+    await waitFor(() => expect(toast.show).toHaveBeenCalled());
+    vi.mocked(toast.show).mock.calls[0][1]!.actions![0].onClick();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/trash/restore", { captureIds: ["v2", "g1"] }));
   });
 
   it("offers the nearby photo it was likely made from, by name, in one click", async () => {

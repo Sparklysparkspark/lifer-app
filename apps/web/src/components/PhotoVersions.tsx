@@ -162,15 +162,19 @@ function PhotoVersionsPanel({
   // hidden under a photo that's gone.
   const deleteFile = async (f: VersionFile) => {
     const ids = f.isGroup ? [...new Set(files.map((o) => o.captureId))] : [f.captureId];
+    let trashedIds: string[];
     const restore = () =>
-      Promise.all(ids.map((id) => api.post(apiPath("/trash/{id}/restore", { id }), {}))).then(() => {
+      api.post("/trash/restore", { captureIds: trashedIds }).then(() => {
         photosDeleted();
         notifyVersionChange();
         onChange?.();
       });
     try {
       // A RAW-only version deleted here means that RAW file; the whole photo keeps its RAW.
-      await api.post("/captures/batch-delete", { captureIds: ids, deleteRaw: f.kind === "raw" && !f.isGroup });
+      ({ trashedIds } = await api.post("/captures/batch-delete", {
+        captureIds: ids,
+        deleteRaw: f.kind === "raw" && !f.isGroup,
+      }));
     } catch (err) {
       toast.error(errorMessage(err, t("gallery.edits.deleteFailed")));
       return;

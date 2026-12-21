@@ -41,7 +41,10 @@ export async function trashCaptures(
              AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')`,
           [captureIds, userId],
         );
-    const editOf = new Map(edits.rows.map((r) => [r.group_capture_id, r.capture_id]));
+    // Asked for the edit too, the whole photo goes.
+    const editOf = new Map(
+      edits.rows.filter((r) => !captureIds.includes(r.capture_id)).map((r) => [r.group_capture_id, r.capture_id]),
+    );
     const targets = captureIds.map((id) => editOf.get(id) ?? id);
     // Any other photo takes its linked versions with it: left behind, they'd stay hidden under a
     // photo that's gone. They share its deleted_at, so a restore brings them back together.
@@ -491,6 +494,10 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
          SELECT * FROM originals lo WHERE lo.capture_id = c.id ORDER BY (lo.kind = 'jpeg') DESC LIMIT 1
        ) o ON true
        WHERE c.user_id = $1 AND c.deleted_at IS NOT NULL
+         -- A version trashed with its photo comes back with it, so it isn't a tile of its own.
+         AND NOT EXISTS (
+           SELECT 1 FROM capture_versions cv JOIN captures_all g ON g.id = cv.group_capture_id
+           WHERE cv.capture_id = c.id AND cv.state = 'linked' AND g.deleted_at = c.deleted_at)
        ORDER BY c.deleted_at DESC`,
       [userId],
     );

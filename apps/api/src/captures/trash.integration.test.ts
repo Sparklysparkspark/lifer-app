@@ -29,7 +29,7 @@ describe.skipIf(!url)("captures trash and reassign", () => {
   let albumId: string;
   let linkedFile: string;
 
-  const call = (method: "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
+  const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
     app.inject({ method, url, payload: payload as object, cookies: { [cookieName]: TOKEN } });
 
   beforeAll(async () => {
@@ -408,6 +408,9 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     // With RAW files: the whole photo goes, and restoring it brings its versions back too.
     const all = (await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true })).json();
     expect(all.trashedIds.sort()).toEqual([group, version].sort());
+    // One tile in the Trash: the version comes back with its photo.
+    const tiles = (await call("GET", "/api/trash")).json().items.map((i: { captureId: string }) => i.captureId);
+    expect([tiles.includes(group), tiles.includes(version)]).toEqual([true, false]);
     expect((await call("POST", "/api/trash/restore", { captureIds: [group] })).json()).toEqual({
       restored: 1,
       skipped: 0,
@@ -417,6 +420,15 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true });
     expect((await call("POST", "/api/trash/restore", { captureIds: [version] })).json()).toEqual({
       restored: 1,
+      skipped: 0,
+    });
+    expect(await trashedNow()).toEqual([]);
+
+    // Deleting the photo and its edit together takes the whole photo, and Undo brings both back.
+    const both = (await call("POST", "/api/captures/batch-delete", { captureIds: [version, group] })).json();
+    expect(both.trashedIds.sort()).toEqual([group, version].sort());
+    expect((await call("POST", "/api/trash/restore", { captureIds: both.trashedIds })).json()).toEqual({
+      restored: 2,
       skipped: 0,
     });
     expect(await trashedNow()).toEqual([]);
