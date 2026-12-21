@@ -38,8 +38,8 @@ export async function storeObservations(userId: string, page: RemoteObservation[
   );
 }
 
-/** Forgets observations deleted on iNaturalist, and unlinks photos only found there. */
-async function forgetObservations(userId: string, ids: string[]): Promise<void> {
+/** Forgets observations deleted on iNaturalist and unlinks their photos, so sent ones go back to To send. */
+export async function forgetObservations(userId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await pool.query(
     `DELETE FROM inaturalist_remote_observations WHERE user_id = $1 AND inat_observation_id = ANY($2::bigint[])`,
@@ -47,7 +47,7 @@ async function forgetObservations(userId: string, ids: string[]): Promise<void> 
   );
   await pool.query(
     `DELETE FROM capture_inaturalist_observations o USING captures_all c
-     WHERE c.id = o.capture_id AND c.user_id = $1 AND o.source = 'inaturalist' AND o.inat_observation_id = ANY($2::text[])`,
+     WHERE c.id = o.capture_id AND c.user_id = $1 AND o.inat_observation_id = ANY($2::text[])`,
     [userId, ids],
   );
 }
@@ -59,8 +59,8 @@ export async function resetObservationCache(userId: string): Promise<void> {
   await pool.query(`UPDATE user_inaturalist_accounts SET observations_synced_at = NULL WHERE user_id = $1`, [userId]);
 }
 
-/** Reads what changed on iNaturalist since the last read (everything, the first time, resuming
- *  from the last id kept if that was cut short). Returns how many observations were read. */
+/** Reads what changed on iNaturalist since the last read (everything, the first time). Returns
+ *  how many observations were read. */
 export async function syncObservations(
   userId: string,
   accessToken: string,
@@ -68,9 +68,8 @@ export async function syncObservations(
   deps: NetDeps = {},
 ): Promise<number> {
   const acct = (
-    await pool.query<{ inat_user_id: string; synced_at: string | null; max_id: string | null }>(
-      `SELECT a.inat_user_id, a.observations_synced_at::text AS synced_at,
-              (SELECT max(inat_observation_id)::text FROM inaturalist_remote_observations r WHERE r.user_id = a.user_id) AS max_id
+    await pool.query<{ inat_user_id: string; synced_at: string | null }>(
+      `SELECT a.inat_user_id, a.observations_synced_at::text AS synced_at
        FROM user_inaturalist_accounts a WHERE a.user_id = $1`,
       [userId],
     )
@@ -84,7 +83,8 @@ export async function syncObservations(
     {
       inatUserId: acct.inat_user_id,
       jwt,
-      idAbove: since ? 0 : Number(acct.max_id ?? 0),
+      // Never resumes from the cache's highest id: the duplicate check stores newer ones out of order.
+      idAbove: 0,
       updatedSince: since,
       onPage: async (page, p) => {
         await storeObservations(userId, page);

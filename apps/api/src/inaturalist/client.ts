@@ -281,7 +281,8 @@ export async function fetchObservationLocation(
     }>;
   };
   const obs = data.results[0];
-  if (!obs) throw new Error("iNaturalist observation lookup returned no result");
+  // A deleted observation can come back as an empty list rather than a 404.
+  if (!obs) throw new InatHttpError("iNaturalist observation lookup returned no result", 404);
   const point = observationPoint(obs);
   return {
     lat: point?.lat ?? null,

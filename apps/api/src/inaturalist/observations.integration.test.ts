@@ -456,4 +456,50 @@ describe.skipIf(!url)("sending captures to iNaturalist", () => {
       expect.anything(),
     );
   });
+
+  const sentLink = async (observationId: string, age: string) => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
+      [USER, SPECIES_A, `inat-send-check-${observationId}`],
+    );
+    await db.query(
+      `INSERT INTO capture_inaturalist_observations
+         (capture_id, inat_observation_id, submitted_lat, submitted_lon, submitted_positional_accuracy, photo_sent, created_at)
+       VALUES ($1, $2, 0, 0, 0, true, now() - $3::interval)`,
+      [c.rows[0].id, observationId, age],
+    );
+    return c.rows[0].id;
+  };
+  const check = (observationIds: string[]) =>
+    app.inject({
+      method: "POST",
+      url: "/api/inaturalist/pending/check",
+      payload: { observationIds },
+      cookies: { [cookieName]: TOKEN },
+    });
+
+  it("puts photos back in To send once their observation is deleted on iNaturalist, never a brand-new one", async () => {
+    const { InatHttpError } = await import("./client.js");
+    const old = await sentLink("9101", "1 hour");
+    const fresh = await sentLink("9102", "0 minutes");
+    client.fetchObservationLocation
+      .mockRejectedValueOnce(new InatHttpError("gone", 404))
+      .mockRejectedValueOnce(new InatHttpError("gone", 404));
+    const res = await check(["9101", "9102"]);
+    expect([res.statusCode, res.json().checked, res.json().notes]).toEqual([200, 1, {}]);
+    const left = await db.query(`SELECT capture_id FROM capture_inaturalist_observations WHERE capture_id = ANY($1)`, [
+      [old, fresh],
+    ]);
+    expect(left.rows.map((r) => r.capture_id)).toEqual([fresh]);
+  });
+
+  it("notices a revoked sign-in while checking unfinished observations", async () => {
+    const { InatHttpError } = await import("./client.js");
+    await db.query(`UPDATE user_inaturalist_accounts SET sign_in_lost_at = NULL WHERE user_id = $1`, [USER]);
+    await sentLink("9103", "1 hour");
+    client.fetchJwt.mockRejectedValueOnce(new InatHttpError("iNaturalist JWT exchange failed: 401", 401));
+    expect((await check(["9103"])).statusCode).toBe(200);
+    const inat = (await app.inject({ url: "/api/inaturalist/status", cookies: { [cookieName]: TOKEN } })).json();
+    expect(inat.signInLost).toBe(true);
+  });
 });

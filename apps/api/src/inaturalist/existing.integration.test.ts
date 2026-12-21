@@ -318,4 +318,25 @@ describe.skipIf(!url)("observations already on iNaturalist", () => {
     expect(kept.json()).toEqual({ unlinked: 1, kept: 1 });
     expect((await db.query(`SELECT lat::text FROM captures_all WHERE id = $1`, [ids.toSend])).rows[0].lat).toBe("49.5");
   });
+
+  it("reads every observation the first time, even with newer ones already cached by a send's check", async () => {
+    const { fetchObservationPages } = await import("./observationSync.js");
+    const { parseObservation } = await import("./matching.js");
+    const { storeObservations } = await import("./observationMatch.js");
+    await storeObservations(USER, [parseObservation(observation(999_999, 99, "2026-09-15T08:00:00Z"))!]);
+    await db.query(`UPDATE user_inaturalist_accounts SET observations_synced_at = NULL WHERE user_id = $1`, [USER]);
+    vi.mocked(fetchObservationPages).mockClear();
+    await runCheck();
+    expect(fetchObservationPages).toHaveBeenCalledWith(
+      expect.objectContaining({ idAbove: 0, updatedSince: null }),
+      expect.anything(),
+    );
+  });
+
+  it("notices a revoked sign-in when it reads observations", async () => {
+    const { InatHttpError } = await import("./client.js");
+    client.fetchJwt.mockRejectedValueOnce(new InatHttpError("iNaturalist JWT exchange failed: 401", 401));
+    await runCheck();
+    expect((await call("GET", "/inaturalist/status")).json().signInLost).toBe(true);
+  });
 });

@@ -55,6 +55,7 @@ import { fetchObservationPages, fetchPreview } from "./observationSync.js";
 import { flushLocationUpdates, loadLocationQueue, setLocationEntries, type FlushResult } from "./locationUpdate.js";
 import {
   findMatches,
+  forgetObservations,
   linkFound,
   loadObservations,
   resetObservationCache,
@@ -1237,7 +1238,10 @@ async function runFind(
     account.accessToken,
     (p) => ctx.update({ phase: p.phase, processed: p.processed, total: p.total }),
     deps,
-  );
+  ).catch(async (err) => {
+    if (err instanceof InatHttpError && err.status === 401) await markInatSignInLost(userId);
+    throw err;
+  });
   ctx.update({ phase: "comparing", processed: 0, total: null });
   const { links, review, compared } = await findMatches(
     userId,
@@ -1398,12 +1402,29 @@ async function checkPending(userId: string, account: { accessToken: string }, on
   let checked = 0;
   let completed = 0;
   if (due.length > 0) {
-    const jwt = await fetchJwt(account.accessToken);
-    for (const id of due) {
+    const jwt = await fetchJwt(account.accessToken).catch(async (err) => {
+      if (!(err instanceof InatHttpError && err.status === 401)) throw err;
+      await markInatSignInLost(userId);
+      return null;
+    });
+    for (const id of jwt ? due : []) {
       let note: string | null;
       try {
         note = await checkObservation(userId, jwt, id);
       } catch (err) {
+        if (err instanceof InatHttpError && err.status === 404) {
+          if (await sentAWhileAgo(id)) {
+            // Deleted on iNaturalist: its photos go back to To send.
+            await forgetObservations(userId, [id]);
+            lastChecked.delete(id);
+            checked += 1;
+          } else lastChecked.set(id, { at: Date.now(), note: null });
+          continue;
+        }
+        if (err instanceof InatHttpError && err.status === 401) {
+          await markInatSignInLost(userId);
+          break;
+        }
         log.warn(`[inaturalist] couldn't check observation ${id}: ${(err as Error).message}`);
         lastChecked.set(id, { at: Date.now(), note: "Couldn't reach iNaturalist. Lifer will try again." });
         // iNaturalist is likely down or rate limiting: stop rather than ask about every one.
@@ -1422,6 +1443,16 @@ async function checkPending(userId: string, account: { accessToken: string }, on
     if (note) notes[id] = note;
   }
   return { checked, completed, notes };
+}
+
+/** iNaturalist's search can miss a brand-new observation for a moment, so only an older one counts as deleted. */
+async function sentAWhileAgo(observationId: string): Promise<boolean> {
+  const res = await pool.query(
+    `SELECT 1 FROM capture_inaturalist_observations
+     WHERE inat_observation_id = $1 AND created_at < now() - interval '10 minutes' LIMIT 1`,
+    [observationId],
+  );
+  return res.rows.length > 0;
 }
 
 const NEEDS_LOCATION = "Needs a location on iNaturalist.";
