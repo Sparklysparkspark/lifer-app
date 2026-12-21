@@ -517,7 +517,15 @@ describe.skipIf(!url)("GET /gallery keyset pages", () => {
       expect((await get(`/gallery?limit=1&regionId=${region}`)).body.items[0].localTier).toBe("common");
       const search = await get(`/gallery/search?q=paging%20warbler&quick=1&regionId=${region}`);
       expect(search.body.items[0]).toMatchObject({ tier: "rare", localTier: "common" });
+      // The user's own tier wins in the tier filter too, as it does on each photo.
+      await db.query(
+        `INSERT INTO user_tier_overrides (user_id, region_id, species_id, tier) VALUES ($1, NULL, $2, 'legendary')`,
+        [USER, SPECIES],
+      );
+      expect((await get(`/gallery?limit=1&tier=legendary`)).body.items[0]).toMatchObject({ tier: "legendary" });
+      expect((await get(`/gallery?limit=1&tier=rare`)).body.items).toHaveLength(0);
     } finally {
+      await db.query(`DELETE FROM user_tier_overrides WHERE user_id = $1`, [USER]);
       await db.query(`UPDATE captures_all SET region_id = NULL WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM species_rarity WHERE species_id = $1`, [SPECIES]);
       await db.query(`DELETE FROM regions WHERE id = $1`, [region]);

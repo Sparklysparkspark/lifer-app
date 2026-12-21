@@ -495,7 +495,7 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
     f.tiers.length > 0 && f.tierRegionId
       ? `AND COALESCE((SELECT rs.local_tier FROM region_species rs WHERE rs.species_id = c.species_id AND rs.region_id = ${param(f.tierRegionId)}::uuid), 'unrated') = ANY(${param(f.tiers)}::text[])`
       : f.tiers.length > 0
-        ? `AND EXISTS (SELECT 1 FROM species_rarity sr WHERE sr.species_id = c.species_id AND sr.tier = ANY(${param(f.tiers)}::text[]))`
+        ? `AND ${GALLERY_TIER_SQL} = ANY(${param(f.tiers)}::text[])`
         : "",
     f.shotActions.length > 0 || f.shotFramings.length > 0
       ? `AND c.id = ANY(${param(f.shotTypeCaptureIds ?? [])}::uuid[])`
