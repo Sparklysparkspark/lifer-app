@@ -392,4 +392,22 @@ describe.skipIf(!url)("metadata field templates", { timeout: 30_000 }, () => {
     expect((await call("GET", "/settings/metadata-preview?captureId=nope")).statusCode).toBe(400);
     expect((await call("GET", "/settings/metadata-preview")).json().sample).toBe(false);
   });
+
+  it("writes a photo's metadata into the RAW linked to it as a version", async () => {
+    const { captureWriteData } = await import("../uploads/xmpSidecarSync.js");
+    const group = await capture("fields-raw-group", [{ kind: "jpeg", file: path.join(dir, "IMG_9.jpg") }]);
+    const raw = await capture("fields-raw-version", [{ kind: "raw", file: path.join(dir, "IMG_9.CR3") }]);
+    await db.query(`UPDATE captures_all SET quality_rating = 4 WHERE id = $1`, [group]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture)
+       VALUES ($1, $2, $3, 'manual', 'linked', false)`,
+      [raw, group, USER],
+    );
+    const rawOriginal = (await db.query(`SELECT id FROM originals WHERE capture_id = $1`, [raw])).rows[0].id;
+    for (const id of [group, raw]) {
+      const write = await captureWriteData(USER, id);
+      expect(write?.data.rating).toBe(4);
+      expect(write?.originals.map((o) => o.id)).toContain(rawOriginal);
+    }
+  });
 });

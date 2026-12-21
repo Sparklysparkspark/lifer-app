@@ -99,7 +99,7 @@ type SyncOptions = {
  *  `skipped`: files on a drive that isn't connected, so a job can count the photo as not done. */
 export async function captureWriteData(
   userId: string,
-  captureId: string,
+  asked: string,
   opts: SyncOptions = {},
   saved?: CaptureTemplates,
 ): Promise<{
@@ -107,6 +107,13 @@ export async function captureWriteData(
   data: XmpSidecarData;
   skipped: number;
 } | null> {
+  // A RAW-only linked version is a file of its photo, not a version, so it carries the photo's metadata.
+  const head = await pool.query<{ id: string }>(
+    `SELECT group_capture_id AS id FROM capture_versions WHERE capture_id = $1 AND state = 'linked'
+       AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = $1 AND o.kind <> 'raw')`,
+    [asked],
+  );
+  const captureId = head.rows[0]?.id ?? asked;
   const originalsRes = await pool.query<{
     id: string;
     ref: string;
@@ -115,7 +122,10 @@ export async function captureWriteData(
     volume_relative_path: string | null;
   }>(
     `SELECT id, ref, managed, volume_id, volume_relative_path FROM originals
-      WHERE capture_id = $1 AND (managed = true OR $2::boolean)`,
+      WHERE (capture_id = $1 OR capture_id IN (
+          SELECT cv.capture_id FROM capture_versions cv WHERE cv.group_capture_id = $1 AND cv.state = 'linked'
+            AND NOT EXISTS (SELECT 1 FROM originals vo WHERE vo.capture_id = cv.capture_id AND vo.kind <> 'raw')))
+        AND (managed = true OR $2::boolean)`,
     [captureId, opts.linked === true],
   );
   // Where each file is now (a drive can come back under another letter or name); a file on a drive
