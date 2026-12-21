@@ -215,3 +215,59 @@ describe("drives: shared mounted-volume listing and batch resolving", () => {
     expect(identity.listMountedVolumes).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("registerDrive re-adopting a drive's files", () => {
+  it("matches files under a Windows drive root and keeps mount + relative path = ref", async () => {
+    const { registerDrive, mountPrefix } = await load(true);
+    expect(mountPrefix("D:\\", path.win32.sep)).toBe("D:\\");
+    expect(mountPrefix("/Volumes/Ext", path.posix.sep)).toBe("/Volumes/Ext/");
+    identity.mountPathFor.mockResolvedValue("/Volumes/Ext");
+    identity.getVolumeId.mockResolvedValue("UUID-1");
+    query.mockResolvedValueOnce({ rows: [{ id: "drive1" }] }).mockResolvedValueOnce({ rowCount: 2 });
+    expect(await registerDrive("u1", "/Volumes/Ext/Birds", "Ext")).toEqual({
+      id: "drive1",
+      mountPath: "/Volumes/Ext",
+      readopted: 2,
+    });
+    expect(query.mock.calls[1][1]).toEqual(["drive1", "/Volumes/Ext/", "u1", "/Volumes/Ext"]);
+  });
+
+  it("never re-adopts every file on the startup disk", async () => {
+    const { registerDrive } = await load(true);
+    identity.mountPathFor.mockResolvedValue("/");
+    identity.getVolumeId.mockResolvedValue("UUID-ROOT");
+    query.mockResolvedValueOnce({ rows: [{ id: "boot" }] });
+    expect((await registerDrive("u1", "/Users/me/Photos", "Mac"))?.readopted).toBe(0);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a volume id shared by several mounts (Btrfs subvolumes)", () => {
+  const row = (last: string | null) => ({
+    kind: "drive",
+    label: "Home",
+    platform_volume_id: "BTRFS-1",
+    root_path: null,
+    removed_at: null,
+    last_known_mount_path: last,
+  });
+  const mounts = [
+    { platformVolumeId: "BTRFS-1", mountPath: "/" },
+    { platformVolumeId: "BTRFS-1", mountPath: "/home" },
+  ];
+  const file = { ref: "/old", volume_id: "d1", volume_relative_path: "/me/a.jpg" };
+
+  it("uses the mount the drive was registered at", async () => {
+    const { resolveOriginalPath } = await load(true);
+    identity.listMountedVolumes.mockResolvedValue(mounts);
+    query.mockResolvedValueOnce({ rows: [row("/home")] });
+    expect((await resolveOriginalPath(file)).path).toBe("/home/me/a.jpg");
+  });
+
+  it("otherwise the most specific one", async () => {
+    const { resolveOriginalPath } = await load(true);
+    identity.listMountedVolumes.mockResolvedValue(mounts);
+    query.mockResolvedValueOnce({ rows: [row("/mnt/gone")] });
+    expect((await resolveOriginalPath(file)).path).toBe("/home/me/a.jpg");
+  });
+});

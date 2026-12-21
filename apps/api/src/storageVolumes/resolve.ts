@@ -10,6 +10,10 @@ import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { listMountedVolumes, mountPathFor, getVolumeId, type MountedVolume } from "./volumeIdentity.js";
 
+/** The mount with one trailing separator: "D:\\" as is, "/Volumes/X" gains one. */
+export const mountPrefix = (mountPath: string, sep = path.sep): string =>
+  mountPath.endsWith(sep) ? mountPath : mountPath + sep;
+
 /** Adds the drive holding `folderPath` to the user's Library locations (or renames it when it's
  *  there already), and re-adopts their untagged files on it. Null when the drive can't be
  *  identified. */
@@ -30,15 +34,18 @@ export async function registerDrive(
     [userId, label, platformVolumeId, mountPath],
   );
   const id = res.rows[0].id;
+  // tagWithRegisteredVolume never tags files on "/", so neither does this.
+  if (mountPath === "/") return { id, mountPath, readopted: 0 };
   // A removed drive added back: its files whose ref is under this mount path are its again. Files
-  // that moved elsewhere need a library reimport.
+  // that moved elsewhere need a library reimport. The relative path is what follows the mount,
+  // as tagWithRegisteredVolume stores it.
   const readopted = await pool.query(
     `UPDATE originals o
-     SET volume_id = $1, volume_relative_path = substring(o.ref from length($2::text) + 1)
+     SET volume_id = $1, volume_relative_path = substring(o.ref from length($4::text) + 1)
      WHERE o.volume_id IS NULL
-       AND left(o.ref, length($2::text) + 1) = $2::text || '/'
+       AND left(o.ref, length($2::text)) = $2::text
        AND o.user_id = $3`,
-    [id, mountPath, userId],
+    [id, mountPrefix(mountPath), userId, mountPath],
   );
   return { id, mountPath, readopted: readopted.rowCount ?? 0 };
 }
@@ -121,6 +128,7 @@ interface VolumeRow {
   platform_volume_id: string | null;
   root_path: string | null;
   removed_at: string | null;
+  last_known_mount_path: string | null;
 }
 
 // Listing the mounted drives shells out once per drive on macOS, and a page of originals resolves
@@ -146,8 +154,13 @@ async function currentMountPath(volume: VolumeRow): Promise<string | null> {
   if (volume.kind === "root") {
     return volume.removed_at == null && volume.root_path && isReadableDir(volume.root_path) ? volume.root_path : null;
   }
-  const volumes = await mountedVolumes();
-  return volumes.find((v) => v.platformVolumeId === volume.platform_volume_id)?.mountPath ?? null;
+  // Btrfs subvolumes (/ and /home) share one id: the mount it was registered at wins.
+  const mounts = (await mountedVolumes())
+    .filter((v) => v.platformVolumeId === volume.platform_volume_id)
+    .map((v) => v.mountPath);
+  if (volume.last_known_mount_path && mounts.includes(volume.last_known_mount_path))
+    return volume.last_known_mount_path;
+  return mounts.sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
 // Where a store-mode upload to a chosen volume goes. The volume must be the user's (or an
@@ -158,7 +171,7 @@ export async function resolveChosenVolumeDestination(
   volumeId: string,
 ): Promise<ChosenVolumeDestination | null> {
   const res = await pool.query<VolumeRow>(
-    `SELECT kind, label, platform_volume_id, root_path, removed_at FROM storage_volumes
+    `SELECT kind, label, platform_volume_id, root_path, removed_at, last_known_mount_path FROM storage_volumes
      WHERE id = $1 AND (user_id = $2 OR kind = 'root')`,
     [volumeId, userId],
   );
@@ -202,7 +215,7 @@ function resolveAgainst(
 export async function resolveOriginalPath(original: OriginalLocation): Promise<ResolvedOriginal> {
   if (!original.volume_id) return resolveAgainst(original, undefined);
   const res = await pool.query<VolumeRow>(
-    `SELECT kind, label, platform_volume_id, root_path, removed_at FROM storage_volumes WHERE id = $1`,
+    `SELECT kind, label, platform_volume_id, root_path, removed_at, last_known_mount_path FROM storage_volumes WHERE id = $1`,
     [original.volume_id],
   );
   const row = res.rows[0];
@@ -215,7 +228,7 @@ export async function resolveOriginalPaths(originals: OriginalLocation[]): Promi
   const volumes = new Map<string, { row: VolumeRow; mountPath: string | null }>();
   if (volumeIds.length > 0) {
     const res = await pool.query<VolumeRow & { id: string }>(
-      `SELECT id, kind, label, platform_volume_id, root_path, removed_at FROM storage_volumes WHERE id = ANY($1::uuid[])`,
+      `SELECT id, kind, label, platform_volume_id, root_path, removed_at, last_known_mount_path FROM storage_volumes WHERE id = ANY($1::uuid[])`,
       [volumeIds],
     );
     for (const row of res.rows) volumes.set(row.id, { row, mountPath: await currentMountPath(row) });
