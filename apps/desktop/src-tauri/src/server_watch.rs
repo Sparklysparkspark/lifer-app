@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::commands::remembered_local_dir;
-use crate::{api, app_data_dir, navigate_or_picker, network, store};
+use crate::{api, app_data_dir, navigate_or_picker, network, setup_error_url, store};
 
 pub(crate) const STARTUP_SERVER_TRIES: u32 = 3;
 const SERVER_CHECK_INTERVAL_SECS: u64 = 15;
@@ -103,10 +103,9 @@ pub(crate) async fn use_local_while_offline(
     )
     .await
     {
-        app.dialog()
-            .message(e)
-            .kind(tauri_plugin_dialog::MessageDialogKind::Error)
-            .show(|_| {});
+        // The setup page explains the error (a newer library offers the update), where a raw
+        // dialog would leave the window on the loading screen.
+        navigate_or_picker(window, &setup_error_url(app, &e));
         return;
     }
     navigate_or_picker(window, &format!("http://127.0.0.1:{}", api::LOCAL_PORT));
