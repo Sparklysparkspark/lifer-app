@@ -23,7 +23,6 @@ import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
-const LOCAL_EMAIL = "local@lifer.app";
 const LAUNCH_TOKEN = "library-incoming-test-launch-token";
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000231a";
 
@@ -187,7 +186,7 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     await app.register(trashRoutes, { prefix: "/api" });
     await app.ready();
     await app.inject({ method: "GET", url: "/api/uploads/skipped", headers });
-    userId = (await db.query<{ id: string }>(`SELECT id FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows[0].id;
+    userId = (await (await import("../auth/session.js")).getOrCreateLocalUser()).id;
     await db.query(`INSERT INTO import_source_folders (user_id, path, photo_count) VALUES ($1, $2, 0)`, [userId, src]);
   }, 60_000);
 

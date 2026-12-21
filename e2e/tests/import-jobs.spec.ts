@@ -30,7 +30,9 @@ interface Job {
   state: string;
   processed: number;
 }
-const listJobs = async () => (await json<{ jobs: Job[] }>(await shell.get("/api/imports/jobs"))).jobs;
+// Other specs' folder jobs share the server, so only this spec's own folders count.
+const listJobs = async () =>
+  (await json<{ jobs: Job[] }>(await shell.get("/api/imports/jobs"))).jobs.filter((j) => j.paths[0]?.startsWith(dir));
 
 // Small camera-like JPEGs: one picture, each file made unique by bytes after its end marker.
 async function folder(name: string, count: number, prefix: string): Promise<string> {
