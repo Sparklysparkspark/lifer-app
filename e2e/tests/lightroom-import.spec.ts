@@ -10,7 +10,7 @@ import { request as playwrightRequest, type APIRequestContext, type Page } from 
 import { DESKTOP_URL, startDesktopApi, type DesktopApi } from "../support/desktopServer.js";
 import { SPECIES } from "../support/fixtureCatalog.js";
 import { markKnownFailure } from "../support/knownFailures.js";
-import { HEADERS, createTrip, json, speciesId, waitForJob } from "../support/library.js";
+import { HEADERS, clearImportJobs, createTrip, json, speciesId, waitForJob } from "../support/library.js";
 import { makeCameraJpeg } from "../support/photo.js";
 import { expect, test } from "../support/test.js";
 
@@ -88,6 +88,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  if (shell) await clearImportJobs(shell, dir);
   await shell?.dispose();
   await api?.stop();
   if (dir) rmSync(dir, { recursive: true, force: true });

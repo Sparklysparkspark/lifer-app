@@ -6,9 +6,10 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import { request as playwrightRequest, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { DESKTOP_URL, startDesktopApi, type DesktopApi } from "../support/desktopServer.js";
+import { HEADERS, clearImportJobs } from "../support/library.js";
 import { expect, test } from "../support/test.js";
 
 const LAUNCH = randomBytes(32).toString("hex");
@@ -50,6 +51,14 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  if (api) {
+    const shell = await playwrightRequest.newContext({
+      baseURL: DESKTOP_URL,
+      extraHTTPHeaders: { ...HEADERS, "x-lifer-launch-token": LAUNCH },
+    });
+    await clearImportJobs(shell, dir);
+    await shell.dispose();
+  }
   await api?.stop();
   if (dir) rmSync(dir, { recursive: true, force: true });
 });

@@ -32,6 +32,14 @@ export async function json<T>(res: Awaited<ReturnType<APIRequestContext["get"]>>
   return (await res.json()) as T;
 }
 
+/** Cancels or clears the import jobs on folders under `dir`: the server is shared, and another
+ *  spec's Import page would list their files after `dir` is gone. */
+export async function clearImportJobs(request: APIRequestContext, dir: string): Promise<void> {
+  const { jobs } = await json<{ jobs: Array<{ id: string; paths: string[] }> }>(await request.get("/api/imports/jobs"));
+  for (const job of jobs)
+    if (job.paths.some((p) => p.startsWith(dir))) await json(await request.delete(`/api/imports/jobs/${job.id}`));
+}
+
 /** The server's library folder (DATA_DIR), the first root the folder browser offers. */
 export async function libraryFolder(request: APIRequestContext): Promise<string> {
   const res = await json<{ entries: Array<{ path: string }> }>(

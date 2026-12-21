@@ -10,7 +10,7 @@ import { request as playwrightRequest, type APIRequestContext, type Page } from 
 import sharp from "sharp";
 import { DESKTOP_URL, startDesktopApi, type DesktopApi } from "../support/desktopServer.js";
 import { SPECIES } from "../support/fixtureCatalog.js";
-import { HEADERS, json } from "../support/library.js";
+import { HEADERS, clearImportJobs, json } from "../support/library.js";
 import { expect, test } from "../support/test.js";
 
 const LAUNCH = randomBytes(32).toString("hex");
@@ -63,7 +63,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  for (const job of shell ? await listJobs().catch(() => []) : []) await shell.delete(`/api/imports/jobs/${job.id}`);
+  if (shell) await clearImportJobs(shell, dir);
   await shell?.dispose();
   await api?.stop();
   if (dir) rmSync(dir, { recursive: true, force: true });
