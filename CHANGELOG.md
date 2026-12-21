@@ -8,6 +8,12 @@ banner.
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-21
+
+### Changed
+
+- Updated libraries, including the one the phone app uses to find Lifer on your network.
+
 ## [0.14.0] - 2026-12-20
 
 ### Added
