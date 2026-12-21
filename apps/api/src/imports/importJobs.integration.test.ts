@@ -35,7 +35,6 @@ describe.skipIf(!url)("import jobs", () => {
   let db: pg.Pool;
   let dir: string;
   let userId: string;
-  let localUserExisted = false;
   let jobs: typeof import("./importJobs.js");
 
   const call = (method: "GET" | "POST" | "DELETE", u: string, payload?: object) =>
@@ -74,7 +73,6 @@ describe.skipIf(!url)("import jobs", () => {
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     mkdirSync(process.env.DATA_DIR, { recursive: true });
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     jobs = await import("./importJobs.js");
     const { importJobsRoutes } = await import("./importJobsRoutes.js");
     const { libraryRoutes } = await import("../library/routes.js");
@@ -92,7 +90,6 @@ describe.skipIf(!url)("import jobs", () => {
     if (db) {
       for (const t of ["import_jobs", "import_source_folders", "import_source_files"])
         await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");

@@ -18,7 +18,6 @@ describe.skipIf(!url)("editor paths", () => {
   let db: pg.Pool;
   let dir: string;
   let userId: string;
-  let localUserExisted = false;
   const captures: string[] = [];
 
   // A photo with one original: a file on this computer, or one on a drive that isn't connected.
@@ -52,7 +51,6 @@ describe.skipIf(!url)("editor paths", () => {
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     const { originalsRoutes } = await import("./routes.js");
     app = Fastify();
     await app.register(originalsRoutes, { prefix: "/api" });
@@ -67,7 +65,6 @@ describe.skipIf(!url)("editor paths", () => {
     if (db) {
       await db.query(`DELETE FROM captures_all WHERE id = ANY($1::uuid[])`, [captures]);
       await db.query(`DELETE FROM storage_volumes WHERE label = $1`, [DRIVE]);
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");

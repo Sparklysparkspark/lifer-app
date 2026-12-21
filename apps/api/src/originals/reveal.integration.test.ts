@@ -19,7 +19,6 @@ describe.skipIf(!url)("revealing an original on the desktop", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;
-  let localUserExisted = false;
 
   const reveal = (payload: unknown) =>
     app.inject({
@@ -39,7 +38,6 @@ describe.skipIf(!url)("revealing an original on the desktop", () => {
     // A developer's .env may switch the launch secret off; these tests check the real path.
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     const { originalsRoutes } = await import("./routes.js");
     app = Fastify();
     await app.register(originalsRoutes, { prefix: "/api" });
@@ -49,7 +47,6 @@ describe.skipIf(!url)("revealing an original on the desktop", () => {
   afterAll(async () => {
     await app?.close();
     if (db) {
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");

@@ -60,7 +60,6 @@ describe.skipIf(!url)("moving imported originals to the Trash", () => {
   let src: string;
   let lib: string;
   let userId: string;
-  let localUserExisted = false;
   let n = 0;
 
   const call = (u: string, payload: object) =>
@@ -119,7 +118,6 @@ describe.skipIf(!url)("moving imported originals to the Trash", () => {
     db = new pg.Pool({ connectionString: url });
     fake.countCaptures = async () =>
       (await db.query<{ n: number }>(`SELECT count(*)::int AS n FROM captures WHERE user_id = $1`, [userId])).rows[0].n;
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
@@ -154,7 +152,6 @@ describe.skipIf(!url)("moving imported originals to the Trash", () => {
       for (const t of ["import_skipped_files", "import_source_folders", "import_source_files"])
         await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { closeExiftool } = await import("./exif.js");

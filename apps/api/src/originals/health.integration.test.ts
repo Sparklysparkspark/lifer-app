@@ -22,7 +22,6 @@ describe.skipIf(!url)("archive health", () => {
   let db: pg.Pool;
   let dir: string;
   let userId: string;
-  let localUserExisted = false;
   let health: typeof import("./health.js");
 
   const get = async (route: string) => (await app.inject({ method: "GET", url: route, headers: HEADERS })).json();
@@ -74,7 +73,6 @@ describe.skipIf(!url)("archive health", () => {
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     health = await import("./health.js");
     const { originalsRoutes } = await import("./routes.js");
     app = Fastify();
@@ -97,7 +95,6 @@ describe.skipIf(!url)("archive health", () => {
     if (db) {
       await db.query(`DELETE FROM originals WHERE starts_with(ref, $1)`, [dir]);
       await db.query(`DELETE FROM storage_volumes WHERE label = 'Health test drive'`);
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");

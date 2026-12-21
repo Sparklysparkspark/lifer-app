@@ -86,7 +86,6 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
   let lib: string;
   let hold: string;
   let userId: string;
-  let localUserExisted = false;
   let n = 0;
   let processFilingQueue: () => Promise<void>;
   let setLibraryDriveCheck: (check: (() => Promise<boolean>) | null) => void;
@@ -167,7 +166,6 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
@@ -213,7 +211,6 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
       for (const t of ["import_skipped_files", "import_source_folders", "import_source_files"])
         await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { closeExiftool } = await import("./exif.js");

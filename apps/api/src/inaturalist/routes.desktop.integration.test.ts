@@ -18,7 +18,6 @@ vi.mock("./observationSync.js", async (importOriginal) => ({
 }));
 
 const url = process.env.TEST_DATABASE_URL;
-const LOCAL_EMAIL = "local@lifer.app";
 const LAUNCH_TOKEN = "inat-desktop-test-launch-token";
 const RELAY = "https://liferwildlife.com/inat-callback/";
 
@@ -26,7 +25,6 @@ describe.skipIf(!url)("iNaturalist connect on the desktop", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;
-  let localUserExisted = false;
   let savedConfig: Array<{ client_id: string | null; redirect_uri: string | null }> = [];
 
   beforeAll(async () => {
@@ -41,7 +39,6 @@ describe.skipIf(!url)("iNaturalist connect on the desktop", () => {
     process.env.INAT_CLIENT_ID = "test-client";
     process.env.INAT_REDIRECT_URI = RELAY;
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     savedConfig = (await db.query(`SELECT client_id, redirect_uri FROM inat_server_config`)).rows;
     await db.query(`DELETE FROM inat_server_config`);
     const { inaturalistRoutes } = await import("./routes.js");
@@ -53,7 +50,6 @@ describe.skipIf(!url)("iNaturalist connect on the desktop", () => {
   afterAll(async () => {
     await app?.close();
     if (db) {
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       for (const row of savedConfig) {
         await db.query(`INSERT INTO inat_server_config (id, client_id, redirect_uri) VALUES (true, $1, $2)`, [
           row.client_id,

@@ -40,7 +40,6 @@ describe.skipIf(!url)("importing a folder again", () => {
   let db: pg.Pool;
   let dir: string;
   let userId: string;
-  let localUserExisted = false;
 
   const call = (method: "GET" | "POST", u: string, payload?: object) =>
     app.inject({ method, url: `/api${u}`, headers: { "x-lifer-launch-token": LAUNCH_TOKEN }, payload });
@@ -61,7 +60,6 @@ describe.skipIf(!url)("importing a folder again", () => {
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     db = new pg.Pool({ connectionString: url });
-    localUserExisted = (await db.query(`SELECT 1 FROM users WHERE email = $1`, [LOCAL_EMAIL])).rows.length > 0;
     const { knownFilesRoutes } = await import("./knownFilesRoutes.js");
     const { diskFullBody } = await import("../lib/importSpace.js");
     app = Fastify();
@@ -88,7 +86,6 @@ describe.skipIf(!url)("importing a folder again", () => {
         "import_source_folder_sets",
       ])
         await db.query(`DELETE FROM ${t} WHERE user_id = $1`, [userId]);
-      if (!localUserExisted) await db.query(`DELETE FROM users WHERE email = $1`, [LOCAL_EMAIL]);
       await db.end();
     }
     const { pool } = await import("@lifer/core/db.js");
