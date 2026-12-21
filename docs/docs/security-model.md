@@ -93,7 +93,7 @@ Lifer has had no third-party security audit. It's a one-maintainer project, so t
 - **Hashing:** Argon2id through `@node-rs/argon2` with its defaults: 19 MiB of memory (m=19456), 2 iterations, parallelism 1 (`apps/api/src/auth/password.ts`). These match OWASP's minimum recommendation for Argon2id.
 - **Minimum length:** 8 characters, checked at setup and password change. There's no maximum, and no check against breached-password lists.
 - **Unknown emails:** login runs a full hash verification against a dummy hash, so a wrong email and a wrong password take the same time (`DUMMY_PASSWORD_HASH`).
-- **Recovery:** there's no email reset. A forgotten password is reset with `lifer-admin reset-password` in a shell inside the container, which also signs out every device (`apps/api/src/admin/liferAdmin.ts`). Changing the password or email in Settings signs out every other session (`rotateSessions`).
+- **Recovery:** there's no email reset. A forgotten password is reset with `lifer-admin reset-password` in a shell inside the container, which also signs out every browser and offers to remove connected app keys (`--revoke-keys` to skip the question; `apps/api/src/admin/liferAdmin.ts`). Changing the password or email in Settings signs out every other session (`rotateSessions`).
 
 ### Sessions
 

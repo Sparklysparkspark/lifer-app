@@ -1,6 +1,7 @@
 // Server admin commands, run from a shell inside the Lifer container:
 //
-//   lifer-admin reset-password     set a new password for this server's account
+//   lifer-admin reset-password     set a new password for this server's account (--revoke-keys
+//                                  also removes connected app keys without asking)
 //   lifer-admin list-users         show the account(s) on this server
 //
 // The only way back in after a forgotten password; container access proves you run the server.
@@ -59,7 +60,7 @@ async function listUsers(): Promise<void> {
   for (const u of res.rows) console.log(`${u.email}  (created ${u.created_at.toISOString().slice(0, 10)})`);
 }
 
-async function resetPassword(emailArg: string | undefined): Promise<number> {
+async function resetPassword(emailArg: string | undefined, revokeKeys: boolean): Promise<number> {
   const res = await pool.query<{ id: string; email: string }>(`SELECT id, email FROM users ORDER BY created_at`);
   if (res.rows.length === 0) {
     console.log("No account yet. Open Lifer in a browser to create one.");
@@ -95,23 +96,50 @@ async function resetPassword(emailArg: string | undefined): Promise<number> {
     // Whoever was signed in has to sign in again.
     await client.query(`DELETE FROM sessions WHERE user_id = $1`, [user.id]);
   });
-  console.log(
-    `Done. Sign in as ${user.email} with the new password. Every device that was signed in has been signed out.`,
-  );
+  // API keys outlive a password change, so a lost or leaked device key stays valid unless removed.
+  const keys = await pool.query<{ count: number }>(`SELECT count(*)::int AS count FROM api_keys WHERE user_id = $1`, [
+    user.id,
+  ]);
+  const keyCount = keys.rows[0].count;
+  let removed = false;
+  if (keyCount > 0) {
+    if (!revokeKeys) {
+      process.stdout.write(
+        `Also remove ${keyCount} connected app key${keyCount === 1 ? "" : "s"}? Phones, desktop sync and other apps will need connecting again. [y/N] `,
+      );
+      revokeKeys = /^y(es)?$/i.test((await nextLine()).trim());
+    }
+    if (revokeKeys) {
+      await pool.query(`DELETE FROM api_keys WHERE user_id = $1`, [user.id]);
+      removed = true;
+    }
+  }
+  const apps =
+    keyCount === 0
+      ? ""
+      : removed
+        ? " Connected apps were removed and need connecting again."
+        : " Connected apps (phones, desktop sync) stay connected.";
+  console.log(`Done. Sign in as ${user.email} with the new password. Every browser was signed out.${apps}`);
   return 0;
 }
 
 const HELP = `Lifer server admin commands:
 
-  lifer-admin reset-password [email]   set a new password for this server's account
+  lifer-admin reset-password [email] [--revoke-keys]
+                                       set a new password for this server's account;
+                                       --revoke-keys also removes connected app keys
   lifer-admin list-users               show the account(s) on this server
 `;
 
 async function main(): Promise<number> {
-  const [command, arg] = process.argv.slice(2);
+  const [command, ...rest] = process.argv.slice(2);
   switch (command) {
     case "reset-password":
-      return resetPassword(arg);
+      return resetPassword(
+        rest.find((a) => !a.startsWith("--")),
+        rest.includes("--revoke-keys"),
+      );
     case "list-users":
       await listUsers();
       return 0;

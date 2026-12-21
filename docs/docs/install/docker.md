@@ -219,7 +219,7 @@ docker compose exec api lifer-admin list-users
 docker compose exec api lifer-admin reset-password
 ```
 
-`reset-password` asks for the new password twice, without showing it. It also signs out every device that was logged in.
+`reset-password` asks for the new password twice, without showing it. It also signs out every browser, then asks whether to remove connected app keys (phones, desktop sync). Add `--revoke-keys` to remove them without asking.
 
 If you run Lifer as a Custom App on TrueNAS, you can also open the app's **Shell** in the TrueNAS web interface and type `lifer-admin` commands directly.
 
