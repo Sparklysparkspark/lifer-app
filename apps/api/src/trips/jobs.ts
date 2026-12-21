@@ -18,6 +18,7 @@ import { PHOTO_FORMATS, sniffPhotoFormat } from "@lifer/core/uploads/formats.js"
 import { prepareWorkingImage } from "../uploads/workingImage.js";
 import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
+import { assertAllowedPath } from "@lifer/core/lib/allowedPaths.js";
 import { movingTripId } from "./moveFiles.js";
 import sharp from "sharp";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
@@ -262,6 +263,13 @@ const tripNotFound = notFoundOnInvalidId("Trip not found");
 const Started = replies(Type.Object({ started: Type.Boolean() }));
 const Cancelled = replies(Type.Object({ cancelled: Type.Boolean() }));
 
+/** Trip folders can arrive through sync or a records restore, which skip the create-time check, so
+ * they are checked again before use. The destination may not exist yet, so its parent is checked. */
+function assertTripFolders(sourceFolder: string, destinationFolder?: string): void {
+  assertAllowedPath(sourceFolder);
+  if (destinationFolder !== undefined) assertAllowedPath(path.dirname(path.resolve(destinationFolder)));
+}
+
 export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
@@ -285,8 +293,9 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       );
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
 
-      const job = scanJobFor(tripId);
       const { source_folder: sourceFolder, destination_folder: destinationFolder } = tripRes.rows[0];
+      assertTripFolders(sourceFolder, destinationFolder);
+      const job = scanJobFor(tripId);
       const started = job.start((ctx) => runScanJob(ctx, tripId, userId, sourceFolder, destinationFolder), {
         tripId,
         ...emptyScanSummary(),
@@ -346,6 +355,7 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       const relativePath = request.query.file;
       const contentType = TRIP_PREVIEW_CONTENT_TYPES[path.extname(relativePath).toLowerCase()];
       if (!contentType) return reply.code(400).send({ error: "Only image and video files can be previewed" });
+      assertTripFolders(tripRes.rows[0].source_folder);
       const absolutePath = resolveWithinTripFolder(tripRes.rows[0].source_folder, relativePath);
       if (!absolutePath) return reply.code(404).send({ error: "File not found" });
       // The extension is re-checked on the real path, since a symlink could rename it.
@@ -420,8 +430,9 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       const cullOption = request.body.cullMarks ?? "skip";
 
       // Background job, polled via /import/status.
-      const job = importJobFor(tripId);
       const { source_folder: sourceFolder, destination_folder: destinationFolder } = tripRes.rows[0];
+      assertTripFolders(sourceFolder, destinationFolder);
+      const job = importJobFor(tripId);
       const started = job.start(
         (ctx) => runImportJob(ctx, job, tripId, userId, sourceFolder, destinationFolder, files, regionId, cullOption),
         {
@@ -461,6 +472,7 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       );
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
       const { relativePath } = request.body;
+      assertTripFolders(tripRes.rows[0].source_folder);
       const absolutePath = resolveWithinTripFolder(tripRes.rows[0].source_folder, relativePath);
       if (!absolutePath) return reply.code(404).send({ error: "File not found" });
       const regionId = request.body.regionId ?? null;
