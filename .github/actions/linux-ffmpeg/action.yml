@@ -22,7 +22,7 @@ runs:
       run: echo "version=$(ldd --version | head -n1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
     - name: Restore the Linux FFmpeg build
       id: cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/lifer-ffmpeg-linux
         key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-glibc${{ steps.glibc.outputs.version }}-${{ hashFiles('apps/desktop/scripts/build-ffmpeg-linux.sh') }}
@@ -30,6 +30,14 @@ runs:
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: bash apps/desktop/scripts/build-ffmpeg-linux.sh "$RUNNER_TEMP/lifer-ffmpeg-linux"
+    # Saved straight away: a job that later fails or times out would otherwise skip the save and
+    # rebuild next time, eating its own time limit.
+    - name: Save the Linux FFmpeg build
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/lifer-ffmpeg-linux
+        key: ${{ steps.cache.outputs.cache-primary-key }}
     - name: Use the Linux FFmpeg build
       shell: bash
       run: |

@@ -274,23 +274,25 @@ test("card names fit in two lines at the smallest size on a wide window", async 
   await settle(page);
   // The name is the card's first paragraph and the second name the one after it; useFitText
   // shrinks each until it fits two lines, and the second line never ends in an ellipsis.
-  const overflowing = await page.locator("a[data-scroll-anchor]").evaluateAll((cards) =>
-    cards.flatMap((card) => {
-      const name = card.querySelector("p");
-      if (!name) return [];
-      const second = name.nextElementSibling?.tagName === "P" ? (name.nextElementSibling as HTMLElement) : null;
-      return [name, second].flatMap((el) => {
-        if (!el) return [];
-        const style = getComputedStyle(el);
-        const lines = el.scrollHeight / parseFloat(style.lineHeight);
-        const cut = style.textOverflow === "ellipsis" || el.scrollWidth > el.clientWidth + 1;
-        return lines > 2.1 || cut
-          ? [`${el.textContent} (${lines.toFixed(1)} lines at ${style.fontSize}${cut ? ", cut off" : ""})`]
-          : [];
-      });
-    }),
-  );
-  expect(overflowing).toEqual([]);
+  // Fitting runs after layout, so a slow runner can measure mid-fit: measure until it settles.
+  const overflowing = () =>
+    page.locator("a[data-scroll-anchor]").evaluateAll((cards) =>
+      cards.flatMap((card) => {
+        const name = card.querySelector("p");
+        if (!name) return [];
+        const second = name.nextElementSibling?.tagName === "P" ? (name.nextElementSibling as HTMLElement) : null;
+        return [name, second].flatMap((el) => {
+          if (!el) return [];
+          const style = getComputedStyle(el);
+          const lines = el.scrollHeight / parseFloat(style.lineHeight);
+          const cut = style.textOverflow === "ellipsis" || el.scrollWidth > el.clientWidth + 1;
+          return lines > 2.1 || cut
+            ? [`${el.textContent} (${lines.toFixed(1)} lines at ${style.fontSize}${cut ? ", cut off" : ""})`]
+            : [];
+        });
+      }),
+    );
+  await expect.poll(overflowing, { timeout: 10_000 }).toEqual([]);
 });
 
 // M1, M2: every menu and popover trigger nearest each window edge, at the smallest window.
