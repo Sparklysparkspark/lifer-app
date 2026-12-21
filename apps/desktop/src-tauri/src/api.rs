@@ -348,7 +348,21 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
             pg_data.to_string_lossy().into_owned(),
         );
     }
-    let resolved_data_dir = data_dir.unwrap_or_else(|| crate::commands::local_library_dir(app));
+    let mut resolved_data_dir = data_dir.unwrap_or_else(|| crate::commands::local_library_dir(app));
+    let api_settings = app
+        .path()
+        .home_dir()
+        .ok()
+        .and_then(|home| std::fs::read_to_string(home.join(".lifer").join("settings.json")).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    if let Some(moved_to) = api_settings
+        .as_ref()
+        .and_then(|s| library_moved_to(&resolved_data_dir, s))
+    {
+        eprintln!("[api] the library moved to {moved_to}; opening it there");
+        follow_moved_library(&app_data_dir, &resolved_data_dir, &moved_to);
+        resolved_data_dir = moved_to;
+    }
     envs.insert("DATA_DIR".into(), resolved_data_dir);
     // Shared app assets (offline basemap, reference-photo cache), independent of DATA_DIR.
     envs.insert(
@@ -375,6 +389,52 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
     lock(&state.restarts).clear();
     spawn_child(app, &spec)?;
     wait_until_ours(app).await
+}
+
+// DATA_DIR from this shell beats the API's own settings.json, so a library move the shell never
+// heard about (quit after the copy, or a relink that failed) would reopen the emptied old folder.
+// `settings` is the API's ~/.lifer/settings.json (localSettings.ts).
+fn library_moved_to(configured: &str, settings: &serde_json::Value) -> Option<String> {
+    let migration = &settings["migration"];
+    // Once copied, startup recovery relinks the records to `to`, so that is the library.
+    if migration["copied"] == true {
+        return migration["to"]
+            .as_str()
+            .filter(|to| *to != configured)
+            .map(str::to_owned);
+    }
+    if !migration.is_null() {
+        return None;
+    }
+    // A finished move: only followed while the old folder is empty, or gone from a place that is
+    // still there, so an unplugged library drive is never swapped for another folder.
+    let saved = settings["dataDir"].as_str().filter(|d| *d != configured)?;
+    let has_entries = |dir: &Path| {
+        std::fs::read_dir(dir)
+            .map(|mut entries| entries.next().is_some())
+            .unwrap_or(false)
+    };
+    let old = Path::new(configured);
+    let old_emptied = if old.exists() {
+        !has_entries(old)
+    } else {
+        old.parent().is_some_and(Path::is_dir)
+    };
+    (old_emptied && has_entries(Path::new(saved))).then(|| saved.to_owned())
+}
+
+fn follow_moved_library(app_data_dir: &Path, old: &str, new: &str) {
+    let Some(mut config) = crate::store::read_config(app_data_dir) else {
+        return;
+    };
+    for dir in [&mut config.data_dir, &mut config.last_local_data_dir] {
+        if dir.as_deref() == Some(old) {
+            *dir = Some(new.to_owned());
+        }
+    }
+    if let Err(e) = crate::store::write_config(app_data_dir, &config) {
+        eprintln!("[api] couldn't save the moved library folder: {e}");
+    }
 }
 
 fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
@@ -771,6 +831,46 @@ mod tests {
             "Lifer"
         ));
         assert!(!is_orphaned_api(api, "launchd", ""), "own name unknown");
+    }
+
+    #[test]
+    fn a_library_move_the_shell_missed_is_followed() {
+        let root = std::env::temp_dir().join(format!("lifer-api-moved-{}", std::process::id()));
+        let (old, new) = (root.join("old"), root.join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("photo.jpg"), b"x").unwrap();
+        let (old_s, new_s) = (old.to_str().unwrap(), new.to_str().unwrap());
+
+        let copied = serde_json::json!({
+            "dataDir": old_s,
+            "migration": { "from": old_s, "to": new_s, "copied": true },
+        });
+        assert_eq!(library_moved_to(old_s, &copied).as_deref(), Some(new_s));
+        let uncopied = serde_json::json!({ "migration": { "from": old_s, "to": new_s } });
+        assert_eq!(library_moved_to(old_s, &uncopied), None);
+
+        let finished = serde_json::json!({ "dataDir": new_s });
+        assert_eq!(library_moved_to(old_s, &finished).as_deref(), Some(new_s));
+        assert_eq!(library_moved_to(new_s, &finished), None);
+        let renamed_away = root.join("renamed");
+        assert_eq!(
+            library_moved_to(renamed_away.to_str().unwrap(), &finished).as_deref(),
+            Some(new_s)
+        );
+        let unplugged = root.join("drive").join("Lifer");
+        assert_eq!(
+            library_moved_to(unplugged.to_str().unwrap(), &finished),
+            None
+        );
+        std::fs::write(old.join("kept.jpg"), b"x").unwrap();
+        assert_eq!(
+            library_moved_to(old_s, &finished),
+            None,
+            "a folder that still has photos stays"
+        );
+        assert_eq!(library_moved_to(old_s, &serde_json::json!({})), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
