@@ -78,12 +78,36 @@ fn settings_data_dir(path: &Path) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+// The API's holding folders (APP_DATA_DIR is app-data): photos not yet in the library live
+// only here.
+const HOLDING_DIRS: &[&str] = &["library-incoming", "app-imports"];
+
+fn holds_photos(app_data: &Path) -> bool {
+    fn has_file(dir: &Path) -> bool {
+        std::fs::read_dir(dir).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|e| !e.path().is_dir() || has_file(&e.path()))
+        })
+    }
+    HOLDING_DIRS
+        .iter()
+        .any(|d| has_file(&app_data.join("app-data").join(d)))
+}
+
 #[tauri::command]
 pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
     // Only the app's own pages, never a connected server's: a server, or anyone on its network,
     // must not be able to wipe someone's data.
     if !is_app_page(&window) {
         return Err(NOT_ALLOWED.into());
+    }
+    let app_data = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Couldn't resolve a folder: {e}"))?;
+    if holds_photos(&app_data) {
+        return Err("Some photos are still waiting to be saved to your library. Connect your library drive and let them finish, then try again.".into());
     }
     // Asked natively as well as on the page, so script in the page alone can't delete anything.
     let dialog = app
@@ -106,7 +130,6 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
     let paths = app.path();
     let resolve =
         |r: tauri::Result<PathBuf>| r.map_err(|e| format!("Couldn't resolve a folder: {e}"));
-    let app_data = resolve(paths.app_data_dir())?;
     let mut roots = vec![
         app_data.clone(),
         resolve(paths.app_local_data_dir())?,
@@ -380,5 +403,16 @@ mod tests {
         std::fs::write(&settings, "not json").unwrap();
         assert_eq!(settings_data_dir(&settings), None);
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn photos_waiting_in_a_holding_folder_block_removal() {
+        let app_data = temp("holding");
+        assert!(!holds_photos(&app_data));
+        std::fs::create_dir_all(app_data.join("app-data/app-imports/batch/empty")).unwrap();
+        assert!(!holds_photos(&app_data), "empty folders hold nothing");
+        touch(&app_data.join("app-data/library-incoming/2026/bird.jpg"));
+        assert!(holds_photos(&app_data));
+        std::fs::remove_dir_all(&app_data).unwrap();
     }
 }
