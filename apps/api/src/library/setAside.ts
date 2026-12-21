@@ -29,10 +29,27 @@ import { immichReachable, immichThumbnail, retryImmichAsset } from "../integrati
 import { recoverJpeg, recoverRaw, recoveredVolumeTag, type JpegOutcome, type VolumeContext } from "./reimport.js";
 import { isAppStaging, tidyStaging } from "./appStaging.js";
 
-/** Once photos staged for an app import are settled, their leftover copies and sidecars go. */
-async function tidyStagedRoots(roots: Iterable<string>): Promise<void> {
-  for (const root of new Set([...roots].filter(isAppStaging)))
-    await tidyStaging(root).catch((err: unknown) => log.warn({ err }, "[set-aside] Couldn't tidy a staging folder"));
+type Tried = { row: Row; status: string };
+// Held while an undo moves photos back into staging, for the next pass.
+let tidyLater: Tried[] = [];
+
+/** Once photos staged for an app import are settled, their leftover copies and sidecars go, with
+ *  the ones a retry left out on purpose. */
+async function tidyStagedRoots(tried: Tried[]): Promise<void> {
+  if (undoing > 0) return void tidyLater.push(...tried);
+  const all = [...tidyLater, ...tried];
+  tidyLater = [];
+  const roots = new Map<string, { userId: string; skipped: string[] }>();
+  for (const { row, status } of all) {
+    if (!isAppStaging(row.root)) continue;
+    const at = roots.get(row.root) ?? { userId: row.user_id, skipped: [] };
+    if (["rejected", "ignored", "already-known"].includes(status)) at.skipped.push(row.path);
+    roots.set(row.root, at);
+  }
+  for (const [root, { userId, skipped }] of roots)
+    await tidyStaging(root, userId, skipped).catch((err: unknown) =>
+      log.warn({ err }, "[set-aside] Couldn't tidy a staging folder"),
+    );
 }
 
 /** How a walk imports, kept with each file it sets aside so a retry or a pick goes the same way. */
@@ -279,7 +296,7 @@ async function runRetry(signal: AbortSignal): Promise<{ imported: number }> {
   const versions = await currentVersions();
   let imported = 0;
   let after = "00000000-0000-0000-0000-000000000000";
-  const roots = new Set<string>();
+  const tried: Tried[] = [];
   for (;;) {
     const rows = await pool.query<Row>(
       `SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE ${STALE} AND id > $3 ORDER BY id LIMIT ${BATCH}`,
@@ -288,10 +305,11 @@ async function runRetry(signal: AbortSignal): Promise<{ imported: number }> {
     if (rows.rows.length === 0) break;
     for (const row of rows.rows) {
       if (signal.aborted) return { imported };
-      roots.add(row.root);
       after = row.id;
       try {
-        if ((await tryAgain(row, versions)) === "recovered") imported++;
+        const status = await tryAgain(row, versions);
+        tried.push({ row, status });
+        if (status === "recovered") imported++;
       } catch (err) {
         log.warn({ err, file: row.path }, "[set-aside] Couldn't try a set-aside photo again");
         // Not again until the next matcher or catalog change.
@@ -302,7 +320,7 @@ async function runRetry(signal: AbortSignal): Promise<{ imported: number }> {
       }
     }
   }
-  await tidyStagedRoots(roots);
+  await tidyStagedRoots(tried);
   if (imported > 0) {
     log.info({ imported }, "[set-aside] Imported photos that now match a species");
     catchUpPhotoBackfills();
@@ -359,12 +377,14 @@ export async function importAs(
   const versions = await currentVersions();
   let settled = 0;
   let gone = 0;
+  const tried: Tried[] = [];
   for (const row of rows.rows) {
     const status = await tryAgain(row, versions, speciesId);
+    tried.push({ row, status });
     if (status === "gone") gone++;
     else if (!["waiting", "busy", "ambiguous", "unrecognized"].includes(status)) settled++;
   }
-  await tidyStagedRoots(rows.rows.map((r) => r.root));
+  await tidyStagedRoots(tried);
   if (settled > 0) catchUpPhotoBackfills();
   return { imported: settled, gone };
 }

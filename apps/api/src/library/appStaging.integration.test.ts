@@ -26,7 +26,7 @@ const ALPHA = "eeeeeeee-0000-4000-8000-0000000023b1";
 const BETA = "eeeeeeee-0000-4000-8000-0000000023c1";
 const SPECIES = [OWL, ALPHA, BETA];
 const trash = { dir: "" };
-const fake = { failing: true };
+const fake = { failing: true, appDataFull: false };
 
 vi.mock("../lib/originalsWrite.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/originalsWrite.js")>()),
@@ -43,6 +43,29 @@ vi.mock("../uploads/common.js", async (importOriginal) => {
       if (fake.failing && path.basename(args[0]) === "broken.jpg") throw new Error("The disk said no");
       return real.fileIntoMainLibrary(...args);
     },
+  };
+});
+
+// One photo that can't be read.
+vi.mock("../uploads/fileFingerprint.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../uploads/fileFingerprint.js")>();
+  return {
+    ...real,
+    computeContentHash: (file: string) =>
+      fake.failing && path.basename(file) === "unreadable.jpg"
+        ? Promise.reject(new Error("Can't read it"))
+        : real.computeContentHash(file),
+  };
+});
+// A small internal disk.
+vi.mock("@lifer/core/lib/freeSpace.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@lifer/core/lib/freeSpace.js")>();
+  return {
+    ...real,
+    ensureRoom: (target: string, bytes: number) =>
+      fake.appDataFull && target === process.env.APP_DATA_DIR
+        ? Promise.reject(new real.DiskFullError(bytes, 0, target))
+        : real.ensureRoom(target, bytes),
   };
 });
 
@@ -76,10 +99,8 @@ describe.skipIf(!url)("app import staging", () => {
   const idle = async () => {
     while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
   };
-  const stagingRoots = () =>
-    (existsSync(staging.APP_IMPORTS_DIR) ? readdirSync(staging.APP_IMPORTS_DIR) : []).map((n) =>
-      path.join(staging.APP_IMPORTS_DIR, n),
-    );
+  const stagingRoots = (base = staging.APP_IMPORTS_DIR) =>
+    (existsSync(path.join(base, USER)) ? readdirSync(path.join(base, USER)) : []).map((n) => path.join(base, USER, n));
 
   async function cleanup() {
     await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
@@ -128,6 +149,7 @@ describe.skipIf(!url)("app import staging", () => {
     writeFileSync(path.join(appDir, "Birds", "had.xmp"), "<x/>");
     writeFileSync(path.join(appDir, "Birds", "._owl.jpg"), "macOS resource fork");
     await photo(path.join(appDir, "Birds", "broken.jpg"), 25, ["Staging Test Owl"]);
+    await photo(path.join(appDir, "Birds", "unreadable.jpg"), 27, ["Staging Test Owl"]);
     await photo(path.join(appDir, "Rejects", "reject.jpg"), 35, ["Staging Test Owl"], {
       "XMP-xmp:Rating": -1,
     } as WriteTags);
@@ -152,7 +174,7 @@ describe.skipIf(!url)("app import staging", () => {
   it("stages in Lifer's data folder and keeps only what's waiting on Review", async () => {
     expect(routes.startFolderImport(USER, appDir, true, null)).not.toBeNull();
     await idle();
-    expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, alreadyHad: 1, skipped: 1, needReview: 2 });
+    expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, alreadyHad: 1, skipped: 1, needReview: 3 });
 
     expect(existsSync(path.join(library, "Imported by apps"))).toBe(false);
     const [root] = stagingRoots();
@@ -162,14 +184,18 @@ describe.skipIf(!url)("app import staging", () => {
     expect(readdirSync(root, { recursive: true }).sort()).toEqual([
       "Birds",
       path.join("Birds", "broken.jpg"),
+      path.join("Birds", "unreadable.jpg"),
       "Unsure",
       path.join("Unsure", "squirrel.jpg"),
     ]);
     const failed = await db.query<{ status: string; error: string }>(
-      `SELECT status, error FROM set_aside_files WHERE user_id = $1 AND path LIKE '%broken.jpg'`,
+      `SELECT status, error FROM set_aside_files WHERE user_id = $1 AND error IS NOT NULL ORDER BY path`,
       [USER],
     );
-    expect(failed.rows).toEqual([{ status: "unrecognized", error: "The disk said no" }]);
+    expect(failed.rows).toEqual([
+      { status: "unrecognized", error: "The disk said no" },
+      { status: "unrecognized", error: "Can't read it" },
+    ]);
     const owl = await db.query<{ ref: string }>(
       `SELECT o.ref FROM originals o JOIN captures_all c ON c.id = o.capture_id WHERE c.user_id = $1 AND c.species_id = $2 AND o.ref LIKE '%owl.jpg'`,
       [USER, OWL],
@@ -182,6 +208,7 @@ describe.skipIf(!url)("app import staging", () => {
       "had.jpg",
       "had.xmp",
       "owl.jpg",
+      "unreadable.jpg",
     ]);
   }, 60_000);
 
@@ -193,16 +220,20 @@ describe.skipIf(!url)("app import staging", () => {
     );
     const setAside = await import("./setAside.js");
     expect(await setAside.importAs(USER, [row.rows[0].id], ALPHA)).toEqual({ imported: 1, gone: 0 });
-    expect(readdirSync(root, { recursive: true }).sort()).toEqual(["Birds", path.join("Birds", "broken.jpg")]);
+    expect(readdirSync(root, { recursive: true }).sort()).toEqual([
+      "Birds",
+      path.join("Birds", "broken.jpg"),
+      path.join("Birds", "unreadable.jpg"),
+    ]);
 
     fake.failing = false;
-    expect(await setAside.retrySetAside()).toEqual({ imported: 1 });
+    expect(await setAside.retrySetAside()).toEqual({ imported: 2 });
     expect((await refsOf("broken.jpg"))[0].startsWith(library + path.sep)).toBe(true);
     expect(stagingRoots()).toEqual([]);
   }, 60_000);
 
   it("sweeps day-old leftovers only when Lifer has their bytes, never trashing one it doesn't", async () => {
-    const dir = path.join(staging.APP_IMPORTS_DIR, "Cut short 1");
+    const dir = path.join(staging.APP_IMPORTS_DIR, USER, "Cut short 1");
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, "stray.jpg"), "a photo Lifer never got");
     copyFileSync((await refsOf("owl.jpg"))[0], path.join(dir, "copy.jpg"));
@@ -214,6 +245,42 @@ describe.skipIf(!url)("app import staging", () => {
     rmSync(dir, { recursive: true });
   });
 
+  it("keeps or clears a shot by its own folder, never another one's of the same name", async () => {
+    const root = path.join(staging.APP_IMPORTS_DIR, USER, "Stems 1");
+    const shot = (sub: string) => path.join(root, sub, "DSC_0001.jpg");
+    for (const sub of ["A", "B", "C"]) {
+      mkdirSync(path.join(root, sub), { recursive: true });
+      writeFileSync(shot(sub), `photo ${sub}`);
+    }
+    const { noteOutcome } = await import("./setAside.js");
+    const ctx = { root, volumeContext: null, organize: true, foreign: true, cullOption: "skip" as const };
+    const outcome = { status: "unrecognized" as const, candidates: [], contentHash: "stems-b" };
+    await noteOutcome(USER, shot("B"), outcome, ctx, { matcher: 1, catalog: null });
+    await staging.tidyStaging(root, USER, [shot("A")]);
+    expect(readdirSync(root, { recursive: true }).sort()).toEqual([
+      "B",
+      path.join("B", "DSC_0001.jpg"),
+      "C",
+      path.join("C", "DSC_0001.jpg"),
+    ]);
+    await db.query(`DELETE FROM set_aside_files WHERE path = $1`, [shot("B")]);
+    rmSync(root, { recursive: true });
+  });
+
+  it("files a staged copy into the library when the library's own file is gone, never pointing into staging", async () => {
+    const [owl] = await refsOf("owl.jpg");
+    const again = path.join(dataDir, "Again");
+    mkdirSync(again);
+    copyFileSync(owl, path.join(again, "owl.jpg"));
+    rmSync(owl);
+    expect(routes.startFolderImport(USER, again, true, null)).not.toBeNull();
+    await idle();
+    const [now] = await refsOf("owl.jpg");
+    expect(now.startsWith(library + path.sep)).toBe(true);
+    expect(existsSync(now)).toBe(true);
+    expect(stagingRoots()).toEqual([]);
+  }, 60_000);
+
   it("holds an app's photos on this computer while a library drive it has seen is unplugged", async () => {
     const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
     const { setMountParentCheck } = await import("@lifer/core/lib/libraryFolder.js");
@@ -224,11 +291,15 @@ describe.skipIf(!url)("app import staging", () => {
     writeLocalSettings({ librarySeen: library });
     const later = path.join(dataDir, "Later");
     await photo(path.join(later, "heron.jpg"), 50, ["Staging Test Owl"]);
+    // A photo Lifer has in the library: only out of reach, never relinked to the staged copy.
+    const [owl] = await refsOf("owl.jpg");
+    copyFileSync(owl, path.join(later, "owl again.jpg"));
     renameSync(library, `${library}-off`);
     try {
       expect(routes.startFolderImport(USER, later, true, null)).not.toBeNull();
       await idle();
-      expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, needReview: 0 });
+      expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, alreadyHad: 1, needReview: 0 });
+      expect(await refsOf("owl.jpg")).toEqual([owl]);
       expect((await refsOf("heron.jpg"))[0].startsWith(LOCAL_HOLD_DIR + path.sep)).toBe(true);
       expect(existsSync(library)).toBe(false);
       expect(stagingRoots()).toEqual([]);
@@ -265,5 +336,24 @@ describe.skipIf(!url)("app import staging", () => {
     copyFileSync(filed.rows[0].ref, path.join(legacy, "Old 1", "again.jpg"));
     await staging.tidyLegacyAppImports();
     expect(existsSync(path.join(legacy, "Old 1", "again.jpg"))).toBe(true);
+  }, 60_000);
+
+  it("stages in the library when this computer is short of room and the library has it", async () => {
+    const { setLibraryDriveCheck } = await import("../uploads/managedFolders.js");
+    const small = path.join(dataDir, "Small");
+    await photo(path.join(small, "squirrel two.jpg"), 60, ["Staging Test Squirrel"]);
+    fake.appDataFull = true;
+    setLibraryDriveCheck(async () => true);
+    try {
+      expect(routes.startFolderImport(USER, small, true, null)).not.toBeNull();
+      await idle();
+    } finally {
+      fake.appDataFull = false;
+      setLibraryDriveCheck(null);
+    }
+    expect(routes.folderImportProgress(USER)).toMatchObject({ needReview: 1, error: null });
+    const [root] = stagingRoots(path.join(library, "Imported by apps"));
+    expect(readdirSync(root)).toEqual(["squirrel two.jpg"]);
+    expect(staging.isAppStaging(root)).toBe(true);
   }, 60_000);
 });

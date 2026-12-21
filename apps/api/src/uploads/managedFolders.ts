@@ -76,6 +76,8 @@ const onAnotherDrive = async () => {
   return library !== appData;
 };
 let libraryOnAnotherDrive = onAnotherDrive;
+/** The library folder is on another drive than Lifer's data (or that drive is unplugged). */
+export const isLibraryOnAnotherDrive = () => libraryOnAnotherDrive();
 /** Tests stand in another drive. */
 export function setLibraryDriveCheck(check: (() => Promise<boolean>) | null): void {
   libraryOnAnotherDrive = check ?? onAnotherDrive;

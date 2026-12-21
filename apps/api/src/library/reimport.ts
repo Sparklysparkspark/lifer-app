@@ -9,8 +9,12 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { queueTransfers } from "../uploads/filingQueue.js";
+import { isHeld } from "../uploads/managedFolders.js";
+import { isAppStaging } from "./appStaging.js";
 import { log } from "@lifer/core/lib/log.js";
-import { APP_DATA_DIR } from "@lifer/core/config.js";
+import { APP_DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
+import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 import { generateDerivatives } from "@lifer/core/uploads/image.js";
 import {
@@ -187,6 +191,8 @@ async function moveInIfLeftInPlace(
   originalId: string,
   absolutePath: string,
   kind: "jpeg" | "raw",
+  /** Any copy of the original's bytes, not only the file it was left at. */
+  anyCopy = false,
 ): Promise<boolean> {
   const res = await pool.query<{ ref: string; managed: boolean; species_id: string | null; taken_at: Date | null }>(
     `SELECT o.ref, o.managed, COALESCE(c.species_id, o.species_id) AS species_id, c.taken_at
@@ -194,7 +200,8 @@ async function moveInIfLeftInPlace(
     [originalId],
   );
   const row = res.rows[0];
-  if (!row || row.managed || !row.species_id || path.resolve(row.ref) !== path.resolve(absolutePath)) return false;
+  if (!row?.species_id) return false;
+  if (!anyCopy && (row.managed || path.resolve(row.ref) !== path.resolve(absolutePath))) return false;
   const { ref: dest, transfers } = await fileIntoMainLibrary(
     absolutePath,
     true,
@@ -221,18 +228,25 @@ async function moveInIfLeftInPlace(
 // A file whose bytes are already known may still have a stale `ref` (a drive remounted under a
 // new name). Repairs it in place. Returns true if a repair was made.
 async function repairIfStale(
+  userId: string,
   existing: { id: string; ref: string; volume_id: string | null; volume_relative_path: string | null },
   absolutePath: string,
   volumeContext: VolumeContext | null,
+  kind: "jpeg" | "raw",
 ): Promise<boolean> {
   const wantVolumeId = volumeContext?.volumeId ?? null;
   if (existing.ref === absolutePath && existing.volume_id === wantVolumeId) return false;
+  // With its drive unplugged, a library file is only out of reach.
+  if (libraryUnplugged() && !existing.volume_id && isWithinResolved(ORIGINALS_DIR, existing.ref)) return false;
   // A duplicate copy never takes over a record whose file is still there (or on an unplugged
   // drive): later corrections and the Trash would then move or delete the copy.
   const current = await resolveOriginalPath(existing);
   if (!current.connected) return false;
   if (current.path && path.resolve(current.path) !== path.resolve(absolutePath) && existsSync(current.path))
     return false;
+  // A record never points into staging or a holding folder: a staged copy is filed in first.
+  if (isHeld(absolutePath)) return false;
+  if (isAppStaging(absolutePath)) return moveInIfLeftInPlace(userId, existing.id, absolutePath, kind, true);
   const volumeRelativePath = volumeContext ? absolutePath.slice(volumeContext.mountPath.length) : null;
   await pool.query(
     `UPDATE originals SET ref = $1, volume_id = $2, volume_relative_path = $3, last_seen_at = now() WHERE id = $4`,
@@ -411,7 +425,7 @@ async function importJpeg(
     const captureId = row.capture_id;
     if (organize && foreign && (await moveInIfLeftInPlace(userId, row.id, absolutePath, kind)))
       return { status: "moved", captureId };
-    const repaired = await repairIfStale(row, absolutePath, volumeContext);
+    const repaired = await repairIfStale(userId, row, absolutePath, volumeContext, kind);
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 
@@ -654,7 +668,7 @@ async function importRaw(
     const captureId = row.capture_id;
     if (organize && foreign && (await moveInIfLeftInPlace(userId, row.id, absolutePath, "raw")))
       return { status: "moved", captureId };
-    const repaired = await repairIfStale(row, absolutePath, volumeContext);
+    const repaired = await repairIfStale(userId, row, absolutePath, volumeContext, "raw");
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 
@@ -726,18 +740,21 @@ async function importRaw(
     : { ref: absolutePath, transfers: [] };
   try {
     const tag = await recoveredVolumeTag(userId, absolutePath, volumeContext, organize, foreign);
-    await insertOriginal(pool, {
-      userId,
-      captureId: match.id,
-      kind: "raw",
-      ref: finalPath,
-      managed: !foreign || organize,
-      contentHash,
-      fileSize,
-      exifFingerprint,
-      transfers,
-      ...tag,
-    });
+    // With its queued move, so a failure never leaves a row pointing at a file moved back.
+    await withTransaction((client) =>
+      insertOriginal(client, {
+        userId,
+        captureId: match.id,
+        kind: "raw",
+        ref: finalPath,
+        managed: !foreign || organize,
+        contentHash,
+        fileSize,
+        exifFingerprint,
+        transfers,
+        ...tag,
+      }),
+    );
   } catch (err) {
     await moveBack(finalPath, absolutePath);
     throw err;
