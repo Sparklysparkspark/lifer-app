@@ -329,9 +329,10 @@ describe.skipIf(!url)("metadata and file name templates", () => {
       [uk, england, canada, ontario],
     );
     try {
-      const at = (region_id: string | null, n: number) => ({ capture_id: `c${n}`, species_id: GOLDENEYE, region_id });
+      const id = (n: number) => `dddddddd-0000-4000-8000-0000000001a${n}`;
+      const at = (region_id: string | null, n: number) => ({ capture_id: id(n), species_id: GOLDENEYE, region_id });
       const photos = [at(england, 1), at(ontario, 2), at(canada, 3), at(uk, 4), at(null, 5)];
-      expect([...(await sensitiveCapturesAmong(USER, photos))].sort()).toEqual(["c1", "c4", "c5"]);
+      expect([...(await sensitiveCapturesAmong(USER, photos))].sort()).toEqual([id(1), id(4), id(5)]);
       // Marking it ordinary beats the list; marking it sensitive again restores the list.
       await call("DELETE", `/settings/sensitive-species/${GOLDENEYE}`);
       expect((await sensitiveCapturesAmong(USER, photos)).size).toBe(0);
@@ -341,7 +342,7 @@ describe.skipIf(!url)("metadata and file name templates", () => {
         areas: ["England-GB"],
       });
       await call("PUT", `/settings/sensitive-species/${GOLDENEYE}`);
-      expect([...(await sensitiveCapturesAmong(USER, photos))].sort()).toEqual(["c1", "c4", "c5"]);
+      expect([...(await sensitiveCapturesAmong(USER, photos))].sort()).toEqual([id(1), id(4), id(5)]);
     } finally {
       await call("DELETE", `/settings/sensitive-species/${GOLDENEYE}`);
       await db.query(`DELETE FROM install_settings WHERE key = ANY($1)`, [

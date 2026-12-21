@@ -144,6 +144,7 @@ describe.skipIf(!url)("revealing an original on the desktop", () => {
     } finally {
       await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE species_id = $1`, [SPECIES]);
       await db.query(`DELETE FROM captures_all WHERE species_id = $1`, [SPECIES]);
+      await db.query(`DELETE FROM user_species WHERE species_id = $1`, [SPECIES]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
     }
   });
