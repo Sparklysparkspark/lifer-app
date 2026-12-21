@@ -20,6 +20,7 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
   let userId: string;
   let writeKey: string;
   let readKey: string;
+  let otherWriteKey: string;
 
   const post = (payload: object, key = writeKey) =>
     app.inject({ method: "POST", url: "/api/imports/v1/folders", payload, headers: { ...HOST, "x-api-key": key } });
@@ -41,6 +42,7 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
     userId = (await getOrCreateLocalUser()).id;
     const { issuePluginKey } = await import("../plugins/pairing.js");
     writeKey = await issuePluginKey(userId, PLUGIN, "Folder App", ["imports.write"]);
+    otherWriteKey = await issuePluginKey(userId, `${PLUGIN}.other`, "Other App", ["imports.write"]);
     readKey = await issuePluginKey(userId, `${PLUGIN}.read`, "Reader", ["userdata.read"]);
     const { installSchemas } = await import("../lib/schema.js");
     const { apiRoutes } = await import("../apiRoutes.js");
@@ -102,6 +104,7 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
     }
     expect(status).toMatchObject({ running: false, total: 0, imported: 0, files: [] });
     expect((await job("0")).statusCode).toBe(404);
+    expect((await job(id, otherWriteKey)).statusCode).toBe(404);
 
     // A scan started after it ends never shows as this import's progress.
     const { startWatchedFolderScan } = await import("../library/routes.js");

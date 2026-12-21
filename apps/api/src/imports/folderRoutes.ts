@@ -87,6 +87,8 @@ export function personalFolderRefusal(dir: string, home = os.homedir()): string 
 
 // The import job is one shared scan, so only the latest run's id has progress to show.
 let currentRun = 0;
+// The app key that started the latest run; another app's key can't read its progress or files.
+let currentKey: string | null = null;
 // The latest run's folder as the app sent it, so `files` paths read back in the app's own terms.
 let currentFolder = "";
 // The latest run's final answer, kept once seen so a scan started after it never replaces it.
@@ -138,6 +140,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       if (!started) return reply.code(409).send({ error: "An import is already running." });
       currentImport = started;
       currentRun++;
+      currentKey = request.apiKeyId ?? null;
       currentFolder = folder;
       ended = null;
       return reply.code(202).send({ id: String(currentRun), mode });
@@ -191,7 +194,9 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       schema: { params: Type.Object({ id: Type.String() }), response: replies(Progress) },
     },
     async (request, reply) => {
-      if (request.params.id !== String(currentRun)) return reply.code(404).send({ error: "No such import." });
+      const otherApp = request.apiKeyId !== undefined && request.apiKeyId !== currentKey;
+      if (request.params.id !== String(currentRun) || otherApp)
+        return reply.code(404).send({ error: "No such import." });
       if (ended) return ended;
       // Another scan started before this one's end was seen: its counts aren't this import's.
       if (!currentImport || !isCurrentAppImport(currentImport))
