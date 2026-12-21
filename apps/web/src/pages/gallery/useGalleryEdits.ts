@@ -443,9 +443,18 @@ export function useGalleryEdits({
     setBulkTags(tags);
     setBulkTagError(null);
     if (added.length > 0) {
+      const ids = new Set(selectedCaptureIds);
       api
-        .patch("/captures/tags", { captureIds: [...selectedCaptureIds], tags: added })
-        .then(() => setTagOptions((prev) => [...new Set([...prev, ...added])].sort()))
+        .patch("/captures/tags", { captureIds: [...ids], tags: added })
+        .then(() => {
+          setTagOptions((prev) => [...new Set([...prev, ...added])].sort());
+          // A later single-photo edit sends its whole list, so it must include these.
+          setItems(
+            (prev) =>
+              prev?.map((it) => (ids.has(it.captureId) ? { ...it, tags: [...new Set([...it.tags, ...added])] } : it)) ??
+              prev,
+          );
+        })
         .catch((err) => {
           // Drop the chip again so a failed tag doesn't read as applied.
           setBulkTags((prev) => prev.filter((t) => !added.includes(t)));
