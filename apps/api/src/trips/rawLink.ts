@@ -7,7 +7,7 @@ import { pool } from "@lifer/core/db.js";
 import { extractExif, readExifTags } from "../uploads/exif.js";
 import { computeFileFingerprint } from "../uploads/fileFingerprint.js";
 import { isRawExtension, isRawFile } from "@lifer/core/uploads/formats.js";
-import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
+import { resolveOriginalPaths, tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { insertOriginal } from "../uploads/captureRows.js";
 import { walkFiles } from "../library/walkFiles.js";
 
@@ -37,10 +37,11 @@ export function stemOf(filename: string): string {
 }
 
 // Links a RAW sibling to one capture, after its import and again on each rescan, so a RAW added
-// later is still picked up. Returns whether a link was made.
+// later is still picked up. Returns whether a link was made. `jpegFile`: its name, or its path
+// when there is one, so a capture time moved by Adjust time can fall back to the JPEG's own.
 export async function linkRawForCapture(
   captureId: string,
-  jpegFileName: string,
+  jpegFile: string,
   takenAt: Date | null,
   sourceFolder: string,
   // true when Lifer copied the RAW there itself (a trip's sorted copies), so it's Lifer's to manage.
@@ -52,7 +53,7 @@ export async function linkRawForCapture(
   ]);
   if (already.rows.length > 0) return false;
 
-  const stem = stemOf(jpegFileName);
+  const stem = stemOf(jpegFile);
   if (!stem) return false;
   const matches = (await listRawFiles(sourceFolder)).filter((r) => stemOf(r.relativePath) === stem);
   if (matches.length !== 1) return false;
@@ -60,7 +61,11 @@ export async function linkRawForCapture(
   const candidate = matches[0];
   const tags = await readExifTags(candidate.absolutePath);
   const exif = await extractExif(candidate.absolutePath, tags);
-  if (!exif.takenAt || Math.abs(exif.takenAt.getTime() - takenAt.getTime()) > 1000) return false;
+  const near = (t: Date | null | undefined) =>
+    exif.takenAt != null && t != null && Math.abs(exif.takenAt.getTime() - t.getTime()) <= 1000;
+  const jpegTime = async () =>
+    path.isAbsolute(jpegFile) ? (await extractExif(jpegFile, await readExifTags(jpegFile))).takenAt : null;
+  if (!near(takenAt) && !near(await jpegTime().catch(() => null))) return false;
 
   const { contentHash, exifFingerprint } = await computeFileFingerprint(candidate.absolutePath, tags);
   const fileSize = statSync(candidate.absolutePath).size;
@@ -88,19 +93,26 @@ export async function linkRawForCapture(
 // included (captures_all), so unhiding a photo finds its RAW already there.
 // `managed`: the folder holds Lifer's own sorted copies (a trip's destination), RAWs included.
 export async function autoLinkMissingRaws(tripId: string, sourceFolder: string, managed = false): Promise<number> {
-  const res = await pool.query<{ id: string; taken_at: string | null; jpeg_ref: string }>(
-    `SELECT c.id, c.taken_at, o.ref AS jpeg_ref
+  const res = await pool.query<{
+    id: string;
+    taken_at: string | null;
+    ref: string;
+    volume_id: string | null;
+    volume_relative_path: string | null;
+  }>(
+    `SELECT c.id, c.taken_at, o.ref, o.volume_id, o.volume_relative_path
      FROM captures_all c
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
      WHERE c.trip_id = $1 AND c.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind = 'raw')`,
     [tripId],
   );
+  const jpegs = await resolveOriginalPaths(res.rows);
   let linked = 0;
-  for (const row of res.rows) {
+  for (const [i, row] of res.rows.entries()) {
     const ok = await linkRawForCapture(
       row.id,
-      path.basename(row.jpeg_ref),
+      jpegs[i].path ?? path.basename(row.ref),
       row.taken_at ? new Date(row.taken_at) : null,
       sourceFolder,
       managed,

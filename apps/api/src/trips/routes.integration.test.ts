@@ -329,6 +329,41 @@ describe.skipIf(!url)("trip route validation", () => {
     }
   });
 
+  it("pairs a RAW with its JPEG after Adjust time moved the photo's time", async () => {
+    const folder = path.join(dataDir, "Shifted");
+    mkdirSync(folder, { recursive: true });
+    const id = (await call("POST", "/api/trips", { name: "Shifted", sourceFolder: folder })).json().id;
+    const { extractExif, writeCaptureMetadata } = await import("../uploads/exif.js");
+    const takenAt = new Date("2024-06-02T08:30:00Z");
+    const meta = { species: [], namingStyles: [], rating: null, isCover: false, takenAt, lat: null, lon: null };
+    const none = { cameraModel: null, lens: null, focalLengthMm: null, aperture: null, shutter: null, iso: null };
+    const jpeg = path.join(folder, "c.jpg");
+    const raw = path.join(folder, "c.tif");
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: "#345" } })
+      .jpeg()
+      .toFile(jpeg);
+    const tiff = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#345" } })
+      .tiff()
+      .toBuffer();
+    writeFileSync(raw, setTiffPhotometric(tiff, 32803));
+    for (const f of [jpeg, raw]) await writeCaptureMetadata(f, { ...meta, ...none });
+    const fileTime = (await extractExif(jpeg)).takenAt!;
+    const capture = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures (user_id, species_id, fingerprint, trip_id, taken_at)
+         VALUES ($1, $2, 'trip-shifted-c', $3, $4) RETURNING id`,
+        [OWNER, SPECIES, id, new Date(fileTime.getTime() + 60 * 60 * 1000)],
+      )
+    ).rows[0].id;
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+       VALUES ($1, 'jpeg', 'path', $2, false, 'trip-shifted-c', 1)`,
+      [capture, jpeg],
+    );
+    const { autoLinkMissingRaws } = await import("./rawLink.js");
+    expect(await autoLinkMissingRaws(id, folder)).toBe(1);
+  });
+
   it("updates a trip the way the web app does, refusing an unknown layout or extra field", async () => {
     expect((await call("PATCH", `/api/trips/${tripId}`, { description: "" })).json()).toEqual({ ok: true });
     expect((await call("PATCH", `/api/trips/${tripId}`, { coverLayout: "quad" })).json()).toEqual({ ok: true });
