@@ -183,7 +183,14 @@ export async function sensitiveCapturesAmong(userId: string, photos: SensitiveCa
   if (photos.length === 0) return new Set();
   const settings = await getSensitiveSettings(userId);
   if (!settings.enabled) return new Set();
-  const speciesIds = [...new Set(photos.map((p) => p.species_id))];
+  // A photo's other species count too: any one of them sensitive hides the place.
+  const tags = await pool.query<{ capture_id: string; species_id: string }>(
+    `SELECT capture_id, species_id FROM capture_species WHERE capture_id = ANY($1::uuid[])`,
+    [photos.map((p) => p.capture_id)],
+  );
+  const speciesOf = new Map(photos.map((p) => [p.capture_id, [p.species_id]]));
+  for (const t of tags.rows) speciesOf.get(t.capture_id)?.push(t.species_id);
+  const speciesIds = [...new Set([...speciesOf.values()].flat())];
   const res = await pool.query<{ id: string; scientific_name: string; threatened: boolean }>(
     `SELECT s.id, s.scientific_name, COALESCE(st.iucn_status = ANY($2::text[]), false) AS threatened
        FROM species s LEFT JOIN species_traits st ON st.species_id = s.id
@@ -196,19 +203,24 @@ export async function sensitiveCapturesAmong(userId: string, photos: SensitiveCa
   const locations = new Map<string, SensitiveLocation | null>();
   const sensitive = new Set<string>();
   for (const photo of photos) {
-    const s = species.get(photo.species_id);
-    if (!s) continue;
-    if (added.has(s.id) || (!removed.has(s.id) && s.threatened)) {
-      sensitive.add(photo.capture_id);
-      continue;
+    for (const speciesId of speciesOf.get(photo.capture_id) ?? []) {
+      const s = species.get(speciesId);
+      if (!s) continue;
+      if (added.has(s.id) || (!removed.has(s.id) && s.threatened)) {
+        sensitive.add(photo.capture_id);
+        break;
+      }
+      if (removed.has(s.id) || !EBIRD_SENSITIVE_SPECIES.has(s.scientific_name)) continue;
+      let at: SensitiveLocation | null = null;
+      if (photo.region_id) {
+        if (!locations.has(photo.region_id)) locations.set(photo.region_id, await sensitiveLocation(photo.region_id));
+        at = locations.get(photo.region_id) ?? null;
+      }
+      if (isEbirdSensitiveAt(s.scientific_name, at)) {
+        sensitive.add(photo.capture_id);
+        break;
+      }
     }
-    if (removed.has(s.id) || !EBIRD_SENSITIVE_SPECIES.has(s.scientific_name)) continue;
-    let at: SensitiveLocation | null = null;
-    if (photo.region_id) {
-      if (!locations.has(photo.region_id)) locations.set(photo.region_id, await sensitiveLocation(photo.region_id));
-      at = locations.get(photo.region_id) ?? null;
-    }
-    if (isEbirdSensitiveAt(s.scientific_name, at)) sensitive.add(photo.capture_id);
   }
   return sensitive;
 }
