@@ -203,13 +203,20 @@ export async function createObservation(jwt: string, draft: DraftObservation, de
 }
 
 // iNaturalist takes JPEG, PNG and GIF (not the WebP the library keeps). The original goes up as it
-// is, so identifiers and crops get full detail; past this size, or when it can't be read, the
+// is, so identifiers and crops get full detail; past this size, when it can't be read or when it times out, the
 // library's 2560 px copy goes instead.
 // shortcut: 20 MB is a guess at what iNaturalist accepts; raise it once its real limit is known.
 const MAX_ORIGINAL_BYTES = 20 * 1024 * 1024;
 const ORIGINAL_TYPES: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png" };
 
-async function uploadFile(displayPath: string, originalPath: string | null) {
+type UploadFile = { bytes: Buffer; type: string; name: string };
+const libraryCopy = async (displayPath: string): Promise<UploadFile> => ({
+  bytes: await sharp(displayPath).jpeg({ quality: 90 }).toBuffer(),
+  type: "image/jpeg",
+  name: "photo.jpg",
+});
+
+async function uploadFile(displayPath: string, originalPath: string | null): Promise<UploadFile | null> {
   const type = originalPath ? ORIGINAL_TYPES[path.extname(originalPath).toLowerCase()] : undefined;
   if (originalPath && type) {
     try {
@@ -221,7 +228,37 @@ async function uploadFile(displayPath: string, originalPath: string | null) {
       // A drive that isn't connected, or an unreadable file: use the library copy.
     }
   }
-  return { bytes: await sharp(displayPath).jpeg({ quality: 90 }).toBuffer(), type: "image/jpeg", name: "photo.jpg" };
+  return null;
+}
+
+async function postPhoto(jwt: string, observationId: string, file: UploadFile, deps?: NetDeps): Promise<void> {
+  const form = new FormData();
+  form.append("observation_photo[observation_id]", observationId);
+  form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+  const res = await politeFetch(
+    `${INAT_API}/observation_photos`,
+    // Two minutes, plus the file's time at a slow 50 KB/s.
+    {
+      method: "POST",
+      headers: { Authorization: jwt },
+      body: form,
+      creates: true,
+      timeoutMs: 2 * 60_000 + Math.ceil(file.bytes.length / 50),
+    },
+    deps,
+  );
+  if (!res.ok)
+    throw new InatHttpError(
+      `iNaturalist observation photo upload failed: ${res.status} ${await bodyText(res)}`,
+      res.status,
+    );
+}
+
+async function observationPhotoCount(jwt: string, observationId: string, deps?: NetDeps): Promise<number> {
+  const res = await politeFetch(`${INAT_API}/observations/${observationId}`, { headers: { Authorization: jwt } }, deps);
+  if (!res.ok) throw new InatHttpError(`iNaturalist observation lookup failed: ${res.status}`, res.status);
+  const data = (await res.json()) as { results?: Array<{ photos?: unknown[] }> };
+  return data.results?.[0]?.photos?.length ?? 0;
 }
 
 export async function addObservationPhoto(
@@ -231,21 +268,18 @@ export async function addObservationPhoto(
   originalPath: string | null = null,
   deps?: NetDeps,
 ): Promise<void> {
-  const file = await uploadFile(displayPath, originalPath);
-  const form = new FormData();
-  form.append("observation_photo[observation_id]", observationId);
-  form.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
-  const res = await politeFetch(
-    `${INAT_API}/observation_photos`,
-    // Photo upload: longer than the plain API calls.
-    { method: "POST", headers: { Authorization: jwt }, body: form, creates: true, timeoutMs: 2 * 60_000 },
-    deps,
-  );
-  if (!res.ok)
-    throw new InatHttpError(
-      `iNaturalist observation photo upload failed: ${res.status} ${await bodyText(res)}`,
-      res.status,
-    );
+  const original = await uploadFile(displayPath, originalPath);
+  if (!original) return postPhoto(jwt, observationId, await libraryCopy(displayPath), deps);
+  const before = await observationPhotoCount(jwt, observationId, deps);
+  try {
+    await postPhoto(jwt, observationId, original, deps);
+  } catch (err) {
+    if ((err as Error).name !== "TimeoutError") throw err;
+    // The original may have landed just as time ran out: send the smaller copy only if it didn't.
+    await (deps?.sleep ?? wait)(5000);
+    if ((await observationPhotoCount(jwt, observationId, deps)) > before) return;
+    await postPhoto(jwt, observationId, await libraryCopy(displayPath), deps);
+  }
 }
 
 export interface RemoteObservationLocation {

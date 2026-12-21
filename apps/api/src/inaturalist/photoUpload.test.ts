@@ -99,4 +99,49 @@ describe("addObservationPhoto", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  describe("when the original times out", () => {
+    const run = async (photosAfter: number) => {
+      const dir = await mkdtemp(path.join(tmpdir(), "inat-upload-"));
+      try {
+        const display = path.join(dir, "display.webp");
+        const original = path.join(dir, "IMG_0002.jpg");
+        await sharp({ create: { width: 20, height: 10, channels: 3, background: "#4d6b4a" } })
+          .webp()
+          .toFile(display);
+        await sharp({ create: { width: 400, height: 300, channels: 3, background: "#4d6b4a" } })
+          .jpeg()
+          .toFile(original);
+        const counts = [1, photosAfter];
+        const posted: string[] = [];
+        const timeout = vi.spyOn(AbortSignal, "timeout");
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async (_url: string, init: { method?: string; body?: FormData }) => {
+            if (init.method !== "POST") {
+              return Response.json({ results: [{ photos: Array(counts.shift()).fill({}) }] });
+            }
+            posted.push((init.body!.get("file") as File).name);
+            if (posted.length === 1) throw new DOMException("timed out", "TimeoutError");
+            return new Response("{}", { status: 200 });
+          }),
+        );
+        await addObservationPhoto("jwt", "123", display, original, { sleep: async () => {} });
+        // Two minutes plus the file's own time.
+        expect(timeout.mock.calls.some(([ms]) => ms > 2 * 60_000)).toBe(true);
+        timeout.mockRestore();
+        return posted;
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    };
+
+    it("sends the library copy when the original didn't land", async () => {
+      expect(await run(1)).toEqual(["IMG_0002.jpg", "photo.jpg"]);
+    });
+
+    it("sends nothing more when the original landed as time ran out", async () => {
+      expect(await run(2)).toEqual(["IMG_0002.jpg"]);
+    });
+  });
 });
