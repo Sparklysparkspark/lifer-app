@@ -158,7 +158,8 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       const res = await pool.query(
         `SELECT a.id, a.name, a.description, a.cover_layout, a.cover_crop_x, a.cover_crop_y, a.cover_crop_size, a.created_at,
               a.quad_photo_ids, a.quad_crops, a.rules,
-              (SELECT count(*) FROM album_captures ac WHERE ac.album_id = a.id) AS capture_count,
+              (SELECT count(*) FROM album_captures ac JOIN captures c ON c.id = ac.capture_id
+                WHERE ac.album_id = a.id) AS capture_count,
               -- cover_p resolves NULL when cover_photo_id's own capture has been trashed (see
               -- the /albums/:id route's own comment on this trap), falls back to the album's
               -- own most-recently-added photo via "fallback", same default an unset cover uses.
@@ -784,8 +785,11 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
+      // A cover whose photo is trashed isn't shown, so it counts as unset.
       const albumRes = await pool.query<{ cover_photo_id: string | null }>(
-        `SELECT cover_photo_id FROM albums WHERE id = $1 AND user_id = $2`,
+        `SELECT p.id AS cover_photo_id FROM albums a
+           LEFT JOIN photos p ON p.id = a.cover_photo_id AND EXISTS (SELECT 1 FROM captures c WHERE c.id = p.capture_id)
+          WHERE a.id = $1 AND a.user_id = $2`,
         [request.params.id, userId],
       );
       if (albumRes.rows.length === 0) return reply.code(404).send({ error: "Album not found" });

@@ -264,7 +264,14 @@ describe.skipIf(!url)("album routes input validation", () => {
       expect(detail.statusCode).toBe(200);
       expect(detail.json()).toMatchObject({ coverPhotoId: null, coverPicked: false, coverCropX: null, items: [] });
       const { albums } = (await call("GET", "/api/albums")).json();
-      expect(albums.find((a: { id: string }) => a.id === albumId)).toMatchObject({ coverPhotoId: null });
+      expect(albums.find((a: { id: string }) => a.id === albumId)).toMatchObject({
+        coverPhotoId: null,
+        captureCount: 0,
+      });
+      // Nothing is shown to crop, so cropping asks for a cover first.
+      expect((await call("PATCH", `/api/albums/${albumId}/cover-crop`, { x: 10, y: 10, size: 50 })).statusCode).toBe(
+        400,
+      );
     } finally {
       await db.query(`UPDATE captures_all SET deleted_at = NULL WHERE id = $1`, [captureId]);
     }

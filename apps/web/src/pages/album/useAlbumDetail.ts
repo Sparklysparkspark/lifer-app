@@ -169,6 +169,10 @@ export function useAlbumDetail(id: string | undefined, view: AlbumView) {
 
   async function saveCoverCrop(crop: Crop) {
     if (!id) return;
+    // An automatic cover has no stored photo to crop, so pin the one shown first; the pin clears
+    // any crop, so it goes before the crop.
+    if (album && !album.coverPicked && album.coverPhotoId)
+      await api.patch(apiPath("/albums/{id}", { id }), { coverPhotoId: album.coverPhotoId });
     await api.patch(apiPath("/albums/{id}/cover-crop", { id }), crop);
     load();
   }
