@@ -149,8 +149,9 @@ describe("MetadataSettings", () => {
   it("tries another photo for the preview", async () => {
     renderIt(<MetadataSettings />);
     // Enabled once the first preview is in, so it never picks the photo already shown.
-    await screen.findByText("Preview on IMG_4411:");
-    fireEvent.click(screen.getByRole("button", { name: "Try another photo" }));
+    const another = (await screen.findByRole("button", { name: "Try another photo" })) as HTMLButtonElement;
+    await waitFor(() => expect(another.disabled).toBe(false));
+    fireEvent.click(another);
     await waitFor(() => expect(get).toHaveBeenCalledWith("/settings/metadata-preview?captureId=c2&multiSpecies=all"));
   });
 

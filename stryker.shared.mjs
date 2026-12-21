@@ -14,11 +14,13 @@ export function strykerConfig({ name, mutate, integration = false }) {
   return {
     testRunner: "vitest",
     plugins: ["@stryker-mutator/vitest-runner"],
-    vitest: { related: true },
+    // Processes, as vitest runs them: onnxruntime and sharp abort when loaded in worker threads.
+    vitest: { related: true, pool: "forks" },
     // Only the tests that cover a mutant run against it.
     coverageAnalysis: "perTest",
     mutate,
-    ...(integration ? { concurrency: 1 } : {}),
+    // The API's first, unmutated pass over its integration tests takes about seven minutes.
+    ...(integration ? { concurrency: 1, dryRunTimeoutMinutes: 15 } : {}),
     // Integration tests start Fastify, sharp and Postgres connections, so a mutant gets longer.
     timeoutMS: integration ? 30_000 : 10_000,
     reporters: ["clear-text", "progress", "html", "json"],
