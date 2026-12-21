@@ -246,4 +246,22 @@ describe.skipIf(!url)("linking any photo as a version", () => {
     await photosApp.close();
     rmSync(dir, { recursive: true, force: true });
   });
+
+  it("leaves a version in the Trash out of its photo, and won't show or promote it", async () => {
+    await call("POST", `/api/captures/${ids.print}/versions/link`, { groupCaptureId: ids.moose });
+    await db.query(`UPDATE captures_all SET deleted_at = now() WHERE id = $1`, [ids.print]);
+    const links = `SELECT capture_id, group_capture_id, state FROM capture_versions WHERE user_id = $1 ORDER BY capture_id`;
+    const before = (await db.query(links, [USER])).rows;
+
+    const group = (await call("GET", `/api/captures/${ids.moose}/versions`)).json();
+    expect(group.files.map((f: { captureId: string }) => f.captureId)).not.toContain(ids.print);
+    expect((await call("GET", "/api/captures/version-counts")).json().counts).not.toHaveProperty(ids.moose);
+    const show = await call("POST", `/api/captures/${ids.moose}/versions/show`, { captureId: ids.print });
+    expect(show.statusCode).toBe(404);
+    expect((await call("POST", `/api/captures/${ids.print}/versions/promote`)).statusCode).toBe(404);
+    expect((await db.query(links, [USER])).rows).toEqual(before);
+
+    await db.query(`UPDATE captures_all SET deleted_at = NULL WHERE id = $1`, [ids.print]);
+    await call("POST", `/api/captures/${ids.print}/versions/split`);
+  });
 });

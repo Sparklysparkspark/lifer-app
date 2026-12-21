@@ -296,7 +296,7 @@ export async function splitVersionTx(
 /** Runs `fn` in a transaction, then the after-commit bookkeeping hiding and unhiding needs. */
 /** Makes a linked version its photo's main file: the other versions move under it and the old
  *  main file becomes one of them. Used before the old main file goes to Trash, so the versions
- *  kept don't go with it. False when `captureId` isn't a linked version of the user's. */
+ *  kept don't go with it. False, changing nothing, when `captureId` isn't a live linked version of the user's. */
 export async function promoteVersionTx(
   client: PoolClient,
   userId: string,
@@ -304,8 +304,10 @@ export async function promoteVersionTx(
   after: { covers: HiddenCover[]; recrop: string[]; species: Set<string> },
 ): Promise<boolean> {
   const res = await client.query<{ group_capture_id: string; evidence: VersionEvidence }>(
-    `SELECT group_capture_id, evidence FROM capture_versions
-     WHERE capture_id = $1 AND user_id = $2 AND state = 'linked' FOR UPDATE`,
+    `SELECT cv.group_capture_id, cv.evidence FROM capture_versions cv
+     JOIN captures_all v ON v.id = cv.capture_id AND v.deleted_at IS NULL
+     JOIN captures_all g ON g.id = cv.group_capture_id AND g.deleted_at IS NULL
+     WHERE cv.capture_id = $1 AND cv.user_id = $2 AND cv.state = 'linked' FOR UPDATE OF cv`,
     [captureId, userId],
   );
   const row = res.rows[0];

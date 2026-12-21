@@ -193,7 +193,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
                 o.file_size, cv.evidence, COALESCE(cv.displayed, false) AS displayed, m.capture_id = $1 AS is_group
          FROM (SELECT $1::uuid AS capture_id
                UNION SELECT capture_id FROM capture_versions WHERE group_capture_id = $1 AND state = 'linked') m
-         JOIN captures_all c ON c.id = m.capture_id
+         JOIN captures_all c ON c.id = m.capture_id AND c.deleted_at IS NULL
          JOIN originals o ON o.capture_id = m.capture_id
          LEFT JOIN capture_versions cv ON cv.capture_id = m.capture_id AND cv.state = 'linked'
          ORDER BY CASE o.role WHEN 'original' THEN 0 WHEN 'edit' THEN 1 ELSE 2 END, o.ref`,
@@ -358,7 +358,8 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       if (!groupId) return reply.code(404).send({ error: "Capture not found" });
       const target = request.body.captureId;
       const member = await pool.query(
-        `SELECT 1 FROM capture_versions WHERE capture_id = $1 AND group_capture_id = $2 AND state = 'linked'`,
+        `SELECT 1 FROM capture_versions cv JOIN captures_all c ON c.id = cv.capture_id AND c.deleted_at IS NULL
+         WHERE cv.capture_id = $1 AND cv.group_capture_id = $2 AND cv.state = 'linked'`,
         [target, groupId],
       );
       if (target !== groupId && !member.rowCount) return reply.code(404).send({ error: "Version not found" });
@@ -496,7 +497,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
         `SELECT cv.group_capture_id,
                 (count(*) FILTER (WHERE ${NOT_RAW_ONLY("cv.capture_id")})
                   + CASE WHEN ${NOT_RAW_ONLY("cv.group_capture_id")} THEN 1 ELSE 0 END)::int AS n
-         FROM capture_versions cv
+         FROM capture_versions cv JOIN captures_all c ON c.id = cv.capture_id AND c.deleted_at IS NULL
          WHERE cv.user_id = $1 AND cv.state = 'linked' GROUP BY cv.group_capture_id`,
         [request.user!.id],
       );
