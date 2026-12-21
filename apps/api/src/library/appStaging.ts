@@ -1,7 +1,7 @@
 // Folders a connected app asks Lifer to import are copied here first (Lifer's own data folder, never
 // the library), then filed by species. Whatever no photo still needs is cleared away afterwards.
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rmdir, stat } from "node:fs/promises";
+import { mkdir, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { APP_DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";
@@ -9,7 +9,7 @@ import { libraryFolderStatus } from "@lifer/core/lib/libraryFolder.js";
 import { log } from "@lifer/core/lib/log.js";
 import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
-import { createSidecarFile, moveToSystemTrash, pruneEmptyFolders, removeOriginal } from "../lib/originalsWrite.js";
+import { moveToSystemTrash, pruneEmptyFolders, removeOriginal } from "../lib/originalsWrite.js";
 import { libraryMoving } from "../settings/storageMove.js";
 import { computeContentHash } from "../uploads/fileFingerprint.js";
 import { walkFiles } from "./walkFiles.js";
@@ -18,8 +18,6 @@ export const APP_IMPORTS_DIR = path.join(APP_DATA_DIR, "app-imports");
 // Where app imports were staged before, inside the library.
 const LEGACY_DIR = () => path.join(ORIGINALS_DIR, "Imported by apps");
 const LEGACY_DONE = "legacy_app_imports_tidied";
-// The app's folder a staging folder was copied from, so a staged file is deleted only while the app still has it.
-const SOURCE_FILE = ".lifer-source";
 const DAY_MS = 24 * 60 * 60_000;
 
 // Staging folders an import is still filing from.
@@ -30,7 +28,6 @@ export async function stageFolderFor(source: string): Promise<string> {
   const staged = path.join(APP_IMPORTS_DIR, `${path.basename(source)} ${Date.now()}`);
   inUse.add(staged);
   await mkdir(staged, { recursive: true });
-  await createSidecarFile(path.join(staged, SOURCE_FILE), source);
   return staged;
 }
 
@@ -50,6 +47,7 @@ const stemOf = (file: string) => {
   const name = path.basename(file);
   return name.indexOf(".") > 0 ? name.slice(0, name.indexOf(".")) : name;
 };
+const isSidecar = (file: string) => path.extname(file).toLowerCase() === ".xmp";
 
 /** Lifer has these bytes as a photo outside `dir` that isn't in its Trash. */
 async function inLibraryElsewhere(file: string, dir: string): Promise<boolean> {
@@ -61,46 +59,51 @@ async function inLibraryElsewhere(file: string, dir: string): Promise<boolean> {
   return res.rows.length > 0;
 }
 
-/** Deletes the staged copies in `root` nothing still needs, then the emptied folders. A copy goes
- *  only while the app's folder still has the same file or Lifer has its bytes; with `sweepAfterMs`,
- *  leftovers that old go too, the unproven ones to the system Trash. */
-export async function tidyStaging(root: string, sweepAfterMs: number | null = null): Promise<void> {
+/** Deletes the staged copies in `root` nothing still needs, then the emptied folders. A photo goes
+ *  only when Lifer has its bytes or the import left it out on purpose (`skipped`); a sidecar once
+ *  its photo is gone; dotfiles, which no import reads. Anything else stays. With `minAgeMs`, only
+ *  files that old. */
+export async function tidyStaging(root: string, skipped: string[] = [], minAgeMs = 0): Promise<void> {
   if (!isAppStaging(root) || inUse.has(root) || !existsSync(root)) return;
-  const source = await readFile(path.join(root, SOURCE_FILE), "utf8").catch(() => null);
   const claimed = await claimedStems(root);
-  const unproven: string[] = [];
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    const file = path.join(entry.parentPath, entry.name);
-    if (!entry.isFile() || file === path.join(root, SOURCE_FILE) || claimed.has(stemOf(file))) continue;
-    const st = await stat(file).catch(() => null);
-    if (!st || (sweepAfterMs != null && Date.now() - st.ctimeMs < sweepAfterMs)) continue;
-    const app = source ? await stat(path.join(source, path.relative(root, file))).catch(() => null) : null;
-    if ((app?.isFile() && app.size === st.size) || (await inLibraryElsewhere(file, root))) await removeOriginal(file);
-    else if (sweepAfterMs != null) unproven.push(file);
+  const left = new Set(skipped.map(stemOf));
+  const files = (await readdir(root, { recursive: true, withFileTypes: true }))
+    .filter((e) => e.isFile())
+    .map((e) => path.join(e.parentPath, e.name))
+    .filter((f) => !claimed.has(stemOf(f)));
+  const old = async (f: string) => {
+    const st = await stat(f).catch(() => null);
+    return !!st && Date.now() - st.ctimeMs >= minAgeMs;
+  };
+  // Photos first, so a sidecar sees whether its photo is still here.
+  for (const file of files.filter((f) => !isSidecar(f)))
+    if (
+      (await old(file)) &&
+      (path.basename(file).startsWith(".") || left.has(stemOf(file)) || (await inLibraryElsewhere(file, root)))
+    )
+      await removeOriginal(file);
+  for (const file of files.filter(isSidecar)) {
+    const photoHere = (await readdir(path.dirname(file)).catch(() => [] as string[])).some(
+      (n) => !isSidecar(n) && stemOf(n) === stemOf(file),
+    );
+    if (!photoHere && (await old(file))) await removeOriginal(file);
   }
-  if (unproven.length) {
-    log.warn({ files: unproven.slice(0, 20) }, `[app-imports] ${unproven.length} leftover file(s) went to the Trash`);
-    await moveToSystemTrash(unproven);
-  }
-  // The source note goes last, once nothing else is left.
-  const left = await pruneEmptyFolders(root);
-  if (left.length === 1 && left[0] === path.join(root, SOURCE_FILE)) {
-    await removeOriginal(left[0]);
-    await rmdir(root).catch(() => {});
-  }
+  await pruneEmptyFolders(root);
 }
 
 /** Lets the staging folder go and tidies it. Never throws. */
-export async function releaseStaging(staged: string): Promise<void> {
+export async function releaseStaging(staged: string, skipped: string[] = []): Promise<void> {
   inUse.delete(staged);
-  await tidyStaging(staged).catch((err: unknown) => log.warn({ err }, "[app-imports] Couldn't tidy a staging folder"));
+  await tidyStaging(staged, skipped).catch((err: unknown) =>
+    log.warn({ err }, "[app-imports] Couldn't tidy a staging folder"),
+  );
 }
 
-/** Every staging folder no import is using: leftovers a day old go. */
+/** Every staging folder no import is using, for leftovers a day old (a run cut short by a quit). */
 export async function sweepAppImports(maxAgeMs = DAY_MS): Promise<void> {
   for (const name of await readdir(APP_IMPORTS_DIR).catch(() => [] as string[])) {
     const root = path.join(APP_IMPORTS_DIR, name);
-    if ((await stat(root).catch(() => null))?.isDirectory()) await tidyStaging(root, maxAgeMs);
+    if ((await stat(root).catch(() => null))?.isDirectory()) await tidyStaging(root, [], maxAgeMs);
   }
 }
 

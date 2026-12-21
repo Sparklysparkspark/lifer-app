@@ -19994,6 +19994,7 @@ export interface paths {
                   commonName: string | null;
                   exact: boolean;
                 } | null;
+                error: string | null;
               }[];
               leftOut: {
                 notWildlife: number;

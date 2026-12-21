@@ -61,6 +61,8 @@ export async function noteOutcome(
   outcome: JpegOutcome,
   ctx: ImportContext,
   versions: Versions,
+  /** Why it couldn't be brought in, for a staged photo whose import failed. */
+  error: string | null = null,
 ): Promise<void> {
   if (outcome.status === "ignored") return;
   if (outcome.status !== "ambiguous" && outcome.status !== "unrecognized" && outcome.status !== "not-wildlife") {
@@ -71,15 +73,15 @@ export async function noteOutcome(
   await pool.query(
     `INSERT INTO set_aside_files (user_id, path, root, volume_id, volume_relative_path, volume_walk, content_hash,
        status, scientific_names, keywords, organize, foreign_folder, cull_option, matcher_version, catalog_version,
-       looks_like, wildlife_checked)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       looks_like, wildlife_checked, error)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      ON CONFLICT (user_id, path) DO UPDATE SET
        root = EXCLUDED.root, volume_id = EXCLUDED.volume_id, volume_relative_path = EXCLUDED.volume_relative_path,
        volume_walk = EXCLUDED.volume_walk, status = EXCLUDED.status, scientific_names = EXCLUDED.scientific_names,
        keywords = EXCLUDED.keywords, organize = EXCLUDED.organize, foreign_folder = EXCLUDED.foreign_folder,
        cull_option = EXCLUDED.cull_option, matcher_version = EXCLUDED.matcher_version,
        catalog_version = EXCLUDED.catalog_version, last_tried_at = now(), looks_like = EXCLUDED.looks_like,
-       wildlife_checked = EXCLUDED.wildlife_checked,
+       wildlife_checked = EXCLUDED.wildlife_checked, error = EXCLUDED.error,
        -- A guess about other bytes (the file was edited since) no longer applies.
        suggestion = CASE WHEN set_aside_files.content_hash = EXCLUDED.content_hash THEN set_aside_files.suggestion END,
        content_hash = EXCLUDED.content_hash`,
@@ -101,6 +103,7 @@ export async function noteOutcome(
       versions.catalog,
       outcome.status === "not-wildlife" ? outcome.looksLike : null,
       outcome.status === "unrecognized" && !!outcome.wildlifeChecked,
+      error,
     ],
   );
 }
@@ -391,6 +394,7 @@ const SetAsideFile = Type.Object({
     { description: "The species it could be, when several matched" },
   ),
   suggestion: Nullable(Suggestion),
+  error: Nullable(Type.String({ description: "Why its import failed, when it did" })),
 });
 
 const PAGE = 50;
@@ -600,8 +604,9 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         keywords: string[];
         scientific_names: string[];
         suggestion: Static<typeof Suggestion> | null;
+        error: string | null;
       }>(
-        `SELECT id, path, content_hash, status, looks_like, keywords, scientific_names, suggestion FROM set_aside_files f
+        `SELECT id, path, content_hash, status, looks_like, keywords, scientific_names, suggestion, error FROM set_aside_files f
           WHERE ${matching} ORDER BY path LIMIT ${PAGE} OFFSET $4`,
         [userId, STATUSES[kind], q, request.query.offset ?? 0],
       );
@@ -643,6 +648,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             .filter((s) => f.scientific_names.includes(s.scientific_name))
             .map((s) => ({ id: s.id, scientificName: s.scientific_name, commonName: s.common_name })),
           suggestion: f.suggestion,
+          error: f.error,
         })),
       };
     },

@@ -23,7 +23,8 @@ import { captureShowing, storeSubjectCount } from "../species/detectAndCrop.js";
 import { storeCaptureFrame } from "../species/frames.js";
 import type { CaptureTime } from "./exif.js";
 import { stripForbiddenNameChars } from "./speciesFolderName.js";
-import { speciesFolder } from "./managedFolders.js";
+import { LOCAL_HOLD_DIR, speciesFolder, type PendingTransfer } from "./managedFolders.js";
+import { libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
 import { keepsOriginalName } from "@lifer/shared";
 import { log } from "@lifer/core/lib/log.js";
 import { getFileNameTemplate } from "../settings/metadataSettings.js";
@@ -191,7 +192,8 @@ export function queueCaptureVectors(
 
 /** Reimport's "organize": files a recovered original into its species' RAW or Adjusted folder in
  *  the main library (ORIGINALS_DIR), wherever it was found. A file Lifer doesn't manage
- *  (managed=false) is never moved. Returns the new path, or the old one when nothing moved. A
+ *  (managed=false) is never moved. Returns the new path (the old one when nothing moved) and the
+ *  move owed to the library when its drive is unplugged and the file waits on this computer. A
  *  species change moves a file within its own folder instead (managedFolders.ts). */
 export async function fileIntoMainLibrary(
   currentRef: string,
@@ -202,9 +204,15 @@ export async function fileIntoMainLibrary(
   takenAt: Date | null,
   /** The file's own wall-clock capture time when known (see originalsFolder). */
   takenAtWallClock: string | null = null,
-): Promise<string> {
-  if (!managed || !existsSync(currentRef)) return currentRef;
-  const folder = await speciesFolder(userId, speciesId, ORIGINALS_DIR, {
+): Promise<{ ref: string; transfers: PendingTransfer[] }> {
+  if (!managed || !existsSync(currentRef)) return { ref: currentRef, transfers: [] };
+  // As filingTarget holds a new file: on this computer, moved in by the filing queue once it's back.
+  const filingKind = kind === "raw" ? "raw" : "edit";
+  const held = libraryUnplugged();
+  const transfers: PendingTransfer[] = held
+    ? [{ action: "move", volumeId: null, folder: ORIGINALS_DIR, kind: filingKind }]
+    : [];
+  const folder = await speciesFolder(userId, speciesId, held ? path.join(LOCAL_HOLD_DIR, filingKind) : ORIGINALS_DIR, {
     subfolder: kind === "raw" ? "RAW" : "Adjusted",
     takenAt,
     wallClock: takenAtWallClock,
@@ -212,12 +220,12 @@ export async function fileIntoMainLibrary(
   });
   const sourceDir = path.dirname(currentRef);
   // Already filed in the right folder: moving it would only rename it to "-2".
-  if (path.resolve(sourceDir) === path.resolve(folder)) return currentRef;
+  if (path.resolve(sourceDir) === path.resolve(folder)) return { ref: currentRef, transfers: [] };
   const dest = await moveToFolder(currentRef, folder);
   // Removes the emptied RAW/Adjusted folder and then the species folder, never the shared
   // taxon, year and location folders above them. Best effort.
   await removeEmptyDirsUpward(sourceDir, path.dirname(path.dirname(sourceDir))).catch(() => {});
-  return dest;
+  return { ref: dest, transfers };
 }
 
 // Every file generateDerivatives can write for a photo, so a failed import removes a partial set.

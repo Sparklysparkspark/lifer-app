@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Folder imports for connected apps, through the desktop gate as the app runs it.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os, { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -129,6 +129,18 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
       expect([res.statusCode, res.json()]).toEqual([409, { error: "Wait for the library move to finish." }]);
     } finally {
       runningJobNames.delete("storage-move");
+    }
+  });
+
+  it("refuses a copy while the library folder is missing and isn't a drive it has seen", async () => {
+    const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
+    writeLocalSettings({ librarySeen: undefined });
+    renameSync(dataDir, `${dataDir}-off`);
+    try {
+      const res = await post({ path: path.join(outside, "empty"), mode: "copy" });
+      expect(res.statusCode).toBe(503);
+    } finally {
+      renameSync(`${dataDir}-off`, dataDir);
     }
   });
 

@@ -15,6 +15,7 @@ import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { ACCEPTED_PHOTO_EXTENSIONS, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { walkFiles } from "./walkFiles.js";
+import { computeContentHash } from "../uploads/fileFingerprint.js";
 import { releaseStaging, stageFolderFor } from "./appStaging.js";
 import {
   listManagedFiles,
@@ -174,6 +175,8 @@ function setPaused(paused: boolean): void {
 export interface AppImport {
   keyId: string | null;
   filed: { relativePath: string; captureId: string }[];
+  /** Files it left out on purpose (culling rejects, ignored photos): their staged copies can go. */
+  skipped: string[];
 }
 // The current scan's, when a connected app started it.
 let appImport: AppImport | null = null;
@@ -326,6 +329,16 @@ async function runReimportJob(
     // Files it can't settle are kept, to be tried again when matching improves (setAside.ts).
     const versions = await currentVersions();
     const importCtx = (root: number) => ({ root: roots[root].dir, volumeContext, organize, foreign, cullOption });
+    // A staged photo an app import couldn't bring in waits on Review with the reason, tried again soon.
+    const keepFailed = async (root: number, file: string, err: unknown) => {
+      if (!app) return;
+      const contentHash = await computeContentHash(file).catch(() => null);
+      if (!contentHash) return;
+      const outcome = { status: "unrecognized" as const, candidates: [], contentHash };
+      await noteOutcome(userId, file, outcome, importCtx(root), { ...versions, matcher: 0 }, describeError(err)).catch(
+        (e: unknown) => log.warn({ err: e, file }, "[set-aside] Couldn't keep track of a photo that failed"),
+      );
+    };
 
     // One photo as its own capture, counted with the photos: every edited file, and a RAW with none.
     const importPhoto = async (
@@ -357,6 +370,7 @@ async function runReimportJob(
           await markImportedByKey(outcome.captureId, app.keyId).catch((err: unknown) =>
             log.warn({ err, captureId: outcome.captureId }, "Couldn't record which key imported this capture"),
           );
+        if (app && (outcome.status === "rejected" || outcome.status === "ignored")) app.skipped.push(absolutePath);
         if (outcome.status === "recovered") folder.added++;
         else if (outcome.status === "already-known") folder.alreadyKnown++;
         else if (outcome.status === "not-wildlife") folder.leftOut++;
@@ -389,6 +403,7 @@ async function runReimportJob(
         }
       } catch (err) {
         if (await gone(root)) return;
+        await keepFailed(root, absolutePath, err);
         job.unmatched.push({
           relativePath: `${relativePath} (error: ${(err as Error).message})`,
           contentHash: null,
@@ -462,8 +477,10 @@ async function runReimportJob(
           job.unmatched.push({ relativePath, contentHash: outcome.contentHash, scientificNames: null });
         } else if (hasEditedCopy(absolutePath)) job.rawsUnmatched++;
         else await importPhoto(root, absolutePath, relativePath, undefined, outcome);
-      } catch {
-        if (!(await gone(root))) job.rawsUnmatched++;
+      } catch (err) {
+        if (await gone(root)) return;
+        await keepFailed(root, absolutePath, err);
+        job.rawsUnmatched++;
       } finally {
         job.processedRaws++;
         ctx.update({ processed: job.processedRaws });
@@ -864,7 +881,7 @@ export function startFolderImport(
   copy: boolean,
   keyId: string | null,
 ): AppImport | null {
-  const app: AppImport = { keyId, filed: [] };
+  const app: AppImport = { keyId, filed: [], skipped: [] };
   if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
   const started = reimportJob.start(async (ctx) => {
     // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
@@ -906,7 +923,7 @@ export function startFolderImport(
       return await runReimportJob(ctx, userId, [staged], null, true, true, "skip", app);
     } finally {
       // Copies Lifer already had and skipped ones go; set-aside photos wait in staging for Review.
-      await releaseStaging(staged);
+      await releaseStaging(staged, app.skipped);
     }
   }, freshExtra());
   if (!started) return null;

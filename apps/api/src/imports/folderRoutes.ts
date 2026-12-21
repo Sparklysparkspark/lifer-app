@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
 import { ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
-import { libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
+import { LibraryFolderUnavailableError, libraryFolderStatus, libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
@@ -131,9 +131,9 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
         isWithin(path.resolve(ORIGINALS_DIR), dir) || (await tagWithRegisteredVolume(userId, dir)).volumeId !== null;
       const mode = request.body.mode === "in-place" && known ? "in-place" : "copy";
       if (libraryMoving()) return reply.code(409).send({ error: "Wait for the library move to finish." });
-      // A copy is filed into the library as it's read, so its drive must be there.
-      if (mode === "copy" && libraryUnplugged())
-        return reply.code(409).send({ error: "Plug in the drive with your photo library first." });
+      // A copy is filed into the library as it's read: an unplugged drive's wait on this computer.
+      const missing = libraryFolderStatus().problems.find((p) => p.folder === "library");
+      if (mode === "copy" && missing && !libraryUnplugged()) throw new LibraryFolderUnavailableError(missing.message);
       const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
       if (!started) return reply.code(409).send({ error: "An import is already running." });
       currentImport = started;

@@ -19589,7 +19589,8 @@
                           "keywords",
                           "matchedTags",
                           "candidates",
-                          "suggestion"
+                          "suggestion",
+                          "error"
                         ],
                         "properties": {
                           "id": { "type": "string", "format": "uuid" },
@@ -19647,6 +19648,12 @@
                                   "exact": { "type": "boolean" }
                                 }
                               },
+                              { "type": "null" }
+                            ]
+                          },
+                          "error": {
+                            "anyOf": [
+                              { "type": "string", "description": "Why its import failed, when it did" },
                               { "type": "null" }
                             ]
                           }

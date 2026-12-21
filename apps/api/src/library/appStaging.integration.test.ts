@@ -1,6 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
-// A connected app's folder is staged in Lifer's data folder, never the library, and what no photo
-// still needs is cleared away; the old staging folder in the library is tidied once.
+// A connected app's folder is staged in Lifer's data folder, never the library, and only what Lifer
+// has or left out on purpose is cleared away; a photo that failed waits on Review. An unplugged
+// library's photos wait on this computer. The old staging folder in the library is tidied once.
 import {
   copyFileSync,
   existsSync,
@@ -25,6 +26,7 @@ const ALPHA = "eeeeeeee-0000-4000-8000-0000000023b1";
 const BETA = "eeeeeeee-0000-4000-8000-0000000023c1";
 const SPECIES = [OWL, ALPHA, BETA];
 const trash = { dir: "" };
+const fake = { failing: true };
 
 vi.mock("../lib/originalsWrite.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/originalsWrite.js")>()),
@@ -32,6 +34,17 @@ vi.mock("../lib/originalsWrite.js", async (importOriginal) => ({
     for (const f of files) renameSync(f, path.join(trash.dir, path.basename(f)));
   },
 }));
+// One photo whose filing fails, as a full or failing disk would.
+vi.mock("../uploads/common.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../uploads/common.js")>();
+  return {
+    ...real,
+    fileIntoMainLibrary: (...args: Parameters<typeof real.fileIntoMainLibrary>) => {
+      if (fake.failing && path.basename(args[0]) === "broken.jpg") throw new Error("The disk said no");
+      return real.fileIntoMainLibrary(...args);
+    },
+  };
+});
 
 describe.skipIf(!url)("app import staging", () => {
   let db: pg.Pool;
@@ -43,21 +56,34 @@ describe.skipIf(!url)("app import staging", () => {
   let routes: typeof import("./routes.js");
   let staging: typeof import("./appStaging.js");
 
-  async function photo(file: string, shade: number, tags: string[]) {
+  async function photo(file: string, shade: number, tags: string[], more: WriteTags = {}) {
     mkdirSync(path.dirname(file), { recursive: true });
     await sharp({ create: { width: 48, height: 32, channels: 3, background: { r: shade, g: 90, b: 60 } } })
       .jpeg()
       .toFile(file);
-    await exiftool.write(file, { "XMP-dc:Subject": tags } as WriteTags, { writeArgs: ["-overwrite_original"] });
+    await exiftool.write(file, { "XMP-dc:Subject": tags, ...more } as WriteTags, {
+      writeArgs: ["-overwrite_original"],
+    });
     return file;
   }
+  const refsOf = async (name: string) =>
+    (
+      await db.query<{ ref: string }>(`SELECT ref FROM originals WHERE user_id = $1 AND ref LIKE $2`, [
+        USER,
+        `%${name}`,
+      ])
+    ).rows.map((r) => r.ref);
   const idle = async () => {
     while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
   };
-  const stagingRoots = () => readdirSync(staging.APP_IMPORTS_DIR).map((n) => path.join(staging.APP_IMPORTS_DIR, n));
+  const stagingRoots = () =>
+    (existsSync(staging.APP_IMPORTS_DIR) ? readdirSync(staging.APP_IMPORTS_DIR) : []).map((n) =>
+      path.join(staging.APP_IMPORTS_DIR, n),
+    );
 
   async function cleanup() {
     await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM filing_queue WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
@@ -76,7 +102,7 @@ describe.skipIf(!url)("app import staging", () => {
     process.env.DATABASE_URL = url;
     process.env.DATA_DIR = library;
     process.env.APP_DATA_DIR = appData;
-    process.env.SINGLE_USER_MODE = "0";
+    process.env.SINGLE_USER_MODE = "1";
     db = new pg.Pool({ connectionString: url });
     exiftool = new ExifTool();
     routes = await import("./routes.js");
@@ -100,6 +126,11 @@ describe.skipIf(!url)("app import staging", () => {
     await photo(path.join(appDir, "Birds", "owl.jpg"), 20, ["Staging Test Owl"]);
     copyFileSync(had, path.join(appDir, "Birds", "had.jpg"));
     writeFileSync(path.join(appDir, "Birds", "had.xmp"), "<x/>");
+    writeFileSync(path.join(appDir, "Birds", "._owl.jpg"), "macOS resource fork");
+    await photo(path.join(appDir, "Birds", "broken.jpg"), 25, ["Staging Test Owl"]);
+    await photo(path.join(appDir, "Rejects", "reject.jpg"), 35, ["Staging Test Owl"], {
+      "XMP-xmp:Rating": -1,
+    } as WriteTags);
     // Tagged with a name two species share: set aside for Review.
     await photo(path.join(appDir, "Unsure", "squirrel.jpg"), 30, ["Staging Test Squirrel"]);
     mkdirSync(path.join(appDir, "Empty", "Deeper"), { recursive: true });
@@ -118,46 +149,97 @@ describe.skipIf(!url)("app import staging", () => {
     rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it("stages in Lifer's data folder and keeps only the photo waiting for Review", async () => {
+  it("stages in Lifer's data folder and keeps only what's waiting on Review", async () => {
     expect(routes.startFolderImport(USER, appDir, true, null)).not.toBeNull();
     await idle();
-    expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, alreadyHad: 1, needReview: 1 });
+    expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, alreadyHad: 1, skipped: 1, needReview: 2 });
 
     expect(existsSync(path.join(library, "Imported by apps"))).toBe(false);
     const [root] = stagingRoots();
     expect(path.basename(root)).toMatch(/^App folder \d+$/);
-    // The duplicate, its sidecar and the empty folders are gone; the set-aside photo stays.
+    // The duplicate and its sidecar, the reject, a resource fork and empty folders are gone; the
+    // set-aside photo and the one that failed stay.
     expect(readdirSync(root, { recursive: true }).sort()).toEqual([
-      ".lifer-source",
+      "Birds",
+      path.join("Birds", "broken.jpg"),
       "Unsure",
       path.join("Unsure", "squirrel.jpg"),
     ]);
+    const failed = await db.query<{ status: string; error: string }>(
+      `SELECT status, error FROM set_aside_files WHERE user_id = $1 AND path LIKE '%broken.jpg'`,
+      [USER],
+    );
+    expect(failed.rows).toEqual([{ status: "unrecognized", error: "The disk said no" }]);
     const owl = await db.query<{ ref: string }>(
       `SELECT o.ref FROM originals o JOIN captures_all c ON c.id = o.capture_id WHERE c.user_id = $1 AND c.species_id = $2 AND o.ref LIKE '%owl.jpg'`,
       [USER, OWL],
     );
     expect(owl.rows[0].ref.startsWith(library + path.sep)).toBe(true);
     // The app's own folder is never touched.
-    expect(readdirSync(path.join(appDir, "Birds")).sort()).toEqual(["had.jpg", "had.xmp", "owl.jpg"]);
+    expect(readdirSync(path.join(appDir, "Birds")).sort()).toEqual([
+      "._owl.jpg",
+      "broken.jpg",
+      "had.jpg",
+      "had.xmp",
+      "owl.jpg",
+    ]);
   }, 60_000);
 
-  it("clears the staged photo once it's imported from Review", async () => {
-    const row = await db.query<{ id: string }>(`SELECT id FROM set_aside_files WHERE user_id = $1`, [USER]);
-    const { importAs } = await import("./setAside.js");
-    expect(await importAs(USER, [row.rows[0].id], ALPHA)).toEqual({ imported: 1, gone: 0 });
+  it("clears a staged photo once it's imported from Review, and files a failed one on the next try", async () => {
+    const [root] = stagingRoots();
+    const row = await db.query<{ id: string }>(
+      `SELECT id FROM set_aside_files WHERE user_id = $1 AND path LIKE '%squirrel.jpg'`,
+      [USER],
+    );
+    const setAside = await import("./setAside.js");
+    expect(await setAside.importAs(USER, [row.rows[0].id], ALPHA)).toEqual({ imported: 1, gone: 0 });
+    expect(readdirSync(root, { recursive: true }).sort()).toEqual(["Birds", path.join("Birds", "broken.jpg")]);
+
+    fake.failing = false;
+    expect(await setAside.retrySetAside()).toEqual({ imported: 1 });
+    expect((await refsOf("broken.jpg"))[0].startsWith(library + path.sep)).toBe(true);
     expect(stagingRoots()).toEqual([]);
   }, 60_000);
 
-  it("sweeps leftovers a day old: to the Trash when the app's copy can't be checked", async () => {
-    const stray = path.join(staging.APP_IMPORTS_DIR, "Cut short 1", "stray.jpg");
-    mkdirSync(path.dirname(stray), { recursive: true });
-    writeFileSync(stray, "half a photo");
+  it("sweeps day-old leftovers only when Lifer has their bytes, never trashing one it doesn't", async () => {
+    const dir = path.join(staging.APP_IMPORTS_DIR, "Cut short 1");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "stray.jpg"), "a photo Lifer never got");
+    copyFileSync((await refsOf("owl.jpg"))[0], path.join(dir, "copy.jpg"));
     await staging.sweepAppImports();
-    expect(existsSync(stray)).toBe(true);
+    expect(readdirSync(dir).sort()).toEqual(["copy.jpg", "stray.jpg"]);
     await staging.sweepAppImports(0);
-    expect(stagingRoots()).toEqual([]);
-    expect(existsSync(path.join(trash.dir, "stray.jpg"))).toBe(true);
+    expect(readdirSync(dir)).toEqual(["stray.jpg"]);
+    expect(readdirSync(trash.dir)).toEqual([]);
+    rmSync(dir, { recursive: true });
   });
+
+  it("holds an app's photos on this computer while a library drive it has seen is unplugged", async () => {
+    const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
+    const { setMountParentCheck } = await import("@lifer/core/lib/libraryFolder.js");
+    const { LOCAL_HOLD_DIR } = await import("../uploads/managedFolders.js");
+    const { processFilingQueue } = await import("../uploads/filingQueue.js");
+    // The folder above the library stands in for where its drive mounted.
+    setMountParentCheck((d) => d === dataDir);
+    writeLocalSettings({ librarySeen: library });
+    const later = path.join(dataDir, "Later");
+    await photo(path.join(later, "heron.jpg"), 50, ["Staging Test Owl"]);
+    renameSync(library, `${library}-off`);
+    try {
+      expect(routes.startFolderImport(USER, later, true, null)).not.toBeNull();
+      await idle();
+      expect(routes.folderImportProgress(USER)).toMatchObject({ imported: 1, needReview: 0 });
+      expect((await refsOf("heron.jpg"))[0].startsWith(LOCAL_HOLD_DIR + path.sep)).toBe(true);
+      expect(existsSync(library)).toBe(false);
+      expect(stagingRoots()).toEqual([]);
+    } finally {
+      renameSync(`${library}-off`, library);
+      setMountParentCheck(null);
+      writeLocalSettings({ librarySeen: undefined });
+    }
+    await processFilingQueue();
+    expect((await refsOf("heron.jpg"))[0].startsWith(library + path.sep)).toBe(true);
+  }, 60_000);
 
   it("tidies the old staging folder in the library once: only copies Lifer has and empty folders", async () => {
     const legacy = path.join(library, "Imported by apps");

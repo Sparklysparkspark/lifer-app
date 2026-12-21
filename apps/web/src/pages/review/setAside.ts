@@ -36,6 +36,7 @@ export function useWhySetAside() {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
   return (f: SetAsideFile): string => {
+    if (f.error) return t("settings.reimport.setAside.whyFailed", { error: f.error });
     if (f.status === "ambiguous" && f.candidates.length > 1)
       return f.matchedTags.length > 0
         ? t("settings.reimport.setAside.whyTagged", { tags: formatList(f.matchedTags), count: f.candidates.length })

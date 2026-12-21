@@ -7,7 +7,8 @@
 import { existsSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { pool } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
+import { queueTransfers } from "../uploads/filingQueue.js";
 import { log } from "@lifer/core/lib/log.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
@@ -194,12 +195,22 @@ async function moveInIfLeftInPlace(
   );
   const row = res.rows[0];
   if (!row || row.managed || !row.species_id || path.resolve(row.ref) !== path.resolve(absolutePath)) return false;
-  const dest = await fileIntoMainLibrary(absolutePath, true, userId, row.species_id, kind, row.taken_at);
+  const { ref: dest, transfers } = await fileIntoMainLibrary(
+    absolutePath,
+    true,
+    userId,
+    row.species_id,
+    kind,
+    row.taken_at,
+  );
   try {
-    await pool.query(
-      `UPDATE originals SET ref = $2, managed = true, volume_id = NULL, volume_relative_path = NULL WHERE id = $1`,
-      [originalId, dest],
-    );
+    await withTransaction(async (client) => {
+      await client.query(
+        `UPDATE originals SET ref = $2, managed = true, volume_id = NULL, volume_relative_path = NULL WHERE id = $1`,
+        [originalId, dest],
+      );
+      await queueTransfers(client, userId, originalId, transfers);
+    });
   } catch (err) {
     await moveBack(dest, absolutePath);
     throw err;
@@ -482,7 +493,7 @@ async function importJpeg(
   const exifFingerprint = await computeExifFingerprint(absolutePath, tags);
   const fileSize = statSync(absolutePath).size;
 
-  const finalPath = organize
+  const { ref: finalPath, transfers } = organize
     ? await fileIntoMainLibrary(
         absolutePath,
         true,
@@ -493,7 +504,7 @@ async function importJpeg(
         // The camera's own year, so the folder doesn't depend on the server's zone.
         captureTimeFromTags(tags)?.wallClock ?? null,
       )
-    : absolutePath;
+    : { ref: absolutePath, transfers: [] };
 
   // ref=finalPath: the file's own path for Lifer's tree, or the organized destination, which is
   // untagged. A foreign folder imported in place stays unmanaged (see recoveredVolumeTag).
@@ -563,6 +574,7 @@ async function importJpeg(
       contentHash,
       fileSize,
       exifFingerprint,
+      transfers,
       ...tag,
     });
 
@@ -701,7 +713,7 @@ async function importRaw(
 
   const exifFingerprint = await computeExifFingerprint(absolutePath, tags);
   const fileSize = statSync(absolutePath).size;
-  const finalPath = organize
+  const { ref: finalPath, transfers } = organize
     ? await fileIntoMainLibrary(
         absolutePath,
         true,
@@ -711,7 +723,7 @@ async function importRaw(
         exif.takenAt,
         captureTimeFromTags(tags)?.wallClock ?? null,
       )
-    : absolutePath;
+    : { ref: absolutePath, transfers: [] };
   try {
     const tag = await recoveredVolumeTag(userId, absolutePath, volumeContext, organize, foreign);
     await insertOriginal(pool, {
@@ -723,6 +735,7 @@ async function importRaw(
       contentHash,
       fileSize,
       exifFingerprint,
+      transfers,
       ...tag,
     });
   } catch (err) {
