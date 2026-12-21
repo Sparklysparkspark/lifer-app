@@ -2,6 +2,7 @@
 // why it was set aside, and which others in its folder were set aside the same way.
 import { useTranslation } from "react-i18next";
 import type { ApiResponse } from "../../api/client";
+import { errorMessage } from "../../lib/errorMessage";
 import { formatList } from "../../lib/format";
 import { useSpeciesName } from "../../lib/speciesName";
 
@@ -36,7 +37,10 @@ export function useWhySetAside() {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
   return (f: SetAsideFile): string => {
-    if (f.error) return t("settings.reimport.setAside.whyFailed", { error: f.error });
+    if (f.error)
+      return t("settings.reimport.setAside.whyFailed", {
+        reason: errorMessage(f.error, t("settings.reimport.setAside.failedReason")),
+      });
     if (f.status === "ambiguous" && f.candidates.length > 1)
       return f.matchedTags.length > 0
         ? t("settings.reimport.setAside.whyTagged", { tags: formatList(f.matchedTags), count: f.candidates.length })

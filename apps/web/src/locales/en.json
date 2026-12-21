@@ -3492,7 +3492,8 @@
         "whyTagged": "Tagged {tags}, which could be {count} species",
         "whyName": "Its name could be {count} species",
         "whyUnknown": "Tagged {tags}, not a species Lifer knows",
-        "whyFailed": "Couldn't be brought in: {error}",
+        "whyFailed": "Couldn't be brought in: {reason}",
+        "failedReason": "Lifer couldn't read it",
         "more": "Show {count, number} more",
         "ignoreAll": "Ignore all {count, number}"
       },
