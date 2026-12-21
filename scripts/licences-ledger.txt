@@ -27,15 +27,13 @@ cargo	autocfg	Apache-2.0 OR MIT
 cargo	base64	MIT OR Apache-2.0
 cargo	bit-set	Apache-2.0 OR MIT
 cargo	bit-vec	Apache-2.0 OR MIT
-cargo	bitflags	MIT OR Apache-2.0 ; MIT/Apache-2.0
+cargo	bitflags	MIT OR Apache-2.0
 cargo	block-buffer	MIT OR Apache-2.0
 cargo	block2	MIT
 cargo	blocking	Apache-2.0 OR MIT
 cargo	brotli	BSD-3-Clause AND MIT
 cargo	brotli-decompressor	BSD-3-Clause/MIT
-cargo	bs58	MIT/Apache-2.0
 cargo	bumpalo	MIT OR Apache-2.0
-cargo	bytemuck	Zlib OR Apache-2.0 OR MIT
 cargo	byteorder	Unlicense OR MIT
 cargo	bytes	MIT
 cargo	cairo-rs	MIT
@@ -51,7 +49,6 @@ cargo	cfg-expr	MIT OR Apache-2.0
 cargo	cfg-if	MIT OR Apache-2.0
 cargo	cfg_aliases	MIT
 cargo	chacha20	MIT OR Apache-2.0
-cargo	chrono	MIT OR Apache-2.0
 cargo	cmov	Apache-2.0 OR MIT
 cargo	combine	MIT
 cargo	concurrent-queue	Apache-2.0 OR MIT
@@ -79,9 +76,6 @@ cargo	darling_core	MIT
 cargo	darling_macro	MIT
 cargo	data-encoding	MIT
 cargo	dbus	Apache-2.0/MIT
-cargo	defmt	MIT OR Apache-2.0
-cargo	defmt-macros	MIT OR Apache-2.0
-cargo	defmt-parser	MIT OR Apache-2.0
 cargo	der-parser	MIT OR Apache-2.0
 cargo	deranged	MIT OR Apache-2.0
 cargo	derive_more	MIT
@@ -174,8 +168,6 @@ cargo	hybrid-array	MIT OR Apache-2.0
 cargo	hyper	MIT
 cargo	hyper-rustls	Apache-2.0 OR ISC OR MIT
 cargo	hyper-util	MIT
-cargo	iana-time-zone	MIT OR Apache-2.0
-cargo	iana-time-zone-haiku	MIT OR Apache-2.0
 cargo	ico	MIT
 cargo	icu_collections	Unicode-3.0
 cargo	icu_locale_core	Unicode-3.0
@@ -196,11 +188,6 @@ cargo	is-wsl	MIT
 cargo	itoa	MIT OR Apache-2.0
 cargo	javascriptcore-rs	MIT
 cargo	javascriptcore-rs-sys	MIT
-cargo	jiff	Unlicense OR MIT
-cargo	jiff-core	Unlicense OR MIT
-cargo	jiff-static	Unlicense OR MIT
-cargo	jiff-tzdb	Unlicense OR MIT
-cargo	jiff-tzdb-platform	Unlicense OR MIT
 cargo	jni	MIT OR Apache-2.0 ; MIT/Apache-2.0
 cargo	jni-macros	MIT OR Apache-2.0
 cargo	jni-sys	MIT OR Apache-2.0
@@ -294,8 +281,6 @@ cargo	pkg-config	MIT OR Apache-2.0
 cargo	plist	MIT
 cargo	png	MIT OR Apache-2.0
 cargo	polling	Apache-2.0 OR MIT
-cargo	portable-atomic	Apache-2.0 OR MIT
-cargo	portable-atomic-util	Apache-2.0 OR MIT
 cargo	postgresql_archive	(Apache-2.0 OR MIT) AND PostgreSQL
 cargo	postgresql_commands	(Apache-2.0 OR MIT) AND PostgreSQL
 cargo	postgresql_embedded	(Apache-2.0 OR MIT) AND PostgreSQL
@@ -317,8 +302,6 @@ cargo	raw-window-handle	MIT OR Apache-2.0 OR Zlib
 cargo	rcgen	MIT OR Apache-2.0
 cargo	redox_syscall	MIT
 cargo	redox_users	MIT
-cargo	ref-cast	MIT OR Apache-2.0
-cargo	ref-cast-impl	MIT OR Apache-2.0
 cargo	regex	MIT OR Apache-2.0
 cargo	regex-automata	MIT OR Apache-2.0
 cargo	regex-lite	MIT OR Apache-2.0
@@ -378,7 +361,6 @@ cargo	smallvec	MIT OR Apache-2.0
 cargo	smappservice-rs	MIT
 cargo	socket-pktinfo	MIT
 cargo	socket2	MIT OR Apache-2.0
-cargo	softbuffer	MIT OR Apache-2.0
 cargo	soup3	MIT
 cargo	soup3-sys	MIT
 cargo	spin	MIT
@@ -1123,7 +1105,6 @@ npm	babel-plugin-polyfill-corejs3	MIT
 npm	babel-plugin-polyfill-regenerator	MIT
 npm	babel-plugin-react-compiler	MIT
 npm	babel-plugin-react-native-web	MIT
-npm	babel-plugin-syntax-hermes-parser	MIT
 npm	babel-plugin-transform-flow-enums	MIT
 npm	babel-preset-current-node-syntax	MIT
 npm	babel-preset-expo	MIT
@@ -1161,6 +1142,7 @@ npm	chai	MIT
 npm	chalk	MIT
 npm	change-case	MIT
 npm	char-regex	MIT
+npm	character-entities	MIT
 npm	chardet	MIT
 npm	ci-info	MIT
 npm	cjs-module-lexer	MIT
