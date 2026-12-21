@@ -19,8 +19,9 @@ export function strykerConfig({ name, mutate, integration = false }) {
     // Only the tests that cover a mutant run against it.
     coverageAnalysis: "perTest",
     mutate,
-    // The API's first, unmutated pass over its integration tests takes about seven minutes.
-    ...(integration ? { concurrency: 1, dryRunTimeoutMinutes: 15 } : {}),
+    // The API's first, unmutated pass over its integration tests takes about seven minutes, and
+    // mutants in module-level code rerun every integration test each, hours in all.
+    ...(integration ? { concurrency: 1, dryRunTimeoutMinutes: 15, ignoreStatic: true } : {}),
     // Integration tests start Fastify, sharp and Postgres connections, so a mutant gets longer.
     timeoutMS: integration ? 30_000 : 10_000,
     reporters: ["clear-text", "progress", "html", "json"],
