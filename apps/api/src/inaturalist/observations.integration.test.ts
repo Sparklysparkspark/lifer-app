@@ -418,4 +418,42 @@ describe.skipIf(!url)("sending captures to iNaturalist", () => {
     const refused = sendFailureOf(new InatHttpError('iNaturalist observation creation failed: 422 {"error"}', 422));
     expect(refused).toEqual({ code: "inat_send_failed", error: expect.not.stringMatching(/422/) });
   });
+
+  it("uploads the original of the version on screen, not the capture it sits on", async () => {
+    const [group, version] = await Promise.all(
+      ["group", "version"].map(async (name) => {
+        const c = await db.query<{ id: string }>(
+          `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, $3) RETURNING id`,
+          [USER, SPECIES_B, `inat-send-version-${name}`],
+        );
+        await db.query(
+          `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+           VALUES ($1, 'jpeg', 'path', $2, false, $2, 1)`,
+          [c.rows[0].id, `/nowhere/${name}.jpg`],
+        );
+        return c.rows[0].id;
+      }),
+    );
+    const p = await db.query<{ id: string }>(
+      `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nowhere/v.webp', '/nowhere/t.webp') RETURNING id`,
+      [group],
+    );
+    await db.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [p.rows[0].id, group]);
+    await db.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [version]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture, displayed)
+       VALUES ($1, $2, $3, 'document_id', 'linked', true, true)`,
+      [version, group, USER],
+    );
+    client.createObservation.mockResolvedValueOnce("9004");
+    client.addObservationPhoto.mockClear();
+    expect((await send([group])).statusCode).toBe(200);
+    expect(client.addObservationPhoto).toHaveBeenCalledWith(
+      "jwt",
+      "9004",
+      "/nowhere/v.webp",
+      "/nowhere/version.jpg",
+      expect.anything(),
+    );
+  });
 });

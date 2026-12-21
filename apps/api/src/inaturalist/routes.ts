@@ -1655,7 +1655,9 @@ async function runSendBatch(
 /** Where this capture's JPEG or PNG original is right now, or null (RAW only, or its drive is away). */
 async function uploadableOriginalPath(captureId: string): Promise<string | null> {
   const res = await pool.query<{ ref: string; volume_id: string | null; volume_relative_path: string | null }>(
-    `SELECT ref, volume_id, volume_relative_path FROM originals WHERE capture_id = $1 AND kind = 'jpeg' LIMIT 1`,
+    `SELECT o.ref, o.volume_id, o.volume_relative_path FROM captures_all c
+     JOIN originals o ON o.capture_id = ${filesCaptureOf("c")} AND o.kind = 'jpeg'
+     WHERE c.id = $1 LIMIT 1`,
     [captureId],
   );
   if (!res.rows[0]) return null;
