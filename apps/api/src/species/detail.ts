@@ -462,16 +462,21 @@ export async function speciesDetailRoutes(fastify: FastifyInstance): Promise<voi
     const userId = request.user!.id;
     await pool.query(
       `INSERT INTO user_species (user_id, species_id, state) VALUES ($1, $2, 'seen')
-       ON CONFLICT (user_id, species_id) DO NOTHING`,
+       ON CONFLICT (user_id, species_id) DO UPDATE SET state = 'seen' WHERE user_species.state IS NULL`,
       [userId, speciesId],
     );
     return { ok: true };
   });
 
+  // A target keeps its row, so unmarking never drops it from the targets.
   app.delete("/species/:id/seen", markOptions, async (request) => {
     const { id: speciesId } = request.params;
     const userId = request.user!.id;
-    await pool.query(`DELETE FROM user_species WHERE user_id = $1 AND species_id = $2 AND state = 'seen'`, [
+    await pool.query(
+      `DELETE FROM user_species WHERE user_id = $1 AND species_id = $2 AND state = 'seen' AND NOT is_target`,
+      [userId, speciesId],
+    );
+    await pool.query(`UPDATE user_species SET state = NULL WHERE user_id = $1 AND species_id = $2 AND state = 'seen'`, [
       userId,
       speciesId,
     ]);
@@ -541,12 +546,19 @@ export async function speciesDetailRoutes(fastify: FastifyInstance): Promise<voi
       `SELECT c.id, c.taken_at, ${takenAtLocal("c")} AS local_at, c.region_id, c.camera_model, c.lens, p.kind, reg.name AS region_name
        FROM captures c LEFT JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN regions reg ON reg.id = c.region_id
-       WHERE c.species_id = $1 AND c.user_id = $2`,
+       WHERE c.user_id = $2
+         -- The same photos as the species' grid, secondary tags included.
+         AND c.id IN (SELECT x.id FROM captures x WHERE x.user_id = $2 AND x.species_id = $1
+                      UNION SELECT cs.capture_id FROM capture_species cs WHERE cs.species_id = $1)`,
       [request.params.id, request.user!.id],
     );
     const encounters = clusterIntoEncounters(res.rows.map((r) => ({ id: r.id, takenAt: r.taken_at })));
     // The camera's clock: the dates are shown as the camera showed them.
-    const takenDates = res.rows.map((r) => r.local_at).filter((t): t is string => t !== null);
+    // A recording isn't a photo, so it never sets the first or last photographed day.
+    const takenDates = res.rows
+      .filter((r) => r.kind !== "audio")
+      .map((r) => r.local_at)
+      .filter((t): t is string => t !== null);
     // Videos are counted apart from photos (kind lives on photos, migration 230).
     const videoCount = res.rows.filter((r) => r.kind === "video").length;
     const audioCount = res.rows.filter((r) => r.kind === "audio").length;
