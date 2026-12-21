@@ -94,6 +94,32 @@ banner.
 - Adding a folder again after its import failed lists its photos.
 - A RAW only joins a same-named photo in its folder when they were taken together.
 - Photos imported later join their Lightroom collection's album.
+- Folders a connected app imports are copied into Lifer's data folder, not your library, and
+  cleared once Lifer has the photos. A photo that couldn't be brought in waits on Review with the
+  reason and is tried again.
+- Restoring a photo from the Trash puts its species back on your life list, and first-seen dates
+  follow your photos when one is trashed, hidden, moved to another species or given a date.
+- Mark as seen works on a target species, and Not seen keeps the target. Sound recordings count
+  as heard, not photographed.
+- A sensitive species tagged as a photo's second species keeps its place private in share links,
+  album exports, Year in Review and the phone app. The phone app no longer gets a photo's location
+  from its full-size copy or a video.
+- Stats By rarity and the Gallery's rarity filter use your own tiers, and count unrated species.
+- Place on a map circle only places the photos that circle counts. Tags added to many photos at
+  once are no longer lost when you then edit one photo's tags.
+- Album exports copy the version a photo shows, album counts leave out trashed and hidden photos,
+  and a smart album's cover can be cropped.
+- iNaturalist and eBird get the version a photo shows. An observation deleted on iNaturalist sends
+  its photos back to To send, a sign-in that stopped working asks you to sign in again, and large
+  photos on a slow connection get time to finish.
+- Moving the library carries trip folders, watched folders and photos imported in place inside it,
+  works on Windows, waits for metadata writes, and stays put when the library's drive is unplugged.
+- Remove all data waits while photos are still on their way to your library. A large library
+  backed up before an update no longer times out.
+- A deleted version of a photo is no longer listed or shown, Delete all versions takes the whole
+  photo, and Trash shows each photo once. Adjust time and trip changes carry a photo's versions.
+- A server checks a trip's folders are ones it may use before scanning, importing or moving them.
+  lifer-admin reset-password offers to remove connected apps' keys too.
 
 ## [0.13.1] - 2026-12-14
 
