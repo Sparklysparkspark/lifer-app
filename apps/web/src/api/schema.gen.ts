@@ -12,7 +12,10 @@ export interface paths {
     /** Albums */
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description true for only the albums photos can be added to, skipping smart albums' live matching */
+          handPicked?: "true" | "false";
+        };
         header?: never;
         path?: never;
         cookie?: never;

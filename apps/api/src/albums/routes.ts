@@ -141,7 +141,19 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
 
   app.get(
     "/albums",
-    { preValidation: requireScope("album.read"), schema: { response: replies(AlbumList) } },
+    {
+      preValidation: requireScope("album.read"),
+      schema: {
+        querystring: Type.Object({
+          handPicked: Type.Optional(
+            Type.Enum(["true", "false"], {
+              description: "true for only the albums photos can be added to, skipping smart albums' live matching",
+            }),
+          ),
+        }),
+        response: replies(AlbumList),
+      },
+    },
     async (request) => {
       const res = await pool.query(
         `SELECT a.id, a.name, a.description, a.cover_layout, a.cover_crop_x, a.cover_crop_y, a.cover_crop_size, a.created_at,
@@ -175,9 +187,9 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
          WHERE ac2.album_id = a.id AND c.current_photo_id IS NOT NULL
          ORDER BY ${AUTO_COVER_ORDER} LIMIT 1
        ) fallback ON true
-       WHERE a.user_id = $1
+       WHERE a.user_id = $1 AND ($2::boolean IS NOT TRUE OR a.rules IS NULL)
        ORDER BY a.created_at DESC`,
-        [request.user!.id],
+        [request.user!.id, request.query.handPicked === "true"],
       );
       // A smart album's count and cover come from its live matches, not album_captures.
       const smartItems = new Map(

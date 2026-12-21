@@ -73,18 +73,15 @@ export default function AddToAlbumModal({
 
   useEffect(() => {
     let cancelled = false;
+    // A smart album's rules choose its photos, so it can't take hand-picked ones; the full list
+    // matches every smart album, so it's only asked for to word the empty state.
     api
-      .get("/albums")
-      .then((res) => {
-        // A smart album's rules choose its photos, so it can't take hand-picked ones.
+      .get(apiPath("/albums", {}, { handPicked: "true" }))
+      .then(async (res) => {
+        const smart = res.albums.length === 0 && (await api.get("/albums")).albums.some((a) => a.rules);
         if (cancelled) return;
-        setAlbums(
-          orderAlbums(
-            res.albums.filter((a) => !a.rules),
-            readRecent(),
-          ),
-        );
-        setHasSmart(res.albums.some((a) => a.rules));
+        setAlbums(orderAlbums(res.albums, readRecent()));
+        setHasSmart(smart);
       })
       .catch(() => {
         if (cancelled) return;

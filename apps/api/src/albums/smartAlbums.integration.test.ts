@@ -203,6 +203,9 @@ describe.skipIf(!url)("smart albums", () => {
     const bird = await addCapture(OWNER, BIRD, 5);
     const mammal = await addCapture(OWNER, MAMMAL, 5);
     const album = (await call("POST", "/api/albums", { name: "Top", rules: { version: 2, query: {} } })).json();
+    // The add-to-album picker's list leaves smart albums out.
+    const handPicked = (await call("GET", "/api/albums?handPicked=true")).json().albums;
+    expect(handPicked.some((a: { id: string }) => a.id === album.id)).toBe(false);
     const cover = async () => {
       const listed = (await call("GET", "/api/albums")).json().albums.find((a: { id: string }) => a.id === album.id);
       const detail = (await call("GET", `/api/albums/${album.id}`)).json();

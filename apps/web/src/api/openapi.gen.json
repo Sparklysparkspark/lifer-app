@@ -26,7 +26,15 @@
         "tags": ["album"],
         "security": [{ "apiKey": [] }],
         "x-required-scope": "album.read",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "handPicked",
+            "in": "query",
+            "required": false,
+            "description": "true for only the albums photos can be added to, skipping smart albums' live matching",
+            "schema": { "enum": ["true", "false"] }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",

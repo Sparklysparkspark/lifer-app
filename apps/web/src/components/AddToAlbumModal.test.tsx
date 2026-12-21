@@ -32,9 +32,20 @@ describe("orderAlbums", () => {
 
 describe("AddToAlbumModal", () => {
   it("doesn't say there are no albums when only smart ones were left out", async () => {
-    get.mockResolvedValue({ albums: [album("s", "2026-01-01", { version: 2, query: {} })] });
+    get.mockImplementation((path: string) =>
+      Promise.resolve({
+        albums: path.includes("handPicked") ? [] : [album("s", "2026-01-01", { version: 2, query: {} })],
+      }),
+    );
     render(<AddToAlbumModal captureIds={["c1"]} onClose={() => {}} />);
     expect(await screen.findByText(/Smart albums choose their own photos/)).toBeTruthy();
+  });
+
+  it("asks only for the albums photos can be added to, without matching smart albums", async () => {
+    get.mockResolvedValue({ albums: [album("a", "2026-01-01")] });
+    render(<AddToAlbumModal captureIds={["c1"]} onClose={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Album a" })).toBeTruthy();
+    expect(get.mock.calls).toEqual([["/albums?handPicked=true"]]);
   });
 
   it("offers a search once there are more than 8 albums", async () => {
