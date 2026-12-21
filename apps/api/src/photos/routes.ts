@@ -597,7 +597,7 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // A full-resolution JPEG for "View full size": the JPEG original as it is, else a render of the
+  // A full-resolution JPEG for "View full size": the JPEG original as it is (a render for a phone), else a render of the
   // other original (or of a RAW's preview) kept for an hour. 404 when there is nothing to render,
   // 409 when its drive isn't connected: the caller keeps showing the display copy.
   app.get(
@@ -627,7 +627,8 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
         }
         const st = original.ref ? await statFile(original.ref) : null;
         if (!original.ref || !st) continue;
-        if (kind === "jpeg" && isJpegPath(original.ref)) {
+        // A phone gets a re-encoded copy: the original carries the full EXIF, GPS included.
+        if (kind === "jpeg" && isJpegPath(original.ref) && !request.deviceKey) {
           return sendOriginalFile(request, reply, original.ref, st, "image/jpeg");
         }
         const made = await fullRender(photoId, original.ref, kind === "raw");
@@ -725,6 +726,10 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
       const previewSt = previewPath ? await statFile(previewPath) : null;
       if (previewPath && previewSt) {
         return sendRangeableFile(request, reply, previewPath, previewSt, "video/mp4");
+      }
+      // A phone never gets the original file, only the preview.
+      if (request.deviceKey) {
+        return reply.code(415).send({ error: "This video has no phone copy yet", code: "unplayable" });
       }
 
       const original = await resolveOriginal(request.params.id, request.user!.id, "video");

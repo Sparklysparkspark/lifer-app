@@ -36,6 +36,7 @@ describe.skipIf(!url)("phone renditions", () => {
   let lostRaw: string;
   let lostBare: string;
   let bigPhoto: string;
+  let videoPhoto: string;
 
   beforeAll(async () => {
     dir = mkdtempSync(path.join(tmpdir(), "lifer-phonerend-"));
@@ -64,6 +65,7 @@ describe.skipIf(!url)("phone renditions", () => {
     writeFileSync(
       path.join(dir, "o.jpg"),
       await sharp({ create: { width: 64, height: 48, channels: 3, background: "#fa0" } })
+        .withExif({ IFD0: { Artist: "Lifer test" } })
         .jpeg()
         .toBuffer(),
     );
@@ -106,6 +108,9 @@ describe.skipIf(!url)("phone renditions", () => {
     lostRaw = await add("pr-7", ["raw", "o.nef"], "gone.webp");
     lostBare = await add("pr-8", null, "gone.webp");
     bigPhoto = await add("pr-9", ["jpeg", "big.jpg"]);
+    writeFileSync(path.join(dir, "v.mp4"), Buffer.alloc(512, 1));
+    videoPhoto = await add("pr-10", ["video", "v.mp4"]);
+    await db.query(`UPDATE photos SET kind = 'video' WHERE id = $1`, [videoPhoto]);
 
     const { photoRoutes } = await import("./routes.js");
     const { desktopRequestGate } = await import("../auth/desktopGate.js");
@@ -159,9 +164,11 @@ describe.skipIf(!url)("phone renditions", () => {
     expect([meta.width, meta.height]).toEqual([2048, 1365]);
   });
 
-  it("streams a JPEG original as it is and renders other originals to JPEG", async () => {
+  it("renders every original to JPEG for a phone, never sending the file with its metadata", async () => {
     const jpeg = await get(`/photos/${jpegPhoto}/full`);
     expect([jpeg.statusCode, jpeg.headers["content-type"]]).toEqual([200, "image/jpeg"]);
+    expect((await sharp(path.join(dir, "o.jpg")).metadata()).exif).toBeDefined();
+    expect((await sharp(jpeg.rawPayload).metadata()).exif).toBeUndefined();
     expect(
       (await get(`/photos/${jpegPhoto}/full`, { ...key, "if-none-match": jpeg.headers.etag as string })).statusCode,
     ).toBe(304);
@@ -170,6 +177,11 @@ describe.skipIf(!url)("phone renditions", () => {
     expect((await sharp(png.rawPayload).metadata()).format).toBe("jpeg");
     const again = await get(`/photos/${pngPhoto}/full`, { ...key, "if-none-match": png.headers.etag as string });
     expect(again.statusCode).toBe(304);
+  });
+
+  it("plays only a video's preview on a phone, never its original", async () => {
+    const res = await get(`/photos/${videoPhoto}/video`);
+    expect([res.statusCode, res.json().code]).toEqual([415, "unplayable"]);
   });
 
   it("answers 404 when there is nothing to render", async () => {
