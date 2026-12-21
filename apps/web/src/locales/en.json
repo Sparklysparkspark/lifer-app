@@ -5097,6 +5097,8 @@
       "open": "Open on eBird",
       "gather": "Gather photos into a folder",
       "gathered": "{count, plural, one {Copied # photo} other {Copied # photos}}",
+      "gatheredAway": "{count, plural, one {# on a drive that isn't connected} other {# on drives that aren't connected}}",
+      "gatheredRawOnly": "{count, plural, one {# is RAW only} other {# are RAW only}}",
       "noPicker": "Couldn't open the folder picker",
       "failed": "Couldn't update the checklists",
       "importHint": "Keep eBird checklists? <a>Import them</a> to match this trip's photos to each one."

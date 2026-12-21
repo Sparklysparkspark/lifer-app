@@ -11733,8 +11733,12 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["copied", "unavailable"],
-                  "properties": { "copied": { "type": "integer" }, "unavailable": { "type": "integer" } }
+                  "required": ["copied", "unavailable", "rawOnly"],
+                  "properties": {
+                    "copied": { "type": "integer" },
+                    "unavailable": { "type": "integer", "description": "On a drive that isn't connected" },
+                    "rawOnly": { "type": "integer", "description": "RAW only, with no JPEG for eBird to take" }
+                  }
                 }
               }
             }

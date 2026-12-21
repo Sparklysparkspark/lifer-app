@@ -73,7 +73,13 @@ export default function TripChecklists({ tripId }: { tripId: string }) {
     }
     await run(async () => {
       const res = await api.post(apiPath("/ebird/checklists/{subId}/export", { subId }), { folder });
-      toast.success(t("trips.checklists.gathered", { count: res.copied }));
+      const skipped = [
+        res.unavailable > 0 && t("trips.checklists.gatheredAway", { count: res.unavailable }),
+        res.rawOnly > 0 && t("trips.checklists.gatheredRawOnly", { count: res.rawOnly }),
+      ].filter(Boolean);
+      const message = [t("trips.checklists.gathered", { count: res.copied }), ...skipped].join(". ");
+      if (skipped.length > 0) toast.info(message);
+      else toast.success(message);
     });
   }
 

@@ -12,6 +12,7 @@ import { requireAuth } from "../../auth/session.js";
 import { IdParams, Open, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../../lib/schema.js";
 import { desktopOnly } from "../../settings/requireDesktopMode.js";
 import { resolveOriginalPath } from "../../storageVolumes/resolve.js";
+import { filesCaptureOf } from "../../lib/versionFiles.js";
 import { parseMyEbirdData } from "./csv.js";
 import { matchPhotos, type MatchChecklist } from "./match.js";
 
@@ -311,36 +312,55 @@ export async function ebirdRoutes(fastify: FastifyInstance): Promise<void> {
       schema: {
         params: Type.Object({ subId: Type.String({ pattern: SUB_ID.source }) }),
         body: Type.Object({ folder: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
-        response: replies(Type.Object({ copied: Type.Integer(), unavailable: Type.Integer() })),
+        response: replies(
+          Type.Object({
+            copied: Type.Integer(),
+            unavailable: Type.Integer({ description: "On a drive that isn't connected" }),
+            rawOnly: Type.Integer({ description: "RAW only, with no JPEG for eBird to take" }),
+          }),
+        ),
       },
     },
-    async (request) => {
-      const userId = request.user!.id;
-      const folder = assertAllowedPath(request.body.folder);
-      const files = await pool.query<{ ref: string; volume_id: string | null; volume_relative_path: string | null }>(
-        `SELECT DISTINCT ON (c.id) o.ref, o.volume_id, o.volume_relative_path
-         FROM capture_ebird_checklists l
-         JOIN captures_all c ON c.id = l.capture_id AND c.deleted_at IS NULL
-         JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
-         WHERE l.user_id = $1 AND l.sub_id = $2 AND l.confirmed
-         ORDER BY c.id`,
-        [userId, request.params.subId],
-      );
-      await mkdir(folder, { recursive: true });
-      let copied = 0;
-      let unavailable = 0;
-      for (const f of files.rows) {
-        const resolved = await resolveOriginalPath(f);
-        if (!resolved.connected || !resolved.path || !existsSync(resolved.path)) {
-          unavailable++;
-          continue;
-        }
-        await copyFile(resolved.path, uniqueName(folder, path.basename(resolved.path)));
-        copied++;
-      }
-      return { copied, unavailable };
-    },
+    async (request) =>
+      gatherChecklistPhotos(request.user!.id, request.params.subId, assertAllowedPath(request.body.folder)),
   );
+}
+
+/** Copies the JPEG original of each confirmed photo on a checklist into `folder`. */
+export async function gatherChecklistPhotos(userId: string, subId: string, folder: string) {
+  const files = await pool.query<{
+    ref: string | null;
+    volume_id: string | null;
+    volume_relative_path: string | null;
+    has_raw: boolean;
+  }>(
+    `SELECT DISTINCT ON (c.id) o.ref, o.volume_id, o.volume_relative_path,
+            EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = ${filesCaptureOf("c")} AND r.kind = 'raw') AS has_raw
+     FROM capture_ebird_checklists l
+     JOIN captures_all c ON c.id = l.capture_id AND c.deleted_at IS NULL
+     LEFT JOIN originals o ON o.capture_id = ${filesCaptureOf("c")} AND o.kind = 'jpeg'
+     WHERE l.user_id = $1 AND l.sub_id = $2 AND l.confirmed
+     ORDER BY c.id`,
+    [userId, subId],
+  );
+  await mkdir(folder, { recursive: true });
+  let copied = 0;
+  let unavailable = 0;
+  let rawOnly = 0;
+  for (const f of files.rows) {
+    if (!f.ref) {
+      if (f.has_raw) rawOnly++;
+      continue;
+    }
+    const resolved = await resolveOriginalPath({ ...f, ref: f.ref });
+    if (!resolved.connected || !resolved.path || !existsSync(resolved.path)) {
+      unavailable++;
+      continue;
+    }
+    await copyFile(resolved.path, uniqueName(folder, path.basename(resolved.path)));
+    copied++;
+  }
+  return { copied, unavailable, rawOnly };
 }
 
 /** The days a trip covers, a day either side: its dates, else those of its photos. */

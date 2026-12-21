@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Import a CSV, match a trip's photos to its checklists, confirm, and read the photo's link back.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -116,5 +116,43 @@ describe.skipIf(!url)("ebird routes", () => {
     // A later match leaves the confirmed link alone.
     await call("POST", `/api/trips/${TRIP}/ebird-match`, { offsetMinutes: 0 });
     expect((await call("GET", `/api/captures/${capture}/ebird`)).json().checklists).toHaveLength(1);
+  });
+
+  it("gathers the JPEG of the version on screen, and counts what it couldn't copy", async () => {
+    const add = async (name: string, kinds: string[], hidden = false) => {
+      const c = await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, species_id, fingerprint, hidden_at) VALUES ($1, $2, $3, $4) RETURNING id`,
+        [USER, SPECIES, `eb-${name}`, hidden ? new Date() : null],
+      );
+      for (const kind of kinds) {
+        const file = path.join(dataDir, `${name}.${kind === "raw" ? "nef" : "jpg"}`);
+        if (name !== "away") writeFileSync(file, name);
+        await db.query(
+          `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+           VALUES ($1, $2, 'path', $3, false, $3, 1)`,
+          [c.rows[0].id, kind, file],
+        );
+      }
+      return c.rows[0].id;
+    };
+    const version = await add("version", ["jpeg"], true);
+    const group = await add("group", ["jpeg"]);
+    // The confirmed photo is now a version group showing another capture's edit.
+    await db.query(`UPDATE capture_ebird_checklists SET capture_id = $1 WHERE capture_id = $2`, [group, capture]);
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture, displayed)
+       VALUES ($1, $2, $3, 'document_id', 'linked', true, true)`,
+      [version, group, USER],
+    );
+    for (const id of [await add("raw-only", ["raw"]), await add("away", ["jpeg"])]) {
+      await db.query(
+        `INSERT INTO capture_ebird_checklists (capture_id, user_id, sub_id, confirmed) VALUES ($1, $2, 'S100', true)`,
+        [id, USER],
+      );
+    }
+    const { gatherChecklistPhotos } = await import("./routes.js");
+    const out = path.join(dataDir, "out");
+    expect(await gatherChecklistPhotos(USER, "S100", out)).toEqual({ copied: 1, unavailable: 1, rawOnly: 1 });
+    expect(readdirSync(out)).toEqual(["version.jpg"]);
   });
 });

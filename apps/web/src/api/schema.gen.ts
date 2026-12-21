@@ -12727,7 +12727,10 @@ export interface paths {
           content: {
             "application/json": {
               copied: number;
+              /** @description On a drive that isn't connected */
               unavailable: number;
+              /** @description RAW only, with no JPEG for eBird to take */
+              rawOnly: number;
             };
           };
         };

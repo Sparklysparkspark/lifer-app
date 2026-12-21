@@ -1883,6 +1883,8 @@
       "confirm": "Button that links the suggested photos to the eBird checklist. {count} is a number of photos.",
       "confirmedToast": "{count} is a number of photos.",
       "gathered": "Toast after copying a checklist's photos to a folder. {count} is a number of photos.",
+      "gatheredAway": "Added to the gathered toast: photos not copied because their drive isn't connected. {count} is a number of photos.",
+      "gatheredRawOnly": "Added to the gathered toast: photos not copied because they have only a RAW file, which eBird can't take. {count} is a number of photos.",
       "importHint": "One line on a trip with bird photos, shown until the user has imported any eBird checklists. <a> links to Settings, Species, Import from eBird."
     },
     "suggestions": {
