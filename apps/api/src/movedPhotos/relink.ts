@@ -18,7 +18,7 @@ import { computeContentHash } from "../uploads/fileFingerprint.js";
 import { computeExifFingerprint } from "../uploads/exif.js";
 import { resolveOriginalPaths, tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
 import { listWatchedFolders } from "../library/watchedFolders.js";
-import { isTripBusy } from "../trips/jobs.js";
+import { assertTripFoldersWithinRoots, isTripBusy } from "../trips/jobs.js";
 import { findUnderNewRoot, loadTrip, movingTripId, onDisk, tripOriginals } from "../trips/moveFiles.js";
 import { fingerprintFile, identityOf, quickHash } from "./fingerprint.js";
 import { walkPlaces, type WalkStats } from "./walk.js";
@@ -725,6 +725,7 @@ export async function useTripFolder(
   ).rows[0];
   const trip = await loadTrip(userId, tripId);
   if (!proposal || !trip || !existsSync(proposal.folder)) return null;
+  assertTripFoldersWithinRoots(trip.source_folder, trip.destination_folder);
   if (isTripBusy(tripId))
     throw Object.assign(new Error("Wait for this trip's files to finish first"), { statusCode: 409 });
   const root = tripRoot(trip);

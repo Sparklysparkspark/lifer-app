@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Trip folders written straight to the database (as sync and records restore do) skip the
-// create-time check, so scan, import, inspect and preview must refuse ones outside the roots.
+// create-time check, so the routes that use them must refuse ones outside the roots.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,6 +87,9 @@ describe.skipIf(!url)("trip jobs on folders outside the allowed roots", () => {
       ["POST", `/api/trips/${id}/scan`, undefined],
       ["POST", `/api/trips/${id}/import`, importBody],
       ["POST", `/api/trips/${id}/inspect`, { relativePath: "a.jpg" }],
+      ["POST", `/api/trips/${id}/move-files/check`, { folder: path.join(data, "Moved") }],
+      ["POST", `/api/trips/${id}/move-files`, { folder: path.join(data, "Moved") }],
+      ["POST", `/api/trips/${id}/relink`, { folder: data }],
       ["GET", `/api/trips/${id}/scan-preview?file=a.jpg`, undefined],
     ] as const) {
       const res = await call(method, route, body);
@@ -94,14 +97,27 @@ describe.skipIf(!url)("trip jobs on folders outside the allowed roots", () => {
     }
   });
 
-  it("refuses scan and import when the destination folder is outside", async () => {
+  it("refuses scan, import, moving and relinking when the destination folder is outside", async () => {
     const id = await tripAt(path.join(data, "Trip"), path.join(outside, "Out"));
     for (const [route, body] of [
       [`/api/trips/${id}/scan`, undefined],
       [`/api/trips/${id}/import`, importBody],
+      [`/api/trips/${id}/move-files/check`, { folder: path.join(data, "Moved") }],
+      [`/api/trips/${id}/move-files`, { folder: path.join(data, "Moved") }],
+      [`/api/trips/${id}/relink`, { folder: data }],
     ] as const) {
       const res = await call("POST", route, body);
       expect([route, res.statusCode]).toEqual([route, 403]);
     }
+  });
+
+  it("refuses a found trip folder when the trip's own folder is outside", async () => {
+    const id = await tripAt(outside, outside);
+    await db.query(
+      `INSERT INTO trip_folder_proposals (trip_id, user_id, folder, found, total) VALUES ($1, $2, $3, 1, 1)`,
+      [id, OWNER, data],
+    );
+    const { useTripFolder } = await import("../movedPhotos/relink.js");
+    await expect(useTripFolder(OWNER, id)).rejects.toMatchObject({ statusCode: 403 });
   });
 });

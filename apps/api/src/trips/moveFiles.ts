@@ -28,7 +28,7 @@ import { locateManagedOriginal } from "../uploads/managedFolders.js";
 import { metadataGoesInFile } from "../uploads/exif.js";
 import { moveSidecars } from "../uploads/sidecarNames.js";
 import { tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
-import { isTripBusy } from "./jobs.js";
+import { assertTripFoldersWithinRoots, isTripBusy } from "./jobs.js";
 
 // Written when a move starts and removed when it ends, so a move cut short by a quit or crash
 // carries on at the next start (resumeTripFileMove).
@@ -156,6 +156,7 @@ interface MovePlan {
 }
 
 async function planMove(userId: string, trip: TripRow, folder: string, includeLinked = false): Promise<MovePlan> {
+  assertTripFoldersWithinRoots(trip.source_folder, trip.destination_folder);
   const { target, existing } = await resolveTarget(folder);
   const root = onDisk(trip.destination_folder);
   // A linked file in a trip made from a folder may sit in that folder rather than the wildlife one.
@@ -739,6 +740,7 @@ export async function tripFileMoveRoutes(fastify: FastifyInstance): Promise<void
       if (!trip) return reply.code(404).send({ error: "Trip not found" });
       if (movingTripId() === trip.id) return reply.code(409).send({ error: "This trip's files are moving right now" });
       if (!path.isAbsolute(request.body.folder)) return reply.code(400).send({ error: "Choose a folder" });
+      assertTripFoldersWithinRoots(trip.source_folder, trip.destination_folder);
       const target = assertAllowedPath(request.body.folder);
       if (!(await isDirectory(target))) return reply.code(400).send({ error: "That folder doesn't exist" });
 

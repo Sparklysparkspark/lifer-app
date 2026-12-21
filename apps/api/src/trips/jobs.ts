@@ -18,7 +18,8 @@ import { PHOTO_FORMATS, sniffPhotoFormat } from "@lifer/core/uploads/formats.js"
 import { prepareWorkingImage } from "../uploads/workingImage.js";
 import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
-import { assertAllowedPath } from "@lifer/core/lib/allowedPaths.js";
+import { allowedRootFor, assertAllowedPath, PathNotAllowedError } from "@lifer/core/lib/allowedPaths.js";
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { movingTripId } from "./moveFiles.js";
 import sharp from "sharp";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
@@ -268,6 +269,13 @@ const Cancelled = replies(Type.Object({ cancelled: Type.Boolean() }));
 function assertTripFolders(sourceFolder: string, destinationFolder?: string): void {
   assertAllowedPath(sourceFolder);
   if (destinationFolder !== undefined) assertAllowedPath(path.dirname(path.resolve(destinationFolder)));
+}
+
+/** The same rule by path alone, for moving and relinking, where the trip's old folder may be gone. */
+export function assertTripFoldersWithinRoots(sourceFolder: string, destinationFolder: string): void {
+  if (SINGLE_USER_MODE) return;
+  for (const folder of [sourceFolder, destinationFolder])
+    if (!path.isAbsolute(folder) || !allowedRootFor(folder)) throw new PathNotAllowedError();
 }
 
 export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
