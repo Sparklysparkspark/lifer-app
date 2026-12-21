@@ -22,6 +22,7 @@ import { Value } from "typebox/value";
 import { writeFileAtomicSync } from "./atomicWrite.js";
 import { rename } from "@lifer/core/lib/retryRename.js";
 import { SmartAlbumRulesInput, checkedRules, storedRules } from "../albums/smartRules.js";
+import { insideFolderSql } from "./insideFolderSql.js";
 
 interface Crop {
   x: number;
@@ -103,9 +104,7 @@ function readTripRecords(base: string): TripRecordFile | null {
   }
 }
 
-/** SQL: `child` is inside folder `parent`, with either separator (a Windows install stores backslashes). */
-export const insideFolderSql = (parent: string, child: string) =>
-  `left(${child}, length(${parent}) + 1) IN (${parent} || '/', ${parent} || E'\\\\')`;
+export { insideFolderSql } from "./insideFolderSql.js";
 
 // One record write at a time, each reading the file just before replacing it, so a save that waits
 // on the disk never loses another user's save or a trip's removal.

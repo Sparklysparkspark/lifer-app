@@ -24,17 +24,27 @@ vi.mock("@lifer/core/localSettings.js", () => ({
   writeLocalSettings: (patch: Record<string, unknown>) => settings.written.push(patch),
 }));
 // The SQL itself is checked against a real database in storageMove.integration.test.ts. Here the
-// client records which (old, new) pair each relink query got, and can be told to fail.
+// client records which (old, new) pair each relink query got, and can be told to fail. `stored`
+// is the library files the database knows, sampled when the old folder is missing.
 const db = vi.hoisted(() => ({
   relinks: [] as unknown[][],
   fail: false,
   during: null as (() => Promise<void>) | null,
+  stored: [] as string[],
 }));
 vi.mock("@lifer/core/db.js", () => ({
-  withTransaction: async (fn: (c: { query: (sql: string, params: unknown[]) => Promise<void> }) => Promise<void>) => {
+  pool: { query: async () => ({ rows: db.stored.map((ref) => ({ ref })) }) },
+  withTransaction: async (
+    fn: (c: { query: (sql: string, params: unknown[]) => Promise<unknown> }) => Promise<void>,
+  ) => {
     if (db.fail) throw new Error("database unavailable");
     await db.during?.();
-    return fn({ query: async (_sql, params) => void db.relinks.push(params) });
+    return fn({
+      query: async (sql, params) => {
+        if (sql.trimStart().startsWith("UPDATE")) db.relinks.push(params);
+        return { rows: [] };
+      },
+    });
   },
 }));
 const config = vi.hoisted(() => ({ dataDir: "", desktop: true }));
@@ -86,6 +96,7 @@ beforeEach(() => {
   db.relinks = [];
   db.fail = false;
   db.during = null;
+  db.stored = [];
   fsFake.rename = fsFake.open = null;
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -165,6 +176,15 @@ describe("recoverInterruptedStorageMigration", () => {
     await recoverInterruptedStorageMigration();
     expect(existsSync(path.join(from, "left-behind.jpg"))).toBe(true);
     expect(settings.written.at(-1)).toStrictEqual({ dataDir: from, migration: undefined });
+  });
+
+  it("waits, changing nothing, when an unfinished copy's old folder can't be found", async () => {
+    rmSync(from, { recursive: true });
+    settings.current = { migration: { from, to } };
+    await recoverInterruptedStorageMigration();
+    expect(existsSync(path.join(to, "complete-copy.jpg"))).toBe(true);
+    expect(db.relinks).toEqual([]);
+    expect(settings.written).toEqual([]);
   });
 
   // The rename moved everything but the process died before the marker was cleared. Rolling back
@@ -491,6 +511,39 @@ describe("storage routes", () => {
     expect(readFileSync(path.join(to, "osprey.jpg"), "utf8")).toBe("osprey");
     expect(db.relinks.length).toBeGreaterThan(0);
     expect(db.relinks.every((params) => params[0] === from && params[1] === to)).toBe(true);
+  });
+
+  it("refuses a folder that doesn't hold the library when the old folder is missing", async () => {
+    db.stored = [path.join(from, "Birds", "osprey.jpg")];
+    rmSync(from, { recursive: true });
+    mkdirSync(to);
+    const res = await put(to);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatch(/doesn't hold your library/);
+    expect(db.relinks).toEqual([]);
+    expect(settings.written).toEqual([]);
+  });
+
+  it("accepts the folder the library was moved to when the old folder is missing", async () => {
+    db.stored = [path.join(from, "Birds", "osprey.jpg"), path.join(from, "Birds", "deleted-since.jpg")];
+    mkdirSync(path.join(to, "Birds"), { recursive: true });
+    writeFileSync(path.join(to, "Birds", "osprey.jpg"), "osprey");
+    rmSync(from, { recursive: true });
+    expect((await put(to)).statusCode).toBe(200);
+    expect(db.relinks.length).toBeGreaterThan(0);
+  });
+
+  it("waits for a metadata template or Lightroom apply to finish writing files", async () => {
+    const { runningJobNames } = await import("../lib/job.js");
+    for (const job of ["apply-metadata-template", "lightroom-apply"]) {
+      runningJobNames.add(job);
+      try {
+        expect((await put(to)).statusCode).toBe(409);
+      } finally {
+        runningJobNames.delete(job);
+      }
+    }
+    libraryUntouched();
   });
 
   it("asks for a restart before a second move, since DATA_DIR still names the old folder", async () => {

@@ -5,11 +5,13 @@ import path from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { PoolClient } from "pg";
 import { Type } from "typebox";
-import { withTransaction } from "@lifer/core/db.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { DATA_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { readLocalSettings, writeLocalSettings } from "@lifer/core/localSettings.js";
 import { createJob, type JobContext } from "../lib/job.js";
+import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
+import { insideFolderSql } from "../lib/insideFolderSql.js";
 import {
   copyOriginalsFolder,
   mergeOriginalsFolder,
@@ -34,6 +36,12 @@ async function hasEntries(dir: string): Promise<boolean> {
     await handle.close();
   }
 }
+
+const canRead = (dir: string) =>
+  opendir(dir).then(
+    (handle) => handle.close().then(() => true),
+    () => false,
+  );
 
 interface StorageMoveResult {
   dataDir: string;
@@ -61,7 +69,8 @@ export async function libraryMoveGate(request: FastifyRequest, reply: FastifyRep
 }
 
 // Jobs that move or write library files: a move waits for them, or it would copy a half-moved tree.
-const FILE_JOBS = /^(trip-|library-reimport|reorganize-originals|refile-originals|apply-file-writing|filing-queue)/;
+const FILE_JOBS =
+  /^(trip-|library-reimport|reorganize-originals|refile-originals|apply-file-writing|apply-metadata-template|lightroom-apply|filing-queue)/;
 
 export async function moveDirectoryContents(oldDir: string, newDir: string, onCopied?: () => void): Promise<void> {
   await mkdir(path.dirname(newDir), { recursive: true });
@@ -111,34 +120,55 @@ function overlap(a: string, b: string): "same" | "nested" | null {
   return isWithin(na, nb) || isWithin(nb, na) ? "nested" : null;
 }
 
-// Rewrites every absolute path stored under the old library root. Linked (unmanaged) originals
-// are the user's own files elsewhere, so they're left alone.
+// Rewrites every absolute path stored under the old library root. Everything under it moved,
+// files imported in place from inside it too. Either separator: a Windows install stores backslashes.
 async function relinkAbsolutePaths(client: PoolClient, oldDir: string, newDir: string): Promise<void> {
   const columnsByTable: Array<[string, string[]]> = [
     ["photos", ["display_path", "thumb_path"]],
     ["species", ["reference_display_path", "reference_thumb_path"]],
     ["species_reference_photos", ["display_path", "thumb_path"]],
+    ["originals", ["ref"]],
+    ["trips", ["source_folder", "destination_folder"]],
+    // Files still on their way into the library (on this computer, so not moved) go to the new one.
+    ["filing_queue", ["folder"]],
   ];
   for (const [table, columns] of columnsByTable) {
     for (const column of columns) {
       await client.query(
         `UPDATE ${table} SET ${column} = $2 || substring(${column} from length($1) + 1)
-         WHERE left(${column}, length($1) + 1) = $1 || '/'`,
+         WHERE ${column} = $1 OR ${insideFolderSql("$1::text", column)}`,
         [oldDir, newDir],
       );
     }
   }
-  await client.query(
-    `UPDATE originals SET ref = $2 || substring(ref from length($1) + 1)
-     WHERE managed = true AND ref_type = 'path' AND left(ref, length($1) + 1) = $1 || '/'`,
-    [oldDir, newDir],
+  const watched = await getInstallSetting<Array<{ path: string }>>(client, "watched_folders");
+  if (watched?.some((f) => movedPath(f.path, oldDir, newDir) !== f.path))
+    await setInstallSetting(
+      client,
+      "watched_folders",
+      watched.map((f) => ({ ...f, path: movedPath(f.path, oldDir, newDir) })),
+    );
+}
+
+const movedPath = (p: string, oldDir: string, newDir: string) =>
+  p === oldDir || p.startsWith(oldDir + "/") || p.startsWith(oldDir + "\\") ? newDir + p.slice(oldDir.length) : p;
+
+// With the old folder gone, the new one must hold the library, or every photo would point at nothing.
+async function holdsLibrary(oldDir: string, newDir: string): Promise<boolean> {
+  const { rows } = await pool.query<{ ref: string }>(
+    `SELECT ref FROM originals WHERE ref_type = 'path' AND ${insideFolderSql("$1::text", "ref")} LIMIT 20`,
+    [oldDir],
   );
-  // Files still on their way into the library (on this computer, so not moved) go to the new one.
-  await client.query(
-    `UPDATE filing_queue SET folder = $2 || substring(folder from length($1) + 1)
-     WHERE folder = $1 OR left(folder, length($1) + 1) = $1 || '/'`,
-    [oldDir, newDir],
+  if (rows.length === 0) return true;
+  const found = await Promise.all(
+    rows.map((r) =>
+      stat(movedPath(r.ref, oldDir, newDir)).then(
+        () => true,
+        () => false,
+      ),
+    ),
   );
+  return found.some(Boolean);
 }
 
 // A merge's files may have new names ("-2"), so each moved file's records follow it by its old path.
@@ -147,7 +177,7 @@ async function relinkMergedFiles(client: PoolClient, moved: Map<string, string>)
   const news = [...moved.values()];
   await client.query(
     `UPDATE originals o SET ref = m.new FROM unnest($1::text[], $2::text[]) AS m(old, new)
-      WHERE o.managed = true AND o.ref_type = 'path' AND o.ref = m.old`,
+      WHERE o.ref_type = 'path' AND o.ref = m.old`,
     [olds, news],
   );
   for (const column of ["display_path", "thumb_path"]) {
@@ -171,6 +201,7 @@ async function removeCopiedFrom(from: string, to: string): Promise<void> {
 // Runs at startup before anything touches DATA_DIR. A leftover `migration` marker means a move
 // was interrupted: if the old folder still has content the move never finished, so roll back;
 // otherwise only the relink was pending, and it's safe to rerun (it matches nothing once applied).
+// An unfinished copy whose old folder can't be read (an unplugged drive) waits for it to come back.
 export async function recoverInterruptedStorageMigration(): Promise<void> {
   const { migration } = readLocalSettings();
   if (!migration) return;
@@ -188,6 +219,10 @@ export async function recoverInterruptedStorageMigration(): Promise<void> {
     return;
   }
 
+  if (!migration.copied && !(await canRead(from))) {
+    log.warn(`[storage] An interrupted move to ${to} waits for ${from} to be reachable again, still using it.`);
+    return;
+  }
   const moveNeverCompleted = !migration.copied && (await hasEntries(from));
   if (moveNeverCompleted) {
     await removeOriginalsFolder(to);
@@ -354,6 +389,12 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         () => false,
         () => true,
       );
+      if (oldMissing && !(await holdsLibrary(oldDir, dataDir))) {
+        return reply.code(409).send({
+          error:
+            "That folder doesn't hold your library. Connect your library's drive, or choose the folder you moved it to.",
+        });
+      }
       const merge = request.body.merge === true;
       if (hadExistingContent && !merge && (await hasEntries(dataDir))) {
         return reply.code(409).send({
