@@ -988,7 +988,8 @@ export default function PhotoMap({
             title: String(props.name),
             line: t("gallery.map.card.ringLine", { count: n, formatted: formatNumber(n), region: String(props.name) }),
             photoIds: [],
-            query: query({ regionId: String(props.id), missingCoordinates: "1" }),
+            // Exactly the ring's photos, so the list matches its count.
+            query: query({ orRegionOnly: String(props.id) }),
             side: photosOf({ kind: "region", id: props.id, regionOnly: true }),
           });
         } else if (hit.layer.id === POINTS) {
@@ -1555,13 +1556,14 @@ export default function PhotoMap({
     } else if (selection.kind === "spot") {
       if (!selectionSpot) return null;
       p.set("spotId", selectionSpot.id);
+    } else if (selection.regionOnly) {
+      p.set("orRegionOnly", selection.id);
     } else {
-      // A country holds the filtered regions already; a province ring narrows to itself.
+      // A country holds the filtered regions already; a province narrows to itself.
       if (!(selectionRegion?.kind === "country" && p.has("regionId"))) {
         p.delete("regionId");
         p.set("regionId", selection.id);
       }
-      if (selection.regionOnly) p.set("missingCoordinates", "1");
     }
     return p;
   })();
@@ -1576,9 +1578,7 @@ export default function PhotoMap({
   }
   function placeRing(regionId: string) {
     const p = new URLSearchParams(queryString);
-    p.delete("regionId");
-    p.set("regionId", regionId);
-    p.set("missingCoordinates", "1");
+    p.set("orRegionOnly", regionId);
     void idsOf(p)
       .then((res) => onPlacingChange?.({ captureIds: res.captureIds, located: new Set(res.locatedCaptureIds) }))
       .catch((err) => toast.error(errorMessage(err, t("gallery.map.loadFailed"))));

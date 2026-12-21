@@ -523,9 +523,9 @@ describe("PhotoMap", () => {
     fireEvent.click(screen.getByRole("button", { name: "More options" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Place the ones in British Columbia" }));
     await waitFor(() => expect(handlers.onPlacingChange).toHaveBeenCalled());
-    expect(String(get.mock.calls.find((c) => String(c[0]).startsWith("/gallery/ids"))?.[0])).toContain(
-      "missingCoordinates=1",
-    );
+    const ids = String(get.mock.calls.find((c) => String(c[0]).startsWith("/gallery/ids"))?.[0]);
+    expect(ids).toContain("orRegionOnly=r1");
+    expect(ids).not.toContain("bbox=");
   });
 
   it("opens a clicked dot's photos beside the map instead of the Gallery", async () => {
@@ -1056,6 +1056,14 @@ describe("PhotoMap", () => {
     expect(maps[0].easeTo).toHaveBeenCalledTimes(1);
     expect(maps[0].easeTo).toHaveBeenCalledWith(expect.objectContaining({ around: expect.anything() }));
     expect(camera.enter).not.toHaveBeenCalled();
+  });
+
+  it("lists exactly a ring's own photos, not its sub-regions' or ones placed by species", async () => {
+    serve();
+    renderMap({}, "/gallery?view=map&at=ring%3Ar1");
+    await waitFor(() => expect(get.mock.calls.some((c) => String(c[0]).includes("orRegionOnly=r1"))).toBe(true));
+    const lists = get.mock.calls.map((c) => String(c[0])).filter((p) => p.startsWith("/gallery?"));
+    for (const p of lists) expect(p).not.toMatch(/regionId=|missingCoordinates=/);
   });
 
   it("jumps onto a clicked dot with reduced motion", async () => {
