@@ -118,7 +118,7 @@ export default function ProgressiveImg({
     img.src = previewSrc(target);
     img.onload = () => setLoadedSrc(target);
     img.onerror = () => {
-      if (previewFailed(target)) img.src = target;
+      if (previewFailed(target, img.src)) img.src = target;
     };
     return () => {
       // Dropping the source cancels the download, so fast scrolling doesn't queue up large images.
@@ -146,8 +146,8 @@ export default function ProgressiveImg({
         previewLoaded(e.currentTarget.src);
         setSettled(true);
       }}
-      onError={() => {
-        if (previewFailed(loadedSrc)) return setFromServer((n) => n + 1);
+      onError={(e) => {
+        if (previewFailed(loadedSrc, e.currentTarget.src)) return setFromServer((n) => n + 1);
         // A missing medium copy falls back to the display image rather than a placeholder.
         if (loadedSrc !== fullSrc && loadedSrc !== thumbSrc) setLoadedSrc(fullSrc);
         else if (attempt < RETRY_DELAYS_MS.length) {
