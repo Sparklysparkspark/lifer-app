@@ -52,6 +52,23 @@ describe("localPreviews", () => {
     expect(previewSrc(`/api/photos/${ID}/thumb`)).toBe(`/api/photos/${ID}/thumb`);
   });
 
+  it("retries from the server whenever the image really tried the cache", async () => {
+    await initLocalPreviews(invoke, USER);
+    const urls = ["thumb", "medium", "card?x=1&y=1&size=9"].map((k) => `/api/photos/${ID}/${k}`);
+    const tried = urls.map(previewSrc);
+    // The same photo in two places: both retry, not just the first to fail.
+    expect(previewFailed(urls[0]!, tried[0])).toBe(true);
+    expect(previewFailed(urls[0]!, tried[0])).toBe(true);
+    // Images started on the cache before it turned itself off still retry after.
+    expect(previewFailed(urls[1]!, tried[1])).toBe(true);
+    expect(previewFailed(urls[2]!, tried[2])).toBe(true);
+    expect(previewSrc(urls[1]!)).toBe(urls[1]);
+    expect(previewFailed(urls[0]!, "lifer-preview://localhost/x")).toBe(true);
+    expect(previewFailed(urls[1]!, `http://lifer-preview.localhost/${ID}/medium?u=${USER}`)).toBe(true);
+    // The server's own copy failing (as the browser reports it, a full address) is not the cache's.
+    expect(previewFailed(urls[1]!, `https://nas.example${urls[1]}`)).toBe(false);
+  });
+
   it("drops a slow answer for an account the page has since left", async () => {
     let answer: (v: unknown) => void = () => {};
     const slow = () => new Promise((resolve) => (answer = resolve));

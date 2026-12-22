@@ -481,8 +481,10 @@ function SpeciesCard({
                     alt={speciesName(item)}
                     decoding="async"
                     className="h-full w-full object-cover"
-                    onError={() =>
-                      previewFailed(cardImageUrl) ? setFromServer((n) => n + 1) : setCardImageFailed(true)
+                    onError={(e) =>
+                      previewFailed(cardImageUrl, e.currentTarget.src)
+                        ? setFromServer((n) => n + 1)
+                        : setCardImageFailed(true)
                     }
                   />
                 ) : (

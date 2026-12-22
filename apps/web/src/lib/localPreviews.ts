@@ -16,6 +16,8 @@ const KINDS: Record<Size, ReadonlySet<string>> = {
   medium: new Set(["thumb", "medium", "card"]),
   large: new Set(["thumb", "medium", "card", "display"]),
 };
+// The cache's own addresses (BASE_URL in preview_cache.rs), the Windows form included.
+const CACHED = /^(lifer-preview:\/\/localhost|http:\/\/lifer-preview\.localhost)\//;
 const PREVIEW = /^\/api\/photos\/([0-9a-f-]{36})\/(thumb|medium|card|display)(?:\?(.*))?$/;
 
 let config: Config | null = null;
@@ -55,12 +57,13 @@ export function previewSrc(url: string): string {
   return `${config.base}/${m[1]}/${m[2]}?${params}`;
 }
 
-/** Call from an image's error handler with the URL it was given (before previewSrc). True when the
- *  cache was used: retry, and previewSrc now returns the server's own URL. */
-export function previewFailed(url: string): boolean {
-  if (!config || previewSrc(url) === url) return false;
+/** Call from an image's error handler with the URL it was given (before previewSrc) and, where it
+ *  has one, the src the image actually tried. True when that was the cache: retry, and previewSrc
+ *  now returns the server's own URL. */
+export function previewFailed(url: string, src = previewSrc(url)): boolean {
+  if (!CACHED.test(src)) return false;
   failed.add(url);
-  if (!proven && ++failures >= UNUSABLE_AFTER) config = null;
+  if (config && !proven && ++failures >= UNUSABLE_AFTER) config = null;
   return true;
 }
 

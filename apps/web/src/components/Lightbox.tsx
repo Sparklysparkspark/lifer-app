@@ -210,7 +210,7 @@ function useDecodedPhotos(slides: LightboxSlide[], index: number): ReadonlySet<s
         },
         () => {
           // The desktop app's cached copy failed: the server's own then.
-          if (images.get(url) !== img || !previewFailed(url)) return done();
+          if (images.get(url) !== img || !previewFailed(url, img.src)) return done();
           img.src = url;
           decode().then(done, done);
         },
@@ -918,8 +918,9 @@ export default function Lightbox({
               draggable={false}
               fetchPriority="high"
               className="h-full w-full object-contain"
-              onError={() => {
-                if (previewFailed(versionUrl ?? hdrUrl ?? placeholder ?? slide.url)) setFromServer((n) => n + 1);
+              onError={(e) => {
+                if (previewFailed(versionUrl ?? hdrUrl ?? placeholder ?? slide.url, e.currentTarget.src))
+                  setFromServer((n) => n + 1);
                 else if (!placeholder) setImageFailed(true);
               }}
             />
