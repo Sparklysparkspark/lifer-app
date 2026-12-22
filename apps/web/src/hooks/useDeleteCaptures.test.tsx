@@ -78,11 +78,6 @@ describe("useDeleteCaptures", () => {
   });
 
   it("moves photos marked not wildlife to Trash, asking the server to leave their files out", async () => {
-    post.mockImplementationOnce(async (_url: string, body: { captureIds: string[] }) => ({
-      deleted: body.captureIds.length,
-      trashedIds: body.captureIds,
-      leftOut: { contentHashes: ["h-a"], fingerprints: ["f-a"] },
-    }));
     const { result, select, onDeleted } = setup();
     await act(() => result.current.notWildlifeSelected());
     expect(post).toHaveBeenCalledWith("/captures/batch-delete", {
@@ -93,16 +88,11 @@ describe("useDeleteCaptures", () => {
     expect(select.exit).toHaveBeenCalled();
     expect(onDeleted).toHaveBeenCalledWith(["a", "b"]);
     expect(toast.show.mock.calls[0][0]).toBe("Moved 2 to Trash as not wildlife");
-    // Undo forgets what it recorded too, so the files can be imported again.
+    // Undo restores them; the server forgets what it recorded too.
     post.mockResolvedValueOnce({ restored: 2, skipped: 0 });
     const undo = toast.show.mock.calls[0][1].actions.find((a: { label: string }) => a.label === "Undo");
     await act(async () => undo.onClick());
-    await vi.waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/trash/restore", {
-        captureIds: ["a", "b"],
-        leftOut: { contentHashes: ["h-a"], fingerprints: ["f-a"] },
-      }),
-    );
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/trash/restore", { captureIds: ["a", "b"] }));
 
     await act(() => result.current.notWildlifePhoto("c"));
     expect(post).toHaveBeenLastCalledWith("/captures/batch-delete", {
@@ -150,23 +140,19 @@ describe("useDeleteCaptures", () => {
     expect(toast.show.mock.calls[0][0]).toBe("Moved 1,197 to Trash");
   });
 
-  it("Undo after a big Not wildlife sends each chunk's own left-out files with it", async () => {
+  it("Undo after a big Not wildlife restores in chunks the API accepts", async () => {
     const ids = Array.from({ length: 1200 }, (_, i) => `p${i}`);
-    post.mockImplementation(async (_url: string, body: { captureIds: string[] }) => ({
-      deleted: body.captureIds.length,
-      trashedIds: body.captureIds,
-      leftOut: { contentHashes: body.captureIds.map((id) => `h-${id}`), fingerprints: [] },
-    }));
     const { result } = setup(true, ids);
     await act(() => result.current.notWildlifeSelected());
     post.mockClear().mockResolvedValue({ restored: 1, skipped: 0 });
     const undo = toast.show.mock.calls[0][1].actions.find((a: { label: string }) => a.label === "Undo");
     await act(async () => undo.onClick());
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
-    for (const [url, body] of post.mock.calls) {
-      expect(url).toBe("/trash/restore");
-      expect(body.leftOut.contentHashes).toEqual(body.captureIds.map((id: string) => `h-${id}`));
-    }
+    expect(post.mock.calls.map(([url, body]) => [url, body.captureIds.length])).toEqual([
+      ["/trash/restore", 500],
+      ["/trash/restore", 500],
+      ["/trash/restore", 200],
+    ]);
   });
 
   it("does nothing outside select mode", async () => {

@@ -16,9 +16,6 @@ import { pruneSelection, type useSelectMode } from "./useSelectMode";
 // Keeps each request one quick transaction, well under the API's 5000 cap for a select all.
 const CHUNK = 500;
 
-type LeftOut = { contentHashes: string[]; fingerprints: string[] };
-// One delete request's photos and what it left out, restored together so no request outgrows the API's caps.
-type Trashed = { captureIds: string[]; leftOut: LeftOut | null };
 type Select = Pick<ReturnType<typeof useSelectMode<unknown>>, "selectMode" | "selectedIds" | "setSelectedIds" | "exit">;
 
 // Moving photos to Trash, one from its menu or the selection from the bar, the same on every grid.
@@ -52,9 +49,8 @@ export function useDeleteCaptures({
   // A second click or a held key while a delete is in flight would send it again.
   const busy = useRef(false);
 
-  /** `leftOut`: what Not wildlife recorded, which Undo forgets again. */
-  function showTrashed(count: number, batches: Trashed[], notWildlife: boolean) {
-    const total = batches.reduce((n, b) => n + b.captureIds.length, 0);
+  /** Undo also forgets what Not wildlife recorded (the server does, on restore). */
+  function showTrashed(count: number, trashedIds: string[], notWildlife: boolean) {
     toast.show(t(notWildlife ? "gallery.edits.markedNotWildlife" : "gallery.edits.trashed", { count }), {
       tone: "success",
       actions: [
@@ -64,14 +60,10 @@ export function useDeleteCaptures({
           // Exactly what went, versions included.
           onClick: () =>
             void (async () => {
-              for (const { captureIds, leftOut } of batches)
-                for (let i = 0; i < captureIds.length; i += CHUNK)
-                  await api.post("/trash/restore", {
-                    captureIds: captureIds.slice(i, i + CHUNK),
-                    ...(leftOut && i === 0 && { leftOut }),
-                  });
+              for (let i = 0; i < trashedIds.length; i += CHUNK)
+                await api.post("/trash/restore", { captureIds: trashedIds.slice(i, i + CHUNK) });
             })()
-              .catch(() => toast.error(t("trash.restoreManyFailed", { count: total })))
+              .catch(() => toast.error(t("trash.restoreManyFailed", { count: trashedIds.length })))
               .finally(() => {
                 photosDeleted();
                 notifyVersionChange();
@@ -88,7 +80,7 @@ export function useDeleteCaptures({
     if (busy.current || captureIds.length === 0) return;
     busy.current = true;
     let deleted = 0;
-    const batches: Trashed[] = [];
+    const trashedIds: string[] = [];
     try {
       for (let i = 0; i < captureIds.length; i += CHUNK) {
         const res = await api.post("/captures/batch-delete", {
@@ -97,10 +89,7 @@ export function useDeleteCaptures({
           ...(notWildlife && { notWildlife }),
         });
         deleted += res.deleted;
-        batches.push({
-          captureIds: res.trashedIds,
-          leftOut: notWildlife ? (res.leftOut ?? { contentHashes: [], fingerprints: [] }) : null,
-        });
+        trashedIds.push(...res.trashedIds);
       }
     } catch (err) {
       toast.error(
@@ -110,7 +99,7 @@ export function useDeleteCaptures({
         ),
       );
       // Earlier chunks did go: they still leave the page and get their Undo.
-      if (batches.length === 0) return;
+      if (trashedIds.length === 0) return;
     } finally {
       busy.current = false;
     }
@@ -118,11 +107,11 @@ export function useDeleteCaptures({
     notifyVersionChange();
     then();
     // A photo whose edit went but whose RAW stayed is still here, now shown by its RAW.
-    const gone = new Set(batches.flatMap((b) => b.captureIds));
+    const gone = new Set(trashedIds);
     const left = captureIds.filter((id) => gone.has(id));
     onDeleted(left);
     if (left.length < captureIds.length) reload();
-    showTrashed(deleted, batches, notWildlife);
+    showTrashed(deleted, trashedIds, notWildlife);
   }
 
   /** The versions to delete with a photo: all of them, or the user's pick when it has several.

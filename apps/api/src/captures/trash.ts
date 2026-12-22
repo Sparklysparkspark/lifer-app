@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
-import { Type, type Static } from "typebox";
+import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { metadataGoesInFile } from "../uploads/exif.js";
@@ -21,26 +21,29 @@ import { handBackShownVersionsTx, showVersionTx } from "../uploads/versionGroupi
 
 // Sets deleted_at, which hides the capture everywhere via the `captures` view. deleteRaw is
 // recorded as intent and acted on at purge time. Answers the photos asked for that went (for
-// counts) and every capture trashed (for an exact Undo).
+// counts) and every capture trashed (for an exact Undo). `wholePhoto` (Not wildlife) takes a RAW
+// shown through its edit with it, keeping the RAW file unless deleteRaw.
 export async function trashCaptures(
   userId: string,
   captureIds: string[],
   deleteRaw: boolean,
+  wholePhoto = false,
 ): Promise<{ deleted: string[]; trashedIds: string[] }> {
   const recropSpecies: string[] = [];
   const result = await withTransaction(async (client) => {
     // Plain Delete of a RAW shown through its edit removes the edit, not the RAW: the RAW
     // becomes the photo again. Only "Delete with RAW files" removes the RAW.
-    const edits = deleteRaw
-      ? { rows: [] as Array<{ group_capture_id: string; capture_id: string }> }
-      : await client.query<{ group_capture_id: string; capture_id: string }>(
-          `SELECT cv.group_capture_id, cv.capture_id FROM capture_versions cv
+    const edits =
+      deleteRaw || wholePhoto
+        ? { rows: [] as Array<{ group_capture_id: string; capture_id: string }> }
+        : await client.query<{ group_capture_id: string; capture_id: string }>(
+            `SELECT cv.group_capture_id, cv.capture_id FROM capture_versions cv
            WHERE cv.group_capture_id = ANY($1::uuid[]) AND cv.user_id = $2 AND cv.state = 'linked' AND cv.displayed
              AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.capture_id AND o.kind <> 'raw')
              AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id)
              AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = cv.group_capture_id AND o.kind <> 'raw')`,
-          [captureIds, userId],
-        );
+            [captureIds, userId],
+          );
     // Asked for the edit too, the whole photo goes.
     const editOf = new Map(
       edits.rows.filter((r) => !captureIds.includes(r.capture_id)).map((r) => [r.group_capture_id, r.capture_id]),
@@ -142,35 +145,22 @@ export async function restoreCaptures(userId: string, captureIds: string[]): Pro
 
 // Trash: deleting a capture hides it for TRASH_RETENTION_DAYS, then it's purged for good.
 // What Import's "Not wildlife" and Review's Ignore record, so neither an import nor a library scan
-// brings these files back once Trash lets them go. Answers the records it added, for Undo.
-async function rememberNotWildlife(userId: string, captureIds: string[]): Promise<LeftOut> {
-  const ignored = await pool.query<{ content_hash: string }>(
+// brings these files back once Trash lets them go. A restore forgets them again (restoreCaptures).
+async function rememberNotWildlife(userId: string, captureIds: string[]): Promise<void> {
+  await pool.query(
     `INSERT INTO ignored_library_files (user_id, content_hash)
      SELECT DISTINCT $1::uuid, content_hash FROM originals WHERE user_id = $1 AND capture_id = ANY($2::uuid[])
-     ON CONFLICT DO NOTHING RETURNING content_hash`,
+     ON CONFLICT DO NOTHING`,
     [userId, captureIds],
   );
-  const skipped = await pool.query<{ fingerprint: string }>(
+  await pool.query(
     `INSERT INTO import_skipped_files (user_id, fingerprint, reason, name, size)
      SELECT DISTINCT ON (source_quick_hash) $1::uuid, source_quick_hash, 'no_animal', regexp_replace(ref, '^.*[/\\\\]', ''), file_size
        FROM originals WHERE user_id = $1 AND capture_id = ANY($2::uuid[]) AND source_quick_hash IS NOT NULL
-     ON CONFLICT (user_id, fingerprint) DO NOTHING RETURNING fingerprint`,
+     ON CONFLICT (user_id, fingerprint) DO NOTHING`,
     [userId, captureIds],
   );
-  return {
-    contentHashes: ignored.rows.map((r) => r.content_hash),
-    fingerprints: skipped.rows.map((r) => r.fingerprint),
-  };
 }
-
-const LeftOut = Type.Object(
-  {
-    contentHashes: Type.Array(Type.String({ minLength: 1 }), { maxItems: 20_000 }),
-    fingerprints: Type.Array(Type.String({ minLength: 1 }), { maxItems: 20_000 }),
-  },
-  { description: "What Not wildlife recorded to leave their files out of later imports and scans" },
-);
-type LeftOut = Static<typeof LeftOut>;
 
 export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -496,7 +486,6 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
             deleted: Type.Integer(),
             notFound: Type.Integer(),
             trashedIds: Type.Array(Uuid(), { description: "Every photo moved to Trash, versions included, for Undo" }),
-            leftOut: Type.Optional(LeftOut),
           }),
         ),
       },
@@ -505,15 +494,13 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       const { captureIds, deleteRaw, notWildlife } = request.body;
       const userId = request.user!.id;
       const unique = [...new Set(captureIds)];
-      const { deleted, trashedIds } = await trashCaptures(userId, unique, !!deleteRaw);
+      const { deleted, trashedIds } = await trashCaptures(userId, unique, !!deleteRaw, !!notWildlife);
       // Already in Trash: a failed record mustn't hide that, or the page loses its Undo.
-      const leftOut = notWildlife
-        ? await rememberNotWildlife(userId, trashedIds).catch((err: unknown) => {
-            request.log.warn({ err }, "Couldn't record photos as not wildlife");
-            return undefined;
-          })
-        : undefined;
-      return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds, leftOut };
+      if (notWildlife)
+        await rememberNotWildlife(userId, trashedIds).catch((err: unknown) =>
+          request.log.warn({ err }, "Couldn't record photos as not wildlife"),
+        );
+      return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds };
     },
   );
 
@@ -604,7 +591,6 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
         body: Type.Object(
           {
             captureIds: Type.Array(Uuid(), { minItems: 1, maxItems: MAX_BATCH_RESTORE }),
-            leftOut: Type.Optional(LeftOut),
           },
           { additionalProperties: false },
         ),
@@ -615,18 +601,6 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       const captureIds = [...new Set(request.body.captureIds)];
       const userId = request.user!.id;
       const restored = (await restoreCaptures(userId, captureIds)).length;
-      // Undoing Not wildlife: its files may be imported again.
-      const { leftOut } = request.body;
-      if (leftOut) {
-        await pool.query(`DELETE FROM ignored_library_files WHERE user_id = $1 AND content_hash = ANY($2)`, [
-          userId,
-          leftOut.contentHashes,
-        ]);
-        await pool.query(`DELETE FROM import_skipped_files WHERE user_id = $1 AND fingerprint = ANY($2)`, [
-          userId,
-          leftOut.fingerprints,
-        ]);
-      }
       return { restored, skipped: captureIds.length - restored };
     },
   );

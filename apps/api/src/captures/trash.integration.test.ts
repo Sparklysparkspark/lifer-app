@@ -405,6 +405,28 @@ describe.skipIf(!url)("captures trash and reassign", () => {
       (await db.query(`SELECT displayed FROM capture_versions WHERE capture_id = $1`, [version])).rows[0].displayed,
     ).toBe(true);
 
+    // Not wildlife: the RAW goes too, its file kept, and both files are left out of later imports.
+    const notWild = (
+      await call("POST", "/api/captures/batch-delete", { captureIds: [group], notWildlife: true })
+    ).json();
+    expect(notWild.trashedIds.sort()).toEqual([group, version].sort());
+    const pendingRaw = await db.query(
+      `SELECT bool_or(pending_delete_raw) AS any FROM captures_all WHERE id = ANY($1)`,
+      [[group, version]],
+    );
+    expect(pendingRaw.rows[0].any).toBe(false);
+    const ignoredHashes = async () =>
+      (
+        await db.query(
+          `SELECT content_hash FROM ignored_library_files WHERE user_id = $1 AND content_hash IN ('trash-group-raw', 'trash-version-jpeg') ORDER BY 1`,
+          [USER],
+        )
+      ).rows.map((r) => r.content_hash);
+    expect(await ignoredHashes()).toEqual(["trash-group-raw", "trash-version-jpeg"]);
+    await call("POST", "/api/trash/restore", { captureIds: notWild.trashedIds });
+    expect(await trashedNow()).toEqual([]);
+    expect(await ignoredHashes()).toEqual([]);
+
     // With RAW files: the whole photo goes, and restoring it brings its versions back too.
     const all = (await call("POST", "/api/captures/batch-delete", { captureIds: [group], deleteRaw: true })).json();
     expect(all.trashedIds.sort()).toEqual([group, version].sort());
@@ -509,8 +531,7 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     ]);
     const res = await call("POST", "/api/captures/batch-delete", { captureIds: [c.rows[0].id], notWildlife: true });
     expect([res.statusCode, res.json().deleted]).toEqual([200, 1]);
-    const { leftOut, trashedIds } = res.json();
-    expect(leftOut).toEqual({ contentHashes: ["trash-not-wildlife"], fingerprints: [fingerprint] });
+    const { trashedIds } = res.json();
     const ignored = async () =>
       (await db.query(`SELECT content_hash FROM ignored_library_files WHERE user_id = $1 ORDER BY 1`, [USER])).rows.map(
         (r) => r.content_hash,
@@ -522,7 +543,7 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     );
     expect(skipped.rows).toEqual([{ fingerprint, reason: "no_animal", name: "CAR_1.jpg", size: 7 }]);
 
-    const undo = await call("POST", "/api/trash/restore", { captureIds: trashedIds, leftOut });
+    const undo = await call("POST", "/api/trash/restore", { captureIds: trashedIds });
     expect(undo.json()).toEqual({ restored: 1, skipped: 0 });
     expect(await ignored()).toEqual(["trash-already-ignored"]);
     expect((await db.query(`SELECT 1 FROM import_skipped_files WHERE user_id = $1`, [USER])).rows).toEqual([]);
