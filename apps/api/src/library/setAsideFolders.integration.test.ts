@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A folder ignored in Review hides its photos and its subfolders' photos, keeps later scans and
 // retries from setting them aside again, matches on a drive mounted under another name, and comes back.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -15,6 +15,7 @@ const USER = "eeeeeeee-0000-4000-8000-000000000238";
 const VOLUME = "eeeeeeee-0000-4000-8000-0000000002f8";
 const TOKEN = "lifer_test_set_aside_folders_238";
 const SPECIES = "eeeeeeee-0000-4000-8000-0000000002e8";
+const MOUNTED = "eeeeeeee-0000-4000-8000-0000000002f9";
 
 describe.skipIf(!url)("ignored folders", () => {
   let app: FastifyInstance;
@@ -53,11 +54,13 @@ describe.skipIf(!url)("ignored folders", () => {
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
-    await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [VOLUME]);
+    await db.query(`DELETE FROM storage_volumes WHERE id = ANY($1::uuid[])`, [[VOLUME, MOUNTED]]);
   }
 
   beforeAll(async () => {
-    dataDir = mkdtempSync(path.join(tmpdir(), "lifer-ignored-folders-"));
+    // Real path: a chosen folder comes back realpath'd on a server.
+    dataDir = realpathSync(mkdtempSync(path.join(tmpdir(), "lifer-ignored-folders-")));
+    process.env.LIFER_LIBRARY_ROOTS = path.join(dataDir, "Shoots");
     process.env.DATABASE_URL = url;
     process.env.DATA_DIR = path.join(dataDir, "library");
     process.env.APP_DATA_DIR = path.join(dataDir, "app-data");
@@ -180,5 +183,34 @@ describe.skipIf(!url)("ignored folders", () => {
     await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
     const res = await call("POST", "/api/library/set-aside/import", { ids: [a.id], speciesId: SPECIES });
     expect(res.json()).toEqual({ imported: 1, gone: 0 });
+  }, 60_000);
+
+  it("skips a drive folder on a path scan once that drive is mounted under another name", async () => {
+    // A root volume stands in for a drive that's connected now, at a new mount path.
+    const mount = path.join(dataDir, "NewMount");
+    mkdirSync(path.join(mount, "Birds"), { recursive: true });
+    await db.query(
+      `INSERT INTO storage_volumes (id, kind, label, root_path, last_known_mount_path) VALUES ($1, 'root', 'Cards', $2, $2)`,
+      [MOUNTED, mount],
+    );
+    await db.query(
+      `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
+       VALUES ($1, '/Volumes/OldName/Birds', $2, '/Birds')`,
+      [USER, MOUNTED],
+    );
+    const { ignoredFolderTest } = await import("./reimport.js");
+    const ignored = await ignoredFolderTest(USER, null);
+    expect(ignored(path.join(mount, "Birds", "Day 1"))).toBe(true);
+    expect(ignored(path.join(mount, "Fish"))).toBe(false);
+  });
+
+  it("reads a folder the user chose even inside an ignored folder, still skipping ignored ones in it", async () => {
+    await photo(at("Misc", "chosen.jpg"));
+    await photo(at("Misc", "Sub", "deep.jpg"));
+    await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at(), at("Misc", "Sub")] });
+    expect((await call("POST", "/api/library/reimport", { path: at("Misc") })).statusCode).toBe(200);
+    while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
+    expect(await rowFor(at("Misc", "chosen.jpg"))).toBe(1);
+    expect(await rowFor(at("Misc", "Sub", "deep.jpg"))).toBe(0);
   }, 60_000);
 });

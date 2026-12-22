@@ -48,7 +48,12 @@ import { insertCapture, insertOriginal } from "../uploads/captureRows.js";
 import { previewDerivatives } from "../uploads/raw.js";
 import { proposeIdentificationForFile } from "../captures/identification.js";
 import { recoverAlbumMembership } from "../albums/albumIndex.js";
-import { resolveOriginalPath, tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
+import {
+  resolveOriginalPath,
+  resolveOriginalPaths,
+  tagWithRegisteredVolume,
+  type VolumeTag,
+} from "../storageVolumes/resolve.js";
 import { markCollected } from "../lib/userSpecies.js";
 import type { CullMarksOption } from "@lifer/shared";
 import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
@@ -145,30 +150,35 @@ async function isIgnoredLibraryFile(userId: string, contentHash: string): Promis
   return res.rows.length > 0;
 }
 
-/** Whether a folder is one ignored in Review or inside one: by path, or by drive-relative path on a
- *  volume walk. The user's rules are read once, for a whole scan. */
+/** Whether a folder is one ignored in Review or inside one: by path, or by drive-relative path
+ *  wherever that drive is mounted now. With `root` (a folder the user chose), only ignored folders
+ *  inside it count: choosing a folder imports it even if a folder holding it is ignored. The user's
+ *  rules are read once, for a whole scan. */
 export async function ignoredFolderTest(
   userId: string,
   volume: VolumeContext | null,
-): Promise<(dir: string) => boolean> {
+): Promise<(dir: string, root?: string) => boolean> {
   const rules = (
     await pool.query<{ path: string; volume_id: string | null; volume_relative_path: string | null }>(
       `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
       [userId],
     )
   ).rows;
+  const remounted = await resolveOriginalPaths(rules.filter((r) => r.volume_id).map((r) => ({ ref: r.path, ...r })));
+  const folders = [
+    ...rules.map((r) => r.path),
+    ...remounted.flatMap((o) => (o.path ? [o.path] : [])),
+    ...(volume
+      ? rules.flatMap((r) =>
+          r.volume_id === volume.volumeId && r.volume_relative_path !== null
+            ? [volume.mountPath + r.volume_relative_path]
+            : [],
+        )
+      : []),
+  ];
   const under = (dir: string, folder: string) =>
     dir === folder || dir.startsWith(`${folder}/`) || dir.startsWith(`${folder}\\`);
-  return (dir) =>
-    rules.some(
-      (r) =>
-        under(dir, r.path) ||
-        (!!volume &&
-          r.volume_id === volume.volumeId &&
-          r.volume_relative_path !== null &&
-          dir.startsWith(volume.mountPath) &&
-          under(dir.slice(volume.mountPath.length), r.volume_relative_path)),
-    );
+  return (dir, root) => folders.some((f) => under(dir, f) && (root === undefined || (f !== root && under(f, root))));
 }
 
 export async function ignoreLibraryFile(userId: string, contentHash: string): Promise<void> {

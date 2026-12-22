@@ -258,6 +258,8 @@ async function runReimportJob(
   mergeRecord = false,
   goneAlready: string[] = [],
   only: string[] | null = null,
+  /** A folder the user chose, not one a watch noticed: it's read even inside an ignored folder. */
+  chosen = false,
 ): Promise<ReimportResult> {
   const job = reimportJob.status;
   const filed = (relativePath: string, captureId: string | null | undefined) => {
@@ -298,7 +300,7 @@ async function runReimportJob(
           ctx.throwIfCancelled();
         },
         only,
-        ignored,
+        (d) => ignored(d, chosen ? dir : undefined),
       );
       const root = roots.push({ dir, entry: folder }) - 1;
       folder.files = listed.jpegs.length + listed.raws.length;
@@ -569,6 +571,7 @@ function startScan(
         mergeRecord,
         goneAlready,
         only,
+        record.kind !== "watched",
       ),
     freshExtra(),
   );
