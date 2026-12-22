@@ -124,14 +124,15 @@ Ranked by user-visible gain divided by effort.
 
 - **Evidence (JIT off, as the API runs them, warm then cold):**
 
-  | Query | Warm | Cold |
-  |---|---|---|
-  | `GET /collection` | 221 ms | 367 ms |
-  | `GET /collection/count` | 128 ms | 166 ms |
+  | Query                                      | Warm   | Cold   |
+  | ------------------------------------------ | ------ | ------ |
+  | `GET /collection`                          | 221 ms | 367 ms |
+  | `GET /collection/count`                    | 128 ms | 166 ms |
   | `GET /regions/:id/species` (United States) | 221 ms | 774 ms |
-  | `GET /regions/:id/species/count` | 113 ms | 372 ms |
+  | `GET /regions/:id/species/count`           | 113 ms | 372 ms |
 
   These costs do not depend on library size. A user with 36 species gets 2,759 rows from `/collection`, about 3.4 MB as raw rows.
+
 - **Root cause:**
   - `collectionQuerySql` and `COLLECTION_WHERE` (`apps/api/src/collection/routes.ts:117-160`) start from a parallel seq scan of `species` (128k rows), hash-join traits, rarity and user tables, and only then filter down to owned species plus `unlocked`.
   - The region checklist (`apps/api/src/regions/checklist.ts:434-452`) does the same: seq scan of 133,954 species, hash join to 11,304 US rows, then filtering.
@@ -173,15 +174,15 @@ From the desktop pass. Each of these pays about 23 ms per file on the Tailscale 
 
 ## Things checked and found fine
 
-| Area | Measurement or check |
-|---|---|
-| Desktop startup | Postgres is ready in 13 to 36 ms, with no initdb on boot. API health in 0.8 to 1.0 s, mostly module loading. Models and scans start after listen. The window shows a styled loading page meanwhile. |
+| Area                       | Measurement or check                                                                                                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Desktop startup            | Postgres is ready in 13 to 36 ms, with no initdb on boot. API health in 0.8 to 1.0 s, mostly module loading. Models and scans start after listen. The window shows a styled loading page meanwhile.                      |
 | Health poll and migrations | The health poll is every 300 ms (`api.rs:168`), so 50 ms would save about 125 ms on average. The migration sidecar hashes 232 files each launch, probably a few hundred ms; a stamp check could skip it. Both are small. |
-| Off the main thread | CLIP and ONNX inference run in a worker (`packages/core/src/species/inference.ts:148`). The pack index is parsed in a worker. |
-| Web rendering | The Collection grid, Gallery, Taxa Explorer, Collections and Trip pages are windowed. No app-wide re-render storms were found. |
-| Web caching | `lib/resource.ts` dedupes in-flight requests, keeps 50 answers, and uses ETags. |
-| Search | Debounced and capped. `/species?q=fox` takes 63 ms warm. |
-| Remote mode | No Rust proxying and no per-request handshakes. Images are covered by today's `lifer-preview://` cache. HTTP/1.1's 6 connections per host remain the cap for API calls. |
+| Off the main thread        | CLIP and ONNX inference run in a worker (`packages/core/src/species/inference.ts:148`). The pack index is parsed in a worker.                                                                                            |
+| Web rendering              | The Collection grid, Gallery, Taxa Explorer, Collections and Trip pages are windowed. No app-wide re-render storms were found.                                                                                           |
+| Web caching                | `lib/resource.ts` dedupes in-flight requests, keeps 50 answers, and uses ETags.                                                                                                                                          |
+| Search                     | Debounced and capped. `/species?q=fox` takes 63 ms warm.                                                                                                                                                                 |
+| Remote mode                | No Rust proxying and no per-request handshakes. Images are covered by today's `lifer-preview://` cache. HTTP/1.1's 6 connections per host remain the cap for API calls.                                                  |
 
 ## Note on the running dev app
 
