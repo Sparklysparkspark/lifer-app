@@ -280,6 +280,26 @@ describe.skipIf(!url)("queueing onto a running pack download", () => {
     expect(downloaded).toEqual([]);
   });
 
+  it("indexes hotspots by species at startup, once", async () => {
+    const { ensureHotspotSpeciesIndex } = await import("./download.js");
+    const index = async () =>
+      (
+        await db.query(
+          `SELECT indisvalid AS valid, pg_get_indexdef(indexrelid) AS def FROM pg_index
+           WHERE indexrelid = to_regclass('region_species_hotspots_species_idx')`,
+        )
+      ).rows[0];
+    const had = await index();
+    await db.query(`DROP INDEX IF EXISTS region_species_hotspots_species_idx`);
+    await ensureHotspotSpeciesIndex();
+    await ensureHotspotSpeciesIndex();
+    expect(await index()).toMatchObject({
+      valid: true,
+      def: expect.stringContaining("(species_id) INCLUDE (region_id, point_count)"),
+    });
+    if (!had) await db.query(`DROP INDEX region_species_hotspots_species_idx`);
+  });
+
   it("stopping downloads drops the queue but finishes setting up what's on disk", async () => {
     hotspotsHeld.add(ids[2]);
     await post("/offline-packs/download", { packIds: [ids[2], ids[3], ids[1]] });

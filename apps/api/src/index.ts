@@ -48,7 +48,7 @@ import { ensureIdModelOnStartup } from "./species/modelDownloadJob.js";
 import { startWithheldPhotoFetch, stopWithheldPhotoFetch } from "./species/withheldPhotos.js";
 import { kickSpeciesLists, stopSpeciesLists } from "./species/speciesLists/worker.js";
 import { startReferencePhotoScoring } from "./species/portraitScoring.js";
-import { resumePendingPackHotspots } from "./offlinePacks/download.js";
+import { ensureHotspotSpeciesIndex, resumePendingPackHotspots } from "./offlinePacks/download.js";
 import { resumeTripFileMove } from "./trips/moveFiles.js";
 import { startAccelerationSelection } from "./species/accelerationSetup.js";
 import { pool, warmPool } from "@lifer/core/db.js";
@@ -381,6 +381,7 @@ seedCatalogIfEmpty(pool)
       warmAlbumSuggestions().catch((err) => app.log.warn({ err }, "Couldn't count album suggestions"));
       // Finishes packs whose hotspots never landed (the app quit between a pack's two steps).
       resumePendingPackHotspots().catch((err) => app.log.warn({ err }, "Couldn't resume pending pack hotspots"));
+      ensureHotspotSpeciesIndex().catch((err) => app.log.warn({ err }, "Couldn't index hotspots by species"));
       // Carries on moving a trip's files when the app quit partway through.
       resumeTripFileMove().catch((err) => app.log.warn({ err }, "Couldn't resume moving a trip's files"));
       // Photos an import set aside, tried again with newer matching or a newer catalog, now and after

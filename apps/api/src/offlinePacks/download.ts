@@ -140,6 +140,24 @@ function queueOrStart(packIds: string[], force = false): { started: boolean; que
   return startPackDownload(packIds, force) ? { started: true } : null;
 }
 
+const HOTSPOT_SPECIES_INDEX = "region_species_hotspots_species_idx";
+
+/** The species page's hotspot lookup by species. Built here, concurrently, rather than in a launch
+ *  migration: on a full catalog it takes most of a minute, and reads and pack installs carry on
+ *  meanwhile. A build cut short by a quit leaves an invalid index, dropped and rebuilt next start.
+ *  Pack installs that rebuild the table's indexes recreate it with the others. */
+export async function ensureHotspotSpeciesIndex(): Promise<void> {
+  const res = await pool.query<{ valid: boolean }>(
+    `SELECT indisvalid AS valid FROM pg_index WHERE indexrelid = to_regclass($1)`,
+    [HOTSPOT_SPECIES_INDEX],
+  );
+  if (res.rows[0]?.valid) return;
+  if (res.rows[0]) await pool.query(`DROP INDEX CONCURRENTLY ${HOTSPOT_SPECIES_INDEX}`);
+  await pool.query(
+    `CREATE INDEX CONCURRENTLY ${HOTSPOT_SPECIES_INDEX} ON region_species_hotspots (species_id) INCLUDE (region_id, point_count)`,
+  );
+}
+
 /** Applies again the packs whose hotspots never landed (the app quit or the job was cancelled
  *  between a pack's two steps). The pack file is usually still on disk, so this rarely downloads. */
 export async function resumePendingPackHotspots(): Promise<void> {
