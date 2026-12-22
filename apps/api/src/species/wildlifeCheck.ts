@@ -203,10 +203,13 @@ export async function checkStoredSubject(
   animalScore: number | null = null,
 ): Promise<SubjectCheck> {
   if (!clipEmbedding || animalCount === null || !isTextModelDownloaded()) return NOTHING;
+  // Counted at zero before the score was kept: a faint animal would read as none, so no reading
+  // until the background count fills the score in.
+  if (animalScore === null && animalCount === 0) return NOTHING;
   try {
-    // The score as import read it; without one (read before it was kept), the count of confident
-    // boxes. No person reading was kept; the people rules then rest on CLIP alone.
-    const animal = animalScore ?? (animalCount > 0 ? 1 : 0);
+    // The score as import read it; without one, a confident box means an animal. No person reading
+    // was kept; the people rules then rest on CLIP alone.
+    const animal = animalScore ?? 1;
     const presence = { animal, person: 0, personArea: 0, count: animalCount };
     return await judgeSubject(clipEmbedding, await prompts(), () => Promise.resolve(presence));
   } catch {
