@@ -45,7 +45,17 @@ import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { markImportedByKey } from "../uploads/captureRows.js";
-import { currentVersions, importAs, noteOutcome, saveSuggestion, setAsideRoutes } from "./setAside.js";
+import {
+  ImportReply,
+  LikeId,
+  currentVersions,
+  ignoreLike,
+  importAs,
+  importLike,
+  noteOutcome,
+  saveSuggestion,
+  setAsideRoutes,
+} from "./setAside.js";
 
 // Each file costs an exiftool round-trip and often a resize, so files run in parallel.
 const CONCURRENCY = 4;
@@ -1025,7 +1035,8 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       schema: {
         body: Type.Object(
           {
-            contentHashes: Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: 500 }),
+            contentHashes: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1, maxItems: 500 })),
+            like: Type.Optional(LikeId),
             inatTaxonId: Type.Integer({ minimum: 1 }),
             scientificName: Type.String({ minLength: 1 }),
           },
@@ -1034,20 +1045,24 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         response: replies(
           Type.Object({
             assigned: Type.Integer(),
-            gone: Type.Integer({ description: "Files no longer in their folder, dropped from the list" }),
+            gone: ImportReply.properties.gone,
+            queued: ImportReply.properties.queued,
           }),
         ),
       },
     },
     async (request, reply) => {
       const userId = request.user!.id;
+      const { contentHashes, like, inatTaxonId, scientificName } = request.body;
+      if (!contentHashes === !like) return reply.code(400).send({ error: "Send contentHashes or like" });
       if (reimportJob.status.running) return reply.code(409).send({ error: "Wait for the scan to finish" });
-      const { contentHashes, inatTaxonId, scientificName } = request.body;
-      const files = await pool.query<{ id: string }>(
-        `SELECT id FROM set_aside_files WHERE user_id = $1 AND content_hash = ANY($2)`,
-        [userId, contentHashes],
-      );
-      if (files.rows.length === 0) return { assigned: 0, gone: 0 };
+      const files = like
+        ? { rows: [] }
+        : await pool.query<{ id: string }>(
+            `SELECT id FROM set_aside_files WHERE user_id = $1 AND content_hash = ANY($2)`,
+            [userId, contentHashes],
+          );
+      if (!like && files.rows.length === 0) return { assigned: 0, gone: 0 };
       const inCatalog = await pool.query<{ id: string }>(
         `SELECT id FROM species WHERE inat_taxon_id = $1 OR lower(scientific_name) = lower($2)
          ORDER BY is_other_taxa ASC LIMIT 1`,
@@ -1063,6 +1078,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           return reply.code(502).send({ error: describeError(err) });
         }
       }
+      if (like) return { assigned: 0, gone: 0, queued: await importLike(userId, like, speciesId) };
       const { imported, gone } = await importAs(
         userId,
         files.rows.map((f) => f.id),
@@ -1254,15 +1270,23 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        body: Type.Object({ contentHash: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
+        body: Type.Object(
+          { contentHash: Type.Optional(Type.String({ minLength: 1 })), like: Type.Optional(LikeId) },
+          { additionalProperties: false },
+        ),
         response: replies(Ok),
       },
     },
-    async (request) => {
-      const { contentHash } = request.body;
-      await ignoreLibraryFile(request.user!.id, contentHash);
-      if (isJobOwner(request.user!.id)) {
-        reimportJob.status.unmatched = reimportJob.status.unmatched.filter((f) => f.contentHash !== contentHash);
+    async (request, reply) => {
+      const { contentHash, like } = request.body;
+      if (!contentHash === !like) return reply.code(400).send({ error: "Send contentHash or like" });
+      const userId = request.user!.id;
+      const hashes = like ? await ignoreLike(userId, like) : [contentHash!];
+      if (contentHash) await ignoreLibraryFile(userId, contentHash);
+      if (isJobOwner(userId)) {
+        reimportJob.status.unmatched = reimportJob.status.unmatched.filter(
+          (f) => !hashes.includes(f.contentHash ?? ""),
+        );
       }
       return { ok: true };
     },

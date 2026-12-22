@@ -69,6 +69,8 @@ export default function ReviewPage() {
   const [queue, setQueue] = useState<Queue | null>(null);
   const [files, setFiles] = useState<SetAsideList | null>(null);
   const [doneFiles, setDoneFiles] = useState<Set<string>>(new Set());
+  // "All like this in the folder" decided: every photo like each, loaded or still on the server.
+  const [doneGroups, setDoneGroups] = useState<SetAsideFile[]>([]);
   const [compare, setCompare] = useState<CompareTarget | null>(null);
   const comparing = useRef(false);
   useEffect(() => {
@@ -108,6 +110,7 @@ export default function ReviewPage() {
       .then((list) => {
         setFiles(list);
         setDoneFiles(new Set());
+        setDoneGroups([]);
       })
       .catch(() =>
         setFiles((f) => f ?? { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 }, ignored: 0 }),
@@ -124,7 +127,7 @@ export default function ReviewPage() {
   const waitingFiles = useMemo(
     () =>
       (files?.files ?? [])
-        .filter((f) => !doneFiles.has(f.id))
+        .filter((f) => !doneFiles.has(f.id) && !doneGroups.some((g) => sameGroup(f, g)))
         .map((f) =>
           f.candidates.length > 0 || !guesses[f.id]?.length
             ? f
@@ -137,7 +140,7 @@ export default function ReviewPage() {
                 })),
               },
         ),
-    [files, doneFiles, guesses],
+    [files, doneFiles, doneGroups, guesses],
   );
   const items: Item[] = useMemo(
     () => [
@@ -302,9 +305,9 @@ export default function ReviewPage() {
     [fileAs, name],
   );
 
-  // A set-aside photo, or every loaded one like it in its folder: imported as a species, or ignored.
+  // A set-aside photo, or every one like it in its folder (`like`): imported as a species, or ignored.
   const markFiles = useCallback(
-    (some: SetAsideFile[]) => (done: boolean) =>
+    (some: SetAsideFile[], like?: SetAsideFile) => (done: boolean) => {
       setDoneFiles((d) => {
         const next = new Set(d);
         for (const f of some) {
@@ -312,7 +315,9 @@ export default function ReviewPage() {
           else next.delete(f.id);
         }
         return next;
-      }),
+      });
+      if (like) setDoneGroups((g) => (done ? [...g, like] : g.filter((x) => x !== like)));
+    },
     [],
   );
   const failedFiles = useCallback(
@@ -323,31 +328,40 @@ export default function ReviewPage() {
     [toast, flushPending, loadFiles],
   );
   const importFiles = useCallback(
-    (some: SetAsideFile[], option: SetAsideOption) => {
+    (some: SetAsideFile[], option: SetAsideOption, like?: SetAsideFile) => {
       const species = name(option.kind === "species" ? option.species : option.suggestion);
+      const count = like?.groupSize ?? some.length;
+      // The server finds every photo like it, the unloaded ones too.
+      const which = like ? { like: like.id } : null;
       decide(
         `files:${some[0].id}`,
-        some.length,
-        markFiles(some),
-        t("settings.reimport.review.imported", { count: some.length, species }),
+        count,
+        markFiles(some, like),
+        t("settings.reimport.review.imported", { count, species }),
         (opts) =>
           (option.kind === "species"
             ? api
-                .post("/library/set-aside/import", { ids: some.map((f) => f.id), speciesId: option.species.id }, opts)
-                .then((res) => ({ imported: res.imported, gone: res.gone }))
+                .post(
+                  "/library/set-aside/import",
+                  { ...(which ?? { ids: some.map((f) => f.id) }), speciesId: option.species.id },
+                  opts,
+                )
+                .then((res) => ({ imported: res.imported, gone: res.gone, queued: res.queued }))
             : api
                 .post(
                   "/library/reimport/assign",
                   {
-                    contentHashes: some.map((f) => f.contentHash),
+                    ...(which ?? { contentHashes: some.map((f) => f.contentHash) }),
                     inatTaxonId: option.suggestion.inatTaxonId,
                     scientificName: option.suggestion.scientificName,
                   },
                   opts,
                 )
-                .then((res) => ({ imported: res.assigned, gone: res.gone }))
+                .then((res) => ({ imported: res.assigned, gone: res.gone, queued: res.queued }))
           ).then(
-            ({ imported, gone }) => {
+            ({ imported, gone, queued }) => {
+              // Importing in the background: one that fails comes back in the list.
+              if (queued !== undefined) return;
               // An unplugged drive or a file in use imports nothing: those come back in the list.
               const waiting = some.length - imported - gone;
               if (waiting <= 0 && gone === 0) return;
@@ -362,17 +376,19 @@ export default function ReviewPage() {
     [decide, markFiles, failedFiles, name, t, toast, flushPending, loadFiles],
   );
   const ignoreFiles = useCallback(
-    (some: SetAsideFile[]) =>
+    (some: SetAsideFile[], like?: SetAsideFile) =>
       decide(
         `files:${some[0].id}`,
-        some.length,
-        markFiles(some),
-        t("review.setAside.ignored", { count: some.length }),
+        like?.groupSize ?? some.length,
+        markFiles(some, like),
+        t("review.setAside.ignored", { count: like?.groupSize ?? some.length }),
         async (opts) => {
           try {
-            await mapWithConcurrency(some, atOnce(opts, 1), (f) =>
-              api.post("/library/ignore", { contentHash: f.contentHash }, opts),
-            );
+            if (like) await api.post("/library/ignore", { like: like.id }, opts);
+            else
+              await mapWithConcurrency(some, atOnce(opts, 1), (f) =>
+                api.post("/library/ignore", { contentHash: f.contentHash }, opts),
+              );
           } catch (err) {
             failedFiles(err, t("settings.reimport.review.ignoreFailed"));
           }
@@ -387,9 +403,12 @@ export default function ReviewPage() {
     if (!more || waiting.length > 0) return;
     void flushPending().then(load);
   }, [more, waiting.length, load, flushPending]);
+  // Photos decided with "All like this" that aren't loaded: the server has them.
+  const unloadedDone = (list: SetAsideFile[]) =>
+    doneGroups.reduce((n, g) => n + Math.max(0, g.groupSize - list.filter((f) => sameGroup(f, g)).length), 0);
   // At the last loaded set-aside photo, or past it, with more on the server: the next page by path,
   // so photos decided but not yet sent never shift it. The total stays the one first read.
-  const moreFiles = !!files && files.total > files.files.length;
+  const moreFiles = !!files && files.total - unloadedDone(files.files) > files.files.length;
   const loadingFiles = useRef(false);
   const atLastFile = waitingFiles.length === 0 || (!!currentFile && currentFile === waitingFiles.at(-1));
   useEffect(() => {
@@ -404,13 +423,14 @@ export default function ReviewPage() {
           const known = new Set(have.files.map((f) => f.id));
           const files = [...have.files, ...next.files.filter((f) => !known.has(f.id))];
           // None left past the last one: the rest went while this page was open.
-          return { ...have, total: next.files.length === 0 ? files.length : have.total, files };
+          return { ...have, total: next.files.length === 0 ? files.length + unloadedDone(files) : have.total, files };
         }),
       )
       .catch(() => {})
       .finally(() => {
         loadingFiles.current = false;
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unloadedDone reads doneGroups, which moreFiles follows
   }, [moreFiles, atLastFile, files]);
   const viewer = useLightbox();
 
@@ -422,7 +442,11 @@ export default function ReviewPage() {
     () => (currentFile ? waitingFiles.filter((f) => sameGroup(f, currentFile)) : []),
     [currentFile, waitingFiles],
   );
-  const allInGroup = !!currentFile && allFor === currentFile.id && fileGroup.length > 1;
+  // The server's count, unless the species offered are Lifer's guesses for this photo alone.
+  const serverGroup = !!currentFile && !guesses[currentFile.id]?.length;
+  const groupSize = serverGroup ? currentFile.groupSize : fileGroup.length;
+  const allInGroup = !!currentFile && allFor === currentFile.id && groupSize > 1;
+  const like = allInGroup && serverGroup ? currentFile : undefined;
   const actOn = useMemo(
     () => (allInGroup ? fileGroup : currentFile ? [currentFile] : []),
     [allInGroup, fileGroup, currentFile],
@@ -451,7 +475,7 @@ export default function ReviewPage() {
       else if (currentFile) {
         // Enter imports only when there's one species to import as; with several, a number picks.
         const n = action === "reviewConfirm" ? (options.length === 1 ? 0 : -1) : pickIndex(ev);
-        if (options[n]) importFiles(actOn, options[n]!);
+        if (options[n]) importFiles(actOn, options[n]!, like);
       } else if (current) {
         const n = action === "reviewConfirm" ? 0 : pickIndex(ev);
         if (n === 0) confirm(current);
@@ -466,6 +490,7 @@ export default function ReviewPage() {
     currentFile,
     compare,
     actOn,
+    like,
     confirm,
     fileAsSuggestion,
     importFiles,
@@ -538,7 +563,12 @@ export default function ReviewPage() {
     `flex w-full flex-col items-start rounded-control px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
       on ? "bg-accent/15" : "hover:bg-line"
     }`;
-  const filesLeft = files.total - doneFiles.size;
+  const filesLeft = Math.max(
+    0,
+    files.total -
+      unloadedDone(files.files) -
+      files.files.filter((f) => doneFiles.has(f.id) || doneGroups.some((g) => sameGroup(f, g))).length,
+  );
   const sectionTitle = {
     lifers: t("review.section.lifers"),
     leastSure: t("review.section.leastSure"),
@@ -626,13 +656,13 @@ export default function ReviewPage() {
         {currentFile && (
           <SetAsideItem
             file={currentFile}
-            group={fileGroup}
+            groupSize={groupSize}
             allInGroup={allInGroup}
             onAllInGroup={(all) => setAllFor(all ? currentFile.id : null)}
-            onImport={(o) => importFiles(actOn, o)}
+            onImport={(o) => importFiles(actOn, o, like)}
             onCompare={openCompare}
             onNotSure={notSure}
-            onIgnore={() => ignoreFiles(actOn)}
+            onIgnore={() => ignoreFiles(actOn, like)}
             position={waitingFiles.indexOf(currentFile) + 1}
             total={filesLeft}
           />

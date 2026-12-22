@@ -435,9 +435,19 @@ const SetAsideFile = Type.Object({
   ),
   suggestion: Nullable(Suggestion),
   error: Nullable(Type.String({ description: "Why its import failed, when it did" })),
+  groupSize: Type.Integer({ description: "Photos like it in its folder waiting for the same answer, itself included" }),
 });
 
 const PAGE = 50;
+
+export const LikeId = Uuid({
+  description: "Instead of a list: every photo waiting for a species like this one in its folder, loaded or not",
+});
+export const ImportReply = Type.Object({
+  imported: Type.Integer(),
+  gone: Type.Integer({ description: "Files no longer in their folder, dropped from the list" }),
+  queued: Type.Optional(Type.Integer({ description: "With like: how many are importing in the background" })),
+});
 
 // Already in Lifer since (another import, a drop): not worth listing, and the next retry forgets
 // them. A photo in the Trash (an undone import) is listed again.
@@ -461,13 +471,54 @@ const pathLike = (q: string | undefined) => (q?.trim() ? `%${q.trim().replace(/[
 const ofKind = (kind: Kind) =>
   `${kind === "ignored" ? `${NOT_IN_LIFER} AND ${IGNORED}` : STILL_SET_ASIDE} AND f.status = ANY($2)`;
 
-/** Photos waiting for a species: the Review badge. Those left out as not wildlife don't count. */
+/** Photos waiting for a species: the Review badge. Those left out as not wildlife don't count, nor
+ *  those being imported. */
 export async function setAsideCount(userId: string, kind: Kind = "review"): Promise<number> {
   const res = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${ofKind(kind)}`,
-    [userId, STATUSES[kind]],
+    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${ofKind(kind)} AND f.id <> ALL($3::uuid[])`,
+    [userId, STATUSES[kind], [...importing]],
   );
   return res.rows[0].n;
+}
+
+// "Like this one in its folder" (Review's sameGroup): same folder, same reason, the same species it
+// could be, the same iNaturalist suggestion.
+const groupKey = (f: string) =>
+  `concat_ws(chr(31), regexp_replace(${f}.path, '[\\\\/][^\\\\/]*$', ''), ${f}.status,
+     (SELECT string_agg(n, ',' ORDER BY n) FROM unnest(${f}.scientific_names) n), ${f}.suggestion->>'inatTaxonId')`;
+
+/** Every photo waiting for a species like `id` in its folder, itself included, loaded or not. */
+async function filesLike(userId: string, id: string): Promise<{ id: string; content_hash: string }[]> {
+  const res = await pool.query<{ id: string; content_hash: string }>(
+    `SELECT f.id, f.content_hash FROM set_aside_files f, set_aside_files o
+      WHERE o.id = $3 AND o.user_id = $1 AND ${ofKind("review")} AND f.id <> ALL($4::uuid[])
+        AND ${groupKey("f")} = ${groupKey("o")}
+      ORDER BY f.path`,
+    [userId, STATUSES.review, id, [...importing]],
+  );
+  return res.rows;
+}
+
+/** Imports every photo like `like` in its folder as the species, in the background: a folder can
+ *  hold thousands. They leave the list at once. Answers how many. */
+export async function importLike(userId: string, like: string, speciesId: string): Promise<number> {
+  const ids = (await filesLike(userId, like)).map((f) => f.id);
+  if (ids.length > 0)
+    void importAs(userId, ids, speciesId).catch((err: unknown) =>
+      log.warn({ err }, "[set-aside] Couldn't import photos like this one"),
+    );
+  return ids.length;
+}
+
+/** Ignores every photo like `like` in its folder. Answers their content hashes. */
+export async function ignoreLike(userId: string, like: string): Promise<string[]> {
+  const hashes = [...new Set((await filesLike(userId, like)).map((f) => f.content_hash))];
+  await pool.query(
+    `INSERT INTO ignored_library_files (user_id, content_hash) SELECT $1, unnest($2::text[])
+     ON CONFLICT (user_id, content_hash) DO NOTHING`,
+    [userId, hashes],
+  );
+  return hashes;
 }
 
 /** Hands photos left out as not wildlife back to the import, unchecked: they're tried in the
@@ -663,6 +714,11 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         `SELECT id, scientific_name, common_name FROM species WHERE scientific_name = ANY($1) ORDER BY common_name`,
         [names],
       );
+      const groups = await pool.query<{ id: string; n: number }>(
+        `WITH k AS (SELECT f.id, ${groupKey("f")} AS key FROM set_aside_files f WHERE ${ofKind(kind)} AND f.id <> ALL($4::uuid[]))
+         SELECT a.id, count(*)::int AS n FROM k a JOIN k b ON a.key = b.key WHERE a.id = ANY($3) GROUP BY a.id`,
+        [userId, STATUSES[kind], files.rows.map((f) => f.id), inFlight],
+      );
       // Which of its tags named those species (a common name, an alias, an old name), for the why.
       const matched = await pool.query<{ id: string; tag: string }>(
         `SELECT DISTINCT f.id, k AS tag
@@ -693,6 +749,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             .map((s) => ({ id: s.id, scientificName: s.scientific_name, commonName: s.common_name })),
           suggestion: f.suggestion,
           error: f.error,
+          groupSize: groups.rows.find((g) => g.id === f.id)?.n ?? 1,
         })),
       };
     },
@@ -867,23 +924,25 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       preValidation: requireAuth,
       schema: {
         body: Type.Object(
-          { ids: Type.Array(Uuid(), { minItems: 1, maxItems: 500 }), speciesId: Uuid() },
+          {
+            ids: Type.Optional(Type.Array(Uuid(), { minItems: 1, maxItems: 500 })),
+            like: Type.Optional(LikeId),
+            speciesId: Uuid(),
+          },
           { additionalProperties: false },
         ),
-        response: replies(
-          Type.Object({
-            imported: Type.Integer(),
-            gone: Type.Integer({ description: "Files no longer in their folder, dropped from the list" }),
-          }),
-        ),
+        response: replies(ImportReply),
       },
     },
     async (request, reply) => {
+      const { ids, like, speciesId } = request.body;
+      if (!ids === !like) return reply.code(400).send({ error: "Send ids or like" });
       if (runningJobNames.has("library-reimport"))
         return reply.code(409).send({ error: "Wait for the import to finish" });
-      const species = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [request.body.speciesId]);
+      const species = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [speciesId]);
       if (species.rows.length === 0) return reply.code(404).send({ error: "That species isn't in Lifer" });
-      return importAs(request.user!.id, request.body.ids, request.body.speciesId);
+      if (like) return { imported: 0, gone: 0, queued: await importLike(request.user!.id, like, speciesId) };
+      return importAs(request.user!.id, ids!, speciesId);
     },
   );
 }

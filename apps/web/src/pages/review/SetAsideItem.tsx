@@ -24,7 +24,7 @@ import {
 
 export default function SetAsideItem({
   file,
-  group,
+  groupSize,
   allInGroup,
   onAllInGroup,
   onImport,
@@ -35,8 +35,8 @@ export default function SetAsideItem({
   total,
 }: {
   file: SetAsideFile;
-  /** The loaded photos set aside like this one in its folder, itself included. */
-  group: SetAsideFile[];
+  /** Photos set aside like this one in its folder, itself included. */
+  groupSize: number;
   allInGroup: boolean;
   onAllInGroup: (all: boolean) => void;
   onImport: (option: SetAsideOption) => void;
@@ -52,7 +52,7 @@ export default function SetAsideItem({
   const viewer = useLightbox();
   const name = fileNameOf(file.path);
   const options = optionsOf(file);
-  const count = allInGroup ? group.length : 1;
+  const count = allInGroup ? groupSize : 1;
   const optionName = (o: SetAsideOption) => speciesName(o.kind === "species" ? o.species : o.suggestion);
 
   // Per photo: loaded, or why it couldn't be shown (the server's reason, read once the image fails).
@@ -101,9 +101,9 @@ export default function SetAsideItem({
           <FolderPath path={folderOf(file.path)} className="text-callout" />
         </div>
         <p className="text-callout text-muted wrap-anywhere">{why(file)}</p>
-        {group.length > 1 && (
+        {groupSize > 1 && (
           <Checkbox checked={allInGroup} onChange={onAllInGroup}>
-            {t("review.setAside.allLikeThis", { count: group.length, formatted: formatNumber(group.length) })}
+            {t("review.setAside.allLikeThis", { count: groupSize, formatted: formatNumber(groupSize) })}
           </Checkbox>
         )}
         <div className="flex flex-wrap items-center gap-2">

@@ -76,7 +76,7 @@ const squirrels = [
   { id: "sp-red", scientificName: "Tamiasciurus hudsonicus", commonName: "American Red Squirrel" },
   { id: "sp-eur", scientificName: "Sciurus vulgaris", commonName: "Eurasian Red Squirrel" },
 ];
-const setAside = (id: string, path: string) => ({
+const setAside = (id: string, path: string, groupSize = 1) => ({
   id,
   path,
   contentHash: `hash-${id}`,
@@ -86,6 +86,7 @@ const setAside = (id: string, path: string) => ({
   matchedTags: ["Red Squirrel"],
   candidates: squirrels,
   suggestion: null,
+  groupSize,
 });
 let filesReply: object = noFiles;
 let encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
@@ -245,7 +246,7 @@ describe("ReviewPage", () => {
     encounters = [];
     filesReply = {
       total: 3,
-      files: [setAside("f1", "/a/one.jpg"), setAside("f2", "/a/two.jpg"), setAside("f3", "/b/three.jpg")],
+      files: [setAside("f1", "/a/one.jpg", 2), setAside("f2", "/a/two.jpg", 2), setAside("f3", "/b/three.jpg")],
       leftOut: noFiles.leftOut,
     };
     renderPage();
@@ -262,7 +263,7 @@ describe("ReviewPage", () => {
     encounters = [];
     filesReply = {
       total: 3,
-      files: [setAside("f1", "/a/one.jpg"), setAside("f2", "/a/two.jpg")],
+      files: [setAside("f1", "/a/one.jpg", 2), setAside("f2", "/a/two.jpg", 2)],
       leftOut: noFiles.leftOut,
       ignored: 0,
     };
@@ -281,6 +282,68 @@ describe("ReviewPage", () => {
     expect(await screen.findByRole("heading", { name: "three.jpg" })).toBeTruthy();
     expect(get).toHaveBeenCalledWith("/library/set-aside?after=%2Fa%2Ftwo.jpg");
     // Still within Undo: nothing was sent to get there.
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("acts on every photo like it in the folder on the server, the unloaded ones too", async () => {
+    encounters = [];
+    filesReply = {
+      total: 121,
+      files: [setAside("f1", "/a/001.jpg", 120), setAside("f2", "/a/002.jpg", 120)],
+      leftOut: noFiles.leftOut,
+      ignored: 0,
+    };
+    // The next page: more like them, then one that isn't.
+    const next = {
+      ...filesReply,
+      files: [setAside("f3", "/a/003.jpg", 120), setAside("f9", "/b/other.jpg")],
+    };
+    get.mockImplementation((path: string) =>
+      path.includes("after=")
+        ? Promise.resolve(next)
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] }),
+    );
+    post.mockResolvedValue({ imported: 0, gone: 0, queued: 120 });
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All 120 like this in the folder" }));
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /Eurasian Red Squirrel/ }));
+    expect(vi.mocked(toast.show).mock.calls.at(-1)![0]).toBe("Imported 120 photos as Eurasian Red Squirrel");
+    // The like ones that load later stay out of the queue.
+    await act(async () => void vi.advanceTimersByTime(0));
+    expect(screen.getByRole("heading", { name: "other.jpg" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /003\.jpg/ })).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(8000));
+    expect(post).toHaveBeenCalledWith("/library/set-aside/import", { like: "f1", speciesId: "sp-eur" });
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("Undo of All like this brings the whole group back, the ones loaded since too", async () => {
+    encounters = [];
+    filesReply = {
+      total: 4,
+      files: [setAside("f1", "/a/001.jpg", 3), setAside("f2", "/a/002.jpg", 3)],
+      leftOut: noFiles.leftOut,
+      ignored: 0,
+    };
+    const next = { ...filesReply, files: [setAside("f3", "/a/003.jpg", 3), setAside("f4", "/b/four.jpg")] };
+    get.mockImplementation((path: string) =>
+      path.includes("after=")
+        ? Promise.resolve(next)
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All 3 like this in the folder" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ignore all 3/ }));
+    expect(await screen.findByRole("heading", { name: "four.jpg" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /003\.jpg/ })).toBeNull();
+    act(() => lastToastUndo()());
+    expect(await screen.findByRole("heading", { name: "001.jpg" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /003\.jpg/ })).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
   });
 

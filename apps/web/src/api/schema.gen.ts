@@ -19414,7 +19414,12 @@ export interface paths {
       requestBody: {
         content: {
           "application/json": {
-            contentHash: string;
+            contentHash?: string;
+            /**
+             * Format: uuid
+             * @description Instead of a list: every photo waiting for a species like this one in its folder, loaded or not
+             */
+            like?: string;
           };
         };
       };
@@ -19769,7 +19774,12 @@ export interface paths {
       requestBody: {
         content: {
           "application/json": {
-            contentHashes: string[];
+            contentHashes?: string[];
+            /**
+             * Format: uuid
+             * @description Instead of a list: every photo waiting for a species like this one in its folder, loaded or not
+             */
+            like?: string;
             inatTaxonId: number;
             scientificName: string;
           };
@@ -19786,6 +19796,8 @@ export interface paths {
               assigned: number;
               /** @description Files no longer in their folder, dropped from the list */
               gone: number;
+              /** @description With like: how many are importing in the background */
+              queued?: number;
             };
           };
         };
@@ -20010,6 +20022,8 @@ export interface paths {
                   exact: boolean;
                 } | null;
                 error: string | null;
+                /** @description Photos like it in its folder waiting for the same answer, itself included */
+                groupSize: number;
               }[];
               leftOut: {
                 notWildlife: number;
@@ -20271,7 +20285,12 @@ export interface paths {
       requestBody: {
         content: {
           "application/json": {
-            ids: string[];
+            ids?: string[];
+            /**
+             * Format: uuid
+             * @description Instead of a list: every photo waiting for a species like this one in its folder, loaded or not
+             */
+            like?: string;
             /** Format: uuid */
             speciesId: string;
           };
@@ -20288,6 +20307,8 @@ export interface paths {
               imported: number;
               /** @description Files no longer in their folder, dropped from the list */
               gone: number;
+              /** @description With like: how many are importing in the background */
+              queued?: number;
             };
           };
         };

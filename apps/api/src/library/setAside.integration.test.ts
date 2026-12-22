@@ -9,7 +9,7 @@ import cookie from "@fastify/cookie";
 import { ExifTool, type WriteTags } from "exiftool-vendored";
 import pg from "pg";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000214";
@@ -251,4 +251,55 @@ describe.skipIf(!url)("set-aside photos", () => {
     const left = await db.query(`SELECT 1 FROM ignored_library_files WHERE user_id = $1`, [USER]);
     expect(left.rows).toEqual([]);
   });
+
+  it("acts on every photo like one in its folder, past the first page: imports in the background, or ignores", async () => {
+    const root = path.join(dataDir, "Big");
+    const ctx = { root, volumeContext: null, organize: false, foreign: true, cullOption: "skip" as const };
+    const versions = await setAside.currentVersions();
+    const note = async (name: string, shade: number, scientificNames: string[]) => {
+      const file = path.join(root, name);
+      mkdirSync(root, { recursive: true });
+      // Noise, so no two look alike and none is taken for another's copy.
+      await sharp({
+        create: {
+          width: 48,
+          height: 32,
+          channels: 3,
+          background: "#000",
+          noise: { type: "gaussian", mean: shade, sigma: 60 },
+        },
+      })
+        .jpeg()
+        .toFile(file);
+      const outcome = { status: "ambiguous" as const, scientificNames, candidates: [], contentHash: `big-${name}` };
+      await setAside.noteOutcome(USER, file, outcome, ctx, versions);
+    };
+    for (let i = 0; i < 60; i++)
+      await note(`a${String(i).padStart(2, "0")}.jpg`, i, ["Testus gammus", "Testus deltus"]);
+    // Another answer in the same folder: not like them.
+    await note("b1.jpg", 200, ["Testus alphus", "Testus betus"]);
+    await note("b2.jpg", 201, ["Testus betus", "Testus alphus"]);
+
+    const list = (await call("GET", "/api/library/set-aside?q=Big")).json();
+    expect(list.files).toHaveLength(50);
+    expect(list.files[0].groupSize).toBe(60);
+    const before = await capturesOf(GAMMA);
+    const waiting = await setAside.setAsideCount(USER);
+    const res = await call("POST", "/api/library/set-aside/import", { like: list.files[0].id, speciesId: GAMMA });
+    expect([res.statusCode, res.json()]).toEqual([200, { imported: 0, gone: 0, queued: 60 }]);
+    // Gone from the list and the count at once, while they import.
+    const after = (await call("GET", "/api/library/set-aside?q=Big")).json();
+    expect(after.files.map((f: { path: string }) => path.basename(f.path))).toEqual(["b1.jpg", "b2.jpg"]);
+    expect(after.files[0].groupSize).toBe(2);
+    expect(await setAside.setAsideCount(USER)).toBe(waiting - 60);
+    const filed = async () =>
+      (await db.query(`SELECT 1 FROM originals WHERE user_id = $1 AND ref LIKE $2`, [USER, `${root}/a%`])).rows.length;
+    await vi.waitFor(async () => expect(await filed()).toBe(60), { timeout: 90_000, interval: 250 });
+    expect(await capturesOf(GAMMA)).toBe(before + 60);
+
+    const ignored = await call("POST", "/api/library/ignore", { like: after.files[0].id });
+    expect(ignored.statusCode).toBe(200);
+    expect(await setAside.setAsideCount(USER)).toBe(waiting - 62);
+    expect((await call("POST", "/api/library/ignore", {})).statusCode).toBe(400);
+  }, 120_000);
 });

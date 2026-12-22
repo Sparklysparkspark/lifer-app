@@ -19258,8 +19258,14 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["contentHash"],
-                "properties": { "contentHash": { "type": "string", "minLength": 1 } },
+                "properties": {
+                  "contentHash": { "type": "string", "minLength": 1 },
+                  "like": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Instead of a list: every photo waiting for a species like this one in its folder, loaded or not"
+                  }
+                },
                 "additionalProperties": false
               }
             }
@@ -19470,13 +19476,18 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["contentHashes", "inatTaxonId", "scientificName"],
+                "required": ["inatTaxonId", "scientificName"],
                 "properties": {
                   "contentHashes": {
                     "type": "array",
                     "items": { "type": "string", "minLength": 1 },
                     "minItems": 1,
                     "maxItems": 500
+                  },
+                  "like": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Instead of a list: every photo waiting for a species like this one in its folder, loaded or not"
                   },
                   "inatTaxonId": { "type": "integer", "minimum": 1 },
                   "scientificName": { "type": "string", "minLength": 1 }
@@ -19499,6 +19510,10 @@
                     "gone": {
                       "type": "integer",
                       "description": "Files no longer in their folder, dropped from the list"
+                    },
+                    "queued": {
+                      "type": "integer",
+                      "description": "With like: how many are importing in the background"
                     }
                   }
                 }
@@ -19630,7 +19645,8 @@
                           "matchedTags",
                           "candidates",
                           "suggestion",
-                          "error"
+                          "error",
+                          "groupSize"
                         ],
                         "properties": {
                           "id": { "type": "string", "format": "uuid" },
@@ -19696,6 +19712,10 @@
                               { "type": "string", "description": "Why its import failed, when it did" },
                               { "type": "null" }
                             ]
+                          },
+                          "groupSize": {
+                            "type": "integer",
+                            "description": "Photos like it in its folder waiting for the same answer, itself included"
                           }
                         }
                       }
@@ -19906,13 +19926,18 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["ids", "speciesId"],
+                "required": ["speciesId"],
                 "properties": {
                   "ids": {
                     "type": "array",
                     "items": { "type": "string", "format": "uuid" },
                     "minItems": 1,
                     "maxItems": 500
+                  },
+                  "like": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Instead of a list: every photo waiting for a species like this one in its folder, loaded or not"
                   },
                   "speciesId": { "type": "string", "format": "uuid" }
                 },
@@ -19934,6 +19959,10 @@
                     "gone": {
                       "type": "integer",
                       "description": "Files no longer in their folder, dropped from the list"
+                    },
+                    "queued": {
+                      "type": "integer",
+                      "description": "With like: how many are importing in the background"
                     }
                   }
                 }

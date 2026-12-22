@@ -211,9 +211,9 @@ describe.skipIf(!url)("library routes input", () => {
     }
   }, 60_000);
 
-  it("needs a content hash to ignore a file", async () => {
+  it("needs a content hash, or a photo like the ones, to ignore a file", async () => {
+    expect((await call("POST", "/api/library/ignore", {})).json()).toEqual({ error: "Send contentHash or like" });
     for (const [body, message] of [
-      [{}, /^Invalid body: contentHash is required$/],
       [{ contentHash: 5 }, /^Invalid body: contentHash must be string$/],
       [{ contentHash: "" }, /^Invalid body: contentHash /],
       [{ contentHash: "abc", all: true }, /^Invalid body: unexpected field all$/],
