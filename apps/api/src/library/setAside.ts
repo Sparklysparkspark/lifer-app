@@ -27,7 +27,14 @@ import { MATCHER_VERSION } from "../species/matchByKeywords.js";
 import { isReadableDir, resolveChosenVolumeDestination, resolveOriginalPath } from "../storageVolumes/resolve.js";
 import { stemOf } from "../trips/rawLink.js";
 import { immichReachable, immichThumbnail, retryImmichAsset } from "../integrations/immich/sync.js";
-import { recoverJpeg, recoverRaw, recoveredVolumeTag, type JpegOutcome, type VolumeContext } from "./reimport.js";
+import {
+  folderKey,
+  recoverJpeg,
+  recoverRaw,
+  recoveredVolumeTag,
+  type JpegOutcome,
+  type VolumeContext,
+} from "./reimport.js";
 import { isAppStaging, tidyStaging } from "./appStaging.js";
 
 type Tried = { row: Row; status: string };
@@ -564,22 +571,18 @@ export async function waitingFolders(userId: string): Promise<{ path: string; co
   return res.rows;
 }
 
-// Compared as Lightroom compares folders: either separator, any case, a trailing slash.
-const folderKey = (p: string) => p.replace(/\\/g, "/").replace(/\/?$/, "/").toLowerCase();
-
 /** Choosing a folder wins over an ignore holding it: that rule gives way to rules for the folders
  *  beside the way down to the chosen one (on disk, and those photos wait in), so only the chosen
- *  folder comes back. Answers the rules removed, for Undo.
+ *  folder comes back. Answers the rules removed and added, for Undo.
  *  shortcut: photos straight in a folder between the rule and the chosen one come back too, since a
  *  folder rule can't leave them out alone; add a no-subfolders rule if anyone minds. */
-export async function chooseFolder(userId: string, root: string): Promise<string[]> {
-  const rules = await pool.query<{ path: string; from_lightroom: boolean }>(
-    `SELECT path, from_lightroom FROM ignored_library_folders WHERE user_id = $1`,
-    [userId],
-  );
+export async function chooseFolder(userId: string, root: string): Promise<{ removed: string[]; added: string[] }> {
+  const rules = await pool.query<{ path: string }>(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [
+    userId,
+  ]);
   const chosen = folderKey(root);
   const holding = rules.rows.filter((r) => chosen.startsWith(folderKey(r.path)));
-  if (holding.length === 0) return [];
+  if (holding.length === 0) return { removed: [], added: [] };
   const inHolding = (k: string) => holding.some((h) => k.startsWith(folderKey(h.path)));
   const beside = new Set<string>();
   for (let dir = root; path.dirname(dir) !== dir && inHolding(folderKey(path.dirname(dir))); dir = path.dirname(dir)) {
@@ -599,32 +602,28 @@ export async function chooseFolder(userId: string, root: string): Promise<string
   }
   const removed = holding.map((h) => h.path);
   await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, removed]);
-  if (beside.size > 0)
-    await ignoreFolders(
-      userId,
-      [...beside],
-      holding.every((h) => h.from_lightroom),
-    );
-  return removed;
+  const existing = new Set(rules.rows.map((r) => r.path));
+  const added = [...beside].filter((p) => !existing.has(p));
+  if (added.length > 0) await ignoreFolders(userId, added);
+  return { removed, added };
 }
 
 /** Ignores folders (and their subfolders), for this and every later scan. Each keeps its
  *  drive-relative path when a set-aside photo in it has one, so it still matches on a drive mounted
  *  under another name. Answers how many waiting photos that took out of Review. */
-export async function ignoreFolders(userId: string, paths: string[], fromLightroom = false): Promise<number> {
+export async function ignoreFolders(userId: string, paths: string[]): Promise<number> {
   const before = await setAsideCount(userId);
   await pool.query(
-    `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path, from_lightroom)
+    `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
      WITH v AS (
        SELECT DISTINCT ON (a.dir) a.dir, f.volume_id,
               left(f.volume_relative_path, length(f.volume_relative_path) - length(f.path) + length(a.dir)) AS rel
          FROM set_aside_files f, LATERAL ${ancestorsSql("f.path")} a(dir)
         WHERE f.user_id = $1 AND f.volume_id IS NOT NULL AND a.dir = ANY($2)
           AND right(f.path, length(f.path) - length(a.dir)) = right(f.volume_relative_path, length(f.path) - length(a.dir)))
-     SELECT $1, p, v.volume_id, v.rel, $3 FROM unnest($2::text[]) p LEFT JOIN v ON v.dir = p
-     -- Ignored by hand too: Lightroom choices no longer clear it.
-     ON CONFLICT (user_id, path) DO UPDATE SET from_lightroom = ignored_library_folders.from_lightroom AND $3`,
-    [userId, paths, fromLightroom],
+     SELECT $1, p, v.volume_id, v.rel FROM unnest($2::text[]) p LEFT JOIN v ON v.dir = p
+     ON CONFLICT (user_id, path) DO NOTHING`,
+    [userId, paths],
   );
   return before - (await setAsideCount(userId));
 }
@@ -1031,15 +1030,6 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     { paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 5000 }) },
     { additionalProperties: false },
   );
-  const IgnorePaths = Type.Object(
-    {
-      ...FolderPaths.properties,
-      lightroom: Type.Optional(
-        Type.Boolean({ description: "Left out by a Lightroom folder choice (Undo), so widening it brings them back" }),
-      ),
-    },
-    { additionalProperties: false },
-  );
 
   // Ignore folders: their photos leave Review, and later scans skip them and their subfolders.
   app.post(
@@ -1047,13 +1037,11 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        body: IgnorePaths,
+        body: FolderPaths,
         response: replies(Type.Object({ ignored: Type.Integer({ description: "Photos taken out of Review" }) })),
       },
     },
-    async (request) => ({
-      ignored: await ignoreFolders(request.user!.id, request.body.paths, request.body.lightroom ?? false),
-    }),
+    async (request) => ({ ignored: await ignoreFolders(request.user!.id, request.body.paths) }),
   );
 
   app.post(

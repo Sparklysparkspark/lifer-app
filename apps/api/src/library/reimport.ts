@@ -151,13 +151,12 @@ async function isIgnoredLibraryFile(userId: string, contentHash: string): Promis
 }
 
 /** Whether a folder is one ignored in Review or inside one: by path, or by drive-relative path
- *  wherever that drive is mounted now. With `root` (a folder the user chose), only ignored folders
- *  inside it count: choosing a folder imports it even if a folder holding it is ignored. The user's
- *  rules are read once, for a whole scan. */
+ *  wherever that drive is mounted now. Compared as chooseFolder compares (any case, either
+ *  separator). The user's rules are read once, for a whole scan. */
 export async function ignoredFolderTest(
   userId: string,
   volume: VolumeContext | null,
-): Promise<(dir: string, root?: string) => boolean> {
+): Promise<(dir: string) => boolean> {
   const rules = (
     await pool.query<{ path: string; volume_id: string | null; volume_relative_path: string | null }>(
       `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
@@ -176,10 +175,12 @@ export async function ignoredFolderTest(
         )
       : []),
   ];
-  const under = (dir: string, folder: string) =>
-    dir === folder || dir.startsWith(`${folder}/`) || dir.startsWith(`${folder}\\`);
-  return (dir, root) => folders.some((f) => under(dir, f) && (root === undefined || (f !== root && under(f, root))));
+  const keys = folders.map(folderKey);
+  return (dir) => keys.some((f) => folderKey(dir).startsWith(f));
 }
+
+/** A folder as Lightroom compares them: either separator, any case, a trailing slash. */
+export const folderKey = (p: string) => p.replace(/\\/g, "/").replace(/\/?$/, "/").toLowerCase();
 
 export async function ignoreLibraryFile(userId: string, contentHash: string): Promise<void> {
   await pool.query(

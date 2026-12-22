@@ -19,6 +19,7 @@ import {
   type AppImport,
 } from "../library/routes.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
+import { chooseFolder } from "../library/setAside.js";
 import { identifyRoutes } from "./identifyRoutes.js";
 
 const Started = Type.Object({
@@ -136,6 +137,8 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       // A copy is filed into the library as it's read: an unplugged drive's wait on this computer.
       const missing = libraryFolderStatus().problems.find((p) => p.folder === "library");
       if (mode === "copy" && missing && !libraryUnplugged()) throw new LibraryFolderUnavailableError(missing.message);
+      // Choosing a folder wins over an ignored one holding it (a copy reads its staged files instead).
+      if (mode === "in-place") await chooseFolder(userId, dir);
       const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
       if (!started) return reply.code(409).send({ error: "An import is already running." });
       currentImport = started;

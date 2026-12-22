@@ -217,4 +217,21 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(shown).toContain(at("Misc", "chosen.jpg"));
     expect(shown).not.toContain(at("Misc copy", "c.jpg"));
   }, 60_000);
+
+  it("keeps an ignore holding a folder a scan reads unless the user started that scan", async () => {
+    // A rescan Lifer starts itself (as a queued or resumed scan is) never chooses for the user.
+    await call("POST", "/api/library/set-aside/folders/ignore", { paths: [dataDir] });
+    expect(routes.startLibraryRescan(USER)).toBe(true);
+    while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
+    const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    expect(rules.rows.map((r) => r.path)).toContain(dataDir);
+  }, 60_000);
+
+  it("matches an ignored folder in any letter case", async () => {
+    const { ignoredFolderTest } = await import("./reimport.js");
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/Volumes/Cards/DCIM')`, [USER]);
+    const ignored = await ignoredFolderTest(USER, null);
+    expect(ignored("/volumes/cards/dcim/100CANON")).toBe(true);
+    expect(ignored("/Volumes/Cards/DCIM2")).toBe(false);
+  });
 });

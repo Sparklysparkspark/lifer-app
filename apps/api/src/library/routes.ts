@@ -259,8 +259,6 @@ async function runReimportJob(
   mergeRecord = false,
   goneAlready: string[] = [],
   only: string[] | null = null,
-  /** A folder the user chose, not one a watch noticed: it's read even inside an ignored folder. */
-  chosen = false,
 ): Promise<ReimportResult> {
   const job = reimportJob.status;
   const filed = (relativePath: string, captureId: string | null | undefined) => {
@@ -285,8 +283,6 @@ async function runReimportJob(
     });
     const entries = walkDirs.map((dir) => entry(dir, false));
     if (foreign) job.folders.push(...entries, ...goneAlready.map((dir) => entry(dir, true)));
-    // Choosing a folder wins: Review lists its photos even if a folder holding it was ignored.
-    if (chosen) for (const dir of walkDirs) await chooseFolder(userId, dir);
     const ignored = await ignoredFolderTest(userId, volumeContext);
     for (const [i, dir] of walkDirs.entries()) {
       const folder = entries[i];
@@ -303,7 +299,7 @@ async function runReimportJob(
           ctx.throwIfCancelled();
         },
         only,
-        (d) => ignored(d, chosen ? dir : undefined),
+        ignored,
       );
       const root = roots.push({ dir, entry: folder }) - 1;
       folder.files = listed.jpegs.length + listed.raws.length;
@@ -574,7 +570,6 @@ function startScan(
         mergeRecord,
         goneAlready,
         only,
-        record.kind !== "watched",
       ),
     freshExtra(),
   );
@@ -1164,6 +1159,9 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         }
         if (allowed.length === 0) return reply.code(400).send({ error: "That folder doesn't exist" });
         walkDirs = outermostFolders(allowed);
+        // Choosing a folder wins over an ignored one holding it. Once, here: a queued or resumed run
+        // keeps what the user has ignored since.
+        for (const dir of walkDirs) await chooseFolder(userId, dir);
       } else if (request.body.volumeId) {
         const resolved = await resolveChosenVolumeDestination(userId, request.body.volumeId);
         if (!resolved) return reply.code(400).send({ error: "That drive isn't connected right now" });
