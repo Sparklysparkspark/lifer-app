@@ -281,6 +281,8 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
     envs.insert("PORT".into(), LOCAL_PORT.to_string());
     envs.insert("NODE_ENV".into(), "production".into());
     envs.insert("SINGLE_USER_MODE".into(), "1".into());
+    // Node's default 4 fs threads let slow network-share checks starve thumbnail reads.
+    envs.insert("UV_THREADPOOL_SIZE".into(), "16".into());
     // A force-quit skips our exit handlers, but the OS still closes the sidecar's stdin pipe (held
     // by its CommandChild), and with this set the sidecar exits when it does.
     envs.insert("LIFER_PARENT_STDIN".into(), "1".into());
