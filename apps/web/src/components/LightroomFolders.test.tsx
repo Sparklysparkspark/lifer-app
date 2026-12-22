@@ -54,8 +54,8 @@ describe("LightroomFolders", () => {
     toast.show.mock.calls.at(-1)![1].actions[0].onClick();
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
     expect(post.mock.calls).toEqual([
-      ["/library/set-aside/folders/unignore", { paths: ["/photos/2024"] }],
       ["/library/set-aside/folders/restore", { rules: [RULE] }],
+      ["/library/set-aside/folders/unignore", { paths: ["/photos/2024"] }],
       ["/lightroom/scope", { path: CATALOG, scope: narrow, review: false }],
     ]);
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());

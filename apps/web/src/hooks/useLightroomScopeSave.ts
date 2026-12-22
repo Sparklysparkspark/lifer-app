@@ -18,8 +18,9 @@ export function useLightroomScopeSave(onChanged?: (path: string, scope: Scope) =
       const undo = async () => {
         try {
           // Review's folders first: they don't need the catalogue, which may be on a drive unplugged since.
-          if (ignored.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: ignored });
+          // The holding rule first, so its folders are never unignored for a moment a scan could catch.
           if (unignored.length > 0) await api.post("/library/set-aside/folders/restore", { rules: unignored });
+          if (ignored.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: ignored });
           await api.post("/lightroom/scope", { path, scope: before, review: false });
           onChanged?.(path, before);
         } catch (err) {
