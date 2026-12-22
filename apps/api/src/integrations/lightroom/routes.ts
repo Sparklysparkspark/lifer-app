@@ -17,7 +17,8 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { catalogFolder, fitMovedFolder, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
+import { ignoreFolders, waitingFolders } from "../../library/setAside.js";
+import { catalogFolder, fitMovedFolder, pathKey, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { ChangeSet, Scope } from "./types.js";
@@ -67,6 +68,19 @@ const Tree = Type.Object({
 // Remembered per catalogue, so a re-import covers the same photos.
 const scopeKey = (userId: string, file: string) => `lightroom_scope:${userId}:${file.toLowerCase()}`;
 const savedScope = (userId: string, file: string) => getInstallSetting<Scope>(pool, scopeKey(userId, file));
+// The catalogue last opened, so Review and Settings can change its folders without choosing it again.
+const catalogKey = (userId: string) => `lightroom_catalog:${userId}`;
+
+/** Set-aside folders a scope leaves out: folders of the catalogue's no longer chosen. Only a
+ *  folders-only scope leaves whole folders out; one with collections can still pick their photos. */
+async function foldersLeftOut(userId: string, file: string, scope: Scope): Promise<string[]> {
+  if (scope.folders.length === 0 || scope.collections.length > 0) return [];
+  const slashed = (p: string) => pathKey(p).replace(/\/?$/, "/");
+  const chosen = scope.folders.map(slashed);
+  const inScope = (k: string) => chosen.some((c) => k === c || (scope.subfolders && k.startsWith(c)));
+  const outside = new Set((await readCatalogTree(file)).folders.map((f) => slashed(f.path)).filter((k) => !inScope(k)));
+  return (await waitingFolders(userId)).map((f) => f.path).filter((p) => outside.has(slashed(p)));
+}
 
 // "Import everything": the catalogue whose marks follow once its folders are imported. Kept on
 // disk, so a restart mid-import still applies them.
@@ -135,7 +149,52 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const file = catalogPath(request.body.path);
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
-      return { ...(await readCatalogTree(file)), scope: await savedScope(request.user!.id, file) };
+      const tree = await readCatalogTree(file);
+      await setInstallSetting(pool, catalogKey(request.user!.id), file);
+      return { ...tree, scope: await savedScope(request.user!.id, file) };
+    },
+  );
+
+  app.get(
+    "/lightroom/catalog",
+    {
+      ...guard,
+      schema: {
+        response: replies(
+          Type.Object({ path: Nullable(Type.String({ description: "The catalogue last opened, while it's there" })) }),
+        ),
+      },
+    },
+    async (request) => {
+      const file = await getInstallSetting<string>(pool, catalogKey(request.user!.id));
+      return { path: file && existsSync(file) ? file : null };
+    },
+  );
+
+  // Changes which photos the catalogue's imports and re-reads cover, from anywhere. Photos waiting in
+  // Review from folders it now leaves out are ignored with them, so they leave Review too.
+  app.post(
+    "/lightroom/scope",
+    {
+      ...guard,
+      schema: {
+        body: Type.Object({ path: Type.String({ minLength: 1 }), scope: ScopeSchema }, { additionalProperties: false }),
+        response: replies(
+          Type.Object({
+            folders: Type.Array(Type.String(), { description: "Folders ignored, for Undo" }),
+            photos: Type.Integer({ description: "Photos that took out of Review" }),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const file = catalogPath(request.body.path);
+      if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
+      const userId = request.user!.id;
+      await setInstallSetting(pool, scopeKey(userId, file), request.body.scope);
+      cached = null;
+      const folders = await foldersLeftOut(userId, file, request.body.scope);
+      return { folders, photos: folders.length > 0 ? await ignoreFolders(userId, folders) : 0 };
     },
   );
 

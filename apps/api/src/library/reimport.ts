@@ -140,6 +140,17 @@ async function isIgnoredLibraryFile(userId: string, contentHash: string): Promis
   return res.rows.length > 0;
 }
 
+// In a folder ignored in Review, or a subfolder of one: by path, or by drive-relative path on a volume walk.
+async function inIgnoredFolder(userId: string, absolutePath: string, volume: VolumeContext | null): Promise<boolean> {
+  const under = (dir: string, file: string) => `left(${file}, length(${dir}) + 1) IN (${dir} || '/', ${dir} || '\\')`;
+  const res = await pool.query(
+    `SELECT 1 FROM ignored_library_folders d WHERE d.user_id = $1
+       AND (${under("d.path", "$2")} OR (d.volume_id = $3 AND ${under("d.volume_relative_path", "$4")})) LIMIT 1`,
+    [userId, absolutePath, volume?.volumeId ?? null, volume ? absolutePath.slice(volume.mountPath.length) : null],
+  );
+  return res.rows.length > 0;
+}
+
 export async function ignoreLibraryFile(userId: string, contentHash: string): Promise<void> {
   await pool.query(
     `INSERT INTO ignored_library_files (user_id, content_hash) VALUES ($1, $2)
@@ -429,7 +440,8 @@ async function importJpeg(
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 
-  if (await isIgnoredLibraryFile(userId, contentHash)) return { status: "ignored" };
+  if ((await isIgnoredLibraryFile(userId, contentHash)) || (await inIgnoredFolder(userId, absolutePath, volumeContext)))
+    return { status: "ignored" };
 
   // Before species matching, so a skipped reject isn't listed as unrecognized. Reading only: the
   // file stays where it is, whatever the mark says.

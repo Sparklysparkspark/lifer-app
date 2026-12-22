@@ -19715,7 +19715,7 @@
                     },
                     "ignored": {
                       "type": "integer",
-                      "description": "Photos ignored in Review, listed with kind=ignored"
+                      "description": "Photos ignored in Review: listed with kind=ignored, or in an ignored folder"
                     }
                   }
                 }
@@ -19885,6 +19885,164 @@
                   },
                   "additionalProperties": true
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/folders": {
+      "get": {
+        "summary": "GET /library/set-aside/folders",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["folders", "ignored"],
+                  "properties": {
+                    "folders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "count"],
+                        "properties": { "path": { "type": "string" }, "count": { "type": "integer" } }
+                      }
+                    },
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "count"],
+                        "properties": {
+                          "path": { "type": "string" },
+                          "count": {
+                            "type": "integer",
+                            "description": "Photos in it and its subfolders Lifer set aside"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/folders/ignore": {
+      "post": {
+        "summary": "POST /library/set-aside/folders/ignore",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["paths"],
+                "properties": {
+                  "paths": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ignored"],
+                  "properties": { "ignored": { "type": "integer", "description": "Photos taken out of Review" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/folders/unignore": {
+      "post": {
+        "summary": "POST /library/set-aside/folders/unignore",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["paths"],
+                "properties": {
+                  "paths": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
               }
             }
           },
@@ -20601,6 +20759,46 @@
         }
       }
     },
+    "/lightroom/catalog": {
+      "get": {
+        "summary": "GET /lightroom/catalog",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["path"],
+                  "properties": {
+                    "path": {
+                      "anyOf": [
+                        { "type": "string", "description": "The catalogue last opened, while it's there" },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/lightroom/import-all": {
       "post": {
         "summary": "POST /lightroom/import-all",
@@ -21008,6 +21206,76 @@
             "description": "OK",
             "content": {
               "application/json": { "schema": { "type": "object", "properties": {}, "additionalProperties": true } }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/lightroom/scope": {
+      "post": {
+        "summary": "POST /lightroom/scope",
+        "tags": ["lightroom"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path", "scope"],
+                "properties": {
+                  "path": { "type": "string", "minLength": 1 },
+                  "scope": {
+                    "type": "object",
+                    "required": ["folders", "subfolders", "collections"],
+                    "properties": {
+                      "folders": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                        "maxItems": 10000
+                      },
+                      "subfolders": { "type": "boolean" },
+                      "collections": { "type": "array", "items": { "type": "integer" }, "maxItems": 10000 }
+                    },
+                    "additionalProperties": false,
+                    "description": "Nothing chosen means the whole catalogue"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["folders", "photos"],
+                  "properties": {
+                    "folders": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "Folders ignored, for Undo"
+                    },
+                    "photos": { "type": "integer", "description": "Photos that took out of Review" }
+                  }
+                }
+              }
             }
           },
           "400": {

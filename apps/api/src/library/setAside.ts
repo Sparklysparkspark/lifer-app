@@ -274,10 +274,20 @@ async function tryAgain(
   }
 }
 
+// The folder a path is in, as folderOf in the web app reads it.
+const folderSql = (p: string) => `regexp_replace(${p}, '[\\\\/][^\\\\/]*$', '')`;
+// `file` is in folder `dir` or one of its subfolders.
+const underSql = (dir: string, file: string) => `left(${file}, length(${dir}) + 1) IN (${dir} || '/', ${dir} || '\\')`;
+// In an ignored folder, by path or, on a drive mounted under another name now, by drive-relative path.
+const inIgnoredFolder = (f: string) => `EXISTS (SELECT 1 FROM ignored_library_folders d WHERE d.user_id = ${f}.user_id
+  AND (${underSql("d.path", `${f}.path`)}
+    OR (d.volume_id = ${f}.volume_id AND ${underSql("d.volume_relative_path", `${f}.volume_relative_path`)})))`;
+
 // Photos left out as not wildlife wait for the person ("Import anyway"), never a retry; ignored ones too.
 const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)
   AND NOT EXISTS (SELECT 1 FROM ignored_library_files i
-    WHERE i.user_id = set_aside_files.user_id AND i.content_hash = set_aside_files.content_hash))`;
+    WHERE i.user_id = set_aside_files.user_id AND i.content_hash = set_aside_files.content_hash)
+  AND NOT ${inIgnoredFolder("set_aside_files")})`;
 const BATCH = 100;
 // Jobs that rewrite paths or the catalog under a retry's feet, or a walk that writes these rows.
 const PAUSE_JOBS = [
@@ -465,7 +475,8 @@ export const ImportReply = Type.Object({
 const NOT_IN_LIFER = `f.user_id = $1
   AND NOT EXISTS (SELECT 1 FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id
     WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash AND c.deleted_at IS NULL)`;
-const IGNORED = `EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
+const IGNORED_FILE = `EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
+const IGNORED = `(${IGNORED_FILE} OR ${inIgnoredFolder("f")})`;
 const STILL_SET_ASIDE = `${NOT_IN_LIFER} AND NOT ${IGNORED}`;
 
 const STATUSES = {
@@ -478,9 +489,9 @@ type Kind = keyof typeof STATUSES;
 // A path filter as typed, escaped so a % or _ matches itself.
 const pathLike = (q: string | undefined) => (q?.trim() ? `%${q.trim().replace(/[\\%_]/g, "\\$&")}%` : null);
 
-// Ignored photos are listed apart, so they can be brought back.
+// Ignored photos are listed apart, so they can be brought back; those in an ignored folder come back with it.
 const ofKind = (kind: Kind) =>
-  `${kind === "ignored" ? `${NOT_IN_LIFER} AND ${IGNORED}` : STILL_SET_ASIDE} AND f.status = ANY($2)`;
+  `${kind === "ignored" ? `${NOT_IN_LIFER} AND ${IGNORED_FILE} AND NOT ${inIgnoredFolder("f")}` : STILL_SET_ASIDE} AND f.status = ANY($2)`;
 
 /** Photos waiting for a species: the Review badge. Those left out as not wildlife don't count, nor
  *  those being imported. */
@@ -495,7 +506,7 @@ export async function setAsideCount(userId: string, kind: Kind = "review"): Prom
 // "Like this one in its folder", for All like this and Review's sameGroup: same folder, same reason, the same species it
 // could be, the same iNaturalist suggestion.
 const groupKey = (f: string) =>
-  `concat_ws(chr(31), regexp_replace(${f}.path, '[\\\\/][^\\\\/]*$', ''), ${f}.status,
+  `concat_ws(chr(31), ${folderSql(`${f}.path`)}, ${f}.status,
      (SELECT string_agg(n, ',' ORDER BY n) FROM unnest(${f}.scientific_names) n), ${f}.suggestion->>'inatTaxonId')`;
 
 /** Every photo waiting for a species like `id` in its folder, itself included, loaded or not. */
@@ -536,6 +547,36 @@ export async function ignoreLike(userId: string, like: string): Promise<string[]
     [userId, hashes],
   );
   return hashes;
+}
+
+/** The folders photos waiting for a species are in, with how many each holds. */
+export async function waitingFolders(userId: string): Promise<{ path: string; count: number }[]> {
+  const res = await pool.query<{ path: string; count: number }>(
+    `SELECT ${folderSql("f.path")} AS path, count(*)::int AS count FROM set_aside_files f
+      WHERE ${ofKind("review")} AND f.id <> ALL($3::uuid[]) GROUP BY 1 ORDER BY 1`,
+    [userId, STATUSES.review, [...importing]],
+  );
+  return res.rows;
+}
+
+/** Ignores folders (and their subfolders), for this and every later scan. Each keeps its
+ *  drive-relative path when a set-aside photo in it has one, so it still matches on a drive mounted
+ *  under another name. Answers how many waiting photos that took out of Review. */
+export async function ignoreFolders(userId: string, paths: string[]): Promise<number> {
+  const before = await setAsideCount(userId);
+  await pool.query(
+    `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
+     SELECT $1, p, v.volume_id, v.rel FROM unnest($2::text[]) p
+       LEFT JOIN LATERAL (
+         SELECT f.volume_id, left(f.volume_relative_path, length(f.volume_relative_path) - length(f.path) + length(p)) AS rel
+           FROM set_aside_files f
+          WHERE f.user_id = $1 AND f.volume_id IS NOT NULL AND ${underSql("p", "f.path")}
+            AND right(f.path, length(f.path) - length(p)) = right(f.volume_relative_path, length(f.path) - length(p))
+          LIMIT 1) v ON true
+     ON CONFLICT (user_id, path) DO NOTHING`,
+    [userId, paths],
+  );
+  return before - (await setAsideCount(userId));
 }
 
 /** Hands photos left out as not wildlife back to the import, unchecked: they're tried in the
@@ -696,7 +737,9 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             total: Type.Integer({ description: "Files of this kind matching q" }),
             files: Type.Array(SetAsideFile),
             leftOut: Type.Object({ notWildlife: Type.Integer(), maybeWildlife: Type.Integer() }),
-            ignored: Type.Integer({ description: "Photos ignored in Review, listed with kind=ignored" }),
+            ignored: Type.Integer({
+              description: "Photos ignored in Review: listed with kind=ignored, or in an ignored folder",
+            }),
           }),
         ),
       },
@@ -752,7 +795,12 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           notWildlife: await setAsideCount(userId, "notWildlife"),
           maybeWildlife: await setAsideCount(userId, "maybeWildlife"),
         },
-        ignored: await setAsideCount(userId, "ignored"),
+        ignored: (
+          await pool.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${NOT_IN_LIFER} AND ${IGNORED}`,
+            [userId],
+          )
+        ).rows[0].n,
         files: files.rows.map((f) => ({
           id: f.id,
           path: f.path,
@@ -880,6 +928,69 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       const { ids, kind } = request.body;
       if (!ids && !kind) return reply.code(400).send({ error: "Pick photos or a group" });
       return importAnyway(request.user!.id, ids ?? null, kind ?? null);
+    },
+  );
+
+  // The folders photos waiting for a species are in, for Review's folder view; and the ignored ones.
+  app.get(
+    "/library/set-aside/folders",
+    {
+      preValidation: requireAuth,
+      schema: {
+        response: replies(
+          Type.Object({
+            folders: Type.Array(Type.Object({ path: Type.String(), count: Type.Integer() })),
+            ignored: Type.Array(
+              Type.Object({
+                path: Type.String(),
+                count: Type.Integer({ description: "Photos in it and its subfolders Lifer set aside" }),
+              }),
+            ),
+          }),
+        ),
+      },
+    },
+    async (request) => {
+      const userId = request.user!.id;
+      const ignored = await pool.query<{ path: string; count: number }>(
+        `SELECT d.path, (SELECT count(*)::int FROM set_aside_files f WHERE ${NOT_IN_LIFER}
+            AND (${underSql("d.path", "f.path")}
+              OR (d.volume_id = f.volume_id AND ${underSql("d.volume_relative_path", "f.volume_relative_path")}))) AS count
+           FROM ignored_library_folders d WHERE d.user_id = $1 ORDER BY d.path`,
+        [userId],
+      );
+      return { folders: await waitingFolders(userId), ignored: ignored.rows };
+    },
+  );
+
+  const FolderPaths = Type.Object(
+    { paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 5000 }) },
+    { additionalProperties: false },
+  );
+
+  // Ignore folders: their photos leave Review, and later scans skip them and their subfolders.
+  app.post(
+    "/library/set-aside/folders/ignore",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: FolderPaths,
+        response: replies(Type.Object({ ignored: Type.Integer({ description: "Photos taken out of Review" }) })),
+      },
+    },
+    async (request) => ({ ignored: await ignoreFolders(request.user!.id, request.body.paths) }),
+  );
+
+  app.post(
+    "/library/set-aside/folders/unignore",
+    { preValidation: requireAuth, schema: { body: FolderPaths, response: replies(Ok) } },
+    async (request) => {
+      await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [
+        request.user!.id,
+        request.body.paths,
+      ]);
+      retrySoon();
+      return { ok: true };
     },
   );
 

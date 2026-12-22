@@ -1,0 +1,162 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
+// A folder ignored in Review hides its photos and its subfolders' photos, keeps later scans and
+// retries from setting them aside again, matches on a drive mounted under another name, and comes back.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import pg from "pg";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const USER = "eeeeeeee-0000-4000-8000-000000000238";
+const VOLUME = "eeeeeeee-0000-4000-8000-0000000002f8";
+const TOKEN = "lifer_test_set_aside_folders_238";
+
+describe.skipIf(!url)("ignored folders", () => {
+  let app: FastifyInstance;
+  let db: pg.Pool;
+  let dataDir: string;
+  let cookieName: string;
+  let routes: typeof import("./routes.js");
+  let setAside: typeof import("./setAside.js");
+
+  const call = (method: "GET" | "POST", route: string, payload?: unknown) =>
+    app.inject({ method, url: route, payload: payload as object, cookies: { [cookieName]: TOKEN } });
+  const at = (...parts: string[]) => path.join(dataDir, "Shoots", ...parts);
+  const waiting = async () =>
+    ((await call("GET", "/api/library/set-aside")).json().files as { path: string }[]).map((f) => f.path).sort();
+  const rowFor = async (file: string) =>
+    (await db.query(`SELECT 1 FROM set_aside_files WHERE user_id = $1 AND path = $2`, [USER, file])).rows.length;
+
+  // Untagged, so a scan sets each aside; a shade apiece keeps their bytes apart.
+  let shade = 0;
+  async function photo(file: string) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    shade += 20;
+    await sharp({ create: { width: 48, height: 32, channels: 3, background: { r: shade, g: 90, b: 60 } } })
+      .jpeg()
+      .toFile(file);
+  }
+
+  async function walk() {
+    expect(routes.startWatchedFolderScan(USER, at())).toBe(true);
+    while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
+  }
+
+  async function cleanup() {
+    await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [VOLUME]);
+  }
+
+  beforeAll(async () => {
+    dataDir = mkdtempSync(path.join(tmpdir(), "lifer-ignored-folders-"));
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = path.join(dataDir, "library");
+    process.env.APP_DATA_DIR = path.join(dataDir, "app-data");
+    process.env.SINGLE_USER_MODE = "0";
+    db = new pg.Pool({ connectionString: url });
+    const { hashToken } = await import("../auth/session.js");
+    ({ SESSION_COOKIE_NAME: cookieName } = await import("@lifer/core/config.js"));
+    routes = await import("./routes.js");
+    setAside = await import("./setAside.js");
+    await cleanup();
+    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'ignored-folders@test', 'x')`, [USER]);
+    await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
+      hashToken(TOKEN),
+      USER,
+    ]);
+    await photo(at("Misc", "a.jpg"));
+    await photo(at("Misc", "Sub", "b.jpg"));
+    // A sibling whose name starts like the ignored folder's isn't in it.
+    await photo(at("Misc copy", "c.jpg"));
+
+    app = Fastify();
+    await app.register(cookie);
+    await app.register(routes.libraryRoutes, { prefix: "/api" });
+    await app.ready();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+    if (db) {
+      await cleanup();
+      await db.end();
+    }
+    const { closeExiftool } = await import("../uploads/exif.js");
+    await closeExiftool();
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it("lists the folders photos wait in, with their counts", async () => {
+    await walk();
+    expect((await call("GET", "/api/library/set-aside/folders")).json()).toEqual({
+      folders: [
+        { path: at("Misc"), count: 1 },
+        { path: at("Misc copy"), count: 1 },
+        { path: at("Misc", "Sub"), count: 1 },
+      ].sort((a, b) => (a.path < b.path ? -1 : 1)),
+      ignored: [],
+    });
+  }, 60_000);
+
+  it("ignores a folder with its subfolders, and later scans and retries skip them", async () => {
+    const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
+    expect(res.json()).toEqual({ ignored: 2 });
+    expect(await waiting()).toEqual([at("Misc copy", "c.jpg")]);
+    const list = (await call("GET", "/api/library/set-aside")).json();
+    expect(list.ignored).toBe(2);
+    // Listed with the folder, not one by one.
+    expect((await call("GET", "/api/library/set-aside?kind=ignored")).json().total).toBe(0);
+    expect((await call("GET", "/api/library/set-aside/folders")).json().ignored).toEqual([
+      { path: at("Misc"), count: 2 },
+    ]);
+
+    // A photo added to a subfolder later is never set aside.
+    await photo(at("Misc", "Sub", "new.jpg"));
+    await walk();
+    expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(0);
+    expect(await setAside.setAsideCount(USER)).toBe(1);
+
+    // A matcher change doesn't try them again.
+    await db.query(`UPDATE set_aside_files SET matcher_version = matcher_version - 1 WHERE user_id = $1`, [USER]);
+    await setAside.retrySetAside();
+    const stale = await db.query<{ path: string }>(
+      `SELECT path FROM set_aside_files f WHERE user_id = $1 AND matcher_version < (SELECT max(matcher_version) FROM set_aside_files WHERE user_id = $1) ORDER BY path`,
+      [USER],
+    );
+    expect(stale.rows.map((r) => r.path)).toEqual([at("Misc", "Sub", "b.jpg"), at("Misc", "a.jpg")].sort());
+  }, 60_000);
+
+  it("brings a folder back with Stop ignoring, and scans find its new photos again", async () => {
+    expect((await call("POST", "/api/library/set-aside/folders/unignore", { paths: [at("Misc")] })).statusCode).toBe(
+      200,
+    );
+    expect(await waiting()).toEqual([at("Misc", "Sub", "b.jpg"), at("Misc", "a.jpg"), at("Misc copy", "c.jpg")].sort());
+    await walk();
+    expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(1);
+  }, 60_000);
+
+  it("matches a drive mounted under another name by its drive-relative path", async () => {
+    await db.query(
+      `INSERT INTO storage_volumes (id, user_id, kind, label, platform_volume_id, last_known_mount_path)
+       VALUES ($1, $2, 'drive', 'Cards', 'test-238', '/Volumes/New')`,
+      [VOLUME, USER],
+    );
+    const add = (file: string, rel: string) =>
+      db.query(
+        `INSERT INTO set_aside_files (user_id, path, root, volume_id, volume_relative_path, content_hash, status,
+           organize, foreign_folder, cull_option, matcher_version)
+         VALUES ($1, $2, '/Volumes/Old', $3, $4, $2, 'unrecognized', false, true, 'ignore', 1)`,
+        [USER, file, VOLUME, rel],
+      );
+    await add("/Volumes/Old/Birds/x.jpg", "/Birds/x.jpg");
+    await add("/Volumes/New/Birds/y.jpg", "/Birds/y.jpg");
+    await call("POST", "/api/library/set-aside/folders/ignore", { paths: ["/Volumes/Old/Birds"] });
+    expect((await waiting()).filter((p) => p.startsWith("/Volumes"))).toEqual([]);
+  });
+});

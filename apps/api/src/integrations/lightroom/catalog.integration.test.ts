@@ -162,7 +162,9 @@ describe.skipIf(!url)("readCatalog", () => {
     await app?.close();
     if (db) {
       await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_scope:${USER}:%`]);
-      await db.query(`DELETE FROM install_settings WHERE key = 'lightroom_import_all'`);
+      await db.query(`DELETE FROM install_settings WHERE key = 'lightroom_import_all' OR key = $1`, [
+        `lightroom_catalog:${USER}`,
+      ]);
       await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
       await db.end();
@@ -438,6 +440,28 @@ describe.skipIf(!url)("readCatalog", () => {
     const other = path.join(dir, "other.lrcat");
     build(other);
     expect((await call("POST", "/api/lightroom/tree", { path: other })).json().scope).toBeNull();
+  });
+
+  it("changes the scope from anywhere, taking the waiting photos of folders it leaves out out of Review", async () => {
+    const file = path.join(dir, "anywhere.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    await call("POST", "/api/lightroom/tree", { path: file });
+    expect((await call("GET", "/api/lightroom/catalog")).json()).toEqual({ path: file });
+    for (const p of ["/photos/2025/people/P1.CR3", "/photos/2024/pond/IMG_0003.CR3", "/photos/2025/Animals/A1.CR3"])
+      await db.query(
+        `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
+         VALUES ($1, $2, '/photos', $2, 'unrecognized', false, true, 'ignore', 1)`,
+        [USER, p],
+      );
+    const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
+    const res = await call("POST", "/api/lightroom/scope", { path: file, scope });
+    expect(res.json()).toEqual({ folders: ["/photos/2024/pond", "/photos/2025/people"], photos: 2 });
+    expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
+    // A scope with collections can still pick photos from any folder, so it leaves none out.
+    const both = { ...scope, collections: [5] };
+    expect((await call("POST", "/api/lightroom/scope", { path: file, scope: both })).json().folders).toEqual([]);
+    await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
   });
 
   it("sorts photos in both into same file, copy, unsure, offline and double, and fixes each undoably", async () => {
