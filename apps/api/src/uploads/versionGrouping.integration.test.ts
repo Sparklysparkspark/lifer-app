@@ -253,7 +253,11 @@ describe.skipIf(!url)("photo versions", () => {
         capture,
         [v],
       ]);
-      await db.query(`UPDATE captures_all SET subject_count = $2 WHERE id = $1`, [capture, v]);
+      await db.query(`UPDATE captures_all SET subject_count = $2, subject_score = $3 WHERE id = $1`, [
+        capture,
+        v,
+        v / 10,
+      ]);
       if (v === 1)
         await db.query(
           `INSERT INTO capture_scenes (capture_id, photo_id, model_version, labels, colors) VALUES ($1, $2, 'm', '{}', '{}')`,
@@ -263,14 +267,14 @@ describe.skipIf(!url)("photo versions", () => {
     const readings = async (id: string) =>
       (
         await db.query(
-          `SELECT c.current_photo_id AS photo, c.subject_count AS count, e.embedding AS vector, s.photo_id AS scene
+          `SELECT c.current_photo_id AS photo, c.subject_count AS count, c.subject_score AS score, e.embedding AS vector, s.photo_id AS scene
            FROM captures_all c LEFT JOIN capture_embeddings e ON e.capture_id = c.id
            LEFT JOIN capture_scenes s ON s.capture_id = c.id WHERE c.id = $1`,
           [id],
         )
       ).rows[0];
-    const ofEdit = { photo: edit, count: 1, vector: [1], scene: edit };
-    const ofExport = { photo: exported, count: 2, vector: [2], scene: null };
+    const ofEdit = { photo: edit, count: 1, score: 0.1, vector: [1], scene: edit };
+    const ofExport = { photo: exported, count: 2, score: 0.2, vector: [2], scene: null };
 
     await call("POST", `/api/captures/${ids.raw}/versions/show`, { captureId: ids.fox2 });
     expect(await readings(ids.raw)).toEqual(ofExport);
