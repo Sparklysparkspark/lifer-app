@@ -526,6 +526,41 @@ describe.skipIf(!url)("capture routes", () => {
       ).toBe(200);
       expect(await userSpecies(OTHER, SPECIES_A)).toMatchObject({ state: "collected", cover_photo_id: theirs.photoId });
     });
+
+    it("moves every photo of a selection sent a few at a time, as the web's bulk move does", async () => {
+      const dir = path.join(dataDir, "Birds", "Routes Bird A (RBDA)", "Adjusted");
+      mkdirSync(dir, { recursive: true });
+      const jpeg = await tinyJpeg();
+      const moving = [];
+      for (let i = 0; i < 29; i++) {
+        const c = await makeCapture(OWNER, SPECIES_A, i + 1);
+        const stored = path.join(dir, `CROW_${i}.jpg`);
+        writeFileSync(stored, jpeg);
+        await db.query(
+          `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size)
+           VALUES ($1, 'jpeg', 'path', $2, true, $3, $4, 1)`,
+          [c.captureId, stored, OWNER, `routes-bulk-${i}`],
+        );
+        moving.push(c);
+      }
+      await db.query(
+        `INSERT INTO user_species (user_id, species_id, state, cover_photo_id) VALUES ($1, $2, 'collected', $3)`,
+        [OWNER, SPECIES_A, moving[0].photoId],
+      );
+      const { mapWithConcurrency } = await import("@lifer/core/lib/concurrency.js");
+      const results = await mapWithConcurrency(moving, 6, (m) =>
+        call("PATCH", `/api/captures/${m.captureId}/reassign`, { speciesId: SPECIES_B }),
+      );
+      expect(results.map((r) => [r.statusCode, r.statusCode === 200 ? "" : r.body])).toEqual(
+        moving.map(() => [200, ""]),
+      );
+      const species = await db.query(`SELECT DISTINCT species_id FROM captures_all WHERE id = ANY($1)`, [
+        moving.map((m) => m.captureId),
+      ]);
+      expect(species.rows).toEqual([{ species_id: SPECIES_B }]);
+      expect(await userSpecies(OWNER, SPECIES_A)).toBeUndefined();
+      expect(await userSpecies(OWNER, SPECIES_B)).toMatchObject({ state: "collected" });
+    }, 120_000);
   });
 
   describe("date, place and rating", () => {

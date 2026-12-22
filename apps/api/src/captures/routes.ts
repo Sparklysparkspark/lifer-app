@@ -104,6 +104,9 @@ export async function reassignCaptureSpecies(
   let coverMoved: boolean;
   try {
     coverMoved = await withTransaction(async (client) => {
+      // One user's reassigns run in turn: a bulk move sends several at once, and their user_species
+      // updates would otherwise deadlock each other.
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext('reassign:' || $1))`, [userId]);
       for (const m of moved) {
         // A file on a drive or library root keeps its volume; its path on it follows the move.
         await client.query(
