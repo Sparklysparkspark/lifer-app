@@ -486,14 +486,20 @@ export async function applyPackHotspots(db: PoolClient, regions: RegionHotspots[
     ).rows[0].n,
   );
   // Dropping indexes while ensureHotspotSpeciesIndex builds one concurrently would deadlock with it,
-  // so the drop needs the build's lock, untried if busy: then the rows load with the indexes kept.
+  // so the drop needs the build's lock, waited on briefly: then the rows load with the indexes kept.
+  // A short wait rather than none, as autovacuum gives way to a waiting lock but holds off NOWAIT.
   // Held to COMMIT, it also keeps a build from starting until the load is in.
   let indexesFree = rows >= HOTSPOT_INDEX_REBUILD_ROWS && rows > existing;
   if (indexesFree) {
+    const { timeout } = (await db.query<{ timeout: string }>(`SELECT current_setting('lock_timeout') AS timeout`))
+      .rows[0];
     await db.query(`SAVEPOINT index_lock`);
     try {
-      await db.query(`LOCK TABLE region_species_hotspots IN SHARE UPDATE EXCLUSIVE MODE NOWAIT`);
+      await db.query(`SET LOCAL lock_timeout = '3s'`);
+      await db.query(`LOCK TABLE region_species_hotspots IN SHARE UPDATE EXCLUSIVE MODE`);
       await db.query(`RELEASE SAVEPOINT index_lock`);
+      // Only the lock waits briefly: the rest of the caller's transaction keeps its own timeout.
+      await db.query(`SELECT set_config('lock_timeout', $1, true)`, [timeout]);
     } catch {
       await db.query(`ROLLBACK TO SAVEPOINT index_lock`);
       indexesFree = false;

@@ -862,6 +862,42 @@ describe.skipIf(!url)("applyPack enrichment and extras", () => {
     await db.query(`DELETE FROM region_species_hotspots WHERE region_id = $1 AND species_id = $2`, [countryId, NEW]);
   }, 60_000);
 
+  it("waits out a brief hold on the hotspot table (as autovacuum's) and still rebuilds the indexes", async () => {
+    const { applyPackHotspots } = await import("./apply.js");
+    const oids = async () =>
+      (
+        await db.query(
+          `SELECT indexrelid::bigint AS oid FROM pg_index WHERE indrelid = 'region_species_hotspots'::regclass AND NOT indisprimary ORDER BY 1`,
+        )
+      ).rows;
+    const before = await oids();
+    const hotspots = Array.from({ length: 100_000 }, (_, i) => ({
+      centroidLat: i / 10_000,
+      centroidLon: 10,
+      pointCount: 1,
+      bboxDiagonalKm: 1,
+      lastSeenYear: null,
+      distinctYears: null,
+    }));
+    const holder = await db.connect();
+    const client = await db.connect();
+    try {
+      await holder.query(`BEGIN`);
+      await holder.query(`LOCK TABLE region_species_hotspots IN SHARE UPDATE EXCLUSIVE MODE`);
+      const released = new Promise((r) => setTimeout(r, 500)).then(() => holder.query(`ROLLBACK`));
+      await client.query("BEGIN");
+      await applyPackHotspots(client, [{ regionId: countryId, species: [{ speciesId: NEW, hotspots }] }]);
+      await client.query("COMMIT");
+      await released;
+    } finally {
+      holder.release();
+      client.release();
+    }
+    // Dropped and built again: new indexes, not the ones kept.
+    expect(await oids()).not.toEqual(before);
+    await db.query(`DELETE FROM region_species_hotspots WHERE region_id = $1 AND species_id = $2`, [countryId, NEW]);
+  }, 60_000);
+
   it("applies a sea zone pack to that zone's checklist, replacing it for the pack's taxon", async () => {
     await db.query(
       `INSERT INTO sea_zone_species (sea_zone_id, species_id, record_count) VALUES ($1, $2, 3), ($1, $3, 3)`,
