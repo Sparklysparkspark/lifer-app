@@ -150,6 +150,25 @@ describe("useDeleteCaptures", () => {
     expect(toast.show.mock.calls[0][0]).toBe("Moved 1,197 to Trash");
   });
 
+  it("Undo after a big Not wildlife sends each chunk's own left-out files with it", async () => {
+    const ids = Array.from({ length: 1200 }, (_, i) => `p${i}`);
+    post.mockImplementation(async (_url: string, body: { captureIds: string[] }) => ({
+      deleted: body.captureIds.length,
+      trashedIds: body.captureIds,
+      leftOut: { contentHashes: body.captureIds.map((id) => `h-${id}`), fingerprints: [] },
+    }));
+    const { result } = setup(true, ids);
+    await act(() => result.current.notWildlifeSelected());
+    post.mockClear().mockResolvedValue({ restored: 1, skipped: 0 });
+    const undo = toast.show.mock.calls[0][1].actions.find((a: { label: string }) => a.label === "Undo");
+    await act(async () => undo.onClick());
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    for (const [url, body] of post.mock.calls) {
+      expect(url).toBe("/trash/restore");
+      expect(body.leftOut.contentHashes).toEqual(body.captureIds.map((id: string) => `h-${id}`));
+    }
+  });
+
   it("does nothing outside select mode", async () => {
     const { result } = setup(false);
     await act(() => result.current.deleteSelected());
