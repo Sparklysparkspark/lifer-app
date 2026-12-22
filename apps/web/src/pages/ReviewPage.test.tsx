@@ -395,6 +395,36 @@ describe("ReviewPage", () => {
     expect(get.mock.calls.filter(([p]) => String(p).includes("after=")).length).toBe(2);
   });
 
+  it("sends a photo decided alone before All like this on its group, so the group can't take it", async () => {
+    encounters = [];
+    filesReply = {
+      total: 10,
+      files: [setAside("f1", "/a/1.jpg", 9), setAside("f2", "/a/2.jpg", 9)],
+      leftOut: noFiles.leftOut,
+      ignored: 0,
+    };
+    get.mockImplementation((path: string) =>
+      path.includes("after=")
+        ? Promise.resolve({ ...filesReply, files: [setAside("f3", "/a/3.jpg", 9)] })
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] }),
+    );
+    let finishSingle!: () => void;
+    post.mockImplementation((_url: string, body: { contentHash?: string }) =>
+      body.contentHash ? new Promise((r) => (finishSingle = () => r({ ok: true }))) : Promise.resolve({ ok: true }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Ignore$/ }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /like this in the folder/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ignore all/ }));
+    const sentLike = () => post.mock.calls.some(([, body]) => body.like === "f2");
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-f1" }));
+    expect(sentLike()).toBe(false);
+    finishSingle();
+    await vi.waitFor(() => expect(sentLike()).toBe(true));
+  });
+
   it("says when the next photos couldn't load, and Retry loads them", async () => {
     encounters = [];
     filesReply = { total: 2, files: [setAside("f1", "/a/one.jpg")], leftOut: noFiles.leftOut, ignored: 0 };

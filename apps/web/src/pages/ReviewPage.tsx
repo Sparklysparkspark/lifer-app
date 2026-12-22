@@ -224,7 +224,14 @@ export default function ReviewPage() {
       all.forEach((send) => void send());
     };
   }, []);
-  const flushPending = useCallback(() => Promise.all([...pending.current.values()].map((send) => send())), []);
+  // All like this decisions: sent after the single ones, which the server must see first, or a photo
+  // decided alone could be taken into a group sent at the same time.
+  const sendLast = useRef(new Set<string>());
+  const flushPending = useCallback(async () => {
+    const first = [...pending.current].filter(([key]) => !sendLast.current.has(key));
+    await Promise.all(first.map(([, send]) => send()));
+    return Promise.all([...pending.current.values()].map((send) => send()));
+  }, []);
   const decide = useCallback(
     (
       key: string,
@@ -232,7 +239,10 @@ export default function ReviewPage() {
       mark: (done: boolean) => void,
       message: string,
       run: (opts?: RequestInit) => Promise<unknown>,
+      last = false,
     ) => {
+      if (last) sendLast.current.add(key);
+      else sendLast.current.delete(key);
       // Decided again while the first is pending (it came back on a reload): send that one now.
       void pending.current.get(key)?.();
       mark(true);
@@ -371,6 +381,7 @@ export default function ReviewPage() {
             },
             (err: unknown) => failedFiles(err, t("settings.reimport.review.importFailed")),
           ),
+        !!like,
       );
     },
     [decide, markFiles, failedFiles, name, t, toast, flushPending, loadFiles],
@@ -393,6 +404,7 @@ export default function ReviewPage() {
             failedFiles(err, t("settings.reimport.review.ignoreFailed"));
           }
         },
+        !!like,
       ),
     [decide, markFiles, failedFiles, t],
   );
