@@ -28,7 +28,7 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
     KeywordMatchedSpecies & { by_scientific: boolean; by_pet: boolean; names_hit: string[]; codes_hit: string[] }
   >(
     `SELECT * FROM (
-       SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family,
+       SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family,
               lower(s.scientific_name) = ANY($1) AS by_scientific,
               ARRAY(SELECT k FROM unnest($1::text[]) k WHERE k = lower(s.scientific_name) OR k = lower(s.common_name)
                 OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE NOT ${CODE_ALIAS_SQL} AND lower(a) = k)
@@ -38,7 +38,14 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
                 OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = k)
               ) AS codes_hit,
               lower(s.scientific_name) = ANY($3) AS by_pet
-       FROM species s) m
+       FROM species s
+       -- Cheap candidates first, by primary key: building the arrays for every species is slow.
+       WHERE s.id = ANY(ARRAY(
+         SELECT c.id FROM species c
+          WHERE lower(c.scientific_name) = ANY($1) OR lower(c.common_name) = ANY($1) OR lower(c.scientific_name) = ANY($3)
+            OR c.aba_code = ANY($2) OR c.ebird_code = ANY($2)
+            OR EXISTS (SELECT 1 FROM unnest(c.common_name_aliases) a WHERE lower(a) = ANY($1) OR a = ANY($2))
+         UNION SELECT species_id FROM species_synonyms WHERE lower(synonym_name) = ANY($1)))) m
      WHERE cardinality(names_hit) > 0 OR cardinality(codes_hit) > 0 OR by_pet`,
     [lower, raw, pets],
   );
