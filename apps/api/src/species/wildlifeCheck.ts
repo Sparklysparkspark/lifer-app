@@ -195,16 +195,19 @@ export async function checkSubject(buffer: Buffer, clipEmbedding: number[] | nul
 }
 
 /** checkSubject for a photo already in the library, from what its import stored: the whole-photo
- *  CLIP vector and how many animals the detector found (null: never counted, so no reading). */
+ *  CLIP vector, how many animals the detector found (null: never counted, so no reading) and its
+ *  top animal score. */
 export async function checkStoredSubject(
   clipEmbedding: ArrayLike<number> | null,
   animalCount: number | null,
+  animalScore: number | null = null,
 ): Promise<SubjectCheck> {
   if (!clipEmbedding || animalCount === null || !isTextModelDownloaded()) return NOTHING;
   try {
-    // The count is of confident boxes only, so any counted animal clears the veto. No person
-    // reading was kept; the people rules then rest on CLIP alone.
-    const presence = { animal: animalCount > 0 ? 1 : 0, person: 0, personArea: 0, count: animalCount };
+    // The score as import read it; without one (read before it was kept), the count of confident
+    // boxes. No person reading was kept; the people rules then rest on CLIP alone.
+    const animal = animalScore ?? (animalCount > 0 ? 1 : 0);
+    const presence = { animal, person: 0, personArea: 0, count: animalCount };
     return await judgeSubject(clipEmbedding, await prompts(), () => Promise.resolve(presence));
   } catch {
     return NOTHING;

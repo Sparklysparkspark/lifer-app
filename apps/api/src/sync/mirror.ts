@@ -250,6 +250,7 @@ export async function applyChanges(
         await db.query(
           `UPDATE captures_all
               SET subject_count = CASE WHEN current_photo_id IS DISTINCT FROM $1 THEN NULL ELSE subject_count END,
+                  subject_score = CASE WHEN current_photo_id IS DISTINCT FROM $1 THEN NULL ELSE subject_score END,
                   current_photo_id = $1
             WHERE id = $2`,
           [item.photo.id, localId],

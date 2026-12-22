@@ -180,7 +180,8 @@ async function swapPhotos(client: PoolClient, groupId: string, versionId: string
     [shown, other, groupId, versionId],
   );
   await client.query(
-    `UPDATE captures_all c SET current_photo_id = o.current_photo_id, subject_count = o.subject_count, updated_at = now()
+    `UPDATE captures_all c SET current_photo_id = o.current_photo_id, subject_count = o.subject_count,
+       subject_score = o.subject_score, updated_at = now()
      FROM captures_all o
      WHERE (c.id = $1 AND o.id = $2) OR (c.id = $2 AND o.id = $1)`,
     [groupId, versionId],

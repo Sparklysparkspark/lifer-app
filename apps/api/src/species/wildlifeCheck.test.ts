@@ -159,6 +159,16 @@ describe("checkStoredSubject", () => {
     expect((await checkStoredSubject(photo, 1)).notWildlife).toBeNull();
   });
 
+  it("judges a faint animal by its stored score, as import did, not by the confident count", async () => {
+    const photo = await photoWith({ "a landscape": 0.5, "a photo of a tree": 0.23, "a mountain landscape": 0.1 });
+    Object.assign(presence, { animal: 0.2, person: 0, personArea: 0 });
+    const atImport = await checkSubject(Buffer.alloc(0), photo);
+    expect(atImport.notWildlife).toBeNull();
+    expect(await checkStoredSubject(photo, 0, 0.2)).toEqual(atImport);
+    // Read before the score was kept: the count stands in, and no counted animal means none.
+    expect((await checkStoredSubject(photo, 0, null)).notWildlife).toEqual({ looksLike: "a landscape" });
+  });
+
   it("has no reading for a photo never counted", async () => {
     const photo = await photoWith({ "a car": 0.9 });
     expect(await checkStoredSubject(photo, null)).toEqual({ notWildlife: null, invertebrate: null });

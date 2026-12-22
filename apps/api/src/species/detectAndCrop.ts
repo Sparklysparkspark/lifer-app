@@ -52,10 +52,15 @@ export async function captureShowing(photoId: string): Promise<string | null> {
   return res.rows[0]?.id ?? null;
 }
 
-/** Saves how many animals the detector found, for Gallery search by number of animals. */
+/** Saves how many animals the detector found, for Gallery search by number of animals, and its top
+ *  animal score, for judging the photo again later (checkStoredSubject). */
 export async function storeSubjectCount(captureId: string, presence: SubjectPresence | null): Promise<void> {
   if (!presence) return;
-  await pool.query(`UPDATE captures_all SET subject_count = $1 WHERE id = $2`, [presence.count, captureId]);
+  await pool.query(`UPDATE captures_all SET subject_count = $1, subject_score = $3 WHERE id = $2`, [
+    presence.count,
+    captureId,
+    presence.animal,
+  ]);
 }
 
 /** Counts the animals in a capture's photo and saves it. Throws when detection can't run. */
