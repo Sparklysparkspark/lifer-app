@@ -7,6 +7,7 @@ import Checkbox from "./Checkbox";
 import Chevron from "./Chevron";
 import SearchInput from "./SearchInput";
 import { formatNumber } from "../lib/format";
+import { matches } from "../lib/keymap";
 
 // Rows shown before "Show more": a catalogue can hold thousands of folders.
 const PAGE = 200;
@@ -115,7 +116,7 @@ export default function FolderTree({
         }}
         // The tree sits in a dialog's form: Enter here filters, it doesn't submit.
         onKeyDown={(e) => {
-          if (e.key === "Enter") e.preventDefault();
+          if (matches(e, "confirm")) e.preventDefault();
         }}
         placeholder={t("folderTree.filter")}
         aria-label={t("folderTree.filter")}

@@ -17,14 +17,19 @@ vi.mock("../../api/client", async (importOriginal) => ({
   },
 }));
 // The catalogue read's status, per test.
-const polls = vi.hoisted(() => ({ preview: null as unknown }));
-vi.mock("../../hooks/useJobPoll", () => ({
-  useJobPoll: (url: string) => ({
-    status: url === "/lightroom/preview" ? polls.preview : null,
-    start: vi.fn().mockResolvedValue(true),
-  }),
+const polls = vi.hoisted(() => ({
+  preview: null as unknown,
+  start: null as unknown as ReturnType<typeof vi.fn>,
+  onFinish: null as ((s: unknown) => void) | null,
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn().mockResolvedValue("/c/Cat.lrcat") }));
+vi.mock("../../hooks/useJobPoll", () => ({
+  useJobPoll: (url: string, opts?: { onFinish?: (s: unknown) => void }) => {
+    if (url === "/lightroom/preview") polls.onFinish = opts?.onFinish ?? null;
+    return { status: url === "/lightroom/preview" ? polls.preview : null, start: polls.start };
+  },
+}));
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
 vi.mock("../../lib/pickFolderNative", () => ({ pickFolderNative: vi.fn().mockResolvedValue("/Users/me/Lifer Test") }));
 
 const { default: LightroomImport } = await import("./LightroomImport");
@@ -41,6 +46,8 @@ function mode(deploymentMode: "desktop" | "server") {
 beforeEach(() => {
   vi.clearAllMocks();
   polls.preview = null;
+  polls.start = vi.fn().mockResolvedValue(true);
+  dialog.open.mockResolvedValue("/c/Cat.lrcat");
   resetAccountCaches();
 });
 
@@ -161,6 +168,62 @@ describe("LightroomImport", () => {
     );
     expect(await screen.findByText("Saved the Lightroom folders")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
+  it("reads again after a save made mid-read, and an Undo after another catalogue opened leaves that one be", async () => {
+    mode("desktop");
+    polls.preview = previewOf({});
+    const pond = { folders: ["/photos/"], subfolders: true, collections: [] };
+    post.mockImplementation((url: string, body: { path?: string }) =>
+      url === "/lightroom/tree"
+        ? Promise.resolve({
+            folders: [{ path: "/photos/", parent: null, name: "photos", count: 3, total: 3 }],
+            collections: [],
+            smartCollections: 0,
+            scope: body.path === "/c/Cat.lrcat" ? pond : null,
+          })
+        : url === "/lightroom/scope"
+          ? Promise.resolve({ unignored: [], ignored: [] })
+          : new Promise(() => {}),
+    );
+    // A fresh element each time, so a rerender reads the new poll status.
+    const view = () => (
+      <MemoryRouter>
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
+      </MemoryRouter>
+    );
+    const { rerender } = render(view());
+    fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
+    // The remembered scope, "1 folder", shows once the tree is in.
+    await waitFor(() => expect(screen.queryAllByText("Whole catalogue")).toEqual([]));
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    // A read starts before the save lands: the save waits for it, then reads again.
+    polls.preview = { running: true };
+    rerender(view());
+    polls.start.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Saved the Lightroom folders");
+    expect(polls.start).not.toHaveBeenCalled();
+    polls.onFinish!(previewOf({}));
+    expect(polls.start).toHaveBeenCalledWith("/lightroom/preview", { path: "/c/Cat.lrcat" });
+    // Another catalogue opens; Undo of the first one's save doesn't touch it.
+    polls.preview = previewOf({});
+    rerender(view());
+    dialog.open.mockResolvedValue("/c/Other.lrcat");
+    fireEvent.click(screen.getByRole("button", { name: "Choose another" }));
+    await waitFor(() => expect(polls.start).toHaveBeenCalledWith("/lightroom/preview", { path: "/c/Other.lrcat" }));
+    await screen.findByText("Whole catalogue");
+    polls.start.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/lightroom/scope", { path: "/c/Cat.lrcat", scope: pond, review: false }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(polls.start).not.toHaveBeenCalled();
+    expect(screen.getByText("Whole catalogue")).toBeTruthy();
   });
 
   it("offers to find a folder that isn't where the catalogue says, and reads the catalogue again", async () => {

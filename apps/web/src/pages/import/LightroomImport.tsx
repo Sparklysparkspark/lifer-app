@@ -118,11 +118,15 @@ export default function LightroomImport() {
   }, [mode, waiting, loadLast]);
   // A re-read after fixing photos in both keeps the page as it was until the new preview lands.
   const [stale, setStale] = useState<Preview | null>(null);
+  const rereadAfter = useRef(false);
   const read = useJobPoll<ReadStatus>("/lightroom/preview", {
     intervalMs: 1000,
     enabled: path !== null,
     onFinish: (s) => {
       setStale(null);
+      // A folder choice saved (or undone) mid-read: read again with it.
+      if (rereadAfter.current && shownPath.current) void read.start("/lightroom/preview", { path: shownPath.current });
+      rereadAfter.current = false;
       // Straight on to matching the photos the import couldn't name.
       const fresh = s.result?.preview;
       if (matchAfterRead.current && fresh && fresh.needSpecies > 0) void matchSpecies(fresh.needSpeciesFolders);
@@ -199,9 +203,12 @@ export default function LightroomImport() {
 
   // Saved like Review's and Settings' pickers, with Undo; the catalogue is read again either way.
   const saveScope = useLightroomScopeSave((saved, now) => {
+    // An Undo after another catalogue was opened changes only the one it was for, on the server.
+    if (saved !== shownPath.current) return;
     setScope(now);
     setOff(new Set());
-    void read.start("/lightroom/preview", { path: saved });
+    if (read.status?.running || read.starting) rereadAfter.current = true;
+    else void read.start("/lightroom/preview", { path: saved });
   });
 
   async function changeScope(next: Scope) {
