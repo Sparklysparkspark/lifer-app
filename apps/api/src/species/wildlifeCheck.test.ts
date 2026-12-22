@@ -18,7 +18,8 @@ vi.mock("@lifer/core/species/textEmbedding.js", () => ({
 }));
 vi.mock("./detectAndCrop.js", () => ({ detectSubjectPresence: async () => presence }));
 
-const { checkSubject, insectHintUnlessMatched, unsureWithoutAnimal } = await import("./wildlifeCheck.js");
+const { checkStoredSubject, checkSubject, insectHintUnlessMatched, unsureWithoutAnimal } =
+  await import("./wildlifeCheck.js");
 
 /** A photo vector whose softmax shares (CLIP's logit scale of 100) are `shares`, with what's left
  *  spread evenly over every other description. */
@@ -144,5 +145,22 @@ describe("insectHintUnlessMatched", () => {
 
   it("passes no note through", () => {
     expect(insectHintUnlessMatched(null, [])).toBeNull();
+  });
+});
+
+describe("checkStoredSubject", () => {
+  it("reads a library photo of a car as not wildlife from its stored vector and animal count", async () => {
+    const photo = await photoWith({ "a car": 0.9 });
+    expect((await checkStoredSubject(photo, 0)).notWildlife).toEqual({ looksLike: "a car" });
+  });
+
+  it("keeps a photo the detector counted an animal in", async () => {
+    const photo = await photoWith({ "a car": 0.9 });
+    expect((await checkStoredSubject(photo, 1)).notWildlife).toBeNull();
+  });
+
+  it("has no reading for a photo never counted", async () => {
+    const photo = await photoWith({ "a car": 0.9 });
+    expect(await checkStoredSubject(photo, null)).toEqual({ notWildlife: null, invertebrate: null });
   });
 });
