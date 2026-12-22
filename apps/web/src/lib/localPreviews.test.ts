@@ -52,6 +52,16 @@ describe("localPreviews", () => {
     expect(previewSrc(`/api/photos/${ID}/thumb`)).toBe(`/api/photos/${ID}/thumb`);
   });
 
+  it("drops a slow answer for an account the page has since left", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const slow = () => new Promise((resolve) => (answer = resolve));
+    const first = initLocalPreviews(slow, USER);
+    await initLocalPreviews(invoke, null);
+    answer({ base: "lifer-preview://localhost", userId: USER, size });
+    await first;
+    expect(previewSrc(`/api/photos/${ID}/thumb`)).toBe(`/api/photos/${ID}/thumb`);
+  });
+
   it("sends a failed copy to the server, and turns the cache off if it never worked", async () => {
     await initLocalPreviews(invoke, USER);
     const a = `/api/photos/${ID}/thumb`;

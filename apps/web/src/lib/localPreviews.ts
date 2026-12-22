@@ -31,10 +31,12 @@ let failures = 0;
 /** Tells the desktop app who is signed in (null when nobody is), and asks whether this page may use
  *  its preview cache for that account. */
 export async function initLocalPreviews(invoke: TauriInvoke | null, userId: string | null): Promise<void> {
-  asked = { invoke, userId };
+  const mine = (asked = { invoke, userId });
   config = null;
   if (!invoke) return;
   const next = (await invoke("preview_cache_config", { userId }).catch(() => null)) as Config | null;
+  // A slow answer for an account the page has since left.
+  if (asked !== mine) return;
   config = next && next.userId === userId ? next : null;
 }
 

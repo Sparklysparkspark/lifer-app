@@ -194,9 +194,32 @@ static BASE: tokio::sync::Mutex<Option<(String, String, Instant)>> =
 /// The account the server's page reports signed in, set only when it's the link's own.
 static SIGNED_IN: Mutex<Option<String>> = Mutex::new(None);
 
+/// Bumped by each account check, so a slow one can't sign in an account the page has since left.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+/// Upstream fetches at once: requests a fast scroll left behind still run, and mustn't starve the rest.
+static FETCHES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
+/// Past this many, rechecked entries older than RECHECK_EVERY are dropped.
+const CHECKED_MAX: usize = 10_000;
+
 fn set_signed_in(user: Option<String>) {
     if let Ok(mut slot) = SIGNED_IN.lock() {
         *slot = user;
+    }
+}
+
+/// Starts an account check: nobody is signed in until it finishes.
+fn begin_sign_in() -> u64 {
+    let asked = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
+    set_signed_in(None);
+    asked
+}
+
+/// Signs `user` in, unless a later check has started since.
+fn finish_sign_in(asked: u64, user: &str) {
+    if let Ok(mut slot) = SIGNED_IN.lock() {
+        if ASKED.load(Ordering::SeqCst) == asked {
+            *slot = Some(user.to_string());
+        }
     }
 }
 
@@ -323,6 +346,9 @@ async fn fetch(
     if let Some(since) = since {
         req = req.header("if-modified-since", httpdate::fmt_http_date(since));
     }
+    let Ok(_permit) = FETCHES.acquire().await else {
+        return Fetched::Failed;
+    };
     match req.send().await {
         Ok(res) if res.status() == reqwest::StatusCode::NOT_MODIFIED => Fetched::NotModified,
         Ok(res) if res.status().is_success() => {
@@ -337,9 +363,12 @@ async fn fetch(
             }
         }
         Ok(_) => Fetched::Failed,
-        Err(_) => {
-            // The address may have changed (another network): verify again next time.
-            forget_base().await;
+        Err(e) => {
+            // Unreachable: the address may have changed (another network), so verify it again
+            // next time. A slow answer says nothing about the address.
+            if e.is_connect() {
+                forget_base().await;
+            }
             Fetched::Failed
         }
     }
@@ -486,6 +515,9 @@ fn recheck_later(app: &AppHandle, link: ServerLink, w: Wanted, shown: PathBuf, c
             RECHECKS.fetch_sub(1, Ordering::SeqCst);
             return;
         }
+        if checked.len() >= CHECKED_MAX {
+            checked.retain(|_, at| at.elapsed() < RECHECK_EVERY);
+        }
         checked.insert(cached.clone(), Instant::now());
     }
     let app = app.clone();
@@ -565,7 +597,7 @@ pub(crate) async fn preview_cache_config(
     app: AppHandle,
     user_id: Option<String>,
 ) -> Option<Config> {
-    set_signed_in(None);
+    let asked = begin_sign_in();
     if !server_link::on_server_page(&window) {
         return None;
     }
@@ -576,7 +608,7 @@ pub(crate) async fn preview_cache_config(
     // Verified now, so the page's first screen of previews doesn't each wait on it.
     server_base(&app, &link).await?;
     count_in_background();
-    set_signed_in(Some(user_id.clone()));
+    finish_sign_in(asked, &user_id);
     Some(Config {
         base: BASE_URL,
         user_id,
@@ -783,6 +815,37 @@ mod tests {
             !may_serve(&link, USER),
             "dropping the link signs the cache out"
         );
+        // A slow check for the owner finishing after the page moved on to another account.
+        let slow = begin_sign_in();
+        let latest = begin_sign_in();
+        finish_sign_in(slow, USER);
+        assert!(!may_serve(&link, USER), "a stale check signs nobody in");
+        finish_sign_in(latest, USER);
+        assert!(may_serve(&link, USER));
+    }
+
+    #[test]
+    fn only_an_unreachable_server_counts_as_a_connect_error() {
+        // Accepts connections (the OS backlog) but never answers.
+        let slow = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let closed_port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let slow_url = format!("http://{}/", slow.local_addr().unwrap());
+        tauri::async_runtime::block_on(async move {
+            let client = reqwest::Client::builder()
+                .timeout(Duration::from_millis(300))
+                .build()
+                .unwrap();
+            let timed_out = client.get(slow_url).send().await.unwrap_err();
+            assert!(timed_out.is_timeout() && !timed_out.is_connect());
+            let refused = client
+                .get(format!("http://127.0.0.1:{closed_port}/"))
+                .send()
+                .await
+                .unwrap_err();
+            assert!(refused.is_connect());
+        });
     }
 
     #[test]
