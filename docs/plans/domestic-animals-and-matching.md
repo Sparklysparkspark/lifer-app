@@ -56,7 +56,7 @@ Opt-in, per species, on the Domestic Dog and Domestic Cat pages only.
   breed names (names are facts; no third-party text), plus "Mixed breed", which is offered but
   not counted.
 - **Storage** (migration 234): `users.breed_lists text[]` ('dog', 'cat') is the setting;
-  `capture_breeds (capture_id, breed)` holds the breeds the user set or confirmed. Breeds never
+  `capture_breeds (capture_id, kind, breed)` holds the breeds the user set or confirmed, one per kind, so a photo tagged as both dog and cat keeps both. Breeds never
   touch `species`, `user_species` or life-list counts.
 - **Suggestions.** Photos without a breed get one from CLIP zero-shot each time the list is read:
   the stored whole-photo CLIP vector against "a photo of a {breed}, a type of dog." (or cat)
