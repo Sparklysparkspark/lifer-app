@@ -24,30 +24,36 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
   const lower = raw.map((c) => c.toLowerCase());
   // Pet words ("dog", "cats") only stand in when no keyword names a species itself.
   const pets = lower.flatMap((c) => (Object.hasOwn(PET_KEYWORD_NAMES, c) ? [PET_KEYWORD_NAMES[c].toLowerCase()] : []));
-  const res = await pool.query<KeywordMatchedSpecies & { by_scientific: boolean; by_name: boolean; by_code: boolean }>(
+  const res = await pool.query<
+    KeywordMatchedSpecies & { by_scientific: boolean; by_pet: boolean; names_hit: string[]; codes_hit: string[] }
+  >(
     `SELECT * FROM (
        SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family,
               lower(s.scientific_name) = ANY($1) AS by_scientific,
-              (lower(s.scientific_name) = ANY($1)
-                OR lower(s.common_name) = ANY($1)
-                OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE NOT ${CODE_ALIAS_SQL} AND lower(a) = ANY($1))
-                OR EXISTS (SELECT 1 FROM species_synonyms syn WHERE syn.species_id = s.id AND lower(syn.synonym_name) = ANY($1))
-              ) AS by_name,
-              (s.aba_code = ANY($2) OR s.ebird_code = ANY($2)
-                OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = ANY($2))
-              ) AS by_code,
+              ARRAY(SELECT k FROM unnest($1::text[]) k WHERE k = lower(s.scientific_name) OR k = lower(s.common_name)
+                OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE NOT ${CODE_ALIAS_SQL} AND lower(a) = k)
+                OR EXISTS (SELECT 1 FROM species_synonyms syn WHERE syn.species_id = s.id AND lower(syn.synonym_name) = k)
+              ) AS names_hit,
+              ARRAY(SELECT k FROM unnest($2::text[]) k WHERE k = s.aba_code OR k = s.ebird_code
+                OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = k)
+              ) AS codes_hit,
               lower(s.scientific_name) = ANY($3) AS by_pet
        FROM species s) m
-     WHERE by_name OR by_code OR by_pet`,
+     WHERE cardinality(names_hit) > 0 OR cardinality(codes_hit) > 0 OR by_pet`,
     [lower, raw, pets],
   );
   // A scientific name settles it: tagged "Red Squirrel, Tamiasciurus hudsonicus" (as Lifer and
-  // most tools write a species), the loose common name doesn't add the other red squirrels. A name
-  // likewise outranks a code.
+  // most tools write a species), the loose common name doesn't add the other red squirrels.
   const scientific = res.rows.filter((r) => r.by_scientific);
-  const named = res.rows.filter((r) => r.by_name);
-  const coded = res.rows.filter((r) => r.by_code);
-  const rows = [scientific, named, coded, res.rows].find((r) => r.length > 0) ?? [];
+  const named = res.rows.filter((r) => r.names_hit.length > 0);
+  // A code that is a word of a matched name ("CROW" beside "American Crow") is that name, not
+  // Crested Owl. Any other code is another species in the photo ("American Robin, BLJA").
+  const nameWords = new Set(named.flatMap((r) => r.names_hit.flatMap((k) => k.split(/[^\p{L}\p{N}]+/u))));
+  const coded = res.rows.filter(
+    (r) => r.names_hit.length === 0 && r.codes_hit.some((c) => !nameWords.has(c.toLowerCase())),
+  );
+  const found = [...(scientific.length > 0 ? scientific : named), ...coded];
+  const rows = found.length > 0 ? found : res.rows.filter((r) => r.by_pet);
   return rows.map(({ id, scientific_name, common_name, taxon_class, family }) => ({
     id,
     scientific_name,

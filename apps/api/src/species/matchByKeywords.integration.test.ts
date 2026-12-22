@@ -8,7 +8,7 @@ const url = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!url)("matchSpeciesByKeywords", () => {
   let db: pg.Pool;
-  const cleanup = () => db.query(`DELETE FROM species WHERE gbif_key BETWEEN -9110 AND -9101`);
+  const cleanup = () => db.query(`DELETE FROM species WHERE gbif_key BETWEEN -9112 AND -9101`);
 
   beforeAll(async () => {
     db = new pg.Pool({ connectionString: url });
@@ -29,7 +29,9 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
          (-9107, 'Canis familiaris', 'Domestic Dog', '{}', 'mammalia', NULL, NULL),
          (-9108, 'Felis catus', 'Domestic Cat', '{Cat}', 'mammalia', NULL, NULL),
          (-9109, 'Panthera leo', 'Lion', '{}', 'mammalia', NULL, NULL),
-         (-9110, 'Canis latrans', 'Coyote', '{}', 'mammalia', NULL, NULL)`,
+         (-9110, 'Canis latrans', 'Coyote', '{}', 'mammalia', NULL, NULL),
+         (-9111, 'Turdus migratorius', 'American Robin', '{}', 'aves', 'AMRO', 'amerob'),
+         (-9112, 'Cyanocitta cristata', 'Blue Jay', '{}', 'aves', 'BLJA', 'blujay')`,
     );
   });
 
@@ -65,6 +67,10 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
 
   it("lets a name outrank a code", async () => {
     expect(await names(["American Crow", "CROW"])).toEqual(["Corvus brachyrhynchos"]);
+  });
+
+  it("keeps a code for another species beside a name", async () => {
+    expect(await names(["American Robin", "BLJA"])).toEqual(["Cyanocitta cristata", "Turdus migratorius"]);
   });
 
   it("files a photo tagged Dog under Domestic Dog", async () => {
