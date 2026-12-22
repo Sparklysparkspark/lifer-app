@@ -56,21 +56,27 @@ Opt-in, per species, on the Domestic Dog and Domestic Cat pages only.
   breed names (names are facts; no third-party text), plus "Mixed breed", which is offered but
   not counted.
 - **Storage** (migration 234): `users.breed_lists text[]` ('dog', 'cat') is the setting;
-  `capture_breeds (capture_id, breed, confirmed)` holds each photo's breed. Breeds never touch
-  `species`, `user_species` or life-list counts.
-- **Suggestions.** When the page loads with breeds on, photos without a breed get one from CLIP
-  zero-shot: the stored whole-photo CLIP vector against "a photo of a {breed}, a type of dog."
-  (or cat) through the existing text encoder. A clear winner is saved as a suggestion
-  (`confirmed = false`); otherwise the photo waits under "No breed yet". Pure arithmetic on stored
-  vectors, so it is fast even for thousands of photos.
-- **API.** `GET /species/:id/breeds` (kind, on/off, each photo's breed, photographed X of N);
-  `PUT /species/:id/breeds` (on/off); `PUT /captures/breed` (set or confirm one breed on photos).
+  `capture_breeds (capture_id, breed)` holds the breeds the user set or confirmed. Breeds never
+  touch `species`, `user_species` or life-list counts.
+- **Suggestions.** Photos without a breed get one from CLIP zero-shot each time the list is read:
+  the stored whole-photo CLIP vector against "a photo of a {breed}, a type of dog." (or cat)
+  through the existing text encoder. A clear winner (30% of the reading) is shown as a
+  suggestion; otherwise the photo waits under "No breed yet". Never stored, so the GET stays a
+  read, and it is plain arithmetic on stored vectors, fast for thousands of photos.
+- **Counting.** "X of N breeds photographed" counts only set or confirmed breeds, never Mixed
+  breed or a suggestion.
+- **API.** `GET /species/:id/breeds` (kind, on/off, each photo's breed, X and N);
+  `PUT /species/:id/breeds` (on/off); `PUT /species/:id/breeds/photos` (set, confirm or clear one
+  breed on photos of that species).
 - **UI.** Species page More menu: "Group photos by breed" (only on those two species). When on:
-  the grid groups by breed (shared PhotoGrid groups), the section shows "N of M breeds
-  photographed", a suggested group's header offers Confirm, and the photo menu gets "Set breed",
-  which opens a searchable breed list in the shared Modal. When off, nothing about breeds shows.
-- **Not done (small on purpose):** breeds in sync to the phone or a server, breed filters
-  elsewhere, breed in exports or file names.
+  the grid groups by breed (shared PhotoGrid groups, collapsible with counts), the section shows
+  "X of N breeds photographed", a group with suggestions offers Confirm in its header, and the
+  photo menu gets "Set breed", which opens the shared Modal with the breed list in the shared
+  Select (type to jump). When off, nothing about breeds shows. Opened from a trip, the trip's
+  own grouping wins.
+- **Not done (small on purpose):** breeds in sync to the phone or a server, a bulk "Set breed"
+  for a selection (group Confirm covers the common case), breed filters elsewhere, breeds in
+  exports or file names.
 
 ## Unverified
 

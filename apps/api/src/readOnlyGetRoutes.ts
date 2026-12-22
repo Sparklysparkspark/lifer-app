@@ -41,6 +41,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/species/:id",
   "/api/species/:id/unmatched-raws",
   "/api/species/:id/encounters",
+  // Breed suggestions are worked out, never stored.
+  "/api/species/:id/breeds",
   "/api/species/:id/sequences",
   "/api/species/:id/volume-usage",
   "/api/species/:id/reference-photos",

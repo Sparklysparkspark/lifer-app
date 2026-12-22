@@ -21,6 +21,7 @@ import { originalsRoutes } from "./originals/routes.js";
 import { captureRoutes } from "./captures/routes.js";
 import { regionRoutes } from "./regions/routes.js";
 import { tierRoutes } from "./species/tierRoutes.js";
+import { breedRoutes } from "./species/breeds.js";
 import { splitRoutes } from "./species/splitRoutes.js";
 import { importRoutes } from "./imports/routes.js";
 import { folderImportRoutes } from "./imports/folderRoutes.js";
@@ -98,6 +99,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(captureRoutes);
   await api.register(regionRoutes);
   await api.register(tierRoutes);
+  await api.register(breedRoutes);
   await api.register(splitRoutes);
   await api.register(importRoutes);
   await api.register(folderImportRoutes);
