@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Photos a folder import can't settle are kept, tried again when matching changes, listed for the
 // user, and imported as the species picked; a deleted file drops off and an unplugged one waits.
-import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -283,23 +283,53 @@ describe.skipIf(!url)("set-aside photos", () => {
     const list = (await call("GET", "/api/library/set-aside?q=Big")).json();
     expect(list.files).toHaveLength(50);
     expect(list.files[0].groupSize).toBe(60);
+    expect(new Set(list.files.map((f: { groupKey: string }) => f.groupKey)).size).toBe(1);
     const before = await capturesOf(GAMMA);
     const waiting = await setAside.setAsideCount(USER);
     const res = await call("POST", "/api/library/set-aside/import", { like: list.files[0].id, speciesId: GAMMA });
     expect([res.statusCode, res.json()]).toEqual([200, { imported: 0, gone: 0, queued: 60 }]);
+    // No scan starts under the background import, which would race it for the same files.
+    expect(setAside.setAsideImporting()).toBe(true);
+    expect(routes.startWatchedFolderScan(USER, root)).toBe(false);
     // Gone from the list and the count at once, while they import.
     const after = (await call("GET", "/api/library/set-aside?q=Big")).json();
     expect(after.files.map((f: { path: string }) => path.basename(f.path))).toEqual(["b1.jpg", "b2.jpg"]);
     expect(after.files[0].groupSize).toBe(2);
+    // The same species named in another order is still one group, and not the first one.
+    expect(after.files[0].groupKey).toBe(after.files[1].groupKey);
+    expect(after.files[0].groupKey).not.toBe(list.files[0].groupKey);
     expect(await setAside.setAsideCount(USER)).toBe(waiting - 60);
     const filed = async () =>
       (await db.query(`SELECT 1 FROM originals WHERE user_id = $1 AND ref LIKE $2`, [USER, `${root}/a%`])).rows.length;
     await vi.waitFor(async () => expect(await filed()).toBe(60), { timeout: 90_000, interval: 250 });
     expect(await capturesOf(GAMMA)).toBe(before + 60);
+    await vi.waitFor(() => expect(setAside.setAsideImporting()).toBe(false), { timeout: 10_000 });
 
     const ignored = await call("POST", "/api/library/ignore", { like: after.files[0].id });
     expect(ignored.statusCode).toBe(200);
     expect(await setAside.setAsideCount(USER)).toBe(waiting - 62);
     expect((await call("POST", "/api/library/ignore", {})).statusCode).toBe(400);
   }, 120_000);
+
+  it("imports the rest when one picked photo fails", async () => {
+    const root = path.join(dataDir, "Mixed");
+    mkdirSync(root, { recursive: true });
+    const ctx = { root, volumeContext: null, organize: false, foreign: true, cullOption: "skip" as const };
+    const versions = await setAside.currentVersions();
+    const good = await photo(path.join(root, "good.jpg"), 77, []);
+    const bad = path.join(root, "bad.jpg");
+    writeFileSync(bad, "not a jpeg");
+    for (const file of [bad, good])
+      await setAside.noteOutcome(
+        USER,
+        file,
+        { status: "unrecognized", candidates: [], contentHash: `mixed-${path.basename(file)}` },
+        ctx,
+        versions,
+      );
+    const ids = (
+      await db.query<{ id: string }>(`SELECT id FROM set_aside_files WHERE path LIKE $1`, [`${root}/%`])
+    ).rows.map((r) => r.id);
+    expect(await setAside.importAs(USER, ids, GAMMA)).toEqual({ imported: 1, gone: 0 });
+  }, 60_000);
 });

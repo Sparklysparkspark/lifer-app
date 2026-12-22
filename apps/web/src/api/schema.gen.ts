@@ -20024,6 +20024,8 @@ export interface paths {
                 error: string | null;
                 /** @description Photos like it in its folder waiting for the same answer, itself included */
                 groupSize: number;
+                /** @description Equal for photos like each other in their folder */
+                groupKey: string;
               }[];
               leftOut: {
                 notWildlife: number;

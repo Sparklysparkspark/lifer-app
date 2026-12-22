@@ -446,6 +446,7 @@ const SetAsideFile = Type.Object({
   suggestion: Nullable(Suggestion),
   error: Nullable(Type.String({ description: "Why its import failed, when it did" })),
   groupSize: Type.Integer({ description: "Photos like it in its folder waiting for the same answer, itself included" }),
+  groupKey: Type.String({ description: "Equal for photos like each other in their folder" }),
 });
 
 const PAGE = 50;
@@ -491,7 +492,7 @@ export async function setAsideCount(userId: string, kind: Kind = "review"): Prom
   return res.rows[0].n;
 }
 
-// "Like this one in its folder" (Review's sameGroup): same folder, same reason, the same species it
+// "Like this one in its folder", for All like this and Review's sameGroup: same folder, same reason, the same species it
 // could be, the same iNaturalist suggestion.
 const groupKey = (f: string) =>
   `concat_ws(chr(31), regexp_replace(${f}.path, '[\\\\/][^\\\\/]*$', ''), ${f}.status,
@@ -724,9 +725,9 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         `SELECT id, scientific_name, common_name FROM species WHERE scientific_name = ANY($1) ORDER BY common_name`,
         [names],
       );
-      const groups = await pool.query<{ id: string; n: number }>(
+      const groups = await pool.query<{ id: string; n: number; key: string }>(
         `WITH k AS (SELECT f.id, ${groupKey("f")} AS key FROM set_aside_files f WHERE ${ofKind(kind)} AND f.id <> ALL($4::uuid[]))
-         SELECT a.id, count(*)::int AS n FROM k a JOIN k b ON a.key = b.key WHERE a.id = ANY($3) GROUP BY a.id`,
+         SELECT a.id, count(*)::int AS n, md5(a.key) AS key FROM k a JOIN k b ON a.key = b.key WHERE a.id = ANY($3) GROUP BY a.id, a.key`,
         [userId, STATUSES[kind], files.rows.map((f) => f.id), inFlight],
       );
       // Which of its tags named those species (a common name, an alias, an old name), for the why.
@@ -760,6 +761,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           suggestion: f.suggestion,
           error: f.error,
           groupSize: groups.rows.find((g) => g.id === f.id)?.n ?? 1,
+          groupKey: groups.rows.find((g) => g.id === f.id)?.key ?? f.id,
         })),
       };
     },

@@ -26,12 +26,10 @@ export function optionsOf(f: SetAsideFile): SetAsideOption[] {
   return f.suggestion ? [{ kind: "suggestion", suggestion: f.suggestion }] : [];
 }
 
-/** Photos in one folder set aside the same way, usually one species, so they can be settled together. */
+/** Photos in one folder set aside the same way, usually one species, so they can be settled together:
+ *  the server's group, split where Lifer's guesses for single photos differ. */
 export const sameGroup = (a: SetAsideFile, b: SetAsideFile) =>
-  folderOf(a.path) === folderOf(b.path) &&
-  a.status === b.status &&
-  a.candidates.map((c) => c.id).join() === b.candidates.map((c) => c.id).join() &&
-  a.suggestion?.inatTaxonId === b.suggestion?.inatTaxonId;
+  a.groupKey === b.groupKey && a.candidates.map((c) => c.id).join() === b.candidates.map((c) => c.id).join();
 
 export function useWhySetAside() {
   const { t } = useTranslation();

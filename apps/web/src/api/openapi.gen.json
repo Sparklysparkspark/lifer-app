@@ -19646,7 +19646,8 @@
                           "candidates",
                           "suggestion",
                           "error",
-                          "groupSize"
+                          "groupSize",
+                          "groupKey"
                         ],
                         "properties": {
                           "id": { "type": "string", "format": "uuid" },
@@ -19716,6 +19717,10 @@
                           "groupSize": {
                             "type": "integer",
                             "description": "Photos like it in its folder waiting for the same answer, itself included"
+                          },
+                          "groupKey": {
+                            "type": "string",
+                            "description": "Equal for photos like each other in their folder"
                           }
                         }
                       }
