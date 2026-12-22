@@ -347,9 +347,18 @@ describe.skipIf(!url)("readCatalog", () => {
       await db.query(`INSERT INTO ignored_library_files (user_id, content_hash) VALUES ($1, 'h')`, [USER]);
       const ignored = await readCatalog(file, USER);
       expect([ignored.notInLifer, ignored.needSpecies, ignored.needSpeciesFolders]).toEqual([[], 0, []]);
+      // In a folder ignored in Review, the same.
+      await db.query(`DELETE FROM ignored_library_files WHERE user_id = $1`, [USER]);
+      await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [
+        USER,
+        path.normalize("/photos/2024"),
+      ]);
+      const inFolder = await readCatalog(file, USER);
+      expect([inFolder.notInLifer, inFolder.needSpecies, inFolder.needSpeciesFolders]).toEqual([[], 0, []]);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM ignored_library_files WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
     }
   });
 
@@ -447,7 +456,14 @@ describe.skipIf(!url)("readCatalog", () => {
     build(file, (lr) => lr.exec(MORE));
     await call("POST", "/api/lightroom/tree", { path: file });
     expect((await call("GET", "/api/lightroom/catalog")).json()).toEqual({ path: file });
-    for (const p of ["/photos/2025/people/P1.CR3", "/photos/2024/pond/IMG_0003.CR3", "/photos/2025/Animals/A1.CR3"])
+    // One straight in the catalogue's root folder, which holds the chosen folder.
+    const inRoot = "/photos/IMG_9.CR3";
+    for (const p of [
+      "/photos/2025/people/P1.CR3",
+      "/photos/2024/pond/IMG_0003.CR3",
+      "/photos/2025/Animals/A1.CR3",
+      inRoot,
+    ])
       await db.query(
         `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
          VALUES ($1, $2, '/photos', $2, 'unrecognized', false, true, 'ignore', 1)`,
@@ -455,8 +471,25 @@ describe.skipIf(!url)("readCatalog", () => {
       );
     const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
     const res = await call("POST", "/api/lightroom/scope", { path: file, scope });
-    expect(res.json()).toEqual({ folders: ["/photos/2024/pond", "/photos/2025/people"], photos: 2 });
+    // The root holds the chosen folder, so it isn't ignored: that would ignore the chosen folder too.
+    const pondAndPeople = ["/photos/2024/pond", "/photos/2025/people"];
+    expect(res.json()).toEqual({ folders: pondAndPeople, restored: [], photos: 2 });
     expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
+    const ignoredFolders = async () =>
+      (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
+        (r) => r.path,
+      );
+    expect(await ignoredFolders()).toEqual(pondAndPeople);
+    // Undo only puts a scope back, leaving Review's ignored folders as they are.
+    const whole = { folders: [], subfolders: true, collections: [] };
+    const undo = await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false });
+    expect(undo.json()).toEqual({ folders: [], restored: [], photos: 0 });
+    expect(await ignoredFolders()).toEqual(pondAndPeople);
+    // Choosing the whole catalogue again brings them back, so its imports read them again.
+    const widened = await call("POST", "/api/lightroom/scope", { path: file, scope: whole });
+    expect(widened.json()).toMatchObject({ folders: [], restored: pondAndPeople });
+    expect(await ignoredFolders()).toEqual([]);
+    await call("POST", "/api/lightroom/scope", { path: file, scope });
     // A scope with collections can still pick photos from any folder, so it leaves none out.
     const both = { ...scope, collections: [5] };
     expect((await call("POST", "/api/lightroom/scope", { path: file, scope: both })).json().folders).toEqual([]);

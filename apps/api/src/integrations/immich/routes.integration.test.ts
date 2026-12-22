@@ -165,6 +165,10 @@ describe.skipIf(!url)("immich routes", () => {
     expect(status.job.error).toBeNull();
     expect(status.job.result).toMatchObject({ imported: 1, duplicates: 2, unrecognized: 1, skipped: 1, failed: 0 });
     expect(status.counts).toEqual({ imported: 3, unrecognized: 1, skipped: 1 });
+    // Not waiting once its folder is ignored in Review.
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, 'Immich')`, [USER]);
+    expect((await call("GET", "/immich/status")).json().counts.unrecognized).toBe(0);
+    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
     expect(status.job.result.failed).toBe(0);
     expect(status.lastSyncAt).not.toBeNull();
 

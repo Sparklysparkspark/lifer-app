@@ -16,6 +16,7 @@ import {
   versionText,
 } from "./client.js";
 import { loadLink, requestSync, saveLink, syncJob } from "./sync.js";
+import { inIgnoredFolder } from "../../library/setAside.js";
 
 async function serverOnly(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (SINGLE_USER_MODE) await reply.code(404).send({ error: "Immich is for a Lifer server", code: "server_only" });
@@ -63,7 +64,8 @@ export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
       `SELECT count(*) FILTER (WHERE outcome IN ('imported', 'duplicate') AND capture_id IS NOT NULL)::int AS imported,
               (SELECT count(*)::int FROM set_aside_files f WHERE f.user_id = $1 AND f.immich_asset_id IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM ignored_library_files i
-                                   WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)) AS unrecognized,
+                                   WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)
+                  AND NOT ${inIgnoredFolder("f")}) AS unrecognized,
               count(*) FILTER (WHERE outcome = 'skipped')::int AS skipped
          FROM immich_assets WHERE user_id = $1`,
       [userId],

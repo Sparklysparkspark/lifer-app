@@ -22078,6 +22078,8 @@ export interface paths {
               subfolders: boolean;
               collections: number[];
             };
+            /** @description false: only save the scope, leaving Review's ignored folders as they are (Undo) */
+            review?: boolean;
           };
         };
       };
@@ -22091,6 +22093,8 @@ export interface paths {
             "application/json": {
               /** @description Folders ignored, for Undo */
               folders: string[];
+              /** @description Folders no longer ignored, for Undo */
+              restored: string[];
               /** @description Photos that took out of Review */
               photos: number;
             };

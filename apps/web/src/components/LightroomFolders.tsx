@@ -46,12 +46,14 @@ function Chooser({ row = false, onChanged, catalog }: Props & { catalog: string 
   // The dialog closes at once; the catalogue is read again in the background.
   async function save(path: string, before: Scope, scope: Scope) {
     try {
-      const { folders, photos } = await api.post("/lightroom/scope", { path, scope });
+      const { folders, restored, photos } = await api.post("/lightroom/scope", { path, scope });
       onChanged?.();
+      // Puts back exactly what this save changed: the scope, and the folders it ignored or brought back.
       const undo = async () => {
         try {
-          await api.post("/lightroom/scope", { path, scope: before });
+          await api.post("/lightroom/scope", { path, scope: before, review: false });
           if (folders.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: folders });
+          if (restored.length > 0) await api.post("/library/set-aside/folders/ignore", { paths: restored });
           onChanged?.();
         } catch (err) {
           toast.error(errorMessage(err, t("lightroom.folders.failed")));

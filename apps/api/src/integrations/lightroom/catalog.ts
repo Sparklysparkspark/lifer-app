@@ -12,6 +12,7 @@ import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.
 import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
 import { mapSmartRules } from "./smartRules.js";
+import { inIgnoredFolder } from "../../library/setAside.js";
 import type {
   AlbumChange,
   CatalogTree,
@@ -261,8 +262,8 @@ const stemKey = (p: string) => pathKey(path.join(path.dirname(p), stemOf(path.ba
  *  those waiting for a species on the Review page, null for those the user ignored. */
 async function setAsideStems(userId: string): Promise<Map<string, boolean | null>> {
   const res = await pool.query<{ path: string; status: string; ignored: boolean }>(
-    `SELECT path, status, EXISTS (SELECT 1 FROM ignored_library_files i
-              WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash) AS ignored
+    `SELECT path, status, (EXISTS (SELECT 1 FROM ignored_library_files i
+              WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash) OR ${inIgnoredFolder("f")}) AS ignored
        FROM set_aside_files f WHERE user_id = $1`,
     [userId],
   );

@@ -21252,6 +21252,10 @@
                     },
                     "additionalProperties": false,
                     "description": "Nothing chosen means the whole catalogue"
+                  },
+                  "review": {
+                    "type": "boolean",
+                    "description": "false: only save the scope, leaving Review's ignored folders as they are (Undo)"
                   }
                 },
                 "additionalProperties": false
@@ -21266,12 +21270,17 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["folders", "photos"],
+                  "required": ["folders", "restored", "photos"],
                   "properties": {
                     "folders": {
                       "type": "array",
                       "items": { "type": "string" },
                       "description": "Folders ignored, for Undo"
+                    },
+                    "restored": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "Folders no longer ignored, for Undo"
                     },
                     "photos": { "type": "integer", "description": "Photos that took out of Review" }
                   }
