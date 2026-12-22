@@ -8,9 +8,25 @@ banner.
 
 ## [Unreleased]
 
+### Added
+
+- Not wildlife in Correct the ID: the photo goes to Trash, and later imports and scans leave its file alone until you restore it.
+- Domestic Dog and Domestic Cat pages can be split by breed, with Lifer suggesting each photo's breed for you to confirm.
+- Review can ignore whole folders: pick them from a folder tree with photo counts, or use Ignore folder on a photo. Later scans skip them, and Undo or the Ignored list brings them back.
+- Choose which Lightroom Classic folders Lifer reads from Review and from Settings, not only during an import.
+- The desktop app keeps small previews of photos on a server, so they show at once over a slow link or offline. Set their size in Settings.
+
+### Changed
+
+- Species pages, Collection, and the first open of a species or Review open faster.
+- Review's "All like this" imports run in the background, so you can keep reviewing.
+
 ### Fixed
 
 - Lifer no longer restarts, or stops with "Lifer stopped unexpectedly", after your computer wakes from sleep.
+- Moving many photos to another species at once no longer fails for some of them.
+- Review no longer says "Nothing to review" while photos are still waiting.
+- Better matches from file names and keywords: a crow is no longer filed as Crested Owl, a dog as Millerbird, and a car gets no animal suggestions.
 
 ## [0.14.1] - 2026-12-21
 
