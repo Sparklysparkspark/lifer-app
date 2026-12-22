@@ -12,7 +12,8 @@ export function cspDirectives(desktop: boolean): Record<string, string[]> {
     ...(desktop ? { frameSrc: ["'self'", "http://127.0.0.1:*"] } : {}),
     scriptSrc: ["'self'"],
     styleSrc: ["'self'", "'unsafe-inline'"],
-    imgSrc: ["'self'", "data:", "blob:", "https:"],
+    // The desktop app's preview cache (preview_cache.rs): a custom scheme, http on Windows.
+    imgSrc: ["'self'", "data:", "blob:", "https:", "lifer-preview:", "http://lifer-preview.localhost"],
     mediaSrc: ["'self'", "blob:"],
     fontSrc: ["'self'", "data:"],
     workerSrc: ["'self'", "blob:"],

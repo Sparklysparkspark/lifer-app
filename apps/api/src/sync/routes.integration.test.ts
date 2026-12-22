@@ -159,6 +159,13 @@ describe.skipIf(!url)("sync key routes", () => {
     expect(await feed()).toMatchObject({ items: [], purged: [{ ref: CAPTURE }] });
   });
 
+  it("tells a sync key whose it is, and nothing to other keys", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/sync/link/user", headers: { "x-api-key": SYNC_KEY } });
+    expect([res.statusCode, res.json()]).toEqual([200, { userId: USER }]);
+    const other = await app.inject({ method: "GET", url: "/api/sync/link/user", headers: { "x-api-key": OTHER_KEY } });
+    expect(other.statusCode).toBe(401);
+  });
+
   it("lets a desktop sync key revoke itself, and nothing else", async () => {
     const other = await app.inject({
       method: "POST",

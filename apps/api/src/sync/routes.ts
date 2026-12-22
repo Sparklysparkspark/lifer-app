@@ -275,6 +275,13 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
+  // The desktop app learns whose key it holds, so it serves its preview cache only to that account.
+  app.get(
+    "/sync/link/user",
+    { preValidation: requireScope("sync"), schema: { response: replies(Open({ userId: Uuid() })) } },
+    async (request) => ({ userId: request.user!.id }),
+  );
+
   app.post(
     "/sync/push",
     { preValidation: requireScope("sync"), schema: { body: PushBody, response: replies(PushReplySchema) } },

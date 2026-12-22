@@ -8,6 +8,12 @@ describe("cspDirectives", () => {
     expect(desktop.frameAncestors).toEqual(["'none'"]);
   });
 
+  it("lets pages show the desktop app's preview cache on every platform", () => {
+    expect(cspDirectives(false).imgSrc).toEqual(
+      expect.arrayContaining(["lifer-preview:", "http://lifer-preview.localhost"]),
+    );
+  });
+
   it("frames nothing extra on a server", () => {
     const server = cspDirectives(false);
     expect(server.frameSrc).toBeUndefined();
