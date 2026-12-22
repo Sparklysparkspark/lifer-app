@@ -22936,6 +22936,53 @@
         }
       }
     },
+    "/offline-packs/installed": {
+      "get": {
+        "summary": "GET /offline-packs/installed",
+        "tags": ["offline-packs"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["packs"],
+                  "properties": {
+                    "packs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["region", "taxon"],
+                        "properties": {
+                          "region": { "type": "string" },
+                          "taxon": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/offline-packs/maps/{code}": {
       "delete": {
         "summary": "DELETE /offline-packs/maps/{code}",

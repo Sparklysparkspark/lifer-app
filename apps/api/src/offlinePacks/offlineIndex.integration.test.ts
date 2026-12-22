@@ -99,6 +99,13 @@ describe.skipIf(!url)("pack list without the published index", () => {
     expect(fetchMock.mock.calls.length).toBe(calls);
   }, 60_000);
 
+  it("lists installed country packs without the index", async () => {
+    const res = await get("/api/offline-packs/installed");
+    expect(res.statusCode).toBe(200);
+    expect(res.json().packs).toContainEqual({ region: "Canada", taxon: "aves" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("answers at once from the last index saved on this computer", async () => {
     writeFileSync(
       path.join(appData, "pack-index-cache.json"),

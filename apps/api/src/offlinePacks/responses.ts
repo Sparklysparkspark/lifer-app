@@ -49,6 +49,10 @@ export const PackUpdatesSummary = Open({
   packIds: Type.Array(Type.String()),
 });
 
+export const InstalledPackList = Open({
+  packs: Type.Array(Open({ region: Type.String(), taxon: Nullable(Type.String()) })),
+});
+
 export const PackRecommendation = Open({
   recommended: Type.Array(
     Open({

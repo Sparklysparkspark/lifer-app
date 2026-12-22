@@ -3,7 +3,7 @@
 // loads, when it fails (falling back to the countries the Collection's own data names), and offline.
 import { renderHook } from "@testing-library/react";
 import type { RegionSummary } from "@lifer/shared";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PackStatusEntry } from "../../lib/packIndex";
 
 const region = (id: string, name: string, parentId: string | null, scoped = true) =>
@@ -27,7 +27,13 @@ let index: { packs: PackStatusEntry[] | null; error: unknown; indexUnavailable?:
 vi.mock("../../lib/packIndex", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/packIndex")>()),
   usePackIndex: () => ({ freeBytes: null, indexUnavailable: false, loading: false, refresh: vi.fn(), ...index }),
+  // Unless a test says otherwise, the installed list fares like the index.
+  useInstalledPacks: () => ({ data: null, error: index.error, ...installed }),
 }));
+let installed: { data?: PackStatusEntry[] | null; error?: unknown } = {};
+beforeEach(() => {
+  installed = {};
+});
 const { useRegionTree } = await import("./useRegionTree");
 
 const canadaBirds = {
@@ -46,6 +52,16 @@ describe("useRegionTree only offers downloaded countries", () => {
     const world = renderHook(() => useRegionTree("world")).result.current;
     expect(names(world.children)).toEqual(["North America"]);
     expect(names(world.downloadedCountries)).toEqual(["Canada"]);
+  });
+
+  it("starts from the installed list before the full index arrives, or when it fails", () => {
+    installed = { data: [canadaBirds], error: null };
+    index = { packs: null, error: null };
+    expect(names(renderHook(() => useRegionTree("na")).result.current.children)).toEqual(["Canada"]);
+    index = { packs: null, error: new Error("503") };
+    const tree = renderHook(() => useRegionTree("na")).result.current;
+    expect(names(tree.children)).toEqual(["Canada"]);
+    expect(tree.packsError).toBeNull();
   });
 
   it("offers no area while the pack list is still loading", () => {

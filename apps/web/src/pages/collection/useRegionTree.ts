@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import type { RegionSummary } from "@lifer/shared";
 import { useRegions } from "../../hooks/useRegions";
-import { downloadedTaxaByCountry, usePackIndex } from "../../lib/packIndex";
+import { downloadedTaxaByCountry, refreshInstalledPacks, useInstalledPacks, usePackIndex } from "../../lib/packIndex";
 import { countryAncestorOf, regionsReachableFrom } from "../../lib/regionGrouping";
 import { ignore } from "../../lib/ignore";
 import { regionCollapse } from "../../lib/regionCollapse";
@@ -19,10 +19,14 @@ export function useRegionTree(regionId: string | null, fallbackCountryNames: rea
   const regionById = useMemo(() => new Map(allRegions.map((r) => [r.id, r])), [allRegions]);
 
   // Country packs are keyed by region name (region ids differ between installs). Per country,
-  // which taxa have a pack; null in the set means an all-taxa pack. null until the index arrives,
-  // and empty if it can't be loaded (the server lists installed packs even offline, so an error
-  // here means the server itself didn't answer).
-  const { packs, error: packsError, refresh: refreshPacks } = usePackIndex();
+  // which taxa have a pack; null in the set means an all-taxa pack. The small installed list
+  // answers first, the full index (kept fresh by downloads and removals) wins once it's in. null
+  // until either arrives, and empty only if neither can be loaded (the server lists installed
+  // packs even offline, so that means the server itself didn't answer).
+  const { packs: indexPacks, error: indexError, refresh: refreshPacks } = usePackIndex();
+  const { data: installedPacks, error: installedError } = useInstalledPacks();
+  const packs = indexPacks ?? installedPacks;
+  const packsError = packs ? null : indexError && installedError;
   const downloadedRegionTaxons = useMemo(
     () => (packs ? downloadedTaxaByCountry(packs) : packsError ? new Map<string, Set<string | null>>() : null),
     [packs, packsError],
@@ -40,6 +44,7 @@ export function useRegionTree(regionId: string | null, fallbackCountryNames: rea
   );
   const loadDownloadedPacks = useCallback(() => {
     refreshPacks().catch(ignore("Couldn't refresh the pack index"));
+    refreshInstalledPacks().catch(ignore("Couldn't refresh installed packs"));
   }, [refreshPacks]);
 
   const countryAncestorFor = useCallback((id: string) => countryAncestorOf(regionById, id), [regionById]);

@@ -63,9 +63,24 @@ onAccountReset(() => {
 export const loadPackIndex = packIndex.load;
 export const refreshPackIndex = packIndex.refresh;
 
+// Just the installed country packs (a few rows), so Collection needn't wait for the full index.
+type InstalledPack = Pick<PackStatusEntry, "type" | "region" | "taxon" | "downloaded">;
+const installedPacks = createCachedRoute("/offline-packs/installed", (res) =>
+  res.packs.map((p): InstalledPack => ({
+    ...p,
+    taxon: p.taxon as TaxonClass | null,
+    type: "region",
+    downloaded: true,
+  })),
+);
+export const refreshInstalledPacks = installedPacks.refresh;
+export const useInstalledPacks = installedPacks.use;
+
 // A finished download changes what's installed, whichever screen started it.
 onPackDownloadFinish(() => {
   if (packIndex.getState().data !== null) refreshPackIndex().catch(ignore("Couldn't refresh the pack index"));
+  if (installedPacks.getState().data !== null)
+    refreshInstalledPacks().catch(ignore("Couldn't refresh installed packs"));
 });
 
 export function usePackIndex(enabled = true): {
@@ -100,7 +115,7 @@ export function usePackIndex(enabled = true): {
 
 /** Per downloaded country (packs are keyed by region name), the taxa it has packs for; null in a
  *  set means an all-taxa pack. Sea-zone packs aren't part of the browse tree. */
-export function downloadedTaxaByCountry(packs: PackStatusEntry[]): Map<string, Set<string | null>> {
+export function downloadedTaxaByCountry(packs: InstalledPack[]): Map<string, Set<string | null>> {
   const byCountry = new Map<string, Set<string | null>>();
   for (const p of packs) {
     if (p.type !== "region" || !p.region || !p.downloaded) continue;

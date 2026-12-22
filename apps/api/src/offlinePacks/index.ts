@@ -4,7 +4,7 @@ import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import { Open, replies, withSchemas } from "../lib/schema.js";
-import { PackList, PackRecommendation, PackUpdatesSummary } from "./responses.js";
+import { InstalledPackList, PackList, PackRecommendation, PackUpdatesSummary } from "./responses.js";
 import { APP_DATA_DIR, PACK_INDEX_URL } from "@lifer/core/config.js";
 import { freeSpace } from "@lifer/core/lib/freeSpace.js";
 import { fetchPhotoStoreIndex, lastPhotoStoreIndex } from "./photoStore.js";
@@ -592,6 +592,19 @@ export async function packIndexRoutes(fastify: FastifyInstance): Promise<void> {
       } catch (err) {
         return reply.code(503).send({ error: (err as Error).message, code: "pack_index_unavailable" });
       }
+    },
+  );
+
+  // Installed country packs straight from the database, so Collection can start without the full
+  // index (and still knows them when that can't load).
+  app.get(
+    "/offline-packs/installed",
+    { preValidation: requireAuth, schema: { response: replies(InstalledPackList) } },
+    async () => {
+      const res = await pool.query<{ region: string; taxon: string | null }>(
+        `SELECT region, taxon FROM downloaded_packs WHERE region IS NOT NULL AND pack_id NOT LIKE 'seazone-%'`,
+      );
+      return { packs: res.rows };
     },
   );
 
