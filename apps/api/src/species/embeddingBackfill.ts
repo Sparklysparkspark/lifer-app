@@ -203,7 +203,8 @@ export async function runSceneBackfill(): Promise<void> {
 }
 
 // Animal counts for Gallery search, for captures imported before counting existed or without the
-// upload path. Only uncounted captures; the detector ships with the app, so no model check.
+// upload path, and the top animal score for ones counted at zero before it was kept (a faint animal
+// reads as none without it). The detector ships with the app, so no model check.
 export const subjectCountBackfillJob = createJob("subject-count-backfill");
 
 export async function runSubjectCountBackfill(): Promise<void> {
@@ -212,7 +213,8 @@ export async function runSubjectCountBackfill(): Promise<void> {
       `SELECT p.id AS photo_id, p.display_path
        FROM captures c
        JOIN photos p ON p.id = c.current_photo_id
-       WHERE c.subject_count IS NULL AND p.display_path IS NOT NULL`,
+       WHERE (c.subject_count IS NULL OR (c.subject_count = 0 AND c.subject_score IS NULL))
+         AND p.display_path IS NOT NULL`,
     );
     ctx.update({ total: captures.rows.length, processed: 0 });
 
