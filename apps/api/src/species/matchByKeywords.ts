@@ -23,7 +23,7 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
   const raw = candidates.map((c) => c.trim());
   const lower = raw.map((c) => c.toLowerCase());
   // Pet words ("dog", "cats") only stand in when no keyword names a species itself.
-  const pets = lower.flatMap((c) => PET_KEYWORD_NAMES[c]?.toLowerCase() ?? []);
+  const pets = lower.flatMap((c) => (Object.hasOwn(PET_KEYWORD_NAMES, c) ? [PET_KEYWORD_NAMES[c].toLowerCase()] : []));
   const res = await pool.query<KeywordMatchedSpecies & { by_scientific: boolean; by_name: boolean; by_code: boolean }>(
     `SELECT * FROM (
        SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family,

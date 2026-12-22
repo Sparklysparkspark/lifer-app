@@ -74,6 +74,7 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
   it("lets a real species outrank a pet word beside it", async () => {
     expect(await names(["Lion", "Cats"])).toEqual(["Panthera leo"]);
     expect(await names(["Dog", "Coyote"])).toEqual(["Canis latrans"]);
+    expect(await names(["constructor", "__proto__"])).toEqual([]);
   });
 
   describe("file and folder names", () => {
