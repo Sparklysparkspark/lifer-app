@@ -38,7 +38,9 @@ export function useBreedGroups<T extends { id: string }>(
     const byBreed = new Map<string, Array<{ item: T; i: number }>>();
     items.forEach((item, i) => {
       const key = of.get(item.id)?.breed ?? "";
-      byBreed.set(key, [...(byBreed.get(key) ?? []), { item, i }]);
+      const list = byBreed.get(key);
+      if (list) list.push({ item, i });
+      else byBreed.set(key, [{ item, i }]);
     });
     const rank = (key: string) => (key === "" ? 2 : key === MIXED_BREED ? 1 : 0);
     const keys = [...byBreed.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
