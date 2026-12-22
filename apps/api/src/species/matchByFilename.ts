@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { Pool } from "pg";
-import type { KeywordMatchedSpecies } from "./matchByKeywords.js";
+import { PET_FILENAME_NAMES } from "@lifer/core/species/pets.js";
+import { CODE_ALIAS_SQL, type KeywordMatchedSpecies } from "./matchByKeywords.js";
 
 // Tools separate filename parts with underscores, hyphens, dots or parentheses, so all of that
 // becomes plain spaces, e.g. "AMRO_CentralPark_2024-05-01.jpg" -> "AMRO CentralPark 2024 05 01 jpg".
@@ -9,8 +10,7 @@ function normalizeAndPad(text: string): string {
   const normalized = text
     .replace(/[_\-.()]+/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
+    .trim();
   return normalized ? ` ${normalized} ` : "";
 }
 
@@ -25,18 +25,23 @@ interface NameMatchRow {
 
 // Best-effort species identification from a file's name and folder name, for files with no
 // keyword tags. Deliberately conservative, since a wrong match silently misfiles a photo:
-//   1. A standalone token that is an exact ABA or eBird code.
+//   1. A standalone token that is an exact ABA or eBird code, in the code's own case: "CROW" is
+//      Crested Owl, "Crow" and "crow" are words.
 //   2. A common name, alias or scientific name as a whole word or phrase. Only the longest
 //      matching name wins, so "Robin" never beats "American Robin".
 export async function matchSpeciesFromFilename(pool: Pool, rawText: string): Promise<KeywordMatchedSpecies[]> {
-  const padded = normalizeAndPad(rawText);
-  if (!padded.trim()) return [];
-  const tokens = padded.trim().split(" ");
+  const cased = normalizeAndPad(rawText);
+  if (!cased.trim()) return [];
+  const tokens = cased.trim().split(" ");
+  let padded = cased.toLowerCase();
+  for (const [name, catalogName] of Object.entries(PET_FILENAME_NAMES))
+    padded = padded.replaceAll(` ${name} `, ` ${catalogName.toLowerCase()} `);
 
   const codeMatches = await pool.query<KeywordMatchedSpecies>(
     `SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family
      FROM species s
-     WHERE lower(s.aba_code) = ANY($1) OR lower(s.ebird_code) = ANY($1)`,
+     WHERE s.aba_code = ANY($1) OR s.ebird_code = ANY($1)
+        OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = ANY($1))`,
     [tokens],
   );
   if (codeMatches.rows.length > 0) return codeMatches.rows;
@@ -57,7 +62,7 @@ export async function matchSpeciesFromFilename(pool: Pool, rawText: string): Pro
     pool.query<NameMatchRow>(
       `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, length(a) AS matched_len
        FROM species s, unnest(s.common_name_aliases) a
-       WHERE position((' ' || lower(a) || ' ') IN $1) > 0`,
+       WHERE NOT ${CODE_ALIAS_SQL} AND position((' ' || lower(a) || ' ') IN $1) > 0`,
       [padded],
     ),
   ]);
