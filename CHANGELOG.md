@@ -8,6 +8,10 @@ banner.
 
 ## [Unreleased]
 
+### Fixed
+
+- Lifer no longer restarts, or stops with "Lifer stopped unexpectedly", after your computer wakes from sleep.
+
 ## [0.14.1] - 2026-12-21
 
 ### Changed

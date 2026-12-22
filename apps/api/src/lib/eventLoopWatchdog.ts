@@ -13,6 +13,19 @@ const HEARTBEAT_MS = 1_000;
 const IN_FLIGHT_BYTES = 8_192;
 const MAX_LISTED_REQUESTS = 20;
 
+// How long the main thread has gone without a heartbeat. The worker's own ticks run late only
+// when the whole process was suspended, as when the computer sleeps, so a late tick restarts the
+// count from the wake instead of reading the sleep as a freeze. Inlined into the worker.
+export function makeStallClock(gapMs: number, start = Date.now()) {
+  let lastTick = start;
+  let resumedAt = 0;
+  return (now: number, beat: number): number => {
+    if (now - lastTick > gapMs) resumedAt = now;
+    lastTick = now;
+    return now - Math.max(beat, resumedAt);
+  };
+}
+
 const WORKER_SOURCE = `
 const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
@@ -21,6 +34,7 @@ const inFlightLength = new Int32Array(workerData.inFlight, 0, 1);
 const inFlightBytes = new Uint8Array(workerData.inFlight, 4);
 const paused = new Int32Array(workerData.paused);
 const { warnMs, restartMs } = workerData;
+const stalledFor = (${makeStallClock.toString()})(warnMs);
 const log = (msg) => { try { writeSync(2, "[watchdog] " + msg + "\\n"); } catch {} };
 const inFlight = () => {
   const len = Atomics.load(inFlightLength, 0);
@@ -32,8 +46,8 @@ const inFlight = () => {
 };
 let warned = false;
 setInterval(() => {
+  const stalledMs = stalledFor(Date.now(), Number(Atomics.load(beat, 0)));
   if (Atomics.load(paused, 0) > 0) { warned = false; return; }
-  const stalledMs = Date.now() - Number(Atomics.load(beat, 0));
   if (stalledMs < warnMs) { warned = false; return; }
   const seconds = Math.round(stalledMs / 1000);
   if (!warned) {
