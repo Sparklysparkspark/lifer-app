@@ -70,4 +70,14 @@ describe.skipIf(!url)("ignored folder matching at scale", () => {
     expect((await setAside.waitingFolders(USER)).length).toBe(400);
     expect(Date.now() - started).toBeLessThan(3000);
   });
+
+  it("tests 100,000 photo folders against hundreds of rules without holding up the server", async () => {
+    const { ignoredFolderTest } = await import("./reimport.js");
+    const ignored = await ignoredFolderTest(USER, null);
+    const started = Date.now();
+    let hits = 0;
+    for (let i = 0; i < 100_000; i++) if (ignored(`/Volumes/Plan/Shoots/F${i % 800}/Day`)) hits++;
+    expect(hits).toBe(50_000);
+    expect(Date.now() - started).toBeLessThan(1500);
+  });
 });

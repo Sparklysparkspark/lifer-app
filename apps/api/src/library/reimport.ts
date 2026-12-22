@@ -175,8 +175,13 @@ export async function ignoredFolderTest(
         )
       : []),
   ];
-  const keys = folders.map(folderKey);
-  return (dir) => keys.some((f) => folderKey(dir).startsWith(f));
+  // Each of a folder's own ancestors looked up, so the cost doesn't grow with the number of rules.
+  const keys = new Set(folders.map(folderKey));
+  return (dir) => {
+    const k = folderKey(dir);
+    for (let i = k.indexOf("/"); i !== -1; i = k.indexOf("/", i + 1)) if (keys.has(k.slice(0, i + 1))) return true;
+    return false;
+  };
 }
 
 /** A folder as Lightroom compares them: either separator, any case, a trailing slash. */

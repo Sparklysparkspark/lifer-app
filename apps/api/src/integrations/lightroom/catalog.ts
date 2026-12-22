@@ -687,7 +687,10 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     // as not wildlife, or wait on the Review page for a species.
     const setAside = await setAsideStems(userId);
     // Nor are those in a folder ignored in Review, though no import has seen them yet.
-    const ignored = await ignoredFolderTest(userId, null);
+    const ignoredTest = await ignoredFolderTest(userId, null);
+    // Photos share folders: each folder is tested once.
+    const ignoredDirs = new Map<string, boolean>();
+    const ignored = (dir: string) => ignoredDirs.get(dir) ?? ignoredDirs.set(dir, ignoredTest(dir)).get(dir)!;
     const waiting = notInLifer.filter((p) => !setAside.has(stemKey(p)) && !ignored(path.dirname(p)));
     const leftOut = notInLifer.filter((p) => setAside.get(stemKey(p)) === true).length;
     const needSpecies = notInLifer.filter((p) => setAside.get(stemKey(p)) === false);
