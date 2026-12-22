@@ -251,6 +251,8 @@ describe("ReviewPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show what's in Misc" }));
     const sub = screen.getByRole<HTMLInputElement>("checkbox", { name: /^Sub/ });
     expect([sub.checked, sub.disabled]).toEqual([true, true]);
+    // Enter in the filter filters: it doesn't submit the dialog. fireEvent answers false once it's prevented.
+    expect(fireEvent.keyDown(screen.getByPlaceholderText("Filter by name"), { key: "Enter" })).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Ignore 1 folder" }));
     await vi.waitFor(() =>
       expect(post).toHaveBeenCalledWith("/library/set-aside/folders/ignore", { paths: ["/Shoots/Misc"] }),

@@ -113,6 +113,10 @@ export default function FolderTree({
           setQuery(q);
           setShown(PAGE);
         }}
+        // The tree sits in a dialog's form: Enter here filters, it doesn't submit.
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.preventDefault();
+        }}
         placeholder={t("folderTree.filter")}
         aria-label={t("folderTree.filter")}
         size="md"
