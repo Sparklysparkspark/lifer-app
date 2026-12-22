@@ -13,6 +13,7 @@ import PageHeader from "../../components/PageHeader";
 import Switch from "../../components/Switch";
 import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
+import { useLightroomScopeSave } from "../../hooks/useLightroomScopeSave";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatList, formatNumber, metaLine } from "../../lib/format";
 import { pickFolderNative } from "../../lib/pickFolderNative";
@@ -196,12 +197,17 @@ export default function LightroomImport() {
     }
   }
 
+  // Saved like Review's and Settings' pickers, with Undo; the catalogue is read again either way.
+  const saveScope = useLightroomScopeSave((saved, now) => {
+    setScope(now);
+    setOff(new Set());
+    void read.start("/lightroom/preview", { path: saved });
+  });
+
   async function changeScope(next: Scope) {
     if (!path) return;
-    setScope(next);
     setEditingScope(false);
-    setOff(new Set());
-    await read.start("/lightroom/preview", { path, scope: next });
+    await saveScope(path, scope, next);
   }
 
   async function startApply() {

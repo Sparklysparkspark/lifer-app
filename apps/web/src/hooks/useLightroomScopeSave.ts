@@ -1,0 +1,38 @@
+// Saves Lightroom Classic's folder choice from any picker (the import page, Review, Settings), with
+// Undo: the choice goes back, and so do the folders ignored in Review that a newly chosen folder was
+// narrowed out of.
+import { useTranslation } from "react-i18next";
+import { api } from "../api/client";
+import { errorMessage } from "../lib/errorMessage";
+import type { Scope } from "../pages/import/LightroomScope";
+import { useToast } from "./useToast";
+
+/** `onChanged` hears the scope now saved: the new one, or the old one after Undo. */
+export function useLightroomScopeSave(onChanged?: (path: string, scope: Scope) => void) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return async function save(path: string, before: Scope, scope: Scope): Promise<boolean> {
+    try {
+      const { unignored, ignored } = await api.post("/lightroom/scope", { path, scope });
+      onChanged?.(path, scope);
+      const undo = async () => {
+        try {
+          await api.post("/lightroom/scope", { path, scope: before, review: false });
+          if (ignored.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: ignored });
+          if (unignored.length > 0) await api.post("/library/set-aside/folders/ignore", { paths: unignored });
+          onChanged?.(path, before);
+        } catch (err) {
+          toast.error(errorMessage(err, t("lightroom.folders.failed")));
+        }
+      };
+      toast.show(t("lightroom.folders.saved"), {
+        tone: "success",
+        actions: [{ label: t("common.undo"), onClick: () => void undo() }],
+      });
+      return true;
+    } catch (err) {
+      toast.error(errorMessage(err, t("lightroom.folders.failed")));
+      return false;
+    }
+  };
+}

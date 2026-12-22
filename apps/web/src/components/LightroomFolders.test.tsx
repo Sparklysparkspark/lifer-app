@@ -18,7 +18,7 @@ const narrow = { folders: ["/photos/2025/"], subfolders: true, collections: [] }
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 
 describe("LightroomFolders", () => {
-  it("Undo puts back the scope without touching Review, then undoes the folders the save changed", async () => {
+  it("Undo puts back the scope, then the ignored folder a chosen one was narrowed out of", async () => {
     get.mockResolvedValue({ path: CATALOG });
     post.mockImplementation((path: string) =>
       Promise.resolve(
@@ -30,7 +30,7 @@ describe("LightroomFolders", () => {
               scope: narrow,
             }
           : path === "/lightroom/scope"
-            ? { folders: ["/photos/new"], restored: ["/photos/old"], photos: 40, restoredPhotos: 40 }
+            ? { unignored: ["/photos"], ignored: ["/photos/2024"] }
             : { ok: true },
       ),
     );
@@ -43,15 +43,14 @@ describe("LightroomFolders", () => {
     await screen.findByText("2025");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
-    // A save that leaves photos out and brings as many back says both.
-    expect(toast.show.mock.calls.at(-1)![0]).toBe("Ignored 40 photos, brought back 40 photos");
+    expect(toast.show.mock.calls.at(-1)![0]).toBe("Saved the Lightroom folders");
     post.mockClear();
     toast.show.mock.calls.at(-1)![1].actions[0].onClick();
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
     expect(post.mock.calls).toEqual([
       ["/lightroom/scope", { path: CATALOG, scope: narrow, review: false }],
-      ["/library/set-aside/folders/unignore", { paths: ["/photos/new"] }],
-      ["/library/set-aside/folders/ignore", { paths: ["/photos/old"], lightroom: true }],
+      ["/library/set-aside/folders/unignore", { paths: ["/photos/2024"] }],
+      ["/library/set-aside/folders/ignore", { paths: ["/photos"] }],
     ]);
   });
 });

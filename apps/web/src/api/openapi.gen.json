@@ -19978,10 +19978,6 @@
                     "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
                     "minItems": 1,
                     "maxItems": 5000
-                  },
-                  "lightroom": {
-                    "type": "boolean",
-                    "description": "Left out by a Lightroom folder choice (Undo), so widening it brings them back"
                   }
                 },
                 "additionalProperties": false
@@ -21156,24 +21152,7 @@
               "schema": {
                 "type": "object",
                 "required": ["path"],
-                "properties": {
-                  "path": { "type": "string", "minLength": 1 },
-                  "scope": {
-                    "type": "object",
-                    "required": ["folders", "subfolders", "collections"],
-                    "properties": {
-                      "folders": {
-                        "type": "array",
-                        "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
-                        "maxItems": 10000
-                      },
-                      "subfolders": { "type": "boolean" },
-                      "collections": { "type": "array", "items": { "type": "integer" }, "maxItems": 10000 }
-                    },
-                    "additionalProperties": false,
-                    "description": "Nothing chosen means the whole catalogue"
-                  }
-                },
+                "properties": { "path": { "type": "string", "minLength": 1 } },
                 "additionalProperties": false
               }
             }
@@ -21274,20 +21253,18 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["folders", "restored", "photos", "restoredPhotos"],
+                  "required": ["unignored", "ignored"],
                   "properties": {
-                    "folders": {
+                    "unignored": {
                       "type": "array",
                       "items": { "type": "string" },
-                      "description": "Folders ignored, for Undo"
+                      "description": "Ignored folders it removed, for Undo"
                     },
-                    "restored": {
+                    "ignored": {
                       "type": "array",
                       "items": { "type": "string" },
-                      "description": "Folders no longer ignored, for Undo"
-                    },
-                    "photos": { "type": "integer", "description": "Photos that took out of Review" },
-                    "restoredPhotos": { "type": "integer", "description": "Photos it brought back to Review" }
+                      "description": "Folders beside a chosen one, ignored in place of a removed folder, for Undo"
+                    }
                   }
                 }
               }

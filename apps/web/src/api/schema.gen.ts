@@ -20358,8 +20358,6 @@ export interface paths {
         content: {
           "application/json": {
             paths: string[];
-            /** @description Left out by a Lightroom folder choice (Undo), so widening it brings them back */
-            lightroom?: boolean;
           };
         };
       };
@@ -21997,12 +21995,6 @@ export interface paths {
         content: {
           "application/json": {
             path: string;
-            /** @description Nothing chosen means the whole catalogue */
-            scope?: {
-              folders: string[];
-              subfolders: boolean;
-              collections: number[];
-            };
           };
         };
       };
@@ -22093,14 +22085,10 @@ export interface paths {
           };
           content: {
             "application/json": {
-              /** @description Folders ignored, for Undo */
-              folders: string[];
-              /** @description Folders no longer ignored, for Undo */
-              restored: string[];
-              /** @description Photos that took out of Review */
-              photos: number;
-              /** @description Photos it brought back to Review */
-              restoredPhotos: number;
+              /** @description Ignored folders it removed, for Undo */
+              unignored: string[];
+              /** @description Folders beside a chosen one, ignored in place of a removed folder, for Undo */
+              ignored: string[];
             };
           };
         };

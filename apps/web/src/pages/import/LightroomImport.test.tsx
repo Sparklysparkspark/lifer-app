@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { ToastProvider } from "../../components/ToastProvider";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.fn();
@@ -79,7 +80,9 @@ describe("LightroomImport", () => {
     mode("server");
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     expect(await screen.findByText(/only available in the desktop app/)).toBeTruthy();
@@ -89,7 +92,9 @@ describe("LightroomImport", () => {
     mode("desktop");
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     expect(await screen.findByRole("button", { name: "Choose catalogue" })).toBeTruthy();
@@ -105,7 +110,9 @@ describe("LightroomImport", () => {
     );
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
@@ -119,13 +126,52 @@ describe("LightroomImport", () => {
     );
   });
 
+  it("saves a changed folder choice like Review and Settings do, with Undo", async () => {
+    mode("desktop");
+    polls.preview = previewOf({});
+    // The filing check stays pending.
+    post.mockImplementation((url: string) =>
+      url === "/lightroom/tree"
+        ? Promise.resolve({
+            folders: [{ path: "/photos/", parent: null, name: "photos", count: 3, total: 3 }],
+            collections: [],
+            smartCollections: 0,
+            scope: null,
+          })
+        : url === "/lightroom/scope"
+          ? Promise.resolve({ unignored: [], ignored: [] })
+          : new Promise(() => {}),
+    );
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^photos/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/lightroom/scope", {
+        path: "/c/Cat.lrcat",
+        scope: { folders: ["/photos/"], subfolders: true, collections: [] },
+      }),
+    );
+    expect(await screen.findByText("Saved the Lightroom folders")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
   it("offers to find a folder that isn't where the catalogue says, and reads the catalogue again", async () => {
     mode("desktop");
     polls.preview = previewOf({ addFolders: ["E:/Lifer Test"], offlineFolders: ["E:/Lifer Test"] });
     post.mockResolvedValue({ ok: true });
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
@@ -150,7 +196,9 @@ describe("LightroomImport", () => {
     post.mockImplementation(() => new Promise(() => {}));
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     expect(await screen.findByText("Cat.lrcat")).toBeTruthy();
@@ -169,7 +217,9 @@ describe("LightroomImport", () => {
     post.mockResolvedValue({ ok: true });
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
@@ -193,7 +243,9 @@ describe("LightroomImport", () => {
     );
     render(
       <MemoryRouter>
-        <LightroomImport />
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
       </MemoryRouter>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));

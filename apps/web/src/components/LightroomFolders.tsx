@@ -1,13 +1,13 @@
 // Lightroom Classic's folder choice for the catalogue last opened, from outside its import page:
-// what its imports and re-reads cover. Folders left out take their waiting photos out of Review,
-// with Undo. Desktop only; nothing shows until a catalogue has been opened.
+// what its imports and re-reads cover, saved with Undo. Desktop only; nothing shows until a
+// catalogue has been opened.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import Button from "./Button";
 import Modal from "./Modal";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
-import { useToast } from "../hooks/useToast";
+import { useLightroomScopeSave } from "../hooks/useLightroomScopeSave";
 import { errorMessage } from "../lib/errorMessage";
 import { ignore } from "../lib/ignore";
 import LightroomScope, { type CatalogTree, type Scope } from "../pages/import/LightroomScope";
@@ -30,7 +30,6 @@ export default function LightroomFolders(props: Props) {
 
 function Chooser({ row = false, onChanged, catalog }: Props & { catalog: string }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [tree, setTree] = useState<CatalogTree | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
@@ -43,39 +42,8 @@ function Chooser({ row = false, onChanged, catalog }: Props & { catalog: string 
     api.post("/lightroom/tree", { path: catalog }).then(setTree, (err: unknown) => setFailed(err ?? new Error()));
   }
 
-  // The dialog closes at once; the catalogue is read again in the background.
-  async function save(path: string, before: Scope, scope: Scope) {
-    try {
-      const { folders, restored, photos, restoredPhotos } = await api.post("/lightroom/scope", { path, scope });
-      onChanged?.();
-      // Puts back exactly what this save changed: the scope, and the folders it ignored or brought back.
-      const undo = async () => {
-        try {
-          await api.post("/lightroom/scope", { path, scope: before, review: false });
-          if (folders.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: folders });
-          if (restored.length > 0)
-            await api.post("/library/set-aside/folders/ignore", { paths: restored, lightroom: true });
-          onChanged?.();
-        } catch (err) {
-          toast.error(errorMessage(err, t("lightroom.folders.failed")));
-        }
-      };
-      const message =
-        photos > 0 && restoredPhotos > 0
-          ? t("lightroom.folders.both", { out: photos, back: restoredPhotos })
-          : photos > 0
-            ? t("lightroom.folders.leftOut", { count: photos })
-            : restoredPhotos > 0
-              ? t("lightroom.folders.restored", { count: restoredPhotos })
-              : t("lightroom.folders.saved");
-      toast.show(message, {
-        tone: "success",
-        actions: [{ label: t("common.undo"), onClick: () => void undo() }],
-      });
-    } catch (err) {
-      toast.error(errorMessage(err, t("lightroom.folders.failed")));
-    }
-  }
+  // The dialog closes at once.
+  const save = useLightroomScopeSave(() => onChanged?.());
 
   const button = (
     <Button variant={row ? "secondary" : "link"} size={row ? undefined : "sm"} onClick={show}>

@@ -145,6 +145,7 @@ describe.skipIf(!url)("readCatalog", () => {
     const { hashToken } = await import("../../auth/session.js");
     const { SESSION_COOKIE_NAME } = await import("@lifer/core/config.js");
     const { lightroomRoutes } = await import("./routes.js");
+    const { setAsideRoutes } = await import("../../library/setAside.js");
     await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
       hashToken(TOKEN),
       USER,
@@ -152,6 +153,7 @@ describe.skipIf(!url)("readCatalog", () => {
     app = Fastify();
     await app.register(cookie);
     await app.register(lightroomRoutes, { prefix: "/api" });
+    await app.register(setAsideRoutes, { prefix: "/api" });
     await app.ready();
     call = (method, url, payload) =>
       app.inject({ method, url, payload: payload as object, cookies: { [SESSION_COOKIE_NAME]: TOKEN } });
@@ -452,7 +454,8 @@ describe.skipIf(!url)("readCatalog", () => {
       smartCollections: 2,
     });
     const scope = { folders: ["/photos/2025/people/"], subfolders: true, collections: [] };
-    expect((await call("POST", "/api/lightroom/preview", { path: file, scope })).statusCode).toBe(200);
+    await call("POST", "/api/lightroom/scope", { path: file, scope });
+    expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
     let status: { running: boolean; result?: { preview: { total: number } } } = { running: true };
     for (let i = 0; i < 100 && status.running; i++) {
       await new Promise((r) => setTimeout(r, 20));
@@ -466,87 +469,47 @@ describe.skipIf(!url)("readCatalog", () => {
     expect((await call("POST", "/api/lightroom/tree", { path: other })).json().scope).toBeNull();
   });
 
-  it("changes the scope from anywhere, taking the waiting photos of folders it leaves out out of Review", async () => {
+  it("saves a scope from anywhere; a newly chosen folder comes out of an ignored one, and Undo puts both back", async () => {
     const file = path.join(dir, "anywhere.lrcat");
     build(file, (lr) => lr.exec(MORE));
     await call("POST", "/api/lightroom/tree", { path: file });
     expect((await call("GET", "/api/lightroom/catalog")).json()).toEqual({ path: file });
-    // One straight in the catalogue's root folder, which holds the chosen folder.
-    const inRoot = "/photos/IMG_9.CR3";
-    for (const p of [
-      "/photos/2025/people/P1.CR3",
-      "/photos/2024/pond/IMG_0003.CR3",
-      "/photos/2025/Animals/A1.CR3",
-      inRoot,
-    ])
-      await db.query(
-        `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
-         VALUES ($1, $2, '/photos', $2, 'unrecognized', false, true, 'ignore', 1)`,
-        [USER, p],
-      );
-    const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
-    const res = await call("POST", "/api/lightroom/scope", { path: file, scope });
-    // The root holds the chosen folder, so it isn't ignored: that would ignore the chosen folder too.
-    const pondAndPeople = ["/photos/2024/pond", "/photos/2025/people"];
-    expect(res.json()).toEqual({ folders: pondAndPeople, restored: [], photos: 2, restoredPhotos: 0 });
-    expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
-    const ignoredFolders = async () =>
-      (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
-        (r) => r.path,
-      );
-    expect(await ignoredFolders()).toEqual(pondAndPeople);
-    // Undo only puts a scope back, leaving Review's ignored folders as they are.
-    const whole = { folders: [], subfolders: true, collections: [] };
-    const undo = await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false });
-    expect(undo.json()).toEqual({ folders: [], restored: [], photos: 0, restoredPhotos: 0 });
-    expect(await ignoredFolders()).toEqual(pondAndPeople);
-    await call("POST", "/api/lightroom/scope", { path: file, scope, review: false });
-    // A folder ignored by hand stays ignored through any save: the scope never left it out.
-    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos/2025/Animals')`, [USER]);
-    const same = await call("POST", "/api/lightroom/scope", { path: file, scope });
-    expect(same.json()).toEqual({ folders: [], restored: [], photos: 0, restoredPhotos: 0 });
-    // So does one the scope left out and then ignored by hand in Review too.
-    const { ignoreFolders } = await import("../../library/setAside.js");
-    await ignoreFolders(USER, ["/photos/2025/people"]);
-    // Choosing the whole catalogue again brings back what the scope left out, so its imports read them again.
-    const widened = await call("POST", "/api/lightroom/scope", { path: file, scope: whole });
-    expect(widened.json()).toEqual({ folders: [], restored: ["/photos/2024/pond"], photos: 0, restoredPhotos: 1 });
-    expect(await ignoredFolders()).toEqual(["/photos/2025/Animals", "/photos/2025/people"]);
-    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
-    // Leaving one folder out while bringing another back reports both.
-    const pond = { folders: ["/photos/2024/pond/"], subfolders: true, collections: [] };
-    await call("POST", "/api/lightroom/scope", { path: file, scope: pond });
-    const swapped = await call("POST", "/api/lightroom/scope", { path: file, scope });
-    expect(swapped.json()).toEqual({
-      folders: ["/photos/2024/pond"],
-      restored: ["/photos/2025/Animals"],
-      photos: 1,
-      restoredPhotos: 1,
-    });
-    // A scope with collections can still pick photos from any folder, so it leaves none out.
-    const both = { ...scope, collections: [5] };
-    expect((await call("POST", "/api/lightroom/scope", { path: file, scope: both })).json().folders).toEqual([]);
-    await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
-    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
-  });
-
-  it("picking folders on the import page wins over an ignored folder holding them, like Review's picker", async () => {
-    const file = path.join(dir, "picked.lrcat");
-    build(file, (lr) => lr.exec(MORE));
     for (const p of ["/photos/2025/people/P1.CR3", "/photos/2025/Animals/A1.CR3"])
       await db.query(
         `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
          VALUES ($1, $2, '/photos', $2, 'unrecognized', false, true, 'ignore', 1)`,
         [USER, p],
       );
+    const rules = async () =>
+      (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
+        (r) => r.path,
+      );
+    // Ignored by hand in Review.
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos')`, [USER]);
+    const whole = { folders: [], subfolders: true, collections: [] };
     const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
     try {
-      expect((await call("POST", "/api/lightroom/preview", { path: file, scope })).statusCode).toBe(200);
-      while ((await call("GET", "/api/lightroom/preview")).json().running) await new Promise((r) => setTimeout(r, 20));
-      // The holding rule gives way to one for the chosen folder's sibling, which stays out.
-      const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
-      expect(rules.rows.map((r) => r.path)).toEqual(["/photos/2025/people"]);
+      // The hand rule gives way to one for the chosen folder's sibling, which stays out.
+      const saved = await call("POST", "/api/lightroom/scope", { path: file, scope });
+      expect(saved.json()).toEqual({ unignored: ["/photos"], ignored: ["/photos/2025/people"] });
+      expect(await rules()).toEqual(["/photos/2025/people"]);
+      expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
+      // Saved again unchanged, nothing is newly chosen.
+      await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos/2025')`, [USER]);
+      expect((await call("POST", "/api/lightroom/scope", { path: file, scope })).json()).toEqual({
+        unignored: [],
+        ignored: [],
+      });
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = '/photos/2025'`, [USER]);
+      // Undo, as the web app does it: the old scope without touching Review, then the rules back.
+      expect((await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false })).json()).toEqual({
+        unignored: [],
+        ignored: [],
+      });
+      await call("POST", "/api/library/set-aside/folders/unignore", { paths: ["/photos/2025/people"] });
+      await call("POST", "/api/library/set-aside/folders/ignore", { paths: ["/photos"] });
+      expect(await rules()).toEqual(["/photos"]);
+      expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(whole);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
@@ -639,7 +602,8 @@ describe.skipIf(!url)("readCatalog", () => {
     };
     type InBoth = { same: number; copy: number; offline: number; unsure: number; double: number; kept: number };
     const read = async () => {
-      expect((await call("POST", "/api/lightroom/preview", { path: file, scope })).statusCode).toBe(200);
+      await call("POST", "/api/lightroom/scope", { path: file, scope });
+      expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
       return ((await wait("/api/lightroom/preview")) as { preview: { inBoth: InBoth & { lists: never } } }).preview
         .inBoth;
     };
@@ -764,7 +728,8 @@ describe.skipIf(!url)("readCatalog", () => {
 
     // A collection of 2 in a folder of 5: the 2, and A's RAW beside it.
     const collection = { folders: [], subfolders: false, collections: [40] };
-    expect((await call("POST", "/api/lightroom/preview", { path: file, scope: collection })).statusCode).toBe(200);
+    await call("POST", "/api/lightroom/scope", { path: file, scope: collection });
+    expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
     for (let i = 0; i < 200 && (await call("GET", "/api/lightroom/preview")).json().running; i++)
       await new Promise((r) => setTimeout(r, 20));
     expect((await call("POST", "/api/lightroom/import-all", { path: file, folders: [trip] })).statusCode).toBe(200);

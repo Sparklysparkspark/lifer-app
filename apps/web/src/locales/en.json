@@ -2802,9 +2802,6 @@
       "description": "Imports and re-reads of {name} cover only what you choose here.",
       "save": "Save",
       "saved": "Saved the Lightroom folders",
-      "leftOut": "Ignored {count, plural, one {# photo} other {# photos}} from folders left out",
-      "restored": "{count, plural, one {# photo is} other {# photos are}} back in Review",
-      "both": "Ignored {out, plural, one {# photo} other {# photos}}, brought back {back, plural, one {# photo} other {# photos}}",
       "failed": "Couldn't save the Lightroom folders. Try again."
     }
   },
