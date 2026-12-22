@@ -149,9 +149,9 @@ describe("insectHintUnlessMatched", () => {
 });
 
 describe("checkStoredSubject", () => {
-  it("reads a library photo of a car as not wildlife from its stored vector and animal count", async () => {
+  it("reads a library photo of a car as not wildlife from its stored vector and animal reading", async () => {
     const photo = await photoWith({ "a car": 0.9 });
-    expect((await checkStoredSubject(photo, 0)).notWildlife).toEqual({ looksLike: "a car" });
+    expect((await checkStoredSubject(photo, 0, 0)).notWildlife).toEqual({ looksLike: "a car" });
   });
 
   it("keeps a photo the detector counted an animal in", async () => {
