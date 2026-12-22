@@ -277,15 +277,16 @@ async function tryAgain(
 // The folder a path is in, as folderOf in the web app reads it.
 const folderSql = (p: string) => `regexp_replace(${p}, '[\\\\/][^\\\\/]*$', '')`;
 // Every folder above a path ("" for a drive's root, with from = 1): matched by equality, so a rule is
-// one index lookup per level rather than a prefix test of every rule against every photo.
+// one index lookup per level rather than a prefix test of every rule against every photo. Wrapped in
+// ARRAY(...) where matched, so it's listed once per photo, not once per rule.
 const ancestorsSql = (p: string, from = 2) =>
   `(SELECT left(${p}, n - 1) FROM generate_series(${from}, length(${p})) n WHERE substr(${p}, n, 1) IN ('/', '\\'))`;
 // In an ignored folder, by path or, on a drive mounted under another name now, by drive-relative path.
 export const inIgnoredFolder = (f: string) => `(EXISTS (SELECT 1 FROM ignored_library_folders d
-    WHERE d.user_id = ${f}.user_id AND d.path IN ${ancestorsSql(`${f}.path`)})
+    WHERE d.user_id = ${f}.user_id AND d.path = ANY (ARRAY${ancestorsSql(`${f}.path`)}))
   OR (${f}.volume_id IS NOT NULL AND EXISTS (SELECT 1 FROM ignored_library_folders d
     WHERE d.user_id = ${f}.user_id AND d.volume_id = ${f}.volume_id
-      AND d.volume_relative_path IN ${ancestorsSql(`${f}.volume_relative_path`, 1)})))`;
+      AND d.volume_relative_path = ANY (ARRAY${ancestorsSql(`${f}.volume_relative_path`, 1)}))))`;
 
 // Photos left out as not wildlife wait for the person ("Import anyway"), never a retry; ignored ones too.
 const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)
