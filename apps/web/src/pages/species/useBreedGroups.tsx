@@ -8,10 +8,10 @@ import Button from "../../components/Button";
 
 export type Breeds = ApiResponse<"/species/{id}/breeds"> & { kind: BreedKind };
 
-/** Sets one breed on photos (null: back to Lifer's guess). Throws on failure. */
 // The API's cap on photos per request.
 const SAVE_CHUNK = 5000;
 
+/** Sets one breed on photos (null: back to Lifer's guess). Throws on failure. */
 export async function saveBreed(speciesId: string, captureIds: string[], breed: string | null) {
   for (let i = 0; i < captureIds.length; i += SAVE_CHUNK)
     await api.put(apiPath("/species/{id}/breeds/photos", { id: speciesId }), {

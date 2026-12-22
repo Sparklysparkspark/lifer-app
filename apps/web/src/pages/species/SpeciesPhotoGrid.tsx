@@ -176,8 +176,9 @@ export default function SpeciesPhotoGrid({
   const confirmBreeds = useCallback(
     (breed: string, ids: string[]) =>
       void saveBreed(species.id, ids, breed)
-        .then(() => reloadBreeds?.())
-        .catch((err: unknown) => toast.error(errorMessage(err, t("species.breeds.saveFailed")))),
+        .catch((err: unknown) => toast.error(errorMessage(err, t("species.breeds.saveFailed"))))
+        // Reloads after a failure too: batches before it were saved.
+        .finally(() => reloadBreeds?.()),
     [species.id, reloadBreeds, toast, t],
   );
   const breedGroups = useBreedGroups(visibleCaptures, breeds?.data ?? null, confirmBreeds);
