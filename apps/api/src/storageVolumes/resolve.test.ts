@@ -271,3 +271,17 @@ describe("a volume id shared by several mounts (Btrfs subvolumes)", () => {
     expect((await resolveOriginalPath(file)).path).toBe("/home/me/a.jpg");
   });
 });
+
+describe("the mounted drives listing", () => {
+  it("looks again after a drive is registered, so a drive just plugged in shows connected", async () => {
+    const { mountedVolumes, registerDrive } = await load(true);
+    const drive = { mountPath: "/Volumes/Card", platformVolumeId: "card-id" };
+    identity.listMountedVolumes.mockResolvedValueOnce([]).mockResolvedValueOnce([drive]);
+    expect(await mountedVolumes(30_000)).toEqual([]);
+    identity.mountPathFor.mockResolvedValue("/Volumes/Card");
+    identity.getVolumeId.mockResolvedValue("card-id");
+    query.mockResolvedValue({ rows: [{ id: "v1" }], rowCount: 0 });
+    await registerDrive("u1", "/Volumes/Card/Birds", "Card");
+    expect(await mountedVolumes(30_000)).toEqual([drive]);
+  });
+});

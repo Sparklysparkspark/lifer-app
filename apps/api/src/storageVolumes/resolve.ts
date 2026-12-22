@@ -34,6 +34,8 @@ export async function registerDrive(
     [userId, label, platformVolumeId, mountPath],
   );
   const id = res.rows[0].id;
+  // A drive just plugged in may postdate the cached listing.
+  forgetMountedVolumes();
   // tagWithRegisteredVolume never tags files on "/", so neither does this.
   if (mountPath === "/") return { id, mountPath, readopted: 0 };
   // A removed drive added back: its files whose ref is under this mount path are its again. Files
@@ -148,6 +150,10 @@ export function mountedVolumes(maxAgeMs = MOUNTED_VOLUMES_TTL_MS): Promise<Mount
     });
   }
   return mountedVolumesCache.list;
+}
+
+export function forgetMountedVolumes(): void {
+  mountedVolumesCache = null;
 }
 
 // Current root of a volume, or null if it isn't reachable right now.
