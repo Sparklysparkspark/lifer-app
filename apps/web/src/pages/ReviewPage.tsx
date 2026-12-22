@@ -410,13 +410,21 @@ export default function ReviewPage() {
   // so photos decided but not yet sent never shift it. The total stays the one first read.
   const moreFiles = !!files && files.total - unloadedDone(files.files) > files.files.length;
   const loadingFiles = useRef(false);
+  const [moreFilesFailed, setMoreFilesFailed] = useState<unknown>(null);
   const atLastFile = waitingFiles.length === 0 || (!!currentFile && currentFile === waitingFiles.at(-1));
   useEffect(() => {
     const after = files?.files.at(-1)?.path;
-    if (!moreFiles || !atLastFile || !after || loadingFiles.current) return;
+    if (!moreFiles || !atLastFile || !after || loadingFiles.current || moreFilesFailed != null) return;
     loadingFiles.current = true;
-    void api
-      .get(apiPath("/library/set-aside", {}, { after }))
+    const page = () => api.get(apiPath("/library/set-aside", {}, { after }));
+    void page()
+      // A whole page of a group decided with All like this: the server lists it until it's sent,
+      // so send it now rather than fetch every page of it. Undo lasts until then.
+      .then((next) =>
+        next.files.length > 0 && next.files.every((f) => doneGroups.some((g) => sameGroup(f, g)))
+          ? flushPending().then(page)
+          : next,
+      )
       .then((next) =>
         setFiles((have) => {
           if (!have) return next;
@@ -426,12 +434,12 @@ export default function ReviewPage() {
           return { ...have, total: next.files.length === 0 ? files.length + unloadedDone(files) : have.total, files };
         }),
       )
-      .catch(() => {})
+      .catch((err: unknown) => setMoreFilesFailed(err ?? new Error()))
       .finally(() => {
         loadingFiles.current = false;
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- unloadedDone reads doneGroups, which moreFiles follows
-  }, [moreFiles, atLastFile, files]);
+  }, [moreFiles, atLastFile, files, moreFilesFailed]);
   const viewer = useLightbox();
 
   const notSure = useCallback(() => {
@@ -538,6 +546,17 @@ export default function ReviewPage() {
     </PageHeader>
   );
 
+  if (!item && moreFiles && moreFilesFailed != null)
+    return (
+      <main className="space-y-section p-page">
+        {header}
+        <EmptyState
+          title={t("review.loadFailed")}
+          error={moreFilesFailed}
+          action={{ label: t("common.retry"), onClick: () => setMoreFilesFailed(null) }}
+        />
+      </main>
+    );
   // The next page is on its way: an empty state now would be wrong.
   if (!item && (moreFiles || more)) return <main className="space-y-section p-page">{header}</main>;
   if (!item)

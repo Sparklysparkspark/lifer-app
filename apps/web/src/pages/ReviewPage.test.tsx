@@ -87,6 +87,7 @@ const setAside = (id: string, path: string, groupSize = 1) => ({
   candidates: squirrels,
   suggestion: null,
   groupSize,
+  groupKey: path.replace(/\/[^/]*$/, ""),
 });
 let filesReply: object = noFiles;
 let encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
@@ -345,6 +346,53 @@ describe("ReviewPage", () => {
     expect(await screen.findByRole("heading", { name: "001.jpg" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /003\.jpg/ })).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it("sends All like this early when a whole next page is that group, instead of paging through it", async () => {
+    encounters = [];
+    filesReply = {
+      total: 5001,
+      files: [setAside("f1", "/a/0001.jpg", 5000), setAside("f2", "/a/0002.jpg", 5000)],
+      leftOut: noFiles.leftOut,
+      ignored: 0,
+    };
+    const groupPage = { ...filesReply, files: [setAside("f3", "/a/0003.jpg", 5000)] };
+    const otherPage = { ...filesReply, files: [setAside("f9", "/b/other.jpg")] };
+    get.mockImplementation((path: string) =>
+      path.includes("after=")
+        ? Promise.resolve(post.mock.calls.length > 0 ? otherPage : groupPage)
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] }),
+    );
+    post.mockResolvedValue({ imported: 0, gone: 0, queued: 5000 });
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /like this in the folder/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Eurasian Red Squirrel/ }));
+    expect(await screen.findByRole("heading", { name: "other.jpg" })).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/library/set-aside/import", { like: "f1", speciesId: "sp-eur" });
+    expect(get.mock.calls.filter(([p]) => String(p).includes("after=")).length).toBe(2);
+  });
+
+  it("says when the next photos couldn't load, and Retry loads them", async () => {
+    encounters = [];
+    filesReply = { total: 2, files: [setAside("f1", "/a/one.jpg")], leftOut: noFiles.leftOut, ignored: 0 };
+    let fail = true;
+    get.mockImplementation((path: string) =>
+      path.includes("after=")
+        ? fail
+          ? Promise.reject(new Error("boom"))
+          : Promise.resolve({ ...filesReply, files: [setAside("f2", "/b/two.jpg")] })
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Eurasian Red Squirrel/ }));
+    expect(await screen.findByText("Couldn't load the photos waiting for review.")).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "two.jpg" })).toBeTruthy();
   });
 
   it("when the loaded sightings are done but more wait, sends the last decision and loads the next ones", async () => {
