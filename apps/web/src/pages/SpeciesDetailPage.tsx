@@ -33,6 +33,8 @@ import SpeciesNameText from "../components/SpeciesNameText";
 import { storedLastRegionId } from "./collection/useCollectionData";
 import SpeciesKindTag from "../components/SpeciesKindTag";
 import CustomEntryDialogs, { type CustomEntryDialog } from "./species/CustomEntryDialogs";
+import { breedKindOf } from "@lifer/shared";
+import { useApiRoute } from "../lib/resource";
 
 export default function SpeciesDetailPage() {
   const { t } = useTranslation();
@@ -78,6 +80,17 @@ export default function SpeciesDetailPage() {
   );
   const { openKey: openRawMenuId, setOpenKey: setOpenRawMenuId, ref: openRawMenuRef } = useDropdownMenu<string>();
   const { openKey: actionsOpen, setOpenKey: setActionsOpen, ref: actionsRef } = useDropdownMenu();
+  // Domestic Dog and Domestic Cat only: the user can split their photos into breeds.
+  const breedKind = detail ? breedKindOf(detail.species.scientific_name) : null;
+  const breeds = useApiRoute(breedKind && id ? apiPath("/species/{id}/breeds", { id }) : null);
+  const { data: breedData, reload: reloadBreeds } = breeds;
+  const breedState = useMemo(
+    () =>
+      breedKind && breedData?.enabled
+        ? { data: { ...breedData, kind: breedKind }, reload: () => void reloadBreeds() }
+        : undefined,
+    [breedKind, breedData, reloadBreeds],
+  );
 
   // The router keeps the old scroll offset between species.
   useEffect(() => {
@@ -221,6 +234,23 @@ export default function SpeciesDetailPage() {
               trigger="plain"
             >
               <MenuPanel className="whitespace-nowrap">
+                {breedKind && breeds.data && (
+                  <MenuSection>
+                    <MenuItem
+                      onSelect={() =>
+                        void mutate(
+                          () =>
+                            api
+                              .put(apiPath("/species/{id}/breeds", { id: id! }), { enabled: !breeds.data!.enabled })
+                              .then(breeds.reload),
+                          t("species.detail.updateFailed"),
+                        )
+                      }
+                    >
+                      {breeds.data.enabled ? t("species.breeds.hide") : t("species.breeds.show")}
+                    </MenuItem>
+                  </MenuSection>
+                )}
                 <MenuSection>
                   {userSpecies?.cover_photo_id && (
                     <MenuItem onSelect={() => setCroppingCover(true)}>{t("species.detail.adjustCardPreview")}</MenuItem>
@@ -307,6 +337,7 @@ export default function SpeciesDetailPage() {
           onUpload={() => setShowUploadDialog(true)}
           trip={trip}
           openRequest={openPhoto}
+          breeds={breedState}
         />
         {/* RAWs filed with no matching JPEG: no capture to rate, so viewing and Download are the actions.
             A long run scrolls inside its own box. */}

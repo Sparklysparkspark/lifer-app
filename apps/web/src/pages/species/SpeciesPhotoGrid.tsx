@@ -45,6 +45,8 @@ import CaptureEditModal, { type CaptureEdit } from "../../components/CaptureEdit
 import { CaptureSelectBar } from "./CaptureSelection";
 import type { Appearance } from "@lifer/shared";
 import { AppearanceSummary } from "../../components/Appearance";
+import { BreedCount, BreedModal } from "./SpeciesBreeds";
+import { saveBreed, useBreedGroups, type Breeds } from "./useBreedGroups";
 
 const SPECIES_PHOTO_SORTS: readonly PhotoSort[] = ["newest", "oldest", "rating"];
 
@@ -74,7 +76,10 @@ export default function SpeciesPhotoGrid({
   onUpload,
   trip,
   openRequest,
+  breeds,
 }: {
+  /** Domestic Dog and Domestic Cat with breeds turned on: photos group by breed. */
+  breeds?: { data: Breeds; reload: () => void };
   /** Opens the viewer on this photo; a new object each time, so the same photo opens again. */
   openRequest?: { captureId: string } | null;
   /** Opened from a trip: its photos lead in their own section, the rest follow. */
@@ -165,6 +170,18 @@ export default function SpeciesPhotoGrid({
     ].filter((g) => g.entries.length > 0);
   }, [trip, visibleCaptures, inTrip, collapsed, navigate, t]);
 
+  const toast = useToast();
+  const [breedFor, setBreedFor] = useState<string | null>(null);
+  const reloadBreeds = breeds?.reload;
+  const confirmBreeds = useCallback(
+    (breed: string, ids: string[]) =>
+      void saveBreed(species.id, ids, breed)
+        .then(() => reloadBreeds?.())
+        .catch((err: unknown) => toast.error(errorMessage(err, t("species.breeds.saveFailed")))),
+    [species.id, reloadBreeds, toast, t],
+  );
+  const breedGroups = useBreedGroups(visibleCaptures, breeds?.data ?? null, confirmBreeds);
+
   const select = useSelectMode(visibleCaptures, (c) => c.id);
   const { selectMode, setSelectMode, selectedIds } = select;
   const edits = useCaptureEdits({
@@ -219,7 +236,6 @@ export default function SpeciesPhotoGrid({
   );
 
   // Opened from a trip: which of this species' photos its card on that trip shows, when picked.
-  const toast = useToast();
   const tripDetail = useApiRoute(trip ? apiPath("/trips/{id}", { id: trip.id }) : null);
   const tripPick = tripDetail.data?.speciesCovers.find((p) => p.speciesId === species.id)?.photoId ?? null;
   const setTripPick = (photoId: string | null) =>
@@ -253,17 +269,20 @@ export default function SpeciesPhotoGrid({
         onRate={(rating) => void rateCapture(c.id, rating)}
         featured={isCover}
         coverItems={
-          trip && inTrip(c) && c.photo_id ? (
-            <MenuItem onSelect={() => void setTripPick(tripPick === c.photo_id ? null : c.photo_id)}>
-              {tripPick === c.photo_id
-                ? trip.name
-                  ? t("species.photoGrid.isTripPhoto", { trip: trip.name })
-                  : t("species.photoGrid.isTripPhotoUnnamed")
-                : trip.name
-                  ? t("species.photoGrid.useAsTripPhoto", { trip: trip.name })
-                  : t("species.photoGrid.useAsTripPhotoUnnamed")}
-            </MenuItem>
-          ) : undefined
+          <>
+            {trip && inTrip(c) && c.photo_id && (
+              <MenuItem onSelect={() => void setTripPick(tripPick === c.photo_id ? null : c.photo_id)}>
+                {tripPick === c.photo_id
+                  ? trip.name
+                    ? t("species.photoGrid.isTripPhoto", { trip: trip.name })
+                    : t("species.photoGrid.isTripPhotoUnnamed")
+                  : trip.name
+                    ? t("species.photoGrid.useAsTripPhoto", { trip: trip.name })
+                    : t("species.photoGrid.useAsTripPhotoUnnamed")}
+              </MenuItem>
+            )}
+            {breeds && <MenuItem onSelect={() => setBreedFor(c.id)}>{t("species.breeds.setAction")}</MenuItem>}
+          </>
         }
         onToggleFeatured={() => void edits.setCover(isCover ? null : c.photo_id!, c.photo_kind === "video")}
         onAddToAlbum={() => setAddingToAlbumCaptureId(c.id)}
@@ -294,6 +313,7 @@ export default function SpeciesPhotoGrid({
           {/* For screen readers only: on screen the photos speak for themselves. */}
           <h2 className="sr-only">{photosSectionTitle(photoFilter, counts)}</h2>
           <AppearanceSummary items={appearances} className="max-w-prose" />
+          {breeds && <BreedCount breeds={breeds.data} />}
           <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
             {(counts.raw > 0 || counts.video > 0) && (
               <SegmentedControl
@@ -366,7 +386,7 @@ export default function SpeciesPhotoGrid({
         <div>
           <PhotoGrid
             items={visibleCaptures}
-            groups={groups}
+            groups={groups ?? breedGroups}
             idFor={captureKey}
             tileFor={captureTile}
             columnWidth={thumbSizePx}
@@ -465,6 +485,16 @@ export default function SpeciesPhotoGrid({
           }}
           onUndone={load}
           onClose={() => setPlacingCaptureId(null)}
+        />
+      )}
+      {breeds && breedFor && (
+        <BreedModal
+          speciesId={species.id}
+          kind={breeds.data.kind}
+          captureId={breedFor}
+          current={breeds.data.photos.find((p) => p.captureId === breedFor) ?? null}
+          onClose={() => setBreedFor(null)}
+          onSaved={breeds.reload}
         />
       )}
       {addingToAlbumCaptureId && (

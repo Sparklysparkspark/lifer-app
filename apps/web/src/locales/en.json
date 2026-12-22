@@ -4168,6 +4168,21 @@
       "habitatLabel": "Habitat:",
       "sourceCredit": "Adapted from <page>{source}</page> (<licence>{licence}</licence>)"
     },
+    "breeds": {
+      "show": "Group photos by breed",
+      "hide": "Stop grouping by breed",
+      "count": "{count, number} of {total, number} breeds photographed",
+      "groupSuggested": "{breed} ({count, plural, one {# suggested} other {# suggested}})",
+      "confirm": "{count, plural, one {Confirm} other {Confirm all}}",
+      "noBreed": "No breed yet",
+      "setAction": "Set breed",
+      "setTitle": "Breed",
+      "breed": "Breed",
+      "choose": "Choose a breed",
+      "mixed": "Mixed breed",
+      "clear": "Clear",
+      "saveFailed": "Couldn't save the breed. Try again."
+    },
     "photoGrid": {
       "filterAll": "All ({count})",
       "filterEdited": "Edited ({count})",
