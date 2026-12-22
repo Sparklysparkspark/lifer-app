@@ -84,9 +84,10 @@ async function saveScope(userId: string, file: string, scope: Scope, review = tr
   if (review && scope.collections.length === 0)
     for (const folder of scope.folders)
       if (!before.includes(slashed(folder))) {
-        const { removed, added } = await chooseFolder(userId, folder.replace(/[\\/]$/, ""));
-        changed.unignored.push(...removed);
-        changed.ignored.push(...added);
+        const { removed, added } = await chooseFolder(userId, folder.replace(/[\\/]$/, ""), scope.subfolders);
+        // Netted within this save: a rule one chosen folder added and the next removed was never there.
+        changed.unignored.push(...removed.filter((p) => !changed.ignored.includes(p)));
+        changed.ignored = changed.ignored.filter((p) => !removed.includes(p)).concat(added);
       }
   await setInstallSetting(pool, scopeKey(userId, file), scope);
   cached = null;

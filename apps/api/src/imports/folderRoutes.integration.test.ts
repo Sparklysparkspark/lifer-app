@@ -154,4 +154,25 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
     expect(res.statusCode === 202 || res.statusCode === 409).toBe(true);
     if (res.statusCode === 202) expect(res.json()).toMatchObject({ mode: "in-place" });
   });
+
+  it("leaves an ignored folder holding the chosen one alone when another scan is running", async () => {
+    const routes = await import("../library/routes.js");
+    const busy = path.join(outside, "busy");
+    mkdirSync(busy, { recursive: true });
+    for (let i = 0; i < 20; i++) writeFileSync(path.join(busy, `b${i}.jpg`), `not really a jpeg ${i}`);
+    const inside = path.join(dataDir, "Cards", "Day 1");
+    mkdirSync(inside, { recursive: true });
+    const holding = path.join(dataDir, "Cards");
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [userId, holding]);
+    try {
+      expect(routes.startWatchedFolderScan(userId, busy)).toBe(true);
+      expect((await post({ path: inside, mode: "in-place" })).statusCode).toBe(409);
+      const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [userId]);
+      expect(rules.rows.map((r) => r.path)).toContain(holding);
+    } finally {
+      while (routes.folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+      await db.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND path LIKE $2`, [userId, `${busy}%`]);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [userId, holding]);
+    }
+  }, 60_000);
 });

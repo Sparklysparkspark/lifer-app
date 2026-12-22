@@ -890,6 +890,9 @@ export function startWatchedFolderScan(userId: string, folder: string): boolean 
 // What the scan reads (listManagedFiles) and their sidecars: anything else would sit in the library unused.
 const COPIED_EXTENSIONS = new Set([...ACCEPTED_PHOTO_EXTENSIONS, ...VENDOR_RAW_EXTENSIONS, ".xmp"]);
 
+/** Whether a scan or Review's import is running, so another can't start. */
+export const scanRunning = (): boolean => reimportJob.status.running || setAsideImporting();
+
 /** A folder import a connected app asked for: files stay where they are (`copy` false) or a copy is
  *  staged in Lifer's data folder and filed by species. `keyId` is the app's key, recorded on new
  *  captures. Returns false while another scan runs. */

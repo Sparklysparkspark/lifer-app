@@ -510,6 +510,16 @@ describe.skipIf(!url)("readCatalog", () => {
       await call("POST", "/api/library/set-aside/folders/ignore", { paths: ["/photos"] });
       expect(await rules()).toEqual(["/photos"]);
       expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(whole);
+      // Two folders under one ignored folder in one save: the sibling rule the first added, the
+      // second removed, so Undo puts back exactly the one rule.
+      const two = { folders: ["/photos/2025/Animals/", "/photos/2025/people/"], subfolders: true, collections: [] };
+      const both = (await call("POST", "/api/lightroom/scope", { path: file, scope: two })).json();
+      expect(both).toEqual({ unignored: ["/photos"], ignored: [] });
+      await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false });
+      if (both.ignored.length > 0)
+        await call("POST", "/api/library/set-aside/folders/unignore", { paths: both.ignored });
+      await call("POST", "/api/library/set-aside/folders/ignore", { paths: both.unignored });
+      expect(await rules()).toEqual(["/photos"]);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);

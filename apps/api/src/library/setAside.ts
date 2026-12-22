@@ -24,7 +24,12 @@ import { Nullable, Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { getAppliedCatalogVersion } from "../species/catalogSeedUpdate.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { MATCHER_VERSION } from "../species/matchByKeywords.js";
-import { isReadableDir, resolveChosenVolumeDestination, resolveOriginalPath } from "../storageVolumes/resolve.js";
+import {
+  isReadableDir,
+  resolveChosenVolumeDestination,
+  resolveOriginalPath,
+  resolveOriginalPaths,
+} from "../storageVolumes/resolve.js";
 import { stemOf } from "../trips/rawLink.js";
 import { immichReachable, immichThumbnail, retryImmichAsset } from "../integrations/immich/sync.js";
 import {
@@ -573,24 +578,43 @@ export async function waitingFolders(userId: string): Promise<{ path: string; co
 
 /** Choosing a folder wins over an ignore holding it: that rule gives way to rules for the folders
  *  beside the way down to the chosen one (on disk, and those photos wait in), so only the chosen
- *  folder comes back. Answers the rules removed and added, for Undo.
+ *  folder comes back; without `subfolders`, its own subfolders stay out too. A rule also holds it
+ *  through its drive mounted under another name now, and the rules made in its place keep that
+ *  drive. Answers the rules removed and added, for Undo.
  *  shortcut: photos straight in a folder between the rule and the chosen one come back too, since a
  *  folder rule can't leave them out alone; add a no-subfolders rule if anyone minds. */
-export async function chooseFolder(userId: string, root: string): Promise<{ removed: string[]; added: string[] }> {
-  const rules = await pool.query<{ path: string }>(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [
-    userId,
-  ]);
+export async function chooseFolder(
+  userId: string,
+  root: string,
+  subfolders = true,
+): Promise<{ removed: string[]; added: string[] }> {
+  const rules = (
+    await pool.query<{ path: string; volume_id: string | null; volume_relative_path: string | null }>(
+      `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
+      [userId],
+    )
+  ).rows;
+  const remounted = await resolveOriginalPaths(rules.map((r) => ({ ref: r.path, ...r })));
   const chosen = folderKey(root);
-  const holding = rules.rows.filter((r) => chosen.startsWith(folderKey(r.path)));
+  // Each holding rule with the spelling it holds the chosen folder by: as stored, or where its drive is now.
+  const holding = rules
+    .flatMap((r, i) => {
+      const base = [r.path, remounted[i].path].find((b) => b && chosen.startsWith(folderKey(b)));
+      return base ? [{ ...r, base }] : [];
+    })
+    // Deepest first: a folder beside the chosen one takes the drive of the rule nearest it.
+    .sort((a, b) => b.base.length - a.base.length);
   if (holding.length === 0) return { removed: [], added: [] };
-  const inHolding = (k: string) => holding.some((h) => k.startsWith(folderKey(h.path)));
+  const holderOf = (k: string) => holding.find((h) => k.startsWith(folderKey(h.base)));
   const beside = new Set<string>();
-  for (let dir = root; path.dirname(dir) !== dir && inHolding(folderKey(path.dirname(dir))); dir = path.dirname(dir)) {
-    const parent = path.dirname(dir);
-    const entries = await readdir(parent, { withFileTypes: true }).catch((): Dirent[] => []);
+  const subfoldersOf = async (dir: string, except?: string) => {
+    const entries = await readdir(dir, { withFileTypes: true }).catch((): Dirent[] => []);
     for (const e of entries)
-      if (e.isDirectory() && e.name !== path.basename(dir)) beside.add(path.join(parent, e.name));
-  }
+      if (e.isDirectory() && folderKey(path.join(dir, e.name)) !== except) beside.add(path.join(dir, e.name));
+  };
+  for (let dir = root; path.dirname(dir) !== dir && holderOf(folderKey(path.dirname(dir))); dir = path.dirname(dir))
+    await subfoldersOf(path.dirname(dir), folderKey(dir));
+  if (!subfolders) await subfoldersOf(root);
   // Unplugged ones too: the folders photos wait in.
   const waiting = await pool.query<{ path: string }>(
     `SELECT DISTINCT ${folderSql("path")} AS path FROM set_aside_files WHERE user_id = $1`,
@@ -598,13 +622,29 @@ export async function chooseFolder(userId: string, root: string): Promise<{ remo
   );
   for (const { path: p } of waiting.rows) {
     const k = folderKey(p);
-    if (inHolding(k) && !chosen.startsWith(k) && !k.startsWith(chosen)) beside.add(p);
+    if (holderOf(k) && !chosen.startsWith(k) && (!k.startsWith(chosen) || !subfolders)) beside.add(p);
   }
   const removed = holding.map((h) => h.path);
   await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, removed]);
-  const existing = new Set(rules.rows.map((r) => r.path));
+  const existing = new Set(rules.map((r) => r.path));
   const added = [...beside].filter((p) => !existing.has(p));
-  if (added.length > 0) await ignoreFolders(userId, added);
+  if (added.length > 0) {
+    await ignoreFolders(userId, added);
+    // Ones no set-aside photo tied to a drive take the removed rule's drive, so a remount still matches.
+    const onDrive = added.flatMap((p) => {
+      const h = holderOf(folderKey(p));
+      return h?.volume_id && h.volume_relative_path !== null
+        ? [{ p, volume: h.volume_id, rel: h.volume_relative_path + p.slice(h.base.length) }]
+        : [];
+    });
+    if (onDrive.length > 0)
+      await pool.query(
+        `UPDATE ignored_library_folders d SET volume_id = x.volume, volume_relative_path = x.rel
+           FROM unnest($2::text[], $3::uuid[], $4::text[]) x(path, volume, rel)
+          WHERE d.user_id = $1 AND d.path = x.path AND d.volume_id IS NULL`,
+        [userId, onDrive.map((o) => o.p), onDrive.map((o) => o.volume), onDrive.map((o) => o.rel)],
+      );
+  }
   return { removed, added };
 }
 

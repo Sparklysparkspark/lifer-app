@@ -227,6 +227,46 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(rules.rows.map((r) => r.path)).toContain(dataDir);
   }, 60_000);
 
+  it("never keeps out the chosen folder when the disk spells it in another case", async () => {
+    const { chooseFolder } = setAside;
+    const { folderKey } = await import("./reimport.js");
+    const base = path.join(dataDir, "Case");
+    mkdirSync(path.join(base, "kenya", "Day1"), { recursive: true });
+    mkdirSync(path.join(base, "Other"), { recursive: true });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
+    const { removed, added } = await chooseFolder(USER, path.join(base, "Kenya", "Day1"));
+    expect(removed).toContain(base);
+    expect(added.map(folderKey)).toContain(folderKey(path.join(base, "Other")));
+    expect(added.map(folderKey)).not.toContain(folderKey(path.join(base, "kenya")));
+  });
+
+  it("keeps a chosen folder's subfolders out when its subfolders aren't chosen", async () => {
+    const base = path.join(dataDir, "Flat");
+    mkdirSync(path.join(base, "b", "raw-dumps"), { recursive: true });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
+    const { added } = await setAside.chooseFolder(USER, path.join(base, "b"), false);
+    expect(added).toContain(path.join(base, "b", "raw-dumps"));
+  });
+
+  it("lifts an ignore that holds the chosen folder only through its re-mounted drive, keeping that drive", async () => {
+    const mount = path.join(dataDir, "NewMount");
+    mkdirSync(path.join(mount, "Trips", "Kenya"), { recursive: true });
+    mkdirSync(path.join(mount, "Trips", "Peru"), { recursive: true });
+    await db.query(
+      `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
+       VALUES ($1, '/Volumes/Gone/Trips', $2, '/Trips')`,
+      [USER, MOUNTED],
+    );
+    const { removed, added } = await setAside.chooseFolder(USER, path.join(mount, "Trips", "Kenya"));
+    expect(removed).toContain("/Volumes/Gone/Trips");
+    expect(added).toContain(path.join(mount, "Trips", "Peru"));
+    const peru = await db.query(
+      `SELECT volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1 AND path = $2`,
+      [USER, path.join(mount, "Trips", "Peru")],
+    );
+    expect(peru.rows).toEqual([{ volume_id: MOUNTED, volume_relative_path: "/Trips/Peru" }]);
+  });
+
   it("matches an ignored folder in any letter case", async () => {
     const { ignoredFolderTest } = await import("./reimport.js");
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/Volumes/Cards/DCIM')`, [USER]);

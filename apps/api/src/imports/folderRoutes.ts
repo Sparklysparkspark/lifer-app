@@ -15,6 +15,7 @@ import {
   folderImportProgress,
   isCurrentAppImport,
   libraryMoving,
+  scanRunning,
   startFolderImport,
   type AppImport,
 } from "../library/routes.js";
@@ -138,6 +139,8 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       const missing = libraryFolderStatus().problems.find((p) => p.folder === "library");
       if (mode === "copy" && missing && !libraryUnplugged()) throw new LibraryFolderUnavailableError(missing.message);
       // Choosing a folder wins over an ignored one holding it (a copy reads its staged files instead).
+      // Checked first, so an import that can't start changes nothing.
+      if (scanRunning()) return reply.code(409).send({ error: "An import is already running." });
       if (mode === "in-place") await chooseFolder(userId, dir);
       const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
       if (!started) return reply.code(409).send({ error: "An import is already running." });
