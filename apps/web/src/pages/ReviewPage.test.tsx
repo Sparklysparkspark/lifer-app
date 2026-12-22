@@ -18,6 +18,7 @@ vi.mock("../api/client", async (importOriginal) => ({
 }));
 vi.mock("../hooks/useReviewCount", () => ({
   refreshReviewCount: vi.fn(),
+  holdReviewCount: () => () => {},
   useReviewCounts: () => ({ suggested: 0, setAside: 0 }),
 }));
 // The picker's search is out of scope: one click picks a fixed species.
@@ -255,6 +256,32 @@ describe("ReviewPage", () => {
     expect(screen.getByRole("heading", { name: "three.jpg" })).toBeTruthy();
     await act(async () => void vi.advanceTimersByTime(8000));
     expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["f1", "f2"], speciesId: "sp-ref" });
+  });
+
+  it("when every loaded photo is decided, loads the next ones at once and never says there's nothing", async () => {
+    encounters = [];
+    filesReply = {
+      total: 3,
+      files: [setAside("f1", "/a/one.jpg"), setAside("f2", "/a/two.jpg")],
+      leftOut: noFiles.leftOut,
+      ignored: 0,
+    };
+    const next = { ...filesReply, files: [setAside("f3", "/b/three.jpg")] };
+    get.mockImplementation((path: string) =>
+      path.includes("after=")
+        ? Promise.resolve(next)
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All 2 like this in the folder" }));
+    fireEvent.click(screen.getByRole("button", { name: /Eurasian Red Squirrel/ }));
+    expect(screen.queryByText("Nothing to review")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "three.jpg" })).toBeTruthy();
+    expect(get).toHaveBeenCalledWith("/library/set-aside?after=%2Fa%2Ftwo.jpg");
+    // Still within Undo: nothing was sent to get there.
+    expect(post).not.toHaveBeenCalled();
   });
 
   it("when the loaded sightings are done but more wait, sends the last decision and loads the next ones", async () => {

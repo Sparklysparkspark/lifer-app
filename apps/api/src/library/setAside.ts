@@ -10,6 +10,7 @@ import { Type, type Static } from "typebox";
 import type { CullMarksOption } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
+import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { isRawFile, VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 import { PhotoSuggestions } from "../captures/responses.js";
@@ -365,28 +366,47 @@ export function startSetAsideRetries(): void {
 
 /** Imports set-aside files as the species the user picked: how many were, and how many were no
  *  longer in their folder (dropped from the list). The rest stay listed. */
+// Set-aside photos an importAs is bringing in: no longer listed as waiting.
+const importing = new Set<string>();
+const IMPORT_CONCURRENCY = 4;
+
 export async function importAs(
   userId: string,
   ids: string[],
   speciesId: string,
 ): Promise<{ imported: number; gone: number }> {
-  const rows = await pool.query<Row>(`SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE user_id = $1 AND id = ANY($2)`, [
-    userId,
-    ids,
-  ]);
-  const versions = await currentVersions();
-  let settled = 0;
-  let gone = 0;
-  const tried: Tried[] = [];
-  for (const row of rows.rows) {
-    const status = await tryAgain(row, versions, speciesId);
-    tried.push({ row, status });
-    if (status === "gone") gone++;
-    else if (!["waiting", "busy", "ambiguous", "unrecognized"].includes(status)) settled++;
+  const fresh = ids.filter((id) => !importing.has(id));
+  for (const id of fresh) importing.add(id);
+  try {
+    const rows = await pool.query<Row>(
+      `SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE user_id = $1 AND id = ANY($2)`,
+      [userId, fresh],
+    );
+    const versions = await currentVersions();
+    let settled = 0;
+    let gone = 0;
+    const tried: Tried[] = [];
+    const tryOne = async (row: Row) => {
+      const status = await tryAgain(row, versions, speciesId);
+      tried.push({ row, status });
+      if (status === "gone") gone++;
+      else if (!["waiting", "busy", "ambiguous", "unrecognized"].includes(status)) settled++;
+      importing.delete(row.id);
+    };
+    // JPEGs first, as a reimport does: a RAW joins the edited copy already in Lifer.
+    const raw = (r: Row) => VENDOR_RAW_EXTENSIONS.has(path.extname(r.path).toLowerCase());
+    await mapWithConcurrency(
+      rows.rows.filter((r) => !raw(r)),
+      IMPORT_CONCURRENCY,
+      tryOne,
+    );
+    await mapWithConcurrency(rows.rows.filter(raw), IMPORT_CONCURRENCY, tryOne);
+    await tidyStagedRoots(tried);
+    if (settled > 0) catchUpPhotoBackfills();
+    return { imported: settled, gone };
+  } finally {
+    for (const id of fresh) importing.delete(id);
   }
-  await tidyStagedRoots(tried);
-  if (settled > 0) catchUpPhotoBackfills();
-  return { imported: settled, gone };
 }
 
 const Suggestion = Type.Object({
@@ -599,6 +619,9 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             ),
           ),
           q: Type.Optional(Type.String({ maxLength: 200, description: "Only paths containing this" })),
+          after: Type.Optional(
+            Type.String({ description: "The next page: files whose path sorts after this one (instead of offset)" }),
+          ),
         }),
         response: replies(
           Type.Object({
@@ -614,7 +637,8 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const kind = request.query.kind ?? "review";
       const q = pathLike(request.query.q);
-      const matching = `${ofKind(kind)} AND ($3::text IS NULL OR f.path ILIKE $3)`;
+      const matching = `${ofKind(kind)} AND ($3::text IS NULL OR f.path ILIKE $3) AND f.id <> ALL($4::uuid[])`;
+      const inFlight = [...importing];
       const files = await pool.query<{
         id: string;
         path: string;
@@ -627,12 +651,12 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         error: string | null;
       }>(
         `SELECT id, path, content_hash, status, looks_like, keywords, scientific_names, suggestion, error FROM set_aside_files f
-          WHERE ${matching} ORDER BY path LIMIT ${PAGE} OFFSET $4`,
-        [userId, STATUSES[kind], q, request.query.offset ?? 0],
+          WHERE ${matching} AND ($6::text IS NULL OR f.path > $6) ORDER BY path LIMIT ${PAGE} OFFSET $5`,
+        [userId, STATUSES[kind], q, inFlight, request.query.offset ?? 0, request.query.after ?? null],
       );
       const total = await pool.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${matching}`,
-        [userId, STATUSES[kind], q],
+        [userId, STATUSES[kind], q, inFlight],
       );
       const names = [...new Set(files.rows.flatMap((f) => f.scientific_names))];
       const species = await pool.query<{ id: string; scientific_name: string; common_name: string | null }>(

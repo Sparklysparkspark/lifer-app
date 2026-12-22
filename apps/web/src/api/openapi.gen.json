@@ -6726,7 +6726,11 @@
                     "minItems": 1,
                     "maxItems": 5000
                   },
-                  "deleteRaw": { "type": "boolean" }
+                  "deleteRaw": { "type": "boolean" },
+                  "notWildlife": {
+                    "type": "boolean",
+                    "description": "Not wildlife: their files are also left out of later imports and library scans"
+                  }
                 },
                 "additionalProperties": false
               }
@@ -19576,6 +19580,13 @@
             "required": false,
             "description": "Only paths containing this",
             "schema": { "type": "string", "maxLength": 200 }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "The next page: files whose path sorts after this one (instead of offset)",
+            "schema": { "type": "string" }
           }
         ],
         "responses": {
@@ -39931,6 +39942,167 @@
         }
       }
     },
+    "/species/{id}/breeds": {
+      "get": {
+        "summary": "GET /species/{id}/breeds",
+        "tags": ["species"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["kind", "enabled", "total", "photographed", "photos"],
+                  "properties": {
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            { "type": "string", "const": "dog" },
+                            { "type": "string", "const": "cat" }
+                          ],
+                          "description": "Null: no breeds"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "enabled": { "type": "boolean" },
+                    "total": { "type": "integer" },
+                    "photographed": { "type": "integer" },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "breed", "suggested"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "breed": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "suggested": {
+                            "type": "boolean",
+                            "description": "Lifer's guess from the picture, not yet set or confirmed by the user"
+                          }
+                        }
+                      },
+                      "description": "Every photo of the species; empty when breeds are off"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "put": {
+        "summary": "PUT /species/{id}/breeds",
+        "tags": ["species"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["enabled"],
+                "properties": { "enabled": { "type": "boolean" } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/species/{id}/breeds/photos": {
+      "put": {
+        "summary": "PUT /species/{id}/breeds/photos",
+        "tags": ["species"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["captureIds", "breed"],
+                "properties": {
+                  "captureIds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  },
+                  "breed": { "anyOf": [{ "type": "string", "maxLength": 100 }, { "type": "null" }] }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/species/{id}/card-crop": {
       "patch": {
         "summary": "PATCH /species/{id}/card-crop",
@@ -43642,6 +43814,42 @@
             "content": {
               "application/json": {
                 "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/sync/link/user": {
+      "get": {
+        "summary": "GET /sync/link/user",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["userId"],
+                  "properties": { "userId": { "type": "string", "format": "uuid" } },
+                  "additionalProperties": true
+                }
               }
             }
           },

@@ -16,7 +16,7 @@ import { useLightbox } from "../components/Lightbox";
 import { photoSlide } from "../lib/photoSlide";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
 import { useToast } from "../hooks/useToast";
-import { refreshReviewCount } from "../hooks/useReviewCount";
+import { holdReviewCount, refreshReviewCount } from "../hooks/useReviewCount";
 import ImportCompareView from "../components/importReview/ImportCompareView";
 import type { CompareTarget } from "../components/importReview/useImportReview";
 import IgnoredPhotos from "./review/IgnoredPhotos";
@@ -223,14 +223,22 @@ export default function ReviewPage() {
   }, []);
   const flushPending = useCallback(() => Promise.all([...pending.current.values()].map((send) => send())), []);
   const decide = useCallback(
-    (key: string, mark: (done: boolean) => void, message: string, run: (opts?: RequestInit) => Promise<unknown>) => {
+    (
+      key: string,
+      count: number,
+      mark: (done: boolean) => void,
+      message: string,
+      run: (opts?: RequestInit) => Promise<unknown>,
+    ) => {
       // Decided again while the first is pending (it came back on a reload): send that one now.
       void pending.current.get(key)?.();
       mark(true);
+      // The nav's count drops with the queue, not as the server gets through them.
+      const release = holdReviewCount(count);
       const send = (opts?: RequestInit) => {
         clearTimeout(timer);
         pending.current.delete(key);
-        return run(opts).finally(refreshReviewCount);
+        return run(opts).finally(() => release(true));
       };
       const timer = setTimeout(() => void send(), UNDO_MS);
       pending.current.set(key, send);
@@ -243,6 +251,7 @@ export default function ReviewPage() {
         clearTimeout(timer);
         pending.current.delete(key);
         mark(false);
+        release(false);
       };
       // In Compare, as on the Import page, confirming just moves on: a notice would cover its buttons.
       if (!comparing.current)
@@ -252,7 +261,7 @@ export default function ReviewPage() {
   );
   const decideSighting = useCallback(
     (e: Encounter, message: string, run: (opts?: RequestInit) => Promise<unknown>) =>
-      decide(encounterKey(e), (done) => settle(e, done), message, run),
+      decide(encounterKey(e), e.captureIds.length, (done) => settle(e, done), message, run),
     [decide, settle],
   );
 
@@ -318,6 +327,7 @@ export default function ReviewPage() {
       const species = name(option.kind === "species" ? option.species : option.suggestion);
       decide(
         `files:${some[0].id}`,
+        some.length,
         markFiles(some),
         t("settings.reimport.review.imported", { count: some.length, species }),
         (opts) =>
@@ -355,6 +365,7 @@ export default function ReviewPage() {
     (some: SetAsideFile[]) =>
       decide(
         `files:${some[0].id}`,
+        some.length,
         markFiles(some),
         t("review.setAside.ignored", { count: some.length }),
         async (opts) => {
@@ -376,33 +387,31 @@ export default function ReviewPage() {
     if (!more || waiting.length > 0) return;
     void flushPending().then(load);
   }, [more, waiting.length, load, flushPending]);
-  // At the last loaded set-aside photo with more on the server: the next page, once what's decided
-  // is sent, so the offset counts only photos still set aside.
+  // At the last loaded set-aside photo, or past it, with more on the server: the next page by path,
+  // so photos decided but not yet sent never shift it. The total stays the one first read.
   const moreFiles = !!files && files.total > files.files.length;
   const loadingFiles = useRef(false);
-  const atLastFile = !!currentFile && currentFile === waitingFiles.at(-1);
+  const atLastFile = waitingFiles.length === 0 || (!!currentFile && currentFile === waitingFiles.at(-1));
   useEffect(() => {
-    if (!moreFiles || !atLastFile || loadingFiles.current) return;
+    const after = files?.files.at(-1)?.path;
+    if (!moreFiles || !atLastFile || !after || loadingFiles.current) return;
     loadingFiles.current = true;
-    void flushPending()
-      .then(() => api.get(apiPath("/library/set-aside", {}, { offset: files.files.length - doneFiles.size })))
+    void api
+      .get(apiPath("/library/set-aside", {}, { after }))
       .then((next) =>
         setFiles((have) => {
           if (!have) return next;
           const known = new Set(have.files.map((f) => f.id));
-          return {
-            ...next,
-            total: next.total + doneFiles.size,
-            files: [...have.files, ...next.files.filter((f) => !known.has(f.id))],
-          };
+          const files = [...have.files, ...next.files.filter((f) => !known.has(f.id))];
+          // None left past the last one: the rest went while this page was open.
+          return { ...have, total: next.files.length === 0 ? files.length : have.total, files };
         }),
       )
       .catch(() => {})
       .finally(() => {
         loadingFiles.current = false;
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per arrival at the last photo
-  }, [moreFiles, atLastFile]);
+  }, [moreFiles, atLastFile, files]);
   const viewer = useLightbox();
 
   const notSure = useCallback(() => {
@@ -504,6 +513,8 @@ export default function ReviewPage() {
     </PageHeader>
   );
 
+  // The next page is on its way: an empty state now would be wrong.
+  if (!item && (moreFiles || more)) return <main className="space-y-section p-page">{header}</main>;
   if (!item)
     return (
       <main className="space-y-section p-page">

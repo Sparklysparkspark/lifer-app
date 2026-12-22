@@ -149,6 +149,9 @@ describe.skipIf(!url)("set-aside photos", () => {
     expect(finch).toMatchObject({ status: "ambiguous", keywords: [FINCH], matchedTags: [FINCH] });
     expect(finch.candidates.map((c: { id: string }) => c.id).sort()).toEqual([DELTA, GAMMA].sort());
     expect(await setAside.setAsideCount(USER)).toBe(5);
+    // The next page by path, whatever was settled before it.
+    const next = (await call("GET", `/api/library/set-aside?after=${encodeURIComponent(files.finch)}`)).json();
+    expect(next.files.map((f: { path: string }) => f.path)).toEqual([files.squirrel, files.untagged]);
   });
 
   it("tries them again after a matcher change: imports what settles, drops what's gone, waits for unplugged drives", async () => {
