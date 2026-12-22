@@ -28,8 +28,7 @@ import {
 const POLL_MS = 3000;
 const MB = 1_000_000;
 
-const PREVIEW_SIZES = ["small", "medium", "large"] as const;
-type PreviewSize = (typeof PREVIEW_SIZES)[number];
+type PreviewSize = "small" | "medium" | "large";
 interface PreviewStatus {
   size: PreviewSize;
   limitMb: number;
@@ -226,10 +225,11 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
                 label={t("settings.sync.previews.sizeLabel")}
                 value={preview.size}
                 onChange={(size) => void setPreviewOption({ size })}
-                options={PREVIEW_SIZES.map((value) => ({
-                  value,
-                  label: t(`settings.sync.previews.${value}`),
-                }))}
+                options={[
+                  { value: "small", label: t("settings.sync.previews.small") },
+                  { value: "medium", label: t("settings.sync.previews.medium") },
+                  { value: "large", label: t("settings.sync.previews.large") },
+                ]}
               />
             }
           />
