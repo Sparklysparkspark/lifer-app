@@ -22,17 +22,19 @@ let config: Config | null = null;
 let asked: { invoke: TauriInvoke | null; userId: string | null } = { invoke: null, userId: null };
 // Server URLs whose cached copy failed: they go to the server from now on.
 const failed = new Set<string>();
-// Nothing has loaded through the cache yet; a failure now means the window can't use it at all.
+// Nothing has loaded through the cache yet: this many failures mean the window can't use it at all
+// (one alone may just be a deleted photo).
+const UNUSABLE_AFTER = 3;
 let proven = false;
+let failures = 0;
 
-/** Asks the desktop app whether this page may use its preview cache, for the signed-in account. */
+/** Tells the desktop app who is signed in (null when nobody is), and asks whether this page may use
+ *  its preview cache for that account. */
 export async function initLocalPreviews(invoke: TauriInvoke | null, userId: string | null): Promise<void> {
   asked = { invoke, userId };
-  if (!invoke || !userId) {
-    config = null;
-    return;
-  }
-  const next = (await invoke("preview_cache_config").catch(() => null)) as Config | null;
+  config = null;
+  if (!invoke) return;
+  const next = (await invoke("preview_cache_config", { userId }).catch(() => null)) as Config | null;
   config = next && next.userId === userId ? next : null;
 }
 
@@ -56,7 +58,7 @@ export function previewSrc(url: string): string {
 export function previewFailed(url: string): boolean {
   if (!config || previewSrc(url) === url) return false;
   failed.add(url);
-  if (!proven) config = null;
+  if (!proven && ++failures >= UNUSABLE_AFTER) config = null;
   return true;
 }
 
@@ -69,5 +71,6 @@ export function resetLocalPreviewsForTests(): void {
   config = null;
   asked = { invoke: null, userId: null };
   proven = false;
+  failures = 0;
   failed.clear();
 }

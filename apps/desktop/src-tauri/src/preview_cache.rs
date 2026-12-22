@@ -191,6 +191,20 @@ static CHECKED: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
 // Held while an address is verified, so a screenful of requests waits for one check.
 static BASE: tokio::sync::Mutex<Option<(String, String, Instant)>> =
     tokio::sync::Mutex::const_new(None);
+/// The account the server's page reports signed in, set only when it's the link's own.
+static SIGNED_IN: Mutex<Option<String>> = Mutex::new(None);
+
+fn set_signed_in(user: Option<String>) {
+    if let Ok(mut slot) = SIGNED_IN.lock() {
+        *slot = user;
+    }
+}
+
+/// Whether the cache may answer for `user`: the page's account, and the link's.
+fn may_serve(link: &ServerLink, user: &str) -> bool {
+    let signed_in = SIGNED_IN.lock().ok().and_then(|s| s.clone());
+    signed_in.as_deref() == Some(user) && link.user_id.as_deref() == Some(user)
+}
 
 /// Where the cache and the mirror live. Called once at startup.
 pub(crate) fn init(app: &AppHandle) {
@@ -207,6 +221,7 @@ fn link_dir(root: &Path, link: &ServerLink) -> Option<PathBuf> {
 
 /// Deletes a dropped link's previews, in the background.
 pub(crate) fn drop_link(link: &ServerLink) {
+    set_signed_in(None);
     let Some(dir) = ROOT.get().and_then(|root| link_dir(root, link)) else {
         return;
     };
@@ -306,7 +321,7 @@ async fn fetch(
         .get(format!("{base}{}", upstream_path(w)))
         .header("x-api-key", &link.token);
     if let Some(since) = since {
-        req = req.header("if-modified-since", http_date(since));
+        req = req.header("if-modified-since", httpdate::fmt_http_date(since));
     }
     match req.send().await {
         Ok(res) if res.status() == reqwest::StatusCode::NOT_MODIFIED => Fetched::NotModified,
@@ -330,46 +345,28 @@ async fn fetch(
     }
 }
 
-/// An HTTP date (RFC 9110 IMF-fixdate) for If-Modified-Since.
-fn http_date(t: SystemTime) -> String {
-    let secs = t
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let days = secs / 86_400;
-    let rem = secs % 86_400;
-    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    const WEEKDAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    format!(
-        "{}, {day:02} {} {year} {:02}:{:02}:{:02} GMT",
-        WEEKDAYS[(days % 7) as usize],
-        MONTHS[(month - 1) as usize],
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
-    )
+fn respond(status: StatusCode, body: Vec<u8>) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(status)
+        .body(body)
+        .unwrap_or_default()
 }
 
-fn respond(status: StatusCode, body: Vec<u8>) -> Response<Vec<u8>> {
-    let mut res = Response::builder().status(status);
-    if status == StatusCode::OK {
-        res = res
-            .header("Content-Type", "image/webp")
-            .header("Cache-Control", "private, max-age=3600");
-    }
-    res.body(body).unwrap_or_default()
+/// A preview; one the server marked no-store (a stand-in while it re-renders) isn't cached either.
+fn image(bytes: Vec<u8>, keep: bool) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header("Content-Type", "image/webp")
+        .header(
+            "Cache-Control",
+            if keep {
+                "private, max-age=3600"
+            } else {
+                "no-store"
+            },
+        )
+        .body(bytes)
+        .unwrap_or_default()
 }
 
 /// Saves a fetched copy and keeps the cache within its limit.
@@ -514,9 +511,8 @@ async fn serve(app: &AppHandle, uri: &Uri) -> Response<Vec<u8>> {
         return respond(StatusCode::BAD_REQUEST, Vec::new());
     };
     let app_data = app_data_dir(app);
-    // Only for the account whose key the link holds: another account's page uses the server.
-    let Some(link) = server_link::read(&app_data).filter(|l| l.user_id.as_deref() == Some(&w.user))
-    else {
+    // Only while the link's own account is signed in: the key would fetch any photo of its owner.
+    let Some(link) = server_link::read(&app_data).filter(|l| may_serve(l, &w.user)) else {
         return respond(StatusCode::FORBIDDEN, Vec::new());
     };
     if !keeps(read_settings(&app_data).size, w.kind) {
@@ -540,14 +536,14 @@ async fn serve(app: &AppHandle, uri: &Uri) -> Response<Vec<u8>> {
         }
         recheck_later(app, link, w, shown, cached);
         count_in_background();
-        return respond(StatusCode::OK, bytes);
+        return image(bytes, true);
     }
     match fetch(app, &link, &w, None).await {
         Fetched::Fresh(bytes, keep) => {
             if keep {
                 store(&app_data, &cached, &bytes);
             }
-            respond(StatusCode::OK, bytes)
+            image(bytes, keep)
         }
         _ => respond(StatusCode::BAD_GATEWAY, Vec::new()),
     }
@@ -561,18 +557,26 @@ pub(crate) struct Config {
     size: Size,
 }
 
-/// What the server's page needs to load previews from here, or None when it shouldn't.
+/// What the server's page needs to load previews from here, or None when it shouldn't. The page
+/// calls it on every sign-in, sign-out and switch with the signed-in account (None when signed out).
 #[tauri::command]
-pub(crate) async fn preview_cache_config(window: WebviewWindow, app: AppHandle) -> Option<Config> {
+pub(crate) async fn preview_cache_config(
+    window: WebviewWindow,
+    app: AppHandle,
+    user_id: Option<String>,
+) -> Option<Config> {
+    set_signed_in(None);
     if !server_link::on_server_page(&window) {
         return None;
     }
     let app_data = app_data_dir(&app);
     let link = server_link::read(&app_data)?;
-    let user_id = link_user(&app, &link).await?;
+    let signed_in = user_id?.to_ascii_lowercase();
+    let user_id = link_user(&app, &link).await.filter(|u| *u == signed_in)?;
     // Verified now, so the page's first screen of previews doesn't each wait on it.
     server_base(&app, &link).await?;
     count_in_background();
+    set_signed_in(Some(user_id.clone()));
     Some(Config {
         base: BASE_URL,
         user_id,
@@ -754,15 +758,38 @@ mod tests {
     }
 
     #[test]
-    fn http_dates_match_the_standard_form() {
-        assert_eq!(
-            http_date(SystemTime::UNIX_EPOCH),
-            "Thu, 01 Jan 1970 00:00:00 GMT"
+    fn only_the_signed_in_link_owner_is_served() {
+        let other = "eeeeeeee-0000-4000-8000-000000000002";
+        let link = ServerLink {
+            instance_id: "a".into(),
+            key_id: "k".into(),
+            token: "t".into(),
+            link_secret: None,
+            urls: vec![],
+            user_id: Some(USER.into()),
+        };
+        set_signed_in(None);
+        assert!(!may_serve(&link, USER), "nobody signed in");
+        set_signed_in(Some(other.into()));
+        assert!(
+            !may_serve(&link, USER),
+            "another account asking for the owner's photos"
         );
-        let t = SystemTime::UNIX_EPOCH + Duration::from_secs(784_111_777);
-        assert_eq!(http_date(t), "Sun, 06 Nov 1994 08:49:37 GMT");
-        let leap = SystemTime::UNIX_EPOCH + Duration::from_secs(1_709_208_000);
-        assert_eq!(http_date(leap), "Thu, 29 Feb 2024 12:00:00 GMT");
+        assert!(!may_serve(&link, other));
+        set_signed_in(Some(USER.into()));
+        assert!(may_serve(&link, USER));
+        drop_link(&link);
+        assert!(
+            !may_serve(&link, USER),
+            "dropping the link signs the cache out"
+        );
+    }
+
+    #[test]
+    fn a_stand_in_is_not_cached_by_the_page() {
+        let cache = |keep| image(vec![], keep).headers()["Cache-Control"].clone();
+        assert_eq!(cache(false), "no-store");
+        assert_eq!(cache(true), "private, max-age=3600");
     }
 
     #[test]

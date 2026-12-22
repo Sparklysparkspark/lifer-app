@@ -33,6 +33,7 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["time", "net", "rt", "io-util"] }
 url = "2"
+httpdate = "1"
 postgresql_embedded = { version = "0.22", default-features = false, features = ["theseus", "tokio", "tls-rustls-ring"] }
 postgresql_commands = { version = "0.22", default-features = false, features = ["tokio"] }
 getrandom = "0.4"

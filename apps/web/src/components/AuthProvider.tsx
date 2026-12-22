@@ -45,10 +45,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // then load previews from the app's cache of that server where it can.
   const userId = user?.id ?? null;
   useEffect(() => {
-    const invoke = userId ? tauriInvoke() : null;
-    void ensureDesktopLink(invoke)
+    void ensureDesktopLink(userId ? tauriInvoke() : null)
       .catch(ignore("Couldn't link the desktop app to this server"))
-      .then(() => initLocalPreviews(invoke, userId))
+      // Signed out too, so the app stops answering for the previous account.
+      .then(() => initLocalPreviews(tauriInvoke(), userId))
       .catch(ignore("Couldn't check the desktop app's previews"));
   }, [userId]);
 
