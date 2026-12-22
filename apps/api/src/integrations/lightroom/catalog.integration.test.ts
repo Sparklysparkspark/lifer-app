@@ -545,6 +545,31 @@ describe.skipIf(!url)("readCatalog", () => {
     }
   });
 
+  it("refuses a scope whose newly chosen folder sits on an unplugged drive, undoing the save's other choices", async () => {
+    const file = path.join(dir, "unplugged.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    const here = path.join(dir, "unplugged-here");
+    for (const d of ["x", "y"]) mkdirSync(path.join(here, d), { recursive: true });
+    const gone = path.join(dir, "unplugged-gone");
+    const rules = async () =>
+      (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
+        (r) => r.path,
+      );
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2), ($1, $3)`, [USER, here, gone]);
+    try {
+      const scope = { folders: [`${here}/x/`, `${gone}/z/`], subfolders: true, collections: [] };
+      const res = await call("POST", "/api/lightroom/scope", { path: file, scope });
+      expect([res.statusCode, res.json()]).toEqual([
+        409,
+        { error: "Connect the drive holding z to choose it.", code: "folder_drive_unplugged" },
+      ]);
+      expect(await rules()).toEqual([gone, here].sort());
+      expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toBeNull();
+    } finally {
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    }
+  });
+
   it("leaves ignores inside a chosen folder alone, with or without its subfolders", async () => {
     const file = path.join(dir, "flat.lrcat");
     build(file);

@@ -17,7 +17,9 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { chooseFolder, netChosen } from "../../library/setAside.js";
+import { chooseFolder, netChosen, unchooseFolders } from "../../library/setAside.js";
+
+class FolderUnplugged extends Error {}
 import { catalogFolder, fitMovedFolder, pathKey, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
@@ -83,7 +85,15 @@ async function saveScope(userId: string, file: string, scope: Scope, review = tr
   const chosen = [];
   if (review && scope.collections.length === 0)
     for (const folder of scope.folders)
-      if (!before.includes(slashed(folder))) chosen.push(await chooseFolder(userId, folder.replace(/[\\/]$/, "")));
+      if (!before.includes(slashed(folder))) {
+        const result = await chooseFolder(userId, folder.replace(/[\\/]$/, ""));
+        // Saved anyway, it would count as chosen and never be tried again while its ignore stays.
+        if (result.unreadable) {
+          await unchooseFolders(userId, chosen);
+          throw new FolderUnplugged(path.basename(folder.replace(/[\\/]$/, "")));
+        }
+        chosen.push(result);
+      }
   await setInstallSetting(pool, scopeKey(userId, file), scope);
   cached = null;
   const { removed, added } = netChosen(chosen);
@@ -222,7 +232,14 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const file = catalogPath(request.body.path);
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
-      return await saveScope(userId, file, request.body.scope, request.body.review !== false);
+      try {
+        return await saveScope(userId, file, request.body.scope, request.body.review !== false);
+      } catch (err) {
+        if (!(err instanceof FolderUnplugged)) throw err;
+        return reply
+          .code(409)
+          .send({ error: `Connect the drive holding ${err.message} to choose it.`, code: "folder_drive_unplugged" });
+      }
     },
   );
 

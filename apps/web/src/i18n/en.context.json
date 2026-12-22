@@ -268,6 +268,7 @@
       "folder_unavailable": "API error code folder_unavailable: the folder picked as a place photos live isn't reachable (an unplugged drive or a network share that isn't connected), so it wasn't added.",
       "immich_too_old": "API error code immich_too_old: linking an Immich photo server that runs a version older than Lifer supports. The English server message names both versions.",
       "immich_unreachable": "API error code immich_unreachable: any failure talking to the linked Immich photo server (offline, wrong address, API key rejected or missing permissions).",
+      "folder_drive_unplugged": "API error code folder_drive_unplugged: a Lightroom folder was chosen whose drive is unplugged, so it couldn't be taken out of a folder ignored in Review.",
       "library_folder_unavailable": "API error code library_folder_unavailable: the photo library folder was moved, deleted or is on an unplugged drive, so a save failed.",
       "invalid_request": "API error code invalid_request: the server rejected malformed input. The English server message names the field; this is the generic version.",
       "model_mismatch": "API error code model_mismatch: a recognition request used vectors from a different species-matching model than the one this Lifer ranks with.",

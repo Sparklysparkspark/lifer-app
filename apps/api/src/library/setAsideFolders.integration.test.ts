@@ -317,7 +317,11 @@ describe.skipIf(!url)("ignored folders", () => {
   it("keeps an ignore whole when a folder on the way down to the chosen one can't be read", async () => {
     const gone = path.join(dataDir, "Unplugged");
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, gone]);
-    expect(await setAside.chooseFolder(USER, path.join(gone, "Trip"))).toEqual({ removed: [], added: [] });
+    expect(await setAside.chooseFolder(USER, path.join(gone, "Trip"))).toEqual({
+      removed: [],
+      added: [],
+      unreadable: true,
+    });
     const rules = await db.query(`SELECT 1 FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [
       USER,
       gone,

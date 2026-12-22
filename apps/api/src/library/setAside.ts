@@ -587,6 +587,8 @@ export interface FolderRule {
 /** What choosing a folder changed: the rules it took away and the paths of those it added. */
 export interface ChosenFolder {
   removed: FolderRule[];
+  /** A folder on the way down couldn't be listed (its drive unplugged), so nothing changed. */
+  unreadable?: boolean;
   added: string[];
 }
 
@@ -653,7 +655,7 @@ export async function chooseFolder(userId: string, root: string): Promise<Chosen
     const parent = path.dirname(dir);
     // Unreadable (an unplugged drive): its folders can't be listed to keep ignored, so the rule stays whole.
     const entries = await readdir(parent, { withFileTypes: true }).catch(() => null);
-    if (!entries) return { removed: [], added: [] };
+    if (!entries) return { removed: [], added: [], unreadable: true };
     for (const e of entries)
       if (e.isDirectory() && folderKey(path.join(parent, e.name)) !== folderKey(dir))
         beside.add(path.join(parent, e.name));
