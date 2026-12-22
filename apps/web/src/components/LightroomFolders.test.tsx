@@ -51,7 +51,7 @@ describe("LightroomFolders", () => {
     expect(post.mock.calls).toEqual([
       ["/lightroom/scope", { path: CATALOG, scope: narrow, review: false }],
       ["/library/set-aside/folders/unignore", { paths: ["/photos/new"] }],
-      ["/library/set-aside/folders/ignore", { paths: ["/photos/old"] }],
+      ["/library/set-aside/folders/ignore", { paths: ["/photos/old"], lightroom: true }],
     ]);
   });
 });

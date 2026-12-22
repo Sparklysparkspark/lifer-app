@@ -20358,6 +20358,8 @@ export interface paths {
         content: {
           "application/json": {
             paths: string[];
+            /** @description Left out by a Lightroom folder choice (Undo), so widening it brings them back */
+            lightroom?: boolean;
           };
         };
       };

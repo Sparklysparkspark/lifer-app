@@ -17,7 +17,7 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { ignoreFolders, setAsideCount, waitingFolders } from "../../library/setAside.js";
+import { chooseFolder, ignoreFolders, setAsideCount, waitingFolders } from "../../library/setAside.js";
 import { catalogFolder, fitMovedFolder, pathKey, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
@@ -72,11 +72,11 @@ const savedScope = (userId: string, file: string) => getInstallSetting<Scope>(po
 const catalogKey = (userId: string) => `lightroom_catalog:${userId}`;
 
 /** Brings Review in line with a scope change: folders it now leaves out are ignored with their
- *  waiting photos, and ignored folders the old scope left out and this one covers (or a newly
- *  chosen folder sits under) are ignored no longer, so widening it later imports them. Folders
- *  ignored by hand stay ignored. Answers both, with their photo counts, for Undo and the toast.
- *  Only a folders-only scope leaves whole folders out; one with collections can still pick photos
- *  from any folder. */
+ *  waiting photos, and folders an earlier choice left out that this one covers are ignored no
+ *  longer, so widening it later imports them. Folders ignored by hand stay ignored, unless they hold
+ *  a newly chosen folder: choosing wins, as in a folder import (chooseFolder). Answers both, with
+ *  their photo counts, for Undo and the toast. Only a folders-only scope leaves whole folders out;
+ *  one with collections can still pick photos from any folder. */
 async function applyScopeToReview(
   userId: string,
   file: string,
@@ -88,35 +88,48 @@ async function applyScopeToReview(
     const whole = !s || s.folders.length === 0 || s.collections.length > 0;
     const chosen = whole ? [] : s.folders.map(slashed);
     // A parent of a chosen folder isn't in scope itself, but ignoring it would ignore the chosen one too.
-    const holds = (k: string, among = chosen) => among.some((c) => c !== k && c.startsWith(k));
+    const holds = (k: string) => chosen.some((c) => c !== k && c.startsWith(k));
     const inScope = (k: string) => whole || chosen.some((c) => k === c || (!!s?.subfolders && k.startsWith(c)));
-    return { whole, chosen, holds, inScope, keeps: (k: string) => inScope(k) || holds(k) };
+    return { whole, chosen, inScope, keeps: (k: string) => inScope(k) || holds(k) };
   };
   const was = covers(old);
   const now = covers(scope);
-  const newlyChosen = now.chosen.filter((c) => !was.chosen.includes(c));
+  // Read first: a locked or moved catalogue then changes nothing.
   const catalog = (await readCatalogTree(file)).folders.map((f) => slashed(f.path));
+  const before = await setAsideCount(userId);
+  const back: string[] = [];
+  if (!now.whole)
+    for (const folder of scope.folders)
+      if (!was.chosen.includes(slashed(folder)))
+        back.push(...(await chooseFolder(userId, folder.replace(/[\\/]$/, ""))));
   const inCatalog = new Set(catalog);
-  const ignored = await pool.query<{ path: string }>(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [
-    userId,
-  ]);
-  const back = ignored.rows
+  const ignored = await pool.query<{ path: string }>(
+    `SELECT path FROM ignored_library_folders WHERE user_id = $1 AND from_lightroom`,
+    [userId],
+  );
+  const covered = ignored.rows
     .map((r) => r.path)
-    .filter((p) => {
-      const k = slashed(p);
-      return now.holds(k, newlyChosen) || (inCatalog.has(k) && now.inScope(k) && !was.keeps(k));
-    });
-  let backPhotos = 0;
-  if (back.length > 0) {
-    const before = await setAsideCount(userId);
-    await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, back]);
-    backPhotos = Math.max(0, (await setAsideCount(userId)) - before);
-  }
+    .filter((p) => inCatalog.has(slashed(p)) && now.inScope(slashed(p)) && !was.keeps(slashed(p)));
+  if (covered.length > 0)
+    await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, covered]);
+  back.push(...covered);
+  const backPhotos = back.length > 0 ? Math.max(0, (await setAsideCount(userId)) - before) : 0;
   if (now.whole) return { leftOut: [], back, leftOutPhotos: 0, backPhotos };
   const outside = new Set(catalog.filter((k) => !now.keeps(k)));
   const leftOut = (await waitingFolders(userId)).map((f) => f.path).filter((p) => outside.has(slashed(p)));
-  const leftOutPhotos = leftOut.length > 0 ? await ignoreFolders(userId, leftOut) : 0;
+  const leftOutPhotos = leftOut.length > 0 ? await ignoreFolders(userId, leftOut, true) : 0;
   return { leftOut, back, leftOutPhotos, backPhotos };
+}
+
+/** Saves a scope from any picker (the import page, Review, Settings), bringing Review in line
+ *  unless `review` is false (Undo). Saved last, so a catalogue that can't be read changes nothing. */
+async function saveScope(userId: string, file: string, scope: Scope, review = true) {
+  const result = review
+    ? await applyScopeToReview(userId, file, await savedScope(userId, file), scope)
+    : { leftOut: [], back: [], leftOutPhotos: 0, backPhotos: 0 };
+  await setInstallSetting(pool, scopeKey(userId, file), scope);
+  cached = null;
+  return result;
 }
 
 // "Import everything": the catalogue whose marks follow once its folders are imported. Kept on
@@ -241,15 +254,11 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const file = catalogPath(request.body.path);
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
-      const old = await savedScope(userId, file);
-      await setInstallSetting(pool, scopeKey(userId, file), request.body.scope);
-      cached = null;
-      if (request.body.review === false) return { folders: [], restored: [], photos: 0, restoredPhotos: 0 };
-      const { leftOut, back, leftOutPhotos, backPhotos } = await applyScopeToReview(
+      const { leftOut, back, leftOutPhotos, backPhotos } = await saveScope(
         userId,
         file,
-        old,
         request.body.scope,
+        request.body.review !== false,
       );
       return { folders: leftOut, restored: back, photos: leftOutPhotos, restoredPhotos: backPhotos };
     },
@@ -272,7 +281,11 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
       if (readJob.status.running) return reply.code(409).send({ error: "A catalogue is already being read" });
-      if (request.body.scope) await setInstallSetting(pool, scopeKey(userId, file), request.body.scope);
+      // A catalogue that can't be read is saved nothing: the read below says why.
+      if (request.body.scope)
+        await saveScope(userId, file, request.body.scope).catch((err: unknown) =>
+          log.warn({ err }, "[lightroom] couldn't save the folder choice"),
+        );
       const scope = request.body.scope ?? (await savedScope(userId, file));
       const started = readJob.start(async (ctx) => {
         ctx.update({ phase: "reading" });

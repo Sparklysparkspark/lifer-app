@@ -505,10 +505,13 @@ describe.skipIf(!url)("readCatalog", () => {
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos/2025/Animals')`, [USER]);
     const same = await call("POST", "/api/lightroom/scope", { path: file, scope });
     expect(same.json()).toEqual({ folders: [], restored: [], photos: 0, restoredPhotos: 0 });
+    // So does one the scope left out and then ignored by hand in Review too.
+    const { ignoreFolders } = await import("../../library/setAside.js");
+    await ignoreFolders(USER, ["/photos/2025/people"]);
     // Choosing the whole catalogue again brings back what the scope left out, so its imports read them again.
     const widened = await call("POST", "/api/lightroom/scope", { path: file, scope: whole });
-    expect(widened.json()).toEqual({ folders: [], restored: pondAndPeople, photos: 0, restoredPhotos: 2 });
-    expect(await ignoredFolders()).toEqual(["/photos/2025/Animals"]);
+    expect(widened.json()).toEqual({ folders: [], restored: ["/photos/2024/pond"], photos: 0, restoredPhotos: 1 });
+    expect(await ignoredFolders()).toEqual(["/photos/2025/Animals", "/photos/2025/people"]);
     await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
     // Leaving one folder out while bringing another back reports both.
     const pond = { folders: ["/photos/2024/pond/"], subfolders: true, collections: [] };
@@ -525,6 +528,47 @@ describe.skipIf(!url)("readCatalog", () => {
     expect((await call("POST", "/api/lightroom/scope", { path: file, scope: both })).json().folders).toEqual([]);
     await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+  });
+
+  it("picking folders on the import page wins over an ignored folder holding them, like Review's picker", async () => {
+    const file = path.join(dir, "picked.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    for (const p of ["/photos/2025/people/P1.CR3", "/photos/2025/Animals/A1.CR3"])
+      await db.query(
+        `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
+         VALUES ($1, $2, '/photos', $2, 'unrecognized', false, true, 'ignore', 1)`,
+        [USER, p],
+      );
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos')`, [USER]);
+    const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
+    try {
+      expect((await call("POST", "/api/lightroom/preview", { path: file, scope })).statusCode).toBe(200);
+      while ((await call("GET", "/api/lightroom/preview")).json().running) await new Promise((r) => setTimeout(r, 20));
+      // The holding rule gives way to one for the chosen folder's sibling, which stays out.
+      const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+      expect(rules.rows.map((r) => r.path)).toEqual(["/photos/2025/people"]);
+    } finally {
+      await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    }
+  });
+
+  it("changes nothing when the catalogue can't be read", async () => {
+    const file = path.join(dir, "unreadable.lrcat");
+    writeFileSync(file, "not a catalogue");
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos')`, [USER]);
+    try {
+      const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
+      expect((await call("POST", "/api/lightroom/scope", { path: file, scope })).statusCode).toBe(400);
+      const saved = await db.query(`SELECT 1 FROM install_settings WHERE key = $1`, [
+        `lightroom_scope:${USER}:${file.toLowerCase()}`,
+      ]);
+      expect(saved.rows).toEqual([]);
+      const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+      expect(rules.rows.map((r) => r.path)).toEqual(["/photos"]);
+    } finally {
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    }
   });
 
   it("sorts photos in both into same file, copy, unsure, offline and double, and fixes each undoably", async () => {

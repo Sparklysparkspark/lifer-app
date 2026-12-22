@@ -19978,6 +19978,10 @@
                     "items": { "type": "string", "minLength": 1, "maxLength": 4096 },
                     "minItems": 1,
                     "maxItems": 5000
+                  },
+                  "lightroom": {
+                    "type": "boolean",
+                    "description": "Left out by a Lightroom folder choice (Undo), so widening it brings them back"
                   }
                 },
                 "additionalProperties": false

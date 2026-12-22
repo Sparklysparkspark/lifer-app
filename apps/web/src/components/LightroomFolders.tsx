@@ -53,7 +53,8 @@ function Chooser({ row = false, onChanged, catalog }: Props & { catalog: string 
         try {
           await api.post("/lightroom/scope", { path, scope: before, review: false });
           if (folders.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: folders });
-          if (restored.length > 0) await api.post("/library/set-aside/folders/ignore", { paths: restored });
+          if (restored.length > 0)
+            await api.post("/library/set-aside/folders/ignore", { paths: restored, lightroom: true });
           onChanged?.();
         } catch (err) {
           toast.error(errorMessage(err, t("lightroom.folders.failed")));
