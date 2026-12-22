@@ -8,7 +8,7 @@ const url = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!url)("matchSpeciesByKeywords", () => {
   let db: pg.Pool;
-  const cleanup = () => db.query(`DELETE FROM species WHERE gbif_key BETWEEN -9112 AND -9101`);
+  const cleanup = () => db.query(`DELETE FROM species WHERE gbif_key BETWEEN -9114 AND -9101`);
 
   beforeAll(async () => {
     db = new pg.Pool({ connectionString: url });
@@ -31,7 +31,9 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
          (-9109, 'Panthera leo', 'Lion', '{}', 'mammalia', NULL, NULL),
          (-9110, 'Canis latrans', 'Coyote', '{}', 'mammalia', NULL, NULL),
          (-9111, 'Turdus migratorius', 'American Robin', '{}', 'aves', 'AMRO', 'amerob'),
-         (-9112, 'Cyanocitta cristata', 'Blue Jay', '{}', 'aves', 'BLJA', 'blujay')`,
+         (-9112, 'Cyanocitta cristata', 'Blue Jay', '{}', 'aves', 'BLJA', 'blujay'),
+         (-9113, 'Puma concolor', 'Mountain Lion', '{Puma}', 'mammalia', NULL, NULL),
+         (-9114, 'Progne subis', 'Purple Martin', '{}', 'aves', 'PUMA', 'purmar')`,
     );
   });
 
@@ -67,6 +69,8 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
 
   it("lets a name outrank a code", async () => {
     expect(await names(["American Crow", "CROW"])).toEqual(["Corvus brachyrhynchos"]);
+    // A one-word name doesn't swallow a code spelled the same: both stay, as a clash.
+    expect(await names(["PUMA"])).toEqual(["Progne subis", "Puma concolor"]);
   });
 
   it("keeps a code for another species beside a name", async () => {
@@ -94,6 +98,8 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
       // An all-caps name is still a name: CROW here is a word of American Crow, not a code.
       expect(await fromName("AMERICAN_CROW_0001")).toEqual(["Corvus brachyrhynchos"]);
       expect(await fromName("AMCR_0001")).toEqual(["Corvus brachyrhynchos"]);
+      // A one-word name spelled like a code leaves the code: PUMA is Purple Martin.
+      expect(await fromName("PUMA_0001")).toEqual(["Progne subis"]);
     });
 
     it("leaves a dog in a folder named for a person or place alone", async () => {

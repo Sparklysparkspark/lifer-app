@@ -53,9 +53,14 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
   // most tools write a species), the loose common name doesn't add the other red squirrels.
   const scientific = res.rows.filter((r) => r.by_scientific);
   const named = res.rows.filter((r) => r.names_hit.length > 0);
-  // A code that is a word of a matched name ("CROW" beside "American Crow") is that name, not
-  // Crested Owl. Any other code is another species in the photo ("American Robin, BLJA").
-  const nameWords = new Set(named.flatMap((r) => r.names_hit.flatMap((k) => k.split(/[^\p{L}\p{N}]+/u))));
+  // A code that is a word of a matched longer name ("CROW" beside "American Crow") is that name,
+  // not Crested Owl. A one-word name doesn't count: "PUMA" stays Purple Martin's code beside a
+  // Puma. Any other code is another species in the photo ("American Robin, BLJA").
+  const nameWords = new Set(
+    named.flatMap((r) =>
+      r.names_hit.map((k) => k.split(/[^\p{L}\p{N}]+/u)).flatMap((words) => (words.length > 1 ? words : [])),
+    ),
+  );
   const coded = res.rows.filter(
     (r) => r.names_hit.length === 0 && r.codes_hit.some((c) => !nameWords.has(c.toLowerCase())),
   );

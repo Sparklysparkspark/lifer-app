@@ -27,7 +27,7 @@ interface NameMatchRow {
 // Best-effort species identification from a file's name and folder name, for files with no
 // keyword tags. Deliberately conservative, since a wrong match silently misfiles a photo:
 //   1. A standalone token that is an exact ABA or eBird code, in the code's own case: "CROW" is
-//      Crested Owl, "Crow" and "crow" are words. A token that is a word of a name that also
+//      Crested Owl, "Crow" and "crow" are words. A token that is a word of a longer name that also
 //      matched isn't a code, so "AMERICAN_CROW" is American Crow.
 //   2. A common name, alias or scientific name as a whole word or phrase. Only the longest
 //      matching name wins, so "Robin" never beats "American Robin".
@@ -61,7 +61,10 @@ export async function matchSpeciesFromFilename(pool: Pool, rawText: string): Pro
   ]);
   const allMatches = [...commonRes.rows, ...sciRes.rows, ...aliasRes.rows];
 
-  const nameWords = new Set(allMatches.flatMap((r) => r.matched.toLowerCase().split(" ")));
+  // Only longer names: a one-word name spelled like a code ("Puma", Purple Martin's PUMA) leaves the code.
+  const nameWords = new Set(
+    allMatches.map((r) => r.matched.toLowerCase().split(" ")).flatMap((words) => (words.length > 1 ? words : [])),
+  );
   const codeTokens = tokens.filter((t) => !nameWords.has(t.toLowerCase()));
   if (codeTokens.length > 0) {
     const codeMatches = await pool.query<KeywordMatchedSpecies>(
