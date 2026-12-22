@@ -321,6 +321,27 @@ describe("ReviewPage", () => {
     expect(toast.info).not.toHaveBeenCalled();
   });
 
+  it("hides every photo the server acted on, even one whose own species differ", async () => {
+    encounters = [];
+    filesReply = {
+      total: 3,
+      files: [
+        setAside("f1", "/a/001.jpg", 2),
+        // Same server group, but its offered species differ from f1's.
+        { ...setAside("f2", "/a/002.jpg", 2), candidates: [squirrels[0]] },
+        setAside("f9", "/b/other.jpg"),
+      ],
+      leftOut: noFiles.leftOut,
+      ignored: 0,
+    };
+    post.mockResolvedValue({ imported: 0, gone: 0, queued: 2 });
+    renderPage();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "All 2 like this in the folder" }));
+    fireEvent.click(screen.getByRole("button", { name: /Eurasian Red Squirrel/ }));
+    expect(await screen.findByRole("heading", { name: "other.jpg" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /002\.jpg/ })).toBeNull();
+  });
+
   it("Undo of All like this brings the whole group back, the ones loaded since too", async () => {
     encounters = [];
     filesReply = {

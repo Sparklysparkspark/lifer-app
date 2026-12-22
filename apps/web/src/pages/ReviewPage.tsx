@@ -127,7 +127,7 @@ export default function ReviewPage() {
   const waitingFiles = useMemo(
     () =>
       (files?.files ?? [])
-        .filter((f) => !doneFiles.has(f.id) && !doneGroups.some((g) => sameGroup(f, g)))
+        .filter((f) => !doneFiles.has(f.id) && !doneGroups.some((g) => g.groupKey === f.groupKey))
         .map((f) =>
           f.candidates.length > 0 || !guesses[f.id]?.length
             ? f
@@ -405,7 +405,7 @@ export default function ReviewPage() {
   }, [more, waiting.length, load, flushPending]);
   // Photos decided with "All like this" that aren't loaded: the server has them.
   const unloadedDone = (list: SetAsideFile[]) =>
-    doneGroups.reduce((n, g) => n + Math.max(0, g.groupSize - list.filter((f) => sameGroup(f, g)).length), 0);
+    doneGroups.reduce((n, g) => n + Math.max(0, g.groupSize - list.filter((f) => f.groupKey === g.groupKey).length), 0);
   // At the last loaded set-aside photo, or past it, with more on the server: the next page by path,
   // so photos decided but not yet sent never shift it. The total stays the one first read.
   const moreFiles = !!files && files.total - unloadedDone(files.files) > files.files.length;
@@ -421,7 +421,7 @@ export default function ReviewPage() {
       // A whole page of a group decided with All like this: the server lists it until it's sent,
       // so send it now rather than fetch every page of it. Undo lasts until then.
       .then((next) =>
-        next.files.length > 0 && next.files.every((f) => doneGroups.some((g) => sameGroup(f, g)))
+        next.files.length > 0 && next.files.every((f) => doneGroups.some((g) => g.groupKey === f.groupKey))
           ? flushPending().then(page)
           : next,
       )
@@ -586,7 +586,7 @@ export default function ReviewPage() {
     0,
     files.total -
       unloadedDone(files.files) -
-      files.files.filter((f) => doneFiles.has(f.id) || doneGroups.some((g) => sameGroup(f, g))).length,
+      files.files.filter((f) => doneFiles.has(f.id) || doneGroups.some((g) => g.groupKey === f.groupKey)).length,
   );
   const sectionTitle = {
     lifers: t("review.section.lifers"),

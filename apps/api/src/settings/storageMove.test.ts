@@ -19,6 +19,7 @@ const settings = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
   written: [] as Array<Record<string, unknown>>,
 }));
+vi.mock("../library/setAside.js", () => ({ setAsideImporting: () => false }));
 vi.mock("@lifer/core/localSettings.js", () => ({
   readLocalSettings: () => settings.current,
   writeLocalSettings: (patch: Record<string, unknown>) => settings.written.push(patch),

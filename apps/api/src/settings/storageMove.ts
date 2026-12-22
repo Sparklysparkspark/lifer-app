@@ -1,4 +1,5 @@
 import { runningJobNames } from "../lib/job.js";
+import { setAsideImporting } from "../library/setAside.js";
 import { dirSizeBytes, ensureRoom } from "@lifer/core/lib/freeSpace.js";
 import { mkdir, opendir, stat } from "node:fs/promises";
 import path from "node:path";
@@ -378,7 +379,8 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         });
       }
 
-      if ([...runningJobNames].some((name) => FILE_JOBS.test(name))) {
+      // Review's background imports write originals too, though they are not jobs.
+      if ([...runningJobNames].some((name) => FILE_JOBS.test(name)) || setAsideImporting()) {
         return reply
           .code(409)
           .send({ error: "Wait for Lifer to finish moving or importing files, then move the library" });
