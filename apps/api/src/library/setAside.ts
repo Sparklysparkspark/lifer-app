@@ -617,6 +617,30 @@ export function netChosen(chosen: ChosenFolder[]): ChosenFolder {
   return net;
 }
 
+/** chooseFolder for each of `dirs` in turn. One inside an ignored folder that can't be listed (an
+ *  unplugged or unreadable drive) would count as chosen yet stay ignored, so the ones chosen so far go
+ *  back and its name is answered instead, with `unreadableReply` for the 409. */
+export async function chooseFolders(
+  userId: string,
+  dirs: string[],
+): Promise<{ chosen: ChosenFolder[]; unreadable?: string }> {
+  const chosen: ChosenFolder[] = [];
+  for (const dir of dirs) {
+    const result = await chooseFolder(userId, dir);
+    if (result.unreadable) {
+      await unchooseFolders(userId, chosen);
+      return { chosen: [], unreadable: path.basename(dir) };
+    }
+    chosen.push(result);
+  }
+  return { chosen };
+}
+
+export const unreadableReply = (name: string) => ({
+  error: `${name} is inside an ignored folder Lifer can't read.`,
+  code: "ignored_folder_unreadable",
+});
+
 /** Takes back what chooseFolder changed, when the scan it was for didn't start. */
 export async function unchooseFolders(userId: string, chosen: ChosenFolder[]): Promise<void> {
   const { removed, added } = netChosen(chosen);

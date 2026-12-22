@@ -20,7 +20,7 @@ import {
   type AppImport,
 } from "../library/routes.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
-import { chooseFolder, unchooseFolders } from "../library/setAside.js";
+import { chooseFolders, unchooseFolders, unreadableReply } from "../library/setAside.js";
 import { identifyRoutes } from "./identifyRoutes.js";
 
 const Started = Type.Object({
@@ -141,7 +141,8 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       // Choosing a folder wins over an ignored one holding it.
       // Checked first, so an import that can't start changes nothing.
       if (scanRunning()) return reply.code(409).send({ error: "An import is already running." });
-      const chosen = [await chooseFolder(userId, dir)];
+      const { chosen, unreadable } = await chooseFolders(userId, [dir]);
+      if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
       const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
       if (!started) {
         // Another scan started meanwhile: the ignored folders go back as they were.

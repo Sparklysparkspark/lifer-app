@@ -776,7 +776,7 @@
       "immich_too_old": "This Immich is too old to link. Update it and try again.",
       "immich_unreachable": "Couldn't connect to Immich. Check the address and API key.",
       "invalid_request": "The request wasn't valid. Check what you entered and try again.",
-      "folder_drive_unplugged": "Connect the drive holding this folder to choose it.",
+      "ignored_folder_unreadable": "This folder is inside an ignored folder Lifer can't read.",
       "library_folder_unavailable": "Lifer's library folder is missing, so this couldn't be saved. Move it back, or choose its new location in Settings > Storage.",
       "model_mismatch": "These recognition vectors come from a different model than the one Lifer uses.",
       "models_not_ready": "Download the species-matching model in Settings to match an animal.",

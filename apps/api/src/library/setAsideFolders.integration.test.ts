@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A folder ignored in Review hides its photos and its subfolders' photos, keeps later scans and
 // retries from setting them aside again, matches on a drive mounted under another name, and comes back.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -339,6 +339,30 @@ describe.skipIf(!url)("ignored folders", () => {
     );
     const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [path.join(dataDir, "Roots")] });
     expect(res.statusCode).toBe(400);
+  });
+
+  it("refuses a rescan of a folder inside an ignored one it can't list, changing nothing", async () => {
+    const locked = at("Locked");
+    mkdirSync(path.join(locked, "Birds"), { recursive: true });
+    mkdirSync(path.join(locked, "Owls"), { recursive: true });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, locked]);
+    // Can be passed through but not listed, as a share without read access.
+    chmodSync(locked, 0o111);
+    try {
+      const res = await call("POST", "/api/library/reimport", { path: path.join(locked, "Birds") });
+      expect([res.statusCode, res.json()]).toEqual([
+        409,
+        { error: "Birds is inside an ignored folder Lifer can't read.", code: "ignored_folder_unreadable" },
+      ]);
+      const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2`, [
+        USER,
+        `${locked}%`,
+      ]);
+      expect(rules.rows.map((r) => r.path)).toEqual([locked]);
+    } finally {
+      chmodSync(locked, 0o755);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [USER, locked]);
+    }
   });
 
   it("matches an ignored folder in any letter case", async () => {

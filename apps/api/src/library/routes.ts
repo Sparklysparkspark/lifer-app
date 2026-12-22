@@ -49,8 +49,9 @@ import { markImportedByKey } from "../uploads/captureRows.js";
 import {
   ImportReply,
   LikeId,
-  chooseFolder,
+  chooseFolders,
   unchooseFolders,
+  unreadableReply,
   type ChosenFolder,
   currentVersions,
   ignoreLike,
@@ -1146,7 +1147,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       // Lifer's species folders.
       let walkDirs = [ORIGINALS_DIR];
       let volumeContext: VolumeContext | null = null;
-      const chosen: ChosenFolder[] = [];
+      let chosen: ChosenFolder[] = [];
       // Among several folders, one that's not there (a drive unplugged) is skipped and noted.
       const gone: string[] = [];
       const asked = request.body.paths ?? (request.body.path ? [request.body.path] : []);
@@ -1169,7 +1170,9 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         walkDirs = outermostFolders(allowed);
         // Choosing a folder wins over an ignored one holding it. Once, here: a queued or resumed run
         // keeps what the user has ignored since.
-        for (const dir of walkDirs) chosen.push(await chooseFolder(userId, dir));
+        const picked = await chooseFolders(userId, walkDirs);
+        if (picked.unreadable) return reply.code(409).send(unreadableReply(picked.unreadable));
+        chosen = picked.chosen;
       } else if (request.body.volumeId) {
         const resolved = await resolveChosenVolumeDestination(userId, request.body.volumeId);
         if (!resolved) return reply.code(400).send({ error: "That drive isn't connected right now" });

@@ -561,7 +561,7 @@ describe.skipIf(!url)("readCatalog", () => {
       const res = await call("POST", "/api/lightroom/scope", { path: file, scope });
       expect([res.statusCode, res.json()]).toEqual([
         409,
-        { error: "Connect the drive holding z to choose it.", code: "folder_drive_unplugged" },
+        { error: "z is inside an ignored folder Lifer can't read.", code: "ignored_folder_unreadable" },
       ]);
       expect(await rules()).toEqual([gone, here].sort());
       expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toBeNull();
