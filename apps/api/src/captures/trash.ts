@@ -95,6 +95,21 @@ export async function restoreCaptures(userId: string, captureIds: string[]): Pro
       [photos, userId],
     );
     const order = [...new Set([...photos, ...versions.rows.map((r) => r.id)])];
+    // Back from Trash by any route: what Not wildlife recorded when trashing them goes too, or their
+    // files would be skipped by later imports. Records older than the delete were the user's own.
+    await client.query(
+      `DELETE FROM ignored_library_files i USING originals o JOIN captures_all c ON c.id = o.capture_id
+        WHERE c.id = ANY($1::uuid[]) AND c.user_id = $2 AND c.deleted_at IS NOT NULL
+          AND i.user_id = $2 AND i.content_hash = o.content_hash AND i.ignored_at >= c.deleted_at`,
+      [order, userId],
+    );
+    await client.query(
+      `DELETE FROM import_skipped_files s USING originals o JOIN captures_all c ON c.id = o.capture_id
+        WHERE c.id = ANY($1::uuid[]) AND c.user_id = $2 AND c.deleted_at IS NOT NULL
+          AND s.user_id = $2 AND s.fingerprint = o.source_quick_hash AND s.reason = 'no_animal'
+          AND s.created_at >= c.deleted_at`,
+      [order, userId],
+    );
     const res = await client.query<{ id: string }>(
       `UPDATE captures_all SET deleted_at = NULL, pending_delete_raw = false
        WHERE id = ANY($1::uuid[]) AND user_id = $2 AND deleted_at IS NOT NULL RETURNING id`,

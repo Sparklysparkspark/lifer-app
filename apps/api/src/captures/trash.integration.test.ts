@@ -528,6 +528,37 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     expect((await db.query(`SELECT 1 FROM import_skipped_files WHERE user_id = $1`, [USER])).rows).toEqual([]);
   });
 
+  it("forgets what Not wildlife recorded when the photo comes back from the Trash page", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'trash-page-restore') RETURNING id`,
+      [USER, SPECIES_C],
+    );
+    const fingerprint = "b".repeat(40);
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size, source_quick_hash) VALUES
+         ($1, 'jpeg', 'path', '/nowhere/Cars/CAR_3.jpg', false, $2, 'trash-page-restore', 7, $3)`,
+      [c.rows[0].id, USER, fingerprint],
+    );
+    await call("POST", "/api/captures/batch-delete", { captureIds: [c.rows[0].id], notWildlife: true });
+    const left = async () => [
+      ...(
+        await db.query(
+          `SELECT 1 FROM ignored_library_files WHERE user_id = $1 AND content_hash = 'trash-page-restore'`,
+          [USER],
+        )
+      ).rows,
+      ...(
+        await db.query(`SELECT 1 FROM import_skipped_files WHERE user_id = $1 AND fingerprint = $2`, [
+          USER,
+          fingerprint,
+        ])
+      ).rows,
+    ];
+    expect(await left()).toHaveLength(2);
+    expect((await call("POST", `/api/trash/${c.rows[0].id}/restore`)).statusCode).toBe(200);
+    expect(await left()).toEqual([]);
+  });
+
   it("still answers with what went to Trash when recording not wildlife fails", async () => {
     const c = await db.query<{ id: string }>(
       `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'trash-record-fails') RETURNING id`,
