@@ -1,12 +1,16 @@
 // What Review needs to know about a photo an import set aside: the species it can be imported as,
 // why it was set aside, and which others in its folder were set aside the same way.
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiResponse } from "../../api/client";
+import { api, type ApiResponse } from "../../api/client";
+import type { TreeNode } from "../../components/FolderTree";
+import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatList } from "../../lib/format";
 import { useSpeciesName } from "../../lib/speciesName";
 
 export type SetAsideFile = ApiResponse<"/library/set-aside">["files"][number];
+export type Folder = ApiResponse<"/library/set-aside/folders">["folders"][number];
 type Suggestion = NonNullable<SetAsideFile["suggestion"]>;
 type Species = SetAsideFile["candidates"][number];
 /** A species a set-aside photo can be imported as: one in the catalog, or iNaturalist's suggestion. */
@@ -51,4 +55,56 @@ export function useWhySetAside() {
       ? t("settings.reimport.setAside.whyUnknown", { tags: formatList(f.keywords.slice(0, 3)) })
       : t("settings.reimport.review.noTag");
   };
+}
+
+/** Each folder photos wait in, and each folder above them where two branches meet, so a parent
+ *  can be ignored with everything under it. Counts include subfolders. */
+export function folderNodes(list: Folder[]): TreeNode[] {
+  const below = new Map<string, Set<string>>();
+  for (const f of list)
+    for (let child = f.path, up = folderOf(child); up && up !== child; child = up, up = folderOf(up)) {
+      const kids = below.get(up) ?? new Set<string>();
+      // Walked from here already, and everything above it with it.
+      if (kids.has(child)) break;
+      below.set(up, kids.add(child));
+    }
+  const kept = new Set(list.map((f) => f.path));
+  for (const [dir, kids] of below) if (kids.size > 1) kept.add(dir);
+  const parentOf = (p: string) => {
+    for (let child = p, up = folderOf(p); up && up !== child; child = up, up = folderOf(up))
+      if (kept.has(up)) return up;
+    return null;
+  };
+  const total = new Map<string, number>();
+  for (const f of list)
+    for (let at: string | null = f.path; at !== null; at = parentOf(at)) total.set(at, (total.get(at) ?? 0) + f.count);
+  return [...kept].sort().map((key) => {
+    const parent = parentOf(key);
+    return { key, parent, name: parent ? key.slice(parent.length + 1) : key, count: total.get(key) ?? 0 };
+  });
+}
+
+/** Ignores folders at once, with an Undo toast. */
+export function useIgnoreFolders(onChanged: () => void) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return useCallback(
+    async (paths: string[]) => {
+      try {
+        const { ignored } = await api.post("/library/set-aside/folders/ignore", { paths });
+        onChanged();
+        const undo = () =>
+          api
+            .post("/library/set-aside/folders/unignore", { paths })
+            .then(onChanged, (err: unknown) => toast.error(errorMessage(err, t("review.folders.undoFailed"))));
+        toast.show(t("review.folders.ignored", { count: paths.length, photos: ignored }), {
+          tone: "success",
+          actions: [{ label: t("common.undo"), onClick: () => void undo() }],
+        });
+      } catch (err) {
+        toast.error(errorMessage(err, t("review.folders.failed")));
+      }
+    },
+    [onChanged, t, toast],
+  );
 }

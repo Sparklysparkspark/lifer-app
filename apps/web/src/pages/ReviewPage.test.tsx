@@ -90,23 +90,27 @@ const setAside = (id: string, path: string, groupSize = 1) => ({
   groupKey: path.replace(/\/[^/]*$/, ""),
 });
 let filesReply: object = noFiles;
+let foldersReply: object = { folders: [], ignored: [] };
 let encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
 
 beforeEach(() => {
   vi.clearAllMocks();
   filesReply = noFiles;
+  foldersReply = { folders: [], ignored: [] };
   encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
   get.mockImplementation((path: string) =>
-    path === "/identifications/suggested"
-      ? Promise.resolve({
-          suggestedCount: encounters.length,
-          confirmedCount: 0,
-          encounterCount: encounters.length,
-          encounters,
-        })
-      : path.startsWith("/library/set-aside")
-        ? Promise.resolve(filesReply)
-        : Promise.resolve({ suggestions: [] }),
+    path === "/library/set-aside/folders"
+      ? Promise.resolve(foldersReply)
+      : path === "/identifications/suggested"
+        ? Promise.resolve({
+            suggestedCount: encounters.length,
+            confirmedCount: 0,
+            encounterCount: encounters.length,
+            encounters,
+          })
+        : path.startsWith("/library/set-aside")
+          ? Promise.resolve(filesReply)
+          : Promise.resolve({ suggestions: [] }),
   );
   post.mockResolvedValue({ ok: true, confirmed: 1 });
   patch.mockResolvedValue({});
@@ -198,9 +202,11 @@ describe("ReviewPage", () => {
     get.mockImplementation((path: string) =>
       path === "/identifications/suggested"
         ? Promise.resolve({ suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] })
-        : path.includes("kind=ignored")
-          ? Promise.resolve(hidden)
-          : Promise.resolve({ ...noFiles, ignored: 2 }),
+        : path === "/library/set-aside/folders"
+          ? Promise.resolve(foldersReply)
+          : path.includes("kind=ignored")
+            ? Promise.resolve(hidden)
+            : Promise.resolve({ ...noFiles, ignored: 2 }),
     );
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Ignored (2)" }));
@@ -213,6 +219,53 @@ describe("ReviewPage", () => {
     await vi.waitFor(() => expect(all.disabled).toBe(false));
     fireEvent.click(all);
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/unignore", { all: true }));
+  });
+
+  it("ignores folders from the folder view, a parent with its subfolders, and Undo brings them back", async () => {
+    encounters = [];
+    filesReply = {
+      ...noFiles,
+      total: 3,
+      files: [
+        setAside("f1", "/Shoots/Keep/c.jpg"),
+        setAside("f2", "/Shoots/Misc/a.jpg"),
+        setAside("f3", "/Shoots/Misc/Sub/b.jpg"),
+      ],
+    };
+    foldersReply = {
+      folders: [
+        { path: "/Shoots/Keep", count: 1 },
+        { path: "/Shoots/Misc", count: 1 },
+        { path: "/Shoots/Misc/Sub", count: 1 },
+      ],
+      ignored: [],
+    };
+    post.mockImplementation((path: string) =>
+      Promise.resolve(path === "/library/set-aside/folders/ignore" ? { ignored: 2 } : { ok: true }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Folders" }));
+    // Where two branches meet, a parent holds them, with every photo under it counted.
+    fireEvent.click(await screen.findByRole("button", { name: "Show what's in /Shoots" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /^Misc/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show what's in Misc" }));
+    const sub = screen.getByRole<HTMLInputElement>("checkbox", { name: /^Sub/ });
+    expect([sub.checked, sub.disabled]).toEqual([true, true]);
+    fireEvent.click(screen.getByRole("button", { name: "Ignore 1 folder" }));
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/library/set-aside/folders/ignore", { paths: ["/Shoots/Misc"] }),
+    );
+    await vi.waitFor(() => expect(vi.mocked(toast.show).mock.calls.at(-1)![0]).toBe("Ignored 1 folder (2 photos)"));
+    lastToastUndo()();
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/library/set-aside/folders/unignore", { paths: ["/Shoots/Misc"] }),
+    );
+
+    // From the photo shown: its own folder.
+    fireEvent.click(screen.getByRole("button", { name: "Ignore folder" }));
+    await vi.waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/library/set-aside/folders/ignore", { paths: ["/Shoots/Keep"] }),
+    );
   });
 
   it("says so and lists the photo again when it wasn't imported", async () => {

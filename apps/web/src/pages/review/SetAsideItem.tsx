@@ -31,6 +31,7 @@ export default function SetAsideItem({
   onCompare,
   onNotSure,
   onIgnore,
+  onIgnoreFolder,
   position,
   total,
 }: {
@@ -43,6 +44,8 @@ export default function SetAsideItem({
   onCompare: () => void;
   onNotSure: () => void;
   onIgnore: () => void;
+  /** Ignores the photo's whole folder and its subfolders. */
+  onIgnoreFolder: () => void;
   position: number;
   total: number;
 }) {
@@ -126,6 +129,9 @@ export default function SetAsideItem({
           </Button>
           <Button variant="ghost" onClick={onIgnore}>
             {count > 1 ? t("settings.reimport.setAside.ignoreAll", { count }) : t("settings.reimport.review.ignore")}
+          </Button>
+          <Button variant="ghost" onClick={onIgnoreFolder}>
+            {t("review.folders.ignoreThis")}
           </Button>
         </div>
         <div className="w-72 max-w-full">

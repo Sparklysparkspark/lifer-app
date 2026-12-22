@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
+import LightroomFolders from "../../components/LightroomFolders";
 import LightroomPluginRow from "../../components/LightroomPluginRow";
 import Button from "../../components/Button";
 import { docsUrl } from "../../lib/docs";
@@ -43,7 +44,12 @@ export default function WorksWithApps() {
               </Button>
             }
           />
-          {a.id === "lightroom-classic" && <LightroomPluginRow />}
+          {a.id === "lightroom-classic" && (
+            <>
+              <LightroomPluginRow />
+              <LightroomFolders row />
+            </>
+          )}
         </Fragment>
       ))}
     </SettingsGroup>

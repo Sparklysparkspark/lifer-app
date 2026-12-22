@@ -1083,7 +1083,6 @@
     "scope": {
       "title": "Heading: which of the Lightroom catalogue's photos the import looks at.",
       "folders": "Part of a summary line, like \"3 folders, 3,775 photos\".",
-      "expand": "Screen reader label of the arrow that opens a folder or collection set. {name} is its name.",
       "hint": "Choosing no folders or collections means every photo in the catalogue."
     },
     "intro": "Line under the Lightroom Classic catalogue page title: what the page does.",
@@ -2341,5 +2340,8 @@
   "coverLoop": {
     "play": "Button over a species card whose cover is a video, shown when the system asks for reduced motion: plays the card's short silent loop.",
     "pause": "The same button while the loop plays."
+  },
+  "folderTree": {
+    "expand": "Screen reader label of the arrow that opens a folder or collection set. {name} is its name."
   }
 }

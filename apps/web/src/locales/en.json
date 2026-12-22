@@ -2676,11 +2676,7 @@
       "change": "Change",
       "foldersTab": "Folders",
       "collectionsTab": "Collections",
-      "filter": "Filter by name",
       "subfolders": "Include subfolders",
-      "expand": "Show what's in {name}",
-      "more": "Show {count} more",
-      "noMatch": "Nothing matches",
       "noCollections": "This catalogue has no collections.",
       "smart": "Smart collections can't be read from the catalogue, so they aren't listed.",
       "hint": "Choose nothing to use the whole catalogue.",
@@ -2799,6 +2795,15 @@
       "update": "Update plugin",
       "done": "Installed. Restart Lightroom, then choose Library > Plug-in Extras > Connect to Lifer. Then select photos and choose Identify species with Lifer from the same menu. If the menu isn't there, turn the plugin on in File > Plug-in Manager.",
       "failed": "Couldn't install the plugin"
+    },
+    "folders": {
+      "title": "Lightroom folders",
+      "choose": "Choose",
+      "description": "Imports and re-reads of {name} cover only what you choose here.",
+      "save": "Save",
+      "saved": "Saved the Lightroom folders",
+      "leftOut": "Ignored {count, plural, one {# photo} other {# photos}} from folders left out",
+      "failed": "Couldn't save the Lightroom folders. Try again."
     }
   },
   "openIn": {
@@ -5686,11 +5691,14 @@
     "fileFailed": "Couldn't file the photos as {name}. Try again.",
     "ignored": {
       "open": "Ignored ({formatted})",
+      "openFolders": "Ignored",
       "title": "Ignored photos",
-      "description": "Imports skip these. Stop ignoring a photo to review it again.",
+      "description": "Imports skip these. Stop ignoring to review them again.",
       "stop": "Stop ignoring",
       "stopAll": "Stop ignoring all {formatted}",
-      "failed": "Couldn't stop ignoring those photos. Try again."
+      "failed": "Couldn't stop ignoring those photos. Try again.",
+      "folders": "Folders",
+      "folderCount": "{count, plural, one {# photo} other {# photos}}"
     },
     "setAside": {
       "option": "{n}. {name}",
@@ -5703,6 +5711,18 @@
       "gone": "{count, plural, one {# photo is no longer in its folder, so it was removed from Review.} other {# photos are no longer in their folders, so they were removed from Review.}}",
       "more": "{count, plural, one {# more photo} other {# more photos}} after these",
       "keys": "1 to 5 choose, {compare} compares, {notSure} skips. Photo {position} of {total}."
+    },
+    "folders": {
+      "open": "Folders",
+      "title": "Folders",
+      "description": "Ignoring a folder takes its photos out of Review. Later scans skip it and its subfolders.",
+      "ignore": "Ignore {count, plural, one {# folder} other {# folders}}",
+      "ignoreNone": "Ignore",
+      "ignoreThis": "Ignore folder",
+      "ignored": "Ignored {count, plural, one {# folder} other {# folders}} ({photos, plural, one {# photo} other {# photos}})",
+      "failed": "Couldn't ignore those folders. Try again.",
+      "undoFailed": "Couldn't bring those folders back. Try again.",
+      "loadFailed": "Couldn't load the folders. Try again."
     }
   },
   "placeSuggestions": {
@@ -6125,5 +6145,11 @@
   "coverLoop": {
     "play": "Play loop",
     "pause": "Pause loop"
+  },
+  "folderTree": {
+    "filter": "Filter by name",
+    "expand": "Show what's in {name}",
+    "more": "Show {count} more",
+    "noMatch": "Nothing matches"
   }
 }

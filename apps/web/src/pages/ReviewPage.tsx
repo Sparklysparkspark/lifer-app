@@ -20,6 +20,8 @@ import { holdReviewCount, refreshReviewCount } from "../hooks/useReviewCount";
 import ImportCompareView from "../components/importReview/ImportCompareView";
 import type { CompareTarget } from "../components/importReview/useImportReview";
 import IgnoredPhotos from "./review/IgnoredPhotos";
+import LightroomFolders from "../components/LightroomFolders";
+import ReviewFolders from "./review/ReviewFolders";
 import SetAsideItem from "./review/SetAsideItem";
 import {
   fileNameOf,
@@ -27,6 +29,7 @@ import {
   optionsOf,
   previewUrl,
   sameGroup,
+  useIgnoreFolders,
   type SetAsideFile,
   type SetAsideOption,
 } from "./review/setAside";
@@ -113,7 +116,10 @@ export default function ReviewPage() {
         setDoneGroups([]);
       })
       .catch(() =>
-        setFiles((f) => f ?? { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 }, ignored: 0 }),
+        setFiles(
+          (f) =>
+            f ?? { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 }, ignored: 0, ignoredFolders: 0 },
+        ),
       );
   }, []);
   useEffect(loadFiles, [loadFiles]);
@@ -454,6 +460,11 @@ export default function ReviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- unloadedDone reads doneGroups, which moreFiles follows
   }, [moreFiles, atLastFile, files, moreFilesFailed]);
   const viewer = useLightbox();
+  const filesChanged = useCallback(() => {
+    refreshReviewCount();
+    void flushPending().then(loadFiles);
+  }, [flushPending, loadFiles]);
+  const ignoreFolders = useIgnoreFolders(filesChanged);
 
   const notSure = useCallback(() => {
     setIndex((i) => (items.length === 0 ? 0 : (i + 1) % items.length));
@@ -536,15 +547,13 @@ export default function ReviewPage() {
       topLevel
       title={t("review.title")}
       actions={
-        files.ignored > 0 && (
-          <IgnoredPhotos
-            count={files.ignored}
-            onChanged={() => {
-              refreshReviewCount();
-              void flushPending().then(loadFiles);
-            }}
-          />
-        )
+        <>
+          {files.total > 0 && <ReviewFolders onIgnore={(paths) => void ignoreFolders(paths)} />}
+          <LightroomFolders onChanged={filesChanged} />
+          {(files.ignored > 0 || files.ignoredFolders > 0) && (
+            <IgnoredPhotos count={files.ignored} onChanged={filesChanged} />
+          )}
+        </>
       }
     >
       {/* Only while there's something left to confirm: a full bar says nothing. */}
@@ -695,6 +704,7 @@ export default function ReviewPage() {
             onCompare={openCompare}
             onNotSure={notSure}
             onIgnore={() => ignoreFiles(actOn, like)}
+            onIgnoreFolder={() => void ignoreFolders([folderOf(currentFile.path)])}
             position={waitingFiles.indexOf(currentFile) + 1}
             total={filesLeft}
           />
