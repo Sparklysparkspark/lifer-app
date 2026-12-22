@@ -126,6 +126,24 @@ export async function restoreCaptures(userId: string, captureIds: string[]): Pro
 }
 
 // Trash: deleting a capture hides it for TRASH_RETENTION_DAYS, then it's purged for good.
+// What Import's "Not wildlife" and Review's Ignore record, so neither an import nor a library scan
+// brings these files back once Trash lets them go.
+async function rememberNotWildlife(userId: string, captureIds: string[]): Promise<void> {
+  await pool.query(
+    `INSERT INTO ignored_library_files (user_id, content_hash)
+     SELECT DISTINCT $1::uuid, content_hash FROM originals WHERE user_id = $1 AND capture_id = ANY($2::uuid[])
+     ON CONFLICT DO NOTHING`,
+    [userId, captureIds],
+  );
+  await pool.query(
+    `INSERT INTO import_skipped_files (user_id, fingerprint, reason, name, size)
+     SELECT DISTINCT ON (source_quick_hash) $1::uuid, source_quick_hash, 'no_animal', regexp_replace(ref, '^.*[/\\\\]', ''), file_size
+       FROM originals WHERE user_id = $1 AND capture_id = ANY($2::uuid[]) AND source_quick_hash IS NOT NULL
+     ON CONFLICT (user_id, fingerprint) DO UPDATE SET reason = EXCLUDED.reason`,
+    [userId, captureIds],
+  );
+}
+
 export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
@@ -437,6 +455,11 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
           {
             captureIds: Type.Array(Uuid(), { minItems: 1, maxItems: MAX_BATCH_TRASH }),
             deleteRaw: Type.Optional(Type.Boolean()),
+            notWildlife: Type.Optional(
+              Type.Boolean({
+                description: "Not wildlife: their files are also left out of later imports and library scans",
+              }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -450,10 +473,11 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => {
-      const { captureIds, deleteRaw } = request.body;
+      const { captureIds, deleteRaw, notWildlife } = request.body;
       const userId = request.user!.id;
       const unique = [...new Set(captureIds)];
       const { deleted, trashedIds } = await trashCaptures(userId, unique, !!deleteRaw);
+      if (notWildlife) await rememberNotWildlife(userId, trashedIds);
       return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds };
     },
   );

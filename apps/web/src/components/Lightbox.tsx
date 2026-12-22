@@ -347,7 +347,7 @@ export default function Lightbox({
   const [adjustingTime, setAdjustingTime] = useState<LightboxSlide | null>(null);
   const dateScope = useBurstScope("date", adjustingTime?.burstEdits ? adjustingTime.captureId : null);
   const deleting = useRef<LightboxSlide | null>(null);
-  const { deletePhoto } = useDeleteCaptures({
+  const { deletePhoto, notWildlifePhoto } = useDeleteCaptures({
     select: NO_SELECTION,
     onDeleted: () => deleting.current?.onDeleted?.(),
     reload: () => deleting.current?.onChanged?.(),
@@ -1139,6 +1139,14 @@ export default function Lightbox({
             onTagsChange={() => {}}
             onReassign={(species) =>
               correcting.onReassign!(species, speciesScope.ids[0] ? speciesScope.ids : undefined)
+            }
+            onNotWildlife={
+              correcting.onDeleted && correcting.captureId
+                ? () => {
+                    deleting.current = correcting;
+                    void notWildlifePhoto(correcting.captureId!);
+                  }
+                : undefined
             }
             scope={speciesScope.control}
             onClose={() => setCorrecting(null)}

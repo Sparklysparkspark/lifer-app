@@ -436,6 +436,7 @@
       "title": "Correct the ID",
       "description": "Moves this photo to the species it really shows."
     },
+    "notWildlife": "Not wildlife",
     "tagSpecies": {
       "title": "Also features another species",
       "description": "Keeps this photo here and also lists it under the other species."
@@ -1191,6 +1192,7 @@
       "reassignFailed": "Couldn't reassign this photo",
       "reassignSomeFailed": "{failed, number} of {count, plural, one {# photo} other {# photos}} couldn't be reassigned",
       "trashed": "{count, plural, one {Moved to Trash} other {Moved # to Trash}}",
+      "markedNotWildlife": "{count, plural, one {Moved to Trash as not wildlife} other {Moved # to Trash as not wildlife}}",
       "regionFailed": "Couldn't set the region",
       "regionUndoFailed": "Couldn't put the old regions back"
     }

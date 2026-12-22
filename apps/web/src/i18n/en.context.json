@@ -129,6 +129,7 @@
     "reassign": {
       "title": "Dialog title: the photo was identified as the wrong species; pick the right one."
     },
+    "notWildlife": "Button in Correct the ID: the photo shows no wild animal (a car, a pet, a person). Moves it to Trash and keeps later imports from bringing it back.",
     "tagSpecies": {
       "title": "Dialog title: the photo also shows a second species; pick it."
     },
@@ -484,7 +485,8 @@
       "downloadsFailed": "{failed} originals of {count} couldn't be downloaded.",
       "reassignSomeFailed": "{failed} photos of {count} couldn't be moved to another species.",
       "movedMany": "{species} is a species name.",
-      "trashed": "Toast after deleting. Trash is the app's bin for deleted items (its own page); one item reads without a number."
+      "trashed": "Toast after deleting. Trash is the app's bin for deleted items (its own page); one item reads without a number.",
+      "markedNotWildlife": "Toast after Not wildlife in Correct the ID: the photos went to Trash and later imports leave their files out."
     }
   },
   "guide": {

@@ -77,6 +77,27 @@ describe("useDeleteCaptures", () => {
     expect(toast.show.mock.calls[0][0]).toBe("Moved to Trash");
   });
 
+  it("moves photos marked not wildlife to Trash, asking the server to leave their files out", async () => {
+    const { result, select, onDeleted } = setup();
+    await act(() => result.current.notWildlifeSelected());
+    expect(post).toHaveBeenCalledWith("/captures/batch-delete", {
+      captureIds: ["a", "b"],
+      deleteRaw: false,
+      notWildlife: true,
+    });
+    expect(select.exit).toHaveBeenCalled();
+    expect(onDeleted).toHaveBeenCalledWith(["a", "b"]);
+    expect(toast.show.mock.calls[0][0]).toBe("Moved 2 to Trash as not wildlife");
+
+    await act(() => result.current.notWildlifePhoto("c"));
+    expect(post).toHaveBeenLastCalledWith("/captures/batch-delete", {
+      captureIds: ["c"],
+      deleteRaw: false,
+      notWildlife: true,
+    });
+    expect(toast.show.mock.calls[1][0]).toBe("Moved to Trash as not wildlife");
+  });
+
   it("says so on failure and changes nothing", async () => {
     post.mockRejectedValueOnce(new TypeError("x is not a function"));
     const { result, select, onDeleted } = setup();

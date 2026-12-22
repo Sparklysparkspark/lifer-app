@@ -442,6 +442,7 @@ export default function SpeciesPhotoGrid({
           }}
           onClose={() => setEditing(null)}
           onReassign={(species) => void edits.reassignSpecies(editing.captureId, species)}
+          onNotWildlife={() => void edits.notWildlifePhoto(editing.captureId)}
           onTagSpecies={(speciesId) => void edits.tagSpecies(editing.captureId, speciesId)}
           tagOptions={edits.tagOptions}
           onTagsChange={(tags) => void tagCapture(editing.captureId, tags)}

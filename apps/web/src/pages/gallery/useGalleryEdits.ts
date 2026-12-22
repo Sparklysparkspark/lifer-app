@@ -312,7 +312,7 @@ export function useGalleryEdits({
     }
   }
 
-  const { deletePhoto, deleteSelected } = useDeleteCaptures({
+  const { deletePhoto, deleteSelected, notWildlifePhoto, notWildlifeSelected } = useDeleteCaptures({
     select,
     exitSelectMode,
     onDeleted: (captureIds) => {
@@ -484,6 +484,8 @@ export function useGalleryEdits({
     reload: () => loadRef.current({ keepLoaded: true }),
     deletePhoto,
     deleteSelected,
+    notWildlifePhoto,
+    notWildlifeSelected,
     addingToTargetAlbum,
     addSelectedToTargetAlbum,
     bulk: {

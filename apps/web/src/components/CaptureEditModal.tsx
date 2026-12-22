@@ -30,6 +30,7 @@ export default function CaptureEditModal({
   capture,
   onClose,
   onReassign,
+  onNotWildlife,
   onTagSpecies,
   tagOptions,
   onTagsChange,
@@ -44,6 +45,8 @@ export default function CaptureEditModal({
   onTagsChange: (tags: string[]) => void;
   onClose: () => void;
   onReassign: (species: SpeciesResult) => void;
+  /** Correct the ID's way out when the photo shows no wildlife at all. */
+  onNotWildlife?: () => void;
   onTagSpecies?: (speciesId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -68,6 +71,20 @@ export default function CaptureEditModal({
       open
       onClose={onClose}
       title={reassign ? t("captureEdit.reassign.title") : t("captureEdit.tagSpecies.title")}
+      footerStart={
+        reassign &&
+        onNotWildlife && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              onNotWildlife();
+              onClose();
+            }}
+          >
+            {t("captureEdit.notWildlife")}
+          </Button>
+        )
+      }
       footer={
         <Button variant="secondary" onClick={onClose}>
           {t("common.cancel")}

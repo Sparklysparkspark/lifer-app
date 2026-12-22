@@ -29,6 +29,12 @@ export function CaptureSelectBar({
   const { t } = useTranslation();
   const actions: BarAction[] = [
     { key: "hide", label: t("species.selection.hide"), onClick: () => void edits.hideSelected() },
+    {
+      key: "notWildlife",
+      label: t("captureEdit.notWildlife"),
+      onClick: () => void edits.notWildlifeSelected(),
+      menuOnly: true,
+    },
     ...deleteBarActions(t, selectedHaveRaw, edits.deleteSelected),
   ];
   return (

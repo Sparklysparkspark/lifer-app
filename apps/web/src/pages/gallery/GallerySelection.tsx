@@ -215,6 +215,17 @@ export function GallerySelectBar({
           open
           onClose={close}
           title={t("gallery.select.correctIdTitle", { count })}
+          footerStart={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                close();
+                void edits.notWildlifeSelected();
+              }}
+            >
+              {t("captureEdit.notWildlife")}
+            </Button>
+          }
           footer={
             <Button variant="secondary" onClick={close}>
               {t("common.cancel")}

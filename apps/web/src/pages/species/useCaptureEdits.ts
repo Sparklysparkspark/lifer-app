@@ -245,7 +245,12 @@ export function useCaptureEdits({
     }
   }
 
-  const { deletePhoto, deleteSelected } = useDeleteCaptures({ select, exitSelectMode, onDeleted: load, reload: load });
+  const { deletePhoto, deleteSelected, notWildlifePhoto, notWildlifeSelected } = useDeleteCaptures({
+    select,
+    exitSelectMode,
+    onDeleted: load,
+    reload: load,
+  });
 
   return {
     tagOptions,
@@ -265,6 +270,8 @@ export function useCaptureEdits({
     addBulkTags,
     deletePhoto,
     deleteSelected,
+    notWildlifePhoto,
+    notWildlifeSelected,
   };
 }
 

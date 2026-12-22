@@ -754,6 +754,7 @@ export default function GalleryPage() {
           tagOptions={edits.tagOptions}
           onTagsChange={(tags) => void edits.tagCapture(editingItem.captureId, tags)}
           onReassign={(species) => void edits.reassignSpecies(editingItem.captureId, species)}
+          onNotWildlife={() => void edits.notWildlifePhoto(editingItem.captureId)}
           onTagSpecies={(speciesId) => void edits.tagSpecies(editingItem.captureId, speciesId)}
           onClose={() => edits.setEditing(null)}
         />

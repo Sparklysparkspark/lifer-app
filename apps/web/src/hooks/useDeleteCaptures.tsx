@@ -49,8 +49,8 @@ export function useDeleteCaptures({
   // A second click or a held key while a delete is in flight would send it again.
   const busy = useRef(false);
 
-  function showTrashed(count: number, trashedIds: string[]) {
-    toast.show(t("gallery.edits.trashed", { count }), {
+  function showTrashed(count: number, trashedIds: string[], notWildlife: boolean) {
+    toast.show(t(notWildlife ? "gallery.edits.markedNotWildlife" : "gallery.edits.trashed", { count }), {
       tone: "success",
       actions: [
         { label: t("common.view"), onClick: () => navigate("/trash") },
@@ -73,15 +73,20 @@ export function useDeleteCaptures({
     });
   }
 
-  /** `deleteRaw` also deletes each RAW beside an edited original once Trash purges it. */
-  async function trash(captureIds: string[], deleteRaw: boolean, then: () => void) {
+  /** `deleteRaw` also deletes each RAW beside an edited original once Trash purges it. `notWildlife`
+   *  also keeps their files out of later imports and library scans. */
+  async function trash(captureIds: string[], deleteRaw: boolean, then: () => void, notWildlife = false) {
     if (busy.current || captureIds.length === 0) return;
     busy.current = true;
     let deleted = 0;
     const trashedIds: string[] = [];
     try {
       for (let i = 0; i < captureIds.length; i += CHUNK) {
-        const res = await api.post("/captures/batch-delete", { captureIds: captureIds.slice(i, i + CHUNK), deleteRaw });
+        const res = await api.post("/captures/batch-delete", {
+          captureIds: captureIds.slice(i, i + CHUNK),
+          deleteRaw,
+          ...(notWildlife && { notWildlife }),
+        });
         deleted += res.deleted;
         trashedIds.push(...res.trashedIds);
       }
@@ -105,7 +110,7 @@ export function useDeleteCaptures({
     const left = captureIds.filter((id) => gone.has(id));
     onDeleted(left);
     if (left.length < captureIds.length) reload();
-    showTrashed(deleted, trashedIds);
+    showTrashed(deleted, trashedIds, notWildlife);
   }
 
   /** The versions to delete with a photo: all of them, or the user's pick when it has several.
@@ -148,6 +153,23 @@ export function useDeleteCaptures({
     },
     deleteSelected: async (deleteRaw = false) => {
       if (select.selectMode) await trash([...select.selectedIds], deleteRaw, exitSelectMode);
+    },
+    /** Correct the ID's Not wildlife: to Trash, and never imported again. */
+    notWildlifePhoto: async (captureId: string) =>
+      trash(
+        [captureId],
+        false,
+        () =>
+          select.setSelectedIds((prev) =>
+            pruneSelection(
+              prev,
+              [...prev].filter((id) => id !== captureId),
+            ),
+          ),
+        true,
+      ),
+    notWildlifeSelected: async () => {
+      if (select.selectMode) await trash([...select.selectedIds], false, exitSelectMode, true);
     },
   };
 }
