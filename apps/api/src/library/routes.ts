@@ -1081,6 +1081,8 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           return reply.code(502).send({ error: describeError(err) });
         }
       }
+      // Again: a scan may have started during the iNaturalist lookup.
+      if (reimportJob.status.running) return reply.code(409).send({ error: "Wait for the scan to finish" });
       if (like) return { assigned: 0, gone: 0, queued: await importLike(userId, like, speciesId) };
       const { imported, gone } = await importAs(
         userId,

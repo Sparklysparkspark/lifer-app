@@ -513,12 +513,18 @@ async function filesLike(userId: string, id: string): Promise<{ id: string; cont
 /** Imports every photo like `like` in its folder as the species, in the background: a folder can
  *  hold thousands. They leave the list at once. Answers how many. */
 export async function importLike(userId: string, like: string, speciesId: string): Promise<number> {
-  const ids = (await filesLike(userId, like)).map((f) => f.id);
-  if (ids.length > 0)
-    void importAs(userId, ids, speciesId).catch((err: unknown) =>
-      log.warn({ err }, "[set-aside] Couldn't import photos like this one"),
-    );
-  return ids.length;
+  // Held from the lookup on, so no scan starts before importAs takes over.
+  importRuns++;
+  try {
+    const ids = (await filesLike(userId, like)).map((f) => f.id);
+    if (ids.length > 0)
+      void importAs(userId, ids, speciesId).catch((err: unknown) =>
+        log.warn({ err }, "[set-aside] Couldn't import photos like this one"),
+      );
+    return ids.length;
+  } finally {
+    importRuns--;
+  }
 }
 
 /** Ignores every photo like `like` in its folder. Answers their content hashes. */
@@ -953,6 +959,9 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(409).send({ error: "Wait for the import to finish" });
       const species = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [speciesId]);
       if (species.rows.length === 0) return reply.code(404).send({ error: "That species isn't in Lifer" });
+      // Again: a scan may have started during the lookup.
+      if (runningJobNames.has("library-reimport"))
+        return reply.code(409).send({ error: "Wait for the import to finish" });
       if (like) return { imported: 0, gone: 0, queued: await importLike(request.user!.id, like, speciesId) };
       return importAs(request.user!.id, ids!, speciesId);
     },

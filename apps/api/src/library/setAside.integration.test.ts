@@ -331,5 +331,10 @@ describe.skipIf(!url)("set-aside photos", () => {
       await db.query<{ id: string }>(`SELECT id FROM set_aside_files WHERE path LIKE $1`, [`${root}/%`])
     ).rows.map((r) => r.id);
     expect(await setAside.importAs(USER, ids, GAMMA)).toEqual({ imported: 1, gone: 0 });
+    // Scans wait from the moment All like this starts looking for the photos, not only once they import.
+    const looking = setAside.importLike(USER, "eeeeeeee-0000-4000-8000-0000000002ff", GAMMA);
+    expect(setAside.setAsideImporting()).toBe(true);
+    expect(await looking).toBe(0);
+    expect(setAside.setAsideImporting()).toBe(false);
   }, 60_000);
 });
