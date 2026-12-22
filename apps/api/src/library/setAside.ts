@@ -949,19 +949,28 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           WHERE ${matching} AND ($6::text IS NULL OR f.path > $6) ORDER BY path LIMIT ${PAGE} OFFSET $5`,
         [userId, STATUSES[kind], q, inFlight, request.query.offset ?? 0, request.query.after ?? null],
       );
-      const total = await pool.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${matching}`,
-        [userId, STATUSES[kind], q, inFlight],
-      );
+      // Each reads every waiting photo: run together, the page costs the slowest, not the sum.
+      const [total, groups, ignored] = await Promise.all([
+        pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM set_aside_files f WHERE ${matching}`, [
+          userId,
+          STATUSES[kind],
+          q,
+          inFlight,
+        ]),
+        pool.query<{ id: string; n: number; key: string }>(
+          `WITH k AS (SELECT f.id, ${groupKey("f")} AS key FROM set_aside_files f WHERE ${ofKind(kind)} AND f.id <> ALL($4::uuid[]))
+           SELECT a.id, count(*)::int AS n, md5(a.key) AS key FROM k a JOIN k b ON a.key = b.key WHERE a.id = ANY($3) GROUP BY a.id, a.key`,
+          [userId, STATUSES[kind], files.rows.map((f) => f.id), inFlight],
+        ),
+        pool.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${NOT_IN_LIFER} AND ${IGNORED}`,
+          [userId],
+        ),
+      ]);
       const names = [...new Set(files.rows.flatMap((f) => f.scientific_names))];
       const species = await pool.query<{ id: string; scientific_name: string; common_name: string | null }>(
         `SELECT id, scientific_name, common_name FROM species WHERE scientific_name = ANY($1) ORDER BY common_name`,
         [names],
-      );
-      const groups = await pool.query<{ id: string; n: number; key: string }>(
-        `WITH k AS (SELECT f.id, ${groupKey("f")} AS key FROM set_aside_files f WHERE ${ofKind(kind)} AND f.id <> ALL($4::uuid[]))
-         SELECT a.id, count(*)::int AS n, md5(a.key) AS key FROM k a JOIN k b ON a.key = b.key WHERE a.id = ANY($3) GROUP BY a.id, a.key`,
-        [userId, STATUSES[kind], files.rows.map((f) => f.id), inFlight],
       );
       // Which of its tags named those species (a common name, an alias, an old name), for the why.
       const matched = await pool.query<{ id: string; tag: string }>(
@@ -979,12 +988,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           notWildlife: await setAsideCount(userId, "notWildlife"),
           maybeWildlife: await setAsideCount(userId, "maybeWildlife"),
         },
-        ignored: (
-          await pool.query<{ n: number }>(
-            `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${NOT_IN_LIFER} AND ${IGNORED}`,
-            [userId],
-          )
-        ).rows[0].n,
+        ignored: ignored.rows[0].n,
         ignoredFolders: (
           await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ignored_library_folders WHERE user_id = $1`, [
             userId,
