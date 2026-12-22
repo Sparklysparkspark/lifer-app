@@ -136,9 +136,10 @@ interface VolumeRow {
 const MOUNTED_VOLUMES_TTL_MS = 3000;
 let mountedVolumesCache: { at: number; list: Promise<MountedVolume[]> } | null = null;
 
-function mountedVolumes(): Promise<MountedVolume[]> {
+// Listings for display can pass a longer maxAgeMs; file writes keep the short default.
+export function mountedVolumes(maxAgeMs = MOUNTED_VOLUMES_TTL_MS): Promise<MountedVolume[]> {
   const now = Date.now();
-  if (!mountedVolumesCache || now - mountedVolumesCache.at > MOUNTED_VOLUMES_TTL_MS) {
+  if (!mountedVolumesCache || now - mountedVolumesCache.at > maxAgeMs) {
     const list = listMountedVolumes();
     mountedVolumesCache = { at: now, list };
     // A failed listing isn't kept: the next caller tries again.

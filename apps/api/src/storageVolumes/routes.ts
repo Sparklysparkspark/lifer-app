@@ -7,8 +7,8 @@ import { pool, withTransaction } from "@lifer/core/db.js";
 import { IdParams, Ok, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { requireAuth } from "../auth/session.js";
 import { desktopOnly } from "../settings/requireDesktopMode.js";
-import { listMountedVolumes, mountPathFor, getVolumeId, isSameVolumeAsDataDir } from "./volumeIdentity.js";
-import { isReadableDir, registerDrive } from "./resolve.js";
+import { mountPathFor, getVolumeId, isSameVolumeAsDataDir } from "./volumeIdentity.js";
+import { isReadableDir, mountedVolumes, registerDrive } from "./resolve.js";
 import { DATA_DIR } from "@lifer/core/config.js";
 import { freeSpace } from "@lifer/core/lib/freeSpace.js";
 import { nudgeFilingQueue } from "../uploads/filingQueue.js";
@@ -20,6 +20,10 @@ import { revealFile } from "../originals/browse.js";
 // A label must have something besides spaces, since it's trimmed before saving.
 const Label = Type.String({ pattern: "\\S" });
 const driveNotFound = notFoundOnInvalidId("Drive not found");
+// Collection lists drives on every visit, and each probe shells out once per drive.
+const LISTING_PROBE_MAX_AGE_MS = 30_000;
+// Any write to storage_volumes invalidates Collection's cache, so last seen moves in coarse steps.
+const LAST_SEEN_STEP_MS = 60 * 60 * 1000;
 
 export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -46,7 +50,7 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
       );
 
       // Drive detection shells out, so only when there's a drive to check.
-      const mounted = rows.rows.some((r) => r.kind === "drive") ? await listMountedVolumes() : [];
+      const mounted = rows.rows.some((r) => r.kind === "drive") ? await mountedVolumes(LISTING_PROBE_MAX_AGE_MS) : [];
       const results = [];
       for (const row of rows.rows) {
         if (row.kind === "root") {
@@ -73,7 +77,7 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
             `UPDATE storage_volumes SET last_known_mount_path = $1, last_seen_at = now() WHERE id = $2`,
             [match!.mountPath, row.id],
           );
-        } else if (connected) {
+        } else if (connected && Date.now() - new Date(row.last_seen_at).getTime() > LAST_SEEN_STEP_MS) {
           await pool.query(`UPDATE storage_volumes SET last_seen_at = now() WHERE id = $1`, [row.id]);
         }
         results.push({

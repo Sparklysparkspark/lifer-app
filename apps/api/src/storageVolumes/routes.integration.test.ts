@@ -74,6 +74,30 @@ describe.skipIf(!url)("desktop-only storage and migration routes", () => {
     rmSync(dataDir, { recursive: true, force: true });
   });
 
+  it("lists a connected drive without invalidating Collection's cache", async () => {
+    const { listMountedVolumes } = await import("./volumeIdentity.js");
+    const [mounted] = await listMountedVolumes();
+    if (!mounted) return;
+    const { user_id } = (await db.query(`SELECT user_id FROM storage_volumes WHERE id = $1`, [volumeId])).rows[0];
+    const connectedId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO storage_volumes (user_id, label, platform_volume_id, last_known_mount_path)
+         VALUES ($1, 'Connected drive', $2, $3) ON CONFLICT DO NOTHING RETURNING id`,
+        [user_id, mounted.platformVolumeId, mounted.mountPath],
+      )
+    ).rows[0]?.id;
+    if (!connectedId) return;
+    const version = async () => (await db.query(`SELECT last_value::text AS v FROM collection_data_version`)).rows[0].v;
+    try {
+      const before = await version();
+      const res = await app.inject({ method: "GET", url: "/api/storage-volumes", headers: DESKTOP_HEADERS });
+      expect(res.json().volumes.find((v: { id: string }) => v.id === connectedId)?.connected).toBe(true);
+      expect(await version()).toBe(before);
+    } finally {
+      await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [connectedId]);
+    }
+  });
+
   it("renames a drive, trimming the label", async () => {
     const res = await call("PUT", `/api/storage-volumes/${volumeId}`, { label: "  Card 2  " });
     expect([res.statusCode, res.json()]).toEqual([200, { ok: true }]);
