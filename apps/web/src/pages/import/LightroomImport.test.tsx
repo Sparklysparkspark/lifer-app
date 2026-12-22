@@ -170,6 +170,53 @@ describe("LightroomImport", () => {
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   });
 
+  it("reads again on Undo once the read that was running at the save has finished", async () => {
+    mode("desktop");
+    polls.preview = previewOf({});
+    const pond = { folders: ["/photos/"], subfolders: true, collections: [] };
+    post.mockImplementation((url: string, body: { path?: string }) =>
+      url === "/lightroom/tree"
+        ? Promise.resolve({
+            folders: [{ path: "/photos/", parent: null, name: "photos", count: 3, total: 3 }],
+            collections: [],
+            smartCollections: 0,
+            scope: body.path === "/c/Cat.lrcat" ? pond : null,
+          })
+        : url === "/lightroom/scope"
+          ? Promise.resolve({ unignored: [], ignored: [] })
+          : new Promise(() => {}),
+    );
+    // A fresh element each time, so a rerender reads the new poll status.
+    const view = () => (
+      <MemoryRouter>
+        <ToastProvider>
+          <LightroomImport />
+        </ToastProvider>
+      </MemoryRouter>
+    );
+    const { rerender } = render(view());
+    fireEvent.click(await screen.findByRole("button", { name: "Choose catalogue" }));
+    // The remembered scope, "1 folder", shows once the tree is in.
+    await waitFor(() => expect(screen.queryAllByText("Whole catalogue")).toEqual([]));
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    // A read starts before the save lands: the save waits for it, then reads again.
+    polls.preview = { running: true };
+    rerender(view());
+    polls.start.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByText("Saved the Lightroom folders");
+    expect(polls.start).not.toHaveBeenCalled();
+    polls.onFinish!(previewOf({}));
+    expect(polls.start).toHaveBeenCalledWith("/lightroom/preview", { path: "/c/Cat.lrcat" });
+    // That read is over by the time of Undo: Undo reads again at once.
+    polls.preview = previewOf({});
+    rerender(view());
+    polls.start.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(polls.start).toHaveBeenCalledWith("/lightroom/preview", { path: "/c/Cat.lrcat" }));
+  });
+
   it("reads again after a save made mid-read, and an Undo after another catalogue opened leaves that one be", async () => {
     mode("desktop");
     polls.preview = previewOf({});

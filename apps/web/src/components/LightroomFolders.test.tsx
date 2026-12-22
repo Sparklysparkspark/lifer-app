@@ -20,7 +20,7 @@ const narrow = { folders: ["/photos/2025/"], subfolders: true, collections: [] }
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 
 describe("LightroomFolders", () => {
-  it("Undo puts back the scope, then the ignored folder a chosen one was narrowed out of", async () => {
+  it("Undo puts back the ignored folders a chosen one was narrowed out of, then the scope", async () => {
     get.mockResolvedValue({ path: CATALOG });
     post.mockImplementation((path: string) =>
       Promise.resolve(
@@ -46,13 +46,18 @@ describe("LightroomFolders", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
     expect(toast.show.mock.calls.at(-1)![0]).toBe("Saved the Lightroom folders");
+    // The catalogue's drive is unplugged by the time of Undo: Review's folders still come back.
     post.mockClear();
+    post.mockImplementation((path: string) =>
+      path === "/lightroom/scope" ? Promise.reject(new Error("unplugged")) : Promise.resolve({ ok: true }),
+    );
     toast.show.mock.calls.at(-1)![1].actions[0].onClick();
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
     expect(post.mock.calls).toEqual([
-      ["/lightroom/scope", { path: CATALOG, scope: narrow, review: false }],
       ["/library/set-aside/folders/unignore", { paths: ["/photos/2024"] }],
       ["/library/set-aside/folders/restore", { rules: [RULE] }],
+      ["/lightroom/scope", { path: CATALOG, scope: narrow, review: false }],
     ]);
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
 });

@@ -13,6 +13,7 @@ import PageHeader from "../../components/PageHeader";
 import Switch from "../../components/Switch";
 import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
+import { useLatest } from "../../hooks/useLatest";
 import { useLightroomScopeSave } from "../../hooks/useLightroomScopeSave";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatList, formatNumber, metaLine } from "../../lib/format";
@@ -202,13 +203,16 @@ export default function LightroomImport() {
   }
 
   // Saved like Review's and Settings' pickers, with Undo; the catalogue is read again either way.
+  // Undo runs long after the render that saved: it reads the read's state now, not then.
+  const latestRead = useLatest(read);
   const saveScope = useLightroomScopeSave((saved, now) => {
     // An Undo after another catalogue was opened changes only the one it was for, on the server.
     if (saved !== shownPath.current) return;
     setScope(now);
     setOff(new Set());
-    if (read.status?.running || read.starting) rereadAfter.current = true;
-    else void read.start("/lightroom/preview", { path: saved });
+    const current = latestRead.current;
+    if (current.status?.running || current.starting) rereadAfter.current = true;
+    else void current.start("/lightroom/preview", { path: saved });
   });
 
   async function changeScope(next: Scope) {

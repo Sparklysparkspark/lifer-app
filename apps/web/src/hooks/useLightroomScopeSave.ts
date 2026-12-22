@@ -17,9 +17,10 @@ export function useLightroomScopeSave(onChanged?: (path: string, scope: Scope) =
       onChanged?.(path, scope);
       const undo = async () => {
         try {
-          await api.post("/lightroom/scope", { path, scope: before, review: false });
+          // Review's folders first: they don't need the catalogue, which may be on a drive unplugged since.
           if (ignored.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: ignored });
           if (unignored.length > 0) await api.post("/library/set-aside/folders/restore", { rules: unignored });
+          await api.post("/lightroom/scope", { path, scope: before, review: false });
           onChanged?.(path, before);
         } catch (err) {
           toast.error(errorMessage(err, t("lightroom.folders.failed")));
