@@ -71,6 +71,8 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
     expect(await names(["American Crow", "CROW"])).toEqual(["Corvus brachyrhynchos"]);
     // A one-word name doesn't swallow a code spelled the same: both stay, as a clash.
     expect(await names(["PUMA"])).toEqual(["Progne subis", "Puma concolor"]);
+    // Two pets in one photo keep both, though only Cat is a catalog alias.
+    expect(await names(["Dog", "Cat"])).toEqual(["Canis familiaris", "Felis catus"]);
   });
 
   it("keeps a code for another species beside a name", async () => {

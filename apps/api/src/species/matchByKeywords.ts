@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { groupByScientificName, type KeywordMatchedSpecies } from "@lifer/shared";
-import { PET_KEYWORD_NAMES } from "@lifer/core/species/pets.js";
+import { PET_KEYWORD_NAMES, PET_SCIENTIFIC_NAMES } from "@lifer/core/species/pets.js";
 
 export { groupByScientificName, type KeywordMatchedSpecies };
 
@@ -65,7 +65,9 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
     (r) => r.names_hit.length === 0 && r.codes_hit.some((c) => !nameWords.has(c.toLowerCase())),
   );
   const found = [...(scientific.length > 0 ? scientific : named), ...coded];
-  const rows = found.length > 0 ? found : res.rows.filter((r) => r.by_pet);
+  // Pet words give way only to a wild species ("Gray Wolf, Dogs"), not to another pet ("Dog, Cat").
+  const wild = found.some((r) => !PET_SCIENTIFIC_NAMES.includes(r.scientific_name));
+  const rows = wild ? found : [...found, ...res.rows.filter((r) => r.by_pet && !found.some((f) => f.id === r.id))];
   return rows.map(({ id, scientific_name, common_name, taxon_class, family }) => ({
     id,
     scientific_name,
