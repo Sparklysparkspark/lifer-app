@@ -20,13 +20,15 @@ interface NameMatchRow {
   common_name: string | null;
   taxon_class: string | null;
   family: string | null;
+  matched: string;
   matched_len: number;
 }
 
 // Best-effort species identification from a file's name and folder name, for files with no
 // keyword tags. Deliberately conservative, since a wrong match silently misfiles a photo:
 //   1. A standalone token that is an exact ABA or eBird code, in the code's own case: "CROW" is
-//      Crested Owl, "Crow" and "crow" are words.
+//      Crested Owl, "Crow" and "crow" are words. A token that is a word of a name that also
+//      matched isn't a code, so "AMERICAN_CROW" is American Crow.
 //   2. A common name, alias or scientific name as a whole word or phrase. Only the longest
 //      matching name wins, so "Robin" never beats "American Robin".
 export async function matchSpeciesFromFilename(pool: Pool, rawText: string): Promise<KeywordMatchedSpecies[]> {
@@ -37,36 +39,40 @@ export async function matchSpeciesFromFilename(pool: Pool, rawText: string): Pro
   for (const [name, catalogName] of Object.entries(PET_FILENAME_NAMES))
     padded = padded.replaceAll(` ${name} `, ` ${catalogName.toLowerCase()} `);
 
-  const codeMatches = await pool.query<KeywordMatchedSpecies>(
-    `SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family
-     FROM species s
-     WHERE s.aba_code = ANY($1) OR s.ebird_code = ANY($1)
-        OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = ANY($1))`,
-    [tokens],
-  );
-  if (codeMatches.rows.length > 0) return codeMatches.rows;
-
   const [commonRes, sciRes, aliasRes] = await Promise.all([
     pool.query<NameMatchRow>(
-      `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, length(s.common_name) AS matched_len
+      `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, s.common_name AS matched, length(s.common_name) AS matched_len
        FROM species s
        WHERE s.common_name IS NOT NULL AND position((' ' || lower(s.common_name) || ' ') IN $1) > 0`,
       [padded],
     ),
     pool.query<NameMatchRow>(
-      `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, length(s.scientific_name) AS matched_len
+      `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, s.scientific_name AS matched, length(s.scientific_name) AS matched_len
        FROM species s
        WHERE position((' ' || lower(s.scientific_name) || ' ') IN $1) > 0`,
       [padded],
     ),
     pool.query<NameMatchRow>(
-      `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, length(a) AS matched_len
+      `SELECT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family, a AS matched, length(a) AS matched_len
        FROM species s, unnest(s.common_name_aliases) a
        WHERE NOT ${CODE_ALIAS_SQL} AND position((' ' || lower(a) || ' ') IN $1) > 0`,
       [padded],
     ),
   ]);
   const allMatches = [...commonRes.rows, ...sciRes.rows, ...aliasRes.rows];
+
+  const nameWords = new Set(allMatches.flatMap((r) => r.matched.toLowerCase().split(" ")));
+  const codeTokens = tokens.filter((t) => !nameWords.has(t.toLowerCase()));
+  if (codeTokens.length > 0) {
+    const codeMatches = await pool.query<KeywordMatchedSpecies>(
+      `SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family
+       FROM species s
+       WHERE s.aba_code = ANY($1) OR s.ebird_code = ANY($1)
+          OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = ANY($1))`,
+      [codeTokens],
+    );
+    if (codeMatches.rows.length > 0) return codeMatches.rows;
+  }
   if (allMatches.length === 0) return [];
 
   // One row per species with its longest matching name, then only the species whose match is

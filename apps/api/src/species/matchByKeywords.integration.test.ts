@@ -91,6 +91,9 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
       expect(await fromName("IMG_0412 American Crow")).toEqual(["Corvus brachyrhynchos"]);
       expect(await fromName("crow_01 Crow")).toEqual([]);
       expect(await fromName("CROW_2024-05-01")).toEqual(["Lophostrix cristata"]);
+      // An all-caps name is still a name: CROW here is a word of American Crow, not a code.
+      expect(await fromName("AMERICAN_CROW_0001")).toEqual(["Corvus brachyrhynchos"]);
+      expect(await fromName("AMCR_0001")).toEqual(["Corvus brachyrhynchos"]);
     });
 
     it("leaves a dog in a folder named for a person or place alone", async () => {
