@@ -90,8 +90,8 @@ export default function ProgressiveImg({
     };
   }, []);
 
-  // A new photo (or the tile coming near) starts over from its thumbnail.
-  const sourceKey = `${thumbSrc}|${fullSrc}|${near}`;
+  // A new photo starts over from its thumbnail. Not scrolling in and out: a failed one stays failed.
+  const sourceKey = `${thumbSrc}|${fullSrc}`;
   const [shownKey, setShownKey] = useState(sourceKey);
   if (shownKey !== sourceKey) {
     setShownKey(sourceKey);

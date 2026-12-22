@@ -59,6 +59,22 @@ describe("ProgressiveImg", () => {
     expect(img().getAttribute("src")).toBe("/p/3/thumb");
   });
 
+  it("keeps a photo that failed as the placeholder when it scrolls out and back", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("IntersectionObserver", ScrollObserver);
+    render(<ProgressiveImg thumbSrc="/p/5/thumb" fullSrc="/p/5/display" alt="Rail" />);
+    report(true);
+    for (let i = 0; i < 3; i++) {
+      fireEvent.error(screen.getByAltText("Rail"));
+      act(() => void vi.runAllTimers());
+    }
+    expect(screen.queryByAltText("Rail")).toBeNull();
+    report(false);
+    report(true);
+    expect(screen.queryByAltText("Rail")).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("loads from the desktop app's previews, and from the server if they fail", async () => {
     const id = "0a1b2c3d-0000-4000-8000-00000000abcd";
     const user = "eeeeeeee-0000-4000-8000-000000000001";
