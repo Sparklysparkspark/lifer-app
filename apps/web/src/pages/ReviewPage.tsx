@@ -215,15 +215,6 @@ export default function ReviewPage() {
   // Each decision moves on at once and is sent once its Undo has passed, or the page is left,
   // closed or reloaded (keepalive, so the request outlives the page).
   const pending = useRef(new Map<string, (opts?: RequestInit) => Promise<unknown>>());
-  useEffect(() => {
-    const all = pending.current;
-    const leave = () => all.forEach((send) => void send({ keepalive: true }));
-    window.addEventListener("pagehide", leave);
-    return () => {
-      window.removeEventListener("pagehide", leave);
-      all.forEach((send) => void send());
-    };
-  }, []);
   // All like this decisions: sent after the single ones, which the server must see first, or a photo
   // decided alone could be taken into a group sent at the same time.
   const sendLast = useRef(new Set<string>());
@@ -232,6 +223,16 @@ export default function ReviewPage() {
     await Promise.all(first.map(([, send]) => send()));
     return Promise.all([...pending.current.values()].map((send) => send()));
   }, []);
+  useEffect(() => {
+    const all = pending.current;
+    // shortcut: a closing tab can't wait, so one closed within Undo sends singles and groups at once.
+    const leave = () => all.forEach((send) => void send({ keepalive: true }));
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      void flushPending();
+    };
+  }, [flushPending]);
   const decide = useCallback(
     (
       key: string,
