@@ -14,6 +14,7 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "ffffffff-0000-4000-8000-000000000a11";
 const DOG = "ffffffff-0000-4000-8000-000000000a20";
 const OWL = "ffffffff-0000-4000-8000-000000000a21";
+const CAT = "ffffffff-0000-4000-8000-000000000a22";
 const SHEPHERD = "ffffffff-0000-4000-8000-000000000a30";
 const UNREAD = "ffffffff-0000-4000-8000-000000000a31";
 
@@ -41,7 +42,7 @@ describe.skipIf(!url)("breed routes", () => {
   const cleanup = async () => {
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
-    await db.query(`DELETE FROM species WHERE id = ANY($1::uuid[])`, [[DOG, OWL]]);
+    await db.query(`DELETE FROM species WHERE id = ANY($1::uuid[])`, [[DOG, OWL, CAT]]);
   };
 
   beforeAll(async () => {
@@ -51,8 +52,9 @@ describe.skipIf(!url)("breed routes", () => {
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES
          ($1, -9201, 'Canis familiaris', 'Domestic Dog', 'mammalia'),
-         ($2, -9202, 'Lophostrix cristata', 'Crested Owl', 'aves')`,
-      [DOG, OWL],
+         ($2, -9202, 'Lophostrix cristata', 'Crested Owl', 'aves'),
+         ($3, -9203, 'Felis catus', 'Domestic Cat', 'mammalia')`,
+      [DOG, OWL, CAT],
     );
     await db.query(
       `INSERT INTO captures_all (id, user_id, species_id, fingerprint) VALUES
@@ -114,13 +116,28 @@ describe.skipIf(!url)("breed routes", () => {
 
   it("treats a cat breed left on a photo now filed as a dog as unset", async () => {
     await db.query(
-      `INSERT INTO capture_breeds (capture_id, breed) VALUES ($1, 'Abyssinian')
-       ON CONFLICT (capture_id) DO UPDATE SET breed = EXCLUDED.breed`,
+      `INSERT INTO capture_breeds (capture_id, kind, breed) VALUES ($1, 'cat', 'Abyssinian')
+       ON CONFLICT (capture_id, kind) DO UPDATE SET breed = EXCLUDED.breed`,
       [UNREAD],
     );
     expect((await list()).photos).toEqual(
       expect.arrayContaining([{ captureId: UNREAD, breed: null, suggested: false }]),
     );
+  });
+
+  it("keeps a dog breed and a cat breed apart on a photo filed as a dog and tagged as a cat", async () => {
+    await db.query(`INSERT INTO capture_species (capture_id, species_id) VALUES ($1, $2)`, [SHEPHERD, CAT]);
+    await app.inject({ method: "PUT", url: `/api/species/${CAT}/breeds`, payload: { enabled: true } });
+    const breedOn = async (species: string) =>
+      (await app.inject({ url: `/api/species/${species}/breeds` }))
+        .json()
+        .photos.find((p: { captureId: string }) => p.captureId === SHEPHERD);
+    expect((await setBreed("Beagle")).statusCode).toBe(200);
+    expect((await setBreed("Siamese", CAT)).statusCode).toBe(200);
+    expect(await breedOn(DOG)).toMatchObject({ breed: "Beagle", suggested: false });
+    expect(await breedOn(CAT)).toMatchObject({ breed: "Siamese", suggested: false });
+    expect((await setBreed(null, CAT)).statusCode).toBe(200);
+    expect(await breedOn(DOG)).toMatchObject({ breed: "Beagle", suggested: false });
   });
 
   it("never touches a species without breeds, or the species list", async () => {

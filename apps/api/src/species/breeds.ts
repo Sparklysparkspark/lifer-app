@@ -99,14 +99,14 @@ export async function breedRoutes(fastify: FastifyInstance): Promise<void> {
       const rows = await pool.query<{ id: string; breed: string | null }>(
         `SELECT c.id, cb.breed
            FROM captures c
-           LEFT JOIN capture_breeds cb ON cb.capture_id = c.id
+           LEFT JOIN capture_breeds cb ON cb.capture_id = c.id AND cb.kind = $3
           WHERE c.user_id = $1
             AND c.id IN (SELECT x.id FROM captures x WHERE x.user_id = $1 AND x.species_id = $2
                          UNION SELECT cs.capture_id FROM capture_species cs WHERE cs.species_id = $2)`,
-        [userId, request.params.id],
+        [userId, request.params.id, kind],
       );
       const names = breedsOf(kind);
-      // A breed set while the photo was the other kind (a dog breed on a photo now a cat) is unset here.
+      // A breed no longer on the list counts as unset.
       const known = new Set<string>([...names, MIXED_BREED]);
       const breedOf = (b: string | null) => (b && known.has(b) ? b : null);
       const keyOf = (id: string) => `${id}:${kind}:${EMBEDDING_MODEL_VERSION}`;
@@ -189,16 +189,17 @@ export async function breedRoutes(fastify: FastifyInstance): Promise<void> {
       const mine = `SELECT c.id FROM captures c WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])
                       AND (c.species_id = $3 OR EXISTS (SELECT 1 FROM capture_species cs WHERE cs.capture_id = c.id AND cs.species_id = $3))`;
       if (breed === null) {
-        await pool.query(`DELETE FROM capture_breeds WHERE capture_id IN (${mine})`, [
+        await pool.query(`DELETE FROM capture_breeds WHERE kind = $4 AND capture_id IN (${mine})`, [
           userId,
           captureIds,
           request.params.id,
+          kind,
         ]);
       } else {
         await pool.query(
-          `INSERT INTO capture_breeds (capture_id, breed) SELECT id, $4 FROM (${mine}) m
-           ON CONFLICT (capture_id) DO UPDATE SET breed = EXCLUDED.breed, updated_at = now()`,
-          [userId, captureIds, request.params.id, breed],
+          `INSERT INTO capture_breeds (capture_id, kind, breed) SELECT id, $5, $4 FROM (${mine}) m
+           ON CONFLICT (capture_id, kind) DO UPDATE SET breed = EXCLUDED.breed, updated_at = now()`,
+          [userId, captureIds, request.params.id, breed, kind],
         );
       }
       return { ok: true };
