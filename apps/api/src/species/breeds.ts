@@ -121,7 +121,11 @@ export async function breedRoutes(fastify: FastifyInstance): Promise<void> {
           values: [unguessed, EMBEDDING_MODEL_VERSION],
           types: realArrayTypes,
         });
-        for (const v of vectors.rows) remember(keyOf(v.id), suggestBreed(v.embedding, prompts, names));
+        // In chunks, so a cold load of thousands of photos never blocks the server.
+        for (const [i, v] of vectors.rows.entries()) {
+          if (i > 0 && i % 250 === 0) await new Promise(setImmediate);
+          remember(keyOf(v.id), suggestBreed(v.embedding, prompts, names));
+        }
       }
       const photos = rows.rows.map((r) => {
         const breed = breedOf(r.breed);
