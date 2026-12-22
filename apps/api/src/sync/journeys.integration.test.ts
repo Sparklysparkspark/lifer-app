@@ -16,7 +16,9 @@ vi.mock("./serverLink.js", () => ({
 }));
 
 const url = process.env.TEST_DATABASE_URL;
-const NAMES = { server: "lifer_test_sync_server", laptop: "lifer_test_sync_a", desktop: "lifer_test_sync_b" };
+// Named after the test database, so a checkout with its own test database gets its own copies.
+const base = url ? new URL(url).pathname.slice(1) : "lifer_test";
+const NAMES = { server: `${base}_sync_server`, laptop: `${base}_sync_a`, desktop: `${base}_sync_b` };
 const urlFor = (db: string) => {
   const u = new URL(url!);
   u.pathname = `/${db}`;
