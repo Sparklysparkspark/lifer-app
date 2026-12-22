@@ -42,7 +42,7 @@ import { VideoCoverFramerHost } from "./components/VideoCoverFramer";
 // Every page but the collection (where the app opens) and login loads on first visit, so opening
 // Lifer doesn't wait for the code of 20 pages you may never open this session.
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
-const SpeciesDetailPage = lazy(() => import("./pages/SpeciesDetailPage"));
+const SpeciesDetailPage = preloadablePage(() => import("./pages/SpeciesDetailPage"));
 const GalleryPage = preloadablePage(() => import("./pages/GalleryPage"));
 const SimilarPhotosPage = lazy(() => import("./pages/SimilarPhotosPage"));
 const StatsPage = preloadablePage(() => import("./pages/StatsPage"));
@@ -68,7 +68,7 @@ const TrashedPhotosPage = lazy(() => import("./pages/TrashedPhotosPage"));
 const PluginPage = lazy(() => import("./pages/PluginPage"));
 const PluginOfferPage = preloadablePage(() => import("./pages/PluginOfferPage"));
 const GuidePage = lazy(() => import("./pages/GuidePage"));
-const ReviewPage = lazy(() => import("./pages/ReviewPage"));
+const ReviewPage = preloadablePage(() => import("./pages/ReviewPage"));
 const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 
@@ -79,6 +79,8 @@ function usePreloadPages() {
   useEffect(() => {
     const timer = setTimeout(() => {
       const pages = [
+        SpeciesDetailPage.preload,
+        ReviewPage.preload,
         GalleryPage.preload,
         () => import("./components/PhotoMap"),
         CollectionsPage.preload,
