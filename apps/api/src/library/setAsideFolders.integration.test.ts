@@ -212,5 +212,9 @@ describe.skipIf(!url)("ignored folders", () => {
     while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
     expect(await rowFor(at("Misc", "chosen.jpg"))).toBe(1);
     expect(await rowFor(at("Misc", "Sub", "deep.jpg"))).toBe(0);
+    // Review lists it; the chosen folder's sibling stays ignored in the parent's place.
+    const shown = await waiting();
+    expect(shown).toContain(at("Misc", "chosen.jpg"));
+    expect(shown).not.toContain(at("Misc copy", "c.jpg"));
   }, 60_000);
 });

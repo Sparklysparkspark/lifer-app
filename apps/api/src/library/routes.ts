@@ -49,6 +49,7 @@ import { markImportedByKey } from "../uploads/captureRows.js";
 import {
   ImportReply,
   LikeId,
+  chooseFolder,
   currentVersions,
   ignoreLike,
   importAs,
@@ -284,6 +285,8 @@ async function runReimportJob(
     });
     const entries = walkDirs.map((dir) => entry(dir, false));
     if (foreign) job.folders.push(...entries, ...goneAlready.map((dir) => entry(dir, true)));
+    // Choosing a folder wins: Review lists its photos even if a folder holding it was ignored.
+    if (chosen) for (const dir of walkDirs) await chooseFolder(userId, dir);
     const ignored = await ignoredFolderTest(userId, volumeContext);
     for (const [i, dir] of walkDirs.entries()) {
       const folder = entries[i];

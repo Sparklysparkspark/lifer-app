@@ -2,7 +2,7 @@
 // set_aside_files so they're tried again, in the background, once the matching rules
 // (MATCHER_VERSION) or the catalog change, and listed in Settings > Library for the user to settle.
 // A file on an unplugged drive waits until the drive is back.
-import { existsSync } from "node:fs";
+import { existsSync, type Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -564,22 +564,67 @@ export async function waitingFolders(userId: string): Promise<{ path: string; co
   return res.rows;
 }
 
+// Compared as Lightroom compares folders: either separator, any case, a trailing slash.
+const folderKey = (p: string) => p.replace(/\\/g, "/").replace(/\/?$/, "/").toLowerCase();
+
+/** Choosing a folder wins over an ignore holding it: that rule gives way to rules for the folders
+ *  beside the way down to the chosen one (on disk, and those photos wait in), so only the chosen
+ *  folder comes back. Answers the rules removed, for Undo.
+ *  shortcut: photos straight in a folder between the rule and the chosen one come back too, since a
+ *  folder rule can't leave them out alone; add a no-subfolders rule if anyone minds. */
+export async function chooseFolder(userId: string, root: string): Promise<string[]> {
+  const rules = await pool.query<{ path: string; from_lightroom: boolean }>(
+    `SELECT path, from_lightroom FROM ignored_library_folders WHERE user_id = $1`,
+    [userId],
+  );
+  const chosen = folderKey(root);
+  const holding = rules.rows.filter((r) => chosen.startsWith(folderKey(r.path)));
+  if (holding.length === 0) return [];
+  const inHolding = (k: string) => holding.some((h) => k.startsWith(folderKey(h.path)));
+  const beside = new Set<string>();
+  for (let dir = root; path.dirname(dir) !== dir && inHolding(folderKey(path.dirname(dir))); dir = path.dirname(dir)) {
+    const parent = path.dirname(dir);
+    const entries = await readdir(parent, { withFileTypes: true }).catch((): Dirent[] => []);
+    for (const e of entries)
+      if (e.isDirectory() && e.name !== path.basename(dir)) beside.add(path.join(parent, e.name));
+  }
+  // Unplugged ones too: the folders photos wait in.
+  const waiting = await pool.query<{ path: string }>(
+    `SELECT DISTINCT ${folderSql("path")} AS path FROM set_aside_files WHERE user_id = $1`,
+    [userId],
+  );
+  for (const { path: p } of waiting.rows) {
+    const k = folderKey(p);
+    if (inHolding(k) && !chosen.startsWith(k) && !k.startsWith(chosen)) beside.add(p);
+  }
+  const removed = holding.map((h) => h.path);
+  await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, removed]);
+  if (beside.size > 0)
+    await ignoreFolders(
+      userId,
+      [...beside],
+      holding.every((h) => h.from_lightroom),
+    );
+  return removed;
+}
+
 /** Ignores folders (and their subfolders), for this and every later scan. Each keeps its
  *  drive-relative path when a set-aside photo in it has one, so it still matches on a drive mounted
  *  under another name. Answers how many waiting photos that took out of Review. */
-export async function ignoreFolders(userId: string, paths: string[]): Promise<number> {
+export async function ignoreFolders(userId: string, paths: string[], fromLightroom = false): Promise<number> {
   const before = await setAsideCount(userId);
   await pool.query(
-    `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
+    `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path, from_lightroom)
      WITH v AS (
        SELECT DISTINCT ON (a.dir) a.dir, f.volume_id,
               left(f.volume_relative_path, length(f.volume_relative_path) - length(f.path) + length(a.dir)) AS rel
          FROM set_aside_files f, LATERAL ${ancestorsSql("f.path")} a(dir)
         WHERE f.user_id = $1 AND f.volume_id IS NOT NULL AND a.dir = ANY($2)
           AND right(f.path, length(f.path) - length(a.dir)) = right(f.volume_relative_path, length(f.path) - length(a.dir)))
-     SELECT $1, p, v.volume_id, v.rel FROM unnest($2::text[]) p LEFT JOIN v ON v.dir = p
-     ON CONFLICT (user_id, path) DO NOTHING`,
-    [userId, paths],
+     SELECT $1, p, v.volume_id, v.rel, $3 FROM unnest($2::text[]) p LEFT JOIN v ON v.dir = p
+     -- Ignored by hand too: Lightroom choices no longer clear it.
+     ON CONFLICT (user_id, path) DO UPDATE SET from_lightroom = ignored_library_folders.from_lightroom AND $3`,
+    [userId, paths, fromLightroom],
   );
   return before - (await setAsideCount(userId));
 }
@@ -986,6 +1031,15 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     { paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 5000 }) },
     { additionalProperties: false },
   );
+  const IgnorePaths = Type.Object(
+    {
+      ...FolderPaths.properties,
+      lightroom: Type.Optional(
+        Type.Boolean({ description: "Left out by a Lightroom folder choice (Undo), so widening it brings them back" }),
+      ),
+    },
+    { additionalProperties: false },
+  );
 
   // Ignore folders: their photos leave Review, and later scans skip them and their subfolders.
   app.post(
@@ -993,11 +1047,13 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        body: FolderPaths,
+        body: IgnorePaths,
         response: replies(Type.Object({ ignored: Type.Integer({ description: "Photos taken out of Review" }) })),
       },
     },
-    async (request) => ({ ignored: await ignoreFolders(request.user!.id, request.body.paths) }),
+    async (request) => ({
+      ignored: await ignoreFolders(request.user!.id, request.body.paths, request.body.lightroom ?? false),
+    }),
   );
 
   app.post(
