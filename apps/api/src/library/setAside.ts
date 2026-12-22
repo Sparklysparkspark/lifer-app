@@ -296,11 +296,13 @@ const folderSql = (p: string) => `regexp_replace(${p}, '[\\\\/][^\\\\/]*$', '')`
 const ancestorsSql = (p: string, from = 2) =>
   `(SELECT left(${p}, n - 1) FROM generate_series(${from}, length(${p})) n WHERE substr(${p}, n, 1) IN ('/', '\\'))`;
 // In an ignored folder, by path or, on a drive mounted under another name now, by drive-relative path.
-export const inIgnoredFolder = (f: string) => `(EXISTS (SELECT 1 FROM ignored_library_folders d
-    WHERE d.user_id = ${f}.user_id AND d.path = ANY (ARRAY${ancestorsSql(`${f}.path`)}))
-  OR (${f}.volume_id IS NOT NULL AND EXISTS (SELECT 1 FROM ignored_library_folders d
-    WHERE d.user_id = ${f}.user_id AND d.volume_id = ${f}.volume_id
-      AND d.volume_relative_path = ANY (ARRAY${ancestorsSql(`${f}.volume_relative_path`, 1)}))))`;
+// The rules are an uncorrelated IN, hashed once per query; IS TRUE keeps Postgres from turning it into
+// a join that probes the rules' index for every folder of every photo, which is slower.
+export const inIgnoredFolder = (f: string) => `(EXISTS (SELECT 1 FROM ${ancestorsSql(`${f}.path`)} a(dir)
+    WHERE ((${f}.user_id, a.dir) IN (SELECT d.user_id, d.path FROM ignored_library_folders d)) IS TRUE)
+  OR (${f}.volume_id IS NOT NULL AND EXISTS (SELECT 1 FROM ${ancestorsSql(`${f}.volume_relative_path`, 1)} a(dir)
+    WHERE ((${f}.user_id, ${f}.volume_id, a.dir) IN
+      (SELECT d.user_id, d.volume_id, d.volume_relative_path FROM ignored_library_folders d)) IS TRUE)))`;
 
 // Photos left out as not wildlife wait for the person ("Import anyway"), never a retry; ignored ones too.
 const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)

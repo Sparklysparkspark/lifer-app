@@ -64,6 +64,14 @@ describe.skipIf(!url)("ignored folder matching at scale", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  it("reads the rules once per query, not once per photo", async () => {
+    const sql = `SELECT count(*)::int AS n FROM set_aside_files f WHERE f.user_id = $1 AND NOT ${setAside.inIgnoredFolder("f")}`;
+    const plan = (await db.query(`EXPLAIN (ANALYZE, COSTS OFF) ${sql}`, [USER])).rows.map((r) => r["QUERY PLAN"]);
+    const reads = plan.filter((l: string) => / on ignored_library_folders/.test(l));
+    expect(reads.length).toBeGreaterThan(0);
+    for (const line of reads) expect(line).toMatch(/loops=1\)|never executed/);
+  });
+
   it("counts Review and its folders quickly", async () => {
     const started = Date.now();
     expect(await setAside.setAsideCount(USER)).toBe(2400);
