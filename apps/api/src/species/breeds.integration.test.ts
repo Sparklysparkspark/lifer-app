@@ -112,6 +112,17 @@ describe.skipIf(!url)("breed routes", () => {
     expect(await list()).toMatchObject({ photographed: 0 });
   });
 
+  it("treats a cat breed left on a photo now filed as a dog as unset", async () => {
+    await db.query(
+      `INSERT INTO capture_breeds (capture_id, breed) VALUES ($1, 'Abyssinian')
+       ON CONFLICT (capture_id) DO UPDATE SET breed = EXCLUDED.breed`,
+      [UNREAD],
+    );
+    expect((await list()).photos).toEqual(
+      expect.arrayContaining([{ captureId: UNREAD, breed: null, suggested: false }]),
+    );
+  });
+
   it("never touches a species without breeds, or the species list", async () => {
     expect((await setBreed("Beagle", OWL)).statusCode).toBe(404);
     const species = await db.query(`SELECT count(*)::int AS n FROM species WHERE common_name = 'German Shepherd'`);

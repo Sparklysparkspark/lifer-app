@@ -50,12 +50,9 @@ export function suggestBreed(
 // against thousands of vectors blocks the server for seconds.
 const GUESSES_MAX = 50_000;
 const guesses = new Map<string, string | null>();
-function guessFor(key: string, score: () => string | null): string | null {
-  if (guesses.has(key)) return guesses.get(key)!;
-  const guess = score();
+function remember(key: string, guess: string | null): void {
   if (guesses.size >= GUESSES_MAX) guesses.delete(guesses.keys().next().value!);
   guesses.set(key, guess);
-  return guess;
 }
 
 async function speciesKind(speciesId: string): Promise<BreedKind | null> {
@@ -98,30 +95,38 @@ export async function breedRoutes(fastify: FastifyInstance): Promise<void> {
         [userId, kind],
       );
       if (!user.rows[0]?.enabled) return off;
-      const rows = await pool.query<{ id: string; breed: string | null; embedding: Float32Array | null }>({
-        // The same photos as the species' grid, secondary tags included.
-        // Only photos with no breed set need their vector for a guess.
-        text: `SELECT c.id, cb.breed, CASE WHEN cb.breed IS NULL THEN array_send(ce.embedding) END AS embedding
-                 FROM captures c
-                 LEFT JOIN capture_breeds cb ON cb.capture_id = c.id
-                 LEFT JOIN capture_embeddings ce ON ce.capture_id = c.id AND ce.model_version = $3
-                WHERE c.user_id = $1
-                  AND c.id IN (SELECT x.id FROM captures x WHERE x.user_id = $1 AND x.species_id = $2
-                               UNION SELECT cs.capture_id FROM capture_species cs WHERE cs.species_id = $2)`,
-        values: [userId, request.params.id, EMBEDDING_MODEL_VERSION],
-        types: realArrayTypes,
-      });
+      // The same photos as the species' grid, secondary tags included.
+      const rows = await pool.query<{ id: string; breed: string | null }>(
+        `SELECT c.id, cb.breed
+           FROM captures c
+           LEFT JOIN capture_breeds cb ON cb.capture_id = c.id
+          WHERE c.user_id = $1
+            AND c.id IN (SELECT x.id FROM captures x WHERE x.user_id = $1 AND x.species_id = $2
+                         UNION SELECT cs.capture_id FROM capture_species cs WHERE cs.species_id = $2)`,
+        [userId, request.params.id],
+      );
       const names = breedsOf(kind);
-      const unset = rows.rows.some((r) => !r.breed && r.embedding);
+      // A breed set while the photo was the other kind (a dog breed on a photo now a cat) is unset here.
+      const known = new Set<string>([...names, MIXED_BREED]);
+      const breedOf = (b: string | null) => (b && known.has(b) ? b : null);
+      const keyOf = (id: string) => `${id}:${kind}:${EMBEDDING_MODEL_VERSION}`;
+      const unguessed = rows.rows.filter((r) => !breedOf(r.breed) && !guesses.has(keyOf(r.id))).map((r) => r.id);
       // Without the text model there are no suggestions; the user can still set every breed.
-      const prompts = unset && isTextModelDownloaded() ? await breedPrompts(kind).catch(() => null) : null;
+      const prompts =
+        unguessed.length > 0 && isTextModelDownloaded() ? await breedPrompts(kind).catch(() => null) : null;
+      if (prompts) {
+        const vectors = await pool.query<{ id: string; embedding: Float32Array }>({
+          text: `SELECT capture_id AS id, array_send(embedding) AS embedding FROM capture_embeddings
+                  WHERE capture_id = ANY($1::uuid[]) AND model_version = $2`,
+          values: [unguessed, EMBEDDING_MODEL_VERSION],
+          types: realArrayTypes,
+        });
+        for (const v of vectors.rows) remember(keyOf(v.id), suggestBreed(v.embedding, prompts, names));
+      }
       const photos = rows.rows.map((r) => {
-        if (r.breed) return { captureId: r.id, breed: r.breed, suggested: false };
-        const embedding = r.embedding;
-        const guess =
-          prompts && embedding
-            ? guessFor(`${r.id}:${kind}:${EMBEDDING_MODEL_VERSION}`, () => suggestBreed(embedding, prompts, names))
-            : null;
+        const breed = breedOf(r.breed);
+        if (breed) return { captureId: r.id, breed, suggested: false };
+        const guess = guesses.get(keyOf(r.id)) ?? null;
         return { captureId: r.id, breed: guess, suggested: guess !== null };
       });
       const photographed = new Set(
