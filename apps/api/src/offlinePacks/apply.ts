@@ -485,16 +485,29 @@ export async function applyPackHotspots(db: PoolClient, regions: RegionHotspots[
       )
     ).rows[0].n,
   );
-  const rebuild =
-    rows >= HOTSPOT_INDEX_REBUILD_ROWS && rows > existing
-      ? (
-          await db.query<{ indexname: string; indexdef: string }>(
-            `SELECT i.indexname, i.indexdef FROM pg_indexes i
+  // Dropping indexes while ensureHotspotSpeciesIndex builds one concurrently would deadlock with it,
+  // so the drop needs the build's lock, untried if busy: then the rows load with the indexes kept.
+  // Held to COMMIT, it also keeps a build from starting until the load is in.
+  let indexesFree = rows >= HOTSPOT_INDEX_REBUILD_ROWS && rows > existing;
+  if (indexesFree) {
+    await db.query(`SAVEPOINT index_lock`);
+    try {
+      await db.query(`LOCK TABLE region_species_hotspots IN SHARE UPDATE EXCLUSIVE MODE NOWAIT`);
+      await db.query(`RELEASE SAVEPOINT index_lock`);
+    } catch {
+      await db.query(`ROLLBACK TO SAVEPOINT index_lock`);
+      indexesFree = false;
+    }
+  }
+  const rebuild = indexesFree
+    ? (
+        await db.query<{ indexname: string; indexdef: string }>(
+          `SELECT i.indexname, i.indexdef FROM pg_indexes i
              JOIN pg_index x ON x.indexrelid = format('%I.%I', i.schemaname, i.indexname)::regclass
              WHERE i.schemaname = current_schema() AND i.tablename = 'region_species_hotspots' AND NOT x.indisprimary`,
-          )
-        ).rows
-      : [];
+        )
+      ).rows
+    : [];
   for (const { indexname } of rebuild) await db.query(`DROP INDEX "${indexname}"`);
 
   const field = (v: number | null) => (v == null ? "\\N" : String(v));

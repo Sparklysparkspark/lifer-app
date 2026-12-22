@@ -829,6 +829,39 @@ describe.skipIf(!url)("applyPack enrichment and extras", () => {
     );
   });
 
+  it("loads a big hotspot batch with the indexes kept while an index build holds the table", async () => {
+    const { applyPackHotspots } = await import("./apply.js");
+    const indexes = async () =>
+      (await db.query(`SELECT indexname FROM pg_indexes WHERE tablename = 'region_species_hotspots' ORDER BY 1`)).rows;
+    const before = await indexes();
+    const hotspots = Array.from({ length: 100_000 }, (_, i) => ({
+      centroidLat: i / 10_000,
+      centroidLon: 10,
+      pointCount: 1,
+      bboxDiagonalKm: 1,
+      lastSeenYear: null,
+      distinctYears: null,
+    }));
+    const build = await db.connect();
+    const client = await db.connect();
+    try {
+      await build.query(`BEGIN`);
+      await build.query(`LOCK TABLE region_species_hotspots IN SHARE UPDATE EXCLUSIVE MODE`);
+      await client.query("BEGIN");
+      await client.query(`SET LOCAL lock_timeout = '2s'`);
+      expect(await applyPackHotspots(client, [{ regionId: countryId, species: [{ speciesId: NEW, hotspots }] }])).toBe(
+        100_000,
+      );
+      await client.query("COMMIT");
+    } finally {
+      await build.query(`ROLLBACK`);
+      build.release();
+      client.release();
+    }
+    expect(await indexes()).toEqual(before);
+    await db.query(`DELETE FROM region_species_hotspots WHERE region_id = $1 AND species_id = $2`, [countryId, NEW]);
+  }, 60_000);
+
   it("applies a sea zone pack to that zone's checklist, replacing it for the pack's taxon", async () => {
     await db.query(
       `INSERT INTO sea_zone_species (sea_zone_id, species_id, record_count) VALUES ($1, $2, 3), ($1, $3, 3)`,
