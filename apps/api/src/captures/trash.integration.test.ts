@@ -491,25 +491,40 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     expect(await state()).toBe("collected");
   });
 
-  it("trashes a photo marked not wildlife and leaves its file out of later imports and scans", async () => {
+  it("trashes a photo marked not wildlife, leaves its file out of later imports and scans, and Undo takes back only what it added", async () => {
     const c = await db.query<{ id: string }>(
       `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'trash-not-wildlife') RETURNING id`,
       [USER, SPECIES_C],
     );
     const fingerprint = "a".repeat(40);
+    // Its RAW was ignored before: Undo leaves that as it was.
     await db.query(
-      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size, source_quick_hash)
-       VALUES ($1, 'jpeg', 'path', '/nowhere/Cars/CAR_1.jpg', false, $2, 'trash-not-wildlife', 7, $3)`,
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size, source_quick_hash) VALUES
+         ($1, 'jpeg', 'path', '/nowhere/Cars/CAR_1.jpg', false, $2, 'trash-not-wildlife', 7, $3),
+         ($1, 'raw', 'path', '/nowhere/Cars/CAR_1.CR3', false, $2, 'trash-already-ignored', 9, NULL)`,
       [c.rows[0].id, USER, fingerprint],
     );
+    await db.query(`INSERT INTO ignored_library_files (user_id, content_hash) VALUES ($1, 'trash-already-ignored')`, [
+      USER,
+    ]);
     const res = await call("POST", "/api/captures/batch-delete", { captureIds: [c.rows[0].id], notWildlife: true });
     expect([res.statusCode, res.json().deleted]).toEqual([200, 1]);
-    const ignored = await db.query(`SELECT content_hash FROM ignored_library_files WHERE user_id = $1`, [USER]);
-    expect(ignored.rows).toEqual([{ content_hash: "trash-not-wildlife" }]);
+    const { leftOut, trashedIds } = res.json();
+    expect(leftOut).toEqual({ contentHashes: ["trash-not-wildlife"], fingerprints: [fingerprint] });
+    const ignored = async () =>
+      (await db.query(`SELECT content_hash FROM ignored_library_files WHERE user_id = $1 ORDER BY 1`, [USER])).rows.map(
+        (r) => r.content_hash,
+      );
+    expect(await ignored()).toEqual(["trash-already-ignored", "trash-not-wildlife"]);
     const skipped = await db.query(
       `SELECT fingerprint, reason, name, size::int FROM import_skipped_files WHERE user_id = $1`,
       [USER],
     );
     expect(skipped.rows).toEqual([{ fingerprint, reason: "no_animal", name: "CAR_1.jpg", size: 7 }]);
+
+    const undo = await call("POST", "/api/trash/restore", { captureIds: trashedIds, leftOut });
+    expect(undo.json()).toEqual({ restored: 1, skipped: 0 });
+    expect(await ignored()).toEqual(["trash-already-ignored"]);
+    expect((await db.query(`SELECT 1 FROM import_skipped_files WHERE user_id = $1`, [USER])).rows).toEqual([]);
   });
 });

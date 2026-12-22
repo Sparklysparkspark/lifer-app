@@ -6752,6 +6752,23 @@
                       "type": "array",
                       "items": { "type": "string", "format": "uuid" },
                       "description": "Every photo moved to Trash, versions included, for Undo"
+                    },
+                    "leftOut": {
+                      "type": "object",
+                      "required": ["contentHashes", "fingerprints"],
+                      "properties": {
+                        "contentHashes": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "maxItems": 20000
+                        },
+                        "fingerprints": {
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1 },
+                          "maxItems": 20000
+                        }
+                      },
+                      "description": "What Not wildlife recorded to leave their files out of later imports and scans"
                     }
                   }
                 }
@@ -47394,6 +47411,23 @@
                     "items": { "type": "string", "format": "uuid" },
                     "minItems": 1,
                     "maxItems": 500
+                  },
+                  "leftOut": {
+                    "type": "object",
+                    "required": ["contentHashes", "fingerprints"],
+                    "properties": {
+                      "contentHashes": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1 },
+                        "maxItems": 20000
+                      },
+                      "fingerprints": {
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1 },
+                        "maxItems": 20000
+                      }
+                    },
+                    "description": "What Not wildlife recorded to leave their files out of later imports and scans"
                   }
                 },
                 "additionalProperties": false

@@ -16,6 +16,7 @@ import { pruneSelection, type useSelectMode } from "./useSelectMode";
 // Keeps each request one quick transaction, well under the API's 5000 cap for a select all.
 const CHUNK = 500;
 
+type LeftOut = { contentHashes: string[]; fingerprints: string[] };
 type Select = Pick<ReturnType<typeof useSelectMode<unknown>>, "selectMode" | "selectedIds" | "setSelectedIds" | "exit">;
 
 // Moving photos to Trash, one from its menu or the selection from the bar, the same on every grid.
@@ -49,8 +50,9 @@ export function useDeleteCaptures({
   // A second click or a held key while a delete is in flight would send it again.
   const busy = useRef(false);
 
-  function showTrashed(count: number, trashedIds: string[], notWildlife: boolean) {
-    toast.show(t(notWildlife ? "gallery.edits.markedNotWildlife" : "gallery.edits.trashed", { count }), {
+  /** `leftOut`: what Not wildlife recorded, which Undo forgets again. */
+  function showTrashed(count: number, trashedIds: string[], leftOut: LeftOut | null) {
+    toast.show(t(leftOut ? "gallery.edits.markedNotWildlife" : "gallery.edits.trashed", { count }), {
       tone: "success",
       actions: [
         { label: t("common.view"), onClick: () => navigate("/trash") },
@@ -60,7 +62,10 @@ export function useDeleteCaptures({
           onClick: () =>
             void (async () => {
               for (let i = 0; i < trashedIds.length; i += CHUNK)
-                await api.post("/trash/restore", { captureIds: trashedIds.slice(i, i + CHUNK) });
+                await api.post("/trash/restore", {
+                  captureIds: trashedIds.slice(i, i + CHUNK),
+                  ...(leftOut && i === 0 && { leftOut }),
+                });
             })()
               .catch(() => toast.error(t("trash.restoreManyFailed", { count: trashedIds.length })))
               .finally(() => {
@@ -80,6 +85,7 @@ export function useDeleteCaptures({
     busy.current = true;
     let deleted = 0;
     const trashedIds: string[] = [];
+    const leftOut: LeftOut | null = notWildlife ? { contentHashes: [], fingerprints: [] } : null;
     try {
       for (let i = 0; i < captureIds.length; i += CHUNK) {
         const res = await api.post("/captures/batch-delete", {
@@ -89,6 +95,8 @@ export function useDeleteCaptures({
         });
         deleted += res.deleted;
         trashedIds.push(...res.trashedIds);
+        leftOut?.contentHashes.push(...(res.leftOut?.contentHashes ?? []));
+        leftOut?.fingerprints.push(...(res.leftOut?.fingerprints ?? []));
       }
     } catch (err) {
       toast.error(
@@ -110,7 +118,7 @@ export function useDeleteCaptures({
     const left = captureIds.filter((id) => gone.has(id));
     onDeleted(left);
     if (left.length < captureIds.length) reload();
-    showTrashed(deleted, trashedIds, notWildlife);
+    showTrashed(deleted, trashedIds, leftOut);
   }
 
   /** The versions to delete with a photo: all of them, or the user's pick when it has several.

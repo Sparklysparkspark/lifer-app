@@ -6756,6 +6756,11 @@ export interface paths {
               notFound: number;
               /** @description Every photo moved to Trash, versions included, for Undo */
               trashedIds: string[];
+              /** @description What Not wildlife recorded to leave their files out of later imports and scans */
+              leftOut?: {
+                contentHashes: string[];
+                fingerprints: string[];
+              };
             };
           };
         };
@@ -50122,6 +50127,11 @@ export interface paths {
         content: {
           "application/json": {
             captureIds: string[];
+            /** @description What Not wildlife recorded to leave their files out of later imports and scans */
+            leftOut?: {
+              contentHashes: string[];
+              fingerprints: string[];
+            };
           };
         };
       };

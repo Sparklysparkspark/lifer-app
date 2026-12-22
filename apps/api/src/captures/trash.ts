@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { metadataGoesInFile } from "../uploads/exif.js";
@@ -127,22 +127,35 @@ export async function restoreCaptures(userId: string, captureIds: string[]): Pro
 
 // Trash: deleting a capture hides it for TRASH_RETENTION_DAYS, then it's purged for good.
 // What Import's "Not wildlife" and Review's Ignore record, so neither an import nor a library scan
-// brings these files back once Trash lets them go.
-async function rememberNotWildlife(userId: string, captureIds: string[]): Promise<void> {
-  await pool.query(
+// brings these files back once Trash lets them go. Answers the records it added, for Undo.
+async function rememberNotWildlife(userId: string, captureIds: string[]): Promise<LeftOut> {
+  const ignored = await pool.query<{ content_hash: string }>(
     `INSERT INTO ignored_library_files (user_id, content_hash)
      SELECT DISTINCT $1::uuid, content_hash FROM originals WHERE user_id = $1 AND capture_id = ANY($2::uuid[])
-     ON CONFLICT DO NOTHING`,
+     ON CONFLICT DO NOTHING RETURNING content_hash`,
     [userId, captureIds],
   );
-  await pool.query(
+  const skipped = await pool.query<{ fingerprint: string }>(
     `INSERT INTO import_skipped_files (user_id, fingerprint, reason, name, size)
      SELECT DISTINCT ON (source_quick_hash) $1::uuid, source_quick_hash, 'no_animal', regexp_replace(ref, '^.*[/\\\\]', ''), file_size
        FROM originals WHERE user_id = $1 AND capture_id = ANY($2::uuid[]) AND source_quick_hash IS NOT NULL
-     ON CONFLICT (user_id, fingerprint) DO UPDATE SET reason = EXCLUDED.reason`,
+     ON CONFLICT (user_id, fingerprint) DO NOTHING RETURNING fingerprint`,
     [userId, captureIds],
   );
+  return {
+    contentHashes: ignored.rows.map((r) => r.content_hash),
+    fingerprints: skipped.rows.map((r) => r.fingerprint),
+  };
 }
+
+const LeftOut = Type.Object(
+  {
+    contentHashes: Type.Array(Type.String({ minLength: 1 }), { maxItems: 20_000 }),
+    fingerprints: Type.Array(Type.String({ minLength: 1 }), { maxItems: 20_000 }),
+  },
+  { description: "What Not wildlife recorded to leave their files out of later imports and scans" },
+);
+type LeftOut = Static<typeof LeftOut>;
 
 export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
@@ -468,6 +481,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
             deleted: Type.Integer(),
             notFound: Type.Integer(),
             trashedIds: Type.Array(Uuid(), { description: "Every photo moved to Trash, versions included, for Undo" }),
+            leftOut: Type.Optional(LeftOut),
           }),
         ),
       },
@@ -477,8 +491,8 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const unique = [...new Set(captureIds)];
       const { deleted, trashedIds } = await trashCaptures(userId, unique, !!deleteRaw);
-      if (notWildlife) await rememberNotWildlife(userId, trashedIds);
-      return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds };
+      const leftOut = notWildlife ? await rememberNotWildlife(userId, trashedIds) : undefined;
+      return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds, leftOut };
     },
   );
 
@@ -567,7 +581,10 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       preValidation: requireAuth,
       schema: {
         body: Type.Object(
-          { captureIds: Type.Array(Uuid(), { minItems: 1, maxItems: MAX_BATCH_RESTORE }) },
+          {
+            captureIds: Type.Array(Uuid(), { minItems: 1, maxItems: MAX_BATCH_RESTORE }),
+            leftOut: Type.Optional(LeftOut),
+          },
           { additionalProperties: false },
         ),
         response: replies(Type.Object({ restored: Type.Integer(), skipped: Type.Integer() })),
@@ -575,7 +592,20 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const captureIds = [...new Set(request.body.captureIds)];
-      const restored = (await restoreCaptures(request.user!.id, captureIds)).length;
+      const userId = request.user!.id;
+      const restored = (await restoreCaptures(userId, captureIds)).length;
+      // Undoing Not wildlife: its files may be imported again.
+      const { leftOut } = request.body;
+      if (leftOut) {
+        await pool.query(`DELETE FROM ignored_library_files WHERE user_id = $1 AND content_hash = ANY($2)`, [
+          userId,
+          leftOut.contentHashes,
+        ]);
+        await pool.query(`DELETE FROM import_skipped_files WHERE user_id = $1 AND fingerprint = ANY($2)`, [
+          userId,
+          leftOut.fingerprints,
+        ]);
+      }
       return { restored, skipped: captureIds.length - restored };
     },
   );
