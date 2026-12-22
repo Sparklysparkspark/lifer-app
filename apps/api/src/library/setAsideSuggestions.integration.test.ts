@@ -105,12 +105,18 @@ describe.skipIf(!url)("set-aside suggestions", () => {
     await sharp({ create: { width: 48, height: 32, channels: 3, background: { r: 10, g: 90, b: 60 } } })
       .jpeg()
       .toFile(file);
-    const region = (await db.query<{ id: string }>(`SELECT id FROM regions LIMIT 1`)).rows[0].id;
-    birdId = await rowFor(file);
-    const res = await suggest(birdId, `?regionId=${region}`);
-    expect(res.statusCode).toBe(200);
-    expect(res.json().suggestions.map((s: { id: string }) => s.id)).toEqual([SP]);
-    expect(fake.regions).toEqual([region]);
+    const region = (
+      await db.query<{ id: string }>(`INSERT INTO regions (name) VALUES ('Set Aside Testland') RETURNING id`)
+    ).rows[0].id;
+    try {
+      birdId = await rowFor(file);
+      const res = await suggest(birdId, `?regionId=${region}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().suggestions.map((s: { id: string }) => s.id)).toEqual([SP]);
+      expect(fake.regions).toEqual([region]);
+    } finally {
+      await db.query(`DELETE FROM regions WHERE id = $1`, [region]);
+    }
   });
 
   it("says why when there are no guesses", async () => {
