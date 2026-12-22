@@ -910,9 +910,11 @@ export function startFolderImport(
   const started = reimportJob.start(async (ctx) => {
     // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
     ctx.update({ currentItem: path.basename(folder) });
+    // Folders ignored in Review are neither counted nor copied, as an in-place scan never reads them.
+    const ignored = await ignoredFolderTest(userId, null);
     let bytes = 0;
     let found = 0;
-    for await (const { absolutePath, name } of walkFiles(folder)) {
+    for await (const { absolutePath, name } of walkFiles(folder, ignored)) {
       ctx.throwIfCancelled();
       const ext = path.extname(name).toLowerCase();
       if (!COPIED_EXTENSIONS.has(ext)) continue;
@@ -928,7 +930,7 @@ export function startFolderImport(
         filter: async (src) => {
           ctx.throwIfCancelled();
           const st = await stat(src).catch(() => null);
-          if (st?.isDirectory()) return true;
+          if (st?.isDirectory()) return !ignored(src);
           if (!COPIED_EXTENSIONS.has(path.extname(src).toLowerCase())) return false;
           // Counted as each file starts: close enough for a progress bar.
           ctx.update({ copied: (copied += st?.size ?? 0) });

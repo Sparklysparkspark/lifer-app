@@ -542,31 +542,27 @@ describe.skipIf(!url)("readCatalog", () => {
     }
   });
 
-  it("turning subfolders back on brings back the subfolders a save without them kept out, undoably", async () => {
+  it("leaves ignores inside a chosen folder alone, with or without its subfolders", async () => {
     const file = path.join(dir, "flat.lrcat");
     build(file);
-    const base = path.join(dir, "flat-photos");
-    mkdirSync(path.join(base, "b", "raw-dumps"), { recursive: true });
     const rules = async () =>
       (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
         (r) => r.path,
       );
-    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
-    const chosen = { folders: [`${path.join(base, "b")}/`], subfolders: false, collections: [] };
+    // Ignored by hand in Review: one inside the chosen folder.
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos/b/raw-dumps')`, [USER]);
+    const chosen = { folders: ["/photos/b/"], subfolders: false, collections: [] };
     try {
-      await call("POST", "/api/lightroom/scope", { path: file, scope: chosen });
-      expect(await rules()).toContain(path.join(base, "b", "raw-dumps"));
-      const on = (
-        await call("POST", "/api/lightroom/scope", { path: file, scope: { ...chosen, subfolders: true } })
-      ).json();
-      expect(on.unignored).toEqual([
-        { path: path.join(base, "b", "raw-dumps"), volumeId: null, volumeRelativePath: null },
-      ]);
-      expect(await rules()).not.toContain(path.join(base, "b", "raw-dumps"));
-      // Undo, as the web app does it.
-      await call("POST", "/api/lightroom/scope", { path: file, scope: chosen, review: false });
-      await call("POST", "/api/library/set-aside/folders/restore", { rules: on.unignored });
-      expect(await rules()).toContain(path.join(base, "b", "raw-dumps"));
+      expect((await call("POST", "/api/lightroom/scope", { path: file, scope: chosen })).json()).toEqual({
+        unignored: [],
+        ignored: [],
+      });
+      const on = { ...chosen, subfolders: true };
+      expect((await call("POST", "/api/lightroom/scope", { path: file, scope: on })).json()).toEqual({
+        unignored: [],
+        ignored: [],
+      });
+      expect(await rules()).toEqual(["/photos/b/raw-dumps"]);
     } finally {
       await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
     }

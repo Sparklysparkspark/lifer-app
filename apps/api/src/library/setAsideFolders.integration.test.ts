@@ -218,9 +218,19 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(shown).not.toContain(at("Misc copy", "c.jpg"));
   }, 60_000);
 
+  it("refuses to ignore the library, a folder holding it or one inside it", async () => {
+    for (const p of [dataDir, path.join(dataDir, "library"), path.join(dataDir, "library", "Birds")]) {
+      const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [p] });
+      expect([res.statusCode, res.json()]).toEqual([400, { error: "Lifer's library folders can't be ignored." }]);
+    }
+    const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    expect(rules.rows.map((r) => r.path)).not.toContain(dataDir);
+  });
+
   it("keeps an ignore holding a folder a scan reads unless the user started that scan", async () => {
     // A rescan Lifer starts itself (as a queued or resumed scan is) never chooses for the user.
-    await call("POST", "/api/library/set-aside/folders/ignore", { paths: [dataDir] });
+    // A rule from before Review refused folders holding the library.
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, dataDir]);
     expect(routes.startLibraryRescan(USER)).toBe(true);
     while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
     const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
@@ -238,14 +248,6 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(removed.map((r) => r.path)).toContain(base);
     expect(added.map(folderKey)).toContain(folderKey(path.join(base, "Other")));
     expect(added.map(folderKey)).not.toContain(folderKey(path.join(base, "kenya")));
-  });
-
-  it("keeps a chosen folder's subfolders out when its subfolders aren't chosen", async () => {
-    const base = path.join(dataDir, "Flat");
-    mkdirSync(path.join(base, "b", "raw-dumps"), { recursive: true });
-    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
-    const { added } = await setAside.chooseFolder(USER, path.join(base, "b"), false);
-    expect(added).toContain(path.join(base, "b", "raw-dumps"));
   });
 
   it("lifts an ignore that holds the chosen folder only through its re-mounted drive, keeping that drive", async () => {

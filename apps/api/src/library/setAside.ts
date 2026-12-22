@@ -29,7 +29,9 @@ import {
   resolveChosenVolumeDestination,
   resolveOriginalPath,
   resolveOriginalPaths,
+  VOLUME_ORIGINALS_SUBDIR,
 } from "../storageVolumes/resolve.js";
+import { DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { stemOf } from "../trips/rawLink.js";
 import { immichReachable, immichThumbnail, retryImmichAsset } from "../integrations/immich/sync.js";
 import {
@@ -616,12 +618,12 @@ export async function unchooseFolders(userId: string, chosen: ChosenFolder[]): P
 
 /** Choosing a folder wins over an ignore holding it: that rule gives way to rules for the folders
  *  beside the way down to the chosen one (on disk, and those photos wait in), so only the chosen
- *  folder comes back; without `subfolders`, its own subfolders stay out too. A rule also holds it
+ *  folder comes back. A rule also holds it
  *  through its drive mounted under another name now, and the rules made in its place keep that
  *  drive. Answers the rules removed and added, for Undo.
  *  shortcut: photos straight in a folder between the rule and the chosen one come back too, since a
  *  folder rule can't leave them out alone; add a no-subfolders rule if anyone minds. */
-export async function chooseFolder(userId: string, root: string, subfolders = true): Promise<ChosenFolder> {
+export async function chooseFolder(userId: string, root: string): Promise<ChosenFolder> {
   const rules = (
     await pool.query<{ path: string; volume_id: string | null; volume_relative_path: string | null }>(
       `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
@@ -641,14 +643,13 @@ export async function chooseFolder(userId: string, root: string, subfolders = tr
   if (holding.length === 0) return { removed: [], added: [] };
   const holderOf = (k: string) => holding.find((h) => k.startsWith(folderKey(h.base)));
   const beside = new Set<string>();
-  const subfoldersOf = async (dir: string, except?: string) => {
-    const entries = await readdir(dir, { withFileTypes: true }).catch((): Dirent[] => []);
+  for (let dir = root; path.dirname(dir) !== dir && holderOf(folderKey(path.dirname(dir))); dir = path.dirname(dir)) {
+    const parent = path.dirname(dir);
+    const entries = await readdir(parent, { withFileTypes: true }).catch((): Dirent[] => []);
     for (const e of entries)
-      if (e.isDirectory() && folderKey(path.join(dir, e.name)) !== except) beside.add(path.join(dir, e.name));
-  };
-  for (let dir = root; path.dirname(dir) !== dir && holderOf(folderKey(path.dirname(dir))); dir = path.dirname(dir))
-    await subfoldersOf(path.dirname(dir), folderKey(dir));
-  if (!subfolders) await subfoldersOf(root);
+      if (e.isDirectory() && folderKey(path.join(parent, e.name)) !== folderKey(dir))
+        beside.add(path.join(parent, e.name));
+  }
   // Unplugged ones too: the folders photos wait in.
   const waiting = await pool.query<{ path: string }>(
     `SELECT DISTINCT ${folderSql("path")} AS path FROM set_aside_files WHERE user_id = $1`,
@@ -656,7 +657,7 @@ export async function chooseFolder(userId: string, root: string, subfolders = tr
   );
   for (const { path: p } of waiting.rows) {
     const k = folderKey(p);
-    if (holderOf(k) && !chosen.startsWith(k) && (!k.startsWith(chosen) || !subfolders)) beside.add(p);
+    if (holderOf(k) && !chosen.startsWith(k) && !k.startsWith(chosen)) beside.add(p);
   }
   const removed = holding.map((h) => ({
     path: h.path,
@@ -687,6 +688,20 @@ export async function chooseFolder(userId: string, root: string, subfolders = tr
       );
   }
   return { removed, added };
+}
+
+/** The first of `paths` that is one of Lifer's library folders (the library, a drive's Lifer
+ *  Originals), holds one or sits inside one: ignoring it would empty every rescan of the library. */
+async function libraryFolderAmong(userId: string, paths: string[]): Promise<string | undefined> {
+  const drives = await pool.query<{ mount: string }>(
+    `SELECT last_known_mount_path AS mount FROM storage_volumes
+      WHERE user_id = $1 AND kind = 'drive' AND last_known_mount_path IS NOT NULL`,
+    [userId],
+  );
+  const library = [DATA_DIR, ORIGINALS_DIR, ...drives.rows.map((d) => path.join(d.mount, VOLUME_ORIGINALS_SUBDIR))].map(
+    folderKey,
+  );
+  return paths.find((p) => library.some((l) => folderKey(p).startsWith(l) || l.startsWith(folderKey(p))));
 }
 
 /** Ignores folders (and their subfolders), for this and every later scan. Each keeps its
@@ -1122,7 +1137,11 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
         response: replies(Type.Object({ ignored: Type.Integer({ description: "Photos taken out of Review" }) })),
       },
     },
-    async (request) => ({ ignored: await ignoreFolders(request.user!.id, request.body.paths) }),
+    async (request, reply) => {
+      if (await libraryFolderAmong(request.user!.id, request.body.paths))
+        return reply.code(400).send({ error: "Lifer's library folders can't be ignored." });
+      return { ignored: await ignoreFolders(request.user!.id, request.body.paths) };
+    },
   );
 
   // Undo of a Lightroom folder choice: the ignored folders it lifted come back as they were, drive and all.

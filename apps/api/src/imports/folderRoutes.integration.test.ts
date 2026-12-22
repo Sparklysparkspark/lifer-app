@@ -175,4 +175,30 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
       await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [userId, holding]);
     }
   }, 60_000);
+
+  it("copies none of a folder ignored in Review, as an in-place import reads none of it", async () => {
+    const routes = await import("../library/routes.js");
+    const trip = path.join(outside, "trip");
+    mkdirSync(path.join(trip, "keep"), { recursive: true });
+    mkdirSync(path.join(trip, "blurry"), { recursive: true });
+    writeFileSync(path.join(trip, "keep", "a.jpg"), "kept");
+    writeFileSync(path.join(trip, "blurry", "b.jpg"), "ignored");
+    const blurry = path.join(trip, "blurry");
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [userId, blurry]);
+    try {
+      while (routes.folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+      const res = await post({ path: trip, mode: "copy" });
+      expect(res.statusCode).toBe(202);
+      const { id } = res.json() as { id: string };
+      let status = (await job(id)).json() as { running: boolean; total: number };
+      for (let i = 0; i < 200 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        status = (await job(id)).json();
+      }
+      expect(status).toMatchObject({ running: false, total: 1 });
+    } finally {
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [userId, blurry]);
+      await db.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND path LIKE $2`, [userId, `${dataDir}%`]);
+    }
+  }, 60_000);
 });

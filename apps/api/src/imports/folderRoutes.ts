@@ -138,10 +138,10 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       // A copy is filed into the library as it's read: an unplugged drive's wait on this computer.
       const missing = libraryFolderStatus().problems.find((p) => p.folder === "library");
       if (mode === "copy" && missing && !libraryUnplugged()) throw new LibraryFolderUnavailableError(missing.message);
-      // Choosing a folder wins over an ignored one holding it (a copy reads its staged files instead).
+      // Choosing a folder wins over an ignored one holding it.
       // Checked first, so an import that can't start changes nothing.
       if (scanRunning()) return reply.code(409).send({ error: "An import is already running." });
-      const chosen = mode === "in-place" ? [await chooseFolder(userId, dir)] : [];
+      const chosen = [await chooseFolder(userId, dir)];
       const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
       if (!started) {
         // Another scan started meanwhile: the ignored folders go back as they were.
