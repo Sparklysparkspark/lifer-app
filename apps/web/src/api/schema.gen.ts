@@ -20409,6 +20409,81 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/library/set-aside/folders/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/set-aside/folders/restore */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            rules: {
+              path: string;
+              volumeId: string | null;
+              volumeRelativePath: string | null;
+            }[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/library/set-aside/folders/unignore": {
     parameters: {
       query?: never;
@@ -22085,8 +22160,12 @@ export interface paths {
           };
           content: {
             "application/json": {
-              /** @description Ignored folders it removed, for Undo */
-              unignored: string[];
+              /** @description Ignored folders it removed, as stored, for Undo (POST /library/set-aside/folders/restore) */
+              unignored: {
+                path: string;
+                volumeId: string | null;
+                volumeRelativePath: string | null;
+              }[];
               /** @description Folders beside a chosen one, ignored in place of a removed folder, for Undo */
               ignored: string[];
             };

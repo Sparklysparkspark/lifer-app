@@ -14,6 +14,8 @@ const { default: LightroomFolders } = await import("./LightroomFolders");
 const { ToastContext } = await import("../hooks/useToast");
 
 const CATALOG = "/Pictures/Main.lrcat";
+// A lifted rule that had its drive: Undo puts it back with it.
+const RULE = { path: "/photos", volumeId: "eeeeeeee-0000-4000-8000-000000000001", volumeRelativePath: "/photos" };
 const narrow = { folders: ["/photos/2025/"], subfolders: true, collections: [] };
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 
@@ -30,7 +32,7 @@ describe("LightroomFolders", () => {
               scope: narrow,
             }
           : path === "/lightroom/scope"
-            ? { unignored: ["/photos"], ignored: ["/photos/2024"] }
+            ? { unignored: [RULE], ignored: ["/photos/2024"] }
             : { ok: true },
       ),
     );
@@ -50,7 +52,7 @@ describe("LightroomFolders", () => {
     expect(post.mock.calls).toEqual([
       ["/lightroom/scope", { path: CATALOG, scope: narrow, review: false }],
       ["/library/set-aside/folders/unignore", { paths: ["/photos/2024"] }],
-      ["/library/set-aside/folders/ignore", { paths: ["/photos"] }],
+      ["/library/set-aside/folders/restore", { rules: [RULE] }],
     ]);
   });
 });

@@ -20013,6 +20013,64 @@
         }
       }
     },
+    "/library/set-aside/folders/restore": {
+      "post": {
+        "summary": "POST /library/set-aside/folders/restore",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["rules"],
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["path", "volumeId", "volumeRelativePath"],
+                      "properties": {
+                        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                        "volumeId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                        "volumeRelativePath": { "anyOf": [{ "type": "string", "maxLength": 4096 }, { "type": "null" }] }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/library/set-aside/folders/unignore": {
       "post": {
         "summary": "POST /library/set-aside/folders/unignore",
@@ -21257,8 +21315,16 @@
                   "properties": {
                     "unignored": {
                       "type": "array",
-                      "items": { "type": "string" },
-                      "description": "Ignored folders it removed, for Undo"
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "volumeId", "volumeRelativePath"],
+                        "properties": {
+                          "path": { "type": "string" },
+                          "volumeId": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "volumeRelativePath": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        }
+                      },
+                      "description": "Ignored folders it removed, as stored, for Undo (POST /library/set-aside/folders/restore)"
                     },
                     "ignored": {
                       "type": "array",

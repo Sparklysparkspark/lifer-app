@@ -19,7 +19,7 @@ export function useLightroomScopeSave(onChanged?: (path: string, scope: Scope) =
         try {
           await api.post("/lightroom/scope", { path, scope: before, review: false });
           if (ignored.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: ignored });
-          if (unignored.length > 0) await api.post("/library/set-aside/folders/ignore", { paths: unignored });
+          if (unignored.length > 0) await api.post("/library/set-aside/folders/restore", { rules: unignored });
           onChanged?.(path, before);
         } catch (err) {
           toast.error(errorMessage(err, t("lightroom.folders.failed")));

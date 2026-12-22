@@ -235,7 +235,7 @@ describe.skipIf(!url)("ignored folders", () => {
     mkdirSync(path.join(base, "Other"), { recursive: true });
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
     const { removed, added } = await chooseFolder(USER, path.join(base, "Kenya", "Day1"));
-    expect(removed).toContain(base);
+    expect(removed.map((r) => r.path)).toContain(base);
     expect(added.map(folderKey)).toContain(folderKey(path.join(base, "Other")));
     expect(added.map(folderKey)).not.toContain(folderKey(path.join(base, "kenya")));
   });
@@ -258,13 +258,35 @@ describe.skipIf(!url)("ignored folders", () => {
       [USER, MOUNTED],
     );
     const { removed, added } = await setAside.chooseFolder(USER, path.join(mount, "Trips", "Kenya"));
-    expect(removed).toContain("/Volumes/Gone/Trips");
+    expect(removed.map((r) => r.path)).toContain("/Volumes/Gone/Trips");
     expect(added).toContain(path.join(mount, "Trips", "Peru"));
     const peru = await db.query(
       `SELECT volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1 AND path = $2`,
       [USER, path.join(mount, "Trips", "Peru")],
     );
     expect(peru.rows).toEqual([{ volume_id: MOUNTED, volume_relative_path: "/Trips/Peru" }]);
+  });
+
+  it("puts back exactly what choosing a folder changed when its scan doesn't start", async () => {
+    const base = path.join(dataDir, "Unstarted");
+    mkdirSync(path.join(base, "A"), { recursive: true });
+    mkdirSync(path.join(base, "B"), { recursive: true });
+    await db.query(
+      `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path) VALUES ($1, $2, $3, '/Unstarted')`,
+      [USER, base, MOUNTED],
+    );
+    const rulesUnder = async () =>
+      (
+        await db.query(
+          `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2 ORDER BY path`,
+          [USER, `${base}%`],
+        )
+      ).rows;
+    const before = await rulesUnder();
+    const chosen = await setAside.chooseFolder(USER, path.join(base, "A"));
+    expect(chosen.added).toEqual([path.join(base, "B")]);
+    await setAside.unchooseFolders(USER, [chosen]);
+    expect(await rulesUnder()).toEqual(before);
   });
 
   it("matches an ignored folder in any letter case", async () => {

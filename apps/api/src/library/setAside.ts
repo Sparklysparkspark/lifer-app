@@ -576,6 +576,44 @@ export async function waitingFolders(userId: string): Promise<{ path: string; co
   return res.rows;
 }
 
+/** An ignore rule as stored, so one taken away can come back as it was, drive and all. */
+export interface FolderRule {
+  path: string;
+  volumeId: string | null;
+  volumeRelativePath: string | null;
+}
+/** What choosing a folder changed: the rules it took away and the paths of those it added. */
+export interface ChosenFolder {
+  removed: FolderRule[];
+  added: string[];
+}
+
+/** Puts ignore rules back as they were. */
+export async function restoreFolderRules(userId: string, rules: FolderRule[]): Promise<void> {
+  if (rules.length === 0) return;
+  await pool.query(
+    `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
+     SELECT $1, x.path, v.id, CASE WHEN v.id IS NOT NULL THEN x.rel END
+       FROM unnest($2::text[], $3::uuid[], $4::text[]) x(path, volume, rel)
+       -- Only the user's own drives or install roots: the rules come back from the web app.
+       LEFT JOIN storage_volumes v ON v.id = x.volume AND (v.user_id = $1 OR v.user_id IS NULL)
+     ON CONFLICT (user_id, path) DO NOTHING`,
+    [userId, rules.map((r) => r.path), rules.map((r) => r.volumeId), rules.map((r) => r.volumeRelativePath)],
+  );
+}
+
+/** Takes back what chooseFolder changed, when the scan it was for didn't start. */
+export async function unchooseFolders(userId: string, chosen: ChosenFolder[]): Promise<void> {
+  await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [
+    userId,
+    chosen.flatMap((c) => c.added),
+  ]);
+  await restoreFolderRules(
+    userId,
+    chosen.flatMap((c) => c.removed),
+  );
+}
+
 /** Choosing a folder wins over an ignore holding it: that rule gives way to rules for the folders
  *  beside the way down to the chosen one (on disk, and those photos wait in), so only the chosen
  *  folder comes back; without `subfolders`, its own subfolders stay out too. A rule also holds it
@@ -583,11 +621,7 @@ export async function waitingFolders(userId: string): Promise<{ path: string; co
  *  drive. Answers the rules removed and added, for Undo.
  *  shortcut: photos straight in a folder between the rule and the chosen one come back too, since a
  *  folder rule can't leave them out alone; add a no-subfolders rule if anyone minds. */
-export async function chooseFolder(
-  userId: string,
-  root: string,
-  subfolders = true,
-): Promise<{ removed: string[]; added: string[] }> {
+export async function chooseFolder(userId: string, root: string, subfolders = true): Promise<ChosenFolder> {
   const rules = (
     await pool.query<{ path: string; volume_id: string | null; volume_relative_path: string | null }>(
       `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
@@ -624,8 +658,15 @@ export async function chooseFolder(
     const k = folderKey(p);
     if (holderOf(k) && !chosen.startsWith(k) && (!k.startsWith(chosen) || !subfolders)) beside.add(p);
   }
-  const removed = holding.map((h) => h.path);
-  await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, removed]);
+  const removed = holding.map((h) => ({
+    path: h.path,
+    volumeId: h.volume_id,
+    volumeRelativePath: h.volume_relative_path,
+  }));
+  await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [
+    userId,
+    removed.map((r) => r.path),
+  ]);
   const existing = new Set(rules.map((r) => r.path));
   const added = [...beside].filter((p) => !existing.has(p));
   if (added.length > 0) {
@@ -1082,6 +1123,37 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => ({ ignored: await ignoreFolders(request.user!.id, request.body.paths) }),
+  );
+
+  // Undo of a Lightroom folder choice: the ignored folders it lifted come back as they were, drive and all.
+  app.post(
+    "/library/set-aside/folders/restore",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          {
+            rules: Type.Array(
+              Type.Object(
+                {
+                  path: Type.String({ minLength: 1, maxLength: 4096 }),
+                  volumeId: Nullable(Uuid()),
+                  volumeRelativePath: Nullable(Type.String({ maxLength: 4096 })),
+                },
+                { additionalProperties: false },
+              ),
+              { minItems: 1, maxItems: 5000 },
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request) => {
+      await restoreFolderRules(request.user!.id, request.body.rules);
+      return { ok: true };
+    },
   );
 
   app.post(

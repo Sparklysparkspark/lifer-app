@@ -50,6 +50,8 @@ import {
   ImportReply,
   LikeId,
   chooseFolder,
+  unchooseFolders,
+  type ChosenFolder,
   currentVersions,
   ignoreLike,
   importAs,
@@ -1142,6 +1144,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       // Lifer's species folders.
       let walkDirs = [ORIGINALS_DIR];
       let volumeContext: VolumeContext | null = null;
+      const chosen: ChosenFolder[] = [];
       // Among several folders, one that's not there (a drive unplugged) is skipped and noted.
       const gone: string[] = [];
       const asked = request.body.paths ?? (request.body.path ? [request.body.path] : []);
@@ -1164,7 +1167,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         walkDirs = outermostFolders(allowed);
         // Choosing a folder wins over an ignored one holding it. Once, here: a queued or resumed run
         // keeps what the user has ignored since.
-        for (const dir of walkDirs) await chooseFolder(userId, dir);
+        for (const dir of walkDirs) chosen.push(await chooseFolder(userId, dir));
       } else if (request.body.volumeId) {
         const resolved = await resolveChosenVolumeDestination(userId, request.body.volumeId);
         if (!resolved) return reply.code(400).send({ error: "That drive isn't connected right now" });
@@ -1191,8 +1194,11 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
           kind: "library",
           params,
         })
-      )
+      ) {
+        // Another scan started meanwhile: the ignored folders go back as they were.
+        await unchooseFolders(userId, chosen);
         return reply.code(409).send({ error: "A reimport is already running" });
+      }
 
       await listing;
       return { started: true };

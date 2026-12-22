@@ -17,7 +17,8 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { chooseFolder } from "../../library/setAside.js";
+import { chooseFolder, type FolderRule } from "../../library/setAside.js";
+import { folderKey } from "../../library/reimport.js";
 import { catalogFolder, fitMovedFolder, pathKey, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
@@ -80,14 +81,32 @@ async function saveScope(userId: string, file: string, scope: Scope, review = tr
   await readCatalogTree(file);
   const old = await savedScope(userId, file);
   const before = old && old.folders.length > 0 && old.collections.length === 0 ? old.folders.map(slashed) : [];
-  const changed = { unignored: [] as string[], ignored: [] as string[] };
+  // Subfolders turned back on: each chosen folder is chosen again, its subfolders with it.
+  const reopened = !!old && !old.subfolders && scope.subfolders;
+  const changed = { unignored: [] as FolderRule[], ignored: [] as string[] };
   if (review && scope.collections.length === 0)
     for (const folder of scope.folders)
-      if (!before.includes(slashed(folder))) {
-        const { removed, added } = await chooseFolder(userId, folder.replace(/[\\/]$/, ""), scope.subfolders);
+      if (reopened || !before.includes(slashed(folder))) {
+        const root = folder.replace(/[\\/]$/, "");
+        const { removed, added } = await chooseFolder(userId, root, scope.subfolders);
+        if (reopened) {
+          // The rules a subfolders-off save left on its direct subfolders.
+          const rules = await pool.query<FolderRule>(
+            `SELECT path, volume_id AS "volumeId", volume_relative_path AS "volumeRelativePath"
+               FROM ignored_library_folders WHERE user_id = $1`,
+            [userId],
+          );
+          const children = rules.rows.filter((r) => folderKey(path.dirname(r.path)) === folderKey(root));
+          await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [
+            userId,
+            children.map((r) => r.path),
+          ]);
+          removed.push(...children);
+        }
         // Netted within this save: a rule one chosen folder added and the next removed was never there.
-        changed.unignored.push(...removed.filter((p) => !changed.ignored.includes(p)));
-        changed.ignored = changed.ignored.filter((p) => !removed.includes(p)).concat(added);
+        const gone = removed.map((r) => r.path);
+        changed.unignored.push(...removed.filter((r) => !changed.ignored.includes(r.path)));
+        changed.ignored = changed.ignored.filter((p) => !gone.includes(p)).concat(added);
       }
   await setInstallSetting(pool, scopeKey(userId, file), scope);
   cached = null;
@@ -204,7 +223,17 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         ),
         response: replies(
           Type.Object({
-            unignored: Type.Array(Type.String(), { description: "Ignored folders it removed, for Undo" }),
+            unignored: Type.Array(
+              Type.Object({
+                path: Type.String(),
+                volumeId: Nullable(Type.String()),
+                volumeRelativePath: Nullable(Type.String()),
+              }),
+              {
+                description:
+                  "Ignored folders it removed, as stored, for Undo (POST /library/set-aside/folders/restore)",
+              },
+            ),
             ignored: Type.Array(Type.String(), {
               description: "Folders beside a chosen one, ignored in place of a removed folder, for Undo",
             }),
