@@ -2,7 +2,7 @@
 // set_aside_files so they're tried again, in the background, once the matching rules
 // (MATCHER_VERSION) or the catalog change, and listed in Settings > Library for the user to settle.
 // A file on an unplugged drive waits until the drive is back.
-import { existsSync, type Dirent } from "node:fs";
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -604,16 +604,22 @@ export async function restoreFolderRules(userId: string, rules: FolderRule[]): P
   );
 }
 
+/** Several chooseFolder results in order, as one: a rule one added and a later one removed was never there. */
+export function netChosen(chosen: ChosenFolder[]): ChosenFolder {
+  const net: ChosenFolder = { removed: [], added: [] };
+  for (const { removed, added } of chosen) {
+    const gone = removed.map((r) => r.path);
+    net.removed.push(...removed.filter((r) => !net.added.includes(r.path)));
+    net.added = net.added.filter((p) => !gone.includes(p)).concat(added);
+  }
+  return net;
+}
+
 /** Takes back what chooseFolder changed, when the scan it was for didn't start. */
 export async function unchooseFolders(userId: string, chosen: ChosenFolder[]): Promise<void> {
-  await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [
-    userId,
-    chosen.flatMap((c) => c.added),
-  ]);
-  await restoreFolderRules(
-    userId,
-    chosen.flatMap((c) => c.removed),
-  );
+  const { removed, added } = netChosen(chosen);
+  await pool.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = ANY($2)`, [userId, added]);
+  await restoreFolderRules(userId, removed);
 }
 
 /** Choosing a folder wins over an ignore holding it: that rule gives way to rules for the folders
@@ -645,7 +651,9 @@ export async function chooseFolder(userId: string, root: string): Promise<Chosen
   const beside = new Set<string>();
   for (let dir = root; path.dirname(dir) !== dir && holderOf(folderKey(path.dirname(dir))); dir = path.dirname(dir)) {
     const parent = path.dirname(dir);
-    const entries = await readdir(parent, { withFileTypes: true }).catch((): Dirent[] => []);
+    // Unreadable (an unplugged drive): its folders can't be listed to keep ignored, so the rule stays whole.
+    const entries = await readdir(parent, { withFileTypes: true }).catch(() => null);
+    if (!entries) return { removed: [], added: [] };
     for (const e of entries)
       if (e.isDirectory() && folderKey(path.join(parent, e.name)) !== folderKey(dir))
         beside.add(path.join(parent, e.name));
@@ -691,17 +699,19 @@ export async function chooseFolder(userId: string, root: string): Promise<Chosen
 }
 
 /** The first of `paths` that is one of Lifer's library folders (the library, a drive's Lifer
- *  Originals), holds one or sits inside one: ignoring it would empty every rescan of the library. */
+ *  Originals) or holds one: ignoring it would empty every rescan. One inside is only skipped by rescans. */
 async function libraryFolderAmong(userId: string, paths: string[]): Promise<string | undefined> {
+  // Install roots (LIFER_LIBRARY_ROOTS) hold a Lifer Originals folder too.
   const drives = await pool.query<{ mount: string }>(
-    `SELECT last_known_mount_path AS mount FROM storage_volumes
-      WHERE user_id = $1 AND kind = 'drive' AND last_known_mount_path IS NOT NULL`,
+    `SELECT coalesce(last_known_mount_path, root_path) AS mount FROM storage_volumes
+      WHERE ((user_id = $1 AND kind = 'drive') OR kind = 'root')
+        AND coalesce(last_known_mount_path, root_path) IS NOT NULL`,
     [userId],
   );
   const library = [DATA_DIR, ORIGINALS_DIR, ...drives.rows.map((d) => path.join(d.mount, VOLUME_ORIGINALS_SUBDIR))].map(
     folderKey,
   );
-  return paths.find((p) => library.some((l) => folderKey(p).startsWith(l) || l.startsWith(folderKey(p))));
+  return paths.find((p) => library.some((l) => l.startsWith(folderKey(p))));
 }
 
 /** Ignores folders (and their subfolders), for this and every later scan. Each keeps its

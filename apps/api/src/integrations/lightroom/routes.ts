@@ -17,7 +17,7 @@ import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./app
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
-import { chooseFolder, type FolderRule } from "../../library/setAside.js";
+import { chooseFolder, netChosen } from "../../library/setAside.js";
 import { catalogFolder, fitMovedFolder, pathKey, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
@@ -80,19 +80,14 @@ async function saveScope(userId: string, file: string, scope: Scope, review = tr
   if (review) await readCatalogTree(file);
   const old = await savedScope(userId, file);
   const before = old && old.folders.length > 0 && old.collections.length === 0 ? old.folders.map(slashed) : [];
-  const changed = { unignored: [] as FolderRule[], ignored: [] as string[] };
+  const chosen = [];
   if (review && scope.collections.length === 0)
     for (const folder of scope.folders)
-      if (!before.includes(slashed(folder))) {
-        const { removed, added } = await chooseFolder(userId, folder.replace(/[\\/]$/, ""));
-        // Netted within this save: a rule one chosen folder added and the next removed was never there.
-        const gone = removed.map((r) => r.path);
-        changed.unignored.push(...removed.filter((r) => !changed.ignored.includes(r.path)));
-        changed.ignored = changed.ignored.filter((p) => !gone.includes(p)).concat(added);
-      }
+      if (!before.includes(slashed(folder))) chosen.push(await chooseFolder(userId, folder.replace(/[\\/]$/, "")));
   await setInstallSetting(pool, scopeKey(userId, file), scope);
   cached = null;
-  return changed;
+  const { removed, added } = netChosen(chosen);
+  return { unignored: removed, ignored: added };
 }
 
 // "Import everything": the catalogue whose marks follow once its folders are imported. Kept on

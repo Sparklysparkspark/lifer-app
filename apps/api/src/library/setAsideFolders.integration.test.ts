@@ -218,13 +218,18 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(shown).not.toContain(at("Misc copy", "c.jpg"));
   }, 60_000);
 
-  it("refuses to ignore the library, a folder holding it or one inside it", async () => {
-    for (const p of [dataDir, path.join(dataDir, "library"), path.join(dataDir, "library", "Birds")]) {
+  it("refuses to ignore the library or a folder holding it, but not one inside it", async () => {
+    for (const p of [dataDir, path.join(dataDir, "library")]) {
       const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [p] });
       expect([res.statusCode, res.json()]).toEqual([400, { error: "Lifer's library folders can't be ignored." }]);
     }
+    // A Review backlog dropped inside the library can still be ignored.
+    const inside = path.join(dataDir, "library", "Kenya 2019");
+    expect((await call("POST", "/api/library/set-aside/folders/ignore", { paths: [inside] })).statusCode).toBe(200);
     const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    expect(rules.rows.map((r) => r.path)).toContain(inside);
     expect(rules.rows.map((r) => r.path)).not.toContain(dataDir);
+    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [USER, inside]);
   });
 
   it("keeps an ignore holding a folder a scan reads unless the user started that scan", async () => {
@@ -289,6 +294,47 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(chosen.added).toEqual([path.join(base, "B")]);
     await setAside.unchooseFolders(USER, [chosen]);
     expect(await rulesUnder()).toEqual(before);
+  });
+
+  it("puts back the holding rule when the scan of two chosen folders beside each other doesn't start", async () => {
+    const base = path.join(dataDir, "Unstarted2");
+    mkdirSync(path.join(base, "A"), { recursive: true });
+    mkdirSync(path.join(base, "B"), { recursive: true });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
+    const chosen = [
+      await setAside.chooseFolder(USER, path.join(base, "A")),
+      await setAside.chooseFolder(USER, path.join(base, "B")),
+    ];
+    await setAside.unchooseFolders(USER, chosen);
+    const rules = await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2`, [
+      USER,
+      `${base}%`,
+    ]);
+    expect(rules.rows.map((r) => r.path)).toEqual([base]);
+    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [USER, base]);
+  });
+
+  it("keeps an ignore whole when a folder on the way down to the chosen one can't be read", async () => {
+    const gone = path.join(dataDir, "Unplugged");
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, gone]);
+    expect(await setAside.chooseFolder(USER, path.join(gone, "Trip"))).toEqual({ removed: [], added: [] });
+    const rules = await db.query(`SELECT 1 FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [
+      USER,
+      gone,
+    ]);
+    expect(rules.rows).toHaveLength(1);
+    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [USER, gone]);
+  });
+
+  it("refuses to ignore a folder holding an install root's Lifer Originals", async () => {
+    const root = path.join(dataDir, "Roots", "Nas");
+    await db.query(
+      `INSERT INTO storage_volumes (id, kind, label, root_path, last_known_mount_path) VALUES ($1, 'root', 'Nas', $2, $2)
+       ON CONFLICT (id) DO UPDATE SET root_path = $2, last_known_mount_path = $2`,
+      [MOUNTED, root],
+    );
+    const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [path.join(dataDir, "Roots")] });
+    expect(res.statusCode).toBe(400);
   });
 
   it("matches an ignored folder in any letter case", async () => {

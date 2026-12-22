@@ -471,10 +471,13 @@ describe.skipIf(!url)("readCatalog", () => {
 
   it("saves a scope from anywhere; a newly chosen folder comes out of an ignored one, and Undo puts both back", async () => {
     const file = path.join(dir, "anywhere.lrcat");
-    build(file, (lr) => lr.exec(MORE));
+    // On disk, so choosing a folder can list the ones beside it.
+    const ph = path.join(dir, "anywhere-photos");
+    for (const d of ["2025/Animals/birds", "2025/people"]) mkdirSync(path.join(ph, d), { recursive: true });
+    build(file, (lr) => lr.exec(`${MORE} UPDATE AgLibraryRootFolder SET absolutePath = '${ph}/';`));
     await call("POST", "/api/lightroom/tree", { path: file });
     expect((await call("GET", "/api/lightroom/catalog")).json()).toEqual({ path: file });
-    for (const p of ["/photos/2025/people/P1.CR3", "/photos/2025/Animals/A1.CR3"])
+    for (const p of [`${ph}/2025/people/P1.CR3`, `${ph}/2025/Animals/A1.CR3`])
       await db.query(
         `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option, matcher_version)
          VALUES ($1, $2, '/photos', $2, 'unrecognized', false, true, 'ignore', 1)`,
@@ -491,50 +494,50 @@ describe.skipIf(!url)("readCatalog", () => {
        VALUES ($1, $2, 'drive', 'Cards', 'test-lr-restore', '/Volumes/Cards')`,
       [DRIVE, USER],
     );
-    const lifted = { path: "/photos", volumeId: DRIVE, volumeRelativePath: "/photos" };
+    const lifted = { path: `${ph}`, volumeId: DRIVE, volumeRelativePath: `${ph}` };
     await db.query(
-      `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path) VALUES ($1, '/photos', $2, '/photos')`,
-      [USER, DRIVE],
+      `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path) VALUES ($1, $3, $2, $3)`,
+      [USER, DRIVE, ph],
     );
     const whole = { folders: [], subfolders: true, collections: [] };
-    const scope = { folders: ["/photos/2025/Animals/"], subfolders: true, collections: [] };
+    const scope = { folders: [`${ph}/2025/Animals/`], subfolders: true, collections: [] };
     try {
       // The hand rule gives way to one for the chosen folder's sibling, which stays out.
       const saved = await call("POST", "/api/lightroom/scope", { path: file, scope });
-      expect(saved.json()).toEqual({ unignored: [lifted], ignored: ["/photos/2025/people"] });
-      expect(await rules()).toEqual(["/photos/2025/people"]);
+      expect(saved.json()).toEqual({ unignored: [lifted], ignored: [`${ph}/2025/people`] });
+      expect(await rules()).toEqual([`${ph}/2025/people`]);
       expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
       // Saved again unchanged, nothing is newly chosen.
-      await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos/2025')`, [USER]);
+      await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, `${ph}/2025`]);
       expect((await call("POST", "/api/lightroom/scope", { path: file, scope })).json()).toEqual({
         unignored: [],
         ignored: [],
       });
-      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = '/photos/2025'`, [USER]);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path = $2`, [USER, `${ph}/2025`]);
       // Undo, as the web app does it: the old scope without touching Review, then the rules back.
       expect((await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false })).json()).toEqual({
         unignored: [],
         ignored: [],
       });
-      await call("POST", "/api/library/set-aside/folders/unignore", { paths: ["/photos/2025/people"] });
+      await call("POST", "/api/library/set-aside/folders/unignore", { paths: [`${ph}/2025/people`] });
       await call("POST", "/api/library/set-aside/folders/restore", { rules: [lifted] });
-      expect(await rules()).toEqual(["/photos"]);
+      expect(await rules()).toEqual([`${ph}`]);
       const back = await db.query(
         `SELECT volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
         [USER],
       );
-      expect(back.rows).toEqual([{ volume_id: DRIVE, volume_relative_path: "/photos" }]);
+      expect(back.rows).toEqual([{ volume_id: DRIVE, volume_relative_path: `${ph}` }]);
       expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(whole);
       // Two folders under one ignored folder in one save: the sibling rule the first added, the
       // second removed, so Undo puts back exactly the one rule.
-      const two = { folders: ["/photos/2025/Animals/", "/photos/2025/people/"], subfolders: true, collections: [] };
+      const two = { folders: [`${ph}/2025/Animals/`, `${ph}/2025/people/`], subfolders: true, collections: [] };
       const both = (await call("POST", "/api/lightroom/scope", { path: file, scope: two })).json();
       expect(both).toEqual({ unignored: [lifted], ignored: [] });
       await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false });
       if (both.ignored.length > 0)
         await call("POST", "/api/library/set-aside/folders/unignore", { paths: both.ignored });
       await call("POST", "/api/library/set-aside/folders/restore", { rules: both.unignored });
-      expect(await rules()).toEqual(["/photos"]);
+      expect(await rules()).toEqual([`${ph}`]);
     } finally {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
