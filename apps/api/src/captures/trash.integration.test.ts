@@ -527,4 +527,27 @@ describe.skipIf(!url)("captures trash and reassign", () => {
     expect(await ignored()).toEqual(["trash-already-ignored"]);
     expect((await db.query(`SELECT 1 FROM import_skipped_files WHERE user_id = $1`, [USER])).rows).toEqual([]);
   });
+
+  it("still answers with what went to Trash when recording not wildlife fails", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $2, 'trash-record-fails') RETURNING id`,
+      [USER, SPECIES_C],
+    );
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, user_id, content_hash, file_size) VALUES
+         ($1, 'jpeg', 'path', '/nowhere/Cars/CAR_2.jpg', false, $2, 'trash-record-fails', 7)`,
+      [c.rows[0].id, USER],
+    );
+    await db.query(`CREATE OR REPLACE FUNCTION trash_test_fail() RETURNS trigger AS $$
+      BEGIN IF NEW.content_hash = 'trash-record-fails' THEN RAISE EXCEPTION 'nope'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await db.query(`CREATE TRIGGER trash_test_fail BEFORE INSERT ON ignored_library_files
+      FOR EACH ROW EXECUTE FUNCTION trash_test_fail()`);
+    try {
+      const res = await call("POST", "/api/captures/batch-delete", { captureIds: [c.rows[0].id], notWildlife: true });
+      expect([res.statusCode, res.json()]).toEqual([200, { deleted: 1, notFound: 0, trashedIds: [c.rows[0].id] }]);
+    } finally {
+      await db.query(`DROP TRIGGER trash_test_fail ON ignored_library_files`);
+      await db.query(`DROP FUNCTION trash_test_fail()`);
+    }
+  });
 });

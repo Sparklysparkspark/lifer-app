@@ -491,7 +491,13 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const unique = [...new Set(captureIds)];
       const { deleted, trashedIds } = await trashCaptures(userId, unique, !!deleteRaw);
-      const leftOut = notWildlife ? await rememberNotWildlife(userId, trashedIds) : undefined;
+      // Already in Trash: a failed record mustn't hide that, or the page loses its Undo.
+      const leftOut = notWildlife
+        ? await rememberNotWildlife(userId, trashedIds).catch((err: unknown) => {
+            request.log.warn({ err }, "Couldn't record photos as not wildlife");
+            return undefined;
+          })
+        : undefined;
       return { deleted: deleted.length, notFound: unique.length - deleted.length, trashedIds, leftOut };
     },
   );
