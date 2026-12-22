@@ -26,7 +26,10 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
          (-9104, 'Lophostrix cristata', 'Crested Owl', '{CROW}', 'aves', 'CROW', 'creowl1'),
          (-9105, 'Corvus brachyrhynchos', 'American Crow', '{"Common Crow"}', 'aves', 'AMCR', 'amecro'),
          (-9106, 'Acrocephalus familiaris', 'Millerbird', '{"Nihoa Millerbird"}', 'aves', 'MILL', 'miller'),
-         (-9107, 'Canis familiaris', 'Domestic Dog', '{}', 'mammalia', NULL, NULL)`,
+         (-9107, 'Canis familiaris', 'Domestic Dog', '{}', 'mammalia', NULL, NULL),
+         (-9108, 'Felis catus', 'Domestic Cat', '{Cat}', 'mammalia', NULL, NULL),
+         (-9109, 'Panthera leo', 'Lion', '{}', 'mammalia', NULL, NULL),
+         (-9110, 'Canis latrans', 'Coyote', '{}', 'mammalia', NULL, NULL)`,
     );
   });
 
@@ -66,6 +69,11 @@ describe.skipIf(!url)("matchSpeciesByKeywords", () => {
 
   it("files a photo tagged Dog under Domestic Dog", async () => {
     expect(await names(["Dog"])).toEqual(["Canis familiaris"]);
+  });
+
+  it("lets a real species outrank a pet word beside it", async () => {
+    expect(await names(["Lion", "Cats"])).toEqual(["Panthera leo"]);
+    expect(await names(["Dog", "Coyote"])).toEqual(["Canis latrans"]);
   });
 
   describe("file and folder names", () => {

@@ -22,8 +22,9 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
   if (candidates.length === 0) return [];
   const raw = candidates.map((c) => c.trim());
   const lower = raw.map((c) => c.toLowerCase());
-  const names = [...lower, ...lower.flatMap((c) => PET_KEYWORD_NAMES[c]?.toLowerCase() ?? [])];
-  const res = await pool.query<KeywordMatchedSpecies & { by_scientific: boolean; by_name: boolean }>(
+  // Pet words ("dog", "cats") only stand in when no keyword names a species itself.
+  const pets = lower.flatMap((c) => PET_KEYWORD_NAMES[c]?.toLowerCase() ?? []);
+  const res = await pool.query<KeywordMatchedSpecies & { by_scientific: boolean; by_name: boolean; by_code: boolean }>(
     `SELECT * FROM (
        SELECT DISTINCT s.id, s.scientific_name, s.common_name, s.taxon_class, s.family,
               lower(s.scientific_name) = ANY($1) AS by_scientific,
@@ -34,17 +35,19 @@ export async function matchSpeciesByKeywords(pool: Pool, candidates: string[]): 
               ) AS by_name,
               (s.aba_code = ANY($2) OR s.ebird_code = ANY($2)
                 OR EXISTS (SELECT 1 FROM unnest(s.common_name_aliases) a WHERE ${CODE_ALIAS_SQL} AND a = ANY($2))
-              ) AS by_code
+              ) AS by_code,
+              lower(s.scientific_name) = ANY($3) AS by_pet
        FROM species s) m
-     WHERE by_name OR by_code`,
-    [names, raw],
+     WHERE by_name OR by_code OR by_pet`,
+    [lower, raw, pets],
   );
   // A scientific name settles it: tagged "Red Squirrel, Tamiasciurus hudsonicus" (as Lifer and
   // most tools write a species), the loose common name doesn't add the other red squirrels. A name
   // likewise outranks a code.
   const scientific = res.rows.filter((r) => r.by_scientific);
   const named = res.rows.filter((r) => r.by_name);
-  const rows = scientific.length > 0 ? scientific : named.length > 0 ? named : res.rows;
+  const coded = res.rows.filter((r) => r.by_code);
+  const rows = [scientific, named, coded, res.rows].find((r) => r.length > 0) ?? [];
   return rows.map(({ id, scientific_name, common_name, taxon_class, family }) => ({
     id,
     scientific_name,
