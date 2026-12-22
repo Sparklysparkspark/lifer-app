@@ -20028,6 +20028,8 @@ export interface paths {
               };
               /** @description Photos ignored in Review: listed with kind=ignored, or in an ignored folder */
               ignored: number;
+              /** @description Folders ignored in Review */
+              ignoredFolders: number;
             };
           };
         };

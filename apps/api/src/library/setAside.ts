@@ -740,6 +740,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             ignored: Type.Integer({
               description: "Photos ignored in Review: listed with kind=ignored, or in an ignored folder",
             }),
+            ignoredFolders: Type.Integer({ description: "Folders ignored in Review" }),
           }),
         ),
       },
@@ -800,6 +801,11 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
             `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${NOT_IN_LIFER} AND ${IGNORED}`,
             [userId],
           )
+        ).rows[0].n,
+        ignoredFolders: (
+          await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM ignored_library_folders WHERE user_id = $1`, [
+            userId,
+          ])
         ).rows[0].n,
         files: files.rows.map((f) => ({
           id: f.id,

@@ -19611,7 +19611,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["total", "files", "leftOut", "ignored"],
+                  "required": ["total", "files", "leftOut", "ignored", "ignoredFolders"],
                   "properties": {
                     "total": { "type": "integer", "description": "Files of this kind matching q" },
                     "files": {
@@ -19716,7 +19716,8 @@
                     "ignored": {
                       "type": "integer",
                       "description": "Photos ignored in Review: listed with kind=ignored, or in an ignored folder"
-                    }
+                    },
+                    "ignoredFolders": { "type": "integer", "description": "Folders ignored in Review" }
                   }
                 }
               }

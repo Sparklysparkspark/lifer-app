@@ -219,6 +219,7 @@ describe.skipIf(!url)("set-aside photos", () => {
       files: [],
       leftOut: { notWildlife: 0, maybeWildlife: 0 },
       ignored: 1,
+      ignoredFolders: 0,
     });
     // Listed apart, and neither a scan nor a retry brings it back.
     await walk(path.join(dataDir, "Trip"));
