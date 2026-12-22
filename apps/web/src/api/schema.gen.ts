@@ -22097,6 +22097,8 @@ export interface paths {
               restored: string[];
               /** @description Photos that took out of Review */
               photos: number;
+              /** @description Photos it brought back to Review */
+              restoredPhotos: number;
             };
           };
         };

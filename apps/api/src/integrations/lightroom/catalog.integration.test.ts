@@ -362,6 +362,21 @@ describe.skipIf(!url)("readCatalog", () => {
     }
   });
 
+  it("doesn't offer a photo in a folder ignored in Review, even one no import has seen", async () => {
+    const file = path.join(dir, "ignored-folder.lrcat");
+    build(file);
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [
+      USER,
+      path.normalize("/photos/2024"),
+    ]);
+    try {
+      const set = await readCatalog(file, USER);
+      expect([set.notInLifer, set.addFolders]).toEqual([[], []]);
+    } finally {
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    }
+  });
+
   it("never changes the catalogue, even one Lightroom has open", async () => {
     const file = path.join(dir, "locked.lrcat");
     build(file);
@@ -473,7 +488,7 @@ describe.skipIf(!url)("readCatalog", () => {
     const res = await call("POST", "/api/lightroom/scope", { path: file, scope });
     // The root holds the chosen folder, so it isn't ignored: that would ignore the chosen folder too.
     const pondAndPeople = ["/photos/2024/pond", "/photos/2025/people"];
-    expect(res.json()).toEqual({ folders: pondAndPeople, restored: [], photos: 2 });
+    expect(res.json()).toEqual({ folders: pondAndPeople, restored: [], photos: 2, restoredPhotos: 0 });
     expect((await call("POST", "/api/lightroom/tree", { path: file })).json().scope).toEqual(scope);
     const ignoredFolders = async () =>
       (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
@@ -483,13 +498,28 @@ describe.skipIf(!url)("readCatalog", () => {
     // Undo only puts a scope back, leaving Review's ignored folders as they are.
     const whole = { folders: [], subfolders: true, collections: [] };
     const undo = await call("POST", "/api/lightroom/scope", { path: file, scope: whole, review: false });
-    expect(undo.json()).toEqual({ folders: [], restored: [], photos: 0 });
+    expect(undo.json()).toEqual({ folders: [], restored: [], photos: 0, restoredPhotos: 0 });
     expect(await ignoredFolders()).toEqual(pondAndPeople);
-    // Choosing the whole catalogue again brings them back, so its imports read them again.
+    await call("POST", "/api/lightroom/scope", { path: file, scope, review: false });
+    // A folder ignored by hand stays ignored through any save: the scope never left it out.
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/photos/2025/Animals')`, [USER]);
+    const same = await call("POST", "/api/lightroom/scope", { path: file, scope });
+    expect(same.json()).toEqual({ folders: [], restored: [], photos: 0, restoredPhotos: 0 });
+    // Choosing the whole catalogue again brings back what the scope left out, so its imports read them again.
     const widened = await call("POST", "/api/lightroom/scope", { path: file, scope: whole });
-    expect(widened.json()).toMatchObject({ folders: [], restored: pondAndPeople });
-    expect(await ignoredFolders()).toEqual([]);
-    await call("POST", "/api/lightroom/scope", { path: file, scope });
+    expect(widened.json()).toEqual({ folders: [], restored: pondAndPeople, photos: 0, restoredPhotos: 2 });
+    expect(await ignoredFolders()).toEqual(["/photos/2025/Animals"]);
+    await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+    // Leaving one folder out while bringing another back reports both.
+    const pond = { folders: ["/photos/2024/pond/"], subfolders: true, collections: [] };
+    await call("POST", "/api/lightroom/scope", { path: file, scope: pond });
+    const swapped = await call("POST", "/api/lightroom/scope", { path: file, scope });
+    expect(swapped.json()).toEqual({
+      folders: ["/photos/2024/pond"],
+      restored: ["/photos/2025/Animals"],
+      photos: 1,
+      restoredPhotos: 1,
+    });
     // A scope with collections can still pick photos from any folder, so it leaves none out.
     const both = { ...scope, collections: [5] };
     expect((await call("POST", "/api/lightroom/scope", { path: file, scope: both })).json().folders).toEqual([]);

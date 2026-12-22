@@ -13,6 +13,7 @@ import { stemOf } from "../../trips/rawLink.js";
 import { parseLuaTable } from "./luaTable.js";
 import { mapSmartRules } from "./smartRules.js";
 import { inIgnoredFolder } from "../../library/setAside.js";
+import { ignoredFolderTest } from "../../library/reimport.js";
 import type {
   AlbumChange,
   CatalogTree,
@@ -685,7 +686,9 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     // Photos a folder import set aside, and their RAWs, aren't waiting to be added: they're left out
     // as not wildlife, or wait on the Review page for a species.
     const setAside = await setAsideStems(userId);
-    const waiting = notInLifer.filter((p) => !setAside.has(stemKey(p)));
+    // Nor are those in a folder ignored in Review, though no import has seen them yet.
+    const ignored = await ignoredFolderTest(userId, null);
+    const waiting = notInLifer.filter((p) => !setAside.has(stemKey(p)) && !ignored(path.dirname(p)));
     const leftOut = notInLifer.filter((p) => setAside.get(stemKey(p)) === true).length;
     const needSpecies = notInLifer.filter((p) => setAside.get(stemKey(p)) === false);
     const addFolders = foldersToAdd(waiting, roots);

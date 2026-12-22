@@ -30,7 +30,7 @@ describe("LightroomFolders", () => {
               scope: narrow,
             }
           : path === "/lightroom/scope"
-            ? { folders: ["/photos/new"], restored: ["/photos/old"], photos: 1 }
+            ? { folders: ["/photos/new"], restored: ["/photos/old"], photos: 40, restoredPhotos: 40 }
             : { ok: true },
       ),
     );
@@ -43,6 +43,8 @@ describe("LightroomFolders", () => {
     await screen.findByText("2025");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
+    // A save that leaves photos out and brings as many back says both.
+    expect(toast.show.mock.calls.at(-1)![0]).toBe("Ignored 40 photos, brought back 40 photos");
     post.mockClear();
     toast.show.mock.calls.at(-1)![1].actions[0].onClick();
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));

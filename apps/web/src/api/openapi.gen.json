@@ -21270,7 +21270,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["folders", "restored", "photos"],
+                  "required": ["folders", "restored", "photos", "restoredPhotos"],
                   "properties": {
                     "folders": {
                       "type": "array",
@@ -21282,7 +21282,8 @@
                       "items": { "type": "string" },
                       "description": "Folders no longer ignored, for Undo"
                     },
-                    "photos": { "type": "integer", "description": "Photos that took out of Review" }
+                    "photos": { "type": "integer", "description": "Photos that took out of Review" },
+                    "restoredPhotos": { "type": "integer", "description": "Photos it brought back to Review" }
                   }
                 }
               }
