@@ -54,6 +54,7 @@ import {
   importLike,
   noteOutcome,
   saveSuggestion,
+  setAsideImporting,
   setAsideRoutes,
 } from "./setAside.js";
 
@@ -550,6 +551,7 @@ function startScan(
   record: JobRecord = { kind: "library", params: null },
   only: string[] | null = null,
 ): boolean {
+  if (setAsideImporting()) return false;
   const started = reimportJob.start(
     (ctx) =>
       runReimportJob(
@@ -755,7 +757,7 @@ async function queuedInPlace(userId: string): Promise<string[]> {
 }
 
 async function nextInPlace(): Promise<boolean> {
-  if (reimportJob.status.running || libraryMoving()) return true;
+  if (reimportJob.status.running || libraryMoving() || setAsideImporting()) return true;
   if (inPlaceScanning) {
     const { userId, folder, jobId } = inPlaceScanning;
     inPlaceScanning = null;
@@ -895,6 +897,7 @@ export function startFolderImport(
 ): AppImport | null {
   const app: AppImport = { keyId, filed: [], skipped: [] };
   if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
+  if (setAsideImporting()) return null;
   const started = reimportJob.start(async (ctx) => {
     // Listed first (photos found so far), then copied (bytes), so the list of imports shows which.
     ctx.update({ currentItem: path.basename(folder) });
@@ -1120,6 +1123,8 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       if (libraryMoving()) return reply.code(409).send({ error: "Wait for the library move to finish" });
       if (reimportJob.status.running) return reply.code(409).send({ error: "A reimport is already running" });
+      if (setAsideImporting())
+        return reply.code(409).send({ error: "Wait for the photos picked in Review to finish importing" });
       const userId = request.user!.id;
 
       // volumeId walks that drive's "Lifer Originals" folder (as a store-mode upload would use) and

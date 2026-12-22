@@ -369,6 +369,9 @@ export function startSetAsideRetries(): void {
 // Set-aside photos an importAs is bringing in: no longer listed as waiting.
 const importing = new Set<string>();
 const IMPORT_CONCURRENCY = 4;
+let importRuns = 0;
+/** True while photos picked in Review import: a library scan then would race them for the same files. */
+export const setAsideImporting = (): boolean => importRuns > 0;
 
 export async function importAs(
   userId: string,
@@ -377,6 +380,7 @@ export async function importAs(
 ): Promise<{ imported: number; gone: number }> {
   const fresh = ids.filter((id) => !importing.has(id));
   for (const id of fresh) importing.add(id);
+  importRuns++;
   try {
     const rows = await pool.query<Row>(
       `SELECT ${ROW_COLUMNS} FROM set_aside_files WHERE user_id = $1 AND id = ANY($2)`,
@@ -387,10 +391,15 @@ export async function importAs(
     let gone = 0;
     const tried: Tried[] = [];
     const tryOne = async (row: Row) => {
-      const status = await tryAgain(row, versions, speciesId);
-      tried.push({ row, status });
-      if (status === "gone") gone++;
-      else if (!["waiting", "busy", "ambiguous", "unrecognized"].includes(status)) settled++;
+      // One bad file (a corrupt JPEG) mustn't stop the rest, nor the RAWs after them.
+      try {
+        const status = await tryAgain(row, versions, speciesId);
+        tried.push({ row, status });
+        if (status === "gone") gone++;
+        else if (!["waiting", "busy", "ambiguous", "unrecognized"].includes(status)) settled++;
+      } catch (err) {
+        log.warn({ err, file: row.path }, "[set-aside] Couldn't import a set-aside photo");
+      }
       importing.delete(row.id);
     };
     // JPEGs first, as a reimport does: a RAW joins the edited copy already in Lifer.
@@ -405,6 +414,7 @@ export async function importAs(
     if (settled > 0) catchUpPhotoBackfills();
     return { imported: settled, gone };
   } finally {
+    importRuns--;
     for (const id of fresh) importing.delete(id);
   }
 }
