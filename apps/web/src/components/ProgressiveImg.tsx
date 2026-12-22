@@ -99,6 +99,8 @@ export default function ProgressiveImg({
     setAttempt(0);
     setLoadedSrc(shownSources.get(thumbSrc) ?? thumbSrc);
     setSettled(shownSources.has(thumbSrc));
+    // Settled stops the observer, so a photo already shown elsewhere draws at once even offscreen.
+    if (shownSources.has(thumbSrc)) setNear(true);
   }
 
   useEffect(() => {

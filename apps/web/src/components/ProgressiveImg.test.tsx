@@ -59,6 +59,18 @@ describe("ProgressiveImg", () => {
     expect(img().getAttribute("src")).toBe("/p/3/thumb");
   });
 
+  it("draws a photo already shown elsewhere when an offscreen tile changes to it", () => {
+    const shown = render(<ProgressiveImg thumbSrc="/p/6/thumb" fullSrc="/p/6/display" alt="Gull" />);
+    fireEvent.load(screen.getByAltText("Gull"));
+    shown.unmount();
+
+    vi.stubGlobal("IntersectionObserver", SilentObserver);
+    const tile = render(<ProgressiveImg thumbSrc="/p/7/thumb" fullSrc="/p/7/display" alt="Gull" />);
+    expect(screen.getByAltText("Gull").getAttribute("src")).toBeNull();
+    tile.rerender(<ProgressiveImg thumbSrc="/p/6/thumb" fullSrc="/p/6/display" alt="Gull" />);
+    expect(screen.getByAltText("Gull").getAttribute("src")).toBe("/p/6/thumb");
+  });
+
   it("keeps a photo that failed as the placeholder when it scrolls out and back", () => {
     vi.useFakeTimers();
     vi.stubGlobal("IntersectionObserver", ScrollObserver);
