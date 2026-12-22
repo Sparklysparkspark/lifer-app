@@ -14,6 +14,7 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000238";
 const VOLUME = "eeeeeeee-0000-4000-8000-0000000002f8";
 const TOKEN = "lifer_test_set_aside_folders_238";
+const SPECIES = "eeeeeeee-0000-4000-8000-0000000002e8";
 
 describe.skipIf(!url)("ignored folders", () => {
   let app: FastifyInstance;
@@ -47,7 +48,11 @@ describe.skipIf(!url)("ignored folders", () => {
   }
 
   async function cleanup() {
+    await db.query(`DELETE FROM user_species WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
     await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [VOLUME]);
   }
 
@@ -116,8 +121,12 @@ describe.skipIf(!url)("ignored folders", () => {
       { path: at("Misc"), count: 2 },
     ]);
 
-    // A photo added to a subfolder later is never set aside.
+    // A photo added to a subfolder later is never set aside, nor even read: the walk skips the folder.
     await photo(at("Misc", "Sub", "new.jpg"));
+    const { ignoredFolderTest, listManagedFiles } = await import("./reimport.js");
+    const ignored = await ignoredFolderTest(USER, null);
+    expect((await listManagedFiles(at(), undefined, null, ignored)).jpegs).toEqual([at("Misc copy", "c.jpg")]);
+    expect((await listManagedFiles(at("Misc", "Sub"), undefined, null, ignored)).jpegs).toEqual([]);
     await walk();
     expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(0);
     expect(await setAside.setAsideCount(USER)).toBe(1);
@@ -159,4 +168,17 @@ describe.skipIf(!url)("ignored folders", () => {
     await call("POST", "/api/library/set-aside/folders/ignore", { paths: ["/Volumes/Old/Birds"] });
     expect((await waiting()).filter((p) => p.startsWith("/Volumes"))).toEqual([]);
   });
+
+  it("imports a photo as the species picked even once its folder is ignored: a pick wins", async () => {
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+       VALUES ($1, 923801, 'Testus ignoratus', 'Ignored Folder Finch', 'aves')`,
+      [SPECIES],
+    );
+    const list = (await call("GET", "/api/library/set-aside")).json();
+    const a = list.files.find((f: { path: string }) => f.path === at("Misc", "a.jpg"));
+    await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
+    const res = await call("POST", "/api/library/set-aside/import", { ids: [a.id], speciesId: SPECIES });
+    expect(res.json()).toEqual({ imported: 1, gone: 0 });
+  }, 60_000);
 });

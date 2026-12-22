@@ -276,12 +276,16 @@ async function tryAgain(
 
 // The folder a path is in, as folderOf in the web app reads it.
 const folderSql = (p: string) => `regexp_replace(${p}, '[\\\\/][^\\\\/]*$', '')`;
-// `file` is in folder `dir` or one of its subfolders.
-const underSql = (dir: string, file: string) => `left(${file}, length(${dir}) + 1) IN (${dir} || '/', ${dir} || '\\')`;
+// Every folder above a path ("" for a drive's root, with from = 1): matched by equality, so a rule is
+// one index lookup per level rather than a prefix test of every rule against every photo.
+const ancestorsSql = (p: string, from = 2) =>
+  `(SELECT left(${p}, n - 1) FROM generate_series(${from}, length(${p})) n WHERE substr(${p}, n, 1) IN ('/', '\\'))`;
 // In an ignored folder, by path or, on a drive mounted under another name now, by drive-relative path.
-const inIgnoredFolder = (f: string) => `EXISTS (SELECT 1 FROM ignored_library_folders d WHERE d.user_id = ${f}.user_id
-  AND (${underSql("d.path", `${f}.path`)}
-    OR (d.volume_id = ${f}.volume_id AND ${underSql("d.volume_relative_path", `${f}.volume_relative_path`)})))`;
+export const inIgnoredFolder = (f: string) => `(EXISTS (SELECT 1 FROM ignored_library_folders d
+    WHERE d.user_id = ${f}.user_id AND d.path IN ${ancestorsSql(`${f}.path`)})
+  OR (${f}.volume_id IS NOT NULL AND EXISTS (SELECT 1 FROM ignored_library_folders d
+    WHERE d.user_id = ${f}.user_id AND d.volume_id = ${f}.volume_id
+      AND d.volume_relative_path IN ${ancestorsSql(`${f}.volume_relative_path`, 1)})))`;
 
 // Photos left out as not wildlife wait for the person ("Import anyway"), never a retry; ignored ones too.
 const STALE = `(status IN ('ambiguous', 'unrecognized') AND (matcher_version < $1 OR catalog_version IS DISTINCT FROM $2)
@@ -566,13 +570,13 @@ export async function ignoreFolders(userId: string, paths: string[]): Promise<nu
   const before = await setAsideCount(userId);
   await pool.query(
     `INSERT INTO ignored_library_folders (user_id, path, volume_id, volume_relative_path)
-     SELECT $1, p, v.volume_id, v.rel FROM unnest($2::text[]) p
-       LEFT JOIN LATERAL (
-         SELECT f.volume_id, left(f.volume_relative_path, length(f.volume_relative_path) - length(f.path) + length(p)) AS rel
-           FROM set_aside_files f
-          WHERE f.user_id = $1 AND f.volume_id IS NOT NULL AND ${underSql("p", "f.path")}
-            AND right(f.path, length(f.path) - length(p)) = right(f.volume_relative_path, length(f.path) - length(p))
-          LIMIT 1) v ON true
+     WITH v AS (
+       SELECT DISTINCT ON (a.dir) a.dir, f.volume_id,
+              left(f.volume_relative_path, length(f.volume_relative_path) - length(f.path) + length(a.dir)) AS rel
+         FROM set_aside_files f, LATERAL ${ancestorsSql("f.path")} a(dir)
+        WHERE f.user_id = $1 AND f.volume_id IS NOT NULL AND a.dir = ANY($2)
+          AND right(f.path, length(f.path) - length(a.dir)) = right(f.volume_relative_path, length(f.path) - length(a.dir)))
+     SELECT $1, p, v.volume_id, v.rel FROM unnest($2::text[]) p LEFT JOIN v ON v.dir = p
      ON CONFLICT (user_id, path) DO NOTHING`,
     [userId, paths],
   );
@@ -959,10 +963,18 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const userId = request.user!.id;
       const ignored = await pool.query<{ path: string; count: number }>(
-        `SELECT d.path, (SELECT count(*)::int FROM set_aside_files f WHERE ${NOT_IN_LIFER}
-            AND (${underSql("d.path", "f.path")}
-              OR (d.volume_id = f.volume_id AND ${underSql("d.volume_relative_path", "f.volume_relative_path")}))) AS count
-           FROM ignored_library_folders d WHERE d.user_id = $1 ORDER BY d.path`,
+        `WITH hit AS (
+           SELECT d.id, f.id AS file
+             FROM set_aside_files f, LATERAL ${ancestorsSql("f.path")} a(dir), ignored_library_folders d
+            WHERE ${NOT_IN_LIFER} AND d.user_id = $1 AND d.path = a.dir
+           UNION
+           SELECT d.id, f.id
+             FROM set_aside_files f, LATERAL ${ancestorsSql("f.volume_relative_path", 1)} a(dir), ignored_library_folders d
+            WHERE ${NOT_IN_LIFER} AND f.volume_id IS NOT NULL AND d.user_id = $1
+              AND d.volume_id = f.volume_id AND d.volume_relative_path = a.dir)
+         SELECT d.path, count(hit.file)::int AS count
+           FROM ignored_library_folders d LEFT JOIN hit ON hit.id = d.id
+          WHERE d.user_id = $1 GROUP BY d.id, d.path ORDER BY d.path`,
         [userId],
       );
       return { folders: await waitingFolders(userId), ignored: ignored.rows };

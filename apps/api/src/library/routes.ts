@@ -18,6 +18,7 @@ import { computeContentHash } from "../uploads/fileFingerprint.js";
 import { releaseStaging, stageFolderFor } from "./appStaging.js";
 import {
   listManagedFiles,
+  ignoredFolderTest,
   recoverJpeg,
   recoverRaw,
   findMissingReferenceData,
@@ -281,6 +282,7 @@ async function runReimportJob(
     });
     const entries = walkDirs.map((dir) => entry(dir, false));
     if (foreign) job.folders.push(...entries, ...goneAlready.map((dir) => entry(dir, true)));
+    const ignored = await ignoredFolderTest(userId, volumeContext);
     for (const [i, dir] of walkDirs.entries()) {
       const folder = entries[i];
       if (multi && !(await isDirectory(dir))) {
@@ -296,6 +298,7 @@ async function runReimportJob(
           ctx.throwIfCancelled();
         },
         only,
+        ignored,
       );
       const root = roots.push({ dir, entry: folder }) - 1;
       folder.files = listed.jpegs.length + listed.raws.length;

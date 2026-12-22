@@ -89,12 +89,17 @@ export async function listManagedFiles(
   originalsDir: string,
   found?: (count: number) => Promise<void> | void,
   only: string[] | null = null,
+  /** Folders ignored in Review (ignoredFolderTest): never read, so their files aren't even hashed. */
+  ignored: (dir: string) => boolean = () => false,
 ): Promise<LibraryFiles> {
   const jpegs: string[] = [];
   const raws: string[] = [];
+  if (ignored(originalsDir)) return { jpegs, raws };
   // Upload scratch files and app data (WebP derivatives) are never library photos.
   const skipDirs = new Set([path.resolve(uploadWorkDir()), path.resolve(APP_DATA_DIR)]);
-  const files = only ? filesBeside(only) : walkFiles(originalsDir, (dir) => skipDirs.has(path.resolve(dir)));
+  const files = only
+    ? filesBeside(only.filter((f) => !ignored(path.dirname(f))))
+    : walkFiles(originalsDir, (dir) => skipDirs.has(path.resolve(dir)) || ignored(dir));
   for await (const { absolutePath, name } of files) {
     const ext = path.extname(name).toLowerCase();
     if (!PHOTO_EXTENSIONS.has(ext) && !VENDOR_RAW_EXTENSIONS.has(ext)) continue;
@@ -140,15 +145,30 @@ async function isIgnoredLibraryFile(userId: string, contentHash: string): Promis
   return res.rows.length > 0;
 }
 
-// In a folder ignored in Review, or a subfolder of one: by path, or by drive-relative path on a volume walk.
-async function inIgnoredFolder(userId: string, absolutePath: string, volume: VolumeContext | null): Promise<boolean> {
-  const under = (dir: string, file: string) => `left(${file}, length(${dir}) + 1) IN (${dir} || '/', ${dir} || '\\')`;
-  const res = await pool.query(
-    `SELECT 1 FROM ignored_library_folders d WHERE d.user_id = $1
-       AND (${under("d.path", "$2")} OR (d.volume_id = $3 AND ${under("d.volume_relative_path", "$4")})) LIMIT 1`,
-    [userId, absolutePath, volume?.volumeId ?? null, volume ? absolutePath.slice(volume.mountPath.length) : null],
-  );
-  return res.rows.length > 0;
+/** Whether a folder is one ignored in Review or inside one: by path, or by drive-relative path on a
+ *  volume walk. The user's rules are read once, for a whole scan. */
+export async function ignoredFolderTest(
+  userId: string,
+  volume: VolumeContext | null,
+): Promise<(dir: string) => boolean> {
+  const rules = (
+    await pool.query<{ path: string; volume_id: string | null; volume_relative_path: string | null }>(
+      `SELECT path, volume_id, volume_relative_path FROM ignored_library_folders WHERE user_id = $1`,
+      [userId],
+    )
+  ).rows;
+  const under = (dir: string, folder: string) =>
+    dir === folder || dir.startsWith(`${folder}/`) || dir.startsWith(`${folder}\\`);
+  return (dir) =>
+    rules.some(
+      (r) =>
+        under(dir, r.path) ||
+        (!!volume &&
+          r.volume_id === volume.volumeId &&
+          r.volume_relative_path !== null &&
+          dir.startsWith(volume.mountPath) &&
+          under(dir.slice(volume.mountPath.length), r.volume_relative_path)),
+    );
 }
 
 export async function ignoreLibraryFile(userId: string, contentHash: string): Promise<void> {
@@ -440,8 +460,7 @@ async function importJpeg(
     return { status: repaired ? "relinked" : "already-known", captureId };
   }
 
-  if ((await isIgnoredLibraryFile(userId, contentHash)) || (await inIgnoredFolder(userId, absolutePath, volumeContext)))
-    return { status: "ignored" };
+  if (await isIgnoredLibraryFile(userId, contentHash)) return { status: "ignored" };
 
   // Before species matching, so a skipped reject isn't listed as unrecognized. Reading only: the
   // file stays where it is, whatever the mark says.
