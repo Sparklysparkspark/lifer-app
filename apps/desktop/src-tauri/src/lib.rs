@@ -17,6 +17,7 @@ mod open_panel;
 mod pg_upgrade;
 mod plugin_install;
 mod plugins;
+mod preview_cache;
 mod remove_data;
 mod security;
 mod server_link;
@@ -170,6 +171,11 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
+        // The connected server's previews kept on this computer (preview_cache.rs).
+        .register_asynchronous_uri_scheme_protocol(
+            preview_cache::SCHEME,
+            |ctx, request, responder| preview_cache::handle(ctx.app_handle(), request, responder),
+        )
         .manage(api::ApiState::default())
         .manage(companion::CompanionState::default())
         .manage(tray::TrayState::default())
@@ -216,6 +222,10 @@ pub fn run() {
             sync::sync_set_derivative,
             sync::sync_adopt,
             sync::sync_now,
+            preview_cache::preview_cache_config,
+            preview_cache::preview_cache_status,
+            preview_cache::preview_cache_set,
+            preview_cache::preview_cache_clear,
             plugins::plugins_list,
             plugins::plugin_start,
             plugins::plugin_status,
@@ -237,6 +247,7 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             crash_report::install_panic_hook(app_data_dir(&handle));
+            preview_cache::init(&handle);
             // Keys an earlier launch couldn't revoke on a server it switched away from.
             server_link::retry_pending_revokes(&app_data_dir(&handle));
             plugins::start_watching(&handle);

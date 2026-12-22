@@ -52,6 +52,7 @@ import { ignore } from "../lib/ignore";
 import { backStateFor } from "../lib/backLabel";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { sharpestShown } from "./ProgressiveImg";
+import { previewFailed, previewLoaded, previewSrc } from "../lib/localPreviews";
 import { useHdrPhoto } from "../lib/hdrViewer";
 import { VersionStrip, usePhotoVersions } from "./PhotoVersions";
 import { StackIcon } from "./PhotoTile";
@@ -189,7 +190,9 @@ function useDecodedPhotos(slides: LightboxSlide[], index: number): ReadonlySet<s
     for (const url of wanted) {
       if (images.has(url)) continue;
       const img = new Image();
-      img.src = url;
+      // The open photo first; neighbours wait behind it on a slow link.
+      img.fetchPriority = url === current ? "high" : "low";
+      img.src = previewSrc(url);
       images.set(url, img);
       // A failed decode is marked ready too, so the <img> shows its own error.
       const done = () => {
@@ -199,7 +202,19 @@ function useDecodedPhotos(slides: LightboxSlide[], index: number): ReadonlySet<s
         setReady((prev) => new Set(prev).add(url));
       };
       // jsdom has no decode().
-      (typeof img.decode === "function" ? img.decode() : Promise.resolve()).then(done, done);
+      const decode = () => (typeof img.decode === "function" ? img.decode() : Promise.resolve());
+      decode().then(
+        () => {
+          previewLoaded(img.src);
+          done();
+        },
+        () => {
+          // The desktop app's cached copy failed: the server's own then.
+          if (images.get(url) !== img || !previewFailed(url)) return done();
+          img.src = url;
+          decode().then(done, done);
+        },
+      );
     }
   }, [slides, index]);
   useEffect(() => {
@@ -631,6 +646,8 @@ export default function Lightbox({
     if (slideMissing) onCloseRef.current();
   }, [slideMissing, onCloseRef]);
   const decoded = useDecodedPhotos(slides, index);
+  // Redraws after the desktop app's preview cache failed, to load from the server.
+  const [, setFromServer] = useState(0);
   // Experimental, off by default: the HDR copy replaces the SDR image once it has decoded.
   const hdrUrl = useHdrPhoto(slides[index]?.url ?? "");
 
@@ -896,12 +913,14 @@ export default function Lightbox({
             className={isFullscreen ? "h-full w-full" : "min-h-0 w-full flex-1"}
           >
             <img
-              src={versionUrl ?? hdrUrl ?? placeholder ?? slide.url}
+              src={previewSrc(versionUrl ?? hdrUrl ?? placeholder ?? slide.url)}
               alt=""
               draggable={false}
+              fetchPriority="high"
               className="h-full w-full object-contain"
               onError={() => {
-                if (!placeholder) setImageFailed(true);
+                if (previewFailed(versionUrl ?? hdrUrl ?? placeholder ?? slide.url)) setFromServer((n) => n + 1);
+                else if (!placeholder) setImageFailed(true);
               }}
             />
           </ZoomPane>

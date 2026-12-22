@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import PhotoPlaceholder from "./PhotoPlaceholder";
+import { previewFailed, previewLoaded, previewSrc } from "../lib/localPreviews";
 
 // Grid photo: thumbnail first, then a sharper copy sized to the tile. Nothing loads until the tile
-// is about a screen away, and the 1,024px "medium" copy is used before the full display image.
+// is about a screen away, a tile scrolled past before its picture arrived drops the request, and
+// the 1,024px "medium" copy is used before the full display image.
 const THUMB_WIDTH = 400;
 const MEDIUM_WIDTH = 1024;
 const NEAR_VIEWPORT = "800px";
@@ -53,6 +55,10 @@ export default function ProgressiveImg({
   // the browser's broken-image icon; the placeholder reads as "nothing here" instead.
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Set once the first picture is in: from then on the tile keeps it whether near or not.
+  const [settled, setSettled] = useState(() => shownSources.has(thumbSrc));
+  // Redraws after the desktop app's preview cache failed, to load from the server.
+  const [, setFromServer] = useState(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -65,19 +71,24 @@ export default function ProgressiveImg({
   useEffect(() => {
     // Observes the containing box: an unloaded or cropped image may never intersect by itself.
     const el = imgRef.current?.parentElement ?? imgRef.current;
-    if (!el || near) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: NEAR_VIEWPORT },
-    );
+    if (!el || settled || typeof IntersectionObserver === "undefined") return;
+    // Leaving before the picture arrived clears the source, which cancels the request, so a fast
+    // scroll doesn't queue up every tile it passed ahead of the ones it stops on.
+    const observer = new IntersectionObserver((entries) => setNear(entries[entries.length - 1]!.isIntersecting), {
+      rootMargin: NEAR_VIEWPORT,
+    });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [near]);
+  }, [settled]);
+
+  // Unmounted (its row scrolled out of the grid's window) before the picture arrived: cancel it too.
+  useEffect(() => {
+    const el = imgRef.current;
+    return () => {
+      // Still in the page: a development remount, not a real one.
+      if (el && !el.isConnected && !el.complete) el.removeAttribute("src");
+    };
+  }, []);
 
   // A new photo (or the tile coming near) starts over from its thumbnail.
   const sourceKey = `${thumbSrc}|${fullSrc}|${near}`;
@@ -87,6 +98,7 @@ export default function ProgressiveImg({
     setFailed(false);
     setAttempt(0);
     setLoadedSrc(shownSources.get(thumbSrc) ?? thumbSrc);
+    setSettled(shownSources.has(thumbSrc));
   }
 
   useEffect(() => {
@@ -99,11 +111,17 @@ export default function ProgressiveImg({
     const target = medium && (shownWidth === 0 || shownWidth <= MEDIUM_WIDTH * 1.15) ? medium : fullSrc;
     if (target === thumbSrc) return;
     const img = new Image();
-    img.src = target;
+    // Tiles still waiting for any picture go first.
+    img.fetchPriority = "low";
+    img.src = previewSrc(target);
     img.onload = () => setLoadedSrc(target);
+    img.onerror = () => {
+      if (previewFailed(target)) img.src = target;
+    };
     return () => {
       // Dropping the source cancels the download, so fast scrolling doesn't queue up large images.
       img.onload = null;
+      img.onerror = null;
       img.src = "";
     };
   }, [thumbSrc, fullSrc, near]);
@@ -114,15 +132,20 @@ export default function ProgressiveImg({
     <img
       ref={imgRef}
       // No src until the photo is near the screen, so a long grid doesn't download everything.
-      src={near ? withRetry(loadedSrc, attempt) : undefined}
+      src={near ? withRetry(previewSrc(loadedSrc), attempt) : undefined}
       alt={alt}
       onClick={onClick}
       decoding="async"
       // Placeholder tone behind the image so an unloaded grid still shows tiles.
       className={`bg-surface-muted ${className ?? ""}`}
       style={style}
-      onLoad={() => shownSources.set(thumbSrc, loadedSrc)}
+      onLoad={(e) => {
+        shownSources.set(thumbSrc, loadedSrc);
+        previewLoaded(e.currentTarget.src);
+        setSettled(true);
+      }}
       onError={() => {
+        if (previewFailed(loadedSrc)) return setFromServer((n) => n + 1);
         // A missing medium copy falls back to the display image rather than a placeholder.
         if (loadedSrc !== fullSrc && loadedSrc !== thumbSrc) setLoadedSrc(fullSrc);
         else if (attempt < RETRY_DELAYS_MS.length) {

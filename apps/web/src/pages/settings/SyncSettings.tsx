@@ -1,15 +1,19 @@
 // The desktop app's sync with its linked server (apps/api/src/sync): what's been sent up, the
-// mirror of the server's collection kept here, and the one option, which copy of each photo to
-// keep. From the local library's own page the status comes straight from the local API; from the
+// mirror of the server's collection kept here, which copy of each photo to keep, and the previews
+// the app keeps to browse the server quickly (preview_cache.rs). From the local library's own page the status comes straight from the local API; from the
 // server's page it comes through the shell, since that page can't reach the local API.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
+import SegmentedControl from "../../components/SegmentedControl";
+import Select from "../../components/Select";
 import Switch from "../../components/Switch";
 import { ensureDesktopLink, forgetDesktopLink } from "../../lib/desktopLink";
 import { errorMessage } from "../../lib/errorMessage";
+import { formatBytes } from "../../lib/format";
+import { refreshLocalPreviews } from "../../lib/localPreviews";
 import { tauriInvoke } from "../../lib/tauri";
 import { SettingRow, SettingsGroup } from "./shared";
 import {
@@ -22,11 +26,24 @@ import {
 } from "./syncStatusText";
 
 const POLL_MS = 3000;
+const MB = 1_000_000;
+
+const PREVIEW_SIZES = ["small", "medium", "large"] as const;
+type PreviewSize = (typeof PREVIEW_SIZES)[number];
+interface PreviewStatus {
+  size: PreviewSize;
+  limitMb: number;
+  /** Null while the app is still adding it up. */
+  usedBytes: number | null;
+  clearing: boolean;
+  limitsMb: number[];
+}
 
 /** Rows for Settings > Server in the desktop app, on either side of the link. */
 export default function SyncSettings({ onServer }: { onServer: boolean }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [preview, setPreview] = useState<PreviewStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const invoke = tauriInvoke();
@@ -40,6 +57,9 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
     } catch {
       setStatus(null);
     }
+    // An older app without the preview cache answers nothing usable: the rows stay hidden.
+    const cache = (await invoke?.("preview_cache_status").catch(() => null)) as PreviewStatus | null;
+    setPreview(cache && Array.isArray(cache.limitsMb) ? cache : null);
   }, [onServer, invoke]);
 
   useEffect(() => {
@@ -84,6 +104,27 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
       await refresh();
     } catch (err) {
       setError(errorMessage(err, t("settings.sync.derivativeFailed")));
+    }
+  }
+
+  async function setPreviewOption(option: { size?: PreviewSize; limitMb?: number }) {
+    setError(null);
+    try {
+      await invoke!("preview_cache_set", option);
+      if (option.size) await refreshLocalPreviews();
+      await refresh();
+    } catch (err) {
+      setError(errorMessage(err, t("settings.sync.previews.failed")));
+    }
+  }
+
+  async function clearPreviews() {
+    setError(null);
+    try {
+      await invoke!("preview_cache_clear");
+      await refresh();
+    } catch (err) {
+      setError(errorMessage(err, t("settings.sync.previews.failed")));
     }
   }
 
@@ -175,6 +216,57 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
           />
         }
       />
+      {preview && (
+        <>
+          <SettingRow
+            label={t("settings.sync.previews.sizeLabel")}
+            description={t("settings.sync.previews.sizeDescription")}
+            control={
+              <SegmentedControl
+                label={t("settings.sync.previews.sizeLabel")}
+                value={preview.size}
+                onChange={(size) => void setPreviewOption({ size })}
+                options={PREVIEW_SIZES.map((value) => ({
+                  value,
+                  label: t(`settings.sync.previews.${value}`),
+                }))}
+              />
+            }
+          />
+          <SettingRow
+            label={t("settings.sync.previews.spaceLabel")}
+            description={
+              preview.usedBytes == null
+                ? t("settings.sync.previews.counting")
+                : t("settings.sync.previews.used", { size: formatBytes(preview.usedBytes) })
+            }
+            control={
+              <div className="flex items-center gap-2">
+                <Select
+                  aria-label={t("settings.sync.previews.spaceLabel")}
+                  value={preview.limitMb}
+                  onChange={(e) => void setPreviewOption({ limitMb: Number(e.target.value) })}
+                >
+                  {preview.limitsMb.map((mb) => (
+                    <option key={mb} value={mb}>
+                      {t("settings.sync.previews.upTo", { size: formatBytes(mb * MB) })}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void clearPreviews()}
+                  loading={preview.clearing}
+                  disabled={preview.usedBytes === 0}
+                >
+                  {t("settings.sync.previews.clear")}
+                </Button>
+              </div>
+            }
+          />
+        </>
+      )}
     </SettingsGroup>
   );
 }

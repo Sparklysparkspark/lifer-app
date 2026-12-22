@@ -3740,6 +3740,19 @@
         "label": "Keep medium previews too",
         "description": "The copy on this computer always has thumbnails. Medium previews (1,024 px) look better in the grid and take about ten times the space."
       },
+      "previews": {
+        "sizeLabel": "Preview size",
+        "sizeDescription": "Kept on this computer so photos open at once. Large adds full-screen copies.",
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large",
+        "spaceLabel": "Space for previews",
+        "used": "{size} used",
+        "counting": "Adding up the space used",
+        "upTo": "Up to {size}",
+        "clear": "Clear previews",
+        "failed": "Couldn't change the previews kept here"
+      },
       "never": "never",
       "photosLabel": "Photos",
       "libraryLabel": "Albums and trips",

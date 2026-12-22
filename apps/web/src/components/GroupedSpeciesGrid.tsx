@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import i18n from "../i18n";
 import SpeciesCard, { type SpeciesChangeHandler } from "./SpeciesCard";
 import { cardImageSrc } from "../lib/cardImage";
+import { previewSrc } from "../lib/localPreviews";
 import { tierLabel } from "../lib/speciesGroups";
 import { orderGroupKeys, speciesGroupKey, type SpeciesGroupBy } from "../lib/speciesGrouping";
 import { useStorageVolumes } from "../hooks/useStorageVolumes";
@@ -179,7 +180,7 @@ function preload(src: string) {
   img.decoding = "async";
   img.onload = img.onerror = () => preloading.delete(img);
   preloading.add(img);
-  img.src = src;
+  img.src = previewSrc(src);
 }
 
 export default function GroupedSpeciesGrid({

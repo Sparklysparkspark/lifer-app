@@ -1,0 +1,60 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  initLocalPreviews,
+  previewFailed,
+  previewLoaded,
+  previewSrc,
+  refreshLocalPreviews,
+  resetLocalPreviewsForTests,
+} from "./localPreviews";
+
+const USER = "eeeeeeee-0000-4000-8000-000000000001";
+const ID = "0a1b2c3d-0000-4000-8000-00000000abcd";
+let size = "medium";
+const invoke = async (cmd: string) =>
+  cmd === "preview_cache_config" ? { base: "lifer-preview://localhost", userId: USER, size } : null;
+
+afterEach(() => {
+  resetLocalPreviewsForTests();
+  size = "medium";
+});
+
+describe("localPreviews", () => {
+  it("leaves every URL alone outside the desktop app or for another account", async () => {
+    await initLocalPreviews(null, USER);
+    expect(previewSrc(`/api/photos/${ID}/thumb`)).toBe(`/api/photos/${ID}/thumb`);
+    await initLocalPreviews(invoke, "eeeeeeee-0000-4000-8000-000000000002");
+    expect(previewSrc(`/api/photos/${ID}/thumb`)).toBe(`/api/photos/${ID}/thumb`);
+  });
+
+  it("maps the copies the chosen size keeps, crops included, and nothing else", async () => {
+    await initLocalPreviews(invoke, USER);
+    expect(previewSrc(`/api/photos/${ID}/thumb`)).toBe(`lifer-preview://localhost/${ID}/thumb?u=${USER}`);
+    expect(previewSrc(`/api/photos/${ID}/card?x=1&y=2&size=30&w=320`)).toBe(
+      `lifer-preview://localhost/${ID}/card?x=1&y=2&size=30&w=320&u=${USER}`,
+    );
+    for (const url of [`/api/photos/${ID}/display`, `/api/photos/${ID}/original`, "https://example.org/a.jpg"]) {
+      expect(previewSrc(url)).toBe(url);
+    }
+    size = "large";
+    await refreshLocalPreviews();
+    expect(previewSrc(`/api/photos/${ID}/display`)).toBe(`lifer-preview://localhost/${ID}/display?u=${USER}`);
+  });
+
+  it("sends a failed copy to the server, and turns the cache off if it never worked", async () => {
+    await initLocalPreviews(invoke, USER);
+    const a = `/api/photos/${ID}/thumb`;
+    const b = `/api/photos/${ID}/medium`;
+    previewLoaded(previewSrc(b));
+    expect(previewFailed(a)).toBe(true);
+    expect(previewSrc(a)).toBe(a);
+    expect(previewSrc(b)).not.toBe(b);
+    // The server's own URL failing is not the cache's failure.
+    expect(previewFailed(a)).toBe(false);
+
+    resetLocalPreviewsForTests();
+    await initLocalPreviews(invoke, USER);
+    expect(previewFailed(a)).toBe(true);
+    expect(previewSrc(b)).toBe(b);
+  });
+});

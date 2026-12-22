@@ -37,6 +37,11 @@ commands.allow = [
   "sync_set_derivative",
   "sync_adopt",
   "sync_now",
+  # preview_cache.rs: the config only for the connected server's own page; the rest check is_trusted_sender.
+  "preview_cache_config",
+  "preview_cache_status",
+  "preview_cache_set",
+  "preview_cache_clear",
 ]
 
 # Only for the app's own pages: granted in capabilities/default.json, never in security.rs's

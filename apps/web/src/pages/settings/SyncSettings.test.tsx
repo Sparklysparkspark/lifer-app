@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SyncStatus } from "./syncStatusText";
 
 let status: SyncStatus | null = null;
-vi.mock("../../lib/tauri", () => ({ tauriInvoke: () => async () => status }));
+let preview: unknown = null;
+const calls: [string, unknown][] = [];
+vi.mock("../../lib/tauri", () => ({
+  tauriInvoke: () => async (cmd: string, args?: unknown) => {
+    calls.push([cmd, args]);
+    return cmd.startsWith("preview_cache") ? preview : status;
+  },
+}));
 const relink = vi.hoisted(() => ({ forget: vi.fn(async () => {}), ensure: vi.fn(async () => {}) }));
 vi.mock("../../lib/desktopLink", () => ({ forgetDesktopLink: relink.forget, ensureDesktopLink: relink.ensure }));
 
@@ -66,5 +73,26 @@ describe("SyncSettings", () => {
     const { container } = render(<SyncSettings onServer />);
     await new Promise((r) => setTimeout(r, 20));
     expect(container.textContent).toBe("");
+  });
+
+  it("sets the preview size and space, and clears previews", async () => {
+    status = make();
+    preview = {
+      size: "medium",
+      limitMb: 5000,
+      usedBytes: 1_234_000_000,
+      clearing: false,
+      limitsMb: [1000, 5000, 50000],
+    };
+    render(<SyncSettings onServer />);
+    expect(await screen.findByText("1.2 GB used")).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Up to 50 GB" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Large" }));
+    await waitFor(() => expect(calls).toContainEqual(["preview_cache_set", { size: "large" }]));
+    fireEvent.change(screen.getByRole("combobox", { name: "Space for previews" }), { target: { value: "1000" } });
+    await waitFor(() => expect(calls).toContainEqual(["preview_cache_set", { limitMb: 1000 }]));
+    fireEvent.click(screen.getByRole("button", { name: "Clear previews" }));
+    await waitFor(() => expect(calls.some(([cmd]) => cmd === "preview_cache_clear")).toBe(true));
+    preview = null;
   });
 });

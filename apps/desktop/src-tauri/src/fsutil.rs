@@ -12,6 +12,12 @@ pub fn write_atomic(path: &Path, contents: &[u8], mode: Option<u32>) -> std::io:
     write_via_temp(path, contents, true, mode)
 }
 
+/// Replaces `path` through a temp file without fsyncing: readers never see half a file, and
+/// losing it to a crash only costs a cache entry.
+pub fn write_replace(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    write_via_temp(path, contents, false, None)
+}
+
 fn write_via_temp(
     path: &Path,
     contents: &[u8],

@@ -7,6 +7,7 @@ import type { CollectionItem } from "@lifer/shared";
 import { api, apiPath } from "../api/client";
 import { cropToImageStyle } from "../lib/crop";
 import { cardCropUrl } from "../lib/cardImage";
+import { previewFailed, previewSrc } from "../lib/localPreviews";
 import { tierLabel } from "../lib/speciesGroups";
 import { useFitText } from "../hooks/useFitText";
 import { useDropdownMenu } from "../hooks/useDropdownMenu";
@@ -119,6 +120,8 @@ function SpeciesCard({
   const [referenceRetry, setReferenceRetry] = useState(false);
   // Your own photo with a crop: a square the server cut to it, at the card's size.
   const [cardImageFailed, setCardImageFailed] = useState(false);
+  // Redraws after the desktop app's preview cache failed, to load from the server.
+  const [, setFromServer] = useState(0);
   const cardImageUrl = cardCropUrl(item, cardImageSide);
   const [archiving, setArchiving] = useState(false);
   const [removingOtherTaxa, setRemovingOtherTaxa] = useState(false);
@@ -474,11 +477,13 @@ function SpeciesCard({
                 ) : cardImageUrl && !cardImageFailed ? (
                   // dead-thumb-ok: the whole card links to the species page. A square cut to the crop.
                   <img
-                    src={cardImageUrl}
+                    src={previewSrc(cardImageUrl)}
                     alt={speciesName(item)}
                     decoding="async"
                     className="h-full w-full object-cover"
-                    onError={() => setCardImageFailed(true)}
+                    onError={() =>
+                      previewFailed(cardImageUrl) ? setFromServer((n) => n + 1) : setCardImageFailed(true)
+                    }
                   />
                 ) : (
                   <ProgressiveImg

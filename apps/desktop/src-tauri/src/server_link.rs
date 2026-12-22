@@ -31,6 +31,9 @@ pub struct ServerLink {
     // The addresses to try, in the config's order, so the local API needn't read the config.
     #[serde(default)]
     pub urls: Vec<String>,
+    // The account the key belongs to, asked of the server once (preview_cache.rs).
+    #[serde(rename = "userId", default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
 }
 
 fn urls_for(cfg: &store::DesktopConfig) -> Vec<String> {
@@ -61,7 +64,23 @@ fn write(app_data: &Path, link: &ServerLink) -> Result<(), String> {
 pub fn forget(app_data: &Path) -> Option<ServerLink> {
     let link = read(app_data);
     let _ = std::fs::remove_file(path(app_data));
+    if let Some(link) = &link {
+        crate::preview_cache::drop_link(link);
+    }
     link
+}
+
+/// Records whose key the link holds, while it's still the same key.
+pub(crate) fn set_user(app_data: &Path, key_id: &str, user_id: &str) {
+    if let Some(link) = read(app_data).filter(|l| l.key_id == key_id) {
+        let _ = write(
+            app_data,
+            &ServerLink {
+                user_id: Some(user_id.to_string()),
+                ..link
+            },
+        );
+    }
 }
 
 /// Keeps the link only while the config still points at the server it was made for, with the
@@ -254,7 +273,7 @@ pub fn retry_pending_revokes(app_data: &Path) {
 
 // Only the connected server's own page may ask about or write the link: the local library's
 // pages and the picker have no server to link.
-fn on_server_page(window: &WebviewWindow) -> bool {
+pub(crate) fn on_server_page(window: &WebviewWindow) -> bool {
     is_trusted_sender(window)
         && window
             .url()
@@ -304,6 +323,7 @@ pub(crate) fn store_server_link(
             token,
             link_secret,
             urls: urls_for(&cfg),
+            user_id: None,
         },
     )?;
     crate::sync::kick(&app);
@@ -346,6 +366,7 @@ mod tests {
             token: "t".into(),
             link_secret: None,
             urls: vec![],
+            user_id: None,
         };
         assert!(is_link_server(&link, Some("a")));
         assert!(!is_link_server(&link, Some("b")));
@@ -373,6 +394,7 @@ mod tests {
             token: "t1".into(),
             link_secret: None,
             urls: vec!["http://old:4000".into()],
+            user_id: None,
         };
         write_pending(&dir, std::slice::from_ref(&link));
         assert_eq!(read_pending(&dir), vec![link]);
@@ -390,6 +412,7 @@ mod tests {
             token: "t".into(),
             link_secret: None,
             urls: vec![],
+            user_id: None,
         };
         write(&dir, &link).unwrap();
         assert_eq!(read(&dir), Some(link.clone()));

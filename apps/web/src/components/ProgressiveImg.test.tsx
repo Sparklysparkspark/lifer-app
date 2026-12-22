@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProgressiveImg from "./ProgressiveImg";
+import { initLocalPreviews, resetLocalPreviewsForTests } from "../lib/localPreviews";
 
 // An observer that never reports, like a tile still waiting for its first intersection callback.
 class SilentObserver {
@@ -9,8 +10,23 @@ class SilentObserver {
   disconnect() {}
 }
 
+// An observer the test moves in and out of view.
+let report: (near: boolean) => void = () => {};
+class ScrollObserver {
+  constructor(private cb: (entries: { isIntersecting: boolean }[]) => void) {}
+  observe() {
+    report = (near) => act(() => this.cb([{ isIntersecting: near }]));
+  }
+  disconnect() {
+    report = () => {};
+  }
+}
+
 describe("ProgressiveImg", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetLocalPreviewsForTests();
+  });
 
   it("waits for the observer before loading a photo it hasn't shown", () => {
     vi.stubGlobal("IntersectionObserver", SilentObserver);
@@ -26,5 +42,31 @@ describe("ProgressiveImg", () => {
     vi.stubGlobal("IntersectionObserver", SilentObserver);
     render(<ProgressiveImg thumbSrc="/p/2/thumb" fullSrc="/p/2/display" alt="Heron" />);
     expect(screen.getByAltText("Heron").getAttribute("src")).toBe("/p/2/thumb");
+  });
+
+  it("drops a request the scroll passed before it loaded, and asks again on the way back", () => {
+    vi.stubGlobal("IntersectionObserver", ScrollObserver);
+    render(<ProgressiveImg thumbSrc="/p/3/thumb" fullSrc="/p/3/display" alt="Kite" />);
+    const img = () => screen.getByAltText("Kite");
+    report(true);
+    expect(img().getAttribute("src")).toBe("/p/3/thumb");
+    report(false);
+    expect(img().getAttribute("src")).toBeNull();
+    report(true);
+    fireEvent.load(img());
+    // Loaded: it stays however far the grid scrolls.
+    report(false);
+    expect(img().getAttribute("src")).toBe("/p/3/thumb");
+  });
+
+  it("loads from the desktop app's previews, and from the server if they fail", async () => {
+    const id = "0a1b2c3d-0000-4000-8000-00000000abcd";
+    const user = "eeeeeeee-0000-4000-8000-000000000001";
+    await initLocalPreviews(async () => ({ base: "lifer-preview://localhost", userId: user, size: "small" }), user);
+    render(<ProgressiveImg thumbSrc={`/api/photos/${id}/thumb`} alt="Tern" />);
+    const img = screen.getByAltText("Tern");
+    expect(img.getAttribute("src")).toBe(`lifer-preview://localhost/${id}/thumb?u=${user}`);
+    fireEvent.error(img);
+    expect(screen.getByAltText("Tern").getAttribute("src")).toBe(`/api/photos/${id}/thumb`);
   });
 });

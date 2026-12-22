@@ -5,6 +5,7 @@ import { resetAccountCaches } from "../lib/resource";
 import { tauriInvoke } from "../lib/tauri";
 import { ensureDesktopLink, forgetDesktopLink } from "../lib/desktopLink";
 import { ignore } from "../lib/ignore";
+import { initLocalPreviews } from "../lib/localPreviews";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -40,11 +41,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  // Connected to a server from the desktop app: give the app its own key for that server, once.
+  // Connected to a server from the desktop app: give the app its own key for that server, once,
+  // then load previews from the app's cache of that server where it can.
   const userId = user?.id ?? null;
   useEffect(() => {
-    if (!userId) return;
-    void ensureDesktopLink(tauriInvoke()).catch(ignore("Couldn't link the desktop app to this server"));
+    const invoke = userId ? tauriInvoke() : null;
+    void ensureDesktopLink(invoke)
+      .catch(ignore("Couldn't link the desktop app to this server"))
+      .then(() => initLocalPreviews(invoke, userId))
+      .catch(ignore("Couldn't check the desktop app's previews"));
   }, [userId]);
 
   async function login(email: string, password: string) {
