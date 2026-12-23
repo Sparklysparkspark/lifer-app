@@ -839,7 +839,11 @@ mod tests {
                 .unwrap();
             let timed_out = client.get(slow_url).send().await.unwrap_err();
             assert!(timed_out.is_timeout() && !timed_out.is_connect());
-            let refused = client
+            // Windows retries a refused connection for about 2 s before giving up, so wait longer here.
+            let refused = reqwest::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .unwrap()
                 .get(format!("http://127.0.0.1:{closed_port}/"))
                 .send()
                 .await
