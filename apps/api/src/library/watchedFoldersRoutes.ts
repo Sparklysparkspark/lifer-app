@@ -61,9 +61,14 @@ export async function watchedFoldersRoutes(fastify: FastifyInstance): Promise<vo
       if (contains.length > 0 && !merge) return { added: false, coveredBy: null, contains };
       // Watching a folder chooses it, as importing one does: out of an ignored folder holding it,
       // even when a watch above already covers it.
-      const { unreadable } = await chooseFolders(request.user!.id, [folder]);
+      const { chosen, unreadable } = await chooseFolders(request.user!.id, [folder]);
       if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
-      if (coveredBy) return { added: false, coveredBy, contains: [] };
+      if (coveredBy) {
+        // The covering watch's files didn't change, so forget its last look to make it scan the lifted folder.
+        if (chosen.some((c) => c.removed.length > 0))
+          await saveWatchedFolders(folders.map((f) => (f.path === coveredBy ? { ...f, signature: null } : f)));
+        return { added: false, coveredBy, contains: [] };
+      }
       await saveWatchedFolders([
         ...folders.filter((f) => !contains.includes(f.path)),
         { path: folder, enabled: true, userId: request.user!.id, signature: null },

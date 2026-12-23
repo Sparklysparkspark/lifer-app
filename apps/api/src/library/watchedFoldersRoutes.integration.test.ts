@@ -98,12 +98,16 @@ describe.skipIf(!url)("watched folder routes", () => {
       await mkdir(path.join(phone, "Birds"), { recursive: true });
       await mkdir(path.join(phone, "Junk"), { recursive: true });
       await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [user, phone]);
+      const { listWatchedFolders, saveWatchedFolders } = await import("./watchedFolders.js");
+      await saveWatchedFolders((await listWatchedFolders()).map((f) => ({ ...f, signature: "last look" })));
       expect((await call("POST", "/library/watched-folders", { path: path.join(phone, "Birds") })).json()).toEqual({
         added: false,
         coveredBy: path.join(photos, "Incoming"),
         contains: [],
       });
       expect(await rules()).toEqual([locked, path.join(phone, "Junk"), path.join(photos, "Old")]);
+      // Its files didn't change, so the covering watch must forget its last look to scan Birds.
+      expect((await listWatchedFolders()).map((f) => f.signature)).toEqual([null]);
       const res = await call("POST", "/library/watched-folders", { path: path.join(locked, "Incoming") });
       expect([res.statusCode, res.json()]).toEqual([
         409,
