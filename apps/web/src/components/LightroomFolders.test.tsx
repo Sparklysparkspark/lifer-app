@@ -60,4 +60,41 @@ describe("LightroomFolders", () => {
     ]);
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
+
+  it("Undo brings back thousands of folders in slices the server takes, in order", async () => {
+    const many = Array.from({ length: 12_001 }, (_, i) => `/photos/2024/day-${i}`);
+    get.mockResolvedValue({ path: CATALOG });
+    post.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === "/lightroom/tree"
+          ? {
+              folders: [{ path: "/photos/2025/", parent: null, name: "2025", count: 1, total: 1 }],
+              collections: [],
+              smartCollections: 0,
+              scope: narrow,
+            }
+          : path === "/lightroom/scope"
+            ? { unignored: [RULE], ignored: many }
+            : { ok: true },
+      ),
+    );
+    render(
+      <ToastContext.Provider value={toast}>
+        <LightroomFolders />
+      </ToastContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Lightroom folders" }));
+    await screen.findByText("2025");
+    toast.show.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
+    post.mockClear();
+    toast.show.mock.calls.at(-1)![1].actions[0].onClick();
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(5));
+    const unignored = post.mock.calls
+      .filter(([p]) => p === "/library/set-aside/folders/unignore")
+      .map(([, b]) => (b as { paths: string[] }).paths);
+    expect(unignored.map((s) => s.length)).toEqual([5000, 5000, 2001]);
+    expect(unignored.flat()).toEqual(many);
+  });
 });

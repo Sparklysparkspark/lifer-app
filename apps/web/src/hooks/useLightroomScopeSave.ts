@@ -7,6 +7,9 @@ import { errorMessage } from "../lib/errorMessage";
 import type { Scope } from "../pages/import/LightroomScope";
 import { useToast } from "./useToast";
 
+// The most folders the restore and unignore routes take at once; a choice can narrow out more.
+const SLICE = 5000;
+
 /** `onChanged` hears the scope now saved: the new one, or the old one after Undo. */
 export function useLightroomScopeSave(onChanged?: (path: string, scope: Scope) => void) {
   const { t } = useTranslation();
@@ -19,8 +22,10 @@ export function useLightroomScopeSave(onChanged?: (path: string, scope: Scope) =
         try {
           // Review's folders first: they don't need the catalogue, which may be on a drive unplugged since.
           // The holding rule first, so its folders are never unignored for a moment a scan could catch.
-          if (unignored.length > 0) await api.post("/library/set-aside/folders/restore", { rules: unignored });
-          if (ignored.length > 0) await api.post("/library/set-aside/folders/unignore", { paths: ignored });
+          for (let i = 0; i < unignored.length; i += SLICE)
+            await api.post("/library/set-aside/folders/restore", { rules: unignored.slice(i, i + SLICE) });
+          for (let i = 0; i < ignored.length; i += SLICE)
+            await api.post("/library/set-aside/folders/unignore", { paths: ignored.slice(i, i + SLICE) });
           await api.post("/lightroom/scope", { path, scope: before, review: false });
           onChanged?.(path, before);
         } catch (err) {
