@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ComponentType } from "react";
 import { useTaskbarProgress } from "./hooks/useTaskbarProgress";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./hooks/useAuth";
@@ -72,17 +72,22 @@ const GuidePage = lazy(() => import("./pages/GuidePage"));
 const ReviewPage = preloadablePage(() => import("./pages/ReviewPage"));
 const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
-const PhotoVersionsHost = lazy(() =>
-  import("./components/PhotoVersions").then((m) => ({ default: m.PhotoVersionsHost })),
-);
-
-// The Versions panel's code loads the first time one opens.
+// The Versions panel's code loads the first time one opens. Not lazy(), which would keep a failed
+// load for the session: a failure closes the panel and the next open tries again.
 function LazyPhotoVersionsHost() {
-  return photoVersionsPanel.use() ? (
-    <Suspense fallback={null}>
-      <PhotoVersionsHost />
-    </Suspense>
-  ) : null;
+  const open = photoVersionsPanel.use() != null;
+  const [Host, setHost] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (!open || Host) return;
+    import("./components/PhotoVersions").then(
+      (m) => setHost(() => m.PhotoVersionsHost),
+      (err) => {
+        photoVersionsPanel.set(null);
+        ignore("Couldn't load the Versions panel")(err);
+      },
+    );
+  }, [open, Host]);
+  return open && Host ? <Host /> : null;
 }
 
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local
