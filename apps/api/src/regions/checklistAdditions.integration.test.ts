@@ -554,6 +554,54 @@ describe.skipIf(!url)("checklist additions", () => {
       // Someone else's additions and photos aren't theirs to see.
       expect(await checklist(packlessId, "other")).toEqual([]);
     });
+
+    it("lists only what's yours on a computed checklist whose country has no pack at all", async () => {
+      await db.query(`DELETE FROM downloaded_packs WHERE region = $1`, [COUNTRY]);
+      try {
+        await call("PUT", addition(countryId, MISSING));
+        await db.query(
+          `INSERT INTO captures_all (user_id, species_id, fingerprint, region_id) VALUES ($1, $2, $3, $4)`,
+          [USER, SEEDED, "zzadd-nopack-capture", provinceId],
+        );
+        // The hand import is this user's addition there too.
+        expect((await ids(countryId)).sort()).toEqual([HAND, MISSING, SEEDED].sort());
+        expect((await call("GET", `/api/regions/${countryId}/species/count`)).json().total).toBe(3);
+      } finally {
+        await db.query(`INSERT INTO downloaded_packs (pack_id, region, taxon) VALUES ('zzadd-aves', $1, 'aves')`, [
+          COUNTRY,
+        ]);
+      }
+      expect(await ids(countryId)).toContain(LISTED);
+    });
+  });
+
+  it("answers 304 to a matching If-None-Match until the checklist changes", async () => {
+    for (const route of [`/api/regions/${countryId}/species`, `/api/regions/${countryId}/species/count`]) {
+      const get = (etag?: string) =>
+        app.inject({
+          method: "GET",
+          url: route,
+          cookies: { [cookieName]: TOKEN },
+          headers: etag ? { "if-none-match": etag } : {},
+        });
+      // The version is database-wide, so a background write can land between two requests.
+      let etag = "";
+      let again = await get();
+      for (let attempt = 0; attempt < 10 && again.statusCode !== 304; attempt++) {
+        etag = (await get()).headers.etag as string;
+        again = await get(etag);
+      }
+      expect(etag).toMatch(/^W\//);
+      expect([again.statusCode, again.body]).toEqual([304, ""]);
+      // Hiding a species there changes the answer.
+      await db.query(`INSERT INTO region_species_hidden (user_id, region_id, species_id) VALUES ($1, $2, $3)`, [
+        USER,
+        countryId,
+        LISTED,
+      ]);
+      expect((await get(etag)).statusCode).toBe(200);
+      await db.query(`DELETE FROM region_species_hidden WHERE user_id = $1`, [USER]);
+    }
   });
 
   describe("sea zones", () => {

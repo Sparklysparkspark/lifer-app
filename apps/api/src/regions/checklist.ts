@@ -1,6 +1,6 @@
 // A region's species checklist with the user's state: one region (plus any selected sea zones),
 // its header count, and the union over a continent's or World's downloaded countries.
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { taxonomicOrderBy } from "../lib/taxonomicOrder.js";
 import { Type } from "typebox";
@@ -12,6 +12,8 @@ import { photoCountJoin, rawOnlySql, toCollectionItem } from "../collection/coll
 import { COVER_CLIP_COLUMNS, coverClipJoin } from "../collection/coverClipSql.js";
 import { AggregateSpecies, RegionSpecies } from "./responses.js";
 import { markNameChanged } from "../species/speciesSplits.js";
+import { collectionVersion } from "../collection/routes.js";
+import { NotModified } from "../collection/responses.js";
 import { outlineOf } from "../collection/map.js";
 import { NEAR_KM, inOutline, nearOutline, prefilterBoxes } from "../collection/pinOutline.js";
 import {
@@ -216,6 +218,8 @@ const REGION_VIEW_SPECIES_CTE = `WITH RECURSIVE region_tree AS (
          )${addedFromAboveCteSql(P.user, P.region)},
          species_ids AS (
            SELECT species_id FROM region_species WHERE region_id = ${P.region} AND ${P.includeLand} AND ${P.hasPack}
+             -- With no pack for the country at all, the filter drops every catalog-only row anyway.
+             AND EXISTS (SELECT 1 FROM downloaded_packs WHERE region = ${P.packRegion})
            UNION
            SELECT species_id FROM sea_zone_species WHERE sea_zone_id = ANY(${P.seaZones})
            UNION
@@ -360,6 +364,18 @@ const checklistItemJoins = (userParam: string) => `LEFT JOIN species_traits t ON
          LEFT JOIN user_archived_species uas ON uas.user_id = ${userParam} AND uas.species_id = s.id
          ${photoCountJoin(userParam)}`;
 
+// GET /collection's ETag, keyed by the whole URL. Everything the body uses is read after this, so a
+// body is never older than its tag.
+async function notModified(request: FastifyRequest, reply: FastifyReply, key: unknown[]): Promise<boolean> {
+  const version = await collectionVersion(reply, request.headers["if-none-match"], [
+    ...key,
+    request.user!.id,
+    request.url,
+  ]);
+  version.release();
+  return version.notModified;
+}
+
 function splitList(value: string | undefined): string[] {
   return value ? value.split(",").filter(Boolean) : [];
 }
@@ -382,7 +398,7 @@ export async function regionChecklistRoutes(fastify: FastifyInstance): Promise<v
           includeLand: IncludeLandQuery,
           photographedIn: PhotographedInQuery,
         }),
-        response: replies(RegionSpecies),
+        response: { ...replies(RegionSpecies), 304: NotModified },
       },
     },
     async (request, reply) => {
@@ -403,6 +419,7 @@ export async function regionChecklistRoutes(fastify: FastifyInstance): Promise<v
         const zonesRes = await pool.query(`SELECT id FROM sea_zones WHERE id = ANY($1)`, [seaZoneIds]);
         if (zonesRes.rows.length !== seaZoneIds.length) return reply.code(404).send({ error: "Ocean area not found" });
       }
+      if (await notModified(request, reply, ["region", hideObscure, maxDepthM])) return reply.code(304).send();
 
       // canDrillDown needs to know whether this region is a country: there's no data below
       // provinces.
@@ -625,7 +642,10 @@ export async function regionChecklistRoutes(fastify: FastifyInstance): Promise<v
           includeLand: IncludeLandQuery,
           photographedIn: PhotographedInQuery,
         }),
-        response: replies(Open({ total: Type.Integer(), collected: Type.Integer(), seen: Type.Integer() })),
+        response: {
+          ...replies(Open({ total: Type.Integer(), collected: Type.Integer(), seen: Type.Integer() })),
+          304: NotModified,
+        },
       },
     },
     async (request, reply) => {
@@ -636,6 +656,7 @@ export async function regionChecklistRoutes(fastify: FastifyInstance): Promise<v
       if (!seaZoneIds.every(isUuid)) return reply.code(404).send({ error: "Ocean area not found" });
       const includeLand = request.query.includeLand !== "0";
       const { hideObscure, maxDepthM } = await getObscurityPreferences(userId);
+      if (await notModified(request, reply, ["region-count", hideObscure, maxDepthM])) return reply.code(304).send();
 
       const regionRes = await pool.query<{ occurrence_computed_at: Date | null; external_codes: string[] | null }>(
         `SELECT occurrence_computed_at, external_codes FROM regions WHERE id = $1`,
