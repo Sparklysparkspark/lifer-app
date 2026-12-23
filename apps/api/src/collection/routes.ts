@@ -112,17 +112,27 @@ export async function setSpeciesCover(userId: string, speciesId: string, photoId
 }
 
 // Species a downloaded pack covers, computed once per request instead of SPECIES_UNLOCKED_SQL's
-// two EXISTS subqueries per catalog row. Same logic as obscurity.ts's SPECIES_UNLOCKED_SQL, except
-// for hand-imported species, which COLLECTION_WHERE counts per user through their additions.
-export const UNLOCKED_SPECIES_CTE = `pack_regions AS MATERIALIZED (
+// two EXISTS subqueries per catalog row, then the candidates COLLECTION_WHERE filters ($1 is the
+// user). Same logic as obscurity.ts's SPECIES_UNLOCKED_SQL, except for hand-imported species,
+// which COLLECTION_WHERE counts per user through their additions.
+export const UNLOCKED_SPECIES_CTE = `pack_named AS MATERIALIZED (
+  SELECT r.id, dp.region, dp.taxon FROM downloaded_packs dp JOIN regions r ON r.name = dp.region
+),
+pack_regions AS MATERIALIZED (
   -- The handful of regions a downloaded pack covers, resolved first so region_species is read
-  -- through its (region_id, species_id) key instead of scanned in full.
-  SELECT r2.id AS region_id, dp.taxon
-  FROM regions r2
+  -- through its (region_id, species_id) key instead of scanned in full. Walks down from each
+  -- pack's named region rather than resolving every region up to its country.
+  SELECT r2.id AS region_id, c.taxon
+  FROM (
+    SELECT id, region, taxon FROM pack_named
+    UNION SELECT k.id, n.region, n.taxon FROM pack_named n JOIN regions k ON k.parent_id = n.id
+    UNION SELECT g.id, n.region, n.taxon FROM pack_named n JOIN regions k ON k.parent_id = n.id JOIN regions g ON g.parent_id = k.id
+  ) c
+  JOIN regions r2 ON r2.id = c.id
   LEFT JOIN regions parent2 ON parent2.id = r2.parent_id
   LEFT JOIN regions grand2 ON grand2.id = parent2.parent_id
   -- The country: the region, its parent, or for a grouped province its grandparent.
-  JOIN downloaded_packs dp ON dp.region = (
+  WHERE c.region = (
     CASE WHEN COALESCE(array_length(parent2.external_codes, 1), 0) = 0 THEN r2.name
          WHEN COALESCE(array_length(grand2.external_codes, 1), 0) = 0 THEN parent2.name
          ELSE grand2.name END
@@ -141,6 +151,13 @@ unlocked AS (
   FROM sea_zone_species szs
   JOIN sea_zones sz ON sz.id = szs.sea_zone_id
   JOIN downloaded_packs dp2 ON dp2.region = sz.name
+),
+-- Every species COLLECTION_WHERE could keep, so the catalog is read by key, not scanned.
+candidates AS (
+  SELECT species_id FROM unlocked
+  UNION SELECT species_id FROM user_species WHERE user_id = $1
+  UNION SELECT species_id FROM region_species_user_added WHERE user_id = $1
+  UNION SELECT species_id FROM sea_zone_species_user_added WHERE user_id = $1
 )`;
 
 export const COLLECTION_WHERE = (maxDepthM: number) => `
@@ -209,12 +226,14 @@ export function collectionQuerySql(maxDepthM: number): string {
       ${COVER_CLIP_COLUMNS},
       (us.state = 'seen' AND EXISTS (SELECT 1 FROM captures ch JOIN photos hp ON hp.id = ch.current_photo_id
          WHERE ch.user_id = $1 AND ch.species_id = s.id AND hp.kind = 'audio')) AS heard,
-      (us.state = 'collected' AND COALESCE((SELECT bool_and(sc.identification_state = 'suggested') FROM captures sc
+      -- COALESCE so a species you don't own (state NULL) skips the lookup.
+      (COALESCE(us.state = 'collected', false) AND COALESCE((SELECT bool_and(sc.identification_state = 'suggested') FROM captures sc
          WHERE sc.user_id = $1 AND sc.species_id = s.id), false)) AS suggested,
       ${rawOnlySql("$1")} AS raw_only,
       y.captured_years,
       pc.photo_count
-    FROM species s
+    FROM candidates cand
+    JOIN species s ON s.id = cand.species_id
     LEFT JOIN species_rarity r ON r.species_id = s.id
     LEFT JOIN user_tier_overrides uto ON uto.user_id = $1 AND uto.species_id = s.id AND uto.region_id IS NULL
     LEFT JOIN species_traits t ON t.species_id = s.id
@@ -238,9 +257,10 @@ export function collectionCountSql(maxDepthM: number): string {
       count(*) FILTER (WHERE us.state = 'collected') AS collected,
       count(*) FILTER (WHERE us.state = 'seen') AS seen,
       -- Collected only through photos Lifer filed itself: counted, and marked until confirmed.
-      count(*) FILTER (WHERE us.state = 'collected' AND (SELECT bool_and(sc.identification_state = 'suggested')
+      count(*) FILTER (WHERE COALESCE(us.state = 'collected', false) AND (SELECT bool_and(sc.identification_state = 'suggested')
         FROM captures sc WHERE sc.user_id = $1 AND sc.species_id = s.id)) AS suggested
-    FROM species s
+    FROM candidates cand
+    JOIN species s ON s.id = cand.species_id
     LEFT JOIN species_traits t ON t.species_id = s.id
     LEFT JOIN user_species us ON us.user_id = $1 AND us.species_id = s.id
     LEFT JOIN user_archived_species uas ON uas.user_id = $1 AND uas.species_id = s.id

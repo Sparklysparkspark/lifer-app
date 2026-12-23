@@ -116,13 +116,7 @@ type RegionSource = "rollup" | "subtree" | null;
 const treeSql = (maxDepthM: number, region: RegionSource) => `WITH RECURSIVE ${
   region ? `${regionTreeCte("region_tree", "$4::uuid")},` : ""
 }
-  ${UNLOCKED_SPECIES_CTE},
-  candidates AS (
-    SELECT species_id FROM unlocked
-    UNION SELECT species_id FROM user_species WHERE user_id = $1
-    UNION SELECT species_id FROM region_species_user_added WHERE user_id = $1
-    UNION SELECT species_id FROM sea_zone_species_user_added WHERE user_id = $1
-  )${
+  ${UNLOCKED_SPECIES_CTE}${
     region
       ? `,
   zone_ids AS (SELECT unnest(nearby_sea_zone_ids) AS id FROM regions WHERE id = $4),

@@ -165,6 +165,8 @@ describe.skipIf(!url)("collection query rewrite", () => {
       `INSERT INTO user_species (user_id, species_id, state) VALUES ($1, $2, 'collected'), ($1, $3, 'collected'), ($1, $4, 'seen')`,
       [USER, SP[0], SP[3], SP[6]],
     );
+    // A target you don't own on a locked species: a candidate, but still left out.
+    await db.query(`INSERT INTO user_species (user_id, species_id, is_target) VALUES ($1, $2, true)`, [USER, SP[1]]);
     const takenAt = [
       [SP[0], "2019-05-01T10:00:00Z", null],
       [SP[0], "2021-06-01T10:00:00Z", null],
