@@ -22,6 +22,8 @@ import { usePluginTitle } from "../lib/pluginHost";
 import { SUGGESTED_APPS, offerPath, useSuggestedApps } from "../lib/suggestedApps";
 import { appNavLabel, appTitle as appName } from "../lib/appName";
 import { isTauri } from "../lib/tauri";
+import { ignore } from "../lib/ignore";
+import { StatsPage, preloadPhotoMap } from "../lib/heavyPages";
 import { buttonClasses } from "../lib/buttonClasses";
 import AccountMenu from "./AccountMenu";
 import { StatusTrayDock } from "./StatusTray";
@@ -169,8 +171,11 @@ function SidebarLink({
   iconColor,
   count,
   description,
+  preload,
 }: {
   to: string;
+  /** Fetches the page's code ahead, on hover or focus. */
+  preload?: () => Promise<unknown>;
   /** A line icon's path; or iconSrc, a picture such as a partner's logo, which keeps its own colours. */
   icon?: string;
   iconSrc?: string;
@@ -194,6 +199,7 @@ function SidebarLink({
   const { t } = useTranslation();
   const tip = useTooltip(title ? { label: title } : undefined);
   const descriptionId = useId();
+  const warm = preload && (() => void preload().catch(ignore("Couldn't preload a page")));
   return (
     <>
       <NavLink
@@ -201,6 +207,8 @@ function SidebarLink({
         aria-describedby={description ? descriptionId : (tip.props["aria-describedby"] as string | undefined)}
         to={to}
         end={end}
+        onPointerEnter={warm}
+        onFocus={warm}
         state={backStateFor(location, t)}
         data-tour={tour}
         className={({ isActive }) =>
@@ -355,6 +363,7 @@ export function AppSidebar() {
             to="/gallery?view=map"
             icon={ICONS.map}
             label={t("nav.map")}
+            preload={preloadPhotoMap}
             tour="map"
             isOn={pathname.startsWith("/gallery") && onMap}
           />
@@ -366,7 +375,7 @@ export function AppSidebar() {
             tour="albums"
             active={pathname.startsWith("/trips")}
           />
-          <SidebarLink to="/stats" icon={ICONS.stats} label={t("nav.stats")} tour="stats" />
+          <SidebarLink to="/stats" icon={ICONS.stats} label={t("nav.stats")} tour="stats" preload={StatsPage.preload} />
           {/* Only while photos wait, but it stays put while you work through the queue. */}
           {(reviewCount > 0 || pathname.startsWith("/review")) && (
             <SidebarLink to="/review" icon={ICONS.review} label={t("nav.review")} count={reviewCount} tour="review" />

@@ -1,6 +1,6 @@
 // Resumable uploads (tus, /api/uploads/tus) for every imported file, so large files pass reverse
 // proxies and dropped connections resume. The finished upload's id then goes to /uploads/*.
-import { Upload, type DetailedError, type PreviousUpload } from "tus-js-client";
+import type { DetailedError, PreviousUpload, Upload } from "tus-js-client";
 import { ApiError, CLIENT_HEADER } from "../api/client";
 import { formatBytes } from "./format";
 import { ignore } from "./ignore";
@@ -138,7 +138,9 @@ export function uploadFile(
     opts.signal?.addEventListener("abort", onAbort, { once: true });
 
     const start = async (uploadUrl: string | null, resumePrevious: boolean) => {
-      const upload: Upload = new Upload(file, {
+      // Loaded on first upload, keeping tus out of the launch bundle.
+      const { Upload: TusUpload } = await import("tus-js-client");
+      const upload: Upload = new TusUpload(file, {
         endpoint: ENDPOINT,
         uploadUrl,
         chunkSize,

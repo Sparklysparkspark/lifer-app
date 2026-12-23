@@ -31,11 +31,13 @@ import { ConfirmProvider } from "./components/ConfirmProvider";
 import { PlaceStepProvider } from "./components/PlaceStep";
 import ShortcutSheet from "./components/ShortcutSheet";
 import Tour from "./components/Tour";
-import { PhotoVersionsHost } from "./components/PhotoVersions";
+import { photoVersionsPanel } from "./lib/photoVersions";
 import { CommandPaletteProvider } from "./components/CommandPaletteProvider";
 import CrashBoundary from "./components/CrashBoundary";
 import { SPECIES_DOWNLOADS_PATH } from "./lib/speciesDownloads";
 import { preloadablePage } from "./lib/preloadablePage";
+import { StatsPage } from "./lib/heavyPages";
+import { idle } from "./lib/resource";
 import { ExplorerPage as TaxaExplorer } from "./pages/explorer/explorerPage";
 import { VideoCoverFramerHost } from "./components/VideoCoverFramer";
 
@@ -45,7 +47,6 @@ const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
 const SpeciesDetailPage = preloadablePage(() => import("./pages/SpeciesDetailPage"));
 const GalleryPage = preloadablePage(() => import("./pages/GalleryPage"));
 const SimilarPhotosPage = lazy(() => import("./pages/SimilarPhotosPage"));
-const StatsPage = preloadablePage(() => import("./pages/StatsPage"));
 const RegionPage = lazy(() => import("./pages/RegionPage"));
 const BulkImportPage = lazy(() => import("./pages/BulkImportPage"));
 const LightroomImport = lazy(() => import("./pages/import/LightroomImport"));
@@ -71,31 +72,55 @@ const GuidePage = lazy(() => import("./pages/GuidePage"));
 const ReviewPage = preloadablePage(() => import("./pages/ReviewPage"));
 const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
+const PhotoVersionsHost = lazy(() =>
+  import("./components/PhotoVersions").then((m) => ({ default: m.PhotoVersionsHost })),
+);
+
+// The Versions panel's code loads the first time one opens.
+function LazyPhotoVersionsHost() {
+  return photoVersionsPanel.use() ? (
+    <Suspense fallback={null}>
+      <PhotoVersionsHost />
+    </Suspense>
+  ) : null;
+}
 
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local
-// read, the Regions map's country outlines) loads in the background, so no first visit waits on it.
+// read, the Regions map's country outlines) loads in the background, one page per idle moment so
+// scrolling never meets a burst of parsing.
 const PRELOAD_DELAY_MS = 3000;
 function usePreloadPages() {
   useEffect(() => {
+    let cancelIdle = () => {};
+    let stopped = false;
     const timer = setTimeout(() => {
-      const pages = [
+      const pages: (() => Promise<unknown>)[] = [
         SpeciesDetailPage.preload,
         ReviewPage.preload,
         GalleryPage.preload,
-        () => import("./components/PhotoMap"),
         CollectionsPage.preload,
         AlbumDetailPage.preload,
-        StatsPage.preload,
         InaturalistPage.preload,
         SettingsPage.preload,
         () => import("./pages/OfflinePacksPage"),
         PluginOfferPage.preload,
         TaxaExplorer.preload,
       ];
-      for (const load of pages) load().catch(ignore("Couldn't preload a page"));
-      if (isTauri()) countryBoundariesResource.load().catch(ignore("Couldn't preload the country outlines"));
+      if (isTauri()) pages.push(() => countryBoundariesResource.load());
+      const next = () => {
+        const load = pages.shift();
+        if (!load || stopped) return;
+        cancelIdle = idle(() => {
+          load().catch(ignore("Couldn't preload a page")).finally(next);
+        });
+      };
+      next();
     }, PRELOAD_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      cancelIdle();
+    };
   }, []);
 }
 
@@ -214,7 +239,7 @@ function AppLayout() {
         <MenuCommands onToggleSidebar={toggleSidebar} />
         <ShortcutSheet />
         <Tour />
-        <PhotoVersionsHost />
+        <LazyPhotoVersionsHost />
         {isTauri() && <PairingConsentModal />}
         {isTauri() && <HostOpenListener />}
         {isTauri() && <TaskbarProgress />}
