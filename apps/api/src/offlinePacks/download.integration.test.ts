@@ -300,6 +300,30 @@ describe.skipIf(!url)("queueing onto a running pack download", () => {
     if (!had) await db.query(`DROP INDEX region_species_hotspots_species_idx`);
   });
 
+  it("builds the species index again when its first try deadlocks with a pack install", async () => {
+    const { ensureHotspotSpeciesIndex } = await import("./download.js");
+    const { pool } = await import("@lifer/core/db.js");
+    const had = (await db.query(`SELECT to_regclass('region_species_hotspots_species_idx') AS i`)).rows[0].i;
+    await db.query(`DROP INDEX IF EXISTS region_species_hotspots_species_idx`);
+    const real = pool.query.bind(pool);
+    let deadlocks = 1;
+    const spy = vi.spyOn(pool, "query").mockImplementation(((sql: unknown, ...rest: unknown[]) => {
+      if (typeof sql === "string" && sql.startsWith("CREATE INDEX CONCURRENTLY") && deadlocks-- > 0)
+        return Promise.reject(Object.assign(new Error("deadlock detected"), { code: "40P01" }));
+      return (real as (...a: unknown[]) => unknown)(sql, ...rest);
+    }) as never);
+    try {
+      await ensureHotspotSpeciesIndex();
+    } finally {
+      spy.mockRestore();
+    }
+    const valid = await db.query(
+      `SELECT indisvalid AS valid FROM pg_index WHERE indexrelid = to_regclass('region_species_hotspots_species_idx')`,
+    );
+    expect(valid.rows).toEqual([{ valid: true }]);
+    if (!had) await db.query(`DROP INDEX region_species_hotspots_species_idx`);
+  });
+
   it("stopping downloads drops the queue but finishes setting up what's on disk", async () => {
     hotspotsHeld.add(ids[2]);
     await post("/offline-packs/download", { packIds: [ids[2], ids[3], ids[1]] });

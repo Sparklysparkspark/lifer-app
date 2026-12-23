@@ -462,21 +462,6 @@ export async function applyPackHotspots(db: PoolClient, regions: RegionHotspots[
     .flatMap((r) => r.species.filter((s) => liveSpecies.has(s.speciesId)).map((s) => ({ regionId: r.regionId, ...s })));
   if (pairs.length === 0) return 0;
 
-  await db.query(
-    `DELETE FROM region_species_hotspots h USING unnest($1::uuid[], $2::uuid[]) AS d(region_id, species_id)
-     WHERE h.region_id = d.region_id AND h.species_id = d.species_id`,
-    [pairs.map((p) => p.regionId), pairs.map((p) => p.speciesId)],
-  );
-
-  // Turning FK checks off needs superuser (or a grant); without it the COPY just checks them.
-  await db.query(`SAVEPOINT fk_off`);
-  try {
-    await db.query(`SET LOCAL session_replication_role = replica`);
-    await db.query(`RELEASE SAVEPOINT fk_off`);
-  } catch {
-    await db.query(`ROLLBACK TO SAVEPOINT fk_off`);
-  }
-
   const rows = pairs.reduce((n, p) => n + p.hotspots.length, 0);
   const existing = Number(
     (
@@ -488,7 +473,8 @@ export async function applyPackHotspots(db: PoolClient, regions: RegionHotspots[
   // Dropping indexes while ensureHotspotSpeciesIndex builds one concurrently would deadlock with it,
   // so the drop needs the build's lock, waited on briefly: then the rows load with the indexes kept.
   // A short wait rather than none, as autovacuum gives way to a waiting lock but holds off NOWAIT.
-  // Held to COMMIT, it also keeps a build from starting until the load is in.
+  // Held to COMMIT, it also keeps a build from starting until the load is in. Taken before the
+  // DELETE: holding its row lock while waiting here is what a concurrent build deadlocks on.
   let indexesFree = rows >= HOTSPOT_INDEX_REBUILD_ROWS && rows > existing;
   if (indexesFree) {
     const { timeout } = (await db.query<{ timeout: string }>(`SELECT current_setting('lock_timeout') AS timeout`))
@@ -505,6 +491,21 @@ export async function applyPackHotspots(db: PoolClient, regions: RegionHotspots[
       indexesFree = false;
     }
   }
+  await db.query(
+    `DELETE FROM region_species_hotspots h USING unnest($1::uuid[], $2::uuid[]) AS d(region_id, species_id)
+     WHERE h.region_id = d.region_id AND h.species_id = d.species_id`,
+    [pairs.map((p) => p.regionId), pairs.map((p) => p.speciesId)],
+  );
+
+  // Turning FK checks off needs superuser (or a grant); without it the COPY just checks them.
+  await db.query(`SAVEPOINT fk_off`);
+  try {
+    await db.query(`SET LOCAL session_replication_role = replica`);
+    await db.query(`RELEASE SAVEPOINT fk_off`);
+  } catch {
+    await db.query(`ROLLBACK TO SAVEPOINT fk_off`);
+  }
+
   const rebuild = indexesFree
     ? (
         await db.query<{ indexname: string; indexdef: string }>(

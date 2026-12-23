@@ -898,6 +898,48 @@ describe.skipIf(!url)("applyPack enrichment and extras", () => {
     await db.query(`DELETE FROM region_species_hotspots WHERE region_id = $1 AND species_id = $2`, [countryId, NEW]);
   }, 60_000);
 
+  it("waits for an index build's lock before taking any row lock, so the two can't deadlock", async () => {
+    const { applyPackHotspots } = await import("./apply.js");
+    const hotspots = Array.from({ length: 100_000 }, (_, i) => ({
+      centroidLat: i / 10_000,
+      centroidLon: 10,
+      pointCount: 1,
+      bboxDiagonalKm: 1,
+      lastSeenYear: null,
+      distinctYears: null,
+    }));
+    // A fresh row estimate, so this batch counts as big enough to rebuild the indexes for.
+    await db.query(`ANALYZE region_species_hotspots`);
+    const build = await db.connect();
+    const client = await db.connect();
+    try {
+      await build.query(`BEGIN`);
+      await build.query(`LOCK TABLE region_species_hotspots IN SHARE UPDATE EXCLUSIVE MODE`);
+      const pid = (await client.query<{ pid: number }>(`SELECT pg_backend_pid() AS pid`)).rows[0].pid;
+      await client.query("BEGIN");
+      const applying = applyPackHotspots(client, [{ regionId: countryId, species: [{ speciesId: NEW, hotspots }] }]);
+      const held = async () =>
+        (
+          await db.query<{ mode: string; granted: boolean }>(
+            `SELECT mode, granted FROM pg_locks WHERE pid = $1 AND relation = 'region_species_hotspots'::regclass`,
+            [pid],
+          )
+        ).rows;
+      for (let i = 0; i < 100 && !(await held()).some((l) => !l.granted); i++)
+        await new Promise((r) => setTimeout(r, 20));
+      // Waiting on the build, holding nothing on the table yet.
+      expect(await held()).toEqual([{ mode: "ShareUpdateExclusiveLock", granted: false }]);
+      await build.query(`ROLLBACK`);
+      expect(await applying).toBe(100_000);
+      await client.query("COMMIT");
+    } finally {
+      await build.query(`ROLLBACK`).catch(() => {});
+      build.release();
+      client.release();
+    }
+    await db.query(`DELETE FROM region_species_hotspots WHERE region_id = $1 AND species_id = $2`, [countryId, NEW]);
+  }, 60_000);
+
   it("applies a sea zone pack to that zone's checklist, replacing it for the pack's taxon", async () => {
     await db.query(
       `INSERT INTO sea_zone_species (sea_zone_id, species_id, record_count) VALUES ($1, $2, 3), ($1, $3, 3)`,
