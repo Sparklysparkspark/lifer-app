@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useTaskbarProgress } from "./hooks/useTaskbarProgress";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./hooks/useAuth";
@@ -31,7 +31,7 @@ import { ConfirmProvider } from "./components/ConfirmProvider";
 import { PlaceStepProvider } from "./components/PlaceStep";
 import ShortcutSheet from "./components/ShortcutSheet";
 import Tour from "./components/Tour";
-import { photoVersionsPanel } from "./lib/photoVersions";
+import LazyPhotoVersionsHost from "./components/LazyPhotoVersionsHost";
 import { CommandPaletteProvider } from "./components/CommandPaletteProvider";
 import CrashBoundary from "./components/CrashBoundary";
 import { SPECIES_DOWNLOADS_PATH } from "./lib/speciesDownloads";
@@ -72,23 +72,6 @@ const GuidePage = lazy(() => import("./pages/GuidePage"));
 const ReviewPage = preloadablePage(() => import("./pages/ReviewPage"));
 const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
-// The Versions panel's code loads the first time one opens. Not lazy(), which would keep a failed
-// load for the session: a failure closes the panel and the next open tries again.
-function LazyPhotoVersionsHost() {
-  const open = photoVersionsPanel.use() != null;
-  const [Host, setHost] = useState<ComponentType | null>(null);
-  useEffect(() => {
-    if (!open || Host) return;
-    import("./components/PhotoVersions").then(
-      (m) => setHost(() => m.PhotoVersionsHost),
-      (err) => {
-        photoVersionsPanel.set(null);
-        ignore("Couldn't load the Versions panel")(err);
-      },
-    );
-  }, [open, Host]);
-  return open && Host ? <Host /> : null;
-}
 
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local
 // read, the Regions map's country outlines) loads in the background, one page per idle moment so
