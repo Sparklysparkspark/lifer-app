@@ -82,7 +82,8 @@ export default function LibraryFolderBanner() {
 
   useEffect(() => {
     void check();
-    const timer = window.setInterval(check, POLL_MS);
+    // Skipped while hidden; the focus listener below looks again on return.
+    const timer = window.setInterval(() => !document.hidden && void check(), POLL_MS);
     const onSaveFailed = () => {
       writeDismissed(false);
       setDismissed(false);

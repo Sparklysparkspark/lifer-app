@@ -15,4 +15,10 @@ describe("nextPollDelay", () => {
     expect(nextPollDelay({ notFound: false, running: false, intervalMs: 1000, idleIntervalMs: 3000 })).toBe(3000);
     expect(nextPollDelay({ notFound: false, running: false, intervalMs: 1000, idleIntervalMs: null })).toBeNull();
   });
+
+  it("pauses idle polling while the window is hidden, but not a running job", () => {
+    const base = { notFound: false, intervalMs: 1000, idleIntervalMs: 3000, hidden: true };
+    expect(nextPollDelay({ ...base, running: false })).toBeNull();
+    expect(nextPollDelay({ ...base, running: true })).toBe(1000);
+  });
 });

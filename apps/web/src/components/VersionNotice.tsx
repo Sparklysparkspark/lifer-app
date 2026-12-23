@@ -22,8 +22,14 @@ export function useVersionNotice() {
   );
   const reload = res.reload;
   useEffect(() => {
-    const timer = setInterval(() => void reload(), RECHECK_MS);
-    return () => clearInterval(timer);
+    // Skipped while the window is hidden; one look on its return catches up.
+    const timer = setInterval(() => !document.hidden && void reload(), RECHECK_MS);
+    const onVisible = () => !document.hidden && void reload();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [reload]);
   const latest = res.data?.latest ?? null;
   // New groups: every badge follows.

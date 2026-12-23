@@ -32,16 +32,18 @@ export interface JobPoll<S> {
   clearActionError: () => void;
 }
 
-// Keep polling through a transient failure mid-run; otherwise follow the idle cadence. A 404
-// means the endpoint doesn't exist here, and waiting won't turn it into a 200.
+// Keep polling through a transient failure mid-run; otherwise follow the idle cadence, paused while
+// the window is hidden. A 404 means the endpoint doesn't exist here, and waiting won't turn it into a 200.
 export function nextPollDelay(opts: {
   notFound: boolean;
   running: boolean;
   intervalMs: number;
   idleIntervalMs: number | null;
+  hidden?: boolean;
 }): number | null {
   if (opts.notFound) return null;
-  return opts.running ? opts.intervalMs : opts.idleIntervalMs;
+  if (opts.running) return opts.intervalMs;
+  return opts.hidden ? null : opts.idleIntervalMs;
 }
 
 // Polls a JobStatus endpoint while its job runs. Late responses after unmount or a URL change are
@@ -93,7 +95,7 @@ export function useJobPoll<S extends JobStatus<unknown> = JobStatus<unknown>>(
       }
       if (mySession === session.current && mySeq === pollSeq.current) {
         const running = next ? next.running : wasRunning.current;
-        const delay = nextPollDelay({ notFound, running, intervalMs, idleIntervalMs });
+        const delay = nextPollDelay({ notFound, running, intervalMs, idleIntervalMs, hidden: document.hidden });
         if (delay != null) timer.current = setTimeout(() => void run(), delay);
       }
       return next;
@@ -107,13 +109,17 @@ export function useJobPoll<S extends JobStatus<unknown> = JobStatus<unknown>>(
     // with; responses still in flight then see a newer session and are dropped.
     const mySession = session.current;
     void poll();
+    // Back from hidden: look once now, which restarts the idle cadence.
+    const onVisible = () => idleIntervalMs != null && !document.hidden && void poll();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
       session.current = mySession + 1;
       wasRunning.current = false;
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
     };
-  }, [live, poll]);
+  }, [live, poll, idleIntervalMs]);
 
   const start = useCallback(
     async (startUrl: string, body?: unknown): Promise<boolean> => {

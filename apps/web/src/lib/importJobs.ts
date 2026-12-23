@@ -38,6 +38,8 @@ async function poll(): Promise<void> {
     .then((r) => mine === generation && set(r.jobs))
     .catch(() => {});
   if (mine !== generation || listeners.size === 0) return;
+  // Hidden and nothing running: wait for the window to come back (onVisible).
+  if (document.hidden && !jobs.some(isActive)) return;
   timer = setTimeout(() => void poll(), jobs.some(isActive) ? ACTIVE_MS : IDLE_MS);
 }
 
@@ -46,12 +48,18 @@ export function refreshImportJobs(): Promise<void> {
   return poll();
 }
 
+const onVisible = () => !document.hidden && void poll();
+
 // Outside the hook: a new function each render would subscribe again, and look again, every render.
 function subscribe(l: () => void): () => void {
   listeners.add(l);
-  if (listeners.size === 1) void poll();
+  if (listeners.size === 1) {
+    document.addEventListener("visibilitychange", onVisible);
+    void poll();
+  }
   return () => {
     listeners.delete(l);
+    if (listeners.size === 0) document.removeEventListener("visibilitychange", onVisible);
     if (listeners.size === 0 && timer) {
       clearTimeout(timer);
       timer = null;
