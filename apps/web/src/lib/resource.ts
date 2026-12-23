@@ -201,7 +201,7 @@ export function prefetchApiResource(path: string): Promise<void> {
 const getJson = <T>(path: string, signal: AbortSignal) =>
   (warming.get(path) as Promise<T> | undefined) ?? api.get<T>(path, { signal });
 
-export const idle = (run: () => void): (() => void) => {
+const idle = (run: () => void): (() => void) => {
   if (typeof requestIdleCallback === "function") {
     const handle = requestIdleCallback(run, { timeout: 2000 });
     return () => cancelIdleCallback(handle);

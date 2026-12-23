@@ -37,7 +37,6 @@ import CrashBoundary from "./components/CrashBoundary";
 import { SPECIES_DOWNLOADS_PATH } from "./lib/speciesDownloads";
 import { preloadablePage } from "./lib/preloadablePage";
 import { StatsPage } from "./lib/heavyPages";
-import { idle } from "./lib/resource";
 import { ExplorerPage as TaxaExplorer } from "./pages/explorer/explorerPage";
 import { VideoCoverFramerHost } from "./components/VideoCoverFramer";
 
@@ -74,15 +73,13 @@ const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local
-// read, the Regions map's country outlines) loads in the background, one page per idle moment so
-// scrolling never meets a burst of parsing.
+// read, the Regions map's country outlines) loads in the background, so no first visit waits on it.
+// Map and Stats, the two biggest, load on sidebar hover instead (lib/heavyPages.ts).
 const PRELOAD_DELAY_MS = 3000;
 function usePreloadPages() {
   useEffect(() => {
-    let cancelIdle = () => {};
-    let stopped = false;
     const timer = setTimeout(() => {
-      const pages: (() => Promise<unknown>)[] = [
+      const pages = [
         SpeciesDetailPage.preload,
         ReviewPage.preload,
         GalleryPage.preload,
@@ -94,21 +91,10 @@ function usePreloadPages() {
         PluginOfferPage.preload,
         TaxaExplorer.preload,
       ];
-      if (isTauri()) pages.push(() => countryBoundariesResource.load());
-      const next = () => {
-        const load = pages.shift();
-        if (!load || stopped) return;
-        cancelIdle = idle(() => {
-          load().catch(ignore("Couldn't preload a page")).finally(next);
-        });
-      };
-      next();
+      for (const load of pages) load().catch(ignore("Couldn't preload a page"));
+      if (isTauri()) countryBoundariesResource.load().catch(ignore("Couldn't preload the country outlines"));
     }, PRELOAD_DELAY_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      cancelIdle();
-    };
+    return () => clearTimeout(timer);
   }, []);
 }
 
