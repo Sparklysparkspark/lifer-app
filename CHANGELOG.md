@@ -8,11 +8,13 @@ banner.
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-23
+
 ### Added
 
 - Not wildlife in Correct the ID: the photo goes to Trash, and later imports and scans leave its file alone until you restore it.
 - Domestic Dog and Domestic Cat pages can be split by breed, with Lifer suggesting each photo's breed for you to confirm.
-- Review can ignore whole folders: pick them from a folder tree with photo counts, or use Ignore folder on a photo. Later scans skip them, and Undo or the Ignored list brings them back.
+- Review can ignore whole folders: pick them from a folder tree with photo counts, or use Ignore folder on a photo. Later scans skip them, and Undo or the Ignored list brings them back. Importing, watching or choosing a folder inside an ignored one brings back just that folder.
 - Choose which Lightroom Classic folders Lifer reads from Review and from Settings, not only during an import.
 - The desktop app keeps small previews of photos on a server, so they show at once over a slow link or offline. Set their size in Settings.
 
