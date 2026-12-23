@@ -27,7 +27,9 @@ import {
   pathKey,
   readCatalog,
   readCatalogTree,
+  relocate,
   saveMovedFolder,
+  within,
 } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
@@ -316,6 +318,16 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         return reply
           .code(400)
           .send({ error: "This catalogue's photos aren't in that folder. Choose the folder they're in." });
+      // A scope folder the move touches is chosen where it is now, as saving the scope would have.
+      const scope = await savedScope(request.user!.id, file);
+      const touched =
+        scope && scope.collections.length === 0
+          ? scope.folders
+              .map((f) => f.replace(/[\\/]$/, ""))
+              .flatMap((f) => (within(f, from) ? [fit] : within(from, f) ? [relocate({ [from]: fit }, f)] : []))
+          : [];
+      const { unreadable } = await chooseFolders(request.user!.id, [...new Set(touched)]);
+      if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
       await saveMovedFolder(request.user!.id, file, from, fit);
       return { ok: true };
     },

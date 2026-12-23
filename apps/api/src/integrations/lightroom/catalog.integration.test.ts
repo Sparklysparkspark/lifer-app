@@ -2,6 +2,7 @@
 // Reads fixture catalogues built here with the tables and columns Lightroom Classic 12 and 13 share.
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -312,6 +313,50 @@ describe.skipIf(!url)("readCatalog", () => {
       expect(res.statusCode).toBe(200);
       expect((await readCatalog(file, USER)).addFolders).toEqual([now]);
     } finally {
+      await db.query(`DELETE FROM install_settings WHERE key LIKE 'lightroom_moved:%'`);
+    }
+  });
+
+  it("chooses a folder found after the scope was saved where it is now, or refuses one it can't read", async () => {
+    const file = path.join(dir, "found-later.lrcat");
+    build(file);
+    const archive = path.join(dir, "found-archive");
+    const now = path.join(archive, "LR", "pond");
+    const locked = path.join(dir, "found-locked");
+    for (const d of [now, path.join(archive, "LR", "other"), path.join(locked, "pond")])
+      mkdirSync(d, { recursive: true });
+    writeFileSync(path.join(now, "IMG_0003.CR3"), "x");
+    writeFileSync(path.join(locked, "pond", "IMG_0003.CR3"), "x");
+    const rules = async () =>
+      (await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 ORDER BY path`, [USER])).rows.map(
+        (r) => r.path,
+      );
+    // The scope holds the catalogue's top folder; only the pond folder inside it moved.
+    await call("POST", "/api/lightroom/scope", {
+      path: file,
+      scope: { folders: ["/photos/"], subfolders: true, collections: [] },
+    });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2), ($1, $3)`, [
+      USER,
+      archive,
+      locked,
+    ]);
+    chmodSync(locked, 0o111);
+    try {
+      const from = path.normalize("/photos/2024/pond");
+      const refused = await call("POST", "/api/lightroom/moved-folder", {
+        path: file,
+        from,
+        to: path.join(locked, "pond"),
+      });
+      expect([refused.statusCode, refused.json().code]).toEqual([409, "ignored_folder_unreadable"]);
+      const res = await call("POST", "/api/lightroom/moved-folder", { path: file, from, to: now });
+      expect(res.statusCode).toBe(200);
+      expect(await rules()).toEqual([path.join(archive, "LR", "other"), locked].sort());
+      expect((await readCatalog(file, USER)).addFolders).toEqual([now]);
+    } finally {
+      chmodSync(locked, 0o755);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM install_settings WHERE key LIKE 'lightroom_moved:%'`);
     }
   });

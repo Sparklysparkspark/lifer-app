@@ -423,7 +423,7 @@ function chosenCollections(collections: Map<number, Collection>, chosen: number[
   return out;
 }
 
-const within = (outer: string, inner: string) => {
+export const within = (outer: string, inner: string) => {
   const o = pathKey(outer).replace(/\/?$/, "/");
   return `${pathKey(inner)}/`.startsWith(o);
 };
