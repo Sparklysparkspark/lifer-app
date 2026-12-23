@@ -57,12 +57,13 @@ export async function watchedFoldersRoutes(fastify: FastifyInstance): Promise<vo
       const coveredBy =
         folders.find((f) => isWithinResolved(f.path, folder))?.path ??
         (isWithinResolved(ORIGINALS_DIR, folder) ? ORIGINALS_DIR : null);
-      if (coveredBy) return { added: false, coveredBy, contains: [] };
-      const contains = folders.filter((f) => isWithinResolved(folder, f.path)).map((f) => f.path);
+      const contains = coveredBy ? [] : folders.filter((f) => isWithinResolved(folder, f.path)).map((f) => f.path);
       if (contains.length > 0 && !merge) return { added: false, coveredBy: null, contains };
-      // Watching a folder chooses it, as importing one does: out of an ignored folder holding it.
+      // Watching a folder chooses it, as importing one does: out of an ignored folder holding it,
+      // even when a watch above already covers it.
       const { unreadable } = await chooseFolders(request.user!.id, [folder]);
       if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
+      if (coveredBy) return { added: false, coveredBy, contains: [] };
       await saveWatchedFolders([
         ...folders.filter((f) => !contains.includes(f.path)),
         { path: folder, enabled: true, userId: request.user!.id, signature: null },

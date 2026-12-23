@@ -93,6 +93,17 @@ describe.skipIf(!url)("watched folder routes", () => {
         contains: [],
       });
       expect(await rules()).toEqual([locked, path.join(photos, "Old")]);
+      // A folder an existing watch already covers is still chosen out of the ignore inside that watch.
+      const phone = path.join(photos, "Incoming", "Phone");
+      await mkdir(path.join(phone, "Birds"), { recursive: true });
+      await mkdir(path.join(phone, "Junk"), { recursive: true });
+      await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [user, phone]);
+      expect((await call("POST", "/library/watched-folders", { path: path.join(phone, "Birds") })).json()).toEqual({
+        added: false,
+        coveredBy: path.join(photos, "Incoming"),
+        contains: [],
+      });
+      expect(await rules()).toEqual([locked, path.join(phone, "Junk"), path.join(photos, "Old")]);
       const res = await call("POST", "/library/watched-folders", { path: path.join(locked, "Incoming") });
       expect([res.statusCode, res.json()]).toEqual([
         409,
