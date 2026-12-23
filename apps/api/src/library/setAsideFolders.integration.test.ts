@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A folder ignored in Review hides its photos and its subfolders' photos, keeps later scans and
 // retries from setting them aside again, matches on a drive mounted under another name, and comes back.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -242,11 +242,13 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(rules.rows.map((r) => r.path)).toContain(dataDir);
   }, 60_000);
 
-  it("never keeps out the chosen folder when the disk spells it in another case", async () => {
+  it("never keeps out the chosen folder when the disk spells it in another case", async (ctx) => {
     const { chooseFolder } = setAside;
     const { folderKey } = await import("./reimport.js");
     const base = path.join(dataDir, "Case");
     mkdirSync(path.join(base, "kenya", "Day1"), { recursive: true });
+    // Only a disk that ignores letter case (macOS, Windows) can have Kenya/Day1 be kenya/Day1.
+    if (!existsSync(path.join(base, "Kenya"))) return ctx.skip();
     mkdirSync(path.join(base, "Other"), { recursive: true });
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, base]);
     const { removed, added } = await chooseFolder(USER, path.join(base, "Kenya", "Day1"));
