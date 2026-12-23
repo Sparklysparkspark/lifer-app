@@ -1233,6 +1233,9 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
         if (!(await isDirectory(allowed))) return reply.code(400).send({ error: "That folder isn't there any more" });
         folders.push(allowed);
       }
+      // The folders picked win over an ignored one holding them; the record's trip folders don't.
+      const picked = await chooseFolders(userId, folders);
+      if (picked.unreadable) return reply.code(409).send(unreadableReply(picked.unreadable));
       // Trip folders the library's record names elsewhere go first, so the library's trips find
       // their photos when it's restored.
       const trips: string[] = [];

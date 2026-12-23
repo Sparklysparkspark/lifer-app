@@ -3,7 +3,7 @@
 // not added twice, and a parent of watched folders replaces them only when asked to merge.
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -62,6 +62,47 @@ describe.skipIf(!url)("watched folder routes", () => {
     const { pool } = await import("@lifer/core/db.js");
     await pool.end();
     await rm(root, { recursive: true, force: true });
+  });
+
+  it("watching a folder inside an ignored one chooses it, and refuses one whose ignored folder can't be read", async () => {
+    const { getOrCreateLocalUser } = await import("../auth/session.js");
+    const { id: user } = await getOrCreateLocalUser();
+    const rules = async () =>
+      (
+        await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2 ORDER BY path`, [
+          user,
+          `${root}%`,
+        ])
+      ).rows.map((r) => r.path);
+    const photos = path.join(root, "photos");
+    const locked = path.join(root, "locked");
+    await mkdir(path.join(photos, "Incoming"), { recursive: true });
+    await mkdir(path.join(photos, "Old"), { recursive: true });
+    await mkdir(path.join(locked, "Incoming"), { recursive: true });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2), ($1, $3)`, [
+      user,
+      photos,
+      locked,
+    ]);
+    // Can be passed through but not listed, as a share without read access.
+    await chmod(locked, 0o111);
+    try {
+      expect((await call("POST", "/library/watched-folders", { path: path.join(photos, "Incoming") })).json()).toEqual({
+        added: true,
+        coveredBy: null,
+        contains: [],
+      });
+      expect(await rules()).toEqual([locked, path.join(photos, "Old")]);
+      const res = await call("POST", "/library/watched-folders", { path: path.join(locked, "Incoming") });
+      expect([res.statusCode, res.json()]).toEqual([
+        409,
+        { error: "Incoming is inside an ignored folder Lifer can't read.", code: "ignored_folder_unreadable" },
+      ]);
+      expect(await watched()).toEqual([path.join(photos, "Incoming")]);
+    } finally {
+      await chmod(locked, 0o755);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2`, [user, `${root}%`]);
+    }
   });
 
   it("says a folder is already covered instead of adding it twice", async () => {

@@ -365,6 +365,43 @@ describe.skipIf(!url)("ignored folders", () => {
     }
   });
 
+  it("keeping a folder's structure at setup chooses it out of an ignored one, or refuses one it can't read", async () => {
+    const setup = at("Setup");
+    const locked = at("SetupLocked");
+    mkdirSync(path.join(setup, "Keep"), { recursive: true });
+    mkdirSync(path.join(setup, "Other"), { recursive: true });
+    mkdirSync(path.join(locked, "Keep"), { recursive: true });
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2), ($1, $3)`, [
+      USER,
+      setup,
+      locked,
+    ]);
+    const rules = async () =>
+      (
+        await db.query(`SELECT path FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2 ORDER BY path`, [
+          USER,
+          `${at("Setup")}%`,
+        ])
+      ).rows.map((r) => r.path);
+    chmodSync(locked, 0o111);
+    try {
+      const refused = await call("POST", "/api/library/import-in-place", { folders: [path.join(locked, "Keep")] });
+      expect([refused.statusCode, refused.json().code]).toEqual([409, "ignored_folder_unreadable"]);
+      expect(
+        (await call("POST", "/api/library/import-in-place", { folders: [path.join(setup, "Keep")] })).statusCode,
+      ).toBe(200);
+      expect(await rules()).toEqual([path.join(setup, "Other"), locked]);
+    } finally {
+      chmodSync(locked, 0o755);
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1 AND path LIKE $2`, [
+        USER,
+        `${at("Setup")}%`,
+      ]);
+      await db.query(`DELETE FROM in_place_imports WHERE user_id = $1`, [USER]);
+      while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
+    }
+  }, 60_000);
+
   it("matches an ignored folder in any letter case", async () => {
     const { ignoredFolderTest } = await import("./reimport.js");
     await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, '/Volumes/Cards/DCIM')`, [USER]);

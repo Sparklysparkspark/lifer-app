@@ -7,6 +7,7 @@ import { assertAllowedPath, isDirectory } from "@lifer/core/lib/allowedPaths.js"
 import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { Nullable, Ok, replies, withSchemas } from "../lib/schema.js";
 import { requireAuth } from "../auth/session.js";
+import { chooseFolders, unreadableReply } from "./setAside.js";
 import { listWatchedFolders, saveWatchedFolders } from "./watchedFolders.js";
 
 const Folder = Type.Object({ path: Type.String(), enabled: Type.Boolean(), available: Type.Boolean() });
@@ -59,6 +60,9 @@ export async function watchedFoldersRoutes(fastify: FastifyInstance): Promise<vo
       if (coveredBy) return { added: false, coveredBy, contains: [] };
       const contains = folders.filter((f) => isWithinResolved(folder, f.path)).map((f) => f.path);
       if (contains.length > 0 && !merge) return { added: false, coveredBy: null, contains };
+      // Watching a folder chooses it, as importing one does: out of an ignored folder holding it.
+      const { unreadable } = await chooseFolders(request.user!.id, [folder]);
+      if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
       await saveWatchedFolders([
         ...folders.filter((f) => !contains.includes(f.path)),
         { path: folder, enabled: true, userId: request.user!.id, signature: null },
