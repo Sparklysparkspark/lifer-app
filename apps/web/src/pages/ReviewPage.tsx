@@ -158,7 +158,7 @@ export default function ReviewPage() {
   const item = items[Math.min(index, items.length - 1)] ?? null;
   const current = item?.kind === "sighting" ? item.e : null;
   const currentFile = item?.kind === "file" ? item.f : null;
-  // Asked one at a time: the photo shown, or every waiting photo while Compare is open.
+  // Asked 4 at a time: the photo shown, or every waiting photo while Compare is open.
   const asked = useRef(new Set<string>());
   const guessFor = (compare ? waitingFiles : currentFile ? [currentFile] : [])
     .filter((f) => f.candidates.length === 0 && !f.suggestion)
@@ -166,16 +166,18 @@ export default function ReviewPage() {
     .join(",");
   useEffect(() => {
     let live = true;
-    void (async () => {
-      for (const id of guessFor ? guessFor.split(",") : []) {
-        if (!live || asked.current.has(id)) continue;
+    const queue = guessFor ? guessFor.split(",") : [];
+    const worker = async () => {
+      for (let id = queue.shift(); id !== undefined && live; id = queue.shift()) {
+        if (asked.current.has(id)) continue;
         asked.current.add(id);
         const r = await api
           .get(apiPath("/library/set-aside/{id}/suggestions", { id }, { regionId: storedLastRegionId() ?? undefined }))
           .catch(() => null);
         if (r?.suggestions.length) setGuesses((g) => ({ ...g, [id]: r.suggestions }));
       }
-    })();
+    };
+    for (let i = 0; i < 4; i++) void worker();
     return () => {
       live = false;
     };
