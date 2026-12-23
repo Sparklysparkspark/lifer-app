@@ -469,6 +469,39 @@ describe.skipIf(!url)("readCatalog", () => {
     expect((await call("POST", "/api/lightroom/tree", { path: other })).json().scope).toBeNull();
   });
 
+  it("reads again with a scope saved while a read was running, never keeping the old scope's result", async () => {
+    const file = path.join(dir, "midread.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    const preview = async () => {
+      let status: { running: boolean; result?: { preview: { total: number } } } = { running: true };
+      for (let i = 0; i < 200 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        status = (await call("GET", "/api/lightroom/preview")).json();
+      }
+      return status.result!.preview.total;
+    };
+    const narrow = { folders: ["/photos/2025/people/"], subfolders: true, collections: [] };
+    const whole = { folders: [], subfolders: true, collections: [] };
+    await call("POST", "/api/lightroom/scope", { path: file, scope: narrow });
+    // The read waits on a table a whole-catalogue save never touches, so the save lands mid-read.
+    const hold = await db.connect();
+    try {
+      await hold.query(`BEGIN`);
+      await hold.query(`LOCK TABLE ignored_library_folders IN ACCESS EXCLUSIVE MODE`);
+      expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
+      await new Promise((r) => setTimeout(r, 200));
+      expect((await call("POST", "/api/lightroom/scope", { path: file, scope: whole })).statusCode).toBe(200);
+    } finally {
+      await hold.query(`ROLLBACK`);
+      hold.release();
+    }
+    const during = await preview();
+    expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
+    const fresh = await preview();
+    expect(fresh).toBeGreaterThan(1);
+    expect(during).toBe(fresh);
+  });
+
   it("saves a scope from anywhere; a newly chosen folder comes out of an ignored one, and Undo puts both back", async () => {
     const file = path.join(dir, "anywhere.lrcat");
     // On disk, so choosing a folder can list the ones beside it.

@@ -33,6 +33,8 @@ const inBothJob = createJob<InBothResult, { processed: number | null }>("lightro
 
 // The last catalogue read, reused by the in-both fix; dropped once anything is applied.
 let cached: { path: string; userId: string; changes: ChangeSet } | null = null;
+// Bumped by every scope save, so a read that started before one reads again with the new scope.
+let scopeSaves = 0;
 
 const PathBody = Type.Object({ path: Type.String({ minLength: 1 }) }, { additionalProperties: false });
 const Job = Open({});
@@ -92,6 +94,7 @@ async function saveScope(userId: string, file: string, scope: Scope, review = tr
   if (unreadable) throw new FolderUnreadable(unreadable);
   await setInstallSetting(pool, scopeKey(userId, file), scope);
   cached = null;
+  scopeSaves++;
   const { removed, added } = netChosen(chosen);
   return { unignored: removed, ignored: added };
 }
@@ -251,10 +254,14 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (!file) return reply.code(400).send({ error: "Choose a Lightroom Classic catalogue (a .lrcat file)" });
       const userId = request.user!.id;
       if (readJob.status.running) return reply.code(409).send({ error: "A catalogue is already being read" });
-      const scope = await savedScope(userId, file);
       const started = readJob.start(async (ctx) => {
         ctx.update({ phase: "reading" });
-        const changes = await readCatalog(file, userId, scope);
+        let changes: ChangeSet;
+        let saves: number;
+        do {
+          saves = scopeSaves;
+          changes = await readCatalog(file, userId, await savedScope(userId, file));
+        } while (saves !== scopeSaves);
         await checkCopies(ctx, userId, changes);
         cached = { path: file, userId, changes };
         const offlineFolders: string[] = [];
