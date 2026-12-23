@@ -521,6 +521,11 @@ export async function catalogFolder(userId: string, file: string, p: string): Pr
   return unrelocate((await getInstallSetting<Record<string, string>>(pool, movedKey(userId, file))) ?? {}, p);
 }
 
+/** Where a catalogue folder is now, after any move the user pointed Lifer to. */
+export async function currentFolder(userId: string, file: string, p: string): Promise<string> {
+  return relocate((await getInstallSetting<Record<string, string>>(pool, movedKey(userId, file))) ?? {}, p);
+}
+
 /** `relocate` turned round: `p` with where a moved folder is now swapped back for the catalogue's folder. */
 export function unrelocate(moved: Record<string, string>, p: string): string {
   let best: string | null = null;

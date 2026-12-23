@@ -33,6 +33,20 @@ vi.mock("../../auth/session.js", async (importOriginal) => ({
 }));
 
 // The folder import itself is the library's; here it reports pending a set number of times.
+// Runs once before the next catalogue read's copy check, so a test can land a save mid-check.
+const checking = vi.hoisted(() => ({ before: null as null | (() => Promise<unknown>) }));
+vi.mock("./inBoth.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./inBoth.js")>();
+  return {
+    ...real,
+    checkCopies: async (...args: Parameters<typeof real.checkCopies>) => {
+      const hook = checking.before;
+      checking.before = null;
+      await hook?.();
+      return real.checkCopies(...args);
+    },
+  };
+});
 const inPlace = vi.hoisted(() => ({ pending: 0, queued: [] as string[][], files: {} as Record<string, string[]> }));
 vi.mock("../../library/routes.js", () => ({
   queueInPlace: async (_userId: string, folders: string[], files: Record<string, string[]> = {}) => {
@@ -467,6 +481,52 @@ describe.skipIf(!url)("readCatalog", () => {
     const other = path.join(dir, "other.lrcat");
     build(other);
     expect((await call("POST", "/api/lightroom/tree", { path: other })).json().scope).toBeNull();
+  });
+
+  it("reads again with a scope saved while the read was checking copies", async () => {
+    const file = path.join(dir, "midcheck.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    const preview = async () => {
+      let status: { running: boolean; result?: { preview: { total: number } } } = { running: true };
+      for (let i = 0; i < 200 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        status = (await call("GET", "/api/lightroom/preview")).json();
+      }
+      return status.result!.preview.total;
+    };
+    const narrow = { folders: ["/photos/2025/people/"], subfolders: true, collections: [] };
+    const whole = { folders: [], subfolders: true, collections: [] };
+    await call("POST", "/api/lightroom/scope", { path: file, scope: narrow });
+    checking.before = () => call("POST", "/api/lightroom/scope", { path: file, scope: whole });
+    expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
+    const during = await preview();
+    expect((await call("POST", "/api/lightroom/preview", { path: file })).statusCode).toBe(200);
+    expect(during).toBe(await preview());
+    expect(during).toBeGreaterThan(1);
+  });
+
+  it("chooses a moved folder where it is now, out of an ignored folder holding it there", async () => {
+    const file = path.join(dir, "moved-chosen.lrcat");
+    build(file, (lr) => lr.exec(MORE));
+    const now = path.join(dir, "moved-now");
+    for (const d of ["Birds", "Owls"]) mkdirSync(path.join(now, d), { recursive: true });
+    await db.query(
+      `INSERT INTO install_settings (key, value) VALUES ($1, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [`lightroom_moved:${USER}:${path.resolve(file).toLowerCase()}`, JSON.stringify({ "/old/Photos": now })],
+    );
+    await db.query(`INSERT INTO ignored_library_folders (user_id, path) VALUES ($1, $2)`, [USER, now]);
+    try {
+      const scope = { folders: ["/old/Photos/Birds/"], subfolders: true, collections: [] };
+      const saved = (await call("POST", "/api/lightroom/scope", { path: file, scope })).json();
+      expect(saved).toEqual({
+        unignored: [{ path: now, volumeId: null, volumeRelativePath: null }],
+        ignored: [path.join(now, "Owls")],
+      });
+    } finally {
+      await db.query(`DELETE FROM ignored_library_folders WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM install_settings WHERE key LIKE $1`, [`lightroom_moved:${USER}:%`]);
+    }
   });
 
   it("reads again with a scope saved while a read was running, never keeping the old scope's result", async () => {

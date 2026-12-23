@@ -20,7 +20,15 @@ import { inPlacePending, queueInPlace } from "../../library/routes.js";
 import { chooseFolders, netChosen, unreadableReply } from "../../library/setAside.js";
 
 class FolderUnreadable extends Error {}
-import { catalogFolder, fitMovedFolder, pathKey, readCatalog, readCatalogTree, saveMovedFolder } from "./catalog.js";
+import {
+  catalogFolder,
+  currentFolder,
+  fitMovedFolder,
+  pathKey,
+  readCatalog,
+  readCatalogTree,
+  saveMovedFolder,
+} from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { ChangeSet, Scope } from "./types.js";
@@ -86,10 +94,9 @@ async function saveScope(userId: string, file: string, scope: Scope, review = tr
   const before = old && old.folders.length > 0 && old.collections.length === 0 ? old.folders.map(slashed) : [];
   const fresh =
     review && scope.collections.length === 0 ? scope.folders.filter((f) => !before.includes(slashed(f))) : [];
-  const { chosen, unreadable } = await chooseFolders(
-    userId,
-    fresh.map((f) => f.replace(/[\\/]$/, "")),
-  );
+  // Chosen where each folder is now: a read finds a moved folder's photos there, and filters them there.
+  const here = await Promise.all(fresh.map((f) => currentFolder(userId, file, f.replace(/[\\/]$/, ""))));
+  const { chosen, unreadable } = await chooseFolders(userId, here);
   // Saved anyway, it would count as chosen and never be tried again while its ignore stays.
   if (unreadable) throw new FolderUnreadable(unreadable);
   await setInstallSetting(pool, scopeKey(userId, file), scope);
@@ -257,15 +264,17 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const started = readJob.start(async (ctx) => {
         ctx.update({ phase: "reading" });
         let changes: ChangeSet;
+        let offlineFolders: string[];
         let saves: number;
+        // Everything up to caching is redone when a scope save lands meanwhile.
         do {
           saves = scopeSaves;
           changes = await readCatalog(file, userId, await savedScope(userId, file));
+          await checkCopies(ctx, userId, changes);
+          offlineFolders = [];
+          for (const f of changes.addFolders) if (!(await isFolder(f))) offlineFolders.push(f);
         } while (saves !== scopeSaves);
-        await checkCopies(ctx, userId, changes);
         cached = { path: file, userId, changes };
-        const offlineFolders: string[] = [];
-        for (const f of changes.addFolders) if (!(await isFolder(f))) offlineFolders.push(f);
         // The path as chosen, which the page matches on: `file` is resolved (macOS's /var is /private/var).
         return { path: request.body.path, preview: { ...buildPreview(changes), offlineFolders } };
       });
