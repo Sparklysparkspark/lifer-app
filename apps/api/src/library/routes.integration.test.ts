@@ -97,6 +97,30 @@ describe.skipIf(!url)("library routes input", () => {
     }
   });
 
+  it("imports a General-only account's kept folder without waiting for species lists", async () => {
+    const { runningJobNames } = await import("../lib/job.js");
+    const { forgetModes } = await import("../lib/modes.js");
+    await db.query(`UPDATE users SET modes = '{general}' WHERE id = $1`, [USER]);
+    forgetModes();
+    runningJobNames.add("pack-download");
+    const folder = realpathSync(mkdtempSync(path.join(dataDir, "general-kept-")));
+    try {
+      await call("POST", "/api/library/import-in-place", { folders: [folder] });
+      expect((await call("GET", "/api/library/import-in-place/status")).json()).toMatchObject({
+        waitingForSpecies: false,
+      });
+      const queued = () => db.query(`SELECT 1 FROM in_place_imports WHERE user_id = $1`, [USER]);
+      for (let i = 0; i < 100 && (await queued()).rows.length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+      expect((await queued()).rows).toEqual([]);
+    } finally {
+      runningJobNames.delete("pack-download");
+      await db.query(`DELETE FROM in_place_imports WHERE user_id = $1`, [USER]);
+      await db.query(`DELETE FROM import_jobs WHERE user_id = $1`, [USER]);
+      await db.query(`UPDATE users SET modes = DEFAULT WHERE id = $1`, [USER]);
+      forgetModes();
+    }
+  }, 30_000);
+
   it("doesn't wait on a queued folder that's unplugged, and drops one gone for a month", async () => {
     const { getInstallSetting, setInstallSetting } = await import("../lib/installSettings.js");
     const routes = await import("./routes.js");

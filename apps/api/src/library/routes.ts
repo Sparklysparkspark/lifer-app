@@ -42,6 +42,7 @@ import { candidateNames, lookUpName, type SpeciesSuggestion } from "./unmatchedS
 import { fetchPackIndex } from "../offlinePacks/index.js";
 import { restoreLibraryRecords, tripFoldersOutside } from "../lib/libraryRecords.js";
 import { createJob, describeError, runningJobNames, type JobContext } from "../lib/job.js";
+import { userModes } from "../lib/modes.js";
 import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
@@ -745,6 +746,9 @@ const IN_PLACE_TRIES = 5;
 
 const speciesListsIn = async () =>
   !runningJobNames.has("pack-download") && (await pool.query(`SELECT 1 FROM downloaded_packs LIMIT 1`)).rows.length > 0;
+// Only Wildlife matches species: an account without it never needs the lists.
+const waitsForSpecies = async (userId: string) =>
+  (await userModes(userId)).includes("wildlife") && !(await speciesListsIn());
 
 // When each queued folder was first found missing. An install setting, not a column: created_at is
 // bumped on every miss, and this only needs to outlive restarts.
@@ -822,7 +826,7 @@ async function nextInPlace(): Promise<boolean> {
     return true;
   }
   await missingTooLong(item.user_id, item.folder, false);
-  if (!(await speciesListsIn())) return true;
+  if (await waitsForSpecies(item.user_id)) return true;
   const paused = pausedInPlace.delete(`${item.user_id}:${item.folder}`);
   if (
     startScan(
@@ -1282,7 +1286,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
       const waiting = (await queuedInPlace(userId)).length;
       return {
         queued: waiting - (scanning ? 1 : 0),
-        waitingForSpecies: waiting > 0 && !(await speciesListsIn()),
+        waitingForSpecies: waiting > 0 && (await waitsForSpecies(userId)),
         scanning,
       };
     },
