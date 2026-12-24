@@ -691,13 +691,14 @@ Sizes: **S** is days, **M** is one to three weeks, **L** is a month or more of f
 
 **MOD-2: General mode and per-mode filing (M to L). Done** ([plan](./mod-2-implementation.md)): waves 1 to 5 shipped. The MOD-1 statements about what is shown are left for MOD-3.
 
-Open decisions for the owner:
+Owner decisions, settled:
 
-- **Which folder a new trip or event files into under the "Events and trips" layout.** Today a trip's own folder
-  wins, so an event started with Start a trip files into `Trips/<name>`. Recommend letting the kind the user picks
-  (trip or event) choose `Trips/` or `Events/`.
-- **The layout matcher's fit threshold.** A folder level counts as a pattern when 70 percent of its folders fit
-  (`FIT_SHARE` in `library/layoutMatch.ts`). Recommend keeping it until real libraries show misses either way.
+- **Which folder a new trip or event files into under the "Events and trips" layout.** It follows the layout: a
+  trip or event started under a General layout with event or trip branches files its General photos by the branch
+  for its kind (`Events/` or `Trips/`), and switching the kind refiles them, with Undo (`trips.follows_layout`).
+  Wildlife photos still go in the trip's own folder; a matched folder or a folder the user picks still wins.
+- **The layout matcher's fit threshold.** Kept at 70 percent (`FIT_SHARE` in `library/layoutMatch.ts`): the owner
+  confirmed the matcher's proposal on their real library.
 
 - Filing rules per mode, General's default layout, Move to another mode with files following.
 - Versions linking within a mode. Not-wildlife photos become General photos when General is on.
