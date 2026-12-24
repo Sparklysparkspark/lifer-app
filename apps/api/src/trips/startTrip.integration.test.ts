@@ -326,4 +326,25 @@ describe.skipIf(!url)("starting a trip", () => {
       await db.query(`UPDATE users SET mode_filing_rules = '{}' WHERE id = $1`, [USER]);
     }
   });
+
+  it("makes no empty folder for an event that follows the layout, until a Wildlife photo is filed into it", async () => {
+    const { MODE_FILING_PRESETS } = await import("@lifer/shared");
+    const rules = MODE_FILING_PRESETS.general!.find((p) => p.id === "eventsAndTrips")!.rules;
+    await db.query(`UPDATE users SET mode_filing_rules = jsonb_build_object('general', $2::jsonb) WHERE id = $1`, [
+      USER,
+      JSON.stringify(rules),
+    ]);
+    try {
+      const walk = await start({ name: "Lantern Walk", startDate: "2026-06-06", kind: "event" });
+      expect(walk.folder).toBe(path.join(lib, "Trips", "Lantern Walk"));
+      expect(existsSync(walk.folder)).toBe(false);
+
+      const w = await photo(path.join(speciesFolder(lib), "w.jpg"), "2026-06-06T12:00:00Z");
+      await call("POST", `/trips/${walk.id}/captures`, { captureIds: [w] });
+      expect(await refOf(w)).toBe(path.join(speciesFolder(walk.folder), "w.jpg"));
+      expect(existsSync(path.join(speciesFolder(walk.folder), "w.jpg"))).toBe(true);
+    } finally {
+      await db.query(`UPDATE users SET mode_filing_rules = '{}' WHERE id = $1`, [USER]);
+    }
+  });
 });

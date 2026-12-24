@@ -147,15 +147,18 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       const folderName = sanitizeForFilesystem(name);
       if (!name || (!folder && !folderName))
         return reply.code(400).send({ error: "That name can't be used as a folder name" });
-      if (!folder) await mkdir(path.join(ORIGINALS_DIR, "Trips"), { recursive: true });
-      const prepared = await prepareDestinationFolder(folder ?? path.join(ORIGINALS_DIR, "Trips", folderName));
-      if ("error" in prepared) return reply.code(400).send({ error: prepared.error });
       // Under a General layout with event or trip branches, its General photos follow them, so an
       // event lands in Events and a kind switch refiles; a folder the user picked still wins.
       const general = await getUserFileSettings(userId, "general");
       const followsLayout =
         !folder &&
         Object.values(general.rules).some((r) => r?.branches?.some((b) => b.when === "event" || b.when === "trip"));
+      // Its folder holds only Wildlife photos then, so filing the first one creates it.
+      if (!folder && !followsLayout) await mkdir(path.join(ORIGINALS_DIR, "Trips"), { recursive: true });
+      const prepared = followsLayout
+        ? { path: path.join(ORIGINALS_DIR, "Trips", folderName) }
+        : await prepareDestinationFolder(folder ?? path.join(ORIGINALS_DIR, "Trips", folderName));
+      if ("error" in prepared) return reply.code(400).send({ error: prepared.error });
       try {
         const res = await pool.query<{ id: string }>(
           `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id, kind,

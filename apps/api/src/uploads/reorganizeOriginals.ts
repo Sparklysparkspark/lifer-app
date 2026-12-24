@@ -8,6 +8,7 @@ import path from "node:path";
 import { pool } from "@lifer/core/db.js";
 import { ORIGINALS_DIR } from "@lifer/core/config.js";
 import { log } from "@lifer/core/lib/log.js";
+import { isWithin } from "@lifer/core/lib/pathContainment.js";
 import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
 import { createJob, describeError, type JobContext } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
@@ -126,7 +127,8 @@ export interface ReorganizeOnly {
 function tripChangeRoot(found: ManagedFileLocation, tripFolder: string | null): ManagedFileLocation | null {
   const root = tripFolder ?? (found.tripRoot ? ORIGINALS_DIR : found.root!);
   if (path.resolve(root) === path.resolve(found.root!)) return found;
-  if (!existsSync(root)) return null;
+  // A trip folder in the library may not exist yet (one that follows the layout gets none up front).
+  if (!existsSync(root) && !(tripFolder && isWithin(ORIGINALS_DIR, root) && existsSync(ORIGINALS_DIR))) return null;
   // Off its old volume: the new path is tagged again once it's known.
   return { path: found.path, mountPath: null, root, tripRoot: !!tripFolder };
 }
