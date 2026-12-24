@@ -31,7 +31,10 @@ import {
   type SpeciesEntry,
 } from "./photoSearch.js";
 import type { GroupPredicate } from "./searchTaxonSynonyms.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
+import { folderFilterSql, galleryFolderRoutes } from "./folders.js";
 import {
+  MODES,
   APPEARANCE_TEXT_MAX,
   LEGACY_SHOT_KINDS,
   LIFE_STAGES,
@@ -51,6 +54,7 @@ import {
   type LegacyShotKind,
   type ShotAction,
   type ShotFraming,
+  type Mode,
 } from "@lifer/shared";
 
 // Thumbnails per group in the similar photos list.
@@ -123,7 +127,8 @@ export function galleryLocalTierColumn(f: Pick<GalleryFilters, "regionIds">, par
 }
 export const GALLERY_ITEM_JOINS = `
   JOIN photos p ON p.id = c.current_photo_id
-  JOIN species s ON s.id = c.species_id
+  -- LEFT: other modes' photos have no species.
+  LEFT JOIN species s ON s.id = c.species_id
   LEFT JOIN user_species us ON us.user_id = c.user_id AND us.species_id = c.species_id
   LEFT JOIN regions reg ON reg.id = c.region_id
   -- jpeg-preferred tiebreak (same as SpeciesDetailPage's own capture query), original_kind
@@ -138,6 +143,12 @@ export const GALLERY_ITEM_JOINS = `
 export const GALLERY_ITEM_FRAME_JOINS = `${GALLERY_ITEM_JOINS}
   LEFT JOIN capture_frames cfr ON cfr.capture_id = c.id AND cfr.photo_id = p.id
 `;
+
+/** `domain IN (...)` for the modes on, inlined: each literal comes from MODES. */
+const domainIn = (modes: readonly Mode[] = ["wildlife"]) =>
+  `domain IN (${MODES.filter((m) => modes.includes(m))
+    .map((m) => `'${m}'`)
+    .join(", ")})`;
 
 // The filters /gallery and /gallery/search share, parsed and validated once. Ids and dates that
 // wouldn't survive a Postgres cast get a 400 instead of a 500.
@@ -209,6 +220,10 @@ export interface GalleryFilters {
   similarTo: string | null;
   /** The group `similarTo` stands for, filled in by galleryFiltersFor. */
   similarCaptureIds?: string[];
+  /** Only photos with an original in one of these folders or below (folders.ts keys). */
+  folders: string[];
+  /** The modes whose photos are listed, filled in by galleryFiltersFor; absent means Wildlife. */
+  modes?: Mode[];
 }
 
 const STAR_VALUES = ["1", "2", "3", "4", "5"];
@@ -216,12 +231,12 @@ const STAR_VALUES = ["1", "2", "3", "4", "5"];
 // "1" turns a filter on; "0" (or leaving it out) leaves it off.
 const OnOff = (description: string) => Type.Optional(Type.Enum(["0", "1"], { description }));
 
-/** The captures a filter set lists from: the `captures` view, or with `hidden=1` the hidden
- *  photos it leaves out (hidden.ts). */
-export function galleryCapturesSource(f: Pick<GalleryFilters, "onlyHidden">): string {
+/** The captures a filter set lists from: the modes' photos (`captures` for Wildlife alone), or
+ *  with `hidden=1` the hidden photos they leave out (hidden.ts). */
+export function galleryCapturesSource(f: Pick<GalleryFilters, "onlyHidden" | "modes">): string {
   return f.onlyHidden
-    ? `(SELECT * FROM captures_all c WHERE deleted_at IS NULL AND hidden_at IS NOT NULL AND ${NOT_A_LINKED_VERSION})`
-    : "captures";
+    ? `(SELECT * FROM captures_all c WHERE deleted_at IS NULL AND hidden_at IS NOT NULL AND ${NOT_A_LINKED_VERSION} AND ${domainIn(f.modes)})`
+    : capturesFor(f.modes ?? ["wildlife"]);
 }
 
 // Room for every region of a large library picked at once.
@@ -274,6 +289,10 @@ export const GalleryFilterQuery = Type.Object({
       description:
         "Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets",
     }),
+  ),
+  folder: Many(
+    Type.String({ minLength: 1, maxLength: 4096 }),
+    "Only photos with an original in this folder or below: a key from GET /gallery/folders",
   ),
   missingDate: OnOff("1 for photos with no capture date only"),
   missingCoordinates: OnOff("1 for photos with no coordinates only"),
@@ -415,6 +434,7 @@ export function parseGalleryFilters(q: GalleryFilterQuery): GalleryFilters | { e
     tiers: distinct(q.tier),
     tierRegionId: q.tierRegionId || null,
     similarTo: q.similarTo || null,
+    folders: distinct(q.folder),
   };
 }
 
@@ -427,6 +447,7 @@ export async function galleryFiltersFor(
 ): Promise<GalleryFilters | { error: string }> {
   const filters: GalleryFilters | { error: string } = parseGalleryFilters(q);
   if ("error" in filters) return filters;
+  filters.modes = await viewModes(userId);
   await withShotTypeIds(filters, userId);
   if (filters.similarTo) {
     filters.similarCaptureIds = await similarGroupOf(userId, filters.similarTo);
@@ -539,6 +560,7 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
           .filter(Boolean)
           .join(" OR ")})`
       : "",
+    folderFilterSql(f.folders, param),
     rawFilterSql(f),
     f.unedited ? UNEDITED_SQL : "",
     f.onlyVideo ? "AND p.kind = 'video'" : "",
@@ -591,7 +613,8 @@ const NEWEST_KEYS: SortKey[] = [
   { expr: "c.taken_at", desc: true, nullable: true, cast: "timestamptz" },
   { expr: "c.created_at", desc: true, nullable: false, cast: "timestamptz" },
 ];
-const FIELD_GUIDE_KEYS: SortKey[] = taxonomicOrderKeys().map((k) => ({ ...k, desc: false }));
+// Every species key is nullable: other modes' photos have no species, and sort after the rest.
+const FIELD_GUIDE_KEYS: SortKey[] = taxonomicOrderKeys().map((k) => ({ ...k, desc: false, nullable: true }));
 // Search's rarest-first rank (legendary highest); unrated and unknown last.
 const TIER_RANK_SQL = `COALESCE(CASE ${GALLERY_TIER_SQL} ${Object.entries(TIER_RANK)
   .map(([tier, rank]) => `WHEN '${tier}' THEN ${rank}`)
@@ -600,11 +623,11 @@ const GALLERY_SORTS: Record<string, SortKey[]> = {
   // The Collection's species orders, each photo grouped with its species.
   taxonomic: [...FIELD_GUIDE_KEYS, ...NEWEST_KEYS],
   name: [
-    { expr: "COALESCE(s.common_name, s.scientific_name)", desc: false, nullable: false, cast: "text" },
-    { expr: "s.scientific_name", desc: false, nullable: false, cast: "text" },
+    { expr: "COALESCE(s.common_name, s.scientific_name)", desc: false, nullable: true, cast: "text" },
+    { expr: "s.scientific_name", desc: false, nullable: true, cast: "text" },
     ...NEWEST_KEYS,
   ],
-  scientific: [{ expr: "s.scientific_name", desc: false, nullable: false, cast: "text" }, ...NEWEST_KEYS],
+  scientific: [{ expr: "s.scientific_name", desc: false, nullable: true, cast: "text" }, ...NEWEST_KEYS],
   // Field guide order within a tier, as the Collection's stable sort leaves it.
   rarity: [{ expr: TIER_RANK_SQL, desc: true, nullable: false, cast: "int" }, ...FIELD_GUIDE_KEYS, ...NEWEST_KEYS],
   newest: [
@@ -771,11 +794,13 @@ const vocabCache = new Map<
 async function searchVocabulary(
   userId: string,
   stamp: string,
+  modes: readonly Mode[],
 ): Promise<{ places: PlaceEntry[]; synonyms: Map<string, string[]> }> {
-  const hit = vocabCache.get(userId);
+  const key = `${userId}|${modes.join(",")}`;
+  const hit = vocabCache.get(key);
   if (hit && hit.stamp === stamp && Date.now() - hit.at < SEARCH_ROWS_TTL_MS) return hit;
   const [places, synonymRes] = await Promise.all([
-    searchablePlaces(userId),
+    searchablePlaces(userId, capturesFor(modes)),
     pool.query<{ species_id: string; names: string[] }>(
       `SELECT ss.species_id, array_agg(ss.synonym_name) AS names
          FROM species_synonyms ss
@@ -787,24 +812,24 @@ async function searchVocabulary(
   const synonyms = new Map(synonymRes.rows.map((r) => [r.species_id, r.names]));
   if (vocabCache.size > 100) vocabCache.delete(vocabCache.keys().next().value!);
   const entry = { stamp, at: Date.now(), places, synonyms };
-  vocabCache.set(userId, entry);
+  vocabCache.set(key, entry);
   return entry;
 }
 
 // Places a query can name: regions with photos and their ancestors, import location labels, and
 // trip and album names. "World" is left out: it contains everything. A smart album is left out
 // too: it has no photos of its own to narrow by, and its name is usually a search word ("Water").
-async function searchablePlaces(userId: string): Promise<PlaceEntry[]> {
+async function searchablePlaces(userId: string, source: string): Promise<PlaceEntry[]> {
   const res = await pool.query<{ kind: PlaceEntry["kind"]; id: string; name: string }>(
     `WITH RECURSIVE up AS (
        SELECT r.id, r.name, r.parent_id FROM regions r
-        WHERE r.id IN (SELECT DISTINCT region_id FROM captures WHERE user_id = $1 AND region_id IS NOT NULL)
+        WHERE r.id IN (SELECT DISTINCT region_id FROM ${source} c WHERE user_id = $1 AND region_id IS NOT NULL)
        UNION
        SELECT p.id, p.name, p.parent_id FROM regions p JOIN up ON up.parent_id = p.id
      )
      SELECT 'region' AS kind, id::text AS id, name FROM up WHERE parent_id IS NOT NULL
      UNION ALL
-     SELECT DISTINCT 'location', location_label, location_label FROM captures
+     SELECT DISTINCT 'location', location_label, location_label FROM ${source} c
       WHERE user_id = $1 AND location_label IS NOT NULL AND location_label <> ''
      UNION ALL
      SELECT 'trip', id::text, name FROM trips WHERE user_id = $1 AND name IS NOT NULL AND name <> ''
@@ -894,13 +919,20 @@ const GalleryListQuery = Type.Object({
   cursor: Type.Optional(
     Type.String({ description: "nextCursor from the previous page, with the same sort and filters" }),
   ),
+  startAt: Type.Optional(
+    Type.String({
+      pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$",
+      description: "YYYY-MM: with the newest sort and no cursor, the first page starts at this month's end",
+    }),
+  ),
   allVersions: OnOff(
     "1 to also list every version of a photo (prints, edits, exports) as its own item, each with `version`. Counts elsewhere stay one per photo",
   ),
 });
 
-// The captures plus the versions hidden behind their photos (not ones the user hid as well).
-const ALL_VERSIONS_SOURCE = `(SELECT * FROM captures_all c WHERE deleted_at IS NULL AND (hidden_at IS NULL OR EXISTS (
+// The modes' captures plus the versions hidden behind their photos (not ones the user hid as well).
+const allVersionsSource = (modes: readonly Mode[] | undefined) =>
+  `(SELECT * FROM captures_all c WHERE deleted_at IS NULL AND ${domainIn(modes)} AND (hidden_at IS NULL OR EXISTS (
   SELECT 1 FROM capture_versions cv WHERE cv.capture_id = c.id AND cv.state = 'linked' AND cv.hid_capture)))`;
 // A version used as the photo swapped photos with its group, so its card shows the group's own
 // file: named after that file.
@@ -973,14 +1005,15 @@ export async function searchGallery(
   }
   const [res, vocab, latinGroups, catalogHeads] = await Promise.all([
     rowsFor(filters),
-    searchVocabulary(userId, stamp),
+    searchVocabulary(userId, stamp, filters.modes ?? ["wildlife"]),
     latinGroupNames(),
     catalogHeadNouns(),
   ]);
 
   const speciesById = new Map<string, SpeciesEntry>();
   for (const r of res.rows) {
-    if (speciesById.has(r.species_id)) continue;
+    // Other modes' photos have no species to name.
+    if (!r.species_id || speciesById.has(r.species_id)) continue;
     speciesById.set(r.species_id, {
       id: r.species_id,
       commonName: r.common_name,
@@ -1161,6 +1194,8 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
         cursor = decodeGalleryCursor(request.query.cursor);
         if (!cursor || cursor.sort !== sortName) return reply.code(400).send({ error: "Invalid cursor" });
       }
+      const startAt = !cursor && request.query.startAt;
+      if (startAt && sortName !== "newest") return reply.code(400).send({ error: "startAt needs the newest sort" });
 
       const params: unknown[] = [userId];
       const param = (v: unknown) => {
@@ -1171,9 +1206,15 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       // The filter params only, captured before the cursor adds its own, for the first page's count.
       const filterParams = [...params];
       const allVersions = request.query.allVersions === "1" && !filters.onlyHidden;
-      const source = allVersions ? ALL_VERSIONS_SOURCE : galleryCapturesSource(filters);
+      const source = allVersions ? allVersionsSource(filters.modes) : galleryCapturesSource(filters);
       const localTier = galleryLocalTierColumn(filters, param) + (allVersions ? VERSION_COLUMNS : "");
-      const after = cursor ? galleryAfterCursorSql(sortKeys, cursor, param) : "";
+      // A month jump is a keyset start: everything before the next month, then the undated, as the
+      // newest sort pages them. Months are taken_at's, as GET /gallery/months counts them.
+      const after = cursor
+        ? galleryAfterCursorSql(sortKeys, cursor, param)
+        : startAt
+          ? `AND (c.taken_at < ${param(nextMonthStart(startAt))}::timestamptz OR c.taken_at IS NULL)`
+          : "";
       // Counted on the first page only.
       const countQuery = !cursor
         ? pool.query<{ total: number }>(
@@ -1315,6 +1356,54 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
+  // Photos per month under the Gallery's filters, newest first, for the timeline scrubber; undated
+  // photos are the null month, last. Months are taken_at's, as the list's startAt reads them.
+  app.get(
+    "/gallery/months",
+    {
+      preValidation: requireScope("gallery.read"),
+      schema: {
+        querystring: GalleryFilterQuery,
+        response: replies(
+          Type.Object({
+            months: Type.Array(
+              Type.Object({
+                month: Type.Union([Type.String({ description: "YYYY-MM" }), Type.Null()], {
+                  description: "Null for photos with no date",
+                }),
+                count: Type.Integer(),
+              }),
+            ),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const filters = await galleryFiltersFor(request.query, userId);
+      if ("error" in filters) return reply.code(400).send({ error: filters.error });
+      const params: unknown[] = [userId];
+      const param = (v: unknown) => {
+        params.push(v);
+        return `$${params.length}`;
+      };
+      const where = galleryFilterSql(filters, param);
+      const res = await pool.query<{ month: string | null; count: number }>(
+        `SELECT to_char(c.taken_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month, count(*)::int AS count
+           FROM ${galleryCapturesSource(filters)} c
+           ${GALLERY_ITEM_JOINS}
+          WHERE c.user_id = $1
+            ${where}
+          GROUP BY 1
+          ORDER BY 1 DESC NULLS LAST`,
+        params,
+      );
+      return { months: res.rows };
+    },
+  );
+
+  await app.register(galleryFolderRoutes);
+
   // Whether the user has any video, so the "Video" filter only shows when useful.
   app.get(
     "/gallery/has-video",
@@ -1324,12 +1413,13 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const userId = request.user!.id;
+      const source = capturesFor(await viewModes(userId));
       const res = await pool.query<{ video: boolean; audio: boolean }>(
         `SELECT EXISTS (
-         SELECT 1 FROM photos p JOIN captures c ON c.id = p.capture_id
+         SELECT 1 FROM photos p JOIN ${source} c ON c.id = p.capture_id
          WHERE c.user_id = $1 AND p.kind = 'video'
        ) AS video, EXISTS (
-         SELECT 1 FROM photos p JOIN captures c ON c.id = p.capture_id
+         SELECT 1 FROM photos p JOIN ${source} c ON c.id = p.capture_id
          WHERE c.user_id = $1 AND p.kind = 'audio'
        ) AS audio`,
         [userId],
@@ -1364,12 +1454,12 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
         photo_id: string | null;
         taken_at: Date | null;
         taken_at_zoned: boolean | null;
-        species_id: string;
+        species_id: string | null;
         common_name: string | null;
-        scientific_name: string;
+        scientific_name: string | null;
       }>(
         `SELECT c.id, c.current_photo_id AS photo_id, c.taken_at, c.taken_at_zoned, c.species_id, s.common_name, s.scientific_name
-           FROM captures c JOIN species s ON s.id = c.species_id
+           FROM ${capturesFor(await viewModes(userId))} c LEFT JOIN species s ON s.id = c.species_id
           WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])`,
         [userId, ids],
       );
@@ -1507,7 +1597,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const res = await pool.query<{ id: string }>(
         `WITH RECURSIVE used AS (
-         SELECT DISTINCT region_id AS id FROM captures WHERE user_id = $1 AND region_id IS NOT NULL
+         SELECT DISTINCT region_id AS id FROM ${capturesFor(await viewModes(userId))} c WHERE user_id = $1 AND region_id IS NOT NULL
        ),
        ancestors AS (
          SELECT id FROM used
@@ -1522,12 +1612,20 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
   );
 }
 
+/** The first instant after a YYYY-MM month, in the UTC that taken_at's camera clock is stored in. */
+export function nextMonthStart(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString();
+}
+
 /** A row of GALLERY_ITEM_COLUMNS. */
 export interface GalleryRow {
   photo_id: string;
   width: number | null;
   height: number | null;
   capture_id: string;
+  // shortcut: null for other modes' photos (GalleryItem says so), typed non-null because albums,
+  // shares and portfolio take these rows; widen when those read every mode (MOD-3).
   species_id: string;
   scientific_name: string;
   common_name: string | null;

@@ -19,10 +19,12 @@ export const GalleryItem = Open({
   width: Nullable(Type.Integer()),
   height: Nullable(Type.Integer()),
   captureId: Uuid(),
-  speciesId: Uuid(),
-  scientificName: Type.String(),
+  speciesId: Nullable(
+    Uuid({ description: "Null for a photo of a mode without species, as are the other species fields" }),
+  ),
+  scientificName: Nullable(Type.String()),
   commonName: Nullable(Type.String()),
-  taxonClass: Type.String(),
+  taxonClass: Nullable(Type.String()),
   takenAt: Nullable(DateTime()),
   takenAtZoned: Nullable(
     Type.Boolean({
@@ -266,9 +268,9 @@ export const SimilarGroupList = Open({
     Open({
       captureId: Uuid({ description: "The group's first photo: pass it as similarTo to list the group" }),
       count: Type.Integer(),
-      speciesId: Uuid(),
+      speciesId: Nullable(Uuid({ description: "Null for a group of a mode without species" })),
       commonName: Nullable(Type.String()),
-      scientificName: Type.String(),
+      scientificName: Nullable(Type.String()),
       firstTakenAt: Nullable(DateTime()),
       lastTakenAt: Nullable(DateTime()),
       takenAtZoned: Nullable(

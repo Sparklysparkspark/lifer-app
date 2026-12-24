@@ -679,11 +679,21 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   "/gallery/taxa": { get: { summary: "Taxon classes that have photos" } },
   "/gallery/regions-with-photos": { get: { summary: "Regions that have photos" } },
   "/gallery/has-video": { get: { summary: "Whether the library has any videos" } },
+  "/gallery/months": {
+    get: { summary: "Photos per month under the GET /gallery filters, newest first, for jumping with startAt" },
+  },
+  "/gallery/folders": {
+    get: {
+      summary: "The folders holding your photos' originals, with photo counts per mode",
+      description:
+        "Real folders on disk, a drive's under the drive's name, each counting the photos in it or below. A drive that isn't connected still lists its folders. List a folder's photos with GET /gallery?folder= its key.",
+    },
+  },
   "/gallery/similar": {
     get: {
       summary: "Groups of near-identical photos (bursts and repeats), largest first",
       description:
-        "Photos of the same species, taken within 15 seconds and almost the same picture, or within 3 minutes and closer still, judged by their stored image vectors. Photos with no date or no vector are never grouped. List a group with GET /gallery?similarTo= its captureId. Lifer only lists them: nothing is changed or deleted.",
+        "Photos of the same species (or of the same mode, for photos without one), taken within 15 seconds and almost the same picture, or within 3 minutes and closer still, judged by their stored image vectors. Photos with no date or no vector are never grouped. List a group with GET /gallery?similarTo= its captureId. Lifer only lists them: nothing is changed or deleted.",
     },
   },
   "/captures/{id}/scene": {

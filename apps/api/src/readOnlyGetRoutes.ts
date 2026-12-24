@@ -90,6 +90,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/captures/:id/scene",
   "/api/gallery/taxa",
   "/api/gallery/regions-with-photos",
+  "/api/gallery/months",
+  "/api/gallery/folders",
   "/api/gallery/map",
   "/api/gallery/map/unplaced",
   "/api/gallery/map/unplaced/photos",

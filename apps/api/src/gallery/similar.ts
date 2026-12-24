@@ -1,4 +1,4 @@
-// Near-identical photos (bursts and repeats): the same species, taken close together, with almost
+// Near-identical photos (bursts and repeats): the same species (or, without one, the same mode), taken close together, with almost
 // the same whole-photo CLIP vector. Worked out on demand from the vectors stored at import. Only
 // photos with a same-species neighbour a few minutes away are compared at all, each against a
 // bounded number of earlier frames, and each run's answer is kept until one of its photos changes,
@@ -6,6 +6,13 @@
 import { createHash } from "node:crypto";
 import { pool } from "@lifer/core/db.js";
 import { captureVectors, cosineSimilarity, CLIP_SPACE } from "@lifer/core/species/embeddings.js";
+import { MODES, type Mode } from "@lifer/shared";
+import { capturesFor, viewModes } from "../lib/modes.js";
+
+// What a run shares: the species, or for a photo without one (another mode's), its mode. Wildlife
+// alone reads species_id as is, so its index still serves one species' run.
+const subjectOf = (source: string) =>
+  source === "captures" ? "c.species_id" : "COALESCE(c.species_id::text, c.domain)";
 
 /** How alike two photos must be to count as the same shot, by how far apart they were taken. */
 export const SIMILAR_RULES = [
@@ -21,6 +28,7 @@ const VECTOR_BATCH = 2000;
 
 export interface SimilarCandidate {
   id: string;
+  /** The species, or the mode of a photo without one (SUBJECT). */
   speciesId: string;
   /** taken_at in epoch milliseconds. */
   takenAt: number;
@@ -115,10 +123,11 @@ export async function dismissSimilarGroup(userId: string, captureId: string): Pr
 export async function setDismissed(userId: string, captureIds: string[], dismissed: boolean): Promise<void> {
   const ids = [...new Set(captureIds)].sort();
   if (ids.length < 2) return;
+  const source = capturesFor(await viewModes(userId));
   await pool.query(
     dismissed
       ? `INSERT INTO similar_dismissals (user_id, capture_a, capture_b)
-         SELECT $1, a.id, b.id FROM captures a JOIN captures b ON a.id < b.id
+         SELECT $1, a.id, b.id FROM ${source} a JOIN ${source} b ON a.id < b.id
           WHERE a.user_id = $1 AND b.user_id = $1 AND a.id = ANY($2::uuid[]) AND b.id = ANY($2::uuid[])
          ON CONFLICT DO NOTHING`
       : `DELETE FROM similar_dismissals WHERE user_id = $1 AND capture_a = ANY($2::uuid[]) AND capture_b = ANY($2::uuid[])`,
@@ -160,13 +169,19 @@ async function groupRuns(userId: string, runs: SimilarCandidate[][], keepOthers:
 }
 
 async function candidates(userId: string, speciesId?: string): Promise<SimilarCandidate[]> {
-  // The `captures` view: trashed and hidden photos are never offered for review.
+  // The modes' visible photos: trashed and hidden ones are never offered for review.
+  const source = capturesFor(await viewModes(userId));
+  const subject = subjectOf(source);
+  // One run's subject: a mode's photos have no species; a species is matched as its index stores it.
+  const one = MODES.includes(speciesId as Mode)
+    ? "AND c.species_id IS NULL AND c.domain = $3"
+    : "AND c.species_id = $3";
   const res = await pool.query<{ id: string; species_id: string; t: number; computed_at: string }>(
-    `SELECT c.id, c.species_id, (extract(epoch FROM c.taken_at) * 1000)::float8 AS t, ce.computed_at::text AS computed_at
-       FROM captures c
+    `SELECT c.id, ${subject} AS species_id, (extract(epoch FROM c.taken_at) * 1000)::float8 AS t, ce.computed_at::text AS computed_at
+       FROM ${source} c
        JOIN ${CLIP_SPACE.captureTable} ce ON ce.capture_id = c.id AND ce.model_version = $2
-      WHERE c.user_id = $1 AND c.taken_at IS NOT NULL ${speciesId ? "AND c.species_id = $3" : ""}
-      ORDER BY c.species_id, c.taken_at, c.id`,
+      WHERE c.user_id = $1 AND c.taken_at IS NOT NULL ${speciesId ? one : ""}
+      ORDER BY ${subject}, c.taken_at, c.id`,
     speciesId ? [userId, CLIP_SPACE.modelVersion, speciesId] : [userId, CLIP_SPACE.modelVersion],
   );
   return res.rows.map((r) => ({ id: r.id, speciesId: r.species_id, takenAt: Number(r.t), computedAt: r.computed_at }));
@@ -195,8 +210,9 @@ export function similarGroups(userId: string): Promise<string[][]> {
 /** The group a photo belongs to, in time order, or just the photo when it has no near-duplicates.
  *  Empty when the capture isn't this user's. */
 export async function similarGroupOf(userId: string, captureId: string): Promise<string[]> {
+  const source = capturesFor(await viewModes(userId));
   const res = await pool.query<{ species_id: string }>(
-    `SELECT species_id FROM captures WHERE id = $1 AND user_id = $2`,
+    `SELECT ${subjectOf(source)} AS species_id FROM ${source} c WHERE id = $1 AND user_id = $2`,
     [captureId, userId],
   );
   const speciesId = res.rows[0]?.species_id;

@@ -8,6 +8,7 @@ import { requireAuth, requireScope } from "../auth/session.js";
 import { galleryItemForDevice, sensitiveForKey, withoutSensitivePlace } from "../companion/privacy.js";
 import { NOT_A_LINKED_VERSION } from "../captures/hidden.js";
 import { Uuid, replies, withSchemas } from "../lib/schema.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 import { GalleryItem } from "./responses.js";
 import { GALLERY_ITEM_COLUMNS, GALLERY_ITEM_FRAME_JOINS, toGalleryItem, type GalleryRow } from "./routes.js";
 import { BURST_JOIN, SCENE_GAP_MS, groupBursts, sceneOf, type SceneFrame } from "./scenes.js";
@@ -33,11 +34,12 @@ interface FrameRow {
 }
 
 // Still photos only: a video or recording is never a frame, and a linked version isn't another
-// frame of its photo. A RAW and its JPEG are one capture, so one frame.
-const frameSql = (cond: string, order: string, limit: string) => `
+// frame of its photo. A RAW and its JPEG are one capture, so one frame. `source` is the modes'
+// captures, so a burst mixes modes only when both are shown.
+const frameSql = (source: string, cond: string, order: string, limit: string) => `
   SELECT c.id, (extract(epoch FROM c.taken_at) * 1000)::float8 AS t, c.camera_model, c.lens,
          c.lat::float8 AS lat, c.lon::float8 AS lon, ce.computed_at::text AS computed_at
-    FROM captures c
+    FROM ${source} c
     JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
     LEFT JOIN ${CLIP_SPACE.captureTable} ce ON ce.capture_id = c.id AND ce.model_version = $2
    WHERE c.user_id = $1 AND ${NOT_A_LINKED_VERSION} AND ${cond}
@@ -64,10 +66,10 @@ const vectorsOf = (rows: FrameRow[]) =>
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** The scene around one photo, or null when it isn't one of the user's dated still photos. */
-async function sceneAround(userId: string, captureId: string) {
+async function sceneAround(userId: string, captureId: string, source: string) {
   const target = await pool.query<{ t: number }>(
     `SELECT (extract(epoch FROM c.taken_at) * 1000)::float8 AS t
-       FROM captures c JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
+       FROM ${source} c JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
       WHERE c.id = $1 AND c.user_id = $2 AND c.taken_at IS NOT NULL`,
     [captureId, userId],
   );
@@ -78,6 +80,7 @@ async function sceneAround(userId: string, captureId: string) {
     const side = (before: boolean) =>
       pool.query<FrameRow>(
         frameSql(
+          source,
           before ? "c.taken_at <= $3 AND c.taken_at >= $4" : "c.taken_at > $3 AND c.taken_at <= $4",
           before ? "c.taken_at DESC, c.id DESC" : "c.taken_at, c.id",
           "$5",
@@ -107,9 +110,10 @@ async function sceneAround(userId: string, captureId: string) {
 /** For the given photos, the bursts of more than one frame they are in: the burst's first frame,
  *  its size, and which of the given photos it holds. */
 async function burstsAmong(userId: string, captureIds: string[]) {
+  const source = capturesFor(await viewModes(userId));
   const res = await pool.query<{ id: string; t: number }>(
     `SELECT c.id, (extract(epoch FROM c.taken_at) * 1000)::float8 AS t
-       FROM captures c JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
+       FROM ${source} c JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
       WHERE c.user_id = $1 AND c.id = ANY($2::uuid[]) AND c.taken_at IS NOT NULL`,
     [userId, captureIds],
   );
@@ -120,6 +124,7 @@ async function burstsAmong(userId: string, captureIds: string[]) {
     const rows = (
       await pool.query<FrameRow>(
         frameSql(
+          source,
           // One multirange, so each photo is a binary search rather than a pass over every window.
           "c.taken_at <@ (SELECT range_agg(tstzrange(r.lo, r.hi, '[]')) FROM unnest($3::timestamptz[], $4::timestamptz[]) r(lo, hi))",
           "c.taken_at, c.id",
@@ -195,10 +200,11 @@ export async function sceneRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       const id = request.params.id;
-      const found = await sceneAround(userId, id);
+      const source = capturesFor(await viewModes(userId));
+      const found = await sceneAround(userId, id, source);
       const bursts = found?.bursts ?? [[id]];
       const rows = await pool.query<GalleryRow>(
-        `SELECT ${GALLERY_ITEM_COLUMNS} FROM captures c ${GALLERY_ITEM_FRAME_JOINS}
+        `SELECT ${GALLERY_ITEM_COLUMNS} FROM ${source} c ${GALLERY_ITEM_FRAME_JOINS}
           WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])`,
         [userId, bursts.flat()],
       );
