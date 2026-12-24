@@ -82,6 +82,20 @@ describe.skipIf(!url)("saved spots", () => {
     expect((await call("GET", "/saved-spots")).json().spots).toHaveLength(1);
   });
 
+  it("counts and offers a General photo at the spot", async () => {
+    await db.query(
+      `INSERT INTO captures_all (user_id, domain, fingerprint, lat, lon) VALUES ($1, 'general', 'spot-general', 49.1, -123.1)`,
+      [USER],
+    );
+    try {
+      const [spot] = (await call("GET", "/saved-spots")).json().spots;
+      expect(spot.photoCount).toBe(4);
+      expect((await call("GET", "/saved-spots/suggestions")).json().suggestions[0].photoCount).toBe(4);
+    } finally {
+      await db.query(`DELETE FROM captures_all WHERE user_id = $1 AND fingerprint = 'spot-general'`, [USER]);
+    }
+  });
+
   it("offers nearby photos, applies the spot as a job, and undoes it", async () => {
     const [spot] = (await call("GET", "/saved-spots")).json().spots;
     const near = (await call("GET", "/saved-spots/suggestions")).json();

@@ -91,7 +91,7 @@ export async function capturePlaceRoutes(fastify: FastifyInstance): Promise<void
          ),
          used AS (
            SELECT location_label AS name, region_id, count(*) AS n, max(updated_at) AS last_used
-             FROM captures WHERE user_id = $1 AND location_label IS NOT NULL
+             FROM library_captures WHERE user_id = $1 AND location_label IS NOT NULL
             GROUP BY 1, 2
          ),
          places AS (

@@ -53,7 +53,7 @@ export async function sendHints(userId: string, groups: string[][]): Promise<Sen
       : pool.query<PhotoForPrivacy>(
           `SELECT id, lat::float8 AS lat, lon::float8 AS lon, location_label, location_source,
                   location_accuracy_m::float8 AS location_accuracy_m
-           FROM captures WHERE user_id = $1 AND id = ANY($2::uuid[])`,
+           FROM library_captures WHERE user_id = $1 AND id = ANY($2::uuid[])`,
           [userId, ids],
         ),
   ]);
@@ -105,7 +105,7 @@ export async function sendHintRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const ids = [...new Set(request.body.captureIds)];
       const res = await pool.query<{ id: string }>(
-        `SELECT id FROM captures WHERE user_id = $1 AND id = ANY($2::uuid[]) AND (lat IS NULL OR lon IS NULL)`,
+        `SELECT id FROM library_captures WHERE user_id = $1 AND id = ANY($2::uuid[]) AND (lat IS NULL OR lon IS NULL)`,
         [userId, ids],
       );
       const [hint] = await sendHints(userId, [ids]);

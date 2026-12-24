@@ -266,6 +266,23 @@ describe.skipIf(!url)("adjust date and time", () => {
     expect(await takenAt(a)).toBe("2026-06-01T07:45:00.000Z");
   });
 
+  it("previews and shifts a General photo like a wildlife one", async () => {
+    const general = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, fingerprint, taken_at)
+         VALUES ($1, 'general', $2, '2026-07-01T10:00:00Z') RETURNING id`,
+        [USER, `shift-${++fingerprint}`],
+      )
+    ).rows[0].id;
+    const preview = (
+      await app.inject({ method: "POST", url: "/api/captures/taken-at/preview", payload: { captureIds: [general] } })
+    ).json();
+    expect(preview).toMatchObject({ dated: 1, undated: 0, first: { captureId: general } });
+    const status = await shift([general], HOUR);
+    expect(status.result).toMatchObject({ shifted: 1, undated: 0 });
+    expect(await takenAt(general)).toBe("2026-07-01T11:00:00.000Z");
+  });
+
   it("keeps each photo's zone flag, and the preview says which times are zoned", async () => {
     const wall = await addCapture("2026-06-01T10:00:00Z");
     const zoned = await addCapture("2026-06-01T11:30:00Z");

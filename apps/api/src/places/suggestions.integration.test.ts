@@ -98,6 +98,19 @@ describe.skipIf(!url)("suggested places", () => {
     expect((await suggested()).suggestions).toHaveLength(1);
   });
 
+  it("counts a General photo at the spot", async () => {
+    await db.query(
+      `INSERT INTO captures_all (user_id, domain, fingerprint, lat, lon, taken_at)
+       VALUES ($1, 'general', 'suggest-general', 53.9, -122.75, '2026-08-09T12:00:00Z')`,
+      [USER],
+    );
+    try {
+      expect((await suggested()).suggestions[0]).toMatchObject({ count: 5, days: 4 });
+    } finally {
+      await db.query(`DELETE FROM captures_all WHERE user_id = $1 AND fingerprint = 'suggest-general'`, [USER]);
+    }
+  });
+
   it("drops a suggestion once a place covers it, and draws that place's photos as its own mark", async () => {
     const spot = await db.query<{ id: string }>(
       `INSERT INTO saved_spots (user_id, name, lat, lon, radius_m) VALUES ($1, 'Pond', 53.9, -122.75, 100) RETURNING id`,

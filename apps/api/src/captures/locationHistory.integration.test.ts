@@ -117,6 +117,22 @@ describe.skipIf(!url)("location undo history", () => {
     expect((await call("POST", "/captures/location/undo")).json()).toEqual({ restored: 0, canUndo: false });
   });
 
+  it("places a General photo in bulk with a wildlife one and undoes both", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, species_id, domain, fingerprint)
+       VALUES ($1, $2, 'wildlife', 'history-wild'), ($1, NULL, 'general', 'history-general') RETURNING id`,
+      [USER, SPECIES],
+    );
+    const ids = c.rows.map((r) => r.id);
+    expect((await call("POST", "/captures/coordinates", { captureIds: ids, lat: 5, lon: 6 })).json()).toEqual({
+      updated: 2,
+      background: false,
+    });
+    for (const id of ids) expect(await row(id)).toMatchObject({ lat: "5", lon: "6", location_source: "map" });
+    expect((await call("POST", "/captures/location/undo")).json()).toMatchObject({ restored: 2 });
+    for (const id of ids) expect(await row(id)).toMatchObject({ lat: null, lon: null, location_source: null });
+  });
+
   it("keeps each user's history apart", async () => {
     const c = await db.query<{ id: string }>(
       `INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, 'history-other') RETURNING id`,

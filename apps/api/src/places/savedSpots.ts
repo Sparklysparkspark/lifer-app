@@ -96,7 +96,7 @@ const toSpot = (r: SpotRow) => ({
 const SPOT_SELECT = `SELECT s.id, s.name, s.lat::float8 AS lat, s.lon::float8 AS lon, s.region_id, r.name AS region_name,
     s.geoprivacy, s.radius_m, s.locality, s.locality_source, s.notes, s.origin,
     to_char(s.last_used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_used_at,
-    (SELECT COUNT(*)::int FROM captures c WHERE c.user_id = s.user_id AND (lower(c.location_label) = lower(s.name)
+    (SELECT COUNT(*)::int FROM library_captures c WHERE c.user_id = s.user_id AND (lower(c.location_label) = lower(s.name)
       OR (c.lat IS NOT NULL AND c.lon IS NOT NULL
           AND c.lat BETWEEN s.lat - s.radius_m / 111320.0 AND s.lat + s.radius_m / 111320.0
           AND ${metresTo("s")} <= s.radius_m))) AS photo_count
@@ -314,7 +314,7 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
       // The photos filed under the old name follow it; their points stay where they are.
       const ids = (
         await pool.query<{ id: string }>(
-          `SELECT id FROM captures WHERE user_id = $1 AND lower(location_label) = lower($2) LIMIT ${PLACE_MAX}`,
+          `SELECT id FROM library_captures WHERE user_id = $1 AND lower(location_label) = lower($2) LIMIT ${PLACE_MAX}`,
           [userId, current.name],
         )
       ).rows.map((r) => r.id);
@@ -348,7 +348,7 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
   // Photos with coordinates inside a spot (its radius, or NEARBY_METRES for a small one) but not
   // filed under its name: offered, never applied on their own. $5 is the reach in metres.
   const NEARBY_SQL = `
-    SELECT c.id FROM captures c
+    SELECT c.id FROM library_captures c
     WHERE c.user_id = $1 AND c.lat IS NOT NULL AND c.lon IS NOT NULL
       AND lower(c.location_label) IS DISTINCT FROM lower($4)
       AND c.lat BETWEEN $2::float8 - $5::float8 / 111000.0 AND $2::float8 + $5::float8 / 111000.0
@@ -409,7 +409,7 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
     if (body.captureIds) return [...new Set(body.captureIds)];
     if (body.tripId) {
       const res = await pool.query<{ id: string }>(
-        `SELECT id FROM captures WHERE user_id = $1 AND trip_id = $2 LIMIT ${PLACE_MAX + 1}`,
+        `SELECT id FROM library_captures WHERE user_id = $1 AND trip_id = $2 LIMIT ${PLACE_MAX + 1}`,
         [userId, body.tripId],
       );
       return res.rows.map((r) => r.id);
@@ -446,7 +446,7 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
       if (!spot) return reply.code(404).send({ error: "Spot not found" });
       const ids = await sourceIds(userId, spot, request.body);
       const photos = await pool.query<{ lat: number | null; lon: number | null; location_source: string | null }>(
-        `SELECT lat::float8 AS lat, lon::float8 AS lon, location_source FROM captures
+        `SELECT lat::float8 AS lat, lon::float8 AS lon, location_source FROM library_captures
          WHERE user_id = $1 AND id = ANY($2::uuid[]) AND lat IS NOT NULL`,
         [userId, ids],
       );

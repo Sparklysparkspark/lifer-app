@@ -85,9 +85,9 @@ function writeBatch(
            SELECT id, lat, lon, region_id, location_label, location_source, location_accuracy_m,
                   NOT ($10::text = 'all' OR ($10::text = 'own' AND lat IS NOT NULL
                        AND location_source IS DISTINCT FROM 'spot')) AS move
-           FROM captures WHERE id = ANY($1::uuid[]) AND user_id = $2
+           FROM library_captures WHERE id = ANY($1::uuid[]) AND user_id = $2
          )
-         UPDATE captures c SET
+         UPDATE library_captures c SET
                 lat = CASE WHEN old.move THEN $3::numeric ELSE c.lat END,
                 lon = CASE WHEN old.move THEN $4::numeric ELSE c.lon END,
                 location_source = CASE WHEN old.move THEN $8::text ELSE c.location_source END,
@@ -196,7 +196,7 @@ export async function undoLocation(userId: string): Promise<number> {
   for (let i = 0; i < before.length; i += BATCH) {
     const rows = before.slice(i, i + BATCH);
     await pool.query(
-      `UPDATE captures c SET lat = v.lat, lon = v.lon, region_id = v.region_id, location_label = v.location_label,
+      `UPDATE library_captures c SET lat = v.lat, lon = v.lon, region_id = v.region_id, location_label = v.location_label,
               location_source = v.source, location_accuracy_m = v.accuracy
        FROM unnest($1::uuid[], $2::numeric[], $3::numeric[], $4::uuid[], $5::text[], $6::text[], $7::numeric[])
          AS v(id, lat, lon, region_id, location_label, source, accuracy)

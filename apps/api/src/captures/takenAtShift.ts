@@ -58,11 +58,11 @@ async function shiftPage(
     );
     const moved = await client.query<{ id: string }>(
       // The zone flag and offset stay: a wall clock moves as a wall clock, an instant as an instant.
-      `UPDATE captures SET taken_at = taken_at + make_interval(mins => $3)
+      `UPDATE library_captures SET taken_at = taken_at + make_interval(mins => $3)
        WHERE id = ANY($1::uuid[]) AND user_id = $2 AND taken_at IS NOT NULL RETURNING id`,
       [ids, userId, minutes],
     );
-    // Linked versions are hidden from `captures` but are the same moment as their photo.
+    // Linked versions are hidden from `library_captures` but are the same moment as their photo.
     const versions = await client.query<{ id: string }>(
       `UPDATE captures_all SET taken_at = taken_at + make_interval(mins => $3)
        WHERE id IN (SELECT capture_id FROM capture_versions
@@ -172,7 +172,7 @@ export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void
                 min(taken_at) AS earliest, max(taken_at) AS latest,
                 (array_agg(taken_at_zoned ORDER BY taken_at) FILTER (WHERE taken_at IS NOT NULL))[1] AS "earliestZoned",
                 (array_agg(taken_at_zoned ORDER BY taken_at DESC) FILTER (WHERE taken_at IS NOT NULL))[1] AS "latestZoned"
-         FROM captures WHERE id = ANY($1::uuid[]) AND user_id = $2`,
+         FROM library_captures WHERE id = ANY($1::uuid[]) AND user_id = $2`,
         [captureIds, userId],
       );
       const first = await pool.query<{
@@ -183,7 +183,7 @@ export async function takenAtShiftRoutes(fastify: FastifyInstance): Promise<void
       }>(
         `SELECT c.id AS capture_id, c.current_photo_id AS photo_id, c.taken_at, c.taken_at_zoned
          FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, n)
-         JOIN captures c ON c.id = u.id
+         JOIN library_captures c ON c.id = u.id
          WHERE c.user_id = $2 AND c.taken_at IS NOT NULL
          ORDER BY u.n LIMIT 1`,
         [captureIds, userId],

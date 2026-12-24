@@ -132,7 +132,7 @@ const running = new Map<string, Promise<void>>();
 async function inputKey(userId: string): Promise<string> {
   const res = await pool.query<{ k: string }>(
     `SELECT concat_ws('|',
-       (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM captures WHERE user_id = $1 AND lat IS NOT NULL),
+       (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM library_captures WHERE user_id = $1 AND lat IS NOT NULL),
        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM saved_spots WHERE user_id = $1),
        (SELECT count(*) || ':' || coalesce(max(dismissed_at)::text, '') FROM place_suggestion_dismissals WHERE user_id = $1)) AS k`,
     [userId],
@@ -144,7 +144,7 @@ async function compute(userId: string, key: string): Promise<void> {
   const [photos, places, dismissed] = await Promise.all([
     pool.query<PhotoPoint>(
       `SELECT id, lat::float8 AS lat, lon::float8 AS lon, to_char(${takenAtLocal("c")}, 'YYYY-MM-DD') AS day
-       FROM captures c WHERE user_id = $1 AND lat IS NOT NULL AND lon IS NOT NULL`,
+       FROM library_captures c WHERE user_id = $1 AND lat IS NOT NULL AND lon IS NOT NULL`,
       [userId],
     ),
     pool.query<PlaceArea>(

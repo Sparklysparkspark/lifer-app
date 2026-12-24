@@ -107,7 +107,7 @@ export async function placeForSend(
     pool.query<PhotoForPrivacy>(
       `SELECT id, lat::float8 AS lat, lon::float8 AS lon, location_label, location_source,
               location_accuracy_m::float8 AS location_accuracy_m
-       FROM captures WHERE user_id = $1 AND id = ANY($2::uuid[])`,
+       FROM library_captures WHERE user_id = $1 AND id = ANY($2::uuid[])`,
       [userId, captureIds],
     ),
   ]);
