@@ -371,6 +371,29 @@ describe("TripDetailPage with a photo that has no species", () => {
     expect(shown.some((s) => s?.includes("photo on this trip"))).toBe(false);
   });
 
+  it("opens an event of photos with no species on its photos", async () => {
+    const general = {
+      ...photo("g1", ""),
+      speciesId: null,
+      commonName: null,
+      scientificName: null,
+      locationLabel: "Lost Lagoon",
+    };
+    const answers: Array<[string, unknown]> = [
+      ["/trips/t1/photos", { items: [general] }],
+      ["/trips/t1/species", { items: [] }],
+      ["/trips/t1/summary", { speciesCount: 0, liferCount: 0, rareCount: 0, endemicCount: 0 }],
+      ["/trips/t1", trip],
+    ];
+    get.mockImplementation((path: string) => {
+      const hit = answers.find(([prefix]) => path === prefix || path.startsWith(`${prefix}?`));
+      return hit ? Promise.resolve(hit[1]) : new Promise(() => {});
+    });
+    renderAt("/trips/t1");
+    expect(await screen.findByRole("img", { name: "Lost Lagoon" })).toBeTruthy();
+    expect(screen.queryByText("No species photographed on this trip yet.")).toBeNull();
+  });
+
   it("makes a trip an event with General on, and sends nothing for the kind it already is", async () => {
     patch.mockResolvedValue({});
     serve({ modes: ["wildlife", "general"] });

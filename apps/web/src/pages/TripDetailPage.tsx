@@ -231,7 +231,12 @@ function TripDetail() {
   }
   useScrollMemory(!!trip && !!photos);
   const view: "gallery" | "species" =
-    viewParam === "gallery" || viewParam === "species" ? viewParam : photos?.length ? "species" : "gallery";
+    viewParam === "gallery" || viewParam === "species"
+      ? viewParam
+      : // A trip or event of species-less photos opens on its photos, not an empty species list.
+        photos?.some((p) => p.speciesId !== null)
+        ? "species"
+        : "gallery";
   const setView = (next: "gallery" | "species") => setViewParam(next);
   // Each view has its own toolbar, so the page holds the View menu open across a switch.
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
