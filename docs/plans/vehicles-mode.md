@@ -1,6 +1,18 @@
 # Vehicles mode: cars, aircraft and boats in Lifer
 
-Status: plan, for approval. Written 2026-12-21. Prefix `VEH-`. No app code yet.
+Status: plan, for approval. Written 2026-12-21, reworked 2026-12-24 for the split with a culling app. Prefix
+`VEH-`. No app code yet.
+
+Since this was written the owner chose one archive app with modes ([modular-photo-apps.md](./modular-photo-apps.md)):
+the combined app is **Beaver**, and its vehicles mode is named **Clutch** (slate blue `#4a6a8a`). Standalone Lifer
+stays wildlife only. Where this plan says "Lifer" for vehicles, read the Vehicles mode of that combined app.
+
+**Split with a culling app (owner decision, 2026-12-24).** Fast identification while culling (race numbers, make
+and model, team kit) belongs to the culling app, which sends what it found as facet tags through the public import
+API ([Sports plan, SPT2-05](./sports-mode.md#spt2-05-facet-tags-in-the-public-import-api)). The archive stores,
+searches and browses those tags across years, and keeps a simpler ID of its own so it works fully without one:
+folder and keyword parsing, typed code replacements, entry lists, cheap CLIP suggestions from vectors it already
+has, and matching on the user's own confirmed photos. OCR leaves the archive (decision 16).
 
 ## Summary and recommendation
 
@@ -38,10 +50,11 @@ every Ferrari road car or every 737 variant.
 **Identification is suggest-and-confirm, and honest about accuracy.** The plan stacks these signals:
 
 - Folder and keyword parsing, which is cheap and very accurate when the data is there.
-- OCR for race numbers, aircraft registrations and ship names.
+- Tags a culling app sends: confirmed ones are tags, suggested ones are chips to confirm.
+- Typed code replacements and entry lists (`=46=` to driver, team and car).
 - CLIP ViT-L/14 zero-shot prompts, the model Lifer already ships.
-- A reference gallery of clean-licensed Wikimedia Commons photos.
 - The user's own confirmed photos, the same approach that makes Lifer's species suggestions good.
+- Later, only if the above fall short: a reference gallery of clean-licensed Wikimedia Commons photos.
 
 Zero-shot CLIP gets roughly three in four cars right on a make/model/year benchmark, but only about one in
 three aircraft variants. So the UI suggests, the user confirms, and the answer is applied to the whole burst,
@@ -52,7 +65,7 @@ folder or event at once.
 - type and variant;
 - operator;
 - livery (standard, retro or heritage, special one-off, alliance);
-- registration, read from the fuselage by OCR and then looked up;
+- registration, typed, parsed from keywords or sent by a culling app, then looked up;
 - for military aircraft, the serial and markings.
 
 A race car gets make and model, livery or wrap, race number, team and sponsor. A ship gets vessel type, name,
@@ -86,7 +99,7 @@ types in, and it never leaves the device in files, shares or sync exports unless
   (evidence below).
 - **No disappointing features.** Lifer won't promise model year or trim from a photo. It will suggest make
   and model and say how sure it is. Year, trim, and the airframe behind a registration come from the user,
-  OCR or a lookup, never a guess presented as fact.
+  a culling app's tags or a lookup, never a guess presented as fact.
 
 ## Evidence: how these photographers sort, name and find photos
 
@@ -227,24 +240,24 @@ This table is why the primary ID has to be configurable.
 
 ## What can be identified from a photo, and what the user enters
 
-| Level                                   | From the photo alone                | Realistic source                                                |
-| --------------------------------------- | ----------------------------------- | --------------------------------------------------------------- |
-| Vehicle kind (car, aircraft, boat)      | Yes, very reliable                  | CLIP                                                            |
-| Body style, vessel type, aircraft class | Usually                             | CLIP prompts                                                    |
-| Car make                                | Usually (badges, grilles)           | CLIP, reference gallery, own photos                             |
-| Car model                               | Often, with confirmation            | Same, plus keywords and folders                                 |
-| Car generation                          | Sometimes, if visually distinct     | Reference gallery, own photos; user confirms                    |
-| Car model year, trim                    | Rarely                              | User entered                                                    |
-| Aircraft manufacturer and family        | Usually                             | CLIP, reference gallery                                         |
-| Aircraft variant (737-800 vs -900)      | Poorly: length and doors, not paint | Registration lookup, or user                                    |
-| Operator or airline                     | Often from the livery and titles    | OCR of titles, CLIP, registration lookup                        |
-| Special livery                          | Not as a name                       | User entered (one flag plus a name), reused across the airframe |
-| Registration, IMO, race number          | Yes when legible                    | OCR, validated against known formats                            |
-| Ship name                               | Yes when legible                    | OCR                                                             |
-| Airport, track, port, corner            | No                                  | GPS plus OurAirports or saved spots; user names the corner      |
-| Event, session, stage                   | No                                  | Date plus place (trip), import folder name                      |
-| Driver, team                            | No                                  | Race number via a code-replacement list                         |
-| Licence plate (private car)             | Yes, but we won't read it           | User entered, private                                           |
+| Level                                   | From the photo alone                | Realistic source                                                 |
+| --------------------------------------- | ----------------------------------- | ---------------------------------------------------------------- |
+| Vehicle kind (car, aircraft, boat)      | Yes, very reliable                  | CLIP                                                             |
+| Body style, vessel type, aircraft class | Usually                             | CLIP prompts                                                     |
+| Car make                                | Usually (badges, grilles)           | CLIP, reference gallery, own photos                              |
+| Car model                               | Often, with confirmation            | Same, plus keywords and folders                                  |
+| Car generation                          | Sometimes, if visually distinct     | Reference gallery, own photos; user confirms                     |
+| Car model year, trim                    | Rarely                              | User entered                                                     |
+| Aircraft manufacturer and family        | Usually                             | CLIP, reference gallery                                          |
+| Aircraft variant (737-800 vs -900)      | Poorly: length and doors, not paint | Registration lookup, or user                                     |
+| Operator or airline                     | Often from the livery and titles    | CLIP, registration lookup, a culling app's tags                  |
+| Special livery                          | Not as a name                       | User entered (one flag plus a name), reused across the airframe  |
+| Registration, IMO, race number          | Yes when legible                    | Typed, parsed or a culling app's tags, validated against formats |
+| Ship name                               | Yes when legible                    | Typed, or a culling app's tags; then a lookup                    |
+| Airport, track, port, corner            | No                                  | GPS plus OurAirports or saved spots; user names the corner       |
+| Event, session, stage                   | No                                  | Date plus place (trip), import folder name                       |
+| Driver, team                            | No                                  | Race number via a code-replacement list                          |
+| Licence plate (private car)             | Yes, but we won't read it           | User entered, private                                            |
 
 Benchmark context: CLIP ViT-L/14 zero-shot is about 77 percent on Stanford Cars (196 make/model/year classes,
 cars up to 2012) and about 33 to 36 percent on FGVC-Aircraft (100 variants)
@@ -284,13 +297,19 @@ user's own confirmed photos join in, as with species.
   registration can move between airframes and an airframe can carry several registrations over its life, so
   an individual keeps a history of identifiers with dates.
 - `capture_subjects`: what a photo shows. It holds the capture, subject, optional individual, source (folder,
-  keyword, OCR, model, user) and confidence. It allows several per photo (a grid start, a formation), like
+  keyword, another app, model, user) and confidence. It allows several per photo (a grid start, a formation), like
   `capture_species` (migration 021).
 - **Axes are tag facets.** Lifer already stores `captures_all.tags text[]` (migration 098) and smart tags use
   facet paths such as `Habitat|Wetland` (smart-tags plan, decision 2). Vehicle axes use the same form:
-  `Event|Le Mans 2026`, `Shot|Panning`, `Car number|46`, `Livery|Retro`, `Corner|Eau Rouge`. A user axis is
+  `Event|Le Mans 2026`, `Shot|Panning`, `Car|46`, `Livery|Retro`, `Corner|Eau Rouge`. A user axis is
   just a new facet name. This writes straight into XMP hierarchical keywords, which Lightroom and Photo
   Mechanic users already use.
+- **Shared keys with a culling app.** The tag contract fixes eight English keys: `Event`, `Team`, `Player`,
+  `Number`, `Car` (a vehicle's race number), `Make`, `Model`, `Class` (race class or category, such as GT3).
+  Vehicles uses those names for those axes, so tags from either app land on the same axis. A driver is a
+  `Player|` (decision 17). Other axes (`Shot`, `Livery`, `Corner`, `Operator`, `Registration`) stay the
+  archive's own. An incoming `Make|` or `Model|` tag also links to the matching `subjects` entry when its name
+  or a synonym matches; with no match it stays a tag.
 
 ### Multi-attribute identification
 
@@ -305,14 +324,14 @@ the user confirms it on its own.
 
 **Where each one comes from, and how the attributes feed each other:**
 
-- **Registration** (aircraft): OCR on the fuselage, tail or underwing, then a check against the country's
-  prefix format (N, G-, C-, VH-...). Then a register lookup where the data is clean (see the registers table)
+- **Registration** (aircraft): typed, parsed from keywords or a folder name, or sent by a culling app, then a
+  check against the country's prefix format (N, G-, C-, VH-...). Then a register lookup where the data is clean (see the registers table)
   fills in type, variant and serial. A confirmed registration is the strongest single signal: it fixes the
   type and usually the operator for that date. Lookups are cached, and an unknown registration stays as typed.
 - **Type and variant:** CLIP, the reference gallery and the user's own photos suggest the family well. The
   variant (737-800 against -900) mostly comes from the registration or the user, because the visual
   difference is fuselage length.
-- **Operator:** OCR of titles on the fuselage ("LUFTHANSA"), CLIP on the livery, or the registration. Operator
+- **Operator:** CLIP on the livery, the registration lookup, or typed. Operator
   names and ICAO and IATA codes come from Wikidata ([ICAO airline designator, P230](https://www.wikidata.org/wiki/Property:P230)),
   and alliances from Wikidata ([airline alliance](https://www.wikidata.org/wiki/Q465909)).
 - **Livery:** there is no livery dataset. We found no open livery recognition dataset at all, and the nearest
@@ -329,21 +348,22 @@ the user confirms it on its own.
     ([example category](https://download.osmand.net/wiki/Category:Blue,_red,_white_aircraft_liveries)), and
     Wikipedia keeps a [list of airline liveries and logos](https://www.wikipedia.org/wiki/Airline_liveries_and_logos)
     (CC BY-SA text). Both are references for naming, not training data.
-- **Military serials:** OCR plus user entry. We found no clean global register of military serials, so these
+- **Military serials:** user entry. We found no clean global register of military serials, so these
   are user-entered values with the individual-aircraft history.
-- **Race number, team, sponsor, driver:** OCR the number. A Photo Mechanic code-replacement list or an entry
-  list maps number to driver, team and car. Sponsors come from OCR of large decals as suggestions (Excire's
-  car-related claim is decal text recognition too). A car's livery or wrap is per event or season, so it
-  attaches to the individual car for a date range, like aircraft liveries.
-- **Ship name, hull number, IMO:** OCR on the bow or stern, then a NOAA AIS or Wikidata lookup by name or
-  IMO. The operator comes from the lookup or the funnel livery (user labelled, as for aircraft).
+- **Race number, team, sponsor, driver:** the number is typed as a code (`=46=`), picked from an entry list,
+  or arrives as a `Car|` tag from a culling app that read it. An entry list (a Photo Mechanic code-replacement
+  file or the roster CSV `number,name,team,season`, both shared with Sports) maps number to driver, team and
+  car. Sponsors are typed. A car's livery or wrap is per event or season, so it attaches to the individual car
+  for a date range, like aircraft liveries.
+- **Ship name, hull number, IMO:** typed or parsed, then a NOAA AIS or Wikidata lookup by name or IMO. The operator comes from the lookup or the funnel livery (user labelled, as for aircraft).
 
 **How it looks in Review and on a photo:**
 
 - Under each photo, or each grouped burst, sits a row of attribute chips in a fixed order per kind, for
   example: `Airbus A320neo · Lufthansa · Special: "Fanhansa" · D-AINY · FRA · Landing`.
-- A suggested chip shows its source (folder, OCR, lookup, model, your photos) and stays unconfirmed until
-  accepted. The source shows as an icon, with the reading as text, for example "OCR: D-AINY".
+- A suggested chip shows its source (folder, keywords, lookup, model, your photos, another app) and stays
+  unconfirmed until accepted. The source shows as an icon, with the reading as text, for example "From
+  keywords: D-AINY".
 - Keys: one key accepts every chip above the confidence bar. A chip can also be accepted, edited or rejected
   on its own, using the existing keyboard pattern for species suggestions.
 - Rejecting a chip removes it for that photo only. Its siblings stay, as with `smart_tags_rejected`
@@ -351,7 +371,7 @@ the user confirms it on its own.
 - Dependent chips update together. Correcting the registration re-runs the lookup and refreshes type and
   operator unless the user already confirmed those. A chip the user confirmed is never overwritten.
 - Bulk apply: a confirmed chip can be spread to the selection, the burst or the event. Registration and race
-  number spread only to frames where OCR didn't read a different value.
+  number spread only to frames where no other source gave a different value.
 - Low confidence shows as a question ("737?") at the level Lifer is sure of, never as a confident wrong
   answer.
 
@@ -383,24 +403,23 @@ Run at import, cheapest and surest first. Each step adds suggestions and never o
 1. **Folder and keyword parsing.** Lifer's matching already parses keywords, folders and synonyms for species.
    Add vehicle vocab: makes, models and common chassis codes as synonyms (for example "E46" for the BMW 3
    Series of that generation). Also aircraft type designators (B738), airline names and codes, ICAO and IATA
-   airport codes, registrations by national prefix pattern, and ship names and IMO numbers. Import Photo
-   Mechanic code-replacement files so `=46=` or a bare `46` maps to driver and team.
-2. **OCR** of race numbers, aircraft registrations, airline titles and ship names. PaddleOCR is Apache-2.0
-   ([PyPI](https://pypi.org/project/PaddleOCR/)) and its PP-OCRv5 scene-text models export to ONNX, which fits
-   Lifer's ONNX runtime. Check its full dependency licences before bundling: one fork exists because an
-   upstream dependency isn't Apache-compatible
-   ([unstructured-paddleocr](https://pypi.org/project/unstructured-paddleocr)). OCR output is validated:
-   - registrations against national prefix formats, and checksummed IMO numbers;
-   - race numbers against the event's entry list when there is one.
-     It is shown as a suggestion. No licence plate OCR.
+   airport codes, registrations by national prefix pattern, and ship names and IMO numbers. Import and export
+   Photo Mechanic code-replacement files and the roster CSV, so `=46=` or a bare `46` maps to driver and team.
+2. **Tags from a culling app,** through the public import API (Sports SPT2-05). Confirmed ones are already
+   tags; suggested ones become chips. Registrations, IMO numbers and `Car|` numbers are validated the same way
+   as typed ones (prefix formats, the IMO checksum, the event's entry list). Reading numbers and text off the
+   photo (OCR) is the culling app's job and is not built in the archive (decision 16). No licence plate
+   reading anywhere: the import API has no plate key.
 3. **CLIP zero-shot.** First the vehicle kind and body style, then make and model prompts limited to the
    enabled kinds. Lifer already computes the L/14 image vector on import (`capture_embeddings`), so this only
    costs text vectors.
-4. **Reference gallery matching.** Compare the photo's vector with reference vectors per subject, built from
+4. **Reference gallery matching (later, VEH-3, only if needed).** Compare the photo's vector with reference
+   vectors per subject, built from
    Wikimedia Commons photos that pass `licensePolicy.ts` (cc0, cc-by, cc-by-sa, the same rule species
    reference photos follow). Commons has per-model car categories, aircraft by registration and type, and
    ships by IMO number. This is the same structure as the species reference gallery, which the owner says
-   made suggestions good.
+   made suggestions good. Demoted 2026-12-24: fast make and model ID is the culling app's, so this is built
+   only if steps 3 and 5 leave standalone users clearly short (decision 18).
 5. **The user's own confirmed photos** (`userIndex.ts` pattern). Motorsport and spotting are repetitive: the
    same cars at the same tracks, the same airframes at the same airport. After a few confirmations per car,
    nearest-neighbour matching on the user's own vectors should beat everything else. This is likely the
@@ -460,7 +479,7 @@ vehicles:
 
 - Sample keyframes (scene changes, plus one every few seconds) and embed each. Search matches the best frame
   and opens the clip at that time.
-- Subject and shot-type suggestions vote across frames. OCR runs on the sharpest frames.
+- Subject and shot-type suggestions vote across frames.
 - Tags write to an XMP sidecar where the format allows, so Final Cut or Resolve users can bring them across.
   Lifer stays a finder, not an editor: no bins, timelines or proxies.
 
@@ -489,12 +508,12 @@ vehicles:
   aren't personal data
   ([Essex repository analysis](https://repository.essex.ac.uk/19644/1/35-112-1-PB.pdf)).
 - Rules for Lifer:
-  - No plate OCR.
+  - No plate reading, in the archive or through the import API.
   - A plate is a user-entered field on an individual. It is never written into image files, never in shares
     or exports, and synced only between the user's own instances.
   - "The same car seen twice" uses image similarity plus the user's confirmation, not a plate read.
 - Aircraft registrations, ship names, IMO and MMSI identify vehicles, not private people, and are painted on
-  in public by law, so OCR is fine. Some aircraft registry records name private owners (about 59 percent of FAA
+  in public by law, so storing them as tags is fine. Some aircraft registry records name private owners (about 59 percent of FAA
   records concern individuals, [FAA](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/about_aircraft_records)). Lifer imports only registration, type and serial from a registry,
   never owner names or addresses.
 
@@ -516,8 +535,8 @@ or unknown terms are not.
 | UK registrations            | [CAA G-INFO download](https://www.caa.co.uk/aircraft-register/g-info/g-info-download/)                                                      | Paid; CAA database right; no copying or distribution without consent                                                                        | No. The user types in, or opens the free G-INFO web search themselves   |
 | Australian registrations    | [CASA register data files](https://www.casa.gov.au/aircraft/aircraft-registration/data-files-registered-aircraft)                           | Site is CC BY 4.0 with exceptions ([CASA copyright](https://www.casa.gov.au/about-us/about-website/copyright)); not confirmed for the files | Use after confirming the files are covered                              |
 | Canadian registrations      | [Transport Canada CCAR](https://tc.canada.ca/en/aviation/registering-leasing-aircraft)                                                      | Current download and licence not found                                                                                                      | Check Open Government Licence coverage before use                       |
-| Other countries             | National registers vary                                                                                                                     | Check one by one                                                                                                                            | Add per country as terms allow; otherwise OCR plus user entry           |
-| Military serials            | No clean global source found                                                                                                                | n/a                                                                                                                                         | User entered, OCR suggested                                             |
+| Other countries             | National registers vary                                                                                                                     | Check one by one                                                                                                                            | Add per country as terms allow; otherwise user entry                    |
+| Military serials            | No clean global source found                                                                                                                | n/a                                                                                                                                         | User entered                                                            |
 | World registration to type  | [OpenSky aircraft DB](https://traffic-viz.github.io/data_sources/aircraft.html)                                                             | Not stated for the DB; the live API is non-commercial                                                                                       | Don't ship until OpenSky confirms terms                                 |
 | Vessels (US waters)         | [NOAA Marine Cadastre AIS](https://www.fisheries.noaa.gov/inport/item/77594)                                                                | CC0                                                                                                                                         | Use for name, IMO, MMSI and type                                        |
 | Vessels (world)             | Wikidata ships with IMO; [ITU MARS](https://www.itu.int/en/ITU-R/terrestrial/mars/Pages/shipstationslist.aspx)                              | CC0; ITU bulk list restricted                                                                                                               | Wikidata only                                                           |
@@ -568,7 +587,7 @@ only:
 - the CLIP model Lifer already ships, for zero-shot;
 - reference vectors from licence-filtered Commons photos, the species pattern;
 - nearest-neighbour matching on the user's own confirmed photos;
-- OCR and clean catalog lookups for registrations, numbers and names.
+- clean catalog lookups for typed, parsed or received registrations, numbers and names.
 
 No fine-tuning for now. There's no clean large training set, and the user's own photos close most of the gap
 for the cars and aircraft they actually shoot. Keep the model swappable, as with Preen's BioCLIP choice.
@@ -599,8 +618,11 @@ and labelling time, which doesn't compress.
 - The vehicle check routes photos to Vehicles instead of "not wildlife" when the switch is on.
 - Catalog pack v1: makes, models and series (Wikidata, curated), aircraft manufacturers, families and
   variants, airlines, airports (OurAirports), vessel types. User-defined entries at every level.
-- Folder and keyword parsing, Photo Mechanic code-replacement import, CLIP zero-shot make/model and kind
-  suggestions in Review, and bulk-apply to a burst, folder or event.
+- Folder and keyword parsing, Photo Mechanic code-replacement and roster CSV import and export (shared with
+  Sports SPT2-03), typed `=46=` codes, CLIP zero-shot make/model and kind suggestions in Review, and bulk-apply
+  to a burst, folder or event.
+- Facet tags from a culling app through the public import API (Sports SPT2-05, built once for both), shown as
+  confirmed tags or suggestion chips on the shared keys.
 - The multi-attribute chip row in Review and on the photo: type, operator, livery, registration, number,
   team, vessel name, typed or parsed, each confirmed on its own.
 - Tag-facet axes (event, number, corner, livery, user axes) and the pivot collection view with two-level
@@ -610,12 +632,11 @@ and labelling time, which doesn't compress.
 
 **VEH-2: Better IDs**
 
-- OCR (race numbers, registrations, airline titles, sponsor decals, ship names and hull numbers), validated
-  against formats. Registration lookups (FAA N-numbers first, then other registers as their terms are
-  confirmed) fill type, variant and serial into dependent chips.
-- Operator suggestions from titles, CLIP and lookup. Livery suggestions from the user's own labelled photos.
-  Special liveries attach to an airframe or car for a date range.
-- Commons reference gallery per subject (licence-filtered) and matching on the user's own photos.
+- Registration lookups (FAA N-numbers first, then other registers as their terms are confirmed) fill type,
+  variant and serial into dependent chips, from typed, parsed or received registrations.
+- Operator suggestions from CLIP and lookup. Livery suggestions from the user's own labelled photos. Special
+  liveries attach to an airframe or car for a date range.
+- Matching on the user's own photos.
 - Individuals (registration, IMO, named car) with identifier history, and "seen before" suggestions.
 - Shot-type suggestions (CLIP plus EXIF plus blur check), benchmarked per term.
 - Video keyframe sampling, frame-level search hits and voting.
@@ -625,6 +646,8 @@ and labelling time, which doesn't compress.
 - Progress on complete-list axes (catalog levels, user target lists), covers, stats.
 - Fleet checklists from operator plus type where clean register data exists (FAA; CASA if confirmed).
   Airport, track and port pages built on saved spots.
+- Only if VEH-2 measurements leave standalone users clearly short (decision 18): the Commons reference
+  gallery per subject (licence-filtered).
 - Only if VEH-2 measurements call for it, and after decision 13: the optional (b) car accuracy pack.
 
 **VEH-4: Everywhere**
@@ -648,7 +671,7 @@ and labelling time, which doesn't compress.
 5. **Licence plates.** Recommend no plate OCR at all. Plates are a private, user-entered field, kept out of
    files, shares and exports. Optional blur-on-share can come later if asked for.
 6. **Liveries, events, drivers.** Recommend user-defined values only, with a JetPhotos-style "special livery"
-   flag. Driver and team come from code-replacement lists.
+   flag. Driver and team come from code-replacement lists or the roster CSV, or from a culling app's tags.
 7. **Which complete lists count for collecting.** Recommend only curated catalog levels shipped in packs (for
    example a make's road models), plus the user's own target lists. Never show percentages on open-ended
    axes.
@@ -670,3 +693,15 @@ and labelling time, which doesn't compress.
     G- registrations Lifer offers a link to the free G-INFO web search instead of a lookup.
 15. **The attribute set per kind.** Recommend the fixed chip order in the multi-attribute table as the
     default, with user axes added at the end and the whole row reorderable per preset.
+
+Decided 2026-12-24 (owner, with the culling app's session):
+
+16. **OCR in the archive?** Changed: no. Race numbers, registrations, titles and ship names read off the photo
+    are the culling app's job, sent as tags. The archive keeps typed entry, parsing, entry lists and lookups,
+    and ships no OCR model. This replaces OCR in VEH-1 and VEH-2 and drops the PaddleOCR licence check.
+17. **Drivers on the shared keys.** Recommend `Player|` for a driver, beside `Car|`, `Team|` and `Class|`, so one
+    roster file and one tag contract serve Sports and motorsport. To confirm with the culling app, since the
+    contract has no `Driver` key.
+18. **Commons reference gallery.** Changed: demoted from VEH-2 to an optional VEH-3 item, built only if CLIP
+    zero-shot plus the user's own photos leave standalone users clearly short. Fast make and model ID is the
+    culling app's.
