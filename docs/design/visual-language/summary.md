@@ -65,3 +65,16 @@ Pick one option (or mix, for example the type pair of B with the illustration of
 - **Charts:** keep the current Stats page chart style; taxa colours are used only for series.
 - **Group tile illustrations:** drawn by the maintainer as original SVGs (one per broad group, tintable, readable small in both themes). The mockup shapes are placeholders only.
 - **Map:** quiet basemap and group-coloured clusters as described, plus shaded relief and 3D terrain (V-03, V-11).
+
+## Beaver and mode accents (MOD-3)
+
+Beaver, the all-modes app, is graphite: accent `#5b5750` light and `#77726a` dark. Lifer's own tokens never change. Each mode then sets `data-mode` and takes its accent and link colours (`apps/web/src/theme.css`):
+
+| Mode | Accent (light / dark) | Link (light / dark) |
+|------|-----------------------|---------------------|
+| Wildlife | `#68745e` / `#68745e` | `#4e5a45` / `#b3c0a5` |
+| Clutch (vehicles) | `#4a6a8a` / `#4e6d8c` | `#3d5873` / `#a9bfd6` |
+| General | `#2e6f6a` / `#3b7873` | `#245853` / `#9fd0ca` |
+| Sports | `#7a6494` / `#7a6494` | `#5d4874` / `#c9b6de` |
+
+Every pair is checked in `contrast.test.ts`: white text on the accent 4.5:1, the accent 3:1 on canvas and surface, links 4.5:1 on canvas, surface and surface-muted. The dark accents for Clutch and General are a step lighter than the light ones to hold 3:1.

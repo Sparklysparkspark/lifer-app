@@ -121,3 +121,44 @@ describe("control and viewer contrast", () => {
     expect(contrast("#ffffff", theme.surround)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+// Beaver's graphite and per-mode accents: each override block, light and dark, laid over Lifer's
+// tokens, keeps white button text, the accent as a graphic (3:1) and links readable (4.5:1).
+describe("Beaver and mode accent contrast", () => {
+  const base = {
+    light: tokens(themeCss.slice(themeCss.indexOf(":root"), themeCss.indexOf(".dark"))),
+    dark: tokens(themeCss.slice(themeCss.indexOf(".dark"), themeCss.indexOf("@theme"))),
+  };
+  const block = (selector: string) => {
+    const at = themeCss.indexOf(`\n${selector} {`);
+    expect(at, selector).toBeGreaterThan(-1);
+    return tokens(themeCss.slice(at, themeCss.indexOf("}", at)));
+  };
+  const app = '[data-app="beaver"]';
+  const MODES = [undefined, "wildlife", "vehicles", "general", "sports"] as const;
+  const cases = MODES.flatMap((mode) =>
+    (["light", "dark"] as const).map((theme) => {
+      const sel = `${app}${mode ? `[data-mode="${mode}"]` : ""}`;
+      const tk = {
+        ...base.light,
+        ...(theme === "dark" ? base.dark : {}),
+        ...block(theme === "dark" ? `.dark${sel}` : sel),
+      };
+      return [`${mode ?? "graphite"} ${theme}`, tk] as const;
+    }),
+  );
+  it.each(cases)("%s meets AA for text and 3:1 for the accent", (_name, tk) => {
+    const surfaces = ["canvas", "surface", "surface-muted"];
+    const failing = [
+      ...(contrast(tk["accent-fg"], tk.accent) < 4.5 ? ["accent-fg on accent"] : []),
+      ...["canvas", "surface"].filter((bg) => contrast(tk.accent, tk[bg]) < 3).map((bg) => `accent on ${bg}`),
+      ...surfaces.filter((bg) => contrast(tk.link, tk[bg]) < 4.5).map((bg) => `link on ${bg}`),
+    ];
+    expect(failing).toEqual([]);
+  });
+
+  it("keeps Lifer's own tokens when no mode is set", () => {
+    expect(base.light.accent).toBe("#68745e");
+    expect(base.dark.link).toBe("#b3c0a5");
+  });
+});
