@@ -45,6 +45,19 @@ let keepaliveInFlight = 0;
 // Generous, since some answers are big; never on writes, which may legitimately run long.
 export const GET_TIMEOUT_MS = 60_000;
 
+// The caller's own abort still reaches it as its abort. AbortSignal.any is missing in older WebKit.
+function withTimeout(caller: AbortSignal | null | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(GET_TIMEOUT_MS);
+  if (!caller) return timeout;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([caller, timeout]);
+  const both = new AbortController();
+  for (const s of [caller, timeout]) {
+    if (s.aborted) both.abort(s.reason);
+    else s.addEventListener("abort", () => both.abort(s.reason), { once: true });
+  }
+  return both.signal;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   // Only claim JSON when there is a body: Fastify rejects an empty body with a JSON content-type.
   const isJsonBody = typeof options.body === "string";
@@ -54,7 +67,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isGet = (options.method ?? "GET") === "GET";
   const kept = isGet && !headers.has("If-None-Match") ? taggedAnswer(path) : null;
   if (kept) headers.set("If-None-Match", kept.etag);
-  const signal = options.signal ?? (isGet ? AbortSignal.timeout(GET_TIMEOUT_MS) : undefined);
+  const signal = isGet ? withTimeout(options.signal) : options.signal;
   const bytes = options.keepalive && isJsonBody ? new TextEncoder().encode(options.body as string).length : 0;
   const keepalive = !!options.keepalive && keepaliveInFlight + bytes <= KEEPALIVE_BYTES;
   if (keepalive) keepaliveInFlight += bytes;

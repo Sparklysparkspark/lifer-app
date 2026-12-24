@@ -42,9 +42,7 @@ describe("timeouts", () => {
     vi.restoreAllMocks();
   });
 
-  it("gives up on a GET that never answers, but leaves writes and callers' own signals alone", async () => {
-    const timer = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timer.signal);
+  const hangingFetch = () => {
     const fetch = vi.fn(
       (_: string, init: RequestInit) =>
         new Promise<Response>((_resolve, reject) =>
@@ -52,16 +50,43 @@ describe("timeouts", () => {
         ),
     );
     vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+  const timedOut = () => new DOMException("timed out", "TimeoutError");
+
+  it("gives up on a GET that never answers, and leaves writes alone", async () => {
+    const timer = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timer.signal);
+    const fetch = hangingFetch();
     const hung = api.get("/collection");
     expect(timeout).toHaveBeenCalledWith(GET_TIMEOUT_MS);
-    timer.abort(new DOMException("timed out", "TimeoutError"));
+    timer.abort(timedOut());
     await expect(hung).rejects.toMatchObject({ name: "TimeoutError" });
     void api.post("/collection", {});
     expect(fetch.mock.calls[1][1].signal).toBeUndefined();
-    const own = new AbortController().signal;
-    void api.get("/gallery", { signal: own });
-    expect(fetch.mock.calls[2][1].signal).toBe(own);
     expect(timeout).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["", false],
+    [" without AbortSignal.any", true],
+  ])("times out a GET with the caller's own signal too, whose abort stays the caller's%s", async (_, old) => {
+    if (old)
+      vi.stubGlobal(
+        "AbortSignal",
+        Object.assign(Object.create(AbortSignal), { timeout: AbortSignal.timeout, any: undefined }),
+      );
+    let timer = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timer.signal);
+    hangingFetch();
+    const hung = api.get("/gallery", { signal: new AbortController().signal });
+    timer.abort(timedOut());
+    await expect(hung).rejects.toMatchObject({ name: "TimeoutError" });
+    timer = new AbortController();
+    const mine = new AbortController();
+    const cancelled = api.get("/gallery", { signal: mine.signal });
+    mine.abort();
+    await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
   });
 });
 
