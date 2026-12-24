@@ -5,6 +5,7 @@ import { dateOnlyToTakenAt } from "@lifer/shared";
 import type { useGoBack } from "../../hooks/useGoBack";
 import { api, apiPath, type ApiResponse } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
+import { useMoveMode } from "../../hooks/useMoveMode";
 import { useDeleteCaptures } from "../../hooks/useDeleteCaptures";
 import type { useSelectMode } from "../../hooks/useSelectMode";
 import { mapWithConcurrency } from "../../lib/concurrency";
@@ -63,6 +64,7 @@ export function useGalleryEdits({
   const navigate = useNavigate();
   const speciesName = useSpeciesName();
   const { selectMode, selectedIds: selectedCaptureIds, exit: exitSelectModeBase } = select;
+  const mover = useMoveMode(useCallback(() => loadRef.current({ keepLoaded: true }), [loadRef]));
   const [addingToAlbumCaptureId, setAddingToAlbumCaptureId] = useState<string | null>(null);
   // A photo menu's Location: the coordinates dialog, as on the map.
   const [placingCaptureId, setPlacingCaptureId] = useState<string | null>(null);
@@ -110,6 +112,9 @@ export function useGalleryEdits({
 
   // Marks a photo as also showing another species; it then shows on that species' page too.
   async function tagSpecies(captureId: string, otherSpeciesId: string) {
+    // A General photo has no species to add to: tagging one makes it a Wildlife photo.
+    if (items?.find((it) => it.captureId === captureId)?.speciesId === null)
+      return void (await mover.move([captureId], "wildlife", { id: otherSpeciesId }));
     try {
       await api.post(apiPath("/captures/{id}/species", { id: captureId }), { speciesId: otherSpeciesId });
     } catch (err) {
@@ -330,6 +335,11 @@ export function useGalleryEdits({
     closeMenu();
     setReassignError(null);
     const from = items?.find((it) => it.captureId === captureId)?.speciesId;
+    // A General photo has no species to correct: naming one moves it into Wildlife, with that move's Undo.
+    if (from === null) {
+      void mover.move(captureIds, "wildlife", { id: to.id, name: speciesName(to) });
+      return;
+    }
     // A burst frame the grid doesn't list was filed with the open photo: a burst is one subject.
     const fromOf = (id: string) => items?.find((it) => it.captureId === id)?.speciesId ?? from;
     const results = await Promise.allSettled(
@@ -355,9 +365,14 @@ export function useGalleryEdits({
   async function reassignSelected(to: SpeciesResult) {
     setBatchReassigning(true);
     setReassignError(null);
-    const ids = [...selectedCaptureIds];
     const fromById = new Map((items ?? []).map((it) => [it.captureId, it.speciesId]));
+    const all = [...selectedCaptureIds];
+    const general = all.filter((id) => fromById.get(id) === null);
+    const ids = all.filter((id) => fromById.get(id) !== null);
     try {
+      if (general.length > 0) {
+        await mover.move(general, "wildlife", { id: to.id, name: speciesName(to) });
+      }
       const results = await mapWithConcurrency(ids, 6, (captureId) =>
         api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId: to.id }).then(
           () => true,
@@ -481,6 +496,12 @@ export function useGalleryEdits({
     setPlacingCaptureId,
     setAddingToAlbumCaptureId,
     exitSelectMode,
+    /** Moves photos between Wildlife and General; Undo is on the toast. */
+    moveMode: async (captureIds: string[], mode: "wildlife" | "general") => {
+      if (await mover.move(captureIds, mode)) exitSelectMode();
+    },
+    /** Asks for a species when a move into Wildlife has none to use; the page renders it. */
+    moveDialog: mover.speciesDialog,
     /** Reloads the photos in place, e.g. after their dates moved. */
     reload: () => loadRef.current({ keepLoaded: true }),
     deletePhoto,

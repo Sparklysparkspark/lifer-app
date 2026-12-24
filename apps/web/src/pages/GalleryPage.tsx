@@ -480,6 +480,17 @@ export default function GalleryPage() {
     [items, selectedIds, selectAllMeta],
   );
 
+  // Which way the selection can move: a species means Wildlife, none means General; photos not
+  // loaded yet (Select all) could be either.
+  const moveTargets = useMemo(() => {
+    const picked = (items ?? []).filter((it) => selectedIds.has(it.captureId));
+    const unknown = picked.length < selectedIds.size;
+    return {
+      general: unknown || picked.some((it) => typeof it.speciesId === "string"),
+      wildlife: unknown || picked.some((it) => it.speciesId === null),
+    };
+  }, [items, selectedIds]);
+
   // A version's link back to its photo: opened here when it's loaded, else its Versions panel.
   const showPhoto = (groupId: string) => {
     const at = items?.findIndex((it) => it.captureId === groupId) ?? -1;
@@ -610,6 +621,7 @@ export default function GalleryPage() {
               !!items && items.filter((it) => selectedIds.has(it.captureId) && !it.regionId).length === selectedIds.size
             }
             revealRefs={[soleSelected?.originalRef, soleSelected?.rawRef]}
+            moveTargets={moveTargets}
             onSelectBursts={burstsToFill.length > 0 ? () => void selectWholeBursts() : undefined}
             suggestedRegionIds={[
               soleSelected?.regionId,
@@ -782,6 +794,8 @@ export default function GalleryPage() {
           />
         </Suspense>
       )}
+
+      {edits.moveDialog}
 
       {editingItem && edits.editing && (
         <CaptureEditModal

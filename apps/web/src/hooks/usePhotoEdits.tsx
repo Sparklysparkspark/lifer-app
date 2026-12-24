@@ -9,6 +9,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { ignore } from "../lib/ignore";
 import { useSpeciesName } from "../lib/speciesName";
 import { useToast } from "./useToast";
+import { useMoveMode } from "./useMoveMode";
 import { frameVideoCover } from "../components/VideoCoverFramer";
 
 /** The fields an edit changes, for the page to apply to its own copy at once. */
@@ -42,6 +43,7 @@ export function usePhotoEdits({
   const { t } = useTranslation();
   const toast = useToast();
   const reassign = useReassignCapture(reload);
+  const mover = useMoveMode(reload);
   const [editing, setEditing] = useState<{ captureId: string; edit: CaptureEdit } | null>(null);
   const [placing, setPlacing] = useState<string | null>(null);
   const [tagOptions, setTagOptions] = useState<string[]>([]);
@@ -87,7 +89,9 @@ export function usePhotoEdits({
     reload();
   }
 
-  async function tagSpecies(captureId: string, otherSpeciesId: string) {
+  async function tagSpecies(captureId: string, otherSpeciesId: string, from?: string | null) {
+    // A General photo has no species to add to: tagging one makes it a Wildlife photo.
+    if (from === null) return void (await mover.move([captureId], "wildlife", { id: otherSpeciesId }));
     try {
       await api.post(apiPath("/captures/{id}/species", { id: captureId }), { speciesId: otherSpeciesId });
       reload();
@@ -149,18 +153,21 @@ export function usePhotoEdits({
       );
     }
     const capture = editing ? find(editing.captureId) : undefined;
-    if (!editing || !capture) return null;
+    if (!editing || !capture) return mover.speciesDialog;
     const { captureId, edit } = editing;
     return (
-      <CaptureEditModal
-        edit={edit}
-        capture={{ ...capture, tags: capture.tags ?? [], captureId }}
-        onClose={() => setEditing(null)}
-        tagOptions={tagOptions}
-        onTagsChange={(tags) => void tagCapture(captureId, tags)}
-        onReassign={(species) => void reassign(captureId, capture.speciesId, species)}
-        onTagSpecies={(speciesId) => void tagSpecies(captureId, speciesId)}
-      />
+      <>
+        {mover.speciesDialog}
+        <CaptureEditModal
+          edit={edit}
+          capture={{ ...capture, tags: capture.tags ?? [], captureId }}
+          onClose={() => setEditing(null)}
+          tagOptions={tagOptions}
+          onTagsChange={(tags) => void tagCapture(captureId, tags)}
+          onReassign={(species) => void reassign(captureId, capture.speciesId, species)}
+          onTagSpecies={(speciesId) => void tagSpecies(captureId, speciesId, capture.speciesId)}
+        />
+      </>
     );
   }
 
@@ -174,6 +181,7 @@ export function usePhotoEdits({
       // Coordinates, places, and the place name and region: the map's dialog.
       onSetLocation: () => setPlacing(captureId),
       onHide: () => void hide([captureId]),
+      onMoveMode: (mode: "wildlife" | "general") => void mover.move([captureId], mode),
     };
   }
 
@@ -198,8 +206,11 @@ export function useReassignCapture(reload: () => void) {
   const toast = useToast();
   const navigate = useNavigate();
   const speciesName = useSpeciesName();
+  const { move } = useMoveMode(reload);
   return useCallback(
     async (captureId: string, from: string | null | undefined, to: SpeciesResult) => {
+      // A General photo has no species to correct: naming one moves it into Wildlife, with that move's Undo.
+      if (from === null) return void (await move([captureId], "wildlife", { id: to.id, name: speciesName(to) }));
       try {
         await api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId: to.id });
       } catch (err) {
@@ -224,6 +235,6 @@ export function useReassignCapture(reload: () => void) {
         actions: [{ label: t("species.edits.view"), onClick: () => navigate(`/species/${to.id}`) }, ...undo],
       });
     },
-    [reload, t, toast, navigate, speciesName],
+    [reload, t, toast, navigate, speciesName, move],
   );
 }

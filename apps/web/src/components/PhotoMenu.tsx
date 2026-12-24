@@ -9,6 +9,7 @@ import { downloadWithToast } from "../lib/downloadFile";
 import { useToast } from "../hooks/useToast";
 import { useRevealOriginal } from "../hooks/useRevealOriginal";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
+import { useModes } from "../hooks/useModes";
 import { useConnectLocation } from "../lib/libraryLocations";
 import { isPhotoVersionsOpen, openPhotoVersions } from "../lib/photoVersions";
 import { fileNameOf, photoFilePaths } from "../lib/photoFilePaths";
@@ -51,6 +52,7 @@ export default function PhotoMenu({
   onEditTags,
   onCorrectId,
   onTagSpecies,
+  onMoveMode,
   location,
   onSetLocation,
   onAdjustTime,
@@ -78,6 +80,8 @@ export default function PhotoMenu({
   onEditTags?: () => void;
   onCorrectId?: () => void;
   onTagSpecies?: () => void;
+  /** Moves the photo to the other mode; offered only with Wildlife and General both on. */
+  onMoveMode?: (mode: "wildlife" | "general") => void;
   location?: string | null;
   /** Coordinates, places, and the place name and region (CoordinatesModal), as on the map. */
   onSetLocation?: () => void;
@@ -104,6 +108,14 @@ export default function PhotoMenu({
   const kind = photo.kind ?? "image";
   const files = photoFilePaths(photo.originalRef, photo.rawRef);
   const unavailable = !!photo.originalRef && photo.originalAvailable === false;
+  const modes = useModes();
+  // Only a photo known to be in one of the two (a species or none) can move to the other.
+  const moveTarget =
+    onMoveMode && modes.includes("wildlife") && modes.includes("general") && photo.speciesId !== undefined
+      ? photo.speciesId === null
+        ? "wildlife"
+        : "general"
+      : null;
   const desktop = useDeploymentMode() === "desktop";
   const connectLocation = useConnectLocation();
   const download = (path: string, name: string) =>
@@ -138,8 +150,17 @@ export default function PhotoMenu({
             </MenuItem>
           )}
           {coverItems}
-          {onCorrectId && <MenuItem onSelect={act(onCorrectId)}>{t("photoMenu.correctId")}</MenuItem>}
+          {onCorrectId && (
+            <MenuItem onSelect={act(onCorrectId)}>
+              {photo.speciesId === null ? t("photoMenu.identify") : t("photoMenu.correctId")}
+            </MenuItem>
+          )}
           {onTagSpecies && <MenuItem onSelect={act(onTagSpecies)}>{t("photoMenu.tagSpecies")}</MenuItem>}
+          {moveTarget && (
+            <MenuItem onSelect={act(() => onMoveMode!(moveTarget))}>
+              {moveTarget === "wildlife" ? t("photoMenu.moveToWildlife") : t("photoMenu.moveToGeneral")}
+            </MenuItem>
+          )}
         </MenuSection>
         <MenuSection>
           {onAddToAlbum && <MenuItem onSelect={act(onAddToAlbum)}>{t("photoMenu.addToAlbum")}</MenuItem>}

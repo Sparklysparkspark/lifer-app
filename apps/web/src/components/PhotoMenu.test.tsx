@@ -23,6 +23,8 @@ vi.mock("../hooks/useRevealOriginal", () => ({
 }));
 
 vi.mock("../hooks/useDeploymentMode", () => ({ useDeploymentMode: () => "desktop" }));
+let modes: string[] = ["wildlife"];
+vi.mock("../hooks/useModes", () => ({ useModes: () => modes }));
 const post = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
@@ -56,6 +58,28 @@ function renderMenu(props: Partial<Parameters<typeof PhotoMenu>[0]> = {}) {
     </MemoryRouter>,
   );
 }
+
+describe("PhotoMenu move to another mode", () => {
+  it("offers the other mode only with Wildlife and General both on", () => {
+    modes = ["wildlife"];
+    const { unmount } = renderMenu({ onMoveMode: () => {} });
+    expect(items()).not.toContain("Move to General");
+    unmount();
+    modes = ["wildlife", "general"];
+    renderMenu({ onMoveMode: () => {} });
+    expect(items()).toContain("Move to General");
+    expect(items()).not.toContain("Move to Wildlife");
+    modes = ["wildlife"];
+  });
+
+  it("offers Move to Wildlife and Identify on a General photo", () => {
+    modes = ["wildlife", "general"];
+    renderMenu({ photo: { ...photo, speciesId: null }, onMoveMode: () => {}, onCorrectId: () => {} });
+    expect(items()).toContain("Move to Wildlife");
+    expect(items()).toContain("Identify");
+    modes = ["wildlife"];
+  });
+});
 
 describe("PhotoMenu", () => {
   it("lists every offered item in the one fixed order", () => {

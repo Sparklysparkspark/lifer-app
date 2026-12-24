@@ -44,6 +44,7 @@ export function GalleryPhotoMenu({
       onEditTags={editTags}
       onCorrectId={correctId}
       onTagSpecies={tagSpecies}
+      onMoveMode={(mode) => void edits.moveMode([item.captureId], mode)}
       location={[item.locationLabel, item.regionName].filter(Boolean).join(", ")}
       onSetLocation={() => edits.setPlacingCaptureId(item.captureId)}
       onAdjustTime={onAdjustTime}

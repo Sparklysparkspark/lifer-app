@@ -20,6 +20,7 @@ import type { Appearance } from "@lifer/shared";
 import { AppearanceModal } from "../../components/Appearance";
 import { SelectionBar, type BarAction } from "../../components/SelectionActionRow";
 import { deleteBarActions } from "../../hooks/useDeleteCaptures";
+import { useModes } from "../../hooks/useModes";
 import { COMPARE_MAX, COMPARE_MIN } from "../../lib/compareZoom";
 
 type BarDialog =
@@ -48,6 +49,7 @@ export function GallerySelectBar({
   onDeselectAll,
   revealRefs,
   onSelectBursts,
+  moveTargets,
 }: {
   selectedIds: ReadonlySet<string>;
   selectingAll: boolean;
@@ -84,9 +86,13 @@ export function GallerySelectBar({
   revealRefs?: ReadonlyArray<string | null | undefined>;
   /** Adds the rest of each selected photo's burst; set while some burst is only partly selected. */
   onSelectBursts?: () => void;
+  /** Which other mode some selected photos can move to. */
+  moveTargets?: { general: boolean; wildlife: boolean };
 }) {
   const { t } = useTranslation();
   const { bulk } = edits;
+  const modes = useModes();
+  const bothModes = modes.includes("wildlife") && modes.includes("general");
   const openInEditors = useOpenInEditors();
   const reveals = useRevealFiles(selectedIds.size === 1 ? (revealRefs ?? []) : []);
   const inat = useInatStatus();
@@ -139,6 +145,26 @@ export function GallerySelectBar({
           onClick: () => setDialog("correctId"),
           loading: bulk.batchReassigning,
         },
+        ...(bothModes && moveTargets?.wildlife
+          ? [
+              {
+                key: "moveToWildlife",
+                label: t("photoMenu.moveToWildlife"),
+                onClick: () => void edits.moveMode([...selectedIds], "wildlife"),
+                menuOnly: true,
+              },
+            ]
+          : []),
+        ...(bothModes && moveTargets?.general
+          ? [
+              {
+                key: "moveToGeneral",
+                label: t("photoMenu.moveToGeneral"),
+                onClick: () => void edits.moveMode([...selectedIds], "general"),
+                menuOnly: true,
+              },
+            ]
+          : []),
         { key: "tag", label: t("gallery.select.addTag"), onClick: () => setDialog("tag") },
         { key: "rate", label: t("gallery.select.rate"), onClick: () => setDialog("rate") },
         ...(regionFirst ? [] : [regionAction]),
