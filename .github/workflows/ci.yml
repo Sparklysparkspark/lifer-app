@@ -518,6 +518,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --lib --locked
+      # The Beaver build (tauri.beaver.conf.json) compiles the same crate with this feature.
+      - run: cargo test --lib --locked --features beaver
 
   desktop-check:
     # Windows- and macOS-only code (process handling, file syncing, Wi-Fi) would otherwise first

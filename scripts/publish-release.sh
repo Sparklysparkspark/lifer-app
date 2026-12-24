@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Publishes a tag's draft release with every platform built so far: merges the platforms' partial
 # update manifests (latest-<platform>.json, which each release.yml desktop leg attaches beside its
-# installers) into the updater's latest.json, attaches SHA256SUMS and makes the release public.
+# installers) into the updater's latest.json, and Beaver's into latest-beaver.json, attaches
+# SHA256SUMS and makes the release public.
 # Running it again after another platform is attached adds that platform. release.yml runs it when
 # its builds finish; the Publish release workflow runs it by hand when one platform is stuck.
 #   scripts/publish-release.sh v1.2.3
@@ -13,15 +14,27 @@ if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
 fi
 work="$(mktemp -d)"
 gh release download "$tag" --pattern 'latest-*.json' --dir "$work/manifests"
-node scripts/extract-changelog-section.mjs "${tag#v}" > "$work/notes.md"
+version="${tag#v}"
+node scripts/extract-changelog-section.mjs "${version%%-dryrun*}" > "$work/notes.md"
 node apps/desktop/scripts/merge-update-manifests.js "$work/manifests" "$work/latest.json" "$work/notes.md"
 gh release upload "$tag" "$work/latest.json" --clobber
+# Beaver's feed, from its own partials (Beaver-latest-<platform>.json), when its builds attached any.
+assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+if grep -q '^Beaver-latest-' <<<"$assets"; then
+  gh release download "$tag" --pattern 'Beaver-latest-*.json' --dir "$work/beaver-manifests"
+  node apps/desktop/scripts/merge-update-manifests.js "$work/beaver-manifests" "$work/latest-beaver.json" "$work/notes.md"
+  gh release upload "$tag" "$work/latest-beaver.json" --clobber
+fi
 # Checksums for every file, so a download can be verified against the release.
 mkdir -p "$work/assets"
 gh release download "$tag" --dir "$work/assets" --skip-existing
 (cd "$work/assets" && rm -f SHA256SUMS && sha256sum -- * > "$work/SHA256SUMS")
 gh release upload "$tag" "$work/SHA256SUMS" --clobber
 case "$tag" in
+  *-dryrun*)
+    echo "Dry run: $tag stays a draft"
+    exit 0
+    ;;
   *-*) gh release edit "$tag" --draft=false --prerelease --latest=false ;;
   *) gh release edit "$tag" --draft=false --latest ;;
 esac

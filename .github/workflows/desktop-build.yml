@@ -1,11 +1,15 @@
 name: Desktop build
 
-# A manual, unsigned macOS build for testing a branch. release.yml builds and signs every
-# platform for a release. Run it on main once per architecture after changing
+# An unsigned macOS build of Lifer and Beaver for testing a branch, run by hand and weekly on
+# main. release.yml builds and signs both apps on every platform for a release. Run it on main
+# once per architecture after changing
 # build-ffmpeg-macos.sh or build-postgres-macos.sh, so release tags can reuse the caches it saves.
 # Pull requests and release.yml run only its PostgreSQL upgrade test, on Apple Silicon.
 
 on:
+  # Weekly, so a break in either app's build shows before a release.
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       arch:
@@ -47,8 +51,12 @@ permissions:
 
 jobs:
   build:
-    # inputs.build is unset (null) for workflow_dispatch, so only an explicit false skips it.
-    if: github.event_name == 'workflow_dispatch' || inputs.build == true
+    # inputs.build is unset (null) for workflow_dispatch and schedule, so only an explicit false skips it.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || inputs.build == true
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [lifer, beaver]
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -56,6 +64,9 @@ jobs:
       # apps/desktop/scripts/target.js). Same cache keys as release.yml.
       LIFER_TARGET_TRIPLE: ${{ inputs.arch == 'x64' && 'x86_64-apple-darwin' || '' }}
       MAC_ARCH: ${{ inputs.arch == 'x64' && 'x86_64' || 'arm64' }}
+      # A schedule has no inputs.
+      ARCH: ${{ inputs.arch || 'arm64' }}
+      APP_NAME: ${{ matrix.app == 'beaver' && 'Beaver' || 'Lifer' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -69,7 +80,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
-          key: macos-${{ inputs.arch }}
+          key: macos-${{ env.ARCH }}
       # The Intel build runs its x86_64 FFmpeg, PostgreSQL and Node under Rosetta 2 to check them.
       - name: Install Rosetta 2
         if: inputs.arch == 'x64'
@@ -79,21 +90,21 @@ jobs:
       - uses: ./.github/actions/macos-natives
         with:
           mac-arch: ${{ env.MAC_ARCH }}
-      - run: npm run dist -w desktop
+      - run: npm run ${{ matrix.app == 'beaver' && 'dist:beaver' || 'dist' }} -w desktop
       - name: Check the app's native modules
         shell: bash
         run: |
-          APP="apps/desktop/src-tauri/target/${LIFER_TARGET_TRIPLE:+$LIFER_TARGET_TRIPLE/}release/bundle/macos/Lifer.app"
+          APP="apps/desktop/src-tauri/target/${LIFER_TARGET_TRIPLE:+$LIFER_TARGET_TRIPLE/}release/bundle/macos/$APP_NAME.app"
           arch -"$MAC_ARCH" "$APP/Contents/MacOS/lifer-node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
           echo "APP=$APP" >> "$GITHUB_ENV"
       # Zipped with ditto: uploading the .app folder directly drops its symlinks and executable
       # bits, and the downloaded app won't open.
       - name: Zip the app
-        run: ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/Lifer-macos-${{ inputs.arch }}.zip"
+        run: ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/$APP_NAME-macos-$ARCH.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lifer-desktop-macos-${{ inputs.arch }}
-          path: ${{ runner.temp }}/Lifer-macos-${{ inputs.arch }}.zip
+          name: ${{ matrix.app }}-desktop-macos-${{ env.ARCH }}
+          path: ${{ runner.temp }}/${{ env.APP_NAME }}-macos-${{ env.ARCH }}.zip
 
   # The desktop app's PostgreSQL major upgrade, end to end (apps/desktop/src-tauri/tests/
   # pg-upgrade-test.sh): a migrated 17 cluster with sentinel data, upgraded by the 18 the app

@@ -1,5 +1,7 @@
 name: Release
 
+# A tag with -dryrun (v1.2.3-dryrun.1) builds and attaches everything, feeds included, to a draft
+# that's never published, and pushes no image: a release rehearsal.
 on:
   push:
     tags: ["v*"]
@@ -48,6 +50,7 @@ jobs:
       - name: Check the tag matches package.json
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${VERSION%%-dryrun*}"
           PACKAGE_VERSION="$(node -p 'require("./package.json").version')"
           if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version $PACKAGE_VERSION. See the release process docs."
@@ -57,7 +60,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/extract-changelog-section.mjs "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+          VERSION="${GITHUB_REF_NAME#v}"
+          node scripts/extract-changelog-section.mjs "${VERSION%%-dryrun*}" > "$RUNNER_TEMP/notes.md"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME already exists (re-run), reusing it"
           else
@@ -107,29 +111,34 @@ jobs:
       # runner: GitHub's last Intel macOS image, macos-15-intel, is supported only until fall
       # 2027, after which GitHub drops x86_64 macOS altogether.
       #
-      # asset: the macOS zip's name and the partial manifest's artifact name. mac-arch: the
+      # app: Lifer or Beaver (tauri.beaver.conf.json), each on every platform, from the same
+      # code, version and certificates. Every asset name starts with the app's name.
+      # asset: the platform part of the macOS zip's name. mac-arch: the
       # architecture FFmpeg and PostgreSQL are built for (build-*-macos.sh's argument).
       fail-fast: false
       matrix:
+        app: [lifer, beaver]
+        asset: [macos-arm64, macos-x64, windows-x64, linux-x64]
         include:
-          - os: macos-15
-            asset: macos-arm64
+          - asset: macos-arm64
+            os: macos-15
             mac-arch: arm64
-          - os: macos-15
-            asset: macos-x64
+          - asset: macos-x64
+            os: macos-15
             target: x86_64-apple-darwin
             mac-arch: x86_64
-          - os: windows-latest
-            asset: windows-x64
+          - asset: windows-x64
+            os: windows-latest
           # Pinned, not -latest: a Linux build runs on its own Ubuntu's glibc and newer only, so
           # 22.04 (glibc 2.35) keeps Ubuntu 22.04 and Debian 12 working. 26.04's libxml2 also
           # renamed the library the bundled binaries link (linuxdeploy can't find it).
-          - os: ubuntu-22.04
-            asset: linux-x64
+          - asset: linux-x64
+            os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     env:
       # Empty except for the Intel macOS leg; every step of `npm run dist` reads it.
       LIFER_TARGET_TRIPLE: ${{ matrix.target }}
+      APP_NAME: ${{ matrix.app == 'beaver' && 'Beaver' || 'Lifer' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -296,7 +305,7 @@ jobs:
       # APPIMAGE_EXTRACT_AND_RUN: linuxdeploy is itself an AppImage, and the Ubuntu runner blocks
       # unprivileged FUSE mounts, so run it extracted. --verbose shows linuxdeploy's own errors.
       # Both are no-ops on macOS and Windows. TAURI_BUILD_ARGS may already be --no-bundle (above).
-      - run: npm run dist -w desktop
+      - run: npm run ${{ matrix.app == 'beaver' && 'dist:beaver' || 'dist' }} -w desktop
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           TAURI_BUILD_ARGS: ${{ runner.os == 'Linux' && '--verbose' || env.TAURI_BUILD_ARGS }}
@@ -342,7 +351,7 @@ jobs:
         if: startsWith(matrix.os, 'macos')
         shell: bash
         run: |
-          APP="$LIFER_BUNDLE_DIR/macos/Lifer.app"
+          APP="$LIFER_BUNDLE_DIR/macos/$APP_NAME.app"
           ARCH=arm64
           [ "$LIFER_TARGET_TRIPLE" = "x86_64-apple-darwin" ] && ARCH=x86_64
           file "$APP/Contents/MacOS/"*
@@ -365,7 +374,7 @@ jobs:
         id: unsigned-exe
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-windows-exe
+          name: unsigned-windows-exe${{ matrix.app == 'beaver' && '-beaver' || '' }}
           path: apps/desktop/src-tauri/target/release/lifer-desktop.exe
           if-no-files-found: error
       - name: Sign the app exe with SignPath
@@ -388,14 +397,14 @@ jobs:
         shell: bash
         run: |
           cp "$RUNNER_TEMP/signed-exe/lifer-desktop.exe" apps/desktop/src-tauri/target/release/lifer-desktop.exe
-          cd apps/desktop && npx tauri bundle
+          cd apps/desktop && npx tauri bundle ${{ matrix.app == 'beaver' && '--config src-tauri/tauri.beaver.conf.json --features beaver' || '' }}
       # Pass two: the NSIS installer users download, which the updater also runs.
       - name: Upload the unsigned installer for SignPath
         if: steps.signpath.outputs.enabled == 'true'
         id: unsigned-installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-windows-installer
+          name: unsigned-windows-installer${{ matrix.app == 'beaver' && '-beaver' || '' }}
           path: ${{ env.LIFER_BUNDLE_DIR }}/nsis/*.exe
           if-no-files-found: error
       - name: Sign the installer with SignPath
@@ -426,7 +435,7 @@ jobs:
         if: startsWith(matrix.os, 'macos')
         shell: bash
         run: |
-          cd "$LIFER_BUNDLE_DIR/macos" && zip -r "Lifer-${{ matrix.asset }}.zip" Lifer.app
+          cd "$LIFER_BUNDLE_DIR/macos" && zip -r "$APP_NAME-${{ matrix.asset }}.zip" "$APP_NAME.app"
       # After `npm run dist`, so on macOS the update archive is built from the re-signed .app
       # (and on Windows from the SignPath-signed installer, when that's set up).
       # Writes a signed update artifact and a partial manifest for this platform only;
@@ -435,7 +444,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run build-update-manifest -w desktop
+        run: npm run build-update-manifest -w desktop -- ${{ matrix.app == 'beaver' && '--beaver' || '' }}
       # NSIS can't build an installer over 2GB, and anything near that makes every update a huge
       # download. Fail early with a clear message instead of an opaque makensis error.
       - name: Check installer sizes
@@ -449,7 +458,7 @@ jobs:
             exit 1
           fi
       # The update archives are already distinct per architecture (Lifer-aarch64.app.tar.gz,
-      # Lifer-x86_64.app.tar.gz; see build-update-manifest.js).
+      # Lifer-x86_64.app.tar.gz; see build-update-manifest.js), and Beaver's start with Beaver.
       - name: Upload installers to the draft release
         shell: bash
         env:
@@ -457,13 +466,14 @@ jobs:
         run: |
           B="$LIFER_BUNDLE_DIR"
           case "${{ matrix.os }}" in
-            macos-*) files=("$B/macos/Lifer-${{ matrix.asset }}.zip" "$B"/macos/Lifer-*.app.tar.gz "$B"/macos/Lifer-*.app.tar.gz.sig) ;;
+            macos-*) files=("$B/macos/$APP_NAME-${{ matrix.asset }}.zip" "$B/macos/$APP_NAME"-*.app.tar.gz "$B/macos/$APP_NAME"-*.app.tar.gz.sig) ;;
             windows-*) files=("$B"/nsis/*.exe) ;;
             ubuntu-*) files=("$B"/deb/*.deb "$B"/appimage/*.AppImage) ;;
           esac
           # The platform's partial update manifest goes with its installers, so scripts/publish-release.sh
           # can publish whichever platforms are ready, here or from the Publish release workflow.
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$B"/update-manifest/latest-*.json --clobber
+          # Lifer's is latest-<platform>.json, Beaver's Beaver-latest-<platform>.json.
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" "$B"/update-manifest/*latest-*.json --clobber
 
   # A Flatpak of the Linux .deb the desktop job just uploaded (packaging/flatpak), attached as
   # Lifer-linux-x64.flatpak. Flathub builds its own from the same manifest; a failure here doesn't
@@ -490,7 +500,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "$GITHUB_REF_NAME" --pattern '*_amd64.deb' --output lifer.deb
+          gh release download "$GITHUB_REF_NAME" --pattern 'Lifer_*_amd64.deb' --output lifer.deb
           git clone --depth 1 https://github.com/flathub/shared-modules.git
           yq -i '(.modules[] | select(.name == "lifer") | .sources[0]) = {"type": "file", "path": "lifer.deb"}' app.lifer.desktop.yml
           VERSION="${GITHUB_REF_NAME#v}"
@@ -528,7 +538,7 @@ jobs:
   docker-image:
     # After create-release, whose tag check must pass before anything is published.
     needs: [ci, create-release]
-    if: ${{ !cancelled() && needs.create-release.result == 'success' }}
+    if: ${{ !cancelled() && needs.create-release.result == 'success' && !contains(github.ref_name, '-dryrun') }}
     runs-on: ubuntu-latest
     # The arm64 image builds under emulation.
     timeout-minutes: 90

@@ -116,7 +116,7 @@ function notarize() {
   const { MACOS_NOTARY_KEY_PATH: key, MACOS_NOTARY_KEY_ID: keyId, MACOS_NOTARY_ISSUER: issuer } = process.env;
   if (!key || !keyId || !issuer)
     throw new Error("[resign-macos] MACOS_NOTARIZE=1 needs MACOS_NOTARY_KEY_PATH, _KEY_ID and _ISSUER");
-  const zip = path.join(path.dirname(appPath), "Lifer-notarize.zip");
+  const zip = path.join(path.dirname(appPath), `${appName}-notarize.zip`);
   execFileSync("ditto", ["-c", "-k", "--keepParent", appPath, zip], { stdio: "inherit" });
   try {
     execFileSync(

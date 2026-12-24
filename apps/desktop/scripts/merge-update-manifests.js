@@ -14,8 +14,11 @@ if (!inputDir || !outputPath) {
   process.exit(1);
 }
 
+// Only platform partials (latest-darwin-aarch64.json, Beaver-latest-linux-x86_64.json), never a
+// merged feed such as latest-beaver.json that a broad download pattern also picks up.
 const manifestFiles = readdirSync(inputDir, { recursive: true }).filter(
-  (f) => typeof f === "string" && /^latest-.+\.json$/.test(path.basename(f)),
+  (f) =>
+    typeof f === "string" && /^([A-Za-z]+-)?latest-(darwin|windows|linux)-[a-z0-9_]+\.json$/.test(path.basename(f)),
 );
 if (manifestFiles.length === 0) {
   console.error(`[merge-update-manifests] no latest-*.json found under ${inputDir}`);
