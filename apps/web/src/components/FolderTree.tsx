@@ -163,7 +163,10 @@ export default function FolderTree({
                   className={`min-w-0 flex-1 break-words ${node.unavailable ? "text-muted" : ""}`}
                 >
                   {node.name}
-                  {node.hint && <span className="ml-2 text-footnote text-muted">{node.hint}</span>}
+                  {/* Kept whole: under a long name it wraps as one piece, never mid-word. */}
+                  {node.hint && (
+                    <span className="ml-2 inline-block whitespace-nowrap text-footnote text-muted">{node.hint}</span>
+                  )}
                 </span>
                 <span className="shrink-0 tabular-nums text-footnote text-muted">{formatNumber(node.count)}</span>
               </Checkbox>
