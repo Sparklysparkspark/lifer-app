@@ -232,7 +232,7 @@ async function liferIndex(userId: string): Promise<LiferIndex> {
     `SELECT o.ref, c.id, o.id AS original_id, c.current_photo_id AS photo_id, o.managed, o.content_hash,
             o.fp_quick_hash, c.taken_at, c.quality_rating, c.cull_verdict,
             c.lat::float8 AS lat, c.lon::float8 AS lon, c.tags
-     FROM originals o JOIN captures c ON c.id = o.capture_id
+     FROM originals o JOIN library_captures c ON c.id = o.capture_id
      WHERE o.user_id = $1
      ORDER BY c.created_at, c.id`,
     [userId],

@@ -237,6 +237,29 @@ describe.skipIf(!url)("readCatalog", () => {
     ]);
   });
 
+  it("matches a photo from any mode, so a general photo's file isn't offered for import again", async () => {
+    const file = path.join(dir, "general.lrcat");
+    build(file);
+    const general = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, species_id, domain, fingerprint, taken_at) VALUES ($1, NULL, 'general', 'lr-3', '2024-05-02T09:00:00Z') RETURNING id`,
+      [USER],
+    );
+    const id = general.rows[0].id;
+    await db.query(
+      `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+       VALUES ($1, $2, 'raw', 'path', '/photos/2024/pond/IMG_0003.CR3', false, 'lr-3', 1)`,
+      [USER, id],
+    );
+    try {
+      const set = await readCatalog(file, USER);
+      expect(set.photos[2]).toMatchObject({ captureId: id });
+      expect(set.notInLifer).toEqual([]);
+    } finally {
+      await db.query(`DELETE FROM originals WHERE capture_id = $1`, [id]);
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [id]);
+    }
+  });
+
   it("counts a photo a folder import left out as not wildlife apart, its RAW too", async () => {
     const file = path.join(dir, "left-out.lrcat");
     build(file);

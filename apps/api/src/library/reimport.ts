@@ -727,6 +727,7 @@ async function importRaw(
   const stem = sanitizeFilenameStem(path.basename(absolutePath, path.extname(absolutePath))).toLowerCase();
   if (!stem) return unmatched;
 
+  // shortcut: a RAW pairs only with a photo that has a species (`captures`), as filing it by species does, until MOD-2 adds General filing.
   const candidates = await pool.query<{
     id: string;
     species_id: string;
