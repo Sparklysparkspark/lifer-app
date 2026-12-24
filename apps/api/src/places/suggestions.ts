@@ -10,6 +10,8 @@ import { requireAuth } from "../auth/session.js";
 import { log } from "@lifer/core/lib/log.js";
 import { Nullable, Ok, replies, withSchemas } from "../lib/schema.js";
 import { nearestTown } from "./gazetteer.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
+import type { Mode } from "@lifer/shared";
 import { distanceM } from "./placePrivacy.js";
 
 export interface PhotoPoint {
@@ -125,14 +127,14 @@ export interface Suggestion extends Cluster {
   locality: string | null;
 }
 
-// Per user: the last result and what it was computed from. Recomputed only when that changes.
+// Per user and view: the last result and what it was computed from. Recomputed only when that changes.
 const cache = new Map<string, { key: string; suggestions: Suggestion[] }>();
 const running = new Map<string, Promise<void>>();
 
-async function inputKey(userId: string): Promise<string> {
+async function inputKey(userId: string, src: string): Promise<string> {
   const res = await pool.query<{ k: string }>(
     `SELECT concat_ws('|',
-       (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM library_captures WHERE user_id = $1 AND lat IS NOT NULL),
+       (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM ${src} c WHERE user_id = $1 AND lat IS NOT NULL),
        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM saved_spots WHERE user_id = $1),
        (SELECT count(*) || ':' || coalesce(max(dismissed_at)::text, '') FROM place_suggestion_dismissals WHERE user_id = $1)) AS k`,
     [userId],
@@ -140,11 +142,11 @@ async function inputKey(userId: string): Promise<string> {
   return res.rows[0].k;
 }
 
-async function compute(userId: string, key: string): Promise<void> {
+async function compute(userId: string, src: string, cacheKey: string, key: string): Promise<void> {
   const [photos, places, dismissed] = await Promise.all([
     pool.query<PhotoPoint>(
       `SELECT id, lat::float8 AS lat, lon::float8 AS lon, to_char(${takenAtLocal("c")}, 'YYYY-MM-DD') AS day
-       FROM library_captures c WHERE user_id = $1 AND lat IS NOT NULL AND lon IS NOT NULL`,
+       FROM ${src} c WHERE user_id = $1 AND lat IS NOT NULL AND lon IS NOT NULL`,
       [userId],
     ),
     pool.query<PlaceArea>(
@@ -159,26 +161,33 @@ async function compute(userId: string, key: string): Promise<void> {
     const town = await nearestTown(c.lat, c.lon);
     suggestions.push({ ...c, town: town?.name ?? null, locality: town?.locality ?? null });
   }
-  cache.set(userId, { key, suggestions });
+  cache.set(cacheKey, { key, suggestions });
 }
 
 /** The cached suggestions now, starting a fresh pass in the background when the photos, places or
  *  dismissals changed since. Never waits for the pass. */
-export async function placeSuggestions(userId: string): Promise<{ suggestions: Suggestion[]; updating: boolean }> {
-  const key = await inputKey(userId);
-  const cached = cache.get(userId);
+export async function placeSuggestions(
+  userId: string,
+  modes: Mode[],
+): Promise<{ suggestions: Suggestion[]; updating: boolean }> {
+  const src = capturesFor(modes);
+  const cacheKey = `${userId}|${modes.join(",")}`;
+  const key = await inputKey(userId, src);
+  const cached = cache.get(cacheKey);
   if (cached?.key === key) return { suggestions: cached.suggestions, updating: false };
-  if (!running.has(userId)) {
-    const pass = compute(userId, key)
+  if (!running.has(cacheKey)) {
+    const pass = compute(userId, src, cacheKey, key)
       .catch((err) => log.warn(`[places] couldn't work out suggested places: ${(err as Error).message}`))
-      .finally(() => running.delete(userId));
-    running.set(userId, pass);
+      .finally(() => running.delete(cacheKey));
+    running.set(cacheKey, pass);
   }
   return { suggestions: cached?.suggestions ?? [], updating: true };
 }
 
 /** For tests: waits for a background pass to finish. */
-export const suggestionsSettled = (userId: string) => running.get(userId) ?? Promise.resolve();
+export const suggestionsSettled = async (userId: string) => {
+  await Promise.all([...running].filter(([k]) => k.startsWith(`${userId}|`)).map(([, pass]) => pass));
+};
 
 const SuggestionSchema = Type.Object({
   cell: Type.String({ description: "The suggestion's anchor, for dismissing it" }),
@@ -207,7 +216,7 @@ export async function placeSuggestionRoutes(fastify: FastifyInstance): Promise<v
         ),
       },
     },
-    async (request) => placeSuggestions(request.user!.id),
+    async (request) => placeSuggestions(request.user!.id, await viewModes(request)),
   );
 
   app.post(

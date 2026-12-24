@@ -104,10 +104,16 @@ describe.skipIf(!url)("suggested places", () => {
        VALUES ($1, 'general', 'suggest-general', 53.9, -122.75, '2026-08-09T12:00:00Z')`,
       [USER],
     );
+    // Counted only while General is on.
+    const { forgetModes } = await import("../lib/modes.js");
+    await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [USER]);
+    forgetModes();
     try {
       expect((await suggested()).suggestions[0]).toMatchObject({ count: 5, days: 4 });
     } finally {
       await db.query(`DELETE FROM captures_all WHERE user_id = $1 AND fingerprint = 'suggest-general'`, [USER]);
+      await db.query(`UPDATE users SET modes = '{wildlife}' WHERE id = $1`, [USER]);
+      forgetModes();
     }
   });
 

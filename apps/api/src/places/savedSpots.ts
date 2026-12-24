@@ -20,6 +20,8 @@ import { regionAt } from "../regions/regionAt.js";
 import { metresTo, NEARBY_METRES } from "./spotArea.js";
 import { distanceM } from "./placePrivacy.js";
 import { localityAt } from "./gazetteer.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
+import type { Mode } from "@lifer/shared";
 
 // A photo's own point further than this past the radius is more likely a wrong place than a wrong camera.
 const FAR_MARGIN_METRES = 1000;
@@ -93,10 +95,13 @@ const toSpot = (r: SpotRow) => ({
   photoCount: r.photo_count,
 });
 
-const SPOT_SELECT = `SELECT s.id, s.name, s.lat::float8 AS lat, s.lon::float8 AS lon, s.region_id, r.name AS region_name,
+/** A spot with its photo count in the view's modes. */
+const spotSelect = (
+  modes: Mode[],
+) => `SELECT s.id, s.name, s.lat::float8 AS lat, s.lon::float8 AS lon, s.region_id, r.name AS region_name,
     s.geoprivacy, s.radius_m, s.locality, s.locality_source, s.notes, s.origin,
     to_char(s.last_used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_used_at,
-    (SELECT COUNT(*)::int FROM library_captures c WHERE c.user_id = s.user_id AND (lower(c.location_label) = lower(s.name)
+    (SELECT COUNT(*)::int FROM ${capturesFor(modes)} c WHERE c.user_id = s.user_id AND (lower(c.location_label) = lower(s.name)
       OR (c.lat IS NOT NULL AND c.lon IS NOT NULL
           AND c.lat BETWEEN s.lat - s.radius_m / 111320.0 AND s.lat + s.radius_m / 111320.0
           AND ${metresTo("s")} <= s.radius_m))) AS photo_count
@@ -147,9 +152,10 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
     "/saved-spots",
     { preValidation: requireAuth, schema: { response: replies(Type.Object({ spots: Type.Array(Spot) })) } },
     async (request) => {
-      const res = await pool.query<SpotRow>(`${SPOT_SELECT} WHERE s.user_id = $1 ORDER BY lower(s.name)`, [
-        request.user!.id,
-      ]);
+      const res = await pool.query<SpotRow>(
+        `${spotSelect(await viewModes(request))} WHERE s.user_id = $1 ORDER BY lower(s.name)`,
+        [request.user!.id],
+      );
       return { spots: res.rows.map(toSpot) };
     },
   );
@@ -198,7 +204,9 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
         ],
       );
       if (!inserted.rows[0]) return reply.code(409).send({ error: "You already have a spot with that name" });
-      const res = await pool.query<SpotRow>(`${SPOT_SELECT} WHERE s.id = $1`, [inserted.rows[0].id]);
+      const res = await pool.query<SpotRow>(`${spotSelect(await viewModes(request))} WHERE s.id = $1`, [
+        inserted.rows[0].id,
+      ]);
       return toSpot(res.rows[0]);
     },
   );
@@ -307,7 +315,9 @@ export async function savedSpotRoutes(fastify: FastifyInstance): Promise<void> {
           return reply.code(409).send({ error: "You already have a spot with that name" });
         throw err;
       }
-      const res = await pool.query<SpotRow>(`${SPOT_SELECT} WHERE s.id = $1`, [request.params.id]);
+      const res = await pool.query<SpotRow>(`${spotSelect(await viewModes(request))} WHERE s.id = $1`, [
+        request.params.id,
+      ]);
       const spot = toSpot(res.rows[0]);
       if (!renaming) return spot;
 

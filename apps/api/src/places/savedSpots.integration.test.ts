@@ -87,12 +87,18 @@ describe.skipIf(!url)("saved spots", () => {
       `INSERT INTO captures_all (user_id, domain, fingerprint, lat, lon) VALUES ($1, 'general', 'spot-general', 49.1, -123.1)`,
       [USER],
     );
+    // Counted only while General is on.
+    const { forgetModes } = await import("../lib/modes.js");
+    await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [USER]);
+    forgetModes();
     try {
       const [spot] = (await call("GET", "/saved-spots")).json().spots;
       expect(spot.photoCount).toBe(4);
       expect((await call("GET", "/saved-spots/suggestions")).json().suggestions[0].photoCount).toBe(4);
     } finally {
       await db.query(`DELETE FROM captures_all WHERE user_id = $1 AND fingerprint = 'spot-general'`, [USER]);
+      await db.query(`UPDATE users SET modes = '{wildlife}' WHERE id = $1`, [USER]);
+      forgetModes();
     }
   });
 

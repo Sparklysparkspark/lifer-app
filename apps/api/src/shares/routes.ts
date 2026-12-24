@@ -18,6 +18,7 @@ import { IdParams, Nullable, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas
 import { addUnlock, hasUnlock } from "./unlockCookie.js";
 import { CreatedShare, ShareList } from "../albums/responses.js";
 import { albumItemRows } from "../albums/routes.js";
+import { capturesFor, userModes } from "../lib/modes.js";
 import { ALBUM_MEMBER_COLUMNS } from "../albums/smartRules.js";
 import { isKnownDevice, rememberDevice, shareDeviceId } from "../auth/knownDevice.js";
 import { DEFAULT_SPECIES_NAME_DISPLAY, getSpeciesNameDisplay } from "../settings/speciesNameDisplay.js";
@@ -307,8 +308,9 @@ export async function albumShareRoutes(fastify: FastifyInstance): Promise<void> 
       return { needsPassword: true };
     }
 
-    // The album page's own membership, so a smart album's link shows its live matches.
-    const rows = await albumItemRows(share.album_id, share.owner_id);
+    // The album page's own membership, so a smart album's link shows its live matches. The owner's
+    // modes, never a viewer's switcher: a mode turned off is hidden here too.
+    const rows = await albumItemRows(share.album_id, share.owner_id, await userModes(share.owner_id));
     if (share.is_smart)
       smartMembers.set(share.album_id, { at: Date.now(), photoIds: new Set(rows.map((r) => r.photo_id)) });
     const codesRes = await pool.query<{ id: string; aba_code: string | null; ebird_code: string | null }>(
@@ -422,15 +424,16 @@ export async function albumShareRoutes(fastify: FastifyInstance): Promise<void> 
           return reply.code(404).send({ error: "Photo not found" });
         // Through the captures view and its current photo, so a trashed capture or an older
         // rendition is never served from a public link. A smart album's membership was checked above.
+        const src = capturesFor(await userModes(share.owner_id));
         const res = await pool.query<{ path: string }>(
           share.is_smart
             ? `SELECT ${column} AS path
-               FROM library_captures c
+               FROM ${src} c
                JOIN photos p ON p.id = c.current_photo_id
                WHERE c.user_id = $1 AND p.id = $2`
             : `SELECT ${column} AS path
                FROM album_captures ac
-               JOIN library_captures c ON c.id = ac.capture_id
+               JOIN ${src} c ON c.id = ac.capture_id
                JOIN photos p ON p.id = c.current_photo_id
                WHERE ac.album_id = $1 AND p.id = $2`,
           [share.is_smart ? share.owner_id : share.album_id, request.params.photoId],

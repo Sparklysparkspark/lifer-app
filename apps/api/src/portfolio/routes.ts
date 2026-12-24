@@ -19,6 +19,7 @@ import { createJob, type JobContext } from "../lib/job.js";
 import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
 import { Nullable, Ok, Open, DateTime, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
 import { loadPortfolioContent } from "./content.js";
+import { capturesFor, userModes } from "../lib/modes.js";
 import { renderPortfolio, type PortfolioContent } from "./render.js";
 import { EMPTY_SPEC, PortfolioSpec } from "./spec.js";
 import { appName } from "../lib/appBuild.js";
@@ -303,7 +304,7 @@ export async function portfolioRoutes(fastify: FastifyInstance): Promise<void> {
     const column = request.params.file.endsWith("-thumb.webp") ? "p.thumb_path" : "p.display_path";
     // Through the captures view's current photo, so a trashed capture is never served.
     const res = await pool.query<{ path: string | null }>(
-      `SELECT ${column} AS path FROM photos p JOIN library_captures c ON c.current_photo_id = p.id
+      `SELECT ${column} AS path FROM photos p JOIN ${capturesFor(await userModes(shared.userId))} c ON c.current_photo_id = p.id
         WHERE c.user_id = $1 AND p.id = $2`,
       [shared.userId, photoId],
     );

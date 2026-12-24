@@ -5,6 +5,7 @@ import { requireAuth, requireScope } from "../auth/session.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { IdParams, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 
 const Tags = Type.Array(Type.String());
 const TagList = Type.Object({ tags: Tags });
@@ -59,7 +60,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
   // Every distinct tag this user has used, for autocomplete, so tags get reused verbatim.
   app.get("/captures/tags", { preValidation: requireAuth, schema: { response: replies(TagList) } }, async (request) => {
     const res = await pool.query<{ tag: string }>(
-      `SELECT DISTINCT unnest(tags) AS tag FROM library_captures WHERE user_id = $1 ORDER BY tag`,
+      `SELECT DISTINCT unnest(tags) AS tag FROM ${capturesFor(await viewModes(request))} c WHERE user_id = $1 ORDER BY tag`,
       [request.user!.id],
     );
     return { tags: res.rows.map((r) => r.tag) };
@@ -115,7 +116,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
     },
     async (request) => {
       const res = await pool.query<{ tag: string; count: string }>(
-        `SELECT unnest(tags) AS tag, count(*) AS count FROM library_captures WHERE user_id = $1 GROUP BY tag ORDER BY count DESC, tag ASC`,
+        `SELECT unnest(tags) AS tag, count(*) AS count FROM ${capturesFor(await viewModes(request))} c WHERE user_id = $1 GROUP BY tag ORDER BY count DESC, tag ASC`,
         [request.user!.id],
       );
       return { tags: res.rows.map((r) => ({ tag: r.tag, count: Number(r.count) })) };
