@@ -15,6 +15,7 @@ import SpeciesPicker from "../components/SpeciesPicker";
 import { useLightbox } from "../components/Lightbox";
 import { photoSlide } from "../lib/photoSlide";
 import { isTypingTarget } from "../hooks/useKeyboardShortcuts";
+import { useModes } from "../hooks/useModes";
 import { useToast } from "../hooks/useToast";
 import { holdReviewCount, refreshReviewCount } from "../hooks/useReviewCount";
 import ImportCompareView from "../components/importReview/ImportCompareView";
@@ -46,6 +47,7 @@ type Suggestion = ApiResponse<"/captures/{id}/suggestions">["suggestions"][numbe
 type SetAsideList = ApiResponse<"/library/set-aside">;
 type Item = { kind: "sighting"; e: Encounter } | { kind: "file"; f: SetAsideFile };
 
+const NO_SIGHTINGS: Queue = { suggestedCount: 0, confirmedCount: 0, encounterCount: 0, encounters: [] };
 const LEAST_SURE_BELOW = 95;
 const MAX_ALTERNATIVES = 4;
 const REVIEW_KEYS = ["reviewConfirm", "reviewPick", "reviewNotSure", "reviewNext", "reviewPrevious"] as const;
@@ -69,7 +71,10 @@ export default function ReviewPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const name = useSpeciesName();
-  const [queue, setQueue] = useState<Queue | null>(null);
+  // Species suggestions and set-aside photos are Wildlife; folders and ignored photos stay.
+  const wildlife = useModes().includes("wildlife");
+  const [wildQueue, setQueue] = useState<Queue | null>(null);
+  const queue = wildlife ? wildQueue : NO_SIGHTINGS;
   const [files, setFiles] = useState<SetAsideList | null>(null);
   const [doneFiles, setDoneFiles] = useState<Set<string>>(new Set());
   // "All like this in the folder" decided: every photo like each, loaded or still on the server.
@@ -97,6 +102,7 @@ export default function ReviewPage() {
   });
 
   const load = useCallback(() => {
+    if (!wildlife) return;
     api
       .get("/identifications/suggested")
       .then((q) => {
@@ -105,7 +111,7 @@ export default function ReviewPage() {
         setConfirmedExtra(0);
       })
       .catch(() => setFailed(true));
-  }, []);
+  }, [wildlife]);
   useEffect(load, [load]);
   const loadFiles = useCallback(() => {
     api
@@ -132,7 +138,7 @@ export default function ReviewPage() {
   const [guesses, setGuesses] = useState<Record<string, Suggestion[]>>({});
   const waitingFiles = useMemo(
     () =>
-      (files?.files ?? [])
+      (wildlife ? (files?.files ?? []) : [])
         .filter((f) => !doneFiles.has(f.id) && !doneGroups.some((g) => g.groupKey === f.groupKey))
         .map((f) =>
           f.candidates.length > 0 || !guesses[f.id]?.length
@@ -146,7 +152,7 @@ export default function ReviewPage() {
                 })),
               },
         ),
-    [files, doneFiles, doneGroups, guesses],
+    [files, doneFiles, doneGroups, guesses, wildlife],
   );
   const items: Item[] = useMemo(
     () => [
@@ -429,7 +435,7 @@ export default function ReviewPage() {
     doneGroups.reduce((n, g) => n + Math.max(0, g.groupSize - list.filter((f) => f.groupKey === g.groupKey).length), 0);
   // At the last loaded set-aside photo, or past it, with more on the server: the next page by path,
   // so photos decided but not yet sent never shift it. The total stays the one first read.
-  const moreFiles = !!files && files.total - unloadedDone(files.files) > files.files.length;
+  const moreFiles = wildlife && !!files && files.total - unloadedDone(files.files) > files.files.length;
   const loadingFiles = useRef(false);
   const [moreFilesFailed, setMoreFilesFailed] = useState<unknown>(null);
   const atLastFile = waitingFiles.length === 0 || (!!currentFile && currentFile === waitingFiles.at(-1));
