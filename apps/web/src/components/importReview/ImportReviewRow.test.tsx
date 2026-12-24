@@ -85,6 +85,38 @@ describe("ImportReviewRow", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Osprey" }));
   });
 
+  it("a General row names General and offers Move to Wildlife, which opens the species box", () => {
+    render(<Row row={{ ...base, speciesId: null, speciesLabel: null, general: { looksLike: "a street" } }} />);
+    expect(screen.getByText("General")).toBeTruthy();
+    expect(screen.getByText("Doesn't look like wildlife (it looks like a street)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Compare" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Wildlife" }));
+    expect(screen.getByLabelText("Species")).toBeTruthy();
+  });
+
+  it("a duplicate of a General photo says so, not that it is filed under a species", () => {
+    render(
+      <Row
+        row={{
+          ...base,
+          speciesId: null,
+          general: { looksLike: null },
+          possibleDuplicate: {
+            photoId: "p9",
+            speciesId: null,
+            commonName: null,
+            scientificName: null,
+            takenAt: null,
+            exact: true,
+          } as never,
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("This photo is already in Lifer as a General photo. Importing it anyway adds it again."),
+    ).toBeTruthy();
+  });
+
   it("the earlier photo of a possible duplicate opens full size", () => {
     render(
       <Row

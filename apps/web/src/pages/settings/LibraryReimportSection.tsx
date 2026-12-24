@@ -13,6 +13,7 @@ import { formatNumber, metaLine } from "../../lib/format";
 import JobProgress from "../../components/JobProgress";
 import Select from "../../components/Select";
 import Switch from "../../components/Switch";
+import { useMoveMode } from "../../hooks/useMoveMode";
 import { useConfirm } from "../../hooks/useConfirm";
 import { useServerInfo } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
@@ -45,6 +46,8 @@ type ReimportStatus = JobStatus<{ missingReferenceData: string[] }> & {
   jpegsHidden: number;
   jpegsNotWildlife: number;
   jpegsMaybeWildlife: number;
+  /** Photos added as General; their ids come from /library/reimport/general-ids. */
+  generalCount: number;
   unmatched: UnmatchedFile[];
   rawsRecovered: number;
   rawsAlreadyKnown: number;
@@ -75,6 +78,17 @@ export default function LibraryReimportSection() {
   const status = job.status;
   const confirm = useConfirm();
   const { volumes } = useStorageVolumes();
+  // Move to Wildlife for what the import added as General: the ids are fetched once, on the click.
+  const moveMode = useMoveMode(() => {});
+  const generalIds = useRef<{ at: unknown; ids: string[] } | null>(null);
+  async function moveGeneralToWildlife() {
+    let known: { at: unknown; ids: string[] } | null = generalIds.current;
+    if (!known || known.at !== status?.finishedAt) {
+      const res = await api.get("/library/reimport/general-ids").catch(() => ({ captureIds: [] as string[] }));
+      known = generalIds.current = { at: status?.finishedAt, ids: res.captureIds };
+    }
+    if (known.ids.length > 0) void moveMode.move(known.ids, "wildlife");
+  }
   const connectedVolumes = volumes.filter((v) => v.connected);
   const serverInfo = useServerInfo();
   const isServer = serverInfo?.deploymentMode === "server";
@@ -349,6 +363,14 @@ export default function LibraryReimportSection() {
                 <p>{t("settings.reimport.summary.rejected", { count: status.jpegsRejected })}</p>
               )}
               {status.jpegsHidden > 0 && <p>{t("settings.reimport.summary.hidden", { count: status.jpegsHidden })}</p>}
+              {status.generalCount > 0 && (
+                <p>
+                  {t("settings.reimport.summary.general", { count: status.generalCount })}{" "}
+                  <Button variant="link" size="sm" onClick={() => void moveGeneralToWildlife()}>
+                    {t("settings.reimport.summary.moveToWildlife")}
+                  </Button>
+                </p>
+              )}
               {status.jpegsNotWildlife > 0 && (
                 <p>
                   <Trans
@@ -393,6 +415,7 @@ export default function LibraryReimportSection() {
         </SettingRow>
 
         <SetAsideRow reloadKey={status.finishedAt} />
+        {moveMode.speciesDialog}
 
         <SettingRow
           label={t("settings.reimport.rescan.label")}

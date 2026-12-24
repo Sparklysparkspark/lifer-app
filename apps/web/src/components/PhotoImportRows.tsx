@@ -67,6 +67,7 @@ import {
   useLocalInferenceReady,
 } from "../lib/localInference";
 import { useSettings } from "../hooks/useSettings";
+import { useModes } from "../hooks/useModes";
 import { FilingOffer } from "./FilingSummary";
 import { isDefaultFiling } from "../lib/filingRules";
 import { useRegions } from "../hooks/useRegions";
@@ -277,6 +278,7 @@ const ReviewLine = memo(function ReviewLine({
   actions,
 }: LineProps) {
   const { t } = useTranslation();
+  const wildlife = useModes().includes("wildlife");
   const key = row.key;
   return (
     <ImportReviewRow
@@ -349,6 +351,7 @@ const ReviewLine = memo(function ReviewLine({
       regionId={regionId}
       onPick={(r) => actions.current.pick(key, r)}
       presetSpecies={presetSpecies}
+      wildlife={wildlife}
       isActive={isActive}
       highlightIndex={highlightIndex}
       onDismissWarning={(warning) => actions.current.dismiss(key, warning)}
@@ -537,7 +540,11 @@ export default function PhotoImportRows({
 
   // Suggestions are skipped entirely (not just hidden) unless the setting is on.
   const { settings } = useSettings();
-  const suggestEnabled = settings?.speciesSuggestEnabled ?? false;
+  // With Wildlife off nothing is a species to pick: every photo goes in as General.
+  const modes = useModes();
+  const generalOn = modes.includes("general");
+  const generalOnly = generalOn && !modes.includes("wildlife");
+  const suggestEnabled = !generalOnly && (settings?.speciesSuggestEnabled ?? false);
   // Folders picked while filing is still the default: offer to keep the way they're organized.
   const [filingOffer, setFilingOffer] = useState<string[] | null>(null);
 
@@ -1128,6 +1135,7 @@ export default function PhotoImportRows({
         previewUrl: path ? folderFileUrl(path, "file") : URL.createObjectURL(file),
         speciesId: presetSpecies?.id ?? null,
         speciesLabel: presetSpecies ? speciesName(presetSpecies) : null,
+        general: generalOnly ? { looksLike: null } : null,
         status: "ready",
         suggestions: [],
         isRaw: isRawFile(file.name),
@@ -1186,8 +1194,9 @@ export default function PhotoImportRows({
           : inspectVideoFile(key, row.proxy ?? row.file, region, row.proxy ? proxyKey(key) : key));
         return null;
       }
-      // An exact copy of a photo you have needs no matching: the quick check found its answer.
-      if (exactCopies.current.has(key)) {
+      // An exact copy of a photo you have needs no matching: the quick check found its answer. So does
+      // a General photo, which has no species to match.
+      if (exactCopies.current.has(key) || generalOnly) {
         setRows((prev) => prev.map((r) => (r.key === key ? { ...r, isInspecting: false } : r)));
         return null;
       }
@@ -1236,15 +1245,27 @@ export default function PhotoImportRows({
     rawPreviewUrl: string | null | undefined,
   ): ImportRow {
     const known = res.rawMatch ?? res.editedVersionOf;
+    // With General on, a photo Lifer is sure isn't wildlife (not one the user marked) goes in as General,
+    // and so does a copy, RAW or edit of a photo that has no species. Unsure ones stay for the species review.
+    const sureGeneral = generalOn && !!res.notWildlife && !res.notWildlife.marked;
+    const notWildlife = sureGeneral || generalOnly ? null : (res.notWildlife ?? null);
+    const general = generalOnly
+      ? { looksLike: null }
+      : sureGeneral
+        ? { looksLike: res.notWildlife!.looksLike }
+        : generalOn && !(res.possibleDuplicate ?? known)?.speciesId && (res.possibleDuplicate ?? known)
+          ? { looksLike: null }
+          : null;
     return {
       ...r,
+      general,
       possibleDuplicate: res.possibleDuplicate,
       suggestions: res.suggestions,
       waitingForSpecies: res.waitingForSpecies ?? false,
       rawPreviewUrl,
-      notWildlife: res.notWildlife ?? null,
-      maybeNotWildlife: res.maybeNotWildlife ?? null,
-      invertebrate: res.invertebrate ?? null,
+      notWildlife,
+      maybeNotWildlife: generalOnly ? null : (res.maybeNotWildlife ?? null),
+      invertebrate: generalOnly ? null : (res.invertebrate ?? null),
       rawMatch: res.rawMatch ?? null,
       editedVersionOf: res.editedVersionOf ?? null,
       // A RAW or an edited copy of a photo you already have takes that photo's species
@@ -1504,7 +1525,7 @@ export default function PhotoImportRows({
 
   // Failed ones count: Import tries them again.
   const readyRows = rows.filter(
-    (r) => r.speciesId && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r),
+    (r) => (r.speciesId || r.general) && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r),
   );
   const readyCount = photoCount(readyRows);
 
@@ -1707,7 +1728,7 @@ export default function PhotoImportRows({
   async function importAll() {
     if (importing) return;
     const importable = (r: ImportRow) =>
-      !!r.speciesId && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r);
+      !!(r.speciesId || r.general) && (r.status === "ready" || r.status === "error") && !skipsRow(r) && !skipKind(r);
     // Import pressed while files are still being checked waits for those checks (the button shows
     // it's busy), so each file goes in as what they found.
     setImporting(true);
@@ -1803,7 +1824,8 @@ export default function PhotoImportRows({
     };
     // Every file joins the global upload banner now, so its count is the whole import from the
     // start (not just the ones begun); the uploads keep going if this screen unmounts.
-    for (const row of requests) rowJobsRef.current.set(row.key, registerExternalJob(row.speciesId!, row.file.name));
+    for (const row of requests)
+      rowJobsRef.current.set(row.key, registerExternalJob(row.speciesId ?? "", row.file.name));
     await mapWithConcurrency(requests, before.tier === "ok" ? UPLOAD_CONCURRENCY : 1, async (row) => {
       const jobId = rowJobsRef.current.get(row.key)!;
       const onProgress = (sent: number, total: number) => setRowProgress(row.key, sent, total);
@@ -1814,7 +1836,7 @@ export default function PhotoImportRows({
         if (stop) return holdBack(keys, jobId);
         const outcome = await commitImport(
           {
-            speciesId: row.speciesId!,
+            speciesId: row.speciesId,
             isVideo: !!row.isVideo,
             cullOption,
             tripId: row.tripId ?? tripId,
@@ -2155,17 +2177,24 @@ export default function PhotoImportRows({
           <MenuPanel className="w-max min-w-44">
             <MenuItems
               items={[
-                ...(menuKeys.length === 1 && !menuRow.notWildlife && !menuRow.possibleDuplicate
+                ...(!generalOnly && menuKeys.length === 1 && !menuRow.notWildlife && !menuRow.possibleDuplicate
                   ? [{ label: t("import.rows.menu.setSpecies"), onSelect: () => setFocusedRowKey(menuRow.key) }]
                   : []),
-                ...(!menuRow.notWildlife &&
+                ...(!generalOnly &&
+                !menuRow.general &&
+                !menuRow.notWildlife &&
                 !menuRow.possibleDuplicate &&
                 !menuRow.rawMatch &&
                 !menuRow.editedVersionOf &&
                 !menuRow.samePhotoAs
                   ? [{ label: t("import.rows.menu.compare"), onSelect: () => review.openCompare(menuRow.key) }]
                   : []),
-                ...(!menuRow.notWildlife && !menuRow.possibleDuplicate && !menuRow.speciesId && !menuRow.samePhotoAs
+                ...(!generalOnly &&
+                !menuRow.general &&
+                !menuRow.notWildlife &&
+                !menuRow.possibleDuplicate &&
+                !menuRow.speciesId &&
+                !menuRow.samePhotoAs
                   ? [
                       {
                         label: t("import.rows.menu.noAnimal", { count: menuKeys.length }),
@@ -2313,7 +2342,7 @@ export default function PhotoImportRows({
                 {matchPaused ? t("import.rows.resumeMatching") : t("import.rows.pauseMatching")}
               </Button>
             )}
-            {bulkKeys.length > 0 && (
+            {bulkKeys.length > 0 && !generalOnly && (
               <div className="flex items-center gap-2">
                 <span>{t("import.rows.assignSelected", { count: bulkKeys.length })}</span>
                 <div className="w-56">

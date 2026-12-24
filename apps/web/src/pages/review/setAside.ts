@@ -1,9 +1,10 @@
 // What Review needs to know about a photo an import set aside: the species it can be imported as,
 // why it was set aside, and which others in its folder were set aside the same way.
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type ApiResponse } from "../../api/client";
+import { api, apiPath, type ApiResponse } from "../../api/client";
 import type { TreeNode } from "../../components/FolderTree";
+import { refreshReviewCount } from "../../hooks/useReviewCount";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatList } from "../../lib/format";
@@ -107,4 +108,62 @@ export function useIgnoreFolders(onChanged: () => void) {
     },
     [onChanged, t, toast],
   );
+}
+
+const POLL_MS = 1000;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** "Add as General photos" for photos left out as not wildlife: queues them, follows the background
+ *  job, then a toast offers Undo (the import-anyway undo, by batch). */
+export function useAddAsGeneral(onChanged: () => void) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  const add = useCallback(
+    async (body: { ids: string[] } | { kind: "notWildlife" | "maybeWildlife" }) => {
+      setAdding(true);
+      const batchIds: string[] = [];
+      try {
+        // The server takes 500 ids a call.
+        const parts =
+          "ids" in body
+            ? Array.from({ length: Math.ceil(body.ids.length / 500) }, (_, i) => ({
+                ids: body.ids.slice(i * 500, i * 500 + 500),
+              }))
+            : [body];
+        for (const part of parts) {
+          const res = await api.post("/library/set-aside/add-as-general", part);
+          if (res.batchId) batchIds.push(res.batchId);
+        }
+        let status = await api.get("/library/set-aside/add-as-general/status");
+        while (status.running) {
+          await sleep(POLL_MS);
+          status = await api.get("/library/set-aside/add-as-general/status");
+        }
+        if (status.error) throw new Error(status.error);
+        const undo = async () => {
+          try {
+            for (const batchId of batchIds)
+              await api.post(apiPath("/library/set-aside/import-anyway/{batchId}/undo", { batchId }));
+          } catch (err) {
+            toast.error(errorMessage(err, t("settings.reimport.leftOut.undoFailed")));
+          }
+          refreshReviewCount();
+          onChanged();
+        };
+        toast.show(t("settings.reimport.leftOut.addedGeneral", { count: status.added }), {
+          tone: "success",
+          ...(batchIds.length > 0 && { actions: [{ label: t("common.undo"), onClick: () => void undo() }] }),
+        });
+      } catch (err) {
+        toast.error(errorMessage(err, t("settings.reimport.leftOut.addGeneralFailed")));
+      } finally {
+        refreshReviewCount();
+        onChanged();
+        setAdding(false);
+      }
+    },
+    [onChanged, t, toast],
+  );
+  return { add, adding };
 }

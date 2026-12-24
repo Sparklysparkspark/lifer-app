@@ -23,6 +23,7 @@ vi.mock("../../lib/pickFolderNative", () => ({ pickFoldersNative: async () => ["
 
 const { default: LibraryReimportSection, IMPORT_FOLDERS } = await import("./LibraryReimportSection");
 const { ConfirmContext } = await import("../../hooks/useConfirm");
+const { ToastContext } = await import("../../hooks/useToast");
 
 const idle = {
   running: false,
@@ -44,6 +45,7 @@ const idle = {
   jpegsHidden: 0,
   jpegsNotWildlife: 0,
   jpegsMaybeWildlife: 0,
+  generalCount: 0,
   rawsRecovered: 0,
   rawsAlreadyKnown: 0,
   rawsRelinked: 0,
@@ -56,9 +58,13 @@ const idle = {
 function renderSection(folders?: string[]) {
   render(
     <MemoryRouter initialEntries={[{ pathname: "/settings/library", state: folders && { [IMPORT_FOLDERS]: folders } }]}>
-      <ConfirmContext.Provider value={async () => true}>
-        <LibraryReimportSection />
-      </ConfirmContext.Provider>
+      <ToastContext.Provider
+        value={{ success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() }}
+      >
+        <ConfirmContext.Provider value={async () => true}>
+          <LibraryReimportSection />
+        </ConfirmContext.Provider>
+      </ToastContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -173,5 +179,20 @@ describe("LibraryReimportSection, several folders", () => {
       await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining("inspect-folder")));
       cleanup();
     }
+  });
+
+  it("offers Move to Wildlife for photos a folder import added as General, fetching their ids on the click", async () => {
+    status.value = { ...idle, finishedAt: "2026-12-24T10:00:00Z", generalCount: 3 };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === "/library/reimport/general-ids" ? { captureIds: ["c1", "c2", "c3"] } : {}),
+    );
+    post.mockResolvedValue({ moved: 3, undoToken: null, background: false });
+    renderSection();
+    expect(await screen.findByText(/3 photos added as General photos/)).toBeTruthy();
+    expect(get).not.toHaveBeenCalledWith("/library/reimport/general-ids");
+    fireEvent.click(screen.getByRole("button", { name: "Move them to Wildlife" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/captures/move-mode", { captureIds: ["c1", "c2", "c3"], mode: "wildlife" }),
+    );
   });
 });

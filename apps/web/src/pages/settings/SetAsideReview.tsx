@@ -15,7 +15,8 @@ import { useLatest } from "../../hooks/useLatest";
 import { refreshReviewCount } from "../../hooks/useReviewCount";
 import { errorMessage } from "../../lib/errorMessage";
 import { ignore } from "../../lib/ignore";
-import { fileNameOf } from "../review/setAside";
+import { useModes } from "../../hooks/useModes";
+import { fileNameOf, useAddAsGeneral } from "../review/setAside";
 import { SettingRow } from "./shared";
 
 /** Location state that opens the photos left out as not wildlife at this group (an import summary's link). */
@@ -134,6 +135,7 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
   const [loadingMore, setLoadingMore] = useState(false);
   const q = query.trim();
   const currentQ = useLatest(q);
+  const generalOn = useModes().includes("general");
 
   const fetchPage = useCallback(
     (forQ: string, offset: number) =>
@@ -217,6 +219,8 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
     }
   }
 
+  const reload = useCallback(() => void Promise.all([load(), onChanged()]), [load, onChanged]);
+  const general = useAddAsGeneral(reload);
   const files = list?.files ?? [];
   // What the list shows, not the box as typed: the button acts on what's on screen.
   const filtered = !!list?.q;
@@ -242,6 +246,19 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
             {filtered
               ? t("settings.reimport.leftOut.importShown", { count: files.length })
               : t("settings.reimport.leftOut.importAll", { count: list.total })}
+          </Button>
+        )}
+        {generalOn && list && list.total > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy !== null || general.adding}
+            loading={general.adding}
+            onClick={() => void general.add(filtered ? { ids: files.map((f) => f.id) } : { kind })}
+          >
+            {filtered
+              ? t("settings.reimport.leftOut.addGeneralShown", { count: files.length })
+              : t("settings.reimport.leftOut.addGeneralAll", { count: list.total })}
           </Button>
         )}
       </div>
@@ -286,6 +303,16 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
             >
               {t("settings.reimport.leftOut.importAnyway")}
             </Button>
+            {generalOn && (
+              <Button
+                size="sm"
+                variant="link"
+                disabled={busy !== null || general.adding}
+                onClick={() => void general.add({ ids: [f.id] })}
+              >
+                {t("settings.reimport.leftOut.addGeneral")}
+              </Button>
+            )}
           </li>
         ))}
       </ul>

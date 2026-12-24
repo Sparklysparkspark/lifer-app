@@ -269,6 +269,70 @@ describe("PhotoImportRows", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /Undo last import/ })).toBeNull());
   });
 
+  it("with only General on, a photo needs no species and goes in as a General photo", async () => {
+    get.mockImplementation((path: string) =>
+      path === "/settings"
+        ? Promise.resolve({ deploymentMode: "server", dataDir: "/data", libraryRoots: [], modes: ["general"] })
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    );
+    const { container } = render(
+      <MemoryRouter>
+        <ToastContext.Provider value={toast}>
+          <PhotoImportRows />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
+    fireEvent.change(input, { target: { files: [new File(["jpeg"], "street.jpg", { type: "image/jpeg" })] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 photo" }));
+    expect(await screen.findByText("Imported")).toBeTruthy();
+    const commit = post.mock.calls.find((c) => c[0] === "/uploads")!;
+    expect(formFields(commit[1])).toMatchObject({ domain: "general", fileName: "street.jpg" });
+    expect(formFields(commit[1]).speciesId).toBeUndefined();
+    // No species box, and no species match was asked for (only the quick check ran).
+    expect(screen.queryByText("Type a species")).toBeNull();
+    const inspects = post.mock.calls.filter((c) => c[0] === "/uploads/inspect");
+    expect(inspects.every((c) => formFields(c[1]).stage === "quick")).toBe(true);
+  });
+
+  it("with Wildlife and General on, a photo Lifer is sure shows no wildlife is filed as General, one click from Move to Wildlife", async () => {
+    get.mockImplementation((path: string) =>
+      path === "/settings"
+        ? Promise.resolve({
+            deploymentMode: "server",
+            dataDir: "/data",
+            libraryRoots: [],
+            modes: ["wildlife", "general"],
+          })
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    );
+    post.mockImplementation((path: string) => {
+      if (path === "/uploads/inspect")
+        return Promise.resolve({
+          possibleDuplicate: null,
+          suggestions: [],
+          previewDataUrl: null,
+          notWildlife: { looksLike: "a street" },
+        });
+      if (path === "/uploads") return Promise.resolve({ captureId: "cap-1" });
+      return Promise.reject(new Error(`unexpected POST ${path}`));
+    });
+    const { container } = render(
+      <MemoryRouter>
+        <ToastContext.Provider value={toast}>
+          <PhotoImportRows />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    const input = container.querySelector<HTMLInputElement>('input[type="file"][accept]')!;
+    fireEvent.change(input, { target: { files: [new File(["jpeg"], "street.jpg", { type: "image/jpeg" })] } });
+    expect(await screen.findByRole("button", { name: "Move to Wildlife" })).toBeTruthy();
+    expect(screen.getByText("Doesn't look like wildlife (it looks like a street)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+    await screen.findByText("Imported");
+    expect(formFields(post.mock.calls.find((c) => c[0] === "/uploads")![1])).toMatchObject({ domain: "general" });
+  });
+
   it("files an edited copy of a RAW you have with that photo's species, without a duplicate warning", async () => {
     post.mockImplementation((path: string) => {
       if (path === "/uploads/inspect")

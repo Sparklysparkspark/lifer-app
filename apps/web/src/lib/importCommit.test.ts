@@ -19,6 +19,14 @@ const photo: ImportTarget = {
 };
 
 describe("importFields", () => {
+  it("sends domain general instead of a species for a General photo", () => {
+    expect(importFields({ ...photo, speciesId: null, tripId: undefined, regionId: null, locationLabel: "" })).toEqual([
+      ["mode", "store"],
+      ["cullMarks", "skip"],
+      ["domain", "general"],
+    ]);
+  });
+
   it("sends store mode and cull marks for photos only, and trims the place name", () => {
     expect(importFields(photo)).toEqual([
       ["mode", "store"],

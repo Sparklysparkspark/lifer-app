@@ -38,6 +38,7 @@ export default function ImportReviewRow({
   onCompare,
   onNoAnimal,
   presetSpecies,
+  wildlife = true,
 }: {
   row: ReviewRowBase;
   name: string;
@@ -67,6 +68,8 @@ export default function ImportReviewRow({
   onNoAnimal?: () => void;
   /** The species page the import started from: kept as the pick, a different match offered. */
   presetSpecies?: SpeciesResult;
+  /** Wildlife is on. Off, a row is a General photo and has no species to choose. */
+  wildlife?: boolean;
 }) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
@@ -79,6 +82,8 @@ export default function ImportReviewRow({
   const viewer = useLightbox();
   // Imported or importing: nothing here would change the photo in the library any more.
   const locked = !!row.locked;
+  // Filed as General until a species is picked (Move to Wildlife).
+  const generalRow = !!row.general && !row.speciesId;
   // From a species page: offer the match when it disagrees, or the page's species for a RAW that
   // joined a photo filed as another.
   const offer =
@@ -137,6 +142,31 @@ export default function ImportReviewRow({
                   })
                 }
               />
+            </div>
+          ) : generalRow ? (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
+              <span className="text-footnote text-ink">{t("import.review.general")}</span>
+              {row.general?.looksLike && (
+                <span className="min-w-0 text-footnote text-muted wrap-anywhere">
+                  {t("import.review.generalWhy", { looksLike: row.general.looksLike })}
+                </span>
+              )}
+              {wildlife && !locked && (
+                <Button
+                  ref={speciesLinkRef}
+                  variant="link"
+                  size="sm"
+                  onClick={onFocus}
+                  tooltip={{ label: t("import.review.moveToWildlifeTip") }}
+                >
+                  {t("import.review.moveToWildlife")}
+                </Button>
+              )}
+              {row.samePhotoAs && (
+                <span className="min-w-0 text-footnote text-muted wrap-anywhere">
+                  {t("import.review.meta.samePhotoAs", { name: row.samePhotoAs })}
+                </span>
+              )}
             </div>
           ) : (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
@@ -258,12 +288,25 @@ export default function ImportReviewRow({
             </button>
           )}
           <span>
-            {t(row.possibleDuplicate.exact ? "import.review.duplicateExact" : "import.review.duplicateSimilar", {
-              species: photoName(row.possibleDuplicate),
-              // Without a species the name above may already be the date.
-              dated: row.possibleDuplicate.takenAt && row.possibleDuplicate.scientificName ? "yes" : "no",
-              date: row.possibleDuplicate.takenAt ? formatDate(row.possibleDuplicate.takenAt) : "",
-            })}
+            {t(
+              row.possibleDuplicate.speciesId
+                ? row.possibleDuplicate.exact
+                  ? "import.review.duplicateExact"
+                  : "import.review.duplicateSimilar"
+                : row.possibleDuplicate.exact
+                  ? "import.review.duplicateExactGeneral"
+                  : "import.review.duplicateSimilarGeneral",
+              {
+                species: photoName(row.possibleDuplicate),
+                // A species-less name may already be the date, except a General photo's, whose wording gives it.
+                dated:
+                  row.possibleDuplicate.takenAt &&
+                  (row.possibleDuplicate.scientificName || !row.possibleDuplicate.speciesId)
+                    ? "yes"
+                    : "no",
+                date: row.possibleDuplicate.takenAt ? formatDate(row.possibleDuplicate.takenAt) : "",
+              },
+            )}
           </span>
           <div className="ml-auto flex items-center gap-2">
             <Button variant="link" size="sm" onClick={onRemove} className="font-medium text-current! underline">
@@ -300,7 +343,7 @@ export default function ImportReviewRow({
         </div>
       )}
       {/* A "maybe" stays in the list with a quiet question: hiding a real animal would be worse. */}
-      {row.maybeNotWildlife && !row.notWildlife && !row.possibleDuplicate && !row.speciesId && (
+      {row.maybeNotWildlife && !row.notWildlife && !row.possibleDuplicate && !row.speciesId && !row.general && (
         <div className="mt-2 ml-7 flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-muted">
           <span>{t("import.review.maybeNote", { looksLike: row.maybeNotWildlife.looksLike })}</span>
           {onNoAnimal && (
@@ -318,12 +361,13 @@ export default function ImportReviewRow({
           </Button>
         </div>
       )}
-      {row.invertebrate && !row.possibleDuplicate && !row.notWildlife && !row.speciesId && (
+      {row.invertebrate && !row.possibleDuplicate && !row.notWildlife && !row.speciesId && !row.general && (
         <InvertebrateHint looksLike={row.invertebrate.looksLike} regionId={regionId} onPick={onPick} />
       )}
       {!locked &&
         !row.possibleDuplicate &&
         !row.notWildlife &&
+        !generalRow &&
         (!row.speciesId || focused) &&
         shownSuggestions.length > 0 && (
           <div className="mt-2 pl-7">

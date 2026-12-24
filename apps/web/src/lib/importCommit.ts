@@ -15,7 +15,8 @@ export interface CommittedImport {
 }
 
 export interface ImportTarget {
-  speciesId: string;
+  /** Null for a General photo, which has none. */
+  speciesId: string | null;
   isVideo: boolean;
   cullOption: CullMarksOption;
   tripId?: string;
@@ -34,7 +35,8 @@ export function importFields(t: ImportTarget): Array<[string, string]> {
     fields.push(["mode", "store"]);
     fields.push(["cullMarks", t.cullOption]);
   }
-  fields.push(["speciesId", t.speciesId]);
+  if (t.speciesId) fields.push(["speciesId", t.speciesId]);
+  else fields.push(["domain", "general"]);
   if (t.tripId) fields.push(["tripId", t.tripId]);
   if (t.albumId) fields.push(["albumId", t.albumId]);
   if (t.volumeId) fields.push(["volumeId", t.volumeId]);

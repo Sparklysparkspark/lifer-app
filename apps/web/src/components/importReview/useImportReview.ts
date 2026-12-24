@@ -22,6 +22,9 @@ export interface ReviewRowBase {
   possibleDuplicate?: PossibleDuplicate | null;
   /** The photo shows no wildlife (species/wildlifeCheck.ts): left out unless "Import anyway". */
   notWildlife?: { looksLike: string; marked?: boolean } | null;
+  /** Filed as General: no species needed, and picking one is Move to Wildlife. `looksLike` is what Lifer
+   *  saw when it was sure the photo isn't wildlife; null when General is the only mode on. */
+  general?: { looksLike: string | null } | null;
   /** Probably not wildlife, short of the flag: the row asks, and is never left out on its own. */
   maybeNotWildlife?: { looksLike: string; share: number } | null;
   /** A RAW of a photo already imported: it's filed with that photo, so its species is set. */
@@ -271,7 +274,7 @@ export function useImportReview<R extends ReviewRowBase>(
   // A partner follows its pair's other file, so it's never the next one to do.
   const activeRow =
     rows.find((r) => r.key === cursorKey && !r.locked) ??
-    rows.find((r) => !r.speciesId && !r.notWildlife && !r.samePhotoAs && !r.locked);
+    rows.find((r) => !r.speciesId && !r.general && !r.notWildlife && !r.samePhotoAs && !r.locked);
   const activeKey = activeRow?.key;
   // A new active row starts at its first suggestion.
   const [highlightIndex, setHighlightIndex] = useState(0);
