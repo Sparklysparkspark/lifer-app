@@ -1047,6 +1047,7 @@
       "region": "Region",
       "searchLabel": "Search your photos by what's in them",
       "searchPlaceholder": "Search, e.g. “heron in water”",
+      "searchPlaceholderGeneral": "Search, e.g. “sunset over a lake”",
       "searching": "Searching…",
       "searchingIn": "Searching in",
       "shotKind": "Shot type",

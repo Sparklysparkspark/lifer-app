@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import type { GalleryFilters } from "./useGalleryFilters";
@@ -14,6 +14,9 @@ vi.mock("../../components/PhotoFiltersMenu", () => ({
   default: () => <button type="button">Filters</button>,
   ScopeChip: () => null,
 }));
+
+let modes = ["wildlife"];
+vi.mock("../../hooks/useModes", () => ({ useModes: () => modes }));
 
 vi.stubGlobal(
   "ResizeObserver",
@@ -57,6 +60,20 @@ function renderToolbar(activeFilterCount: number) {
 const buttons = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
 
 describe("GalleryToolbar", () => {
+  it("gives a heron as the search example only while Wildlife is on", () => {
+    renderToolbar(0);
+    expect(screen.getByLabelText("Search your photos by what's in them").getAttribute("placeholder")).toContain(
+      "heron",
+    );
+    cleanup();
+    modes = ["general"];
+    renderToolbar(0);
+    expect(screen.getByLabelText("Search your photos by what's in them").getAttribute("placeholder")).toBe(
+      "Search, e.g. “sunset over a lake”",
+    );
+    modes = ["wildlife"];
+  });
+
   it("puts Select before the More menu, which is last", () => {
     renderToolbar(0);
     expect(buttons()).toEqual(["View", "Filters", "Select", "More options"]);
