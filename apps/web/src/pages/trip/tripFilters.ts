@@ -60,18 +60,22 @@ export function groupTripPhotos(
   const byKey = new Map<string, TripPhoto[]>();
   const labels = new Map<string, string>();
   for (const p of sorted) {
-    const key = groupBy === "species" ? (p.speciesId ?? "") : speciesGroupKey(p, groupBy, namingStyles);
+    // A photo with no species has no tier or group either: it goes under its own heading.
+    const key = !p.speciesId ? "" : groupBy === "species" ? p.speciesId : speciesGroupKey(p, groupBy, namingStyles);
     if (!byKey.has(key)) {
       byKey.set(key, []);
       labels.set(
         key,
-        groupBy === "species" ? (p.speciesId ? speciesName(p) : otherLabel) : groupBy === "tier" ? tierLabel(key) : key,
+        !key ? otherLabel : groupBy === "species" ? speciesName(p) : groupBy === "tier" ? tierLabel(key) : key,
       );
     }
     byKey.get(key)!.push(p);
   }
+  const named = [...byKey.keys()].filter(Boolean);
   const keys =
-    groupBy === "species" ? [...byKey.keys()] : orderGroupKeys([...byKey.keys()], groupBy, (k) => byKey.get(k)!);
+    groupBy === "species"
+      ? [...byKey.keys()]
+      : [...orderGroupKeys(named, groupBy, (k) => byKey.get(k)!), ...(byKey.has("") ? [""] : [])];
   const photos: TripPhoto[] = [];
   const groups = keys.map((key) => ({
     key,

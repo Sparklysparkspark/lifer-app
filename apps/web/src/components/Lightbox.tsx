@@ -680,8 +680,10 @@ export default function Lightbox({
       ? t("lightbox.noDate")
       : null;
   const takenTitle = takenAt ? formatTakenAt(takenAt, slide.info?.takenAtZoned, { full: true }) : undefined;
+  // A photo named by its date (no species or place) shows that date once.
+  const caption = slide.caption === takenLabel ? null : slide.caption;
   const hasCaptionBand = !!(
-    slide.caption ||
+    caption ||
     slide.speciesId ||
     slides.length > 1 ||
     cameraLine ||
@@ -706,7 +708,7 @@ export default function Lightbox({
     (standard &&
       ((close: () => void) => (
         <PhotoMenu
-          photo={{ ...standard, rating: slide.rating, speciesId: slide.speciesId }}
+          photo={{ ...standard, rating: slide.rating, speciesId: slide.speciesId ?? standard.speciesId }}
           onClose={close}
           speciesLinkState={backStateFor(location, t, backLabel)}
           onRate={slide.onRate}
@@ -939,7 +941,7 @@ export default function Lightbox({
             {/* Ratings only exist on your own photos, so reference photos skip the tip. */}
             <Tip id="viewer-keys" dark takeOver when={!!slide.onRate} className="mb-2 text-left" />
             {/* Kept to a few lines so the photo above gets the height on a small window. */}
-            {(slide.caption ||
+            {(caption ||
               takenLabel ||
               durationLabel ||
               slide.speciesId ||
@@ -950,19 +952,19 @@ export default function Lightbox({
               // A file name with no spaces breaks anywhere rather than running off the window.
               // design-token: white on the viewer's dark surround, as before.
               <p className="text-white wrap-anywhere">
-                {slide.caption}
-                {slide.caption && takenLabel && " · "}
+                {caption}
+                {caption && takenLabel && " · "}
                 {takenLabel && (
                   <span title={takenTitle} className="whitespace-nowrap">
                     {takenLabel}
                   </span>
                 )}
-                {(slide.caption || takenLabel) && durationLabel && " · "}
+                {(caption || takenLabel) && durationLabel && " · "}
                 {durationLabel}
                 {slide.speciesId && (
                   <>
                     {/* design-token: caption text on the dark surround, as the links below */}
-                    {(slide.caption || takenLabel || durationLabel) && <span className="text-white/40"> · </span>}
+                    {(caption || takenLabel || durationLabel) && <span className="text-white/40"> · </span>}
                     <Link
                       to={`/species/${slide.speciesId}`}
                       state={backStateFor(location, t, backLabel)}

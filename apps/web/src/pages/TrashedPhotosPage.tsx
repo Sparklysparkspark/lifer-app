@@ -28,7 +28,6 @@ type TrashItem = TrashResponse["items"][number];
 const trashId = (item: TrashItem) => item.captureId;
 // The most the batch restore route takes in one request.
 const RESTORE_BATCH = 500;
-const trashTile = (item: TrashItem): PhotoGridTileData => ({ ...item, alt: item.speciesName ?? "" });
 
 function daysLeft(purgesAt: string): number {
   const ms = new Date(purgesAt).getTime() - Date.now();
@@ -128,6 +127,11 @@ export default function TrashedPhotosPage() {
     [data, photoFilter],
   );
   const select = useSelectMode(visibleItems, trashId, false, { pruneToItems: true });
+  // A photo with no species still needs a name for its tile button.
+  const trashTile = (item: TrashItem): PhotoGridTileData => ({
+    ...item,
+    alt: item.speciesName ?? t("photoTile.untitled", { kind: item.kind }),
+  });
   const { selectMode, selectedIds } = select;
   const itemsWithPhoto = visibleItems.filter((it) => it.photoId);
   // No captureId: a trashed photo has no versions or editors to open.

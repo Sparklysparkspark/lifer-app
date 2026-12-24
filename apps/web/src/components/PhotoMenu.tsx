@@ -198,14 +198,17 @@ export default function PhotoMenu({
             </>
           )}
         </MenuSection>
-        <MenuSection>
-          <SendToInatMenuItem
-            captureId={photo.captureId}
-            observationId={photo.inatObservationId ?? null}
-            onSelect={onClose}
-            onDone={onInatSent}
-          />
-        </MenuSection>
+        {/* A photo with no species (null, not merely unknown here) has nothing to observe. */}
+        {photo.speciesId !== null && (
+          <MenuSection>
+            <SendToInatMenuItem
+              captureId={photo.captureId}
+              observationId={photo.inatObservationId ?? null}
+              onSelect={onClose}
+              onDone={onInatSent}
+            />
+          </MenuSection>
+        )}
         <MenuSection>
           {onHide && <MenuItem onSelect={act(onHide)}>{t("photoMenu.hide", { kind })}</MenuItem>}
           {endItems}

@@ -44,13 +44,16 @@ export default function SimilarPhotosPage() {
 
   const rows: ManageRow[] = (groups ?? []).map((g) => {
     const sameDay = when(g.firstTakenAt, g.takenAtZoned) === when(g.lastTakenAt, g.takenAtZoned);
+    const dates = sameDay
+      ? `${when(g.firstTakenAt, g.takenAtZoned)} · ${when(g.firstTakenAt, g.takenAtZoned, "time")}`
+      : formatDateSpan(g.firstTakenAt, g.lastTakenAt, "medium", !g.takenAtZoned);
+    // A group with no species is named by its dates alone, not the date twice.
+    const name = speciesName(g);
     return {
       key: g.captureId,
       to: `/gallery?similarTo=${g.captureId}`,
-      primary: speciesName({ ...g, takenAt: g.firstTakenAt }),
-      secondary: sameDay
-        ? `${when(g.firstTakenAt, g.takenAtZoned)} · ${when(g.firstTakenAt, g.takenAtZoned, "time")}`
-        : formatDateSpan(g.firstTakenAt, g.lastTakenAt, "medium", !g.takenAtZoned),
+      primary: name || dates,
+      secondary: name ? dates : undefined,
       trailing: t("similar.count", { count: g.count }),
       thumb: (
         <div className="flex gap-1">

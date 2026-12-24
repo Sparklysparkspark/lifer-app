@@ -182,5 +182,11 @@ describe("PhotoMenu for a photo with no species", () => {
     expect(shown).not.toContain("View species");
     expect(shown).not.toContain("Set as featured photo");
     expect(shown).toContain("Add to album");
+    expect(shown).not.toContain("Send to iNaturalist");
+  });
+
+  it("still offers Send to iNaturalist when the species just isn't known here", () => {
+    renderMenu({ photo: { ...photo, speciesId: undefined } });
+    expect(items()).toContain("Send to iNaturalist");
   });
 });

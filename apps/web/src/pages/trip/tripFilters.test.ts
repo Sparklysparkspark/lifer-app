@@ -157,4 +157,12 @@ describe("a trip photo with no species", () => {
     const { groups } = groupTripPhotos([moose, general], "species", () => "Moose", undefined, "Other photos");
     expect(groups!.map((g) => g.label)).toEqual(["Moose", "Other photos"]);
   });
+
+  it("groups under its own heading, last, by rarity or group too, never as Common", () => {
+    for (const by of ["tier", "group", "broad"] as const) {
+      const { groups } = groupTripPhotos([general, moose], by, () => "Moose", undefined, "Other photos");
+      expect(groups!.at(-1)).toMatchObject({ key: "", label: "Other photos" });
+      expect(groups!.at(-1)!.entries.map((e) => e.item.photoId)).toEqual(["g"]);
+    }
+  });
 });

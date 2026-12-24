@@ -337,3 +337,35 @@ describe("TripDetailPage", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/trips/t1/scan", {}));
   });
 });
+
+describe("TripDetailPage with a photo that has no species", () => {
+  it("names it by its place, with no species row, cover choice or link", async () => {
+    const general = {
+      ...photo("g1", ""),
+      speciesId: null,
+      commonName: null,
+      scientificName: null,
+      locationLabel: "Lost Lagoon",
+    };
+    const answers: Array<[string, unknown]> = [
+      ["/trips/t1/photos", { items: [photo("c1", "Marsh Robin"), general] }],
+      ["/trips/t1/species", { items: [species("a", "Marsh Robin")] }],
+      ["/trips/t1/summary", { speciesCount: 1, liferCount: 0, rareCount: 0, endemicCount: 0 }],
+      ["/trips/t1", trip],
+    ];
+    get.mockImplementation((path: string) => {
+      const hit = answers.find(([prefix]) => path === prefix || path.startsWith(`${prefix}?`));
+      return hit ? Promise.resolve(hit[1]) : new Promise(() => {});
+    });
+    renderAt("/trips/t1?view=gallery");
+    expect(await screen.findByRole("img", { name: "Marsh Robin" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Lost Lagoon" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/undefined|null|Unknown species/);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "More options" }).at(-1)!);
+    const shown = (await screen.findAllByRole("menuitem")).map((el) => el.textContent);
+    expect(shown).toContain("Use as trip cover");
+    expect(shown).not.toContain("View species");
+    expect(shown.some((s) => s?.includes("photo on this trip"))).toBe(false);
+  });
+});

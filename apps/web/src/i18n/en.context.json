@@ -1798,6 +1798,9 @@
     "summaryGeneral": "Under a target list's name in Settings. {count} is a formatted number; the list is not for any one region.",
     "summaryRegion": "Under a target list's name in Settings. {count} is a formatted number; {region} a region name."
   },
+  "photoTile": {
+    "untitled": "Accessible name of a photo with no species and nothing else to name it by, such as a General photo in Trash or on a share page."
+  },
   "trash": {
     "daysLeft": "Under a photo in Trash: days until it is permanently deleted.",
     "filter": {

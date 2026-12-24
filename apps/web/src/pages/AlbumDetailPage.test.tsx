@@ -217,3 +217,32 @@ describe("AlbumDetailPage", () => {
     expect(within(dialog).getAllByRole("button", { name: "Rate 3 stars" }).length).toBeGreaterThan(0);
   });
 });
+
+describe("AlbumDetailPage with a photo that has no species", () => {
+  it("names it by its place, with no species row, menu item or link", async () => {
+    const general = {
+      ...photo("g", ""),
+      speciesId: null,
+      commonName: null,
+      scientificName: null,
+      locationLabel: "Lost Lagoon",
+    };
+    get.mockImplementation((path: string) => {
+      const base = path.split("?")[0];
+      if (base === "/albums/a1/species") return Promise.resolve({ items: [species("s-a", "Mallard")] });
+      if (base === "/albums/a1")
+        return Promise.resolve({ ...album("a1", "Ducks"), items: [photo("a", "Mallard"), general] });
+      return new Promise(() => {});
+    });
+    renderAt("/albums/a1?view=gallery");
+    expect(await screen.findByRole("img", { name: "Mallard" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Lost Lagoon" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/undefined|null|Unknown species/);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "More options" }).at(-1)!);
+    const shown = (await screen.findAllByRole("menuitem")).map((el) => el.textContent);
+    expect(shown).toContain("Remove from album");
+    expect(shown).not.toContain("View species");
+    expect(shown).not.toContain("Set as featured photo");
+  });
+});

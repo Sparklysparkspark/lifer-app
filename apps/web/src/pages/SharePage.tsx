@@ -159,6 +159,9 @@ export default function SharePage() {
     downloadFile(target.url, target.filename).catch(() => setDownloadError(t("share.downloadFailed")));
   }
 
+  // A share carries no date or place label, so a photo with no species goes by its place, if shown.
+  const tileName = (item: SharedPhoto) => speciesName(item) || placeText(item);
+
   const slides: LightboxSlide[] = content.items.map((item) => ({
     url: `/api/share/${token}/photos/${item.photoId}/display`,
     // The grid's copy shows at once while the full photo decodes, as in the owner's viewer.
@@ -206,11 +209,13 @@ export default function SharePage() {
                     <ProgressiveImg
                       thumbSrc={`/api/share/${token}/photos/${item.photoId}/thumb`}
                       fullSrc={`/api/share/${token}/photos/${item.photoId}/display`}
-                      alt={speciesName(item)}
+                      alt={tileName(item) || t("photoTile.untitled", { kind: item.kind })}
                       className="block h-full w-full cursor-pointer object-cover"
                     />
                   </div>
-                  {showLabels && <p className="mt-1 truncate text-caption text-muted">{speciesName(item)}</p>}
+                  {showLabels && tileName(item) && (
+                    <p className="mt-1 truncate text-caption text-muted">{tileName(item)}</p>
+                  )}
                 </button>
                 {content.allowDownload && (
                   // The shared overlay pill, in the corner where a tile's ⋯ sits.

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
+import { formatTakenAt } from "../lib/format";
 import { librarySlide, type LibraryPhoto } from "../lib/librarySlide";
 import Lightbox, { type LightboxSlide } from "./Lightbox";
 
@@ -98,5 +99,28 @@ describe("the viewer's controls", () => {
     expect(close.className).toMatch(/bg-black\/\d+/);
     expect(close.className).toMatch(/ring-white\/\d+/);
     expect(close.className).toMatch(/\bh-11 w-11\b/);
+  });
+});
+
+describe("the viewer with a photo that has no species", () => {
+  const actions = { rate: vi.fn(), reassign: vi.fn(), changed: vi.fn(), deleted: vi.fn() };
+
+  it("shows the date it is named by once, with no species link or menu item", () => {
+    const date = formatTakenAt(photo.takenAt, photo.takenAtZoned);
+    const viewer = show([librarySlide({ ...photo, speciesId: null }, date, actions)]);
+    expect(viewer.textContent!.split(date)).toHaveLength(2);
+    expect(within(viewer).queryByRole("link", { name: /^View species/ })).toBeNull();
+    expect(viewer.textContent).not.toMatch(/undefined|null|Unknown species/);
+
+    fireEvent.click(within(viewer).getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("menuitem", { name: "Add to album" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "View species" })).toBeNull();
+  });
+
+  it("leaves a Wildlife photo's caption, date and species link as they were", () => {
+    const viewer = show([librarySlide(photo, "Bald Eagle", actions)]);
+    expect(within(viewer).getByText("Bald Eagle", { exact: false })).toBeTruthy();
+    expect(viewer.textContent).toContain(formatTakenAt(photo.takenAt, photo.takenAtZoned));
+    expect(within(viewer).getByRole("link", { name: /^View species/ })).toBeTruthy();
   });
 });

@@ -422,3 +422,43 @@ describe("GalleryPage selection and deleting", () => {
     await vi.waitFor(() => expect(screen.getByTestId("url").textContent).toBe("?tag=a"));
   });
 });
+
+describe("GalleryPage with photos that have no species", () => {
+  const general = (id: string, extra: object) => ({
+    ...item(id, ""),
+    speciesId: null,
+    commonName: null,
+    scientificName: null,
+    locationLabel: null,
+    regionName: null,
+    takenAt: null,
+    ...extra,
+  });
+  const lagoon = general("g", { locationLabel: "Lost Lagoon" });
+  const undated = general("d", { takenAt: "2026-05-04T12:00:00Z", takenAtZoned: true });
+
+  it("names them by place or date, with no species row, menu item or link", async () => {
+    routeGets({
+      "/gallery": () => ({ items: [item("a", "Great Blue Heron"), lagoon, undated], nextCursor: null, total: 3 }),
+    });
+    renderGallery();
+    expect(await screen.findByRole("img", { name: "Great Blue Heron" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Lost Lagoon" })).toBeTruthy();
+    const date = screen.getByRole("img", { name: /2026/ }).getAttribute("alt")!;
+    expect(document.body.textContent).not.toMatch(/undefined|null|Unknown species/);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "More options" }).at(-2)!);
+    const shown = (await screen.findAllByRole("menuitem")).map((el) => el.textContent);
+    expect(shown).toContain("Add to album");
+    expect(shown).not.toContain("View species");
+    expect(shown).not.toContain("Set as featured photo");
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    // The viewer shows the date it is named by once, and no species link.
+    fireEvent.click(screen.getByRole("img", { name: date }));
+    const viewer = await screen.findByRole("dialog");
+    expect(viewer.textContent!.split(date)).toHaveLength(2);
+    expect(within(viewer).queryByRole("link", { name: /^View species/ })).toBeNull();
+    expect(viewer.textContent).not.toMatch(/undefined|null|Unknown species/);
+  });
+});

@@ -2882,6 +2882,7 @@
     "willBeAbleTo": "{name} will be able to:"
   },
   "photoTile": {
+    "untitled": "{kind, select, video {Video} audio {Recording} other {Photo}}",
     "select": "Select photo",
     "recording": "Sound recording"
   },
