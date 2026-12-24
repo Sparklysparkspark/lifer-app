@@ -8,6 +8,7 @@ import UpdatesBanner from "./UpdatesBanner";
 import { openLocalLibrary } from "../lib/desktopConnection";
 import { isTauri } from "../lib/tauri";
 import { useInatStatus } from "../hooks/useInatStatus";
+import { useModes } from "../hooks/useModes";
 import { useReviewCount } from "../hooks/useReviewCount";
 import { formatNumber } from "../lib/format";
 import { pluginIdFromPath } from "../lib/plugins";
@@ -29,6 +30,8 @@ export default function AppNav() {
   const onGallery = location.pathname.startsWith("/gallery");
   const onMap = new URLSearchParams(location.search).get("view") === "map";
   const reviewCount = useReviewCount();
+  // Collection, Review and iNaturalist are Wildlife's, as in AppSidebar; without it "/" is the Gallery.
+  const wildlife = useModes().includes("wildlife");
 
   // In the desktop app, signing out of a server goes back to the library on this computer.
   async function signOut() {
@@ -40,15 +43,21 @@ export default function AppNav() {
     <>
       <header className="page-header flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-surface px-6 py-4">
         <div className="shrink-0">
-          <Link to="/" aria-label={t("nav.collection")} className="rounded-control transition-opacity hover:opacity-80">
+          <Link
+            to="/"
+            aria-label={t(wildlife ? "nav.collection" : "nav.gallery")}
+            className="rounded-control transition-opacity hover:opacity-80"
+          >
             <Logo variant="wordmark" className="h-7 w-auto" />
           </Link>
         </div>
         <nav className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4">
           {/* `end`: only the Collection itself, not every page under "/". */}
-          <NavLink to="/" end className={linkClass} data-tour="collection">
-            {t("nav.collection")}
-          </NavLink>
+          {wildlife && (
+            <NavLink to="/" end className={linkClass} data-tour="collection">
+              {t("nav.collection")}
+            </NavLink>
+          )}
           {/* The sidebar's order (AppSidebar). Gallery and Map share a path, so the view decides. */}
           <NavLink
             to="/gallery"
@@ -78,13 +87,13 @@ export default function AppNav() {
           <NavLink to="/stats" state={from} className={linkClass} data-tour="stats">
             {t("nav.stats")}
           </NavLink>
-          {(reviewCount > 0 || location.pathname.startsWith("/review")) && (
+          {wildlife && (reviewCount > 0 || location.pathname.startsWith("/review")) && (
             <NavLink to="/review" state={from} className={linkClass} data-tour="review">
               {t("nav.review")}
               {reviewCount > 0 && <span className="ml-1.5 tabular-nums text-muted">{formatNumber(reviewCount)}</span>}
             </NavLink>
           )}
-          {inat?.available && (
+          {wildlife && inat?.available && (
             <NavLink to="/inaturalist" state={from} className={linkClass}>
               {t("nav.inaturalist")}
             </NavLink>
