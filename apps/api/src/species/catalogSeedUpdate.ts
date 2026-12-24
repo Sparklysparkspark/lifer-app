@@ -1334,9 +1334,10 @@ export function seedCatalogIfEmpty(pool: Pool): Promise<{ seeded: boolean; merge
   // Marked running before the first await so nothing asking in between sees "not loading".
   firstBootSeedState = "running";
   const run = (async () => {
-    // Without Wildlife only the places load, so a filled regions table means done.
+    // Without Wildlife only the places load. Towns come in the last pass (regions commit first),
+    // so a quit between the two loads again on the next boot.
     const wildlife = await installHasMode("wildlife");
-    const res = await pool.query(wildlife ? `SELECT 1 FROM species LIMIT 1` : `SELECT 1 FROM regions LIMIT 1`);
+    const res = await pool.query(wildlife ? `SELECT 1 FROM species LIMIT 1` : `SELECT 1 FROM gazetteer_places LIMIT 1`);
     if (res.rowCount) return { seeded: false };
     // Its schema changes can deadlock with a request reading the same tables during setup; the
     // seed is one transaction, so a deadlocked attempt rolls back whole and is tried again.

@@ -26,7 +26,12 @@ const { url, dbUrl, seedDir } = vi.hoisted(() => {
 });
 
 import { pool as appPool } from "@lifer/core/db.js";
-import { BUNDLED_SEED_FILE, getAppliedCatalogVersion, seedCatalogIfEmpty } from "./catalogSeedUpdate.js";
+import {
+  applyCatalogSeedFile,
+  BUNDLED_SEED_FILE,
+  getAppliedCatalogVersion,
+  seedCatalogIfEmpty,
+} from "./catalogSeedUpdate.js";
 import { searchTowns } from "../places/gazetteer.js";
 
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../packages/data-pipeline");
@@ -93,12 +98,16 @@ describe.skipIf(!url)("first-boot seed with Wildlife off (fresh database)", () =
     rmSync(seedDir, { recursive: true, force: true });
   });
 
-  it("loads regions, sea zones and towns, no species and no version, and town search works", async () => {
+  it("loads regions, sea zones and towns (even after a boot that stopped part way), no species and no version, and town search works", async () => {
     await appPool.query(
       `INSERT INTO users (id, email, password_hash, modes) VALUES ($1, 'places@test', 'x', '{general}')`,
       [USER],
     );
     expect(await count("regions")).toBe(0);
+    // A boot that quit after the regions-first pass committed: the next boot still loads the rest.
+    const noProgress = { update: () => {}, throwIfCancelled: () => {} };
+    await applyCatalogSeedFile(appPool, path.join(seedDir, BUNDLED_SEED_FILE), null, noProgress, ["regions"]);
+    expect(await count("regions")).toBe(2);
 
     const result = await seedCatalogIfEmpty(appPool);
     expect(result.seeded).toBe(true);
