@@ -345,6 +345,97 @@ export async function seedSparse(db: ClientBase, { items = 1 }: { items?: 0 | 1 
   });
 }
 
+// General rows sit after the Wildlife ones, so they never shift a Wildlife id.
+const GENERAL_BASE = 100_000;
+const GENERAL = { photos: 2000, events: 40, trips: 10 };
+const DRIVE_ID = "e0000000-0008-4000-8000-000000000000";
+
+/** General photos added to a seeded account (Wildlife rows untouched): dated folders on a drive,
+ *  JPEGs with RAW pairs, a few videos, version groups, events and trips, and long names. */
+export async function seedGeneral(db: ClientBase, modes: string[]): Promise<void> {
+  const files = await writeSharedImages();
+  await assertTestDatabase(db);
+  await db.query("BEGIN");
+  try {
+    await db.query("UPDATE users SET modes = $1 WHERE id = $2", [modes, USER_ID]);
+    await db.query(
+      `INSERT INTO storage_volumes (id, user_id, label, platform_volume_id, last_known_mount_path, is_default)
+       VALUES ($1, $2, 'Extreme Drive', 'extreme-drive', '/nonexistent/Extreme Drive', false)`,
+      [DRIVE_ID, USER_ID],
+    );
+    // Events first, then trips; every 13th name is 300 characters.
+    await db.query(
+      `INSERT INTO trips (id, user_id, name, source_folder, destination_folder, start_date, end_date, kind)
+       SELECT ${idSql("trip", `${GENERAL_BASE} + i`)}, $1,
+         CASE WHEN i % 13 = 5 THEN left(repeat('An Extraordinarily Long Event Name ', 12), $2)
+              WHEN i < $3::int THEN 'General Event ' || lpad(i::text, 2, '0') ELSE 'General Trip ' || i END,
+         '/nonexistent/general/source/' || i, '/nonexistent/general/library/' || i,
+         DATE '2023-01-01' + i * 9, DATE '2023-01-01' + i * 9 + (i % 3),
+         CASE WHEN i < $3::int THEN 'event' ELSE 'trip' END
+       FROM generate_series(0, $4::int - 1) AS i`,
+      [USER_ID, LONG, GENERAL.events, GENERAL.events + GENERAL.trips],
+    );
+    const capture = idSql("capture", `${GENERAL_BASE} + i`);
+    await db.query(
+      `INSERT INTO captures_all (id, user_id, species_id, domain, fingerprint, taken_at, camera_model, quality_rating,
+         trip_id, location_label, wildlife_species_id)
+       SELECT ${capture}, $1, NULL, 'general', 'general-' || i,
+         CASE WHEN i % 61 = 0 THEN NULL ELSE TIMESTAMPTZ '2023-01-01 10:00+00' + i * INTERVAL '4 hours' END,
+         'General Camera ' || (i % 3), CASE WHEN i % 4 = 0 THEN NULL ELSE i % 5 + 1 END,
+         CASE WHEN i % 5 = 4 THEN NULL ELSE ${idSql("trip", `${GENERAL_BASE} + i % $2::int`)} END,
+         CASE WHEN i % 9 = 0 THEN NULL ELSE 'General Place ' || (i % 40) END,
+         CASE WHEN i % 250 = 3 THEN ${idSql("species", "i % 100")} END
+       FROM generate_series(0, $3::int - 1) AS i`,
+      [USER_ID, GENERAL.events + GENERAL.trips, GENERAL.photos],
+    );
+    await db.query(
+      `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height, kind, duration_seconds)
+       SELECT ${idSql("photo", `${GENERAL_BASE} + i`)}, ${capture}, $1, $2,
+         CASE WHEN i % 2 = 0 THEN 480 ELSE 320 END, CASE WHEN i % 2 = 0 THEN 320 ELSE 480 END,
+         CASE WHEN i % 50 = 7 THEN 'video' ELSE 'image' END, CASE WHEN i % 50 = 7 THEN 12 END
+       FROM generate_series(0, $3::int - 1) AS i`,
+      [files.display, files.thumb, GENERAL.photos],
+    );
+    await db.query(
+      `UPDATE captures_all c SET current_photo_id = p.id FROM photos p
+       WHERE p.capture_id = c.id AND c.user_id = $1 AND c.domain = 'general'`,
+      [USER_ID],
+    );
+    // On the drive in year/date-event folders (a deep one with a long name); every 3rd photo has a RAW beside it.
+    const folder = `'General/' || (2023 + i / 1000) || '/' || to_char(DATE '2023-01-01' + i / 6, 'YYYY-MM-DD') ||
+      CASE WHEN i % 300 < 6 THEN ' ' || left(repeat('Extraordinarily Long Folder ', 12), 200) ELSE ' Outing' END`;
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size, user_id, volume_id,
+         volume_relative_path)
+       SELECT ${capture}, f.kind, 'path', '/nonexistent/Extreme Drive/' || f.rel, false, 'general-' || f.kind || i, 4096,
+         $1, $2, f.rel
+       FROM generate_series(0, $3::int - 1) AS i,
+         LATERAL (SELECT k AS kind, ${folder} || '/IMG_' || lpad(i::text, 4, '0') || CASE k WHEN 'raw' THEN '.CR3'
+             WHEN 'video' THEN '.MOV' ELSE '.JPG' END AS rel
+           FROM unnest(CASE WHEN i % 50 = 7 THEN ARRAY['video'] WHEN i % 3 = 0 THEN ARRAY['jpeg', 'raw']
+             ELSE ARRAY['jpeg'] END) AS k) AS f`,
+      [USER_ID, DRIVE_ID, GENERAL.photos],
+    );
+    // Every 20th photo heads a group with the next two as its edits.
+    await db.query(
+      `INSERT INTO capture_versions (capture_id, group_capture_id, user_id, evidence, state, hid_capture)
+       SELECT ${idSql("capture", `${GENERAL_BASE} + i + d`)}, ${capture}, $1, 'manual', 'linked', false
+       FROM generate_series(0, $2::int - 1, 20) AS i, generate_series(1, 2) AS d`,
+      [USER_ID, GENERAL.photos],
+    );
+    // A mixed album: General and Wildlife photos side by side.
+    await db.query(
+      `INSERT INTO album_captures (album_id, capture_id)
+       SELECT ${idSql("album", "1")}, ${capture} FROM generate_series(0, 59) AS i`,
+    );
+    await db.query("COMMIT");
+  } catch (err) {
+    await db.query("ROLLBACK").catch(() => {});
+    throw err;
+  }
+  await db.query("ANALYZE");
+}
+
 async function main(): Promise<void> {
   const mode = process.argv[2] ?? "extreme";
   const url = process.env.TEST_DATABASE_URL ?? TEST_DATABASE_URL;
