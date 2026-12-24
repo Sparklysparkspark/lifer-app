@@ -211,7 +211,7 @@ export async function saveTripRecords(userId: string): Promise<void> {
     const inBase = existsSync(base) && path.resolve(base) !== path.resolve(ORIGINALS_DIR);
     if (!inBase && !library) continue;
     const photos = await pool.query<{ file: string }>(
-      `SELECT ${captureFile("c.id")} AS file FROM captures c WHERE c.trip_id = $1 ORDER BY c.taken_at NULLS LAST, c.id`,
+      `SELECT ${captureFile("c.id")} AS file FROM library_captures c WHERE c.trip_id = $1 ORDER BY c.taken_at NULLS LAST, c.id`,
       [t.id],
     );
     const quadFiles = await photoFiles((t.quad_photo_ids ?? []).filter((x): x is string => !!x));
@@ -413,7 +413,7 @@ async function photoIdsByFile(userId: string, files: string[]): Promise<Map<stri
   if (files.length === 0) return new Map();
   const res = await pool.query<{ ref: string; photo_id: string }>(
     `SELECT DISTINCT ON (o.ref) o.ref, p.id AS photo_id
-       FROM originals o JOIN captures c ON c.id = o.capture_id JOIN photos p ON p.capture_id = c.id
+       FROM originals o JOIN library_captures c ON c.id = o.capture_id JOIN photos p ON p.capture_id = c.id
       WHERE c.user_id = $1 AND o.ref_type = 'path' AND o.ref = ANY($2)
       ORDER BY o.ref, p.created_at, p.id`,
     [userId, files],
@@ -483,7 +483,7 @@ export async function restoreLibraryRecords(userId: string, root: string): Promi
       if (rules && d.excluded?.length) {
         await pool.query(
           `INSERT INTO album_exclusions (album_id, capture_id)
-           SELECT DISTINCT $1::uuid, o.capture_id FROM originals o JOIN captures c ON c.id = o.capture_id
+           SELECT DISTINCT $1::uuid, o.capture_id FROM originals o JOIN library_captures c ON c.id = o.capture_id
             WHERE c.user_id = $2 AND o.ref_type = 'path' AND o.ref = ANY($3)
            ON CONFLICT DO NOTHING`,
           [album.id, userId, d.excluded.map((f) => resolveFrom(ORIGINALS_DIR, f))],
@@ -577,7 +577,7 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
     const joined = await joinTrip(client, id, userId, files, destination ?? source);
     if (coverFile) {
       await client.query(
-        `UPDATE trips SET cover_capture_id = (SELECT o.capture_id FROM originals o JOIN captures c ON c.id = o.capture_id
+        `UPDATE trips SET cover_capture_id = (SELECT o.capture_id FROM originals o JOIN library_captures c ON c.id = o.capture_id
                                                WHERE c.user_id = $2 AND o.ref_type = 'path' AND o.ref = $3 LIMIT 1),
                           cover_crop_x = $4, cover_crop_y = $5, cover_crop_size = $6
           WHERE id = $1`,
@@ -605,7 +605,7 @@ async function joinTrip(
   folder: string,
 ): Promise<number> {
   const joined = await client.query(
-    `UPDATE captures c SET trip_id = $1
+    `UPDATE library_captures c SET trip_id = $1
       WHERE c.user_id = $2 AND c.trip_id IS NULL
         AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.ref_type = 'path'
                      AND (o.ref = ANY($3) OR (${insideFolderSql("$4::text", "o.ref")} AND EXISTS (

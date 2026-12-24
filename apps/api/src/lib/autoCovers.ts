@@ -55,7 +55,7 @@ export async function preferEditedCovers(
        JOIN captures_all cc ON cc.id = cp.capture_id
        CROSS JOIN LATERAL (
          SELECT c.current_photo_id AS photo_id
-         FROM album_captures ac JOIN captures c ON c.id = ac.capture_id JOIN photos p ON p.id = c.current_photo_id
+         FROM album_captures ac JOIN library_captures c ON c.id = ac.capture_id JOIN photos p ON p.id = c.current_photo_id
          WHERE ac.album_id = a.id AND p.kind = 'image' AND NOT ${rawPreviewOf("c")}
          ORDER BY ${BEST_PHOTO_ORDER}
          LIMIT 1

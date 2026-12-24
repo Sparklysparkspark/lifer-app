@@ -30,7 +30,7 @@ export async function loadPortfolioContent(userId: string, spec: PortfolioSpec):
       scientific_name: string;
     }>(
       `SELECT DISTINCT ON (c.species_id) p.id AS photo_id, p.width, p.height, s.common_name, s.scientific_name
-         FROM captures c
+         FROM library_captures c
          JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
          JOIN species s ON s.id = c.species_id
          LEFT JOIN user_species us ON us.user_id = c.user_id AND us.species_id = c.species_id

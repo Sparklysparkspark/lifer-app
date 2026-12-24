@@ -124,7 +124,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
       if (!(await ownsTrip(request.params.id, userId))) return reply.code(404).send({ error: "Trip not found" });
       await pool.query(
         `INSERT INTO trip_suggestion_dismissals (trip_id, capture_id)
-         SELECT $1, c.id FROM captures c WHERE c.id = ANY($2::uuid[]) AND c.user_id = $3
+         SELECT $1, c.id FROM library_captures c WHERE c.id = ANY($2::uuid[]) AND c.user_id = $3
          ON CONFLICT DO NOTHING`,
         [request.params.id, request.body.captureIds, userId],
       );
@@ -145,7 +145,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
       if (!(await ownsTrip(request.params.id, userId))) return reply.code(404).send({ error: "Trip not found" });
       if (movingTripId() === request.params.id) return reply.code(409).send({ error: FILES_MOVING });
       const res = await pool.query<{ id: string }>(
-        `UPDATE captures SET trip_id = $1
+        `UPDATE library_captures SET trip_id = $1
           WHERE id = ANY($2::uuid[]) AND user_id = $3 AND trip_id IS DISTINCT FROM $1
           RETURNING id`,
         [request.params.id, request.body.captureIds, userId],
@@ -170,7 +170,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
       if (!(await ownsTrip(request.params.id, userId))) return reply.code(404).send({ error: "Trip not found" });
       if (movingTripId() === request.params.id) return reply.code(409).send({ error: FILES_MOVING });
       const res = await pool.query<{ id: string }>(
-        `UPDATE captures SET trip_id = NULL WHERE id = ANY($2::uuid[]) AND user_id = $3 AND trip_id = $1 RETURNING id`,
+        `UPDATE library_captures SET trip_id = NULL WHERE id = ANY($2::uuid[]) AND user_id = $3 AND trip_id = $1 RETURNING id`,
         [request.params.id, request.body.captureIds, userId],
       );
       const moved = res.rows.map((r) => r.id);
@@ -194,7 +194,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
       const res = await pool.query<{ id: string; name: string; count: string }>(
         `SELECT t.id, t.name, count(*) AS count
            FROM trips t
-           JOIN captures c ON ${DURING_TRIP}
+           JOIN library_captures c ON ${DURING_TRIP}
           WHERE t.user_id = $1 AND c.id = ANY($2::uuid[])
           GROUP BY t.id
           ORDER BY count(*) DESC, t.name`,
@@ -266,7 +266,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
         }>(
           `SELECT t.id, t.name, t.start_date::text, t.end_date::text, min(c.taken_at) AS first, max(c.taken_at) AS last,
                   array_remove(array_agg(DISTINCT c.region_id) || t.region_id, NULL)::text[] AS region_ids
-             FROM trips t LEFT JOIN captures c ON c.trip_id = t.id
+             FROM trips t LEFT JOIN library_captures c ON c.trip_id = t.id
             WHERE t.user_id = $1
             GROUP BY t.id`,
           [userId],
@@ -274,7 +274,7 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
         // Photos within a kilometre or so are one point.
         pool.query<{ trip_id: string; lat: number; lon: number }>(
           `SELECT DISTINCT trip_id, round(lat::numeric, 2)::float8 AS lat, round(lon::numeric, 2)::float8 AS lon
-             FROM captures WHERE user_id = $1 AND trip_id IS NOT NULL AND lat IS NOT NULL AND lon IS NOT NULL`,
+             FROM library_captures WHERE user_id = $1 AND trip_id IS NOT NULL AND lat IS NOT NULL AND lon IS NOT NULL`,
           [userId],
         ),
         // Each region the photos are in, with every region holding it.

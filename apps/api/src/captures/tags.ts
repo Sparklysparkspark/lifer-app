@@ -45,7 +45,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const tags = [...new Set(rawTags.map((t) => t.trim()).filter(Boolean))];
 
       const res = await pool.query<{ tags: string[] }>(
-        `UPDATE captures SET tags = $1 WHERE id = $2 AND user_id = $3 RETURNING tags`,
+        `UPDATE library_captures SET tags = $1 WHERE id = $2 AND user_id = $3 RETURNING tags`,
         [tags, captureId, userId],
       );
       const capture = res.rows[0];
@@ -59,7 +59,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
   // Every distinct tag this user has used, for autocomplete, so tags get reused verbatim.
   app.get("/captures/tags", { preValidation: requireAuth, schema: { response: replies(TagList) } }, async (request) => {
     const res = await pool.query<{ tag: string }>(
-      `SELECT DISTINCT unnest(tags) AS tag FROM captures WHERE user_id = $1 ORDER BY tag`,
+      `SELECT DISTINCT unnest(tags) AS tag FROM library_captures WHERE user_id = $1 ORDER BY tag`,
       [request.user!.id],
     );
     return { tags: res.rows.map((r) => r.tag) };
@@ -85,7 +85,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       if (tags.length === 0) return { ok: true };
 
       const res = await pool.query<{ id: string }>(
-        `UPDATE captures SET tags = (
+        `UPDATE library_captures SET tags = (
            SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(tags || $1::text[]) AS t
          ) WHERE id = ANY($2) AND user_id = $3
          RETURNING id`,
@@ -115,7 +115,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
     },
     async (request) => {
       const res = await pool.query<{ tag: string; count: string }>(
-        `SELECT unnest(tags) AS tag, count(*) AS count FROM captures WHERE user_id = $1 GROUP BY tag ORDER BY count DESC, tag ASC`,
+        `SELECT unnest(tags) AS tag, count(*) AS count FROM library_captures WHERE user_id = $1 GROUP BY tag ORDER BY count DESC, tag ASC`,
         [request.user!.id],
       );
       return { tags: res.rows.map((r) => ({ tag: r.tag, count: Number(r.count) })) };

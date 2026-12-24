@@ -53,7 +53,7 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, des
   try {
     const content = await loadPortfolioContent(userId, await savedSpec(userId));
     const files = await pool.query<{ id: string; display_path: string | null; thumb_path: string | null }>(
-      `SELECT p.id, p.display_path, p.thumb_path FROM photos p JOIN captures c ON c.current_photo_id = p.id
+      `SELECT p.id, p.display_path, p.thumb_path FROM photos p JOIN library_captures c ON c.current_photo_id = p.id
         WHERE c.user_id = $1 AND p.id = ANY($2::uuid[])`,
       [userId, content.photos.map((p) => p.photoId)],
     );
@@ -302,7 +302,7 @@ export async function portfolioRoutes(fastify: FastifyInstance): Promise<void> {
     const column = request.params.file.endsWith("-thumb.webp") ? "p.thumb_path" : "p.display_path";
     // Through the captures view's current photo, so a trashed capture is never served.
     const res = await pool.query<{ path: string | null }>(
-      `SELECT ${column} AS path FROM photos p JOIN captures c ON c.current_photo_id = p.id
+      `SELECT ${column} AS path FROM photos p JOIN library_captures c ON c.current_photo_id = p.id
         WHERE c.user_id = $1 AND p.id = $2`,
       [shared.userId, photoId],
     );

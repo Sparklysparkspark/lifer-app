@@ -34,7 +34,7 @@ async function shareLocations(
 ): Promise<Map<string, { place: string | null; region: string | null; country: string | null }>> {
   const captureIds = rows.map((r) => r.capture_id);
   const labels = await pool.query<{ id: string; location_label: string | null }>(
-    `SELECT id, location_label FROM captures WHERE id = ANY($1::uuid[])`,
+    `SELECT id, location_label FROM library_captures WHERE id = ANY($1::uuid[])`,
     [captureIds],
   );
   const labelOf = new Map(labels.rows.map((r) => [r.id, r.location_label]));
@@ -425,12 +425,12 @@ export async function albumShareRoutes(fastify: FastifyInstance): Promise<void> 
         const res = await pool.query<{ path: string }>(
           share.is_smart
             ? `SELECT ${column} AS path
-               FROM captures c
+               FROM library_captures c
                JOIN photos p ON p.id = c.current_photo_id
                WHERE c.user_id = $1 AND p.id = $2`
             : `SELECT ${column} AS path
                FROM album_captures ac
-               JOIN captures c ON c.id = ac.capture_id
+               JOIN library_captures c ON c.id = ac.capture_id
                JOIN photos p ON p.id = c.current_photo_id
                WHERE ac.album_id = $1 AND p.id = $2`,
           [share.is_smart ? share.owner_id : share.album_id, request.params.photoId],
