@@ -307,8 +307,10 @@ async function branchOf(
     const level = bestLevel(keep.map((s) => s.node.name));
     const repeated = !!level && level.fit >= MIN_REPEATS && level.confidence >= FIT_SHARE;
     // The user's own subfolders (a trip's "Landscapes"), or free words below the first level, which
-    // no fact of a photo fills: left as they are.
-    if (!level || !repeated || (level.pattern.includes("{words}") && depth > 1)) {
+    // no fact of a photo fills: left as they are. A day's folder ("2019-06-20 Lake") is filled by
+    // the photo's date, as the "By year and date" preset writes it.
+    const freeWords = level?.pattern.includes("{words}") && !level.template.startsWith("{date}");
+    if (!level || !repeated || (freeWords && depth > 1)) {
       if (depth === 1) return null;
       leftAlone.push(...siblings.map((s) => s.path));
       break;

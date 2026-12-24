@@ -62,6 +62,22 @@ describe("layout matcher", () => {
     expect(p.branches.every((b) => b.examples.length === 3)).toBe(true);
   });
 
+  it("reads year folders of dated day folders as the By year and date layout", async () => {
+    const dir = path.join(root, "years");
+    for (const year of [2019, 2020, 2021, 2022])
+      for (const day of ["01-12 Snow Day", "06-20 Lake Trip", "11-28 Thanksgiving"])
+        await mkdir(path.join(dir, String(year), `${year}-${day}`), { recursive: true });
+    await mkdir(path.join(dir, "Scans"), { recursive: true });
+    const p = await match(dir);
+    expect(p.branches).toHaveLength(1);
+    const [branch] = p.branches;
+    expect(branch).toMatchObject({ category: null, kind: "date" });
+    expect(branch.ruleLevels).toEqual(["name:{year}", "name:{date} {trip or place}"]);
+    expect(branch.levels[1]).toMatchObject({ fit: 12, total: 12 });
+    expect(branch.levels[0].misfits).toEqual(["Scans"]);
+    expect(p.leftAlone).toEqual([]);
+  });
+
   it("gives the honest no-pattern answer for a flat folder of camera folders", async () => {
     const dir = path.join(root, "camera");
     for (let i = 0; i < 3000; i++) await mkdir(path.join(dir, `${100 + i}CANON`), { recursive: true });
