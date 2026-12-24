@@ -3,6 +3,7 @@ import { useTaskbarProgress } from "./hooks/useTaskbarProgress";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { defaultModesFor } from "@lifer/shared";
 import { appBuild } from "./lib/appBuild";
+import { useSettings } from "./hooks/useSettings";
 import { useAuth } from "./hooks/useAuth";
 import { useModes } from "./hooks/useModes";
 import { useLocaleSync } from "./hooks/useLocalePreference";
@@ -114,7 +115,12 @@ function usePreloadPages() {
 
 // Where the app opens: the collection with Wildlife on, else the gallery.
 function Home() {
-  return useModes().includes("wildlife") ? <CollectionPage /> : <Navigate to="/gallery" replace />;
+  const wildlife = useModes().includes("wildlife");
+  const { settings } = useSettings(appBuild() === "beaver");
+  // Beaver asks what you photograph before showing anything.
+  if (appBuild() === "beaver" && !settings) return null;
+  if (settings && !settings.modesChosen && appBuild() === "beaver") return <Navigate to="/onboarding" replace />;
+  return wildlife ? <CollectionPage /> : <Navigate to="/gallery" replace />;
 }
 
 // Shown only if a page's code takes a moment to arrive, so fast loads don't flash a spinner.

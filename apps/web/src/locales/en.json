@@ -2396,7 +2396,21 @@
       "lightroom": "Yes, in Lightroom Classic",
       "addingMarks": "Adding your Lightroom ratings, flags, keywords and collections",
       "needSpecies": "{count, plural, one {# photo needs} other {# photos need}} a species before {count, plural, one {it joins} other {they join}} your library. {appName} couldn't tell from {count, plural, one {its folder or keywords} other {their folders or keywords}}.",
-      "matchSpecies": "Match species"
+      "matchSpecies": "Match species",
+      "titleGeneric": "Do you already have photos?"
+    },
+    "modes": {
+      "title": "What do you photograph?",
+      "description": "Pick everything that applies. You can change this any time in Settings.",
+      "wildlife": "Birds and other animals, by species",
+      "general": "Everything else, by date and folder",
+      "saveFailed": "Couldn't save your choice"
+    },
+    "filing": {
+      "title": "Where your photos will go",
+      "description": "New photos are filed like this by default. Nothing moves until you import.",
+      "change": "Change",
+      "finish": "Open my library"
     }
   },
   "speciesLists": {

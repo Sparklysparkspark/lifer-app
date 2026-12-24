@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { SPECIES_DOWNLOADS_PATH } from "../lib/speciesDownloads";
-import type { FilingKind, LoadProgress, RegionSummary, TaxonClass } from "@lifer/shared";
+import type { FilingKind, LoadProgress, Mode, RegionSummary, TaxonClass } from "@lifer/shared";
 import { taxonDisplayLabel, TAXON_GROUPS, GROUPED_TAXON_CLASSES } from "@lifer/shared";
 import { api } from "../api/client";
 import { Logo } from "../components/Logo";
@@ -40,6 +40,9 @@ import { ReadMyFolders } from "../components/FilingSummary";
 import { startSetupImport } from "../lib/setupImport";
 import { chooseFolder } from "../lib/filingRules";
 import WhereFilesGo from "./settings/WhereFilesGo";
+import { appBuild } from "../lib/appBuild";
+import FilingStep from "./onboarding/FilingStep";
+import ModesStep, { FIRST_RUN_MODES } from "./onboarding/ModesStep";
 
 // Pre-selected animal groups: what most people photograph. Anything else is one click away.
 
@@ -99,14 +102,17 @@ function toggled<T>(set: Set<T>, value: T): Set<T> {
   return next;
 }
 
+// Beaver's first run wraps the Wildlife steps: it supplies what comes before and after them.
+type BeaverSteps = { offset: number; total: number; resume: boolean; onBack: () => void; onFinish: () => void };
+
 // Shown once, after the library is chosen (desktop) or the account is created (server). Three
 // steps, each with a way back: where you photograph, which animals, and what to do first. The
 // map and species recognition download by themselves meanwhile, with nothing to show.
-export default function OnboardingPage() {
+function SetupFlow({ beaver }: { beaver?: BeaverSteps }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const desktop = useDeploymentMode() === "desktop";
-  const [step, setStep] = useState<Step>("regions");
+  const [step, setStep] = useState<Step>(beaver?.resume ? "done" : "regions");
   const [backError, setBackError] = useState<string | null>(null);
   const [browseOpen, setBrowseOpen] = useState(false);
   // An earlier Lifer install's library in this folder: its countries and groups, offered back.
@@ -160,7 +166,7 @@ export default function OnboardingPage() {
     Promise.all([api.get("/offline-packs/index"), api.get("/offline-packs/download/status")])
       .then(([index, download]) => {
         const hasRegions = index.packs.some((p) => p.type === "region" && p.downloaded);
-        if (!cancelled && (hasRegions || download.running)) navigate("/", { replace: true });
+        if (!cancelled && !beaver?.resume && (hasRegions || download.running)) navigate("/", { replace: true });
       })
       .catch(ignore("Couldn't check for downloaded regions"));
     api
@@ -172,6 +178,7 @@ export default function OnboardingPage() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, at mount
   }, [navigate]);
 
   // A new server loads its catalog in the background after starting (minutes on a NAS), so this
@@ -296,7 +303,13 @@ export default function OnboardingPage() {
   // A new collection opens on a country just downloaded: "All species" is empty until photos come in.
   const firstCountry = firstCountryId ? `/?region=${firstCountryId}` : "/";
   const back =
-    step === "groups" ? () => setStep("regions") : step === "regions" && desktop && tauriInvoke() ? backToSetup : null;
+    step === "groups"
+      ? () => setStep("regions")
+      : step === "regions" && beaver
+        ? beaver.onBack
+        : step === "regions" && desktop && tauriInvoke()
+          ? backToSetup
+          : null;
 
   return (
     <div className="page-top flex min-h-screen flex-col bg-canvas px-page pb-16">
@@ -310,7 +323,7 @@ export default function OnboardingPage() {
             <Logo variant="wordmark" className="h-7 w-auto" />
           )}
           <span className="text-callout text-muted">
-            {t("onboarding.stepOf", { step: STEP_NUMBER[step], total: 3 })}
+            {t("onboarding.stepOf", { step: (beaver?.offset ?? 0) + STEP_NUMBER[step], total: beaver?.total ?? 3 })}
           </span>
         </div>
         <FormMessage error={backError} />
@@ -652,20 +665,30 @@ export default function OnboardingPage() {
               </div>
             )}
             {/* A library being brought back already says where its photos are. */}
-            {!existing?.found && <YourPhotos lightroom={desktop} />}
-            <div className="flex flex-wrap items-center gap-3">
-              <Button size="lg" onClick={() => navigate(firstCountry, { replace: true })}>
-                {t("onboarding.done.collection")}
-              </Button>
-              <Button size="lg" variant="secondary" onClick={() => navigate("/import", { replace: true })}>
-                {existing?.found ? t("onboarding.done.importMore") : t("onboarding.done.import")}
-              </Button>
-            </div>
-            <div className="-ml-3 flex flex-wrap gap-1">
-              <Button variant="ghost" onClick={() => navigate(firstCountry, { replace: true, state: TOUR_STATE })}>
-                {t("tour.start")}
-              </Button>
-            </div>
+            {!existing?.found && <YourPhotos lightroom={desktop} generic={!!beaver} />}
+            {beaver ? (
+              <div className="flex justify-end">
+                <Button size="lg" onClick={beaver.onFinish}>
+                  {t("onboarding.continue")}
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button size="lg" onClick={() => navigate(firstCountry, { replace: true })}>
+                    {t("onboarding.done.collection")}
+                  </Button>
+                  <Button size="lg" variant="secondary" onClick={() => navigate("/import", { replace: true })}>
+                    {existing?.found ? t("onboarding.done.importMore") : t("onboarding.done.import")}
+                  </Button>
+                </div>
+                <div className="-ml-3 flex flex-wrap gap-1">
+                  <Button variant="ghost" onClick={() => navigate(firstCountry, { replace: true, state: TOUR_STATE })}>
+                    {t("tour.start")}
+                  </Button>
+                </div>
+              </>
+            )}
             <p className="text-callout text-muted">
               <Trans
                 i18nKey="onboarding.done.downloadMore"
@@ -685,7 +708,7 @@ const FRESH_KINDS: FilingKind[] = ["edit", "raw"];
 /** "Do you already have wildlife photos?", answered while the species lists download: Lifer reads
  *  how the user already files them and keeps it, or they pick a layout. Skippable: the next steps
  *  sit below it either way. */
-function YourPhotos({ lightroom }: { lightroom: boolean }) {
+function YourPhotos({ lightroom, generic = false }: { lightroom: boolean; generic?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [step, setStep] = useState<PhotosStep>("ask");
@@ -703,7 +726,9 @@ function YourPhotos({ lightroom }: { lightroom: boolean }) {
       ? t("onboarding.photos.freshTitle")
       : step === "kept" || step === "adjust"
         ? t("filing.title")
-        : t("onboarding.photos.title");
+        : generic
+          ? t("onboarding.photos.titleGeneric")
+          : t("onboarding.photos.title");
   return (
     <section aria-labelledby="your-photos-title" className="space-y-3">
       <h2 id="your-photos-title" className="text-title-3 font-semibold text-ink">
@@ -766,5 +791,123 @@ function YourPhotos({ lightroom }: { lightroom: boolean }) {
         </>
       )}
     </section>
+  );
+}
+
+type Stage = "modes" | "setup" | "photos" | "filing";
+
+/** Lifer's first run is the Wildlife setup alone. Beaver asks what you photograph first, then
+ *  sets up only what the answer needs. */
+export default function OnboardingPage() {
+  return appBuild() === "beaver" ? <BeaverFirstRun /> : <SetupFlow />;
+}
+
+function BeaverFirstRun() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const desktop = useDeploymentMode() === "desktop";
+  const { settings, setLocal } = useSettings();
+  const [stage, setStep] = useState<Stage | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<Mode>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resume, setResume] = useState(false);
+
+  // Decided once from the account: someone who already answered carries on from there.
+  if (stage === null && settings) {
+    if (settings.modesChosen) {
+      setPicked(new Set(settings.modes));
+      setStep(settings.modes.includes("wildlife") ? "setup" : "photos");
+    } else setStep("modes");
+  }
+  if (!stage) return <Spinner />;
+
+  const modes = FIRST_RUN_MODES.filter((m) => picked.has(m));
+  const wildlife = picked.has("wildlife");
+  const total = wildlife ? 5 : 3;
+
+  async function saveModes() {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.put("/settings/modes", { modes });
+      setLocal({ modes: res.modes, modesChosen: true });
+      setResume(false);
+      setStep(wildlife ? "setup" : "photos");
+    } catch (err) {
+      setError(errorMessage(err, t("onboarding.modes.saveFailed")));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (stage === "setup")
+    return (
+      <SetupFlow
+        beaver={{
+          offset: 1,
+          total,
+          resume,
+          onBack: () => setStep("modes"),
+          onFinish: () => setStep("filing"),
+        }}
+      />
+    );
+
+  const back =
+    stage === "photos"
+      ? () => setStep("modes")
+      : stage === "filing"
+        ? () => {
+            setResume(true);
+            setStep(wildlife ? "setup" : "photos");
+          }
+        : null;
+  const number = stage === "modes" ? 1 : stage === "photos" ? 2 : total;
+
+  return (
+    <div className="page-top flex min-h-screen flex-col bg-canvas px-page pb-16">
+      <div className="mx-auto w-full max-w-4xl">
+        <div className="flex min-h-10 items-center justify-between py-2">
+          {back ? (
+            <Button variant="ghost" onClick={back} className="-ml-3">
+              <span aria-hidden="true">‹</span> {t("onboarding.back")}
+            </Button>
+          ) : (
+            <Logo variant="wordmark" className="h-7 w-auto" />
+          )}
+          <span className="text-callout text-muted">{t("onboarding.stepOf", { step: number, total })}</span>
+        </div>
+        {stage === "modes" && (
+          <ModesStep
+            picked={picked}
+            onToggle={(m) => setPicked((prev) => toggled(prev as Set<Mode>, m))}
+            onContinue={() => void saveModes()}
+            saving={saving}
+            error={error}
+          />
+        )}
+        {stage === "photos" && (
+          <section className="mt-8 space-y-section" aria-labelledby="onboarding-title">
+            <h1 id="onboarding-title" className="text-large-title font-bold text-ink">
+              {t("onboarding.done.title")}
+            </h1>
+            <YourPhotos lightroom={desktop} generic />
+            <div className="flex justify-end">
+              <Button size="lg" onClick={() => setStep("filing")}>
+                {t("onboarding.continue")}
+              </Button>
+            </div>
+          </section>
+        )}
+        {stage === "filing" && (
+          <FilingStep
+            modes={modes}
+            onChange={() => navigate("/settings/library", { replace: true })}
+            onFinish={() => navigate("/", { replace: true })}
+          />
+        )}
+      </div>
+    </div>
   );
 }

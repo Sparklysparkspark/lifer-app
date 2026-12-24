@@ -79,8 +79,10 @@ export default function LoginPage() {
       if (needsSetup) {
         setJustRegistered(true);
         await register(email, password);
-        // A new account starts with the build's default modes; onboarding is Wildlife's.
-        navigate(defaultModesFor(appBuild()).includes("wildlife") ? "/onboarding" : "/", { replace: true });
+        // A new account starts with the build's default modes; onboarding is Wildlife's, and Beaver's asks the modes question.
+        navigate(appBuild() === "beaver" || defaultModesFor(appBuild()).includes("wildlife") ? "/onboarding" : "/", {
+          replace: true,
+        });
       } else {
         await login(email, password);
       }
