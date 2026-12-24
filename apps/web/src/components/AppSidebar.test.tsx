@@ -24,3 +24,9 @@ it("a suggested app keeps its short label and names the app in its description",
   const description = document.getElementById(link.getAttribute("aria-describedby") ?? "");
   expect(description?.textContent).toBe("Sort with Example");
 });
+
+it("gives every sidebar icon its own shape", async () => {
+  const { ICONS } = await import("./AppSidebar");
+  const paths = Object.values(ICONS);
+  expect(new Set(paths).size).toBe(paths.length);
+});
