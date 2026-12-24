@@ -13,7 +13,7 @@ import { requireAuth } from "../auth/session.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { generateAudioDerivatives, generateVideoDerivatives } from "@lifer/core/uploads/image.js";
 import { captureTimeFromTags, extractExif, readExifTags, type CaptureTime, type ExtractedExif } from "./exif.js";
-import { filingFolder, filingTarget } from "./managedFolders.js";
+import { filingFolder, filingTarget, tripFolderSql } from "./managedFolders.js";
 import { filingSubjectOf, uploadSubject } from "./photo.js";
 import { insertCapture, insertOriginal } from "./captureRows.js";
 import { resolveChosenVolumeDestination } from "../storageVolumes/resolve.js";
@@ -217,9 +217,9 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
         let tripBaseDir: string | null = null;
         let tripId: string | null = null;
         if (fields.tripId) {
-          const tripRes = await pool.query<{ id: string; destination_folder: string }>(
-            `SELECT id, destination_folder FROM trips WHERE id = $1 AND user_id = $2`,
-            [fields.tripId, request.user!.id],
+          const tripRes = await pool.query<{ id: string; destination_folder: string | null }>(
+            `SELECT id, ${tripFolderSql("trips", "$3::text")} AS destination_folder FROM trips WHERE id = $1 AND user_id = $2`,
+            [fields.tripId, request.user!.id, domain],
           );
           if (tripRes.rows.length === 0) return reply.code(400).send({ error: "Unknown trip" });
           tripBaseDir = tripRes.rows[0].destination_folder;

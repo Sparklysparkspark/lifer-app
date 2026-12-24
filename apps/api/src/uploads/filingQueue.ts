@@ -51,6 +51,7 @@ import {
   subfolderFor,
   subjectOf,
   substituteDrive,
+  tripFolderSql,
 } from "./managedFolders.js";
 import type { PendingTransfer } from "./managedFolders.js";
 import { existingSidecars, findOnDisk, moveSidecars, sidecarFor, unsharedSidecars } from "./sidecarNames.js";
@@ -150,7 +151,7 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     camera_model: string | null;
   }>(
     `SELECT o.ref, o.managed, o.kind, o.volume_id, o.volume_relative_path, COALESCE(c.species_id, o.species_id) AS species_id,
-            c.taken_at, c.location_label, c.region_id, c.trip_id, t.destination_folder AS trip_destination,
+            c.taken_at, c.location_label, c.region_id, c.trip_id, ${tripFolderSql("t", "c.domain")} AS trip_destination,
             c.domain, c.camera_model
        FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id LEFT JOIN trips t ON t.id = c.trip_id
       WHERE o.id = $1`,

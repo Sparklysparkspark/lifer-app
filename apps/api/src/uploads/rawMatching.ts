@@ -6,6 +6,7 @@ import { pool } from "@lifer/core/db.js";
 import type { Mode } from "@lifer/shared";
 import { readPreservedFileName, type CaptureTime, type ExifFingerprint, type ExtractedExif } from "./exif.js";
 import { sanitizeUploadName } from "./common.js";
+import { tripFolderSql } from "./managedFolders.js";
 
 export type RawCaptureMatch = {
   /** The capture's id. Its species is species_id, null outside Wildlife. */
@@ -36,7 +37,7 @@ async function findRawFilenameMatch(
   // The stem comparison runs in the query (directory, extension and any "-2" suffix stripped from
   // the stored ref), so only an actual match comes back.
   const candidates = await pool.query<RawCaptureMatch & { taken_at: Date | null }>(
-    `SELECT c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class, c.taken_at, t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id
+    `SELECT c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class, c.taken_at, ${tripFolderSql("t", "c.domain")} AS trip_folder, c.location_label, c.region_id, c.trip_id
      FROM library_captures c
      LEFT JOIN species s ON s.id = c.species_id
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
@@ -68,7 +69,7 @@ async function findRawPreservedNameMatch(
   if (!rawStem || times.length === 0) return null;
   const candidates = await pool.query<RawCaptureMatch & { ref: string }>(
     `SELECT DISTINCT ON (c.id) c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class,
-            t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id, o.ref
+            ${tripFolderSql("t", "c.domain")} AS trip_folder, c.location_label, c.region_id, c.trip_id, o.ref
      FROM library_captures c
      LEFT JOIN species s ON s.id = c.species_id
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg' AND o.managed = true
@@ -95,7 +96,7 @@ async function findRawFingerprintMatches(
   value: string,
 ) {
   return pool.query<RawCaptureMatch>(
-    `SELECT c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class, t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id
+    `SELECT c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class, ${tripFolderSql("t", "c.domain")} AS trip_folder, c.location_label, c.region_id, c.trip_id
      FROM library_captures c LEFT JOIN species s ON s.id = c.species_id
      LEFT JOIN trips t ON t.id = c.trip_id
      WHERE c.user_id = $1 AND c.${column} = $2

@@ -73,6 +73,9 @@ export const TRIP_FIELDS: Field[] = [
   field("external_folder", "externalFolder", "boolean", {
     write: "COALESCE({}::boolean, (SELECT external_folder FROM trips WHERE id = $2::uuid), false)",
   }),
+  field("follows_layout", "followsLayout", "boolean", {
+    write: "COALESCE({}::boolean, (SELECT follows_layout FROM trips WHERE id = $2::uuid), false)",
+  }),
 ];
 
 export const SPOT_FIELDS: Field[] = [
@@ -122,6 +125,8 @@ const tripProps = {
   kind: Type.Optional(Type.Union([Type.Literal("trip"), Type.Literal("event")])),
   /** A folder the user already kept, matched as a trip: never written into. */
   externalFolder: Type.Optional(Type.Boolean()),
+  /** Its photos outside Wildlife file by the layout's branches, not into its folder. */
+  followsLayout: Type.Optional(Type.Boolean()),
 };
 
 export const AlbumChangeSchema = Type.Object({ ...albumProps, updatedAt: Stamp });

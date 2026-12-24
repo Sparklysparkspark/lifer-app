@@ -69,6 +69,7 @@ import {
   filingTarget,
   moveManagedOriginalToSpeciesFolder,
   refileCapture,
+  tripFolderSql,
   type FilingSubject,
   type PendingTransfer,
   type Subfolder,
@@ -368,9 +369,9 @@ export async function importPhoto(
   let tripBaseDir: string | null = null;
   let tripId: string | null = null;
   if (mode === "store" && fields.tripId) {
-    const tripRes = await pool.query<{ id: string; destination_folder: string }>(
-      `SELECT id, destination_folder FROM trips WHERE id = $1 AND user_id = $2`,
-      [fields.tripId, userId],
+    const tripRes = await pool.query<{ id: string; destination_folder: string | null }>(
+      `SELECT id, ${tripFolderSql("trips", "$3::text")} AS destination_folder FROM trips WHERE id = $1 AND user_id = $2`,
+      [fields.tripId, userId, domain],
     );
     if (tripRes.rows.length === 0) {
       return result(400, { error: "Unknown trip" });
@@ -479,9 +480,9 @@ export async function importPhoto(
     // A head outside Wildlife has no species: the LEFT JOIN still gives its trip folder.
     const joined = await pool.query<SpeciesRow & { trip_folder: string | null }>(
       `SELECT s.id, s.common_name, s.scientific_name, s.taxon_class, s.family,
-              (SELECT destination_folder FROM trips WHERE id = $2) AS trip_folder
+              (SELECT ${tripFolderSql("trips", "$3::text")} FROM trips WHERE id = $2) AS trip_folder
        FROM (SELECT 1) one LEFT JOIN species s ON s.id = $1`,
-      [versionOf.speciesId, versionOf.tripId],
+      [versionOf.speciesId, versionOf.tripId, domain],
     );
     const { trip_folder, ...species } = joined.rows[0];
     target.species = species.id ? species : null;

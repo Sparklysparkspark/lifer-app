@@ -23,6 +23,7 @@ import { BEST_PHOTO_ORDER, rawPreviewOf } from "../lib/bestPhotoOrder.js";
 import { sensitiveForKey } from "../companion/privacy.js";
 import { capturesFor, viewModes } from "../lib/modes.js";
 import { refileCaptures } from "../uploads/reorganizeOriginals.js";
+import { getUserFileSettings } from "../lib/userFileSettings.js";
 
 // The shared pick order under this file's `cc` alias.
 const BEST_PHOTO_ORDER_CC = BEST_PHOTO_ORDER.replaceAll("c.", "cc.");
@@ -149,11 +150,27 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if (!folder) await mkdir(path.join(ORIGINALS_DIR, "Trips"), { recursive: true });
       const prepared = await prepareDestinationFolder(folder ?? path.join(ORIGINALS_DIR, "Trips", folderName));
       if ("error" in prepared) return reply.code(400).send({ error: prepared.error });
+      // Under a General layout with event or trip branches, its General photos follow them, so an
+      // event lands in Events and a kind switch refiles; a folder the user picked still wins.
+      const general = await getUserFileSettings(userId, "general");
+      const followsLayout =
+        !folder &&
+        Object.values(general.rules).some((r) => r?.branches?.some((b) => b.when === "event" || b.when === "trip"));
       try {
         const res = await pool.query<{ id: string }>(
-          `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id, kind)
-           VALUES ($1, $2, $3, $3, $4, $5, $6, $7) RETURNING id`,
-          [userId, name, prepared.path, startDate, endDate ?? null, regionId ?? null, request.body.kind ?? "trip"],
+          `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id, kind,
+                              follows_layout)
+           VALUES ($1, $2, $3, $3, $4, $5, $6, $7, $8) RETURNING id`,
+          [
+            userId,
+            name,
+            prepared.path,
+            startDate,
+            endDate ?? null,
+            regionId ?? null,
+            request.body.kind ?? "trip",
+            followsLayout,
+          ],
         );
         return reply.code(201).send({ id: res.rows[0].id, folder: prepared.path });
       } catch (err) {

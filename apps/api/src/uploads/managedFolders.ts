@@ -310,6 +310,11 @@ function ruleRoots(settings: UserFileSettings, volumeId: string | null, mountPat
     .map((r) => (mountPath ? path.join(mountPath, r.folder!) : r.folder!));
 }
 
+/** SQL for the folder trip `t` files a photo of mode `domain` into: none outside Wildlife on a trip
+ *  that follows the layout, so its branches place it. */
+export const tripFolderSql = (t: string, domain: string) =>
+  `CASE WHEN ${t}.follows_layout AND ${domain} <> 'wildlife' THEN NULL ELSE ${t}.destination_folder END`;
+
 export interface ManagedOriginalRow {
   ref: string;
   volume_id: string | null;
@@ -714,7 +719,7 @@ export async function refileCapture(userId: string, captureId: string): Promise<
     ManagedOriginalRow & { id: string; kind: string; domain: Mode; has_raw: boolean; camera_original: boolean | null }
   >(
     `SELECT o.id, o.ref, o.kind, o.volume_id, o.volume_relative_path, o.camera_original, c.domain,
-            t.destination_folder AS trip_destination,
+            ${tripFolderSql("t", "c.domain")} AS trip_destination,
             EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw
        FROM originals o
        JOIN captures_all c ON c.id = o.capture_id
@@ -770,7 +775,7 @@ export async function filingFolderForCapture(captureId: string, kind: FilingKind
       trip_destination: string | null;
     }>(
       `SELECT c.user_id, c.domain, c.species_id, c.taken_at, c.location_label, c.region_id, c.trip_id, c.camera_model,
-              t.destination_folder AS trip_destination
+              ${tripFolderSql("t", "c.domain")} AS trip_destination
          FROM captures_all c LEFT JOIN trips t ON t.id = c.trip_id WHERE c.id = $1`,
       [captureId],
     )

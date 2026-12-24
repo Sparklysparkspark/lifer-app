@@ -27,6 +27,7 @@ import {
   planReorganize,
   reorganizeKind,
   rootOf,
+  tripFolderSql,
   type FileRoot,
   type FilingSubject,
   type ManagedFileLocation,
@@ -175,7 +176,7 @@ export async function runReorganize(
             EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw,
             COALESCE(c.species_id, o.species_id) AS species_id,
             COALESCE(s1.scientific_name, s2.scientific_name) AS scientific_name,
-            c.taken_at, c.location_label, c.region_id, c.trip_id, t.destination_folder AS trip_destination,
+            c.taken_at, c.location_label, c.region_id, c.trip_id, ${tripFolderSql("t", "c.domain")} AS trip_destination,
             COALESCE(c.domain, 'wildlife') AS domain, c.camera_model
      FROM originals o
      LEFT JOIN captures_all c ON c.id = o.capture_id AND c.deleted_at IS NULL
@@ -483,7 +484,7 @@ export async function reorganizePreview(userId: string, mode?: Mode): Promise<Re
     }>(
       `SELECT o.id, o.kind, o.ref, o.volume_id, o.volume_relative_path, o.camera_original,
               EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw,
-              t.destination_folder AS trip_destination, COALESCE(c.domain, 'wildlife') AS domain
+              ${tripFolderSql("t", "c.domain")} AS trip_destination, COALESCE(c.domain, 'wildlife') AS domain
          FROM originals o
          LEFT JOIN captures_all c ON c.id = o.capture_id AND c.deleted_at IS NULL
          LEFT JOIN trips t ON t.id = c.trip_id
