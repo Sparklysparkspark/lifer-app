@@ -6268,7 +6268,7 @@
       "makeTripsHint": "{count, plural, =0 {No named folders to make.} one {1 folder becomes a trip or event.} other {# folders become trips and events.}}",
       "import": "Add the photos in this folder to Lifer where they are",
       "importHint": "Nothing is moved or renamed.",
-      "neverWritten": "Folders you already have are never written into. Lifer only reads their names. Trips and events made from them keep their photos where they are, and new photos go in new folders.",
+      "neverWritten": "New photos are filed into these folders. Lifer never moves, renames or changes anything already in them, and adds no files of its own.",
       "confirm": "Use this layout",
       "applyFailed": "Couldn't save this layout",
       "saved": "Layout saved.",

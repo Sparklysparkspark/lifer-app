@@ -89,7 +89,7 @@ Words outside braces are kept as typed, so `{year} Miscellaneous` gives `2026 Mi
 
 **Match a folder you already keep.** Choose **Match a folder** and pick the folder that holds your photos. Lifer reads folder names only (never files), proposes a layout for each top folder it finds (events, trips or by date), and shows examples. Nothing changes until you confirm, and you can also:
 
-- turn the named folders it found into trips and events, so those photos group together; Lifer never writes into them, and
+- turn the named folders it found into trips and events, so those photos group together. New photos are filed into them, and Lifer never moves, renames or changes what is already there, and
 - add the photos in that folder where they are.
 
 Each part has its own **Undo**. Folders that don't fit the pattern, such as an `Archive` or your own subfolders inside a trip, are left alone and listed.

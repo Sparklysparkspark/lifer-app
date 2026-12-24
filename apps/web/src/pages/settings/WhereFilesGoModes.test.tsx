@@ -147,7 +147,7 @@ describe("Where files go with modes", () => {
     expect(within(panel).getAllByRole("region")).toHaveLength(3);
     expect(within(panel).getAllByText(/44 of 45 folders fit/)).toHaveLength(3);
     await waitFor(() => expect(within(panel).getByText(/A photo on a trip/)).toBeTruthy());
-    expect(within(panel).getByText(/never written into/)).toBeTruthy();
+    expect(within(panel).getByText(/never moves, renames or changes anything already in them/)).toBeTruthy();
 
     fireEvent.change(within(panel).getByLabelText("What Family Trips holds"), { target: { value: "leave" } });
     await waitFor(() => expect(within(panel).queryByText(/A photo on a trip/)).toBeNull());
