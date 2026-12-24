@@ -36,8 +36,8 @@ describe.skipIf(!url)("location undo history", () => {
     ).rows[0];
 
   async function jobDone(user = USER) {
-    // A cold test database can take ~20s for the 6,000-photo job; warm it is ~1s.
-    for (let i = 0; i < 1600; i++) {
+    // The 6,000-photo job takes ~1s locally and ~4s on CI, but a stalled CI runner has needed over 40s.
+    for (let i = 0; i < 4000; i++) {
       const status = (await call("GET", "/captures/location/status", undefined, user)).json();
       if (!status.running && status.finishedAt) return status;
       await new Promise((r) => setTimeout(r, 25));
@@ -160,5 +160,5 @@ describe.skipIf(!url)("location undo history", () => {
       ids,
     ]);
     expect(left.rows[0].n).toBe(0);
-  }, 60_000);
+  }, 150_000);
 });

@@ -10,7 +10,7 @@ import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000108";
@@ -100,7 +100,17 @@ describe.skipIf(!url)("uploads", () => {
 
     // A new library: the chosen folder is the library itself, no "Lifer Photos" level.
     const folder = path.join(dataDir, "Birds", "Test Woodpecker", "Adjusted");
-    expect(readdirSync(folder).sort()).toEqual(["IMG_0001-2.jpg", "IMG_0001-3.jpg", "IMG_0001-4.jpg", "IMG_0001.jpg"]);
+    // Waits out exiftool's temporary copy from the camera name written after the reply.
+    await vi.waitFor(
+      () =>
+        expect(readdirSync(folder).sort()).toEqual([
+          "IMG_0001-2.jpg",
+          "IMG_0001-3.jpg",
+          "IMG_0001-4.jpg",
+          "IMG_0001.jpg",
+        ]),
+      { timeout: 10_000 },
+    );
 
     const rows = await db.query(`SELECT count(*)::int AS n FROM captures WHERE user_id = $1 AND species_id = $2`, [
       USER,
