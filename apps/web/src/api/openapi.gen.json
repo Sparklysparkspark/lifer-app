@@ -1189,6 +1189,7 @@
                           "cullVerdict",
                           "cullLabel",
                           "hidden",
+                          "domain",
                           "lifeStage",
                           "sex",
                           "plumage",
@@ -1280,6 +1281,10 @@
                           "hidden": {
                             "type": "boolean",
                             "description": "Imported hidden because a culling app rejected it"
+                          },
+                          "domain": {
+                            "enum": ["wildlife", "vehicles", "general", "sports"],
+                            "description": "The photo's mode"
                           },
                           "lifeStage": {
                             "anyOf": [
@@ -2230,6 +2235,7 @@
                           "cullVerdict",
                           "cullLabel",
                           "hidden",
+                          "domain",
                           "lifeStage",
                           "sex",
                           "plumage",
@@ -2321,6 +2327,10 @@
                           "hidden": {
                             "type": "boolean",
                             "description": "Imported hidden because a culling app rejected it"
+                          },
+                          "domain": {
+                            "enum": ["wildlife", "vehicles", "general", "sports"],
+                            "description": "The photo's mode"
                           },
                           "lifeStage": {
                             "anyOf": [
@@ -5573,6 +5583,7 @@
                                 "cullVerdict",
                                 "cullLabel",
                                 "hidden",
+                                "domain",
                                 "lifeStage",
                                 "sex",
                                 "plumage",
@@ -5691,6 +5702,10 @@
                                 "hidden": {
                                   "type": "boolean",
                                   "description": "Imported hidden because a culling app rejected it"
+                                },
+                                "domain": {
+                                  "enum": ["wildlife", "vehicles", "general", "sports"],
+                                  "description": "The photo's mode"
                                 },
                                 "lifeStage": {
                                   "anyOf": [
@@ -9677,6 +9692,7 @@
                           "cullVerdict",
                           "cullLabel",
                           "hidden",
+                          "domain",
                           "lifeStage",
                           "sex",
                           "plumage",
@@ -9768,6 +9784,10 @@
                           "hidden": {
                             "type": "boolean",
                             "description": "Imported hidden because a culling app rejected it"
+                          },
+                          "domain": {
+                            "enum": ["wildlife", "vehicles", "general", "sports"],
+                            "description": "The photo's mode"
                           },
                           "lifeStage": {
                             "anyOf": [
@@ -12665,6 +12685,7 @@
                           "cullVerdict",
                           "cullLabel",
                           "hidden",
+                          "domain",
                           "lifeStage",
                           "sex",
                           "plumage",
@@ -12756,6 +12777,10 @@
                           "hidden": {
                             "type": "boolean",
                             "description": "Imported hidden because a culling app rejected it"
+                          },
+                          "domain": {
+                            "enum": ["wildlife", "vehicles", "general", "sports"],
+                            "description": "The photo's mode"
                           },
                           "lifeStage": {
                             "anyOf": [
@@ -15652,6 +15677,7 @@
                           "cullVerdict",
                           "cullLabel",
                           "hidden",
+                          "domain",
                           "lifeStage",
                           "sex",
                           "plumage",
@@ -15743,6 +15769,10 @@
                           "hidden": {
                             "type": "boolean",
                             "description": "Imported hidden because a culling app rejected it"
+                          },
+                          "domain": {
+                            "enum": ["wildlife", "vehicles", "general", "sports"],
+                            "description": "The photo's mode"
                           },
                           "lifeStage": {
                             "anyOf": [
@@ -50526,6 +50556,110 @@
         }
       }
     },
+    "/sync/modes": {
+      "get": {
+        "summary": "GET /sync/modes",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["modes", "changedAt"],
+                  "properties": {
+                    "modes": {
+                      "type": "array",
+                      "items": { "type": "string", "maxLength": 50 },
+                      "minItems": 1,
+                      "maxItems": 20
+                    },
+                    "changedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "put": {
+        "summary": "PUT /sync/modes",
+        "tags": ["sync"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "sync",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["modes", "changedAt"],
+                "properties": {
+                  "modes": {
+                    "type": "array",
+                    "items": { "type": "string", "maxLength": 50 },
+                    "minItems": 1,
+                    "maxItems": 20
+                  },
+                  "changedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["modes", "changedAt"],
+                  "properties": {
+                    "modes": {
+                      "type": "array",
+                      "items": { "type": "string", "maxLength": 50 },
+                      "minItems": 1,
+                      "maxItems": 20
+                    },
+                    "changedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the sync scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/sync/packs/pull": {
       "post": {
         "summary": "POST /sync/packs/pull",
@@ -53069,6 +53203,7 @@
                     "serverChanged",
                     "signInNeeded",
                     "waiting",
+                    "heldForModes",
                     "derivative",
                     "packs",
                     "mirror",
@@ -53099,6 +53234,10 @@
                         "albums": { "type": "integer", "description": "Albums with their photos, and deletions" },
                         "trips": { "type": "integer", "description": "Trips and deletions" }
                       }
+                    },
+                    "heldForModes": {
+                      "type": "integer",
+                      "description": "Photos outside Wildlife the last push held back: the server must be updated to take them"
                     },
                     "derivative": {
                       "anyOf": [
@@ -55411,6 +55550,7 @@
                           "width",
                           "height",
                           "captureId",
+                          "domain",
                           "speciesId",
                           "scientificName",
                           "commonName",
@@ -55444,6 +55584,10 @@
                           "width": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                           "height": { "anyOf": [{ "type": "integer" }, { "type": "null" }] },
                           "captureId": { "type": "string", "format": "uuid" },
+                          "domain": {
+                            "enum": ["wildlife", "vehicles", "general", "sports"],
+                            "description": "The photo's mode"
+                          },
                           "speciesId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
                           "scientificName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                           "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },

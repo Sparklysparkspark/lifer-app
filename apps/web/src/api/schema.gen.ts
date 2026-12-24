@@ -892,6 +892,11 @@ export interface paths {
                   ("red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray" | "black" | "white") | null;
                 /** @description Imported hidden because a culling app rejected it */
                 hidden: boolean;
+                /**
+                 * @description The photo's mode
+                 * @enum {unknown}
+                 */
+                domain: "wildlife" | "vehicles" | "general" | "sports";
                 lifeStage: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult") | null;
                 sex: ("male" | "female" | "unknown") | null;
                 plumage: string | null;
@@ -1739,6 +1744,11 @@ export interface paths {
                   ("red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray" | "black" | "white") | null;
                 /** @description Imported hidden because a culling app rejected it */
                 hidden: boolean;
+                /**
+                 * @description The photo's mode
+                 * @enum {unknown}
+                 */
+                domain: "wildlife" | "vehicles" | "general" | "sports";
                 lifeStage: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult") | null;
                 sex: ("male" | "female" | "unknown") | null;
                 plumage: string | null;
@@ -5537,6 +5547,11 @@ export interface paths {
                     ("red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray" | "black" | "white") | null;
                   /** @description Imported hidden because a culling app rejected it */
                   hidden: boolean;
+                  /**
+                   * @description The photo's mode
+                   * @enum {unknown}
+                   */
+                  domain: "wildlife" | "vehicles" | "general" | "sports";
                   lifeStage: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult") | null;
                   sex: ("male" | "female" | "unknown") | null;
                   plumage: string | null;
@@ -10269,6 +10284,11 @@ export interface paths {
                   ("red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray" | "black" | "white") | null;
                 /** @description Imported hidden because a culling app rejected it */
                 hidden: boolean;
+                /**
+                 * @description The photo's mode
+                 * @enum {unknown}
+                 */
+                domain: "wildlife" | "vehicles" | "general" | "sports";
                 lifeStage: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult") | null;
                 sex: ("male" | "female" | "unknown") | null;
                 plumage: string | null;
@@ -13361,6 +13381,11 @@ export interface paths {
                   ("red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray" | "black" | "white") | null;
                 /** @description Imported hidden because a culling app rejected it */
                 hidden: boolean;
+                /**
+                 * @description The photo's mode
+                 * @enum {unknown}
+                 */
+                domain: "wildlife" | "vehicles" | "general" | "sports";
                 lifeStage: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult") | null;
                 sex: ("male" | "female" | "unknown") | null;
                 plumage: string | null;
@@ -14860,6 +14885,11 @@ export interface paths {
                   ("red" | "orange" | "yellow" | "green" | "blue" | "purple" | "gray" | "black" | "white") | null;
                 /** @description Imported hidden because a culling app rejected it */
                 hidden: boolean;
+                /**
+                 * @description The photo's mode
+                 * @enum {unknown}
+                 */
+                domain: "wildlife" | "vehicles" | "general" | "sports";
                 lifeStage: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult") | null;
                 sex: ("male" | "female" | "unknown") | null;
                 plumage: string | null;
@@ -51270,6 +51300,129 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/sync/modes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sync/modes */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              modes: string[];
+              changedAt: string | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    /** PUT /sync/modes */
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            modes: string[];
+            changedAt: string | null;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              modes: string[];
+              changedAt: string | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the sync scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/sync/packs/pull": {
     parameters: {
       query?: never;
@@ -52868,6 +53021,8 @@ export interface paths {
                 /** @description Trips and deletions */
                 trips: number;
               };
+              /** @description Photos outside Wildlife the last push held back: the server must be updated to take them */
+              heldForModes: number;
               derivative: "thumb" | "medium";
               packs: {
                 running: boolean;
@@ -55507,6 +55662,11 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
+                /**
+                 * @description The photo's mode
+                 * @enum {unknown}
+                 */
+                domain: "wildlife" | "vehicles" | "general" | "sports";
                 speciesId: string | null;
                 scientificName: string | null;
                 commonName: string | null;
