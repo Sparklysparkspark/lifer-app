@@ -26,3 +26,13 @@ test("a missing platform is absent", () => {
   assert.equal(m.linuxDeb, undefined);
   assert.equal(m.linuxAppImage, undefined);
 });
+
+test("ignores Beaver's installers in the same release", () => {
+  const m = matchAssets(
+    ["Beaver-macos-arm64.zip", "Beaver_1.0.0_x64-setup.exe", "Lifer-macos-arm64.zip", "Lifer_1.0.0_x64-setup.exe"].map(
+      a,
+    ),
+  );
+  assert.equal(m.macArm?.name, "Lifer-macos-arm64.zip");
+  assert.equal(m.windows?.name, "Lifer_1.0.0_x64-setup.exe");
+});
