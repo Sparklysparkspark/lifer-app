@@ -248,7 +248,7 @@ async function exampleValues(
 ): Promise<{ values: TemplateValues; sample: boolean; captureId: string | null }> {
   const res = await pool.query<{ id: string; ref: string | null }>(
     `SELECT c.id, (SELECT o.ref FROM originals o WHERE o.capture_id = c.id AND o.kind <> 'raw' LIMIT 1) AS ref
-       FROM (SELECT * FROM captures WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50) c
+       FROM (SELECT * FROM library_captures WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50) c
       ORDER BY (c.location_label IS NOT NULL)::int + (c.region_id IS NOT NULL)::int + (c.trip_id IS NOT NULL)::int
              + (c.taken_at IS NOT NULL)::int + (c.camera_model IS NOT NULL)::int DESC, c.created_at DESC
       LIMIT 1`,
@@ -270,7 +270,7 @@ async function captureValues(
 ): Promise<TemplateValues | null> {
   const res = await pool.query<{ ref: string | null }>(
     `SELECT (SELECT o.ref FROM originals o WHERE o.capture_id = c.id AND o.kind <> 'raw' LIMIT 1) AS ref
-       FROM captures c WHERE c.id = $1 AND c.user_id = $2`,
+       FROM library_captures c WHERE c.id = $1 AND c.user_id = $2`,
     [captureId, userId],
   );
   if (res.rows.length === 0) return null;

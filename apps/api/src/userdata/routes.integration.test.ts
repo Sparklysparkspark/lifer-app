@@ -185,6 +185,20 @@ describe.skipIf(!url)("userdata endpoints (API key)", () => {
     expect((await get(`/api/userdata/v1/photos/${ownPhoto}/display`, NARROW)).statusCode).toBe(401);
   });
 
+  it("serves a photo outside Wildlife too", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', gen_random_uuid()::text) RETURNING id`,
+      [USER],
+    );
+    const p = await db.query<{ id: string }>(
+      `INSERT INTO photos (capture_id, display_path, thumb_path)
+       SELECT $1, display_path, display_path FROM photos WHERE id = $2 RETURNING id`,
+      [c.rows[0].id, ownPhoto],
+    );
+    expect((await get(`/api/userdata/v1/photos/${p.rows[0].id}/display`)).statusCode).toBe(200);
+    expect((await get(`/api/userdata/v1/photos/${p.rows[0].id}/thumb`, OTHER_TOKEN)).statusCode).toBe(404);
+  });
+
   it("leaks no catalog data", async () => {
     const res = await get(`/api/userdata/v1/species?limit=500`);
     const text = res.body;
