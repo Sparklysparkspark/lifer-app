@@ -356,12 +356,17 @@ describe.skipIf(!url)("lists from iNaturalist", () => {
   });
 
   it("removes a list, keeping species the user photographed, marked or added by hand", async () => {
-    const [sp10, sp11, sp12] = [await idOf(10), await idOf(11), await idOf(12)];
+    const [sp10, sp11, sp12, sp13] = [await idOf(10), await idOf(11), await idOf(12), await idOf(13)];
     await db.query(`INSERT INTO user_species (user_id, species_id, is_target) VALUES ($1, $2, true)`, [USER, sp10]);
     await db.query(`INSERT INTO captures_all (user_id, species_id, fingerprint) VALUES ($1, $2, 'zzlist-fp')`, [
       USER,
       sp11,
     ]);
+    // A photo moved out of Wildlife still holds its species row.
+    await db.query(
+      `INSERT INTO captures_all (user_id, wildlife_species_id, fingerprint, domain) VALUES ($1, $2, 'zzlist-kept', 'general')`,
+      [USER, sp13],
+    );
     const { addToRegionChecklist } = await import("../../regions/checklistAdditions.js");
     const { pool } = await import("@lifer/core/db.js");
     expect(await addToRegionChecklist(pool, USER, countryId, sp12)).toBe(false);
@@ -386,8 +391,9 @@ describe.skipIf(!url)("lists from iNaturalist", () => {
       `SELECT count(DISTINCT s.id)::int AS n FROM species s
          LEFT JOIN species_list_members m ON m.species_id = s.id
         WHERE s.scientific_name LIKE 'Zzlist %' AND s.is_other_taxa AND (m.list_id IS NOT NULL OR s.id = ANY($1))`,
-      [[sp10, sp11, sp12]],
+      [[sp10, sp11, sp12, sp13]],
     );
+    expect((await db.query(`SELECT 1 FROM species WHERE id = $1`, [sp13])).rowCount).toBe(1);
     expect(otherTaxa.rows[0].n).toBe(stillListed.rows[0].n);
     expect(otherTaxa.rows[0].n).toBeLessThan(N - 2);
     // The catalog species stay whatever happens to lists.
@@ -400,7 +406,7 @@ describe.skipIf(!url)("lists from iNaturalist", () => {
     ).toBe(2);
     const tomb = await db.query(`SELECT ref FROM sync_tombstones WHERE user_id = $1 AND kind = 'species_list'`, [USER]);
     expect(tomb.rows.map((r) => r.ref)).toContain(list.id);
-    await db.query(`DELETE FROM captures_all WHERE fingerprint = 'zzlist-fp'`);
+    await db.query(`DELETE FROM captures_all WHERE fingerprint IN ('zzlist-fp', 'zzlist-kept')`);
   });
 
   it("targets every species a list adds, page by page, and takes the targets back", async () => {

@@ -229,7 +229,8 @@ export async function deleteList(
   return { removedSpecies: outcome.removedSpecies, kept: outcome.kept };
 }
 
-// Other Taxa rows nobody uses: no list, checklist addition, mark, archive, tier override or photo.
+// Other Taxa rows nobody uses: no list, checklist addition, mark, archive, tier override or photo
+// (one kept by a photo out of Wildlife counts).
 async function dropUnreferencedSpecies(db: PoolClient, ids: string[]): Promise<{ ids: string[]; files: string[] }> {
   if (ids.length === 0) return { ids: [], files: [] };
   const free = await db.query<{ id: string }>(
@@ -242,6 +243,7 @@ async function dropUnreferencedSpecies(db: PoolClient, ids: string[]): Promise<{
         AND NOT EXISTS (SELECT 1 FROM user_archived_species ua WHERE ua.species_id = s.id)
         AND NOT EXISTS (SELECT 1 FROM user_tier_overrides o WHERE o.species_id = s.id)
         AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.species_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.wildlife_species_id = s.id)
         AND NOT EXISTS (SELECT 1 FROM capture_species cs WHERE cs.species_id = s.id)`,
     [ids],
   );

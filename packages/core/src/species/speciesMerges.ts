@@ -236,6 +236,11 @@ async function moveCaptures(client: PoolClient): Promise<Array<{ userId: string;
   await client.query(
     `UPDATE originals o SET species_id = p.new_id FROM pending_species_merges p WHERE o.species_id = p.old_id`,
   );
+  // A photo out of Wildlife keeps its species for when it comes back.
+  await client.query(
+    `UPDATE captures_all c SET wildlife_species_id = p.new_id
+     FROM pending_species_merges p WHERE c.wildlife_species_id = p.old_id`,
+  );
   if (await existingColumns(client, "capture_species")) {
     await client.query(`
       INSERT INTO capture_species (capture_id, species_id)

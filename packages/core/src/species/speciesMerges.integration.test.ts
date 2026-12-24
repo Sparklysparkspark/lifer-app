@@ -261,6 +261,19 @@ describe.skipIf(!url)("applySpeciesMerges, scenario by scenario", () => {
     });
   });
 
+  it("moves the species a photo out of Wildlife keeps to the survivor", async () => {
+    await scenario(async (c, merge) => {
+      await c.query(
+        `INSERT INTO captures_all (user_id, wildlife_species_id, fingerprint, domain) VALUES ($1, $2, 'fold-kept', 'general')`,
+        [U1, OLD_X],
+      );
+      await merge();
+      expect(await rows(c, `SELECT wildlife_species_id FROM captures_all WHERE fingerprint = 'fold-kept'`)).toEqual([
+        { wildlife_species_id: SURV },
+      ]);
+    });
+  });
+
   it("carries every user's archived, hidden, checklist-addition and tier marks, the survivor's own mark winning", async () => {
     await scenario(async (c, merge) => {
       await c.query(`INSERT INTO user_archived_species (user_id, species_id) VALUES ($1, $3), ($2, $3)`, [

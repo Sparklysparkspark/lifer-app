@@ -149,6 +149,10 @@ describe.skipIf(!url)("migrations 243 and 244: per-mode filing, trip kinds, kept
   });
 
   it("clears the kept species when that species is deleted", async () => {
+    const index = await db.query(`SELECT indexdef FROM pg_indexes WHERE tablename = 'captures_all'`);
+    expect(index.rows.map((r) => r.indexdef).join("\n")).toMatch(
+      /\(wildlife_species_id\) WHERE \(wildlife_species_id IS NOT NULL\)/,
+    );
     await db.query(`UPDATE captures_all SET wildlife_species_id = $1 WHERE id = $2`, [SPECIES, GENERAL]);
     await db.query(`DELETE FROM captures_all WHERE species_id = $1`, [SPECIES]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
