@@ -693,6 +693,11 @@ Sizes: **S** is days, **M** is one to three weeks, **L** is a month or more of f
 - Filing rules per mode, General's default layout, Move to another mode with files following.
 - Versions linking within a mode. Not-wildlife photos become General photos when General is on.
 - The Library page (timeline and folders) and core Stats.
+- Left over from MOD-1, needing General's filing rules or copy: pairing a RAW with a species-less photo (uploads
+  `rawMatching.ts`, `raw.ts`, `library/reimport.ts`), saving a frame from a General video (`videoFrame.ts`), the
+  gallery and album/trip photo grids moving to `library_captures` with their counts, a species-less photo in the
+  metadata template preview, and Review with Wildlife off (the set-aside folder list and the species-review empty
+  state wording).
 
 **MOD-3: The master app build (M).**
 
