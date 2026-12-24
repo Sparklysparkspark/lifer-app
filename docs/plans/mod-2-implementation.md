@@ -57,7 +57,7 @@ what files move.
 | 244    | `244_capture_wildlife_species.sql` | MOD2-01 |
 
 Main's latest is `242_analyze_capture_domain.sql`. The vehicles branch's renumbered migration (MOD-6) and Sports'
-`<n>_events.sql` take the next free numbers above 244 when they start.
+`<n>_sports_events.sql` take the next free numbers above 244 when they start.
 
 ## Folder layouts: presets, patterns and matching a folder you already keep
 
@@ -100,8 +100,8 @@ made and changeable on the trip page. "Christmas 2012" is a one-day trip of kind
 3. Otherwise: the other branch (by date).
 
 A rule without branches files every photo by one list of levels, as today. Sports' per-game events
-([Sports mode](./sports-mode.md), `events` table) sit inside a trip and are a different thing; when Sports arrives,
-its `{event}` token reads the Sports event first (owner decision 4).
+([Sports mode](./sports-mode.md)) are trips of kind `event` too, with a small `sports_events` table beside them, so
+`{event}` has one meaning in every mode (owner decision 4).
 
 ### The pattern language
 
@@ -719,7 +719,7 @@ Each moved statement gets one test: a test-inserted `general` capture appears (o
 | A General photo files into a Wildlife folder, or the other way round | One `filingFolder` by mode; per-mode tests for every import path; taxon levels refused outside Wildlife                          |
 | The matcher proposes a wrong layout and files land in odd places     | It only proposes; every branch, kind and pattern is shown with examples and misfits; below 70 percent it says it can't           |
 | The matcher touches the user's own folder                            | It reads names only; apply never writes in the folder; tests hash the fixture tree before and after; MOD2-22 checks the real one |
-| Trips of kind event and Sports' events are confused                  | One rule: a General event is a trip; a Sports event sits inside a trip, and `{event}` reads it first (decision 4)                |
+| Trips of kind event and Sports' events are confused                  | One rule: an event is a trip of kind `event` in every mode, Sports included (decision 4)                                         |
 | Moving modes loses files or species                                  | Copy, verify, record, remove through the filing queue; Undo restores rows and files; `wildlife_species_id` kept                  |
 | A version group split across modes                                   | Linking within one mode only; a group moves as one                                                                               |
 | General shows photos the user turned off                             | `capturesFor(viewModes)` on every shown MOD-2 statement; MOD-1's shown statements listed for MOD-3                               |
@@ -742,12 +742,7 @@ Each moved statement gets one test: a test-inserted `general` capture appears (o
    non-Wildlife mode is on, so Lifer stays exactly as it is. Beaver's All view will show every mode at once with the
    folder sidebar working there too, so the Folders panel and its API never assume one mode.
 
-### Still open
-
-4. **Where a General "event" lives.** Recommend a trip of kind `event` (migration 243), as this plan builds.
-   - For: events and trips are one list in Albums, one filing rule, and match folders like "Christmas 2012" with no
+4. **Where an event lives (settled 2026-12-24).** An event is a trip of kind `event` (migration 243), shared with
+   Sports: its per-game events are trips of kind `event` plus a small `sports_events` table.
+   - Events and trips are one list in Albums and one filing rule, and match folders like "Christmas 2012" with no
      new table; the owner's library treats both the same way.
-   - Against: Sports' accepted plan (its decision 1) has a separate `events` table it hoped General would reuse; two
-     meanings of "event" then exist, kept apart by the rule that a Sports event sits inside a trip.
-   - Alternative: build Sports' `events` table now and use it for General events too: one meaning, but a new synced
-     table, its pages and MOD-2 waiting on Sports' schema.

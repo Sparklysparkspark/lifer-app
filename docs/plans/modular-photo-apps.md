@@ -493,7 +493,8 @@ Lifer's database, and Preen works fully on its own (Preen culling spec, "Legal g
   already plans for people, landscape and general culling (Preen `docs/beyond-wildlife.md`). The words stay on the
   offer page.
 - **Handoff.** Preen sends keepers through the public import scope, as today. They land in whichever mode the
-  import decides, so Preen needs no knowledge of modes. Only user data crosses, never pack data.
+  import decides, so Preen needs no knowledge of modes. A culling app also sends facet tags (confirmed and suggested, each with a
+  source) through the import API (SPT2-05). Only user data crosses, never pack data, and no face data crosses apps.
 - **Look and keys.** Shared keymap and the same theme inside the window through the plugin host.
 - **Bring over keeps Preen working.** Preen's key lives in the database and the port stays 4310, so a paired Preen
   finds the master app after a bring-over. Needs checking against Preen's own connection code.

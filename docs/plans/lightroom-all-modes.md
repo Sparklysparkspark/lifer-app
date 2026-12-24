@@ -228,7 +228,7 @@ This is the two-way plan's stages 1 to 3, widened to every mode.
 - **Files:** `apps/api/src/integrations/lightroom/watch.ts` (new), `catalog.ts`, `plan.ts`, `apply.ts`.
 - **What changes:** watch the `.lrcat` modified time, wait for no lock or journal and a quiet minute (the busy
   check at `catalog.ts:83-84` exists), read in-scope rows touched since the last read, map keywords by the rules
-  above, apply with conflict rules and the mass-change guard.
+  above, read People and face regions as in SPT2-06, apply with conflict rules and the mass-change guard.
 - **Test:** catalogue fixtures (the existing ones in `catalog.integration.test.ts`) edited between reads: add,
   remove, rename, merge, two events on one photo, a restored-backup catalogue triggering the guard.
 
