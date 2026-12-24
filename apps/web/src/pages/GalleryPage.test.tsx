@@ -461,4 +461,15 @@ describe("GalleryPage with photos that have no species", () => {
     expect(within(viewer).queryByRole("link", { name: /^View species/ })).toBeNull();
     expect(viewer.textContent).not.toMatch(/undefined|null|Unknown species/);
   });
+
+  it("keeps the photos clear of the timeline strip at the right edge", async () => {
+    routeGets({
+      "/settings": () => ({ modes: ["general"], libraryRoots: [] }),
+      "/gallery": () => ({ items: [lagoon], nextCursor: null, total: 1 }),
+      "/gallery/months": () => ({ months: [{ month: "2026-05", count: 1 }] }),
+    });
+    renderGallery();
+    expect(await screen.findByRole("navigation", { name: "Timeline" })).toBeTruthy();
+    expect(screen.getByRole("main").className).toMatch(/\bpr-16\b/);
+  });
 });

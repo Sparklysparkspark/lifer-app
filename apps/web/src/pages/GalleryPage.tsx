@@ -127,6 +127,7 @@ export default function GalleryPage() {
   const timelineOn = library && layout === "grid" && !targetAlbumId && !query.searchQuery && !similarTo;
   const monthsPath = timelineOn ? `/gallery/months?${galleryParams(query)}` : null;
   const months = useApiResource<{ months: TimelineMonth[] }>(monthsPath).data?.months;
+  const scrubberShown = timelineOn && !foldersOpen && query.sortBy === "newest" && !!months?.length;
   const monthCounts = useMemo(
     () => new Map((months ?? []).flatMap((m) => (m.month ? [[m.month, m.count] as const] : []))),
     [months],
@@ -637,7 +638,8 @@ export default function GalleryPage() {
         </div>
       )}
 
-      <main className="space-y-section p-page">
+      {/* The timeline strip is fixed at the right edge: keep photos and tips out from under it. */}
+      <main className={`space-y-section p-page${scrubberShown ? " pr-16" : ""}`}>
         <VersionNotice notice={versionNotice} />
         <Tip id="gallery-select" when={!!items && items.length > 0 && !selectMode && layout === "grid"} />
         {/* Once, whether or not anything is grouped yet; the notice above says what just happened first. */}
@@ -742,7 +744,7 @@ export default function GalleryPage() {
           onChange={filters.setFolders}
         />
       )}
-      {timelineOn && !foldersOpen && query.sortBy === "newest" && months && (
+      {scrubberShown && months && (
         <TimelineScrubber
           months={months}
           current={query.startAt ?? null}
