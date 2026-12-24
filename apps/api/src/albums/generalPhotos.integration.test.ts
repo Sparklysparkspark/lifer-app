@@ -157,12 +157,17 @@ describe.skipIf(!url)("photos outside Wildlife in shared features", () => {
   });
 
   // Last: a linked version is hidden behind its group.
-  it("is grouped as a version of another photo", async () => {
-    const link = await call("POST", `/api/captures/${general.captureId}/versions/link`, {
+  it("is grouped as a version of another General photo, and never of a Wildlife one", async () => {
+    const refused = await call("POST", `/api/captures/${general.captureId}/versions/link`, {
       groupCaptureId: wild.captureId,
     });
-    expect(link.json()).toEqual({ groupCaptureId: wild.captureId });
-    const group = (await call("GET", `/api/captures/${wild.captureId}/versions`)).json();
+    expect(refused.statusCode).toBe(400);
+    const other = await addCapture("general", path.join(tripFolder, "IMG_general_edit.jpg"));
+    const link = await call("POST", `/api/captures/${general.captureId}/versions/link`, {
+      groupCaptureId: other.captureId,
+    });
+    expect(link.json()).toEqual({ groupCaptureId: other.captureId });
+    const group = (await call("GET", `/api/captures/${other.captureId}/versions`)).json();
     expect(group.versions.map((v: { captureId: string }) => v.captureId)).toContain(general.captureId);
 
     const split = await call("POST", `/api/captures/${general.captureId}/versions/split`);

@@ -21290,12 +21290,19 @@ export interface paths {
       };
       requestBody?: never;
       responses: {
-        /** @description Not described yet */
+        /** @description OK */
         200: {
           headers: {
             [name: string]: unknown;
           };
-          content?: never;
+          content: {
+            "application/json": {
+              running: boolean;
+              left: number;
+              added: number;
+              error: string | null;
+            };
+          };
         };
         /** @description The request doesn't match this operation's parameters or body */
         400: {

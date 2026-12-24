@@ -21181,7 +21181,23 @@
         "tags": ["library"],
         "parameters": [],
         "responses": {
-          "200": { "description": "Not described yet" },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["running", "left", "added", "error"],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "left": { "type": "integer" },
+                    "added": { "type": "integer" },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                  }
+                }
+              }
+            }
+          },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }

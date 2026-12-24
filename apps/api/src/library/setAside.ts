@@ -1261,21 +1261,37 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Only the asking user's photos: another user's progress and counts stay theirs.
-  app.get("/library/set-aside/add-as-general/status", { preValidation: requireAuth, schema: {} }, async (request) => {
-    const userId = request.user!.id;
-    const left = await pool.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM set_aside_files f WHERE f.user_id = $1 AND ${PENDING_GENERAL}`,
-      [userId],
-    );
-    const mine = left.rows[0].n > 0;
-    const s = generalJob.status;
-    return {
-      running: s.running && mine,
-      left: left.rows[0].n,
-      added: addedByUser.get(userId) ?? 0,
-      error: mine ? s.error : null,
-    };
-  });
+  app.get(
+    "/library/set-aside/add-as-general/status",
+    {
+      preValidation: requireAuth,
+      schema: {
+        response: {
+          200: Type.Object({
+            running: Type.Boolean(),
+            left: Type.Integer(),
+            added: Type.Integer(),
+            error: Type.Union([Type.String(), Type.Null()]),
+          }),
+        },
+      },
+    },
+    async (request) => {
+      const userId = request.user!.id;
+      const left = await pool.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM set_aside_files f WHERE f.user_id = $1 AND ${PENDING_GENERAL}`,
+        [userId],
+      );
+      const mine = left.rows[0].n > 0;
+      const s = generalJob.status;
+      return {
+        running: s.running && mine,
+        left: left.rows[0].n,
+        added: addedByUser.get(userId) ?? 0,
+        error: mine ? s.error : null,
+      };
+    },
+  );
 
   // The folders photos waiting for a species are in, for Review's folder view; and the ignored ones.
   app.get(
