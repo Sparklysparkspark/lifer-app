@@ -146,7 +146,12 @@ describe("ImportReviewRow", () => {
             speciesId: "bch",
             speciesLabel: "Black-collared Hawk",
             suggestions: [],
-            rawMatch: { captureId: "c1", speciesId: "bch", scientificName: "Busarellus nigricollis", commonName: "Black-collared Hawk" },
+            rawMatch: {
+              captureId: "c1",
+              speciesId: "bch",
+              scientificName: "Busarellus nigricollis",
+              commonName: "Black-collared Hawk",
+            },
           }}
           presetSpecies={kingfisher}
           onPick={onPick}
