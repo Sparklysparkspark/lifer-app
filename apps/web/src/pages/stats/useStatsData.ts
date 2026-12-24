@@ -1,3 +1,4 @@
+import { useModes } from "../../hooks/useModes";
 import { useMemo, useState } from "react";
 import { apiPath, type ApiResponse } from "../../api/client";
 import { useApiResource, useApiRoute } from "../../lib/resource";
@@ -18,7 +19,8 @@ const EMPTY_PORTFOLIO: SpeciesPortfolioResponse = { species: [] };
 // a page opened again starts from the last answers while it refetches (useApiResource).
 // The timeline always covers every date; a picked range narrows the main stats.
 export function useStatsData(filter: PhotoFilter, includeRaw = true, range: MonthRange | null = null) {
-  const keepers = { filter, ...(includeRaw ? {} : { includeRaw: "0" as const }) };
+  const wildlife = useModes().includes("wildlife");
+  const keepers = { filter: wildlife ? filter : ("all" as const), ...(includeRaw ? {} : { includeRaw: "0" as const }) };
   const main = useApiResource<StatsResponse>(apiPath("/stats", {}, { ...keepers, ...range }));
   // A new filter keeps the last stats up until its own answer lands.
   const [lastStats, setLastStats] = useState<StatsResponse | null>(main.data);
@@ -31,10 +33,10 @@ export function useStatsData(filter: PhotoFilter, includeRaw = true, range: Mont
   const loadError: unknown = main.error;
 
   // Always over the whole library, not narrowed by the keeper filter.
-  const portfolioRes = useApiResource<SpeciesPortfolioResponse>("/stats/species-portfolio");
+  const portfolioRes = useApiResource<SpeciesPortfolioResponse>(wildlife ? "/stats/species-portfolio" : null);
   const portfolio = portfolioRes.data ?? (portfolioRes.error ? EMPTY_PORTFOLIO : null);
-  const archiveHealth = useApiResource<ArchiveHealthResponse>("/stats/archive-health");
-  const photographyDna = useApiResource<PhotographyDnaResponse>("/stats/photography-dna");
+  const archiveHealth = useApiResource<ArchiveHealthResponse>(wildlife ? "/stats/archive-health" : null);
+  const photographyDna = useApiResource<PhotographyDnaResponse>(wildlife ? "/stats/photography-dna" : null);
 
   // null until the user picks a year; until then the comparison uses the two most recent.
   const [pickedYearA, setYearA] = useState<number | null>(null);
@@ -48,7 +50,7 @@ export function useStatsData(filter: PhotoFilter, includeRaw = true, range: Mont
   const yearA = pickedYearA ?? availableYears[0] ?? null;
   const yearB = pickedYearB ?? availableYears[1] ?? null;
   const yearComparison = useApiRoute(
-    yearA !== null && yearB !== null ? apiPath("/stats/year-comparison", {}, { yearA, yearB }) : null,
+    wildlife && yearA !== null && yearB !== null ? apiPath("/stats/year-comparison", {}, { yearA, yearB }) : null,
   );
 
   return {

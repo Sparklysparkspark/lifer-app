@@ -556,7 +556,7 @@ export default function ReviewPage() {
       title={t("review.title")}
       actions={
         <>
-          {files.total > 0 && <ReviewFolders onIgnore={(paths) => void ignoreFolders(paths)} />}
+          {wildlife && files.total > 0 && <ReviewFolders onIgnore={(paths) => void ignoreFolders(paths)} />}
           <LightroomFolders onChanged={filesChanged} />
           {(files.ignored > 0 || files.ignoredFolders > 0) && (
             <IgnoredPhotos count={files.ignored} onChanged={filesChanged} />
@@ -595,8 +595,12 @@ export default function ReviewPage() {
         {header}
         <EmptyState
           title={t("review.emptyTitle")}
-          description={t("review.emptyDescription")}
-          action={{ label: t("review.toCollection"), onClick: () => navigate("/") }}
+          description={t(wildlife ? "review.emptyDescription" : "review.emptyDescriptionNoWildlife")}
+          action={
+            wildlife
+              ? { label: t("review.toCollection"), onClick: () => navigate("/") }
+              : { label: t("review.toGallery"), onClick: () => navigate("/gallery") }
+          }
         />
       </main>
     );

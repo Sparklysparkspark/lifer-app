@@ -43,7 +43,7 @@ import {
   TimeOfDayChart,
 } from "./stats/StatsCharts";
 import CollectionIntelligence from "./stats/CollectionIntelligence";
-import { useSpeciesName } from "../lib/speciesName";
+import { usePhotoName } from "../lib/speciesName";
 import { useScrollMemory } from "../hooks/useScrollMemory";
 import { useUrlParam } from "../hooks/useSearchParamsKeepingState";
 import PhotoTimeline from "./stats/PhotoTimeline";
@@ -76,7 +76,7 @@ export default function StatsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const wildlife = useModes().includes("wildlife");
   const [filter, setFilter] = useState<PhotoFilter>("all");
   // Matches the rest of the app, which shows RAW-only photos by default.
@@ -100,7 +100,7 @@ export default function StatsPage() {
   useScrollMemory(!!stats);
   useReadyMarker(!!stats);
   // Tree of life's answer takes seconds to build and parse, so it and its code load once this page is up.
-  const hasKeepers = !!stats && stats.totalKeepers > 0;
+  const hasKeepers = wildlife && !!stats && stats.totalKeepers > 0;
   usePrefetchWhenIdle(hasKeepers ? [treePath(null)] : []);
   useEffect(() => {
     if (hasKeepers) ExplorerPage.preload().catch(ignore("Couldn't preload Tree of life"));
@@ -192,7 +192,7 @@ export default function StatsPage() {
         actions={
           <>
             {/* Views of the same library that used to sit on Home. */}
-            {!noKeepers && (
+            {!noKeepers && wildlife && (
               <>
                 <Link
                   to="/year-in-review"
@@ -216,6 +216,7 @@ export default function StatsPage() {
               <StatsPhotosPopover
                 filter={filter}
                 onFilterChange={setFilter}
+                wildlife={wildlife}
                 includeRaw={includeRaw}
                 onIncludeRawChange={setIncludeRaw}
                 counted={stats.totalKeepers}
@@ -260,8 +261,8 @@ export default function StatsPage() {
           {/* The life-list count is the page's headline number, so it leads. */}
           {wildlife && <CollectionStatsPanel />}
           {timeline}
-          <StatsHighlights stats={stats} headlines={headlines} />
-          <MonthlyChart perMonth={stats.perMonth} />
+          <StatsHighlights stats={stats} headlines={headlines} wildlife={wildlife} />
+          {wildlife && <MonthlyChart perMonth={stats.perMonth} />}
           <PhotoScatterChart
             points={scatterPoints}
             shutterTicks={scatterShutterTicks}
@@ -274,6 +275,7 @@ export default function StatsPage() {
           />
           <GearChart
             rows={gearData}
+            wildlife={wildlife}
             gearType={gearType}
             metric={gearMetric}
             onGearTypeChange={setGearType}
@@ -281,6 +283,7 @@ export default function StatsPage() {
           />
           <ExifChart
             data={exifData}
+            wildlife={wildlife}
             metric={exifMetric}
             onMetricChange={setExifMetric}
             onOpenBucket={(index, row) => exifMetric !== "hitRate" && openBucket(exifMetric, index, row)}

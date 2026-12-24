@@ -17,7 +17,7 @@ import StorageSettings from "./StorageSettings";
 interface SettingsGroup {
   id: string;
   readonly label: string;
-  visible: (ctx: { mode: DeploymentMode | null; isTauri: boolean }) => boolean;
+  visible: (ctx: { mode: DeploymentMode | null; isTauri: boolean; wildlife: boolean }) => boolean;
   Component: () => ReactNode;
 }
 
@@ -43,7 +43,7 @@ export const GROUPS: SettingsGroup[] = [
     get label() {
       return i18n.t("settings.groups.species");
     },
-    visible: () => true,
+    visible: ({ wildlife }) => wildlife,
     Component: SpeciesImportSettings,
   },
   {
@@ -91,7 +91,7 @@ export const GROUPS: SettingsGroup[] = [
     get label() {
       return i18n.t("settings.groups.offlineData");
     },
-    visible: () => true,
+    visible: ({ wildlife }) => wildlife,
     Component: OfflineDataSettings,
   },
 ];

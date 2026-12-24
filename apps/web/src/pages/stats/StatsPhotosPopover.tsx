@@ -19,6 +19,7 @@ export default function StatsPhotosPopover({
   includeRaw,
   onIncludeRawChange,
   counted,
+  wildlife,
 }: {
   filter: PhotoFilter;
   onFilterChange: (filter: PhotoFilter) => void;
@@ -26,8 +27,11 @@ export default function StatsPhotosPopover({
   onIncludeRawChange: (includeRaw: boolean) => void;
   /** Photos the current choices count. */
   counted: number;
+  /** Featured photos are a Wildlife idea; without it the choice is not offered. */
+  wildlife: boolean;
 }) {
   const { t } = useTranslation();
+  const options = wildlife ? OPTIONS : OPTIONS.filter((o) => o.value !== "featured");
   const choice = t(OPTIONS.find((o) => o.value === filter)?.label ?? OPTIONS[0].label);
   const countArgs = { count: counted, formatted: formatNumber(counted) };
   return (
@@ -42,7 +46,7 @@ export default function StatsPhotosPopover({
           legend={t("stats.photos.count")}
           name="stats-photos-count"
           value={filter}
-          options={OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))}
+          options={options.map((o) => ({ value: o.value, label: t(o.label) }))}
           onChange={(v) => onFilterChange(v as PhotoFilter)}
         />
       </div>

@@ -6,6 +6,7 @@ import PageHeader from "../components/PageHeader";
 import SettingsSidebar from "../components/SettingsSidebar";
 import { useDeploymentMode, useIsTauri } from "../hooks/useDeploymentMode";
 import { GROUPS } from "./settings/groups";
+import { useModes } from "../hooks/useModes";
 import { useSettings } from "../hooks/useSettings";
 import { errorMessage } from "../lib/errorMessage";
 import { ignore } from "../lib/ignore";
@@ -20,8 +21,9 @@ export default function SettingsPage({ subpage }: { subpage?: "downloads" }) {
   const params = useParams<{ groupId?: string }>();
   const groupId = subpage ? "species" : params.groupId;
   const { settings, error: settingsError, refresh } = useSettings();
+  const wildlife = useModes().includes("wildlife");
 
-  const visibleGroups = GROUPS.filter((g) => g.visible({ mode: deploymentMode, isTauri }));
+  const visibleGroups = GROUPS.filter((g) => g.visible({ mode: deploymentMode, isTauri, wildlife }));
   // A deep link to a mode-dependent group waits for the mode instead of bouncing to General.
   const awaitingMode =
     deploymentMode === null &&

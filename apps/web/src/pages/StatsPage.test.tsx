@@ -113,6 +113,22 @@ describe("StatsPage", () => {
     expect(screen.queryByText("species intelligence")).toBeNull();
   });
 
+  it("offers no species links or featured filter without Wildlife", () => {
+    renderPage();
+    expect(screen.getByRole("link", { name: "Tree of life" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Year in review" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Photos: / }));
+    expect(screen.getByRole("radio", { name: /featured/i })).toBeTruthy();
+
+    cleanup();
+    settingsValue = { modes: ["general"] };
+    renderPage();
+    expect(screen.queryByRole("link", { name: "Tree of life" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Year in review" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Photos: / }));
+    expect(screen.queryByRole("radio", { name: /featured/i })).toBeNull();
+  });
+
   it("reads unreadable storage as on", () => {
     localStorage.setItem("lifer:stats.includeRaw", "{oops");
     renderPage();

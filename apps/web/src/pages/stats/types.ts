@@ -35,7 +35,8 @@ export interface ScatterPoint {
   iso: number | null;
   shutterSeconds: number | null;
   shutterLabel: string | null;
-  scientificName: string;
+  /** Null for a photo without a species (General). */
+  scientificName: string | null;
   commonName: string | null;
   photoId: string | null;
   camera: string | null;

@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react
 import { INSTALL_DEFAULT_MODES } from "@lifer/shared";
 import { useAuth } from "./hooks/useAuth";
 import { useModes } from "./hooks/useModes";
+import { useSettings } from "./hooks/useSettings";
 import { useLocaleSync } from "./hooks/useLocalePreference";
 import LoginPage from "./pages/LoginPage";
 import StatusTray from "./components/StatusTray";
@@ -113,6 +114,14 @@ function usePreloadPages() {
 // Where the app opens: the collection with Wildlife on, else the gallery.
 function Home() {
   return useModes().includes("wildlife") ? <CollectionPage /> : <Navigate to="/gallery" replace />;
+}
+
+// Species pages mean nothing without Wildlife: go Home at once, never showing the page.
+function WildlifeOnly({ children }: { children: React.ReactNode }) {
+  const { settings, error } = useSettings();
+  const wildlife = useModes().includes("wildlife");
+  if (!settings && !error) return null;
+  return wildlife ? children : <Navigate to="/" replace />;
 }
 
 // Shown only if a page's code takes a moment to arrive, so fast loads don't flash a spinner.
@@ -287,16 +296,37 @@ export default function App() {
               <Route path="/share/:token" element={<SharePage />} />
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Home />} />
-                <Route path="/species/:id" element={<SpeciesDetailPage />} />
+                <Route
+                  path="/species/:id"
+                  element={
+                    <WildlifeOnly>
+                      <SpeciesDetailPage />
+                    </WildlifeOnly>
+                  }
+                />
                 <Route path="/gallery" element={<GalleryPage />} />
                 <Route path="/gallery/similar" element={<SimilarPhotosPage />} />
                 <Route path="/stats" element={<StatsPage />} />
-                <Route path="/region/:id" element={<RegionPage />} />
+                <Route
+                  path="/region/:id"
+                  element={
+                    <WildlifeOnly>
+                      <RegionPage />
+                    </WildlifeOnly>
+                  }
+                />
                 <Route path="/import" element={<BulkImportPage />} />
                 <Route path="/import/lightroom" element={<LightroomImport />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/settings/:groupId" element={<SettingsPage />} />
-                <Route path={SPECIES_DOWNLOADS_PATH} element={<SettingsPage subpage="downloads" />} />
+                <Route
+                  path={SPECIES_DOWNLOADS_PATH}
+                  element={
+                    <WildlifeOnly>
+                      <SettingsPage subpage="downloads" />
+                    </WildlifeOnly>
+                  }
+                />
                 <Route path="/settings/regions" element={<MovedTo to={SPECIES_DOWNLOADS_PATH} />} />
                 <Route path="/trash" element={<TrashedPhotosPage />} />
                 <Route path="/offline-packs" element={<MovedTo to={SPECIES_DOWNLOADS_PATH} />} />
@@ -305,11 +335,39 @@ export default function App() {
                 <Route path="/albums" element={<CollectionsPage />} />
                 <Route path="/albums/:id" element={<AlbumDetailPage />} />
                 <Route path="/settings/api-keys" element={<ApiKeysPage />} />
-                <Route path="/inaturalist" element={<InaturalistPage />} />
-                <Route path="/archived" element={<ArchivedSpeciesPage />} />
-                <Route path="/hidden-species" element={<HiddenSpeciesPage />} />
+                <Route
+                  path="/inaturalist"
+                  element={
+                    <WildlifeOnly>
+                      <InaturalistPage />
+                    </WildlifeOnly>
+                  }
+                />
+                <Route
+                  path="/archived"
+                  element={
+                    <WildlifeOnly>
+                      <ArchivedSpeciesPage />
+                    </WildlifeOnly>
+                  }
+                />
+                <Route
+                  path="/hidden-species"
+                  element={
+                    <WildlifeOnly>
+                      <HiddenSpeciesPage />
+                    </WildlifeOnly>
+                  }
+                />
                 <Route path="/archive-health" element={<ArchiveHealthPage />} />
-                <Route path="/sensitive-species" element={<SensitiveSpeciesPage />} />
+                <Route
+                  path="/sensitive-species"
+                  element={
+                    <WildlifeOnly>
+                      <SensitiveSpeciesPage />
+                    </WildlifeOnly>
+                  }
+                />
                 <Route path="/tags" element={<ManageTagsPage />} />
                 <Route path="/places" element={<ManagePlacesPage />} />
                 <Route path="/places/spots/:id" element={<SavedSpotPage />} />
@@ -318,8 +376,22 @@ export default function App() {
                 <Route path="/apps/:id" element={<PluginPage />} />
                 <Route path="/guide" element={<GuidePage />} />
                 <Route path="/review" element={<ReviewPage />} />
-                <Route path="/year-in-review" element={<YearInReviewPage />} />
-                <Route path="/explore" element={<TaxaExplorer />} />
+                <Route
+                  path="/year-in-review"
+                  element={
+                    <WildlifeOnly>
+                      <YearInReviewPage />
+                    </WildlifeOnly>
+                  }
+                />
+                <Route
+                  path="/explore"
+                  element={
+                    <WildlifeOnly>
+                      <TaxaExplorer />
+                    </WildlifeOnly>
+                  }
+                />
               </Route>
             </Routes>
           </Suspense>

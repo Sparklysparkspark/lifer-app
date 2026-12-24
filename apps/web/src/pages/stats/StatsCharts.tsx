@@ -37,7 +37,7 @@ import {
   type ScatterAxisKey,
 } from "./statsHelpers";
 import type { ScatterPoint, StatsResponse } from "./types";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import EmptyState from "../../components/EmptyState";
 import Button from "../../components/Button";
 
@@ -157,7 +157,7 @@ export function ScatterCard({
   onViewAll: () => void;
 }) {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const photos = group.photos.filter((photo) => photo.photoId);
   const names = [...new Set(group.photos.map((photo) => speciesName(photo)))];
   const xVal = group[xKey];
@@ -512,8 +512,10 @@ export function GearChart({
   metric,
   onGearTypeChange,
   onMetricChange,
+  wildlife,
 }: {
   rows: Array<{ label: string; photoCount: number; speciesCount: number }>;
+  wildlife: boolean;
   gearType: GearType;
   metric: GearMetric;
   onGearTypeChange: (type: GearType) => void;
@@ -531,12 +533,14 @@ export function GearChart({
             onChange={(v) => onGearTypeChange(v as GearType)}
             options={translateOptions(GEAR_TYPES, t)}
           />
-          <OptionSelect
-            ariaLabel={t("stats.charts.gearMetric")}
-            value={metric}
-            onChange={(v) => onMetricChange(v as GearMetric)}
-            options={translateOptions(GEAR_METRICS, t)}
-          />
+          {wildlife && (
+            <OptionSelect
+              ariaLabel={t("stats.charts.gearMetric")}
+              value={metric}
+              onChange={(v) => onMetricChange(v as GearMetric)}
+              options={translateOptions(GEAR_METRICS, t)}
+            />
+          )}
         </div>
       }
     >
@@ -566,10 +570,12 @@ export function ExifChart({
   metric,
   onMetricChange,
   onOpenBucket,
+  wildlife,
 }: {
   data: { key: "count" | "species"; rows: Array<{ label: string; photoIds?: string[] }> };
   metric: ExifMetric;
   onMetricChange: (metric: ExifMetric) => void;
+  wildlife: boolean;
   /** A bar's photos: its position in `rows` (the bucket), label, photo count and a first sample. */
   onOpenBucket: (index: number, row: { label: string; count: number; photoIds: string[] }) => void;
 }) {
@@ -582,7 +588,7 @@ export function ExifChart({
           ariaLabel={t("stats.charts.exifField")}
           value={metric}
           onChange={(v) => onMetricChange(v as ExifMetric)}
-          options={translateOptions(EXIF_METRICS, t)}
+          options={translateOptions(wildlife ? EXIF_METRICS : EXIF_METRICS.filter((m) => m.value !== "hitRate"), t)}
         />
       }
     >

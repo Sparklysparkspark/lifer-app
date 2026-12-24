@@ -44,6 +44,8 @@ describe("ReviewPage with Wildlife off", () => {
     );
     await screen.findByText("Review identifications");
     const paths = get.mock.calls.map((c) => String(c[0]));
+    await screen.findByText("Nothing needs a decision. Photos and folders you ignored are in the buttons above.");
+    expect(screen.getByRole("button", { name: "Go to Gallery" })).toBeTruthy();
     expect(paths.some((p) => p.includes("/identifications/suggested") || p.includes("suggestions"))).toBe(false);
   });
 });

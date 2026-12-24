@@ -410,15 +410,15 @@ export default function CommandPalette({
       label: a.name,
       action: { type: "navigate", to: `/albums/${a.id}` },
     }));
-    const settingsEntries: StaticEntry[] = SETTINGS_GROUPS.filter((g) => g.visible({ mode, isTauri: inTauri })).map(
-      (g) => ({
-        id: `settings:${g.id}`,
-        label: g.label,
-        sublabel: t("commandPalette.groups.settings"),
-        keywords: ["settings", "preferences"],
-        action: { type: "navigate", to: `/settings/${g.id}` },
-      }),
-    );
+    const settingsEntries: StaticEntry[] = SETTINGS_GROUPS.filter((g) =>
+      g.visible({ mode, isTauri: inTauri, wildlife }),
+    ).map((g) => ({
+      id: `settings:${g.id}`,
+      label: g.label,
+      sublabel: t("commandPalette.groups.settings"),
+      keywords: ["settings", "preferences"],
+      action: { type: "navigate", to: `/settings/${g.id}` },
+    }));
 
     return [
       {

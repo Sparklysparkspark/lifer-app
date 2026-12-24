@@ -2844,7 +2844,19 @@
     "bannerNotResponding": "\"{name}\" isn't responding, so some photos can't be opened.",
     "dismiss": "Don't show again"
   },
+  "moveMode": {
+    "general": "General",
+    "wildlife": "Wildlife",
+    "moved": "{count, plural, one {# photo} other {# photos}} moved to {where}",
+    "background": "Moving {count, plural, one {# photo} other {# photos}} in the background. You can keep working",
+    "failed": "Couldn't move the photos",
+    "undoFailed": "Couldn't move the photos back",
+    "pickTitle": "Which species {count, plural, one {is this photo} other {are these photos}}?"
+  },
   "photoMenu": {
+    "moveToGeneral": "Move to General",
+    "moveToWildlife": "Move to Wildlife",
+    "identify": "Identify",
     "versions": "Versions",
     "addToAlbum": "Add to album",
     "correctId": "Correct the ID",
@@ -5678,6 +5690,8 @@
     "loadFailed": "Couldn't load the photos waiting for review.",
     "emptyTitle": "Nothing to review",
     "emptyDescription": "Photos Lifer names by itself wait here until you confirm them.",
+    "emptyDescriptionNoWildlife": "Nothing needs a decision. Photos and folders you ignored are in the buttons above.",
+    "toGallery": "Go to Gallery",
     "toCollection": "Go to Collection",
     "listLabel": "Waiting for review",
     "section": {

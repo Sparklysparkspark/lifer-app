@@ -11,9 +11,11 @@ import Panel from "../../components/Panel";
 export default function StatsHighlights({
   stats,
   headlines,
+  wildlife,
 }: {
   stats: StatsResponse;
   headlines: ReturnType<typeof headlineStats>;
+  wildlife: boolean;
 }) {
   const { t } = useTranslation();
   const { topCamera, topFocalLength, busiestHour, bestMonth } = headlines;
@@ -45,7 +47,7 @@ export default function StatsHighlights({
             })}
           />
         )}
-        {bestMonth && bestMonth.newLifers > 0 && (
+        {wildlife && bestMonth && bestMonth.newLifers > 0 && (
           <StatCard
             label={t("stats.highlights.bestMonth")}
             value={bestMonth.label}
@@ -54,35 +56,36 @@ export default function StatsHighlights({
         )}
       </div>
 
-      {(stats.ghostSpecies.length > 0 || stats.lostSpecies.length > 0 || stats.rediscoveredSpecies.length > 0) && (
-        <div className="grid gap-item sm:grid-cols-2">
-          {stats.rediscoveredSpecies.length > 0 && (
-            <SpeciesCallout
-              species={stats.rediscoveredSpecies}
-              title={t("stats.highlights.rediscovered")}
-              description={t("stats.highlights.rediscoveredDescription")}
-              titleClassName="text-emerald-700 dark:text-emerald-400"
-              wide
-            />
-          )}
-          {stats.ghostSpecies.length > 0 && (
-            <SpeciesCallout
-              species={stats.ghostSpecies}
-              title={t("stats.highlights.ghost")}
-              description={t("stats.highlights.ghostDescription")}
-              titleClassName="text-violet-700 dark:text-violet-400"
-            />
-          )}
-          {stats.lostSpecies.length > 0 && (
-            <SpeciesCallout
-              species={stats.lostSpecies}
-              title={t("stats.highlights.lost")}
-              description={t("stats.highlights.lostDescription")}
-              titleClassName="text-rose-700 dark:text-rose-400"
-            />
-          )}
-        </div>
-      )}
+      {wildlife &&
+        (stats.ghostSpecies.length > 0 || stats.lostSpecies.length > 0 || stats.rediscoveredSpecies.length > 0) && (
+          <div className="grid gap-item sm:grid-cols-2">
+            {stats.rediscoveredSpecies.length > 0 && (
+              <SpeciesCallout
+                species={stats.rediscoveredSpecies}
+                title={t("stats.highlights.rediscovered")}
+                description={t("stats.highlights.rediscoveredDescription")}
+                titleClassName="text-emerald-700 dark:text-emerald-400"
+                wide
+              />
+            )}
+            {stats.ghostSpecies.length > 0 && (
+              <SpeciesCallout
+                species={stats.ghostSpecies}
+                title={t("stats.highlights.ghost")}
+                description={t("stats.highlights.ghostDescription")}
+                titleClassName="text-violet-700 dark:text-violet-400"
+              />
+            )}
+            {stats.lostSpecies.length > 0 && (
+              <SpeciesCallout
+                species={stats.lostSpecies}
+                title={t("stats.highlights.lost")}
+                description={t("stats.highlights.lostDescription")}
+                titleClassName="text-rose-700 dark:text-rose-400"
+              />
+            )}
+          </div>
+        )}
     </>
   );
 }
