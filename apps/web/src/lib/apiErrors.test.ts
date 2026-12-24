@@ -85,7 +85,12 @@ describe("the API error code audit", () => {
 
   it("covers exactly the codes apps/api and packages/core send", () => {
     const codes = new Set(
-      Object.values(sources).flatMap((src) => [...src.matchAll(/\bcode: ?"([a-z0-9_]+)"/g)].map((m) => m[1])),
+      // `code: "a"`, and a typed union `code: "a" | "b"` an error class throws.
+      Object.values(sources).flatMap((src) =>
+        [...src.matchAll(/\bcode: ?("[a-z0-9_]+"(?: \| "[a-z0-9_]+")*)/g)].flatMap((m) =>
+          [...m[1].matchAll(/"([a-z0-9_]+)"/g)].map((c) => c[1]),
+        ),
+      ),
     );
     expect([...codes].sort()).toEqual(Object.keys(API_ERROR_MESSAGE_KEYS).sort());
   });
