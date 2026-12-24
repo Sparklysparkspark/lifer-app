@@ -15,6 +15,7 @@ const url = process.env.TEST_DATABASE_URL;
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000086a";
 const CAPTURE = "eeeeeeee-0000-4000-8000-000000000861";
 const SERVER_SPECIES = "eeeeeeee-0000-4000-8000-00000000086b";
+const GENERAL = "eeeeeeee-0000-4000-8000-000000000862";
 
 describe.skipIf(!url)("push job", () => {
   let db: pg.Pool;
@@ -71,6 +72,10 @@ describe.skipIf(!url)("push job", () => {
       `INSERT INTO captures_all (id, user_id, species_id, fingerprint) VALUES ($1, $2, $3, 'push-run') ON CONFLICT (id) DO NOTHING`,
       [CAPTURE, userId, SPECIES],
     );
+    await db.query(
+      `INSERT INTO captures_all (id, user_id, domain, fingerprint) VALUES ($1, $2, 'general', 'push-run-general') ON CONFLICT (id) DO NOTHING`,
+      [GENERAL, userId],
+    );
     // More marks than the server takes in one request.
     await db.query(
       `INSERT INTO species (scientific_name, common_name, taxon_class, gbif_key)
@@ -86,7 +91,7 @@ describe.skipIf(!url)("push job", () => {
   afterAll(async () => {
     server?.close();
     if (db) {
-      await db.query(`DELETE FROM captures_all WHERE id = $1`, [CAPTURE]);
+      await db.query(`DELETE FROM captures_all WHERE id = ANY($1)`, [[CAPTURE, GENERAL]]);
       await db.query(`DELETE FROM sync_tombstones WHERE ref = $1`, [CAPTURE]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
       await db.query(
@@ -122,5 +127,13 @@ describe.skipIf(!url)("push job", () => {
        WHERE s.scientific_name LIKE 'Zzpushchunk %' AND us.pushed_at IS NULL`,
     );
     expect(due.rows[0].n).toBe(0);
+  });
+
+  it("holds a photo outside Wildlife back from a server before protocol 3, still due and not failed", async () => {
+    const { pushJob } = await import("./push.js");
+    expect(pushed).not.toContain(GENERAL);
+    expect(pushJob.status.error).toMatch(/^1 photo couldn't/);
+    const row = (await db.query(`SELECT pushed_at IS NULL AS due FROM captures_all WHERE id = $1`, [GENERAL])).rows[0];
+    expect(row).toEqual({ due: true });
   });
 });

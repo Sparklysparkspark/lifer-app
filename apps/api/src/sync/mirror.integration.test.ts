@@ -392,4 +392,38 @@ describe.skipIf(!url)("mirror", () => {
       long.release();
     }
   });
+
+  it("mirrors a photo outside Wildlife to a protocol 3 reader only; an older feed moves past it", async () => {
+    const start = (await listChanges(db, SERVER_USER, FIRST_CURSOR, 500)).last!;
+    const g = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', 'mirror-general') RETURNING id`,
+      [SERVER_USER],
+    );
+    const photo = await db.query<{ id: string }>(
+      `INSERT INTO photos (capture_id, display_path, thumb_path, width, height) VALUES ($1, '/nowhere/d.webp', '/nowhere/t.webp', 30, 20) RETURNING id`,
+      [g.rows[0].id],
+    );
+    await db.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photo.rows[0].id, g.rows[0].id]);
+    const w = await serverCapture(SPECIES, "mirror-after-general");
+
+    const current = await listChanges(db, SERVER_USER, start, 100, 3);
+    expect(current.items.map((i) => [i.id, i.domain, i.scientificName])).toEqual([
+      [g.rows[0].id, "general", null],
+      [w.captureId, "wildlife", "Zzmirror testus"],
+    ]);
+    const old = await listChanges(db, SERVER_USER, start, 100, 2);
+    expect(old.items.map((i) => i.id)).toEqual([w.captureId]);
+    expect(old.last).toEqual(current.last);
+    // Only the general photo on a page: the old feed is empty but its cursor still moves on.
+    const alone = await listChanges(db, SERVER_USER, start, 1, 2);
+    expect(alone.items).toEqual([]);
+    expect(alone.last).toEqual({ since: current.items[0].updatedAt, after: g.rows[0].id });
+
+    expect((await apply(asDesktop(current.items), "thumb")).applied).toBe(2);
+    const mirrored = await db.query(
+      `SELECT domain, species_id, current_photo_id IS NOT NULL AS has_photo FROM captures_all WHERE id = $1`,
+      [local(g.rows[0].id)],
+    );
+    expect(mirrored.rows[0]).toEqual({ domain: "general", species_id: null, has_photo: true });
+  });
 });

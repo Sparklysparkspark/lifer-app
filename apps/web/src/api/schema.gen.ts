@@ -47701,6 +47701,7 @@ export interface paths {
           since?: string;
           after?: string;
           limit?: number;
+          protocol?: number;
         };
         header?: never;
         path?: never;
@@ -47720,7 +47721,9 @@ export interface paths {
                 id: string;
                 deletedAt: string | null;
                 hiddenAt: string | null;
-                scientificName: string;
+                scientificName: string | null;
+                /** @enum {unknown} */
+                domain?: "wildlife" | "vehicles" | "general" | "sports";
                 fingerprint: string;
                 takenAt: string | null;
                 lat: number | null;
@@ -48354,7 +48357,9 @@ export interface paths {
               id: string;
               deletedAt: string | null;
               hiddenAt: string | null;
-              scientificName: string;
+              scientificName: string | null;
+              /** @enum {unknown} */
+              domain?: "wildlife" | "vehicles" | "general" | "sports";
               fingerprint: string;
               takenAt: string | null;
               lat: number | null;
@@ -48554,7 +48559,9 @@ export interface paths {
                       id: string;
                       deletedAt: string | null;
                       hiddenAt: string | null;
-                      scientificName: string;
+                      scientificName: string | null;
+                      /** @enum {unknown} */
+                      domain?: "wildlife" | "vehicles" | "general" | "sports";
                       fingerprint: string;
                       takenAt: string | null;
                       lat: number | null;

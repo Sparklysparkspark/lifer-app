@@ -369,4 +369,36 @@ describe.skipIf(!url)("push", () => {
     expect(stale.count).toBe(0);
     expect(stale.conflicts).toMatchObject([{ scientificName: "Zzpush testus", isTarget: false }]);
   });
+
+  it("takes a photo outside Wildlife with no species, and a sender before protocol 3 never writes over one", async () => {
+    const general = "eeeeeeee-0000-4000-8000-000000000826";
+    await db.query(
+      `INSERT INTO captures_all (id, user_id, domain, fingerprint, quality_rating) VALUES ($1, $2, 'general', 'push-general', 1)`,
+      [general, USER],
+    );
+    const fresh = "eeeeeeee-0000-4000-8000-000000000827";
+    const { outcomes } = await applyPushedCaptures(db, USER, [
+      item({ id: general, fingerprint: "push-general", scientificName: null, domain: "general", qualityRating: 4 }),
+      item({ id: fresh, fingerprint: "push-general-new", scientificName: null, domain: "general" }),
+      item({
+        id: SHARED_ID,
+        fingerprint: "push-shared",
+        scientificName: null,
+        domain: "wildlife",
+        baseUpdatedAt: await stamp(db, SHARED_ID),
+      }),
+    ]);
+    expect(outcomes).toEqual([
+      { id: general, status: "updated", updatedAt: await stamp(db, general) },
+      { id: fresh, status: "needs-file" },
+      // A wildlife photo with no species keeps the server's species.
+      { id: SHARED_ID, status: "updated", updatedAt: await stamp(db, SHARED_ID) },
+    ]);
+    const row = async () =>
+      (await db.query(`SELECT domain, species_id, quality_rating FROM captures_all WHERE id = $1`, [general])).rows[0];
+    expect(await row()).toEqual({ domain: "general", species_id: null, quality_rating: 4 });
+    const { domain: _d, ...old } = item({ id: general, fingerprint: "push-general", qualityRating: 2 });
+    expect((await applyPushedCaptures(db, USER, [old])).outcomes).toEqual([{ id: general, status: "unknown-species" }]);
+    expect(await row()).toEqual({ domain: "general", species_id: null, quality_rating: 4 });
+  });
 });

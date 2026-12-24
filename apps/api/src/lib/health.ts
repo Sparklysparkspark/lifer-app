@@ -11,8 +11,9 @@ import { APP_VERSION } from "@lifer/core/config.js";
 import { Nullable } from "./schema.js";
 import { getInstallSetting } from "./installSettings.js";
 
-/** 2: albums, trips and their membership sync beside captures and species marks. */
-export const SYNC_PROTOCOL = 2;
+/** 2: albums, trips and their membership sync beside captures and species marks.
+ *  3: captures carry their mode (domain), and a photo outside Wildlife has no species. */
+export const SYNC_PROTOCOL = 3;
 
 let cachedInstanceId: string | null = null;
 

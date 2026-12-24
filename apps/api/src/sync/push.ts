@@ -25,6 +25,7 @@ import { parseRemoteJson } from "../offlinePacks/schemas.js";
 import {
   CAPTURE_COLUMNS,
   captureFromRow,
+  DOMAIN_PROTOCOL,
   asSyncApply,
   isoStamp,
   upsertUserSpecies,
@@ -86,17 +87,18 @@ const DUE = `((c.origin = 'local' AND c.pushed_at IS NULL) OR c.updated_at > c.p
   AND NOT (c.pushed_at IS NULL AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('jpeg', 'raw'))
            AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('video', 'audio')))`;
 
-async function unpushedCaptures(userId: string): Promise<LocalCapture[]> {
+/** Photos outside Wildlife wait here, still due, for a server on protocol 3 or later. */
+async function unpushedCaptures(userId: string, serverProtocol: number): Promise<LocalCapture[]> {
   const res = await pool.query(
     `SELECT c.id AS local_id, COALESCE(c.remote_id, c.id) AS id, c.origin, c.updated_at::text AS updated_at,
             ${isoStamp("c.remote_updated_at")} AS base, ${CAPTURE_COLUMNS},
             COALESCE((SELECT json_agg(json_build_object('kind', o.kind, 'ref', o.ref, 'volume_id', o.volume_id,
               'volume_relative_path', o.volume_relative_path) ORDER BY (o.kind = 'jpeg') DESC)
               FROM originals o WHERE o.capture_id = c.id), '[]') AS files
-     FROM captures_all c JOIN species s ON s.id = c.species_id LEFT JOIN photos p ON p.id = c.current_photo_id
-     WHERE c.user_id = $1 AND ${DUE}
+     FROM captures_all c LEFT JOIN species s ON s.id = c.species_id LEFT JOIN photos p ON p.id = c.current_photo_id
+     WHERE c.user_id = $1 AND ${DUE} AND (c.domain = 'wildlife' OR $2)
      ORDER BY c.updated_at, c.id`,
-    [userId],
+    [userId, serverProtocol >= DOMAIN_PROTOCOL],
   );
   return res.rows.map((r) => {
     const { photo: _photo, ...capture } = captureFromRow(r);
@@ -307,7 +309,7 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
   totals.library += rows.pushed;
   totals.conflicts += rows.conflicts;
 
-  const captures = await unpushedCaptures(userId);
+  const captures = await unpushedCaptures(userId, server.syncProtocol ?? 2);
   ctx.update({ phase: "captures", total: captures.length, processed: 0 });
   for (let i = 0; i < captures.length; i += BATCH) {
     ctx.throwIfCancelled();
@@ -323,6 +325,8 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
         await settle(userId, o, c, totals);
         continue;
       }
+      // shortcut: a photo without a species can't be uploaded yet, so it stays due; MOD-2's import uploads it.
+      if (!c.scientificName) continue;
       const serverId = await uploadCapture(server, c, speciesIds[c.scientificName]!, ctx.signal).catch((err) => {
         log.warn({ err, captureId: c.localId }, "[sync] push: upload failed");
         return null;

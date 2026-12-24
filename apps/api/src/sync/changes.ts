@@ -6,7 +6,7 @@
 // the tombstones (migration 152). Species go by scientific name: ids differ between installs.
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { Type, type Static } from "typebox";
-import { APPEARANCE_TEXT_MAX, LIFE_STAGES, SEXES } from "@lifer/shared";
+import { APPEARANCE_TEXT_MAX, LIFE_STAGES, MODES, SEXES } from "@lifer/shared";
 import { Nullable, Uuid } from "../lib/schema.js";
 import { COVER_CLIP_WANT } from "../collection/coverClipSql.js";
 import { filesCaptureOf } from "../lib/versionFiles.js";
@@ -23,7 +23,10 @@ export const captureFields = {
   id: Uuid(),
   deletedAt: At,
   hiddenAt: At,
-  scientificName: Type.String({ minLength: 1, maxLength: 500 }),
+  /** Null only for a photo outside Wildlife, which has no species. */
+  scientificName: Nullable(Type.String({ minLength: 1, maxLength: 500 })),
+  /** The photo's mode (migration 240). Left out by a sender before protocol 3: wildlife. */
+  domain: Type.Optional(Type.Enum([...MODES])),
   fingerprint: Type.String({ minLength: 1, maxLength: 500 }),
   takenAt: At,
   lat: Num,
@@ -112,7 +115,7 @@ export const isoStamp = (column: string) => `to_char(${column} AT TIME ZONE 'UTC
 /** The columns captureFromRow reads besides id and updated_at, over captures_all c, species s and photos p.
  *  RAW state follows the file on show, as the Gallery's RAW filters do: a RAW's capture showing its
  *  edit is "with", not "only". */
-export const CAPTURE_COLUMNS = `c.deleted_at, c.hidden_at, s.scientific_name,
+export const CAPTURE_COLUMNS = `c.deleted_at, c.hidden_at, s.scientific_name, c.domain,
   c.fingerprint, c.taken_at, c.lat, c.lon, c.camera_model, c.lens, c.focal_length_mm, c.aperture, c.shutter, c.iso,
   c.quality_rating, c.tags, c.location_label, c.location_source, c.location_accuracy_m, c.region_id, c.cull_verdict, c.cull_label, c.trip_id,
   c.life_stage, c.sex, c.plumage, c.morph, c.smart_tags_accepted, c.smart_tags_rejected,
@@ -132,6 +135,7 @@ export function captureFromRow(r: QueryResultRow): CaptureChange {
     deletedAt: iso(r.deleted_at),
     hiddenAt: iso(r.hidden_at),
     scientificName: r.scientific_name,
+    domain: r.domain,
     fingerprint: r.fingerprint,
     takenAt: iso(r.taken_at),
     lat: num(r.lat),
@@ -206,7 +210,7 @@ export const CAPTURE_META = [
 export async function capturesById(db: Db, userId: string, ids: string[]): Promise<Map<string, CaptureChange>> {
   if (ids.length === 0) return new Map();
   const res = await db.query(
-    `SELECT c.id, ${isoStamp("c.updated_at")} AS updated_at, ${CAPTURE_COLUMNS} FROM captures_all c JOIN species s ON s.id = c.species_id
+    `SELECT c.id, ${isoStamp("c.updated_at")} AS updated_at, ${CAPTURE_COLUMNS} FROM captures_all c LEFT JOIN species s ON s.id = c.species_id
      LEFT JOIN photos p ON p.id = c.current_photo_id WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])`,
     [userId, ids],
   );
@@ -226,7 +230,21 @@ export async function commitHorizon(db: Db): Promise<string> {
   return res.rows[0].h;
 }
 
-export async function listChanges(db: Db, userId: string, cursor: ChangeCursor, limit: number): Promise<ChangesPage> {
+/** A peer below this protocol can't take a photo without a species: its feed skips them. */
+export const DOMAIN_PROTOCOL = 3;
+
+/** Whether a peer on `protocol` can take this capture. */
+export const peerTakes = (c: Pick<CaptureChange, "domain">, protocol: number) =>
+  protocol >= DOMAIN_PROTOCOL || (c.domain ?? "wildlife") === "wildlife";
+
+/** `protocol` is the reader's; the cursor still moves past rows it can't take. */
+export async function listChanges(
+  db: Db,
+  userId: string,
+  cursor: ChangeCursor,
+  limit: number,
+  protocol = DOMAIN_PROTOCOL,
+): Promise<ChangesPage> {
   const horizon = await commitHorizon(db);
   const res = await db.query(
     `SELECT u.id, ${isoStamp("u.at")} AS updated_at, u.purged, ${CAPTURE_COLUMNS}
@@ -247,7 +265,10 @@ export async function listChanges(db: Db, userId: string, cursor: ChangeCursor, 
      ORDER BY u.at, u.id`,
     [userId, cursor.since, cursor.after, limit, horizon],
   );
-  const items = res.rows.filter((r) => !r.purged).map(captureFromRow);
+  const items = res.rows
+    .filter((r) => !r.purged)
+    .map(captureFromRow)
+    .filter((c) => peerTakes(c, protocol));
   const purged = res.rows
     .filter((r) => r.purged)
     .map((r) => ({ id: r.id as string, deletedAt: r.updated_at as string }));

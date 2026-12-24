@@ -155,6 +155,8 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
             since: Type.Optional(Type.String({ format: "date-time" })),
             after: Type.Optional(Type.String({ format: "uuid" })),
             limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 200 })),
+            // The reader's sync protocol; left out by readers before 3 (and phones), which get wildlife only.
+            protocol: Type.Optional(Type.Integer({ minimum: 1 })),
           },
           { additionalProperties: false },
         ),
@@ -162,9 +164,9 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => {
-      const { since, after, limit } = request.query;
+      const { since, after, limit, protocol } = request.query;
       const cursor = { since: since ?? FIRST_CURSOR.since, after: after ?? FIRST_CURSOR.after };
-      const page = await listChanges(pool, request.user!.id, cursor, limit ?? 200);
+      const page = await listChanges(pool, request.user!.id, cursor, limit ?? 200, protocol ?? 2);
       return request.deviceKey ? { ...page, items: await changesForDevice(request.user!.id, page.items) } : page;
     },
   );

@@ -143,6 +143,29 @@ describe.skipIf(!url)("sync key routes", () => {
     }
   });
 
+  it("sends a photo outside Wildlife only to a reader that says protocol 3", async () => {
+    const g = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', 'routes-general') RETURNING id`,
+      [USER],
+    );
+    const feed = async (query: string) =>
+      (
+        await app.inject({ method: "GET", url: `/api/sync/changes${query}`, headers: { "x-api-key": SYNC_KEY } })
+      ).json();
+    try {
+      const current = await feed("?protocol=3");
+      expect(current.items).toContainEqual(
+        expect.objectContaining({ id: g.rows[0].id, domain: "general", scientificName: null }),
+      );
+      const old = await feed("");
+      expect(old.items.map((i: { id: string }) => i.id)).not.toContain(g.rows[0].id);
+      expect(old.last).toEqual(current.last);
+    } finally {
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [g.rows[0].id]);
+      await db.query(`DELETE FROM sync_tombstones WHERE ref = $1`, [g.rows[0].id]);
+    }
+  });
+
   it("carries a species correction in the push and its own feed", async () => {
     const send = (payload: object) =>
       app.inject({ method: "POST", url: "/api/sync/push", headers: { "x-api-key": SYNC_KEY }, payload });

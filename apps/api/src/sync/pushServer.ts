@@ -86,16 +86,17 @@ export async function applyPushedCaptures(
   userId: string,
   items: PushedCapture[],
 ): Promise<{ outcomes: PushOutcome[]; speciesIds: Record<string, string | null> }> {
-  const names = [...new Set(items.map((i) => i.scientificName))];
+  const names = [...new Set(items.flatMap((i) => (i.scientificName ? [i.scientificName] : [])))];
   const species = await speciesByName(db, names);
   const ids = items.map((i) => i.id);
-  const found = await db.query<{ id: string; fingerprint: string; live: boolean }>(
-    `SELECT id, fingerprint, deleted_at IS NULL AS live FROM captures_all
+  const found = await db.query<{ id: string; fingerprint: string; live: boolean; domain: string }>(
+    `SELECT id, fingerprint, deleted_at IS NULL AS live, domain FROM captures_all
      WHERE user_id = $1 AND (id = ANY($2::uuid[]) OR (fingerprint = ANY($3::text[]) AND deleted_at IS NULL))
      ORDER BY id`,
     [userId, ids, items.map((i) => i.fingerprint)],
   );
   const byId = new Set(found.rows.map((r) => r.id));
+  const domainOf = new Map(found.rows.map((r) => [r.id, r.domain]));
   const byFingerprint = new Map<string, string>();
   for (const r of found.rows) if (r.live && !byFingerprint.has(r.fingerprint)) byFingerprint.set(r.fingerprint, r.id);
   const purged = new Set(
@@ -130,12 +131,22 @@ export async function applyPushedCaptures(
   const deletedParam = `$${CAPTURE_META.length + 6}`;
   const hasTrip = `$${CAPTURE_META.length + 7}`;
   const tripParam = `$${CAPTURE_META.length + 8}`;
+  const domainParam = `$${CAPTURE_META.length + 9}`;
   for (const item of items) {
-    const speciesId = species.get(item.scientificName);
+    const speciesId = item.scientificName ? species.get(item.scientificName) : undefined;
+    const domain = item.domain ?? "wildlife";
     const serverId = byId.has(item.id) ? item.id : byFingerprint.get(item.fingerprint);
     if (!serverId) {
       if (purged.has(item.id)) conflict(item, null);
-      else outcomes.push({ id: item.id, status: speciesId ? "needs-file" : "unknown-species" });
+      else
+        outcomes.push({ id: item.id, status: speciesId || domain !== "wildlife" ? "needs-file" : "unknown-species" });
+      continue;
+    }
+    // A sender before protocol 3 never overwrites a photo outside Wildlife, and a wildlife photo
+    // needs a species this catalog knows.
+    const serverDomain = domainOf.get(serverId);
+    if (serverDomain !== "wildlife" && (item.domain === undefined || (domain === "wildlife" && !speciesId))) {
+      outcomes.push({ id: item.id, status: "unknown-species" });
       continue;
     }
     if (item.baseUpdatedAt === null && serverId !== item.id) {
@@ -144,7 +155,8 @@ export async function applyPushedCaptures(
     }
     // A species this catalog lacks leaves the server's species as it is.
     const res = await db.query<{ updated_at: string }>(
-      `UPDATE captures_all SET species_id = COALESCE($3, species_id), region_id = $4, ${sets}, deleted_at = ${deletedParam},
+      `UPDATE captures_all SET domain = ${domainParam},
+         species_id = CASE WHEN ${domainParam} = 'wildlife' THEN COALESCE($3, species_id) END, region_id = $4, ${sets}, deleted_at = ${deletedParam},
          trip_id = CASE WHEN ${hasTrip}::boolean THEN (SELECT id FROM trips WHERE id = ${tripParam}::uuid AND user_id = $2) ELSE trip_id END
        WHERE id = $1 AND user_id = $2
          AND CASE WHEN $5::timestamptz IS NULL THEN deleted_at IS NULL OR ${deletedParam}::timestamptz IS NOT NULL
@@ -160,6 +172,7 @@ export async function applyPushedCaptures(
         item.deletedAt,
         item.tripId !== undefined,
         item.tripId ?? null,
+        domain,
       ],
     );
     const updatedAt = res.rows[0]?.updated_at;

@@ -22,6 +22,8 @@ export interface ServerLink {
 export interface LinkedServer extends ServerLink {
   /** The address that answered with the link's instance id. */
   baseUrl: string;
+  /** The server's sync protocol from /health; missing on a server before it was sent. */
+  syncProtocol?: number;
 }
 
 export function readServerLink(dir: string = APP_DATA_DIR): ServerLink | null {
@@ -104,8 +106,13 @@ export async function linkedServer(link: ServerLink | null = readServerLink()): 
     try {
       const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(4000) });
       if (!res.ok) continue;
-      const body = (await res.json()) as { instanceId?: string | null };
-      if (body.instanceId === link.instanceId && (await provesItself(link, base))) return { ...link, baseUrl: base };
+      const body = (await res.json()) as { instanceId?: string | null; syncProtocol?: unknown };
+      if (body.instanceId === link.instanceId && (await provesItself(link, base)))
+        return {
+          ...link,
+          baseUrl: base,
+          ...(typeof body.syncProtocol === "number" && { syncProtocol: body.syncProtocol }),
+        };
     } catch {
       // Try the next address.
     }

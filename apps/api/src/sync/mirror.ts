@@ -19,6 +19,7 @@ import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
 import { log } from "@lifer/core/lib/log.js";
 import { getOrCreateLocalUser } from "../auth/session.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
+import { SYNC_PROTOCOL } from "../lib/health.js";
 import { createJob, type JobContext } from "../lib/job.js";
 import { derivativeFiles, removeFiles } from "../uploads/common.js";
 import { parseRemoteJson } from "../offlinePacks/schemas.js";
@@ -27,6 +28,7 @@ import {
   CAPTURE_META,
   ChangesPageSchema,
   deleteUserSpecies,
+  DOMAIN_PROTOCOL,
   FIRST_CURSOR,
   upsertUserSpecies,
   UserSpeciesListSchema,
@@ -97,6 +99,15 @@ async function saveDerivative(
   return dest;
 }
 
+const liveNames = (items: CaptureChange[]) => [
+  ...new Set(items.flatMap((i) => (!i.deletedAt && i.scientificName ? [i.scientificName] : []))),
+];
+
+/** The species id to store: null for a photo outside Wildlife (a server before protocol 3 sends
+ *  no domain, and only wildlife), undefined for a wildlife one this catalog lacks. */
+const speciesFor = (i: CaptureChange, species: Map<string, string>): string | null | undefined =>
+  (i.domain ?? "wildlife") !== "wildlife" ? null : i.scientificName ? species.get(i.scientificName) : undefined;
+
 async function speciesIdByName(db: Db, names: string[]): Promise<Map<string, string>> {
   if (names.length === 0) return new Map();
   const res = await db.query<{ id: string; scientific_name: string }>(
@@ -116,10 +127,8 @@ export async function fetchDerivatives(
   derivative: MirrorDerivative,
 ): Promise<SavedDerivatives> {
   const saved: SavedDerivatives = new Map();
-  const species = await speciesIdByName(db, [
-    ...new Set(items.filter((i) => !i.deletedAt).map((i) => i.scientificName)),
-  ]);
-  const wanted = items.filter((i) => !i.deletedAt && i.photo && species.has(i.scientificName));
+  const species = await speciesIdByName(db, liveNames(items));
+  const wanted = items.filter((i) => !i.deletedAt && i.photo && speciesFor(i, species) !== undefined);
   if (wanted.length === 0) return saved;
   const localRows = await db.query<{ id: string; remote_id: string | null }>(
     `SELECT id, remote_id FROM captures_all WHERE user_id = $1 AND origin = 'local' AND (id = ANY($2::uuid[]) OR remote_id = ANY($2::uuid[]))`,
@@ -163,19 +172,17 @@ export async function applyChanges(
     userId,
     items.flatMap((i) => (i.deletedAt ? [{ id: i.id, deletedAt: i.deletedAt, base: i.updatedAt }] : [])),
   );
-  const species = await speciesIdByName(db, [
-    ...new Set(items.filter((i) => !i.deletedAt).map((i) => i.scientificName)),
-  ]);
+  const species = await speciesIdByName(db, liveNames(items));
   // $1-$5: id, user, species, fingerprint, region; then CAPTURE_META's fields; then the server's
-  // updated_at, the trip id and whether the server sent one.
+  // updated_at, the trip id, whether the server sent one, and the domain.
   const metaColumns = CAPTURE_META.map(([column]) => column);
   const at = metaColumns.length + 6;
   const values = metaColumns.map((_, i) => `$${i + 6}`).join(", ");
 
   for (const [index, item] of items.entries()) {
     if (item.deletedAt) continue;
-    const speciesId = species.get(item.scientificName);
-    if (!speciesId) {
+    const speciesId = speciesFor(item, species);
+    if (speciesId === undefined) {
       skippedSpecies++;
       continue;
     }
@@ -193,9 +200,9 @@ export async function applyChanges(
       : null;
     const written = await db.query(
       `INSERT INTO captures_all (id, user_id, species_id, fingerprint, region_id, ${metaColumns.join(", ")},
-         remote_updated_at, origin, pushed_at, trip_id)
-       VALUES ($1, $2, $3, $4, $5, ${values}, $${at}, 'mirror', now(), (SELECT id FROM trips WHERE id = $${at + 1}::uuid))
-       ON CONFLICT (id) DO UPDATE SET species_id = EXCLUDED.species_id, region_id = EXCLUDED.region_id,
+         remote_updated_at, origin, pushed_at, trip_id, domain)
+       VALUES ($1, $2, $3, $4, $5, ${values}, $${at}, 'mirror', now(), (SELECT id FROM trips WHERE id = $${at + 1}::uuid), $${at + 3})
+       ON CONFLICT (id) DO UPDATE SET domain = EXCLUDED.domain, species_id = EXCLUDED.species_id, region_id = EXCLUDED.region_id,
          ${metaColumns.map((c) => `${c} = EXCLUDED.${c}`).join(", ")},
          trip_id = CASE WHEN $${at + 2}::boolean THEN EXCLUDED.trip_id ELSE captures_all.trip_id END,
          -- Live on the server, so back from the trash here too.
@@ -213,6 +220,7 @@ export async function applyChanges(
         item.updatedAt,
         item.tripId ?? null,
         item.tripId !== undefined,
+        item.domain ?? "wildlife",
       ],
     );
     if (written.rowCount === 0) {
@@ -432,6 +440,9 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
   const save = (at: ChangeCursor) =>
     cursorResets === resetsAtStart ? saveCursor(at, server.instanceId) : Promise.resolve();
 
+  // Only to a server that knows the parameter: an older one's feed is wildlife and wants none.
+  const protocolParam = (server.syncProtocol ?? 2) >= DOMAIN_PROTOCOL ? `&protocol=${SYNC_PROTOCOL}` : "";
+
   // Trips and albums first: captures carry their trip.
   ctx.update({ phase: "albums" });
   const rows = await pullLibraryRows(server, userId);
@@ -443,7 +454,7 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
     assertStillLinked(server);
     const res = await serverFetch(
       server,
-      `/sync/changes?since=${encodeURIComponent(position.since)}&after=${position.after}&limit=${PAGE}`,
+      `/sync/changes?since=${encodeURIComponent(position.since)}&after=${position.after}&limit=${PAGE}${protocolParam}`,
     );
     if (!res.ok) throw serverRefused(res, "change list");
     const page = parseRemoteJson(ChangesPageSchema, await res.json(), "server's change list");

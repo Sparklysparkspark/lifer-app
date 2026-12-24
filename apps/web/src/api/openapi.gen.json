@@ -43966,7 +43966,8 @@
             "in": "query",
             "required": false,
             "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 200 }
-          }
+          },
+          { "name": "protocol", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1 } }
         ],
         "responses": {
           "200": {
@@ -44009,7 +44010,10 @@
                           "id": { "type": "string", "format": "uuid" },
                           "deletedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                           "hiddenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
-                          "scientificName": { "type": "string", "minLength": 1, "maxLength": 500 },
+                          "scientificName": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }]
+                          },
+                          "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
                           "fingerprint": { "type": "string", "minLength": 1, "maxLength": 500 },
                           "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                           "lat": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
@@ -44546,7 +44550,10 @@
                         "id": { "type": "string", "format": "uuid" },
                         "deletedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                         "hiddenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
-                        "scientificName": { "type": "string", "minLength": 1, "maxLength": 500 },
+                        "scientificName": {
+                          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }]
+                        },
+                        "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
                         "fingerprint": { "type": "string", "minLength": 1, "maxLength": 500 },
                         "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                         "lat": { "anyOf": [{ "type": "number", "minimum": -90, "maximum": 90 }, { "type": "null" }] },
@@ -45069,7 +45076,13 @@
                                       "hiddenAt": {
                                         "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
                                       },
-                                      "scientificName": { "type": "string", "minLength": 1, "maxLength": 500 },
+                                      "scientificName": {
+                                        "anyOf": [
+                                          { "type": "string", "minLength": 1, "maxLength": 500 },
+                                          { "type": "null" }
+                                        ]
+                                      },
+                                      "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
                                       "fingerprint": { "type": "string", "minLength": 1, "maxLength": 500 },
                                       "takenAt": {
                                         "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
