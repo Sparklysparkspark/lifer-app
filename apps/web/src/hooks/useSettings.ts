@@ -44,13 +44,13 @@ export const subscribeSettings = settingsResource.subscribe;
 // Test-only (sign-out goes through resetAccountCaches, which includes this).
 export const resetSettingsCache = settingsResource.reset;
 
-export function useSettings(): {
+export function useSettings(enabled = true): {
   settings: Settings | null;
   loading: boolean;
   error: unknown;
   refresh: () => Promise<Settings>;
   setLocal: (patch: Partial<Settings>) => void;
 } {
-  const { data, loading, error, refresh } = settingsResource.use();
+  const { data, loading, error, refresh } = settingsResource.use(enabled);
   return { settings: data, loading, error, refresh, setLocal: setLocalSettings };
 }
