@@ -155,7 +155,8 @@ export async function fetchDerivatives(
 const UNPUSHED = `((captures_all.origin = 'local' AND captures_all.pushed_at IS NULL) OR captures_all.updated_at > captures_all.pushed_at)`;
 
 /** Applies one page of the server's changes to this install, with the files fetchDerivatives
- *  saved. firstMissing is the index of the first capture still lacking a file it needs. Runs
+ *  saved. firstMissing is the index of the first capture still lacking a file it needs, and
+ *  `missing` collects every such index. Runs
  *  inside the caller's transaction. */
 export async function applyChanges(
   db: Db,
@@ -163,6 +164,7 @@ export async function applyChanges(
   items: CaptureChange[],
   files: SavedDerivatives,
   derivative: MirrorDerivative,
+  missing: number[] = [],
 ): Promise<Omit<MirrorResult, "userSpecies" | "library"> & { firstMissing: number | null }> {
   await asSyncApply(db);
   let firstMissing: number | null = null;
@@ -232,7 +234,10 @@ export async function applyChanges(
     // A locally imported capture has its own derivatives; only mirrored ones take the server's.
     if (!local && item.photo) {
       const { thumb = null, medium = null } = files.get(item.photo.id) ?? {};
-      if (!thumb || (derivative === "medium" && !medium)) firstMissing ??= index;
+      if (!thumb || (derivative === "medium" && !medium)) {
+        firstMissing ??= index;
+        missing.push(index);
+      }
       if (thumb) {
         await db.query(
           `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height, kind, duration_seconds)
@@ -462,25 +467,31 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
       const page = parseRemoteJson(ChangesPageSchema, await res.json(), "server's change list");
       if (!page.last) break;
       const files = await fetchDerivatives(pool, userId, page.items, fetchFile, derivative);
+      const missing: number[] = [];
       const r = await withTransaction(async (client) => {
+        missing.length = 0;
         const purged = page.purged.map((p) => ({ ...p, base: null }));
         const removed = await dropCaptures(client, userId, purged);
-        const applied = await applyChanges(client, userId, page.items, files, derivative);
+        const applied = await applyChanges(client, userId, page.items, files, derivative, missing);
         return { ...applied, removed: applied.removed + removed };
       });
       totals.applied += r.applied;
       totals.removed += r.removed;
       totals.kept += r.kept;
       totals.skippedSpecies += r.skippedSpecies;
-      const missing = r.firstMissing !== null ? page.items[r.firstMissing] : undefined;
-      const tries = missing ? (missedTries.get(missing.id) ?? 0) + 1 : 0;
-      if (missing) missedTries.set(missing.id, tries);
-      if (missing && tries <= MAX_MISSED_TRIES) missed = true;
+      // The first capture still worth another try holds the cursor; one out of tries doesn't hide it.
+      let hold: number | undefined;
+      for (const i of missing) {
+        const tries = (missedTries.get(page.items[i].id) ?? 0) + 1;
+        missedTries.set(page.items[i].id, tries);
+        if (tries <= MAX_MISSED_TRIES) hold ??= i;
+      }
+      if (hold !== undefined) missed = true;
       at = page.last;
       if (track) {
-        if (!held && missing && tries <= MAX_MISSED_TRIES) {
+        if (!held && hold !== undefined) {
           held = true;
-          const before = page.items[r.firstMissing! - 1];
+          const before = page.items[hold - 1];
           if (before) await save({ since: before.updatedAt, after: before.id });
         }
         if (!held) await save(at);

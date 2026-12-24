@@ -187,4 +187,25 @@ describe.skipIf(!url)("mirror pull", () => {
     await pull();
     expect(catchUps).toBe(before);
   });
+
+  it("holds the cursor for a photo missing its file even behind one that is out of tries", async () => {
+    const fileOf = async (serverId: string) =>
+      (await db.query<{ id: string }>(`SELECT current_photo_id AS id FROM captures_all WHERE id = $1`, [serverId]))
+        .rows[0].id;
+    const hasPhoto = async (serverId: string) =>
+      (await db.query(`SELECT 1 FROM captures_all WHERE id = $1 AND current_photo_id IS NOT NULL`, [local(serverId)]))
+        .rowCount;
+    const a = await capture("wildlife", "mirror-run-never");
+    noFile.add(local(await fileOf(a)));
+    // Uses up A's tries; the fourth pull comes with B on the same page.
+    for (let i = 0; i < 3; i++) await pull();
+    const b = await capture("wildlife", "mirror-run-late");
+    noFile.add(local(await fileOf(b)));
+    await pull();
+    expect(await hasPhoto(b)).toBe(0);
+    noFile.delete(local(await fileOf(b)));
+    await pull();
+    expect(await hasPhoto(b)).toBe(1);
+    expect(await hasPhoto(a)).toBe(0);
+  });
 });
