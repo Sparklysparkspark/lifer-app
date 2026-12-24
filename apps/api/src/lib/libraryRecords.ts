@@ -52,6 +52,8 @@ export interface TripRecord {
   endDate?: string | null;
   regionId?: string | null;
   activeOverride?: boolean | null;
+  /** The trip's folder is the user's own, not one Lifer made: no record is written there. */
+  externalFolder?: boolean;
 }
 /** A folder's trips by id; several trips can share a destination folder. */
 interface TripRecordFile {
@@ -195,11 +197,12 @@ export async function saveTripRecords(userId: string): Promise<void> {
     end_date: string | null;
     region_id: string | null;
     active_override: boolean | null;
+    external_folder: boolean;
   }>(
     `SELECT t.id, t.name, t.description, t.source_folder, t.destination_folder, t.cover_layout,
             ${captureFile("t.cover_capture_id")} AS cover_file, t.cover_crop_x, t.cover_crop_y, t.cover_crop_size,
             t.quad_photo_ids, t.quad_crops, t.created_at, t.start_date::text AS start_date,
-            t.end_date::text AS end_date, t.region_id, t.active_override
+            t.end_date::text AS end_date, t.region_id, t.active_override, t.external_folder
        FROM trips t WHERE t.user_id = $1`,
     [userId],
   );
@@ -208,7 +211,7 @@ export async function saveTripRecords(userId: string): Promise<void> {
   const library = existsSync(ORIGINALS_DIR) ? new Map<string, TripRecord>() : null;
   for (const t of trips.rows) {
     const base = t.destination_folder ?? t.source_folder;
-    const inBase = existsSync(base) && path.resolve(base) !== path.resolve(ORIGINALS_DIR);
+    const inBase = !t.external_folder && existsSync(base) && path.resolve(base) !== path.resolve(ORIGINALS_DIR);
     if (!inBase && !library) continue;
     const photos = await pool.query<{ file: string }>(
       `SELECT ${captureFile("c.id")} AS file FROM library_captures c WHERE c.trip_id = $1 ORDER BY c.taken_at NULLS LAST, c.id`,
@@ -232,6 +235,7 @@ export async function saveTripRecords(userId: string): Promise<void> {
       endDate: t.end_date,
       regionId: t.region_id,
       activeOverride: t.active_override,
+      ...(t.external_folder ? { externalFolder: true } : {}),
     });
     library?.set(t.id, recordAt(ORIGINALS_DIR));
     if (!inBase) continue;
@@ -553,9 +557,10 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
     }
     await client.query(
       `INSERT INTO trips (id, user_id, name, description, source_folder, destination_folder, cover_layout,
-                          quad_photo_ids, quad_crops, created_at, start_date, end_date, region_id, active_override)
+                          quad_photo_ids, quad_crops, created_at, start_date, end_date, region_id, active_override,
+                          external_folder)
        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, 'single'), $8, $9, COALESCE($10::timestamptz, now()),
-               $11::date, $12::date, (SELECT id FROM regions WHERE id = $13::uuid), $14)`,
+               $11::date, $12::date, (SELECT id FROM regions WHERE id = $13::uuid), $14, $15)`,
       [
         id,
         userId,
@@ -572,6 +577,7 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
         // A region this install doesn't have is left out.
         record.regionId ?? null,
         record.activeOverride ?? null,
+        record.externalFolder ?? false,
       ],
     );
     const joined = await joinTrip(client, id, userId, files, destination ?? source);

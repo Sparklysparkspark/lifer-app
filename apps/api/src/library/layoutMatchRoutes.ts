@@ -232,8 +232,8 @@ export async function layoutMatchRoutes(fastify: FastifyInstance): Promise<void>
           if (fresh.length === 0) return [];
           // Dates from the year, until the photos refine them.
           const res = await client.query<{ id: string }>(
-            `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind, start_date, end_date)
-             SELECT $1, n, f, f, k, make_date(y, 1, 1), make_date(y, 12, 31)
+            `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind, start_date, end_date, external_folder)
+             SELECT $1, n, f, f, k, make_date(y, 1, 1), make_date(y, 12, 31), true
                FROM unnest($2::text[], $3::text[], $4::text[], $5::int[]) AS t(n, f, k, y)
              RETURNING id`,
             [

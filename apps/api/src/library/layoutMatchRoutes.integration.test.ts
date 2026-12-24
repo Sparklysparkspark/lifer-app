@@ -133,6 +133,9 @@ describe.skipIf(!url)("layout match routes", () => {
     // A second apply skips folders that are already trips.
     const again = await call("POST", `/library/layout-match/${id}/apply`, { branches: [], makeTrips: true });
     expect(again.json()).toMatchObject({ tripsCreated: 0, tripsSkipped: 54 });
+    // Trip records, saved at startup and on every change, stay out of the user's own folders.
+    const { saveTripRecords } = await import("../lib/libraryRecords.js");
+    await saveTripRecords(USER);
     expect(await treeHash(picked)).toBe(before);
 
     expect((await call("POST", `/library/layout-match/${id}/undo`, { part: "rule" })).statusCode).toBe(200);
