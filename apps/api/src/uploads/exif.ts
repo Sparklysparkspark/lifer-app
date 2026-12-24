@@ -748,8 +748,28 @@ function queuedWrite(target: string, write: () => Promise<void>): Promise<void> 
 // which reimport matching relies on, with codes added as extra keywords.
 async function writeLiferMetadataNow(target: string, data: LiferTags, mode: "embedded" | "sidecar"): Promise<void> {
   const plan = await planLiferWrite(target, data, mode);
-  await exiftool.write(target, plan.tags, { writeArgs: ["-overwrite_original"] });
+  // A rewrite with the same values still changes the file's mtime, so backup tools copy it again.
+  if (!(await fileAlreadyHas(target, plan.tags)))
+    await exiftool.write(target, plan.tags, { writeArgs: ["-overwrite_original"] });
   if (plan.slot) await recordWritten(data.originalId!, plan.slot, plan.written);
+}
+
+/** True when every tag in `tags` already reads back the same from `target` (null, "" and [] mean
+ *  absent). Any doubt (a missing file, a value that reads back differently) says false. */
+async function fileAlreadyHas(target: string, tags: Record<string, unknown>): Promise<boolean> {
+  const names = Object.keys(tags);
+  if (!(await exists(target))) return false;
+  const read = await exiftool.readRaw(target, ["-G0:1", "-n", ...names.map((t) => `-${t}`)]).catch(() => null);
+  if (!read) return false;
+  const keys = Object.keys(read);
+  const norm = (v: unknown) => (v == null ? [] : Array.isArray(v) ? v : [v]).map(String).filter((x) => x !== "");
+  return names.every((name) => {
+    const [group, tag] = name.split(":");
+    const key = keys.find((k) => k.endsWith(`:${tag}`) && k.split(":").slice(0, -1).includes(group));
+    const have = norm(key ? (read as Record<string, unknown>)[key] : undefined);
+    const want = norm(tags[name]);
+    return have.length === want.length && have.every((v, i) => v === want[i]);
+  });
 }
 
 /** A field Lifer left alone because someone edited it in another app. */

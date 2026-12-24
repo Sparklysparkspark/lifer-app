@@ -3,7 +3,7 @@
 // General's rules with no species; an edit joins a General RAW, never a head in another mode;
 // a species or a mode that's off is refused.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -229,6 +229,21 @@ describe.skipIf(!url)("uploads take a mode", () => {
     expect(path.dirname(filed.jpeg)).toBe(await generalFolder("edit", "Adjusted", at));
     expect(path.dirname(filed.raw)).toBe(await generalFolder("raw", "RAW", at));
     expect(filed.jpeg).not.toContain("Kingfisher");
+  });
+
+  it("leaves an imported General JPEG byte-identical with the same mtime", async () => {
+    const bytes = await file("untouched/IMG_0150.jpg", press("2026:05:02 11:00:00", "15"));
+    const res = await post("/uploads", { domain: "general" }, "file", "IMG_0150.jpg", bytes, "image/jpeg");
+    expect(res.statusCode, res.body).toBe(201);
+    const { captureId } = res.json();
+    const ref = (await refs(captureId)).jpeg;
+    const { syncCaptureXmpSidecars } = await import("./xmpSidecarSync.js");
+    // Writes to one file run in order, so this waits out the import's own write too.
+    const past = new Date("2020-01-01T00:00:00Z");
+    utimesSync(ref, past, past);
+    await syncCaptureXmpSidecars(USER, captureId);
+    expect(readFileSync(ref).equals(bytes)).toBe(true);
+    expect(statSync(ref).mtimeMs).toBe(past.getTime());
   });
 
   it("files a General RAW sent on its own and shows it", async () => {
