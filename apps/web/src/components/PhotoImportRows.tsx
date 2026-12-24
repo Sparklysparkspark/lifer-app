@@ -1733,13 +1733,16 @@ export default function PhotoImportRows({
     const folder = toLibrary
       ? await api
           .get<{
-            problems: Array<{ folder: string; path: string }>;
+            problems: Array<{ folder: string; path: string; problem?: string }>;
             importsHeldLocally?: boolean;
           }>("/library/folder-status")
           .catch(() => null)
       : null;
     // A known library drive that's only unplugged: photos wait on this computer and move in later.
-    const gone = folder?.importsHeldLocally ? undefined : folder?.problems.find((p) => p.folder === "library");
+    // One that only answered slowly is unknown, so the imports themselves find out.
+    const gone = folder?.importsHeldLocally
+      ? undefined
+      : folder?.problems.find((p) => p.folder === "library" && p.problem !== "unreachable");
     if (gone) {
       setImporting(false);
       toast.error(t("import.rows.libraryFolderMissing", { folder: gone.path }));

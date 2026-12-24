@@ -177,6 +177,24 @@ describe("PhotoImportRows with the library folder's drive unplugged", () => {
   });
 });
 
+describe("PhotoImportRows with a library folder slow to answer", () => {
+  it("imports anyway: a timed-out check is unknown, not missing", async () => {
+    await addAndPick(["a.jpg"]);
+    get.mockImplementation((path: string) =>
+      path === "/library/folder-status"
+        ? Promise.resolve({
+            ok: false,
+            problems: [{ folder: "library", path: "/Volumes/USB/Lifer Photos", problem: "unreachable" }],
+          })
+        : Promise.reject(new Error(`unexpected GET ${path}`)),
+    );
+    uploads = [async () => ({ captureId: "cap-1" })];
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 photo" }));
+    await waitFor(() => expect(uploadCalls()).toBe(1));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
 describe("PhotoImportRows with a known library drive unplugged", () => {
   it("imports anyway: the photos wait on this computer", async () => {
     await addAndPick(["a.jpg"]);

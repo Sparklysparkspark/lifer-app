@@ -89,6 +89,11 @@ export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
   return cached;
 }
 
+/** The library folder's problem when it's known: a check that timed out (a drive still spinning
+ *  up) is unknown, so work goes ahead and the real file operation decides. */
+export const knownLibraryProblem = (status: LibraryFolderStatus) =>
+  status.problems.find((p) => p.folder === "library" && p.problem !== "unreachable");
+
 let noted: string | null = null;
 /** Desktop: remembers the library folder was here (in the settings on this computer). */
 export function noteLibrarySeen(): void {

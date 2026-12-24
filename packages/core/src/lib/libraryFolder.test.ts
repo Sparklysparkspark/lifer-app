@@ -33,12 +33,13 @@ describe("checkLibraryFolder", () => {
 
   it("reports a missing library folder with the Docker fix on a server", async () => {
     const gone = path.join(root, "Lifer");
-    const { checkLibraryFolder } = await load(gone, false);
+    const { checkLibraryFolder, knownLibraryProblem } = await load(gone, false);
     const status = await checkLibraryFolder();
     expect(status.ok).toBe(false);
     expect(status.problems).toHaveLength(1);
     expect(status.problems[0]).toMatchObject({ folder: "library", path: gone, problem: "missing" });
     expect(status.problems[0].message).toMatch(/Docker setup/);
+    expect(knownLibraryProblem(status)).toBe(status.problems[0]);
   });
 
   it("points desktop users at Settings instead", async () => {
@@ -64,11 +65,14 @@ describe("checkLibraryFolder", () => {
     const stat = vi.fn((p: string) => (p === hung ? new Promise(() => {}) : Promise.resolve(fine)));
     vi.doMock("node:fs/promises", () => ({ ...real, stat, access: async () => {} }));
     vi.useFakeTimers();
-    const { checkLibraryFolder, CHECK_TIMEOUT_MS } = await load(hung, false);
+    const { checkLibraryFolder, CHECK_TIMEOUT_MS, knownLibraryProblem } = await load(hung, false);
     for (let i = 0; i < 2; i++) {
       const pending = checkLibraryFolder();
       await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
-      expect((await pending).problems).toMatchObject([{ folder: "library", problem: "unreachable" }]);
+      const status = await pending;
+      expect(status.problems).toMatchObject([{ folder: "library", problem: "unreachable" }]);
+      // Unknown, so it never blocks work on its own.
+      expect(knownLibraryProblem(status)).toBeUndefined();
     }
     expect(stat.mock.calls.filter(([p]) => p === hung)).toHaveLength(1);
   });
