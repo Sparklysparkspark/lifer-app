@@ -503,7 +503,13 @@ export async function filingFolder(
   let layout = rule.branches
     ? levelsForPhoto(rule, { day: null, trip: tripName ? { name: tripName, kind: trip!.kind } : null })
     : rule.layout;
-  if (!allowLocation) layout = subject.mode === "wildlife" ? layout.filter((l) => !isPlaceLevel(l)) : [];
+  if (!allowLocation)
+    layout =
+      subject.mode === "wildlife"
+        ? layout.filter(
+            (l) => !isPlaceLevel(l) && !usesToken([l], /\{(trip|event|trip or place|place|country|province)\}/),
+          )
+        : [];
   const place =
     layout.includes("country") || layout.includes("province") || usesToken(layout, /\{(country|province)\}/)
       ? await photoPlaceForRegion(pool, o.regionId ?? null)
@@ -701,8 +707,8 @@ export const subjectOf = (domain: Mode, speciesId: string | null): FilingSubject
 /** After a fact its layout uses changed (its mode, its trip's kind or name): every managed
  *  original of the capture and its linked versions is filed again under its own root by its
  *  mode's rules, through the filing queue (copy, verify, record, remove). A file in a trip's own
- *  folder, held, on a drive that isn't connected, or not Lifer's (linked, in place) stays where it
- *  is. Returns how many were queued. */
+ *  folder, held, on a drive that isn't connected, under a drive folder its rule no longer files
+ *  to, or not Lifer's (linked, in place) stays where it is. Returns how many were queued. */
 export async function refileCapture(userId: string, captureId: string): Promise<number> {
   const res = await pool.query<
     ManagedOriginalRow & { id: string; kind: string; domain: Mode; has_raw: boolean; camera_original: boolean | null }
@@ -727,6 +733,13 @@ export async function refileCapture(userId: string, captureId: string): Promise<
     if (!at?.root || at.tripRoot || !(await stat(at.path).catch(() => null))) continue;
     // On a drive: the queue files it under that drive's base for its rule, so its path stays relative to it.
     const kind = reorganizeKind({ kind: row.kind, hasRaw: row.has_raw, cameraOriginal: row.camera_original });
+    if (row.volume_id) {
+      // The queue files it under the drive's base for its rule (its "Lifer Originals" once the rule
+      // drops the drive): only when that is the root it's under, or it would leave that root.
+      const rule = filingRuleFor(settings.rules, kind);
+      const sub = rule.folder && rule.volumeIds.includes(row.volume_id) ? rule.folder : VOLUME_ORIGINALS_SUBDIR;
+      if (path.resolve(at.mountPath!, sub) !== path.resolve(at.root)) continue;
+    }
     await queueTransfers(pool, userId, row.id, [
       { action: "move", volumeId: row.volume_id, folder: row.volume_id ? null : at.root, kind },
     ]);

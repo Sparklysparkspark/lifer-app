@@ -1,7 +1,16 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Filing a General photo by General's rules: each preset's branches, a rule on a drive, a held
 // file, a trip that becomes an event, and Reorganize limited to one mode.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -101,7 +110,7 @@ describe.skipIf(!url)("filing per mode", () => {
     await db.query(`DELETE FROM filing_queue WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
-    await db.query(`UPDATE trips SET kind = 'trip' WHERE id = $1`, [tripId]);
+    await db.query(`UPDATE trips SET kind = 'trip', name = 'Kenya' WHERE id = $1`, [tripId]);
     await db.query(`UPDATE users SET mode_filing_rules = '{}' WHERE id = $1`, [USER]);
     if (existsSync(`${drive}-off`)) renameSync(`${drive}-off`, drive);
   });
@@ -215,6 +224,63 @@ describe.skipIf(!url)("filing per mode", () => {
     expect(existsSync(path.join(lib, "Trips"))).toBe(false);
     expect(await refOf(raw)).toBe(inPlace);
     expect(existsSync(inPlace)).toBe(true);
+  });
+
+  it("keeps the only copy when a trip is renamed only in letter case on a disk that ignores case", async () => {
+    const { refileCapture } = await import("./managedFolders.js");
+    const { processFilingQueue } = await import("./filingQueue.js");
+    await setGeneral(await preset("eventsAndTrips"));
+    const c = await capture("general", tripId);
+    const file = path.join(lib, "Trips", "Kenya 2026", "Adjusted", "IMG_c.jpg");
+    const id = await original(c, file);
+    await db.query(`UPDATE trips SET name = 'KENYA' WHERE id = $1`, [tripId]);
+    expect(await refileCapture(USER, c)).toBe(1);
+    await processFilingQueue();
+    const ref = await refOf(id);
+    expect(readFileSync(ref, "utf8")).toBe("bytes IMG_c.jpg");
+    expect((await db.query(`SELECT 1 FROM filing_queue WHERE user_id = $1`, [USER])).rows).toEqual([]);
+  });
+
+  it("leaves a drive file alone when its rule no longer files to that drive folder", async () => {
+    const { refileCapture } = await import("./managedFolders.js");
+    const rules = await preset("date");
+    const onDrive = { ...rules.edit, volumeIds: [DRIVE], folder: "Archive", subfolder: false, keepFreeGb: 0 };
+    // The JPEG rule keeps "Archive" a root on the drive; the RAW rule has dropped the drive.
+    await setGeneral({ ...rules, edit: onDrive, raw: { ...onDrive, volumeIds: [], folder: null } });
+    const rel = path.join("Archive", "2026", "IMG_d.CR3");
+    const id = await original(await capture("general", null), path.join(drive, rel), "raw");
+    await db.query(`UPDATE originals SET volume_id = $2, volume_relative_path = $3 WHERE id = $1`, [
+      id,
+      DRIVE,
+      `/${rel}`,
+    ]);
+    const c = (await db.query<{ capture_id: string }>(`SELECT capture_id FROM originals WHERE id = $1`, [id])).rows[0];
+    expect(await refileCapture(USER, c.capture_id)).toBe(0);
+  });
+
+  it("drops trip and place name levels inside a trip's own folder", async () => {
+    const { filingFolder } = await import("./managedFolders.js");
+    const { getUserFileSettings } = await import("../lib/userFileSettings.js");
+    const s = await getUserFileSettings(USER, "wildlife");
+    const edit = { ...s.rules.edit!, layout: ["name:{date} {place}", "name:{trip or place}", "name:{year}"] };
+    const settings = { ...s, rules: { ...s.rules, edit: { ...edit, topFolder: null, subfolder: false } } };
+    const at = (allowLocation: boolean) =>
+      filingFolder(
+        USER,
+        { mode: "wildlife", speciesId: OWL },
+        lib,
+        {
+          subfolder: "Adjusted",
+          takenAt: new Date("2026-03-14T12:00:00"),
+          wallClock: "2026-03-14T12:00:00",
+          locationLabel: "Nairobi",
+          tripId,
+          allowLocation,
+        },
+        settings,
+      );
+    expect(path.relative(lib, await at(false))).toBe("2026");
+    expect(path.relative(lib, await at(true))).toContain("Nairobi");
   });
 
   it("Reorganize for General moves General files by General's rules and leaves Wildlife's alone", async () => {

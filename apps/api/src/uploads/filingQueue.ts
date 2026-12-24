@@ -23,7 +23,13 @@ import { copyVerified, hashFile } from "@lifer/core/lib/verifiedCopy.js";
 import { requireAuth } from "../auth/session.js";
 import { createJob, describeError, runningJobNames, type JobContext } from "../lib/job.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
-import { linkOrCopyOriginal, moveOriginal, moveToSystemTrash, removeOriginal } from "../lib/originalsWrite.js";
+import {
+  isSameEntry,
+  linkOrCopyOriginal,
+  moveOriginal,
+  moveToSystemTrash,
+  removeOriginal,
+} from "../lib/originalsWrite.js";
 import { Nullable, Ok, Uuid, jobStatusFields, replies, withSchemas } from "../lib/schema.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import {
@@ -197,8 +203,9 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     await placeCopy(row, target.volume, from, sub ? path.join(target.base, sub) : planned);
     return;
   }
-  // Already where its rule files it (a refile that changed nothing): adopting it would remove it.
-  if (path.resolve(planned) === path.resolve(from)) {
+  // Already where its rule files it (a refile that changed nothing, or only letter case or Unicode
+  // form on a filesystem that ignores them): adopting it would remove its only copy.
+  if (path.resolve(planned) === path.resolve(from) || (existsSync(planned) && (await isSameEntry(from, planned)))) {
     await pool.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
     return;
   }
