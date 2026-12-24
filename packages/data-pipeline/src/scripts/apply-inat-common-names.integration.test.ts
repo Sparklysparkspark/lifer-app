@@ -1,5 +1,6 @@
 // Integration test (real Postgres required, the scratch TEST_DATABASE_URL): a rename writes the new
 // name and the old one as an alias, search finds both, and the stale text embedding goes.
+// Writes to the full species table, whose triggers run slowly on a busy CI runner.
 import { afterAll, describe, expect, it } from "vitest";
 import { pool } from "../db.js";
 import { planNames, writeNames, type NameRow } from "./apply-inat-common-names.js";
@@ -52,5 +53,5 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("writeNames", () => {
     ]);
     const emb = await pool.query(`SELECT 1 FROM species_text_embeddings WHERE species_id = $1`, [id]);
     expect(emb.rowCount).toBe(0);
-  });
+  }, 30_000);
 });
