@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useTaskbarProgress } from "./hooks/useTaskbarProgress";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { INSTALL_DEFAULT_MODES } from "@lifer/shared";
 import { useAuth } from "./hooks/useAuth";
+import { useModes } from "./hooks/useModes";
 import { useLocaleSync } from "./hooks/useLocalePreference";
 import LoginPage from "./pages/LoginPage";
-import CollectionPage from "./pages/CollectionPage";
 import StatusTray from "./components/StatusTray";
 import LibraryFolderBanner from "./components/LibraryFolderBanner";
 import LowSpaceBanner from "./components/LowSpaceBanner";
@@ -40,8 +41,9 @@ import { StatsPage } from "./lib/heavyPages";
 import { ExplorerPage as TaxaExplorer } from "./pages/explorer/explorerPage";
 import { VideoCoverFramerHost } from "./components/VideoCoverFramer";
 
-// Every page but the collection (where the app opens) and login loads on first visit, so opening
-// Lifer doesn't wait for the code of 20 pages you may never open this session.
+// Every page but login loads on first visit, so opening Lifer doesn't wait for the code of 20
+// pages you may never open this session. The collection, where Wildlife opens, starts loading below.
+const CollectionPage = preloadablePage(() => import("./pages/CollectionPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
 const SpeciesDetailPage = preloadablePage(() => import("./pages/SpeciesDetailPage"));
 const GalleryPage = preloadablePage(() => import("./pages/GalleryPage"));
@@ -72,30 +74,43 @@ const ReviewPage = preloadablePage(() => import("./pages/ReviewPage"));
 const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 
+// Fetched at module load, alongside the sign-in check, so the first paint of "/" waits on nothing new.
+if (INSTALL_DEFAULT_MODES.includes("wildlife")) CollectionPage.preload().catch(ignore("Couldn't preload the collection"));
+
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local
 // read, the Regions map's country outlines) loads in the background, so no first visit waits on it.
 // Map and Stats, the two biggest, load on sidebar hover instead (lib/heavyPages.ts).
 const PRELOAD_DELAY_MS = 3000;
 function usePreloadPages() {
+  const wildlife = useModes().includes("wildlife");
   useEffect(() => {
     const timer = setTimeout(() => {
       const pages = [
-        SpeciesDetailPage.preload,
-        ReviewPage.preload,
         GalleryPage.preload,
         CollectionsPage.preload,
         AlbumDetailPage.preload,
-        InaturalistPage.preload,
         SettingsPage.preload,
-        () => import("./pages/OfflinePacksPage"),
         PluginOfferPage.preload,
-        TaxaExplorer.preload,
       ];
+      if (wildlife) {
+        pages.push(
+          SpeciesDetailPage.preload,
+          ReviewPage.preload,
+          InaturalistPage.preload,
+          () => import("./pages/OfflinePacksPage"),
+          TaxaExplorer.preload,
+        );
+      }
       for (const load of pages) load().catch(ignore("Couldn't preload a page"));
-      if (isTauri()) countryBoundariesResource.load().catch(ignore("Couldn't preload the country outlines"));
+      if (wildlife && isTauri()) countryBoundariesResource.load().catch(ignore("Couldn't preload the country outlines"));
     }, PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [wildlife]);
+}
+
+// Where the app opens: the collection with Wildlife on, else the gallery.
+function Home() {
+  return useModes().includes("wildlife") ? <CollectionPage /> : <Navigate to="/gallery" replace />;
 }
 
 // Shown only if a page's code takes a moment to arrive, so fast loads don't flash a spinner.
@@ -269,7 +284,7 @@ export default function App() {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/share/:token" element={<SharePage />} />
               <Route element={<AppLayout />}>
-                <Route path="/" element={<CollectionPage />} />
+                <Route path="/" element={<Home />} />
                 <Route path="/species/:id" element={<SpeciesDetailPage />} />
                 <Route path="/gallery" element={<GalleryPage />} />
                 <Route path="/gallery/similar" element={<SimilarPhotosPage />} />

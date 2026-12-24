@@ -9,8 +9,10 @@ export function startsOnboarding(o: {
   packCount: number | null;
   packsError: boolean;
   downloadRunning: boolean | null;
+  /** Onboarding sets up species data, so it is Wildlife's. Defaults on. */
+  wildlife?: boolean;
 }): boolean {
-  return o.desktop && o.packCount === 0 && !o.packsError && o.downloadRunning === false;
+  return (o.wildlife ?? true) && o.desktop && o.packCount === 0 && !o.packsError && o.downloadRunning === false;
 }
 
 // With no ?region=, restore the last region viewed. A first visit shows a download prompt; with

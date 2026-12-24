@@ -10,6 +10,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useCommandPalette } from "../hooks/useCommandPalette";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
+import { useModes } from "../hooks/useModes";
 import { useInatStatus } from "../hooks/useInatStatus";
 import { useReviewCount } from "../hooks/useReviewCount";
 import { formatNumber } from "../lib/format";
@@ -333,6 +334,7 @@ export function AppSidebar() {
   const { pathname, search } = useLocation();
   const onMap = new URLSearchParams(search).get("view") === "map";
   const reviewCount = useReviewCount();
+  const wildlife = useModes().includes("wildlife");
 
   async function signOut() {
     await logout();
@@ -351,7 +353,9 @@ export function AppSidebar() {
       </div>
       <nav aria-label={t("nav.main")} className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
         <div className="flex flex-col gap-0.5">
-          <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />
+          {wildlife && (
+            <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />
+          )}
           <SidebarLink
             to="/gallery"
             icon={ICONS.gallery}
@@ -377,13 +381,13 @@ export function AppSidebar() {
           />
           <SidebarLink to="/stats" icon={ICONS.stats} label={t("nav.stats")} tour="stats" preload={StatsPage.preload} />
           {/* Only while photos wait, but it stays put while you work through the queue. */}
-          {(reviewCount > 0 || pathname.startsWith("/review")) && (
+          {wildlife && (reviewCount > 0 || pathname.startsWith("/review")) && (
             <SidebarLink to="/review" icon={ICONS.review} label={t("nav.review")} count={reviewCount} tour="review" />
           )}
         </div>
         {/* Services and apps beside Lifer's own pages; the divider goes when none is showing. */}
         <div className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5 empty:hidden">
-          {inat?.available && <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />}
+          {wildlife && inat?.available && <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />}
           <PluginLinks />
           <SuggestedLinks />
         </div>

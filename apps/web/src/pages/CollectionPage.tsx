@@ -15,6 +15,7 @@ import { useTaxonAvailability } from "./collection/useTaxonAvailability";
 import { useCollectionData } from "./collection/useCollectionData";
 import { effectiveSeaZoneIds, seaZonesRelevantFor, useSeaZoneFilter } from "./collection/useSeaZoneFilter";
 import { useNearbySeaZones } from "./collection/useNearbySeaZones";
+import { useModes } from "../hooks/useModes";
 import { startsOnboarding, useFirstRunRegion } from "./collection/useFirstRunRegion";
 import { usePackDownloadStatus } from "../hooks/usePackDownloadStatus";
 import { filterCollectionItems, photosTakenStats, searchHaystack, searchRanks } from "./collection/filterItems";
@@ -121,11 +122,13 @@ export default function CollectionPage() {
   // No pack at all means nothing to show whatever region was remembered (a fresh install can
   // still hold the old one in browser storage), so setup wins over an empty filter view.
   const packDownload = usePackDownloadStatus();
+  const wildlife = useModes().includes("wildlife");
   const desktopFirstRun = startsOnboarding({
     desktop: deploymentMode === "desktop",
     packCount: tree.regionsLoaded ? (tree.downloadedCountryNames?.size ?? null) : null,
     packsError: tree.packsError != null,
     downloadRunning: packDownload?.running ?? null,
+    wildlife,
   });
 
   const taxa = useTaxonAvailability({
