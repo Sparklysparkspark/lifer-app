@@ -105,7 +105,10 @@ export function useTripEdits({
     (p) => selectedCaptureIds.has(p.captureId) && p.hasRaw && p.originalKind !== "raw",
   );
 
-  async function patchTrip(patch: Partial<Pick<TripDetail, "name" | "description" | "coverLayout">>, failure: string) {
+  async function patchTrip(
+    patch: Partial<Pick<TripDetail, "name" | "description" | "coverLayout" | "kind">>,
+    failure: string,
+  ) {
     if (!id) return;
     try {
       await api.patch(apiPath("/trips/{id}", { id }), patch);
@@ -123,6 +126,10 @@ export function useTripEdits({
     void patchTrip({ description }, "Couldn't save the description");
   }
 
+  function saveKind(kind: "trip" | "event") {
+    void patchTrip({ kind }, "Couldn't change this trip's kind");
+  }
+
   function setCoverLayout(coverLayout: "single" | "quad") {
     void patchTrip({ coverLayout }, "Couldn't change the cover style");
   }
@@ -138,6 +145,7 @@ export function useTripEdits({
     resetCoverCrop,
     saveName,
     saveDescription,
+    saveKind,
     setCoverLayout,
     rateCapture,
     selectMode,

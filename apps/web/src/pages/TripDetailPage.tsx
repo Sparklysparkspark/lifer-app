@@ -6,6 +6,8 @@ import PhotoImportRows from "../components/PhotoImportRows";
 import { LoadingScreen } from "../components/LoadingScreen";
 import PageHeader from "../components/PageHeader";
 import { useSettings } from "../hooks/useSettings";
+import { useModes } from "../hooks/useModes";
+import SegmentedControl from "../components/SegmentedControl";
 import GroupedSpeciesGrid from "../components/GroupedSpeciesGrid";
 import SearchInput from "../components/SearchInput";
 import Lightbox, { type LightboxSlide } from "../components/Lightbox";
@@ -114,6 +116,7 @@ export default function TripDetailPage() {
 function TripDetail() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
+  const modes = useModes();
   const speciesName = usePhotoName();
   // Set by "Start a trip": the folder is new and empty, so offer uploads instead of a scan.
   const [searchParams, setSearchParams] = useSearchParamsKeepingState();
@@ -504,6 +507,17 @@ function TripDetail() {
           onSaveDescription={edits.saveDescription}
         />
         <TripDatesBar trip={trip} onChanged={() => void load()} />
+        {modes.includes("general") && (
+          <SegmentedControl
+            label={t("trips.kind.label")}
+            value={trip.kind}
+            options={[
+              { value: "trip", label: t("trips.kind.trip") },
+              { value: "event", label: t("trips.kind.event") },
+            ]}
+            onChange={(kind) => kind !== trip.kind && edits.saveKind(kind)}
+          />
+        )}
       </PageHeader>
       <Tip id="trip-dates" when={!trip.startDate} className="mx-page mt-3" />
 

@@ -5185,6 +5185,11 @@
       "failed": "Couldn't update this trip",
       "added": "{count, plural, one {Added # photo to the trip} other {Added # photos to the trip}}",
       "dismissed": "{count, plural, one {Dismissed # suggestion} other {Dismissed # suggestions}}"
+    },
+    "kind": {
+      "label": "This is a",
+      "trip": "Trip",
+      "event": "Event"
     }
   },
   "ui": {
@@ -6179,6 +6184,104 @@
       "common": "English names",
       "numbered": "Numbered in field-guide order",
       "natgeo": "National Geographic guide pages"
+    },
+    "modeLabel": "Photos of",
+    "reorganizeMode": "Move what Lifer already filed for {mode} to this layout. Anything in folders you keep yourself stays where it is.",
+    "reorganizeModeConfirm": "Lifer will move what it filed for {mode} into the folders this layout names. Anything in folders you keep yourself is never moved.",
+    "pattern": {
+      "levelLabel": "Folder level {n}",
+      "addDetail": "Add a detail",
+      "addDetailFor": "Add a detail to {label}",
+      "addLevel": "Add a folder level",
+      "remove": "Remove",
+      "removeLevel": "Remove folder level {n}",
+      "moveUp": "Move folder level {n} up",
+      "moveDown": "Move folder level {n} down",
+      "examples": "Where a sample photo goes",
+      "inUse": "In use",
+      "useLayout": "Use this",
+      "custom": "Make my own",
+      "branched": "File events and trips in their own folders",
+      "when": {
+        "event": "A photo at an event",
+        "trip": "A photo on a trip",
+        "other": "Any other photo"
+      },
+      "presets": {
+        "yearAndDate": {
+          "name": "By year and date",
+          "description": "One folder per year, then one per day."
+        },
+        "date": {
+          "name": "By date",
+          "description": "Just the year and the day, with no top folder."
+        },
+        "eventsAndTrips": {
+          "name": "Events and trips",
+          "description": "Events and trips get their own folders. The rest go by year and month."
+        }
+      },
+      "tokens": {
+        "year": "Year (2026)",
+        "month": "Month number (03)",
+        "monthName": "Month name (March)",
+        "monthShort": "Month, short (Mar)",
+        "day": "Day (14)",
+        "date": "Date (2026-03-14)",
+        "trip": "Trip name",
+        "event": "Event name",
+        "tripOrPlace": "Trip name, or the place",
+        "place": "Place",
+        "country": "Country",
+        "province": "Province or state",
+        "camera": "Camera"
+      }
+    },
+    "match": {
+      "button": "Match a folder I already have",
+      "reading": "Reading your folder names. You can keep using Lifer.",
+      "readFailed": "Couldn't read that folder",
+      "title": "A layout from your folder",
+      "noPatternTitle": "No pattern found",
+      "noPattern": "Lifer couldn't find a pattern it can follow in this folder.",
+      "noPatternSaw": "It saw {counts}.",
+      "foldersAtLevel": "{count, plural, one {# folder} other {# folders}}",
+      "orPickPreset": "You can start from one of these instead.",
+      "sampled": "This folder is big, so Lifer read a sample of its folder names.",
+      "everythingElse": "Everything else",
+      "kindFor": "What {name} holds",
+      "kind": {
+        "event": "Events",
+        "trip": "Trips",
+        "date": "By date",
+        "leave": "Leave alone"
+      },
+      "pattern": "Pattern: {pattern}",
+      "fit": "{fit} of {total, plural, one {# folder fits} other {# folders fit}}",
+      "showMisfits": "Show the {count, plural, one {folder that doesn't} other {# folders that don't}} fit",
+      "hideMisfits": "Hide them",
+      "clash": "Pick one folder for events, one for trips and one for the rest.",
+      "leftAlone": "{count, plural, one {1 folder is} other {# folders are}} left as {count, plural, one {it is} other {they are}}:",
+      "examples": "Where new photos would go",
+      "nothingKept": "Pick at least one folder to keep.",
+      "makeTrips": "Make these folders trips and events",
+      "makeTripsHint": "{count, plural, =0 {No named folders to make.} one {1 folder becomes a trip or event.} other {# folders become trips and events.}}",
+      "import": "Add the photos in this folder to Lifer where they are",
+      "importHint": "Nothing is moved or renamed.",
+      "neverWritten": "Folders you already have are never written into. Lifer only reads their names. Trips and events made from them keep their photos where they are, and new photos go in new folders.",
+      "confirm": "Use this layout",
+      "applyFailed": "Couldn't save this layout",
+      "saved": "Layout saved.",
+      "savedRule": "New photos will be filed this way.",
+      "savedTrips": "{count, plural, =0 {No trips made} one {1 trip or event made} other {# trips and events made}}{skipped, plural, =0 {} one {, 1 skipped (already a trip)} other {, # skipped (already trips)}}.",
+      "savedImport": "Photos in the folder are being added where they are.",
+      "undone": "Undone.",
+      "undoFailed": "Couldn't undo that",
+      "undo": {
+        "rule": "Undo layout",
+        "trips": "Undo trips",
+        "import": "Undo import"
+      }
     }
   },
   "coverLoop": {

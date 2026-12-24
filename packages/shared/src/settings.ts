@@ -40,4 +40,6 @@ export interface SettingsResponse {
   libraryRoots: LibraryRoot[];
   // The modes this account has on.
   modes: Mode[];
+  // Filing rules for the modes that have their own; Wildlife's are `filingRules`.
+  modeFilingRules?: Partial<Record<Mode, FilingRules>>;
 }

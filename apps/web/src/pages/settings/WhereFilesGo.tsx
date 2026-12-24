@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   FOLDER_LAYOUT_PRESETS,
   FOLDER_LEVELS,
+  MODE_FILING_PRESETS,
   NAMED_LEVELS,
   filingRuleFor,
   folderLayoutPreset,
@@ -10,6 +11,7 @@ import {
   type FilingRule,
   type FilingRules,
   type FolderLayoutPreset,
+  type Mode,
   type NamedLevel,
   type NamingStyle,
 } from "@lifer/shared";
@@ -19,6 +21,9 @@ import InfoTip from "../../components/InfoTip";
 import SegmentedControl from "../../components/SegmentedControl";
 import Select from "../../components/Select";
 import TextField from "../../components/TextField";
+import Button from "../../components/Button";
+import Checkbox from "../../components/Checkbox";
+import { useModes } from "../../hooks/useModes";
 import { useSettings } from "../../hooks/useSettings";
 import { useStorageVolumes, type StorageVolume } from "../../hooks/useStorageVolumes";
 import { errorMessage } from "../../lib/errorMessage";
@@ -32,13 +37,24 @@ import {
   LEVEL_WORD,
   PRESET_LABEL,
   levelLabel,
+  useModeExamples,
   whereSegments,
+  type RuleBranches,
 } from "../../lib/filingRules";
+import MatchFolderLayout from "./MatchFolderLayout";
 import OrderedChecklist from "./OrderedChecklist";
+import PatternLevelEditor, { ExamplePaths, PresetCards } from "./PatternLevelEditor";
+import ReorganizeRow from "./ReorganizeRow";
 import { SettingRow } from "./shared";
 
 const PRESETS = [...(Object.keys(FOLDER_LAYOUT_PRESETS) as FolderLayoutPreset[]), "custom"] as const;
 const PATH_SEP = " › ";
+const MODE_LABEL: Record<Mode, string> = {
+  wildlife: "library.modes.wildlife",
+  vehicles: "library.modes.vehicles",
+  general: "library.modes.general",
+  sports: "library.modes.sports",
+};
 
 /** One row per kind of file: where it goes (the library, one or more drives, or the folder it's
  *  already filed in), its layout, top folder and a live example. Only new imports follow it; existing
@@ -47,17 +63,31 @@ export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: Fi
   const { t } = useTranslation();
   const { settings, setLocal } = useSettings();
   const { volumes, loaded } = useStorageVolumes();
+  const modes = useModes();
+  const [picked, setMode] = useState<Mode>("wildlife");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!settings) return null;
-  const rules = settings.filingRules;
+  // Modes with their own rules to edit; Wildlife-only accounts see today's screen.
+  const editable = modes.filter((m) => m === "wildlife" || MODE_FILING_PRESETS[m]);
+  const mode = editable.includes(picked) ? picked : "wildlife";
+  const rules: FilingRules =
+    mode === "wildlife"
+      ? settings.filingRules
+      : (settings.modeFilingRules?.[mode] ?? MODE_FILING_PRESETS[mode]![0].rules);
+  const rowKinds = mode === "wildlife" ? kinds : (["edit"] as FilingKind[]);
 
   async function save(next: FilingRules) {
     setSaving(true);
     setError(null);
     try {
-      const res = await api.put("/settings/filing-rules", next);
-      setLocal({ filingRules: res.filingRules });
+      if (mode === "wildlife") {
+        const res = await api.put("/settings/filing-rules", next);
+        setLocal({ filingRules: res.filingRules });
+      } else {
+        const res = await api.put("/settings/filing-rules", { ...next, mode });
+        setLocal({ modeFilingRules: { ...settings!.modeFilingRules, [mode]: res.filingRules } });
+      }
     } catch (err) {
       setError(errorMessage(err, t("settings.library.saveFailed")));
     } finally {
@@ -67,9 +97,20 @@ export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: Fi
 
   return (
     <>
-      {kinds.map((kind) => (
+      {editable.length > 1 && (
+        <div className="px-panel py-2">
+          <SegmentedControl
+            label={t("filing.modeLabel")}
+            value={mode}
+            options={editable.map((m) => ({ value: m, label: t(MODE_LABEL[m]) }))}
+            onChange={setMode}
+          />
+        </div>
+      )}
+      {rowKinds.map((kind) => (
         <KindRow
-          key={kind}
+          key={`${mode}:${kind}`}
+          mode={mode}
           kind={kind}
           rules={rules}
           volumes={volumes}
@@ -83,6 +124,13 @@ export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: Fi
           }}
         />
       ))}
+      {mode !== "wildlife" && (
+        <ReorganizeRow
+          mode={mode}
+          description={t("filing.reorganizeMode", { mode: t(MODE_LABEL[mode]) })}
+          confirmMessage={t("filing.reorganizeModeConfirm", { mode: t(MODE_LABEL[mode]) })}
+        />
+      )}
       {error && (
         <div className="px-panel py-2">
           <FormMessage error={error} />
@@ -93,6 +141,7 @@ export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: Fi
 }
 
 function KindRow({
+  mode,
   kind,
   rules,
   volumes,
@@ -100,6 +149,7 @@ function KindRow({
   saving,
   onChange,
 }: {
+  mode: Mode;
   kind: FilingKind;
   rules: FilingRules;
   volumes: StorageVolume[];
@@ -113,7 +163,7 @@ function KindRow({
   const rule = filingRuleFor(rules, kind);
   // Custom picked from the menu while the layout is still a preset: shows the list to edit it.
   const [editing, setEditing] = useState(false);
-  const example = useExample(own ? rule : null, kind);
+  const example = useExample(own && mode === "wildlife" ? rule : null, kind);
 
   const drives = rule.volumeIds;
   const where = !own
@@ -178,22 +228,24 @@ function KindRow({
       {own && (
         <>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Select
-              label={t("filing.layout")}
-              value={custom ? "custom" : preset}
-              disabled={saving}
-              onChange={(e) => {
-                const value = e.target.value as FolderLayoutPreset | "custom";
-                setEditing(value === "custom");
-                if (value !== "custom") onChange({ ...rule, layout: [...FOLDER_LAYOUT_PRESETS[value]] });
-              }}
-            >
-              {PRESETS.map((p) => (
-                <option key={p} value={p}>
-                  {t(PRESET_LABEL[p])}
-                </option>
-              ))}
-            </Select>
+            {mode === "wildlife" && (
+              <Select
+                label={t("filing.layout")}
+                value={custom ? "custom" : preset}
+                disabled={saving}
+                onChange={(e) => {
+                  const value = e.target.value as FolderLayoutPreset | "custom";
+                  setEditing(value === "custom");
+                  if (value !== "custom") onChange({ ...rule, layout: [...FOLDER_LAYOUT_PRESETS[value]] });
+                }}
+              >
+                {PRESETS.map((p) => (
+                  <option key={p} value={p}>
+                    {t(PRESET_LABEL[p])}
+                  </option>
+                ))}
+              </Select>
+            )}
             <TopFolderField
               key={rule.topFolder ?? ""}
               value={rule.topFolder ?? ""}
@@ -208,7 +260,8 @@ function KindRow({
           {drives.length > 0 && (volumes.length > 1 || drives.length > 1) && (
             <DrivesPicker rule={rule} kind={kind} volumes={volumes} disabled={saving} onChange={onChange} />
           )}
-          {custom && (
+          {mode !== "wildlife" && <ModeLayout mode={mode} rule={rule} disabled={saving} onChange={onChange} />}
+          {mode === "wildlife" && custom && (
             <OrderedChecklist
               id={`folder-level-${kind}`}
               options={[...FOLDER_LEVELS, ...extras]}
@@ -219,7 +272,7 @@ function KindRow({
               label={(level) => levelLabel(level, t)}
             />
           )}
-          <NamingPickers rule={rule} disabled={saving} onChange={onChange} />
+          {mode === "wildlife" && <NamingPickers rule={rule} disabled={saving} onChange={onChange} />}
           {example && (
             <p className="text-footnote text-muted">
               {t(
@@ -471,4 +524,94 @@ function useExample(rule: FilingRule | null, kind: FilingKind) {
     };
   }, [layout, kind, topFolder, subfolder, naming]);
   return layout ? example : null;
+}
+
+const sameLayout = (a: FilingRule, b: FilingRule) =>
+  JSON.stringify([a.layout, a.branches ?? null]) === JSON.stringify([b.layout, b.branches ?? null]);
+const BRANCH_ORDER = ["event", "trip", "other"] as const;
+const SECTION_LABEL = {
+  event: "filing.pattern.when.event",
+  trip: "filing.pattern.when.trip",
+  other: "filing.pattern.when.other",
+} as const;
+
+/** A mode's layout: ready-made presets as cards, your own pattern, or one read from a folder you
+ *  already keep. Only new imports follow it; Reorganize applies it to files Lifer already filed. */
+function ModeLayout({
+  mode,
+  rule,
+  disabled,
+  onChange,
+}: {
+  mode: Mode;
+  rule: FilingRule;
+  disabled: boolean;
+  onChange: (rule: FilingRule) => void;
+}) {
+  const { t } = useTranslation();
+  const presets = MODE_FILING_PRESETS[mode] ?? [];
+  const activeId = presets.find((p) => sameLayout(p.rules.edit, rule))?.id ?? null;
+  const [editing, setEditing] = useState(false);
+  const custom = activeId === null || editing;
+  const examples = useModeExamples(mode, rule);
+  const branched = !!rule.branches?.length;
+
+  function apply(next: { layout: string[]; branches?: RuleBranches }) {
+    const { branches: _drop, ...rest } = rule;
+    onChange({ ...rest, layout: next.layout, ...(next.branches ? { branches: next.branches } : {}) });
+  }
+  function setLevels(when: "event" | "trip" | "other" | null, levels: string[]) {
+    if (!rule.branches || when === null) return apply({ layout: levels });
+    const branches = rule.branches.map((b) => (b.when === when ? { ...b, levels } : b));
+    apply({ layout: when === "other" ? levels : rule.layout, branches });
+  }
+  function setBranched(on: boolean) {
+    if (!on) return apply({ layout: rule.branches?.find((b) => b.when === "other")?.levels ?? rule.layout });
+    apply({
+      layout: rule.layout,
+      branches: BRANCH_ORDER.map((when) => ({ when, levels: rule.layout })),
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <PresetCards
+        mode={mode}
+        activeId={custom ? null : activeId}
+        disabled={disabled}
+        onPick={(r) => {
+          setEditing(false);
+          apply(r);
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" disabled={disabled || custom} onClick={() => setEditing(true)}>
+          {t("filing.pattern.custom")}
+        </Button>
+        <MatchFolderLayout mode={mode} disabled={disabled} onChoosePreset={apply} />
+      </div>
+      {custom && (
+        <div className="space-y-3">
+          <Checkbox checked={branched} disabled={disabled} onChange={setBranched}>
+            {t("filing.pattern.branched")}
+          </Checkbox>
+          {(branched ? BRANCH_ORDER : ([null] as const)).map((when) => {
+            const levels = when ? (rule.branches?.find((b) => b.when === when)?.levels ?? rule.layout) : rule.layout;
+            return (
+              <div key={when ?? "all"} className="space-y-1">
+                {when && <h4 className="text-callout font-semibold text-ink">{t(SECTION_LABEL[when])}</h4>}
+                <PatternLevelEditor
+                  id={`pattern-${mode}-${when ?? "all"}`}
+                  levels={levels}
+                  disabled={disabled}
+                  onChange={(next) => setLevels(when, next)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <ExamplePaths examples={examples} branched={branched} />
+    </div>
+  );
 }

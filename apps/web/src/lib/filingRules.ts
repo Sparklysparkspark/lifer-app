@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import {
   DEFAULT_FILING_RULES,
@@ -7,8 +8,9 @@ import {
   type FilingRules,
   type FolderLayoutPreset,
   type FolderLevel,
+  type Mode,
 } from "@lifer/shared";
-import type { ApiResponse } from "../api/client";
+import { api, apiPath, type ApiResponse } from "../api/client";
 import type { StorageVolume } from "../hooks/useStorageVolumes";
 import { pickFolderNative } from "./pickFolderNative";
 
@@ -159,3 +161,77 @@ export async function chooseFolder(): Promise<string | null> {
   return native === undefined ? BROWSE : native;
 }
 export const BROWSE = "\u0000browse";
+
+export type BranchWhen = "event" | "trip" | "other";
+export type RuleBranches = { when: BranchWhen; levels: string[] }[];
+export type ModeExample = { when: BranchWhen; path: string };
+
+/** What each branch of a rule would file a sample photo under, from the server's own example route,
+ *  so the preview is what filing really does. The layout goes as JSON branches (an "other" branch
+ *  always present): the route's comma-separated `layout` can't carry a pattern with a comma in it. */
+export function useModeExamples(
+  mode: Mode,
+  rule: { layout: string[]; branches?: RuleBranches; topFolder?: string | null; subfolder?: boolean } | null,
+): ModeExample[] | null {
+  const [found, setFound] = useState<{ key: string; examples: ModeExample[] } | null>(null);
+  const branches = rule ? withOther(rule.layout, rule.branches) : [];
+  const key = rule ? JSON.stringify([mode, branches, rule.topFolder ?? "", rule.subfolder ?? true]) : "";
+  useEffect(() => {
+    if (!rule) return;
+    let live = true;
+    api
+      .get(
+        apiPath(
+          "/settings/folder-layout/example",
+          {},
+          {
+            layout: "year",
+            mode,
+            branches: JSON.stringify(branches),
+            subfolder: String(rule.subfolder ?? true) as "true" | "false",
+            ...(rule.topFolder ? { topFolder: rule.topFolder } : {}),
+          },
+        ),
+      )
+      .then((res) => live && setFound({ key, examples: res.branches ?? [] }))
+      .catch(() => live && setFound({ key, examples: [] }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is the rule's content
+  }, [key]);
+  return found?.key === key ? found.examples : null;
+}
+
+function withOther(layout: string[], branches?: RuleBranches): RuleBranches {
+  const list = branches ?? [];
+  return list.some((b) => b.when === "other") ? list : [...list, { when: "other", levels: layout }];
+}
+
+type Proposal = NonNullable<ApiResponse<"/library/layout-match/{id}">["proposal"]>;
+type ProposalBranch = Proposal["branches"][number];
+export type MatchKind = ProposalBranch["kind"] | "leave";
+
+/** The rule a confirmed match would save, mirroring the server: the category word, then each
+ *  level's pattern with the free words filled by the chosen kind. Null when nothing is kept. */
+export function matchedRule(
+  branches: ProposalBranch[],
+  kinds: Record<string, MatchKind>,
+  key: (b: ProposalBranch) => string,
+): { layout: string[]; branches: RuleBranches } | null {
+  const picked: RuleBranches = [];
+  for (const b of branches) {
+    const kind = kinds[key(b)] ?? b.kind;
+    if (kind === "leave") continue;
+    const words = kind === "event" ? "{event}" : kind === "trip" ? "{trip}" : "{trip or place}";
+    picked.push({
+      when: kind === "date" ? "other" : kind,
+      levels: [
+        ...(b.category ? [`fixed:${b.category}`] : []),
+        ...b.levels.map((l) => `name:${l.pattern.replace("{words}", words)}`),
+      ],
+    });
+  }
+  if (picked.length === 0) return null;
+  return { layout: picked.find((b) => b.when === "other")?.levels ?? picked[0].levels, branches: picked };
+}
