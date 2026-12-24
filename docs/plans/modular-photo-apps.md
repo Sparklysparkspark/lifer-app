@@ -689,7 +689,7 @@ Sizes: **S** is days, **M** is one to three weeks, **L** is a month or more of f
 - Check: Lifer looks and behaves exactly as today. Wildlife tests pass unchanged, and a screenshot pass of every
   page matches.
 
-**MOD-2: General mode and per-mode filing (M to L).**
+**MOD-2: General mode and per-mode filing (M to L). Done** ([plan](./mod-2-implementation.md)) (the Wildlife-off page gating landed with its wave 4 task). The MOD-1 statements about what is shown are left for MOD-3.
 
 - Filing rules per mode, General's default layout, Move to another mode with files following.
 - Versions linking within a mode. Not-wildlife photos become General photos when General is on.

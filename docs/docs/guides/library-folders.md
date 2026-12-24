@@ -62,6 +62,40 @@ If two species share a common name, Lifer adds the scientific name so their fold
 
 With country, province or place folders in the layout, changing a photo's region or place name, or renaming a place in **Settings > Library > Places**, moves its files to match.
 
+### Photos that aren't wildlife {#other-photos}
+
+Photos without a species (family, events, travel) have their own layout, separate from the wildlife one above. Pick a preset, write your own, or let Lifer read a folder you already keep.
+
+| Preset           | Example                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| By year and date | `General/2026/2026-03-14 Kenya/`                                                          |
+| By date          | `2026/2026-03-14/`                                                                        |
+| Events and trips | `Events/Christmas 2012/`, `Trips/Kenya 2026/`, and `By year/2026 Miscellaneous/Mar 2026/` |
+
+By year and date applies until you pick another. In Events and trips, a photo in a trip marked **Event** goes under the events folder, a photo in a **Trip** under the trips folder, and every other photo goes by date. The words `Events`, `Trips` and `By year` are yours to change.
+
+**Your own folder names.** Each level can mix your words with these, in curly braces:
+
+| Token                               | Gives                                 |
+| ----------------------------------- | ------------------------------------- |
+| `{year}` `{month}` `{day}` `{date}` | `2026`, `03`, `14`, `2026-03-14`      |
+| `{month name}` `{month short}`      | `March`, `Mar`                        |
+| `{trip}` `{event}`                  | The name of the photo's trip or event |
+| `{trip or place}`                   | The trip's name, else the place name  |
+| `{place}` `{country}` `{province}`  | Where the photo was taken             |
+| `{camera}`                          | The camera model                      |
+
+Words outside braces are kept as typed, so `{year} Miscellaneous` gives `2026 Miscellaneous`. A token with no value drops out along with the separator beside it. A value already in the name isn't repeated: the trip `Canada 2007` with `{trip} {year}` stays `Canada 2007`. Photos with no date go under `Undated`.
+
+**Match a folder you already keep.** Choose **Match a folder** and pick the folder that holds your photos. Lifer reads folder names only (never files), proposes a layout for each top folder it finds (events, trips or by date), and shows examples. Nothing changes until you confirm, and you can also:
+
+- turn the named folders it found into trips and events, so those photos group together; Lifer never writes into them, and
+- add the photos in that folder where they are.
+
+Each part has its own **Undo**. Folders that don't fit the pattern, such as an `Archive` or your own subfolders inside a trip, are left alone and listed.
+
+Moving a photo to another mode files its files to the new mode's layout, with **Undo** for an hour. A new layout applies to new photos; **Reorganize** brings older ones in line, as below.
+
 ## Applying changes to existing photos
 
 Naming and organization settings only apply to new photos. To bring older photos in line:
