@@ -4,6 +4,7 @@
 // Shared by Stats' Photography DNA and the Gallery's ?action= / ?framing= filters, so a Stats
 // percentage and the photos it opens always agree.
 import { pool } from "@lifer/core/db.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 import { cosineSimilarity } from "@lifer/core/species/embeddings.js";
 import { embedTextVectors, isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
 import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
@@ -102,9 +103,10 @@ export function classifyShotTypes(userId: string): Promise<Map<string, ShotType>
   const hit = cache.get(userId);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.types;
   const types = (async () => {
+    const src = capturesFor(await viewModes(userId));
     const res = await pool.query<{ capture_id: string; embedding: number[] }>(
       `SELECT ce.capture_id, ce.embedding FROM capture_embeddings ce
-         JOIN captures c ON c.id = ce.capture_id
+         JOIN ${src} c ON c.id = ce.capture_id
         WHERE c.user_id = $1 AND ce.model_version = $2`,
       [userId, EMBEDDING_MODEL_VERSION],
     );

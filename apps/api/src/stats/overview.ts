@@ -5,6 +5,7 @@ import { isGhostSpecies, isLostSpecies, type CollectionRow } from "../collection
 import { WIDELY_LISTED_COLUMN_SQL } from "../species/obscurity.js";
 import { parseShutterSeconds, shutterSecondsSql } from "./shutter.js";
 import { takenAtLocal } from "../captures/takenAtLocal.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 
 type Db = Pick<PoolClient, "query">;
 
@@ -32,6 +33,20 @@ export function photoFilterFragment(filter: PhotoFilter): string {
   }
   return "";
 }
+
+/** Where Stats reads photos from (every mode that's on), and whether Wildlife is on: species
+ *  figures are Wildlife's. Null for "featured", species covers, without Wildlife. */
+export async function statsSource(
+  userId: string,
+  filter: PhotoFilter = "all",
+): Promise<{ src: string; wildlife: boolean } | null> {
+  const modes = await viewModes(userId);
+  const wildlife = modes.includes("wildlife");
+  if (filter === "featured" && !wildlife) return null;
+  return { src: capturesFor(modes), wildlife };
+}
+
+export const FEATURED_NEEDS_WILDLIFE = "featured is species cover photos, so it needs Wildlife on";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -136,6 +151,7 @@ export async function loadExifBucketPhotoIds(
   scope: string,
   dim: ExifDimension,
   bucket: number,
+  src = "captures",
 ): Promise<string[]> {
   const value = {
     focalLength: "c.focal_length_mm::float8",
@@ -144,7 +160,7 @@ export async function loadExifBucketPhotoIds(
     shutter: shutterSecondsSql("c.shutter"),
   }[dim];
   const res = await db.query<{ photo_id: string }>(
-    `SELECT c.current_photo_id AS photo_id FROM captures c
+    `SELECT c.current_photo_id AS photo_id FROM ${src} c
      WHERE c.user_id = $1 AND ${scope} AND c.current_photo_id IS NOT NULL AND ${value} IS NOT NULL
        AND width_bucket(${value}, $2::float8[]) = $3
      ORDER BY c.taken_at DESC NULLS LAST, c.id LIMIT ${MAX_BUCKET_PHOTOS}`,
@@ -180,7 +196,7 @@ export function bucketsFor(rows: ExifBucketRow[], dim: ExifDimension): { buckets
   return { buckets, total: own.reduce((sum, r) => sum + r.count, 0) };
 }
 
-async function loadExifBuckets(db: Db, userId: string, scope: string): Promise<ExifBucketRow[]> {
+async function loadExifBuckets(db: Db, userId: string, scope: string, src: string): Promise<ExifBucketRow[]> {
   const mins = (buckets: Bucket[]) => buckets.map((b) => b.min);
   const res = await db.query<ExifBucketRow>(
     `SELECT d.dim, width_bucket(d.v, CASE d.dim WHEN 'focalLength' THEN $2::float8[] WHEN 'iso' THEN $3::float8[]
@@ -188,7 +204,7 @@ async function loadExifBuckets(db: Db, userId: string, scope: string): Promise<E
             COUNT(*)::int AS count, COUNT(DISTINCT c.species_id)::int AS species,
             (array_agg(c.current_photo_id ORDER BY c.taken_at DESC NULLS LAST, c.id)
                FILTER (WHERE c.current_photo_id IS NOT NULL))[1:${MAX_PHOTO_IDS_PER_BUCKET}] AS photo_ids
-     FROM captures c
+     FROM ${src} c
      CROSS JOIN LATERAL (VALUES ('focalLength', c.focal_length_mm::float8), ('iso', c.iso::float8),
                                 ('aperture', c.aperture::float8), ('shutter', ${shutterSecondsSql("c.shutter")})) AS d(dim, v)
      WHERE c.user_id = $1 AND ${scope} AND d.v IS NOT NULL
@@ -198,19 +214,21 @@ async function loadExifBuckets(db: Db, userId: string, scope: string): Promise<E
   return res.rows;
 }
 
-async function loadPerMonth(db: Db, userId: string, keepers: string) {
+async function loadPerMonth(db: Db, userId: string, keepers: string, src: string, wildlife: boolean) {
   const [timelineRes, keepersPerMonthRes] = await allSettledOrThrow([
-    db.query<{ date: string; count: number }>(
-      `SELECT us.first_collected::text AS date, COUNT(*)::int AS count
+    !wildlife
+      ? { rows: [] }
+      : db.query<{ date: string; count: number }>(
+          `SELECT us.first_collected::text AS date, COUNT(*)::int AS count
        FROM user_species us WHERE us.user_id = $1 AND us.state = 'collected' AND us.first_collected IS NOT NULL
        GROUP BY us.first_collected ORDER BY us.first_collected`,
-      [userId],
-    ),
+          [userId],
+        ),
     // Keepers per month by taken_at (a keeper needn't be a lifer). Unfiltered by the photo filter,
     // like newLifersPerMonth, so the timeline's meaning doesn't change with the dropdown.
     db.query<{ month: string; count: number }>(
       `SELECT to_char(${takenAtLocal("c")}, 'YYYY-MM') AS month, COUNT(*)::int AS count
-       FROM captures c WHERE c.user_id = $1 AND c.taken_at IS NOT NULL AND ${keepers}
+       FROM ${src} c WHERE c.user_id = $1 AND c.taken_at IS NOT NULL AND ${keepers}
        GROUP BY month ORDER BY month`,
       [userId],
     ),
@@ -241,23 +259,23 @@ async function loadPerMonth(db: Db, userId: string, keepers: string) {
     });
 }
 
-export async function loadGearUsage(db: Db, userId: string, scope: string) {
+export async function loadGearUsage(db: Db, userId: string, scope: string, src = "captures") {
   const [cameraRes, lensRes, comboRes] = await allSettledOrThrow([
     db.query<{ camera_model: string; photo_count: number; species_count: number }>(
       `SELECT c.camera_model, COUNT(*)::int AS photo_count, COUNT(DISTINCT c.species_id)::int AS species_count
-       FROM captures c WHERE c.user_id = $1 AND c.camera_model IS NOT NULL AND ${scope}
+       FROM ${src} c WHERE c.user_id = $1 AND c.camera_model IS NOT NULL AND ${scope}
        GROUP BY c.camera_model ORDER BY photo_count DESC`,
       [userId],
     ),
     db.query<{ lens: string; photo_count: number; species_count: number }>(
       `SELECT c.lens, COUNT(*)::int AS photo_count, COUNT(DISTINCT c.species_id)::int AS species_count
-       FROM captures c WHERE c.user_id = $1 AND c.lens IS NOT NULL AND ${scope}
+       FROM ${src} c WHERE c.user_id = $1 AND c.lens IS NOT NULL AND ${scope}
        GROUP BY c.lens ORDER BY photo_count DESC`,
       [userId],
     ),
     db.query<{ camera_model: string; lens: string; photo_count: number; species_count: number }>(
       `SELECT c.camera_model, c.lens, COUNT(*)::int AS photo_count, COUNT(DISTINCT c.species_id)::int AS species_count
-       FROM captures c WHERE c.user_id = $1 AND c.camera_model IS NOT NULL AND c.lens IS NOT NULL AND ${scope}
+       FROM ${src} c WHERE c.user_id = $1 AND c.camera_model IS NOT NULL AND c.lens IS NOT NULL AND ${scope}
        GROUP BY c.camera_model, c.lens ORDER BY photo_count DESC LIMIT 10`,
       [userId],
     ),
@@ -278,10 +296,10 @@ export async function loadGearUsage(db: Db, userId: string, scope: string) {
   };
 }
 
-async function loadTimeOfDay(db: Db, userId: string, scope: string) {
+async function loadTimeOfDay(db: Db, userId: string, scope: string, src: string) {
   const res = await db.query<{ hour: number; count: number }>(
     `SELECT EXTRACT(HOUR FROM ${takenAtLocal("c")})::int AS hour, COUNT(*)::int AS count
-     FROM captures c WHERE c.user_id = $1 AND c.taken_at IS NOT NULL AND ${scope}
+     FROM ${src} c WHERE c.user_id = $1 AND c.taken_at IS NOT NULL AND ${scope}
      GROUP BY hour ORDER BY hour`,
     [userId],
   );
@@ -296,13 +314,13 @@ async function loadTimeOfDay(db: Db, userId: string, scope: string) {
 // older years here too.
 const SCATTER_LIMIT = 10_000;
 
-async function loadScatter(db: Db, userId: string, scope: string) {
+async function loadScatter(db: Db, userId: string, scope: string, src: string) {
   const res = await db.query<{
     focal_length_mm: string | null;
     aperture: string | null;
     shutter: string | null;
     iso: number | null;
-    scientific_name: string;
+    scientific_name: string | null;
     common_name: string | null;
     photo_id: string | null;
     camera_model: string | null;
@@ -312,8 +330,8 @@ async function loadScatter(db: Db, userId: string, scope: string) {
     // photo_id, not a path: thumbnails are served through GET /photos/:id/thumb.
     `SELECT c.focal_length_mm, c.aperture, c.shutter, c.iso, s.scientific_name, s.common_name, p.id AS photo_id,
             c.camera_model, c.lens, c.taken_at
-     FROM captures c
-     JOIN species s ON s.id = c.species_id
+     FROM ${src} c
+     LEFT JOIN species s ON s.id = c.species_id
      LEFT JOIN photos p ON p.id = c.current_photo_id
      WHERE c.user_id = $1 AND ${scope}
      ORDER BY c.taken_at DESC NULLS LAST LIMIT ${SCATTER_LIMIT}`,
@@ -339,14 +357,14 @@ async function loadScatter(db: Db, userId: string, scope: string) {
   });
 }
 
-async function loadCountries(db: Db, userId: string, scope: string) {
+async function loadCountries(db: Db, userId: string, scope: string, src: string) {
   // A capture's region is a country, one of its regional groups, or a province directly under
   // either (or shown under its continent, home_country_id), so its country is at most two levels
   // up. Only a final region with a 3-letter country code counts, so continents and World aren't
   // counted as countries.
   const res = await db.query<{ country_id: string; country_name: string; photo_count: number }>(
     `SELECT country.id AS country_id, country.name AS country_name, COUNT(*)::int AS photo_count
-     FROM captures c
+     FROM ${src} c
      JOIN regions leaf ON leaf.id = c.region_id
      LEFT JOIN regions up1 ON up1.id = COALESCE(leaf.home_country_id, leaf.parent_id)
      JOIN regions country ON country.id = (CASE WHEN leaf.external_codes[1] ~ '^[A-Z]{3}$' THEN leaf.id
@@ -363,9 +381,9 @@ async function loadCountries(db: Db, userId: string, scope: string) {
   };
 }
 
-async function loadTotalKeepers(db: Db, userId: string, scope: string): Promise<number> {
+async function loadTotalKeepers(db: Db, userId: string, scope: string, src: string): Promise<number> {
   const res = await db.query<{ count: number }>(
-    `SELECT COUNT(*)::int AS count FROM captures c WHERE c.user_id = $1 AND ${scope}`,
+    `SELECT COUNT(*)::int AS count FROM ${src} c WHERE c.user_id = $1 AND ${scope}`,
     [userId],
   );
   return res.rows[0]?.count ?? 0;
@@ -502,19 +520,21 @@ export async function loadStatsOverview(
   maxDepthM: number,
   includeRaw = true,
   range: { from?: string; to?: string } = {},
+  source?: { src: string; wildlife: boolean },
 ) {
+  const { src, wildlife } = source ?? (await statsSource(userId))!;
   const keepers = keeperFilter(includeRaw);
   // The per-month series stays whole, since it is a timeline itself.
   const scope = `${keepers} ${photoFilterFragment(filter)}${monthRangeFragment(range)}`;
   const pending = [
-    loadPerMonth(db, userId, keepers),
-    loadGearUsage(db, userId, scope),
-    loadTimeOfDay(db, userId, scope),
-    loadExifBuckets(db, userId, scope),
-    loadScatter(db, userId, scope),
-    loadCountries(db, userId, scope),
-    loadTotalKeepers(db, userId, scope),
-    loadGhostLost(db, userId, maxDepthM),
+    loadPerMonth(db, userId, keepers, src, wildlife),
+    loadGearUsage(db, userId, scope, src),
+    loadTimeOfDay(db, userId, scope, src),
+    loadExifBuckets(db, userId, scope, src),
+    loadScatter(db, userId, scope, src),
+    loadCountries(db, userId, scope, src),
+    loadTotalKeepers(db, userId, scope, src),
+    wildlife ? loadGhostLost(db, userId, maxDepthM) : { ghostSpecies: [], lostSpecies: [], rediscoveredSpecies: [] },
   ] as const;
   const [perMonth, gearUsage, timeOfDay, exifRows, scatter, countriesPhotographed, totalKeepers, ghostLost] =
     await allSettledOrThrow(pending);

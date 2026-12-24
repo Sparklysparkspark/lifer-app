@@ -5,6 +5,7 @@ import { takenAtLocal } from "../captures/takenAtLocal.js";
 import { requireScope } from "../auth/session.js";
 import { replies, withSchemas } from "../lib/schema.js";
 import { classifyShotTypes } from "./shotKinds.js";
+import { statsSource } from "./overview.js";
 import { SHOT_ACTIONS, SHOT_FRAMINGS } from "@lifer/shared";
 import { parseShutterSeconds } from "./shutter.js";
 import { ArchiveHealth, GearSpeciesBreakdown, PhotographyDna, SpeciesPortfolio, YearComparison } from "./responses.js";
@@ -67,15 +68,16 @@ export async function statsInsightRoutes(fastify: FastifyInstance): Promise<void
     { preValidation: requireScope("stats.read"), schema: { response: replies(ArchiveHealth) } },
     async (request) => {
       const userId = request.user!.id;
+      const { src } = (await statsSource(userId))!;
       const res = await pool.query<{
         total: number;
         missing_date: number;
         missing_region: number;
       }>(
         `SELECT
-         (SELECT COUNT(*) FROM captures WHERE user_id = $1)::int AS total,
-         (SELECT COUNT(*) FROM captures WHERE user_id = $1 AND taken_at IS NULL)::int AS missing_date,
-         (SELECT COUNT(*) FROM captures WHERE user_id = $1 AND region_id IS NULL)::int AS missing_region`,
+         (SELECT COUNT(*) FROM ${src} c WHERE user_id = $1)::int AS total,
+         (SELECT COUNT(*) FROM ${src} c WHERE user_id = $1 AND taken_at IS NULL)::int AS missing_date,
+         (SELECT COUNT(*) FROM ${src} c WHERE user_id = $1 AND region_id IS NULL)::int AS missing_region`,
         [userId],
       );
       const row = res.rows[0];
@@ -187,17 +189,21 @@ export async function statsInsightRoutes(fastify: FastifyInstance): Promise<void
     { preValidation: requireScope("stats.read"), schema: { response: replies(PhotographyDna) } },
     async (request) => {
       const userId = request.user!.id;
+      const { src, wildlife } = (await statsSource(userId))!;
 
-      const taxonRes = await pool.query<{ taxon_class: string; count: number }>(
-        `SELECT s.taxon_class, COUNT(*)::int AS count
-       FROM captures c JOIN species s ON s.id = c.species_id
-       WHERE c.user_id = $1 GROUP BY s.taxon_class ORDER BY count DESC`,
-        [userId],
-      );
+      // Taxa are Wildlife's, so they stay on its captures.
+      const taxonRes = wildlife
+        ? await pool.query<{ taxon_class: string; count: number }>(
+            `SELECT s.taxon_class, COUNT(*)::int AS count
+             FROM captures c JOIN species s ON s.id = c.species_id
+             WHERE c.user_id = $1 GROUP BY s.taxon_class ORDER BY count DESC`,
+            [userId],
+          )
+        : { rows: [] };
       const taxonTotal = taxonRes.rows.reduce((sum, r) => sum + r.count, 0);
 
       const exifRes = await pool.query<{ focal_length_mm: string | null; shutter: string | null; iso: number | null }>(
-        `SELECT focal_length_mm, shutter, iso FROM captures WHERE user_id = $1`,
+        `SELECT focal_length_mm, shutter, iso FROM ${src} c WHERE user_id = $1`,
         [userId],
       );
       function median(values: number[]): number | null {

@@ -8,12 +8,14 @@ import { statsInsightRoutes } from "./insights.js";
 import { yearInReviewRoutes } from "./yearInReview.js";
 import {
   EXIF_DIMENSION_NAMES,
+  FEATURED_NEEDS_WILDLIFE,
   keeperFilter,
   loadExifBucketPhotoIds,
   loadStatsOverview,
   loadTimeline,
   monthRangeFragment,
   photoFilterFragment,
+  statsSource,
   type PhotoFilter,
 } from "./overview.js";
 import { ExifBucketPhotos, StatsOverview, StatsTimeline } from "./responses.js";
@@ -40,6 +42,7 @@ const FilterQuery = Type.Object({
 });
 
 type Filters = { filter?: PhotoFilter; includeRaw?: "0" | "1"; from?: string; to?: string };
+const refused = { error: FEATURED_NEEDS_WILDLIFE, code: "invalid_request" };
 const scopeOf = (q: Filters) =>
   `${keeperFilter(q.includeRaw !== "0")} ${photoFilterFragment(q.filter ?? "all")}${monthRangeFragment(q)}`;
 
@@ -51,8 +54,10 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
   app.get(
     "/stats",
     { ...filtered, schema: { ...filtered.schema, response: replies(StatsOverview) } },
-    async (request) => {
+    async (request, reply) => {
       const userId = request.user!.id;
+      const source = await statsSource(userId, request.query.filter);
+      if (!source) return reply.code(400).send(refused);
       const { maxDepthM } = await getObscurityPreferences(userId);
       // One pooled client, so a page load doesn't take a pool slot per query.
       const client = await pool.connect();
@@ -64,6 +69,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
           maxDepthM,
           request.query.includeRaw !== "0",
           request.query,
+          source,
         );
       } finally {
         client.release();
@@ -82,12 +88,14 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     const userId = request.user!.id;
     const filter: PhotoFilter = request.query.filter ?? "all";
     const scope = scopeOf(request.query);
+    const source = await statsSource(userId, filter);
+    if (!source) return reply.code(400).send(refused);
 
     const res = await pool.query<{
       capture_id: string;
-      species_id: string;
+      species_id: string | null;
       region_id: string | null;
-      scientific_name: string;
+      scientific_name: string | null;
       common_name: string | null;
       taxon_class: string | null;
       taxon_order: string | null;
@@ -120,9 +128,9 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
                                                             ELSE up1.parent_id END)
                WHERE leaf.id = c.region_id AND country.external_codes[1] ~ '^[A-Z]{3}$') AS country_name,
               r.name AS region_name, c.location_label, c.lat, c.lon, c.tags
-       FROM captures c
+       FROM ${source.src} c
        LEFT JOIN regions r ON r.id = c.region_id
-       JOIN species s ON s.id = c.species_id
+       LEFT JOIN species s ON s.id = c.species_id
        WHERE c.user_id = $1 AND ${scope}
        ORDER BY c.taken_at ASC NULLS LAST`,
       [userId],
@@ -153,7 +161,10 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     ];
     const lines = [header.join(",")];
     // A sensitive species' photo comes by region only, as on a share.
-    const hidden = await sensitiveForKey(request, res.rows);
+    const hidden = await sensitiveForKey(
+      request,
+      res.rows.filter((r): r is typeof r & { species_id: string } => r.species_id != null),
+    );
     for (const r of res.rows) {
       const hide = !!hidden?.has(r.capture_id);
       lines.push(
@@ -202,9 +213,12 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
         response: replies(ExifBucketPhotos),
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { dim, bucket } = request.query;
-      return { photoIds: await loadExifBucketPhotoIds(pool, request.user!.id, scopeOf(request.query), dim, bucket) };
+      const source = await statsSource(request.user!.id, request.query.filter);
+      if (!source) return reply.code(400).send(refused);
+      const scope = scopeOf(request.query);
+      return { photoIds: await loadExifBucketPhotoIds(pool, request.user!.id, scope, dim, bucket, source.src) };
     },
   );
 
@@ -215,7 +229,14 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
       preValidation: requireScope("stats.read"),
       schema: { querystring: Type.Object(KeeperQuery), response: replies(StatsTimeline) },
     },
-    async (request) => loadTimeline(pool, request.user!.id, scopeOf(request.query)),
+    async (request, reply) => {
+      const source = await statsSource(request.user!.id, request.query.filter);
+      if (!source) return reply.code(400).send(refused);
+      // Photos per taxon class: Wildlife's, so it stays on its own captures.
+      return source.wildlife
+        ? loadTimeline(pool, request.user!.id, scopeOf(request.query))
+        : { months: [], undated: 0 };
+    },
   );
 
   await app.register(statsInsightRoutes);

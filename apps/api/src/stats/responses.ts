@@ -42,7 +42,7 @@ export const StatsOverview = Open({
       iso: Nullable(Count),
       shutterSeconds: Nullable(Type.Number()),
       shutterLabel: Nullable(Type.String()),
-      scientificName: Type.String(),
+      scientificName: Nullable(Type.String({ description: "Null for a photo with no species, outside Wildlife" })),
       commonName: Nullable(Type.String()),
       photoId: Nullable(Uuid()),
       camera: Nullable(Type.String()),
