@@ -14,6 +14,7 @@ vi.mock("../SpeciesPicker", () => ({
 vi.mock("../../lib/speciesName", () => ({
   useSpeciesName: () => (s: { commonName?: string | null; common_name?: string | null }) =>
     s.commonName ?? s.common_name ?? "",
+  usePhotoName: () => (p: { commonName?: string | null }) => p.commonName ?? "",
 }));
 
 const openViewer = vi.fn();
@@ -145,7 +146,7 @@ describe("ImportReviewRow", () => {
             speciesId: "bch",
             speciesLabel: "Black-collared Hawk",
             suggestions: [],
-            rawMatch: { captureId: "c1", speciesId: "bch", speciesName: "Black-collared Hawk" },
+            rawMatch: { captureId: "c1", speciesId: "bch", scientificName: "Busarellus nigricollis", commonName: "Black-collared Hawk" },
           }}
           presetSpecies={kingfisher}
           onPick={onPick}

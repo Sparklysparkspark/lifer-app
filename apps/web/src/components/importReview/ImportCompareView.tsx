@@ -26,7 +26,7 @@ import { formatPercent, metaLine } from "../../lib/format";
 import { OVERLAY_REVEAL } from "../../lib/buttonClasses";
 import { errorMessage } from "../../lib/errorMessage";
 import { markDragBlocked } from "../../lib/modalDragBlock";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName, useSpeciesName } from "../../lib/speciesName";
 import BoxEditor from "../BoxEditor";
 import { placeBox, type Box } from "../../lib/box";
 import FormMessage from "../FormMessage";
@@ -82,6 +82,7 @@ export default function ImportCompareView<R extends ReviewRowBase>({
 }) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
+  const photoName = usePhotoName();
   const [currentKey, setCurrentKey] = useState(target.key);
   const [group, setGroup] = useState(target.group);
   const [typed, setTyped] = useState<SuggestedSpecies[]>([]);
@@ -375,7 +376,7 @@ export default function ImportCompareView<R extends ReviewRowBase>({
   const filedWith = known
     ? {
         reason: row.editedVersionOf ? t("import.review.meta.editedVersion") : t("import.review.meta.rawMatch"),
-        species: known.speciesName,
+        species: photoName(known),
       }
     : null;
   const meta = metaLine([

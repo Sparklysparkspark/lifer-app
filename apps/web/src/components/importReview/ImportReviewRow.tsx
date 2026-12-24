@@ -6,7 +6,7 @@ import InlineSpinner from "../InlineSpinner";
 import InvertebrateHint from "./InvertebrateHint";
 import ProbableGroupText from "../ProbableGroupText";
 import { visibleSuggestions, type ReviewRowBase } from "./useImportReview";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName, useSpeciesName } from "../../lib/speciesName";
 import { formatDate } from "../../lib/format";
 import Button, { IconButton } from "../Button";
 import Checkbox from "../Checkbox";
@@ -70,6 +70,7 @@ export default function ImportReviewRow({
 }) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
+  const photoName = usePhotoName();
   const topIsCertain = row.suggestions.length > 0 && Math.round(row.suggestions[0].score * 100) >= 100;
   const shownSuggestions = visibleSuggestions(row.suggestions);
   const dismissDuplicate = () => onDismissWarning("possibleDuplicate");
@@ -245,7 +246,7 @@ export default function ImportReviewRow({
             // raw-control: a thumbnail that opens the earlier photo full size.
             <button
               type="button"
-              aria-label={t("import.review.earlierPhoto", { species: speciesName(row.possibleDuplicate) })}
+              aria-label={t("import.review.earlierPhoto", { species: photoName(row.possibleDuplicate) })}
               onClick={() => viewer.open([photoSlide({ photoId: row.possibleDuplicate!.photoId! })])}
               className="shrink-0 rounded-badge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
@@ -258,8 +259,9 @@ export default function ImportReviewRow({
           )}
           <span>
             {t(row.possibleDuplicate.exact ? "import.review.duplicateExact" : "import.review.duplicateSimilar", {
-              species: speciesName(row.possibleDuplicate),
-              dated: row.possibleDuplicate.takenAt ? "yes" : "no",
+              species: photoName(row.possibleDuplicate),
+              // Without a species the name above may already be the date.
+              dated: row.possibleDuplicate.takenAt && row.possibleDuplicate.scientificName ? "yes" : "no",
               date: row.possibleDuplicate.takenAt ? formatDate(row.possibleDuplicate.takenAt) : "",
             })}
           </span>

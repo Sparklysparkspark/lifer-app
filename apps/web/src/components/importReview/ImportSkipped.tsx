@@ -4,7 +4,7 @@ import Button from "../Button";
 import Panel from "../Panel";
 import { Chevron } from "../GroupedSpeciesGrid";
 import { formatDate, formatNumber } from "../../lib/format";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import type { ReviewRowBase } from "./useImportReview";
 import { skipKind, type SkipKind } from "./compareQueue";
 
@@ -38,7 +38,7 @@ export default function ImportSkipped<R extends ReviewRowBase>({
   onOpen?: (row: R) => void;
 }) {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const photoName = usePhotoName();
   const [open, setOpen] = useState(false);
   if (rows.length === 0) return null;
   const keys = rows.map((r) => r.key);
@@ -53,9 +53,10 @@ export default function ImportSkipped<R extends ReviewRowBase>({
   const why = (row: R): string => {
     const dup = row.possibleDuplicate;
     if (dup)
-      return dup.takenAt
-        ? t("import.skipped.asSpeciesOn", { species: speciesName(dup), date: formatDate(dup.takenAt) })
-        : t("import.skipped.asSpecies", { species: speciesName(dup) });
+      // Without a species the name may already be the date.
+      return dup.takenAt && dup.scientificName
+        ? t("import.skipped.asSpeciesOn", { species: photoName(dup), date: formatDate(dup.takenAt) })
+        : t("import.skipped.asSpecies", { species: photoName(dup) });
     return row.notWildlife?.marked
       ? t("import.skipped.markedNote")
       : t("import.skipped.looksLike", { looksLike: row.notWildlife?.looksLike ?? "" });

@@ -7397,6 +7397,220 @@
         }
       }
     },
+    "/captures/move-mode": {
+      "post": {
+        "summary": "POST /captures/move-mode",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["captureIds", "mode"],
+                "properties": {
+                  "captureIds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 200000
+                  },
+                  "mode": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                  "speciesId": { "type": "string", "format": "uuid", "description": "Into Wildlife only" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["moved", "undoToken", "background"],
+                  "properties": {
+                    "moved": {
+                      "type": "integer",
+                      "description": "Photos moved, versions included; 0 when it runs in the background"
+                    },
+                    "undoToken": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Undoes this move once, for an hour; null when nothing moved"
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "background": {
+                      "type": "boolean",
+                      "description": "More than 5,000 photos: follow GET /captures/move-mode/status"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/captures/move-mode/status": {
+      "get": {
+        "summary": "GET /captures/move-mode/status",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result"
+                  ],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["moved", "undoToken"],
+                          "properties": {
+                            "moved": {
+                              "type": "integer",
+                              "description": "Photos moved, versions included; 0 when it runs in the background"
+                            },
+                            "undoToken": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "Undoes this move once, for an hour; null when nothing moved"
+                                },
+                                { "type": "null" }
+                              ]
+                            }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/captures/move-mode/undo": {
+      "post": {
+        "summary": "POST /captures/move-mode/undo",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["undoToken"],
+                "properties": { "undoToken": { "type": "string", "format": "uuid" } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["restored"],
+                  "properties": { "restored": { "type": "integer" } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/captures/recheck/poll": {
       "post": {
         "summary": "POST /captures/recheck/poll",
@@ -20011,6 +20225,346 @@
         }
       }
     },
+    "/library/layout-match": {
+      "post": {
+        "summary": "POST /library/layout-match",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 4096 } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "folder", "running", "error", "proposal"],
+                  "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "folder": { "type": "string" },
+                    "running": { "type": "boolean" },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "proposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["found", "branches", "leftAlone", "foldersPerLevel", "sampled"],
+                          "properties": {
+                            "found": { "type": "boolean", "description": "False is the honest no-pattern answer" },
+                            "branches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["category", "kind", "levels", "ruleLevels", "examples", "named"],
+                                "properties": {
+                                  "category": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "kind": { "enum": ["event", "trip", "date"] },
+                                  "levels": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["template", "pattern", "fit", "total", "confidence", "misfits"],
+                                      "properties": {
+                                        "template": {
+                                          "type": "string",
+                                          "description": "The form most folders take, such as {words} {year}"
+                                        },
+                                        "pattern": {
+                                          "type": "string",
+                                          "description": "The pattern-language form; {words} until the kind fills it"
+                                        },
+                                        "fit": { "type": "number" },
+                                        "total": { "type": "number" },
+                                        "confidence": { "type": "number" },
+                                        "misfits": {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                          "description": "Folders that don't fit, from the picked folder"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "ruleLevels": { "type": "array", "items": { "type": "string" } },
+                                  "examples": { "type": "array", "items": { "type": "string" } },
+                                  "named": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["path", "name", "kind", "year"],
+                                      "properties": {
+                                        "path": { "type": "string" },
+                                        "name": { "type": "string" },
+                                        "kind": { "enum": ["trip", "event"] },
+                                        "year": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "leftAlone": { "type": "array", "items": { "type": "string" } },
+                            "foldersPerLevel": { "type": "array", "items": { "type": "number" } },
+                            "sampled": { "type": "boolean" }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/layout-match/{id}": {
+      "get": {
+        "summary": "GET /library/layout-match/{id}",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["id", "folder", "running", "error", "proposal"],
+                  "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "folder": { "type": "string" },
+                    "running": { "type": "boolean" },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "proposal": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["found", "branches", "leftAlone", "foldersPerLevel", "sampled"],
+                          "properties": {
+                            "found": { "type": "boolean", "description": "False is the honest no-pattern answer" },
+                            "branches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": ["category", "kind", "levels", "ruleLevels", "examples", "named"],
+                                "properties": {
+                                  "category": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                                  "kind": { "enum": ["event", "trip", "date"] },
+                                  "levels": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["template", "pattern", "fit", "total", "confidence", "misfits"],
+                                      "properties": {
+                                        "template": {
+                                          "type": "string",
+                                          "description": "The form most folders take, such as {words} {year}"
+                                        },
+                                        "pattern": {
+                                          "type": "string",
+                                          "description": "The pattern-language form; {words} until the kind fills it"
+                                        },
+                                        "fit": { "type": "number" },
+                                        "total": { "type": "number" },
+                                        "confidence": { "type": "number" },
+                                        "misfits": {
+                                          "type": "array",
+                                          "items": { "type": "string" },
+                                          "description": "Folders that don't fit, from the picked folder"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "ruleLevels": { "type": "array", "items": { "type": "string" } },
+                                  "examples": { "type": "array", "items": { "type": "string" } },
+                                  "named": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": ["path", "name", "kind", "year"],
+                                      "properties": {
+                                        "path": { "type": "string" },
+                                        "name": { "type": "string" },
+                                        "kind": { "enum": ["trip", "event"] },
+                                        "year": { "anyOf": [{ "type": "number" }, { "type": "null" }] }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "leftAlone": { "type": "array", "items": { "type": "string" } },
+                            "foldersPerLevel": { "type": "array", "items": { "type": "number" } },
+                            "sampled": { "type": "boolean" }
+                          }
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/layout-match/{id}/apply": {
+      "post": {
+        "summary": "POST /library/layout-match/{id}/apply",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["branches"],
+                "properties": {
+                  "mode": {
+                    "enum": ["wildlife", "vehicles", "general", "sports"],
+                    "description": "General if left out"
+                  },
+                  "branches": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["category", "kind"],
+                      "properties": {
+                        "category": { "anyOf": [{ "type": "string", "maxLength": 1024 }, { "type": "null" }] },
+                        "kind": { "enum": ["event", "trip", "date", "leave"] }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500,
+                    "description": "The user's kind per branch; a branch left out keeps Lifer's"
+                  },
+                  "makeTrips": { "type": "boolean", "description": "Make the branches' folders trips and events" },
+                  "importInPlace": { "type": "boolean", "description": "Add the folder's photos where they are" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["tripsCreated", "tripsSkipped", "importQueued"],
+                  "properties": {
+                    "tripsCreated": { "type": "number" },
+                    "tripsSkipped": { "type": "number" },
+                    "importQueued": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/layout-match/{id}/undo": {
+      "post": {
+        "summary": "POST /library/layout-match/{id}/undo",
+        "tags": ["library"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["part"],
+                "properties": { "part": { "enum": ["rule", "trips", "import"] } },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/library/reimport": {
       "post": {
         "summary": "POST /library/reimport",
@@ -20501,6 +21055,98 @@
               }
             }
           },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/add-as-general": {
+      "post": {
+        "summary": "POST /library/set-aside/add-as-general",
+        "tags": ["library"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "kind": {
+                    "anyOf": [
+                      { "type": "string", "const": "notWildlife" },
+                      { "type": "string", "const": "maybeWildlife" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["queued", "batchId"],
+                  "properties": {
+                    "queued": { "type": "integer", "description": "Photos being added as General" },
+                    "batchId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Undoes this: POST .../import-anyway/:batchId/undo"
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/library/set-aside/add-as-general/status": {
+      "get": {
+        "summary": "GET /library/set-aside/add-as-general/status",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": { "description": "Not described yet" },
           "400": {
             "description": "The request doesn't match this operation's parameters or body",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
@@ -54048,10 +54694,14 @@
                     "type": "array",
                     "items": {
                       "type": "object",
-                      "required": ["relativePath", "speciesId"],
+                      "required": ["relativePath"],
                       "properties": {
                         "relativePath": { "type": "string", "minLength": 1 },
-                        "speciesId": { "type": "string", "format": "uuid" }
+                        "speciesId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Left out: a General photo (General must be on)"
+                        }
                       },
                       "additionalProperties": false
                     },
@@ -56243,6 +56893,7 @@
                             "captureId",
                             "photoId",
                             "speciesId",
+                            "domain",
                             "speciesName",
                             "scientificName",
                             "commonName",
@@ -56252,9 +56903,10 @@
                           "properties": {
                             "captureId": { "type": "string", "format": "uuid" },
                             "photoId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
-                            "speciesId": { "type": "string", "format": "uuid" },
-                            "speciesName": { "type": "string" },
-                            "scientificName": { "type": "string" },
+                            "speciesId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                            "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                            "speciesName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "scientificName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                             "exact": { "type": "boolean" }
@@ -56407,12 +57059,20 @@
                       "anyOf": [
                         {
                           "type": "object",
-                          "required": ["captureId", "speciesId", "speciesName", "scientificName", "commonName"],
+                          "required": [
+                            "captureId",
+                            "speciesId",
+                            "domain",
+                            "speciesName",
+                            "scientificName",
+                            "commonName"
+                          ],
                           "properties": {
                             "captureId": { "type": "string", "format": "uuid" },
-                            "speciesId": { "type": "string", "format": "uuid" },
-                            "speciesName": { "type": "string" },
-                            "scientificName": { "type": "string" },
+                            "speciesId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                            "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                            "speciesName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "scientificName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
                           },
                           "additionalProperties": true
@@ -56428,6 +57088,7 @@
                             "captureId",
                             "photoId",
                             "speciesId",
+                            "domain",
                             "speciesName",
                             "scientificName",
                             "commonName",
@@ -56436,9 +57097,10 @@
                           "properties": {
                             "captureId": { "type": "string", "format": "uuid" },
                             "photoId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
-                            "speciesId": { "type": "string", "format": "uuid" },
-                            "speciesName": { "type": "string" },
-                            "scientificName": { "type": "string" },
+                            "speciesId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                            "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                            "speciesName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "scientificName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "commonName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                             "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
                           },

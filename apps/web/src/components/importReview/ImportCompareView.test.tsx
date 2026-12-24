@@ -110,7 +110,7 @@ describe("ImportCompareView", () => {
             isInspecting: false,
             speciesId: "s1",
             speciesLabel: "Song Sparrow",
-            editedVersionOf: { captureId: "c1", speciesName: "Song Sparrow" },
+            editedVersionOf: { captureId: "c1", scientificName: "Melospiza melodia", commonName: "Song Sparrow" },
           }),
         ]}
         {...props}

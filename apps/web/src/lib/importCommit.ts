@@ -11,7 +11,7 @@ export interface CommittedImport {
   /** Set when the file joined a photo already in Lifer (a RAW paired to an older edit): Undo takes
    *  off only that file, and puts back the species this import changed. A null originalId means
    *  the server didn't say which file it added, so Undo leaves the photo alone. */
-  joined?: { originalId: string | null; previousSpeciesId?: string };
+  joined?: { originalId: string | null; previousSpeciesId?: string | null };
 }
 
 export interface ImportTarget {
@@ -102,7 +102,8 @@ export interface UndoDeps {
   deleteCapture: (captureId: string) => Promise<unknown>;
   /** Takes the RAW this import added off an older photo. */
   undoLink: (originalId: string) => Promise<unknown>;
-  reassign: (captureId: string, speciesId: string) => Promise<unknown>;
+  /** Puts back a photo's species; null puts it back in General, where it had none. */
+  reassign: (captureId: string, speciesId: string | null) => Promise<unknown>;
 }
 
 /** Undoes the last import: photos it created go to the Trash, and a file it added to a photo
@@ -124,7 +125,7 @@ export async function undoImports(batch: CommittedImport[], deps: UndoDeps, conc
         ? () => deps.deleteCapture(c.captureId)
         : async () => {
             // Species first, so a failure leaves the RAW in place for another try.
-            if (joined.previousSpeciesId) await deps.reassign(c.captureId, joined.previousSpeciesId);
+            if (joined.previousSpeciesId !== undefined) await deps.reassign(c.captureId, joined.previousSpeciesId);
             await deps.undoLink(joined.originalId!);
           },
     );

@@ -20,9 +20,10 @@ export interface PossibleDuplicate {
   captureId: string;
   /** The earlier photo, shown beside the new one. */
   photoId: string | null;
-  speciesId: string;
-  speciesName: string;
-  scientificName: string;
+  /** Null for a photo of a mode without species. */
+  speciesId: string | null;
+  speciesName: string | null;
+  scientificName: string | null;
   commonName: string | null;
   takenAt: string | null;
   /** false: a visually similar (edited or re-exported) copy rather than an identical file. */

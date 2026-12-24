@@ -5,7 +5,7 @@ import { matches } from "../../lib/keymap";
 import type { SpeciesResult, SuggestedSpecies } from "../SpeciesPicker";
 import type { PossibleDuplicate } from "../../lib/uploadQueue";
 import type { CullMarks } from "@lifer/shared";
-import { useSpeciesName } from "../../lib/speciesName";
+import { useSpeciesName, type PhotoNameFields } from "../../lib/speciesName";
 import { nextToConfirm } from "./compareQueue";
 
 // What every species-review row has, wherever its photo came from: a file dropped on the import
@@ -25,9 +25,9 @@ export interface ReviewRowBase {
   /** Probably not wildlife, short of the flag: the row asks, and is never left out on its own. */
   maybeNotWildlife?: { looksLike: string; share: number } | null;
   /** A RAW of a photo already imported: it's filed with that photo, so its species is set. */
-  rawMatch?: { captureId: string; speciesId: string; speciesName: string } | null;
+  rawMatch?: ({ captureId: string; speciesId: string | null } & PhotoNameFields) | null;
   /** An edited copy of a RAW already imported: it joins that photo as a version, so its species is set. */
-  editedVersionOf?: { captureId: string; speciesName: string } | null;
+  editedVersionOf?: ({ captureId: string } & PhotoNameFields) | null;
   /** An insect, spider or the like (wildlifeCheck.ts), which the checklists rarely cover. */
   invertebrate?: { looksLike: string } | null;
   /** Suggestions are being worked out: a spinner instead of "no suggestions". */
@@ -259,7 +259,9 @@ export function useImportReview<R extends ReviewRowBase>(
         return {
           ...r,
           [warning]: null,
-          ...(dup && !r.speciesId ? { speciesId: dup.speciesId, speciesLabel: speciesName(dup) } : {}),
+          ...(dup?.speciesId && dup.scientificName && !r.speciesId
+            ? { speciesId: dup.speciesId, speciesLabel: speciesName({ ...dup, scientificName: dup.scientificName }) }
+            : {}),
         };
       }),
     );

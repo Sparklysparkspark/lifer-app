@@ -80,7 +80,7 @@ describe("undo", () => {
   const deps = () => ({
     deleteCapture: vi.fn((id: string) => (id === "c2" ? Promise.reject(new Error("500")) : Promise.resolve())),
     undoLink: vi.fn((_id: string) => Promise.resolve()),
-    reassign: vi.fn((_capture: string, _species: string) => Promise.resolve()),
+    reassign: vi.fn((_capture: string, _species: string | null) => Promise.resolve()),
   });
 
   it("splits deleted captures from ones still on the server", async () => {
@@ -102,6 +102,13 @@ describe("undo", () => {
     expect(d.reassign).toHaveBeenCalledWith("old", "sp0");
     expect(d.undoLink).toHaveBeenCalledWith("o1");
     expect(result.undone.map((u) => u.key)).toEqual(["raw"]);
+  });
+
+  it("puts a photo that had no species back without one", async () => {
+    const d = deps();
+    await undoImports([{ key: "raw", captureId: "old", joined: { originalId: "o1", previousSpeciesId: null } }], d, 2);
+    expect(d.reassign).toHaveBeenCalledWith("old", null);
+    expect(d.undoLink).toHaveBeenCalledWith("o1");
   });
 
   it("keeps the RAW when its species can't be put back, so undo can be tried again", async () => {

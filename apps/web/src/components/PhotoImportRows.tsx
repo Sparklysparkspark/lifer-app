@@ -75,7 +75,7 @@ import Button from "./Button";
 import FormMessage from "./FormMessage";
 import FilePickArea from "./FilePickArea";
 import ProgressBar from "./ProgressBar";
-import { useSpeciesName } from "../lib/speciesName";
+import { usePhotoName, useSpeciesName } from "../lib/speciesName";
 import { useLatest } from "../hooks/useLatest";
 import { useJobPoll } from "../hooks/useJobPoll";
 import { useToast } from "../hooks/useToast";
@@ -404,6 +404,7 @@ export default function PhotoImportRows({
 }) {
   const { t } = useTranslation();
   const speciesName = useSpeciesName();
+  const photoName = usePhotoName();
   const [rawRows, setRows] = useState<ImportRow[]>([]);
   // A RAW and its edit in this import are one photo: they show and act as one (batchPairs.ts).
   const pairs = useMemo(() => batchPairs(rawRows.flatMap(pairFacts)), [rawRows]);
@@ -1247,9 +1248,10 @@ export default function PhotoImportRows({
       rawMatch: res.rawMatch ?? null,
       editedVersionOf: res.editedVersionOf ?? null,
       // A RAW or an edited copy of a photo you already have takes that photo's species
-      // (unless one was picked; the species page's own is a default, not a pick).
-      ...(known && (!r.speciesId || r.speciesId === presetSpecies?.id)
-        ? { speciesId: known.speciesId, speciesLabel: speciesName(known) }
+      // (unless one was picked; the species page's own is a default, not a pick). A photo of a mode
+      // without species leaves the pick to the user.
+      ...(known?.speciesId && (!r.speciesId || r.speciesId === presetSpecies?.id)
+        ? { speciesId: known.speciesId, speciesLabel: photoName(known) }
         : {}),
       cull: res.cull ?? null,
       subject: res.subject ?? null,
@@ -2037,7 +2039,9 @@ export default function PhotoImportRows({
         deleteCapture: (captureId) => api.delete(apiPath("/captures/{id}", { id: captureId })),
         undoLink: (originalId) => api.post("/uploads/raw/undo-link", { originalId }),
         reassign: (captureId, speciesId) =>
-          api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId }),
+          speciesId
+            ? api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId })
+            : api.post("/captures/move-mode", { captureIds: [captureId], mode: "general" }),
       },
       UPLOAD_CONCURRENCY,
     );

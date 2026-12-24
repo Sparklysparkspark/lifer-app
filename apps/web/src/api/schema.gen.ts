@@ -7537,6 +7537,240 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/captures/move-mode": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /captures/move-mode */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            captureIds: string[];
+            /** @enum {unknown} */
+            mode: "wildlife" | "vehicles" | "general" | "sports";
+            /**
+             * Format: uuid
+             * @description Into Wildlife only
+             */
+            speciesId?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Photos moved, versions included; 0 when it runs in the background */
+              moved: number;
+              undoToken: string | null;
+              /** @description More than 5,000 photos: follow GET /captures/move-mode/status */
+              background: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/captures/move-mode/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /captures/move-mode/status */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              running: boolean;
+              phase: string | null;
+              downloadedBytes: number | null;
+              totalBytes: number | null;
+              processed: number | null;
+              total: number | null;
+              currentItem: string | null;
+              error: string | null;
+              finishedAt: number | null;
+              cancelRequested: boolean;
+              cancelled: boolean;
+              result: {
+                /** @description Photos moved, versions included; 0 when it runs in the background */
+                moved: number;
+                undoToken: string | null;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/captures/move-mode/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /captures/move-mode/undo */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            undoToken: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              restored: number;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the photos.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/captures/recheck/poll": {
     parameters: {
       query?: never;
@@ -19929,6 +20163,379 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/library/layout-match": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/layout-match */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            path: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              folder: string;
+              running: boolean;
+              error: string | null;
+              proposal: {
+                /** @description False is the honest no-pattern answer */
+                found: boolean;
+                branches: {
+                  category: string | null;
+                  /** @enum {unknown} */
+                  kind: "event" | "trip" | "date";
+                  levels: {
+                    /** @description The form most folders take, such as {words} {year} */
+                    template: string;
+                    /** @description The pattern-language form; {words} until the kind fills it */
+                    pattern: string;
+                    fit: number;
+                    total: number;
+                    confidence: number;
+                    /** @description Folders that don't fit, from the picked folder */
+                    misfits: string[];
+                  }[];
+                  ruleLevels: string[];
+                  examples: string[];
+                  named: {
+                    path: string;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "trip" | "event";
+                    year: number | null;
+                  }[];
+                }[];
+                leftAlone: string[];
+                foldersPerLevel: number[];
+                sampled: boolean;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/layout-match/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /library/layout-match/{id} */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** Format: uuid */
+              id: string;
+              folder: string;
+              running: boolean;
+              error: string | null;
+              proposal: {
+                /** @description False is the honest no-pattern answer */
+                found: boolean;
+                branches: {
+                  category: string | null;
+                  /** @enum {unknown} */
+                  kind: "event" | "trip" | "date";
+                  levels: {
+                    /** @description The form most folders take, such as {words} {year} */
+                    template: string;
+                    /** @description The pattern-language form; {words} until the kind fills it */
+                    pattern: string;
+                    fit: number;
+                    total: number;
+                    confidence: number;
+                    /** @description Folders that don't fit, from the picked folder */
+                    misfits: string[];
+                  }[];
+                  ruleLevels: string[];
+                  examples: string[];
+                  named: {
+                    path: string;
+                    name: string;
+                    /** @enum {unknown} */
+                    kind: "trip" | "event";
+                    year: number | null;
+                  }[];
+                }[];
+                leftAlone: string[];
+                foldersPerLevel: number[];
+                sampled: boolean;
+              } | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/layout-match/{id}/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/layout-match/{id}/apply */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /**
+             * @description General if left out
+             * @enum {unknown}
+             */
+            mode?: "wildlife" | "vehicles" | "general" | "sports";
+            /** @description The user's kind per branch; a branch left out keeps Lifer's */
+            branches: {
+              category: string | null;
+              /** @enum {unknown} */
+              kind: "event" | "trip" | "date" | "leave";
+            }[];
+            /** @description Make the branches' folders trips and events */
+            makeTrips?: boolean;
+            /** @description Add the folder's photos where they are */
+            importInPlace?: boolean;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              tripsCreated: number;
+              tripsSkipped: number;
+              importQueued: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/layout-match/{id}/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/layout-match/{id}/undo */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @enum {unknown} */
+            part: "rule" | "trips" | "import";
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/library/reimport": {
     parameters: {
       query?: never;
@@ -20483,6 +21090,141 @@ export interface paths {
               [key: string]: unknown;
             };
           };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/set-aside/add-as-general": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /library/set-aside/add-as-general */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            ids?: string[];
+            kind?: "notWildlife" | "maybeWildlife";
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description Photos being added as General */
+              queued: number;
+              batchId: string | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/library/set-aside/add-as-general/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /library/set-aside/add-as-general/status */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Not described yet */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
         };
         /** @description The request doesn't match this operation's parameters or body */
         400: {
@@ -53965,8 +54707,11 @@ export interface paths {
           "application/json": {
             files: {
               relativePath: string;
-              /** Format: uuid */
-              speciesId: string;
+              /**
+               * Format: uuid
+               * @description Left out: a General photo (General must be on)
+               */
+              speciesId?: string;
             }[];
             regionId?: string | null;
             /**
@@ -56296,10 +57041,11 @@ export interface paths {
                     /** Format: uuid */
                     captureId: string;
                     photoId: string | null;
-                    /** Format: uuid */
-                    speciesId: string;
-                    speciesName: string;
-                    scientificName: string;
+                    speciesId: string | null;
+                    /** @enum {unknown} */
+                    domain: "wildlife" | "vehicles" | "general" | "sports";
+                    speciesName: string | null;
+                    scientificName: string | null;
                     commonName: string | null;
                     takenAt: string | null;
                     exact: boolean;
@@ -56397,10 +57143,11 @@ export interface paths {
                 | ({
                     /** Format: uuid */
                     captureId: string;
-                    /** Format: uuid */
-                    speciesId: string;
-                    speciesName: string;
-                    scientificName: string;
+                    speciesId: string | null;
+                    /** @enum {unknown} */
+                    domain: "wildlife" | "vehicles" | "general" | "sports";
+                    speciesName: string | null;
+                    scientificName: string | null;
                     commonName: string | null;
                   } & {
                     [key: string]: unknown;
@@ -56411,10 +57158,11 @@ export interface paths {
                     /** Format: uuid */
                     captureId: string;
                     photoId: string | null;
-                    /** Format: uuid */
-                    speciesId: string;
-                    speciesName: string;
-                    scientificName: string;
+                    speciesId: string | null;
+                    /** @enum {unknown} */
+                    domain: "wildlife" | "vehicles" | "general" | "sports";
+                    speciesName: string | null;
+                    scientificName: string | null;
                     commonName: string | null;
                     takenAt: string | null;
                   } & {
