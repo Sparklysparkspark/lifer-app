@@ -139,12 +139,17 @@ export function GallerySelectBar({
           : []),
         ...(regionFirst ? [regionAction] : []),
         ...(onSelectBursts ? [{ key: "selectBursts", label: t("bursts.selectWhole"), onClick: onSelectBursts }] : []),
-        {
-          key: "correctId",
-          label: bulk.batchReassigning ? t("gallery.select.reassigning") : t("gallery.select.correctId"),
-          onClick: () => setDialog("correctId"),
-          loading: bulk.batchReassigning,
-        },
+        // Naming a species needs Wildlife on.
+        ...(modes.includes("wildlife")
+          ? [
+              {
+                key: "correctId",
+                label: bulk.batchReassigning ? t("gallery.select.reassigning") : t("gallery.select.correctId"),
+                onClick: () => setDialog("correctId"),
+                loading: bulk.batchReassigning,
+              },
+            ]
+          : []),
         ...(bothModes && moveTargets?.wildlife
           ? [
               {

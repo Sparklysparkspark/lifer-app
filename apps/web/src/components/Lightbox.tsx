@@ -62,6 +62,7 @@ import PhotoMenu, { type PhotoMenuPhoto } from "./PhotoMenu";
 import AddToAlbumModal from "./AddToAlbumModal";
 import AdjustTimeDialog from "../pages/gallery/AdjustTimeDialog";
 import { useDeleteCaptures } from "../hooks/useDeleteCaptures";
+import { useModes } from "../hooks/useModes";
 
 /** A slide's identity across reloads; trip slides carry no captureId, and their URL is per photo. */
 function slideKey(slide: LightboxSlide | undefined): string | undefined {
@@ -338,6 +339,8 @@ export default function Lightbox({
   // out when the mouse idles and come back on any move.
   const toast = useToast();
   const { t } = useTranslation();
+  // Naming a species needs Wildlife on.
+  const wildlifeOn = useModes().includes("wildlife");
   const location = useLocation();
   const [controlsIdle, setControlsIdle] = useState(false);
   // shortcut: the caption offers the chosen editor only; the ⋯ menu lists them all.
@@ -987,7 +990,7 @@ export default function Lightbox({
                     </Link>
                   </>
                 )}
-                {slide.onReassign && (
+                {slide.onReassign && wildlifeOn && (
                   <>
                     <span className="text-white/40"> · </span>
                     {/* raw-control: a link in the caption, light on the dark backdrop. */}

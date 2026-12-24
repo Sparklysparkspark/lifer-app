@@ -13,6 +13,9 @@ vi.stubGlobal(
   },
 );
 
+let modes = ["wildlife"];
+vi.mock("../../hooks/useModes", () => ({ useModes: () => modes }));
+
 const { GallerySelectBar } = await import("./GallerySelection");
 
 const toast: ToastApi = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
@@ -69,6 +72,14 @@ describe("GallerySelectBar", () => {
     renderBar(0);
     expect(screen.getByText("Select photos to edit them")).toBeTruthy();
     expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("offers no Correct ID with Wildlife off", () => {
+    modes = ["general"];
+    layout(5000, 100);
+    renderBar(2);
+    expect(names()).not.toContain("Correct ID");
+    modes = ["wildlife"];
   });
 
   it("puts the actions that don't fit into More, Delete included", () => {

@@ -22,6 +22,9 @@ vi.mock("../api/client", async (importOriginal) => {
   };
 });
 
+let modes = ["wildlife"];
+vi.mock("../hooks/useModes", () => ({ useModes: () => modes }));
+
 const toast: ToastApi = { success: vi.fn(), error: vi.fn(), info: vi.fn(), show: vi.fn(), dismiss: vi.fn() };
 
 afterEach(() => vi.clearAllMocks());
@@ -118,6 +121,13 @@ describe("the viewer with a photo that has no species", () => {
     fireEvent.click(within(viewer).getByRole("button", { name: "More options" }));
     expect(screen.getByRole("menuitem", { name: "Add to album" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "View species" })).toBeNull();
+  });
+
+  it("offers no Identify with Wildlife off", () => {
+    modes = ["general"];
+    const viewer = show([librarySlide({ ...photo, speciesId: null }, "Photo", actions)]);
+    expect(within(viewer).queryByRole("button", { name: "Identify" })).toBeNull();
+    modes = ["wildlife"];
   });
 
   it("leaves a Wildlife photo's caption, date and species link as they were", () => {

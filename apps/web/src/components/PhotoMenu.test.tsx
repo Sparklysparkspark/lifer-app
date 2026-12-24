@@ -79,6 +79,14 @@ describe("PhotoMenu move to another mode", () => {
     expect(items()).toContain("Identify");
     modes = ["wildlife"];
   });
+
+  it("offers no species actions with Wildlife off", () => {
+    modes = ["general"];
+    renderMenu({ photo: { ...photo, speciesId: null }, onCorrectId: () => {}, onTagSpecies: () => {} });
+    expect(items()).not.toContain("Identify");
+    expect(items().some((i) => /another species/i.test(i))).toBe(false);
+    modes = ["wildlife"];
+  });
 });
 
 describe("PhotoMenu", () => {

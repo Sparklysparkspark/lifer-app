@@ -109,6 +109,8 @@ export default function PhotoMenu({
   const files = photoFilePaths(photo.originalRef, photo.rawRef);
   const unavailable = !!photo.originalRef && photo.originalAvailable === false;
   const modes = useModes();
+  // Naming a species needs Wildlife on.
+  const wildlifeOn = modes.includes("wildlife");
   // Only a photo known to be in one of the two (a species or none) can move to the other.
   const moveTarget =
     onMoveMode && modes.includes("wildlife") && modes.includes("general") && photo.speciesId !== undefined
@@ -150,12 +152,12 @@ export default function PhotoMenu({
             </MenuItem>
           )}
           {coverItems}
-          {onCorrectId && (
+          {onCorrectId && wildlifeOn && (
             <MenuItem onSelect={act(onCorrectId)}>
               {photo.speciesId === null ? t("photoMenu.identify") : t("photoMenu.correctId")}
             </MenuItem>
           )}
-          {onTagSpecies && <MenuItem onSelect={act(onTagSpecies)}>{t("photoMenu.tagSpecies")}</MenuItem>}
+          {onTagSpecies && wildlifeOn && <MenuItem onSelect={act(onTagSpecies)}>{t("photoMenu.tagSpecies")}</MenuItem>}
           {moveTarget && (
             <MenuItem onSelect={act(() => onMoveMode!(moveTarget))}>
               {moveTarget === "wildlife" ? t("photoMenu.moveToWildlife") : t("photoMenu.moveToGeneral")}
