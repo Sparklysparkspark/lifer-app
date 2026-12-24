@@ -180,11 +180,11 @@ today; the work is making it per mode instead of per species.
 
 ### What each mode adds
 
-| Mode     | Default layout (changeable)                                             | Extra hygiene                                                                      |
-| -------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Wildlife | Today's default (group, species), unchanged                             | Nothing new                                                                        |
-| Vehicles | `Vehicles/<year>/<date> <event>` (vehicles plan decision 3)             | Make, model, event and registration folder levels; Photo Mechanic code lists later |
-| General  | `<year>/<date> <trip or place>` (the existing date layout with a label) | Nothing new; this is the core working without species                              |
+| Mode     | Default layout (changeable)                                                                                                                                                    | Extra hygiene                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Wildlife | Today's default (group, species), unchanged                                                                                                                                    | Nothing new                                                                        |
+| Vehicles | `Vehicles/<year>/<date> <event>` (vehicles plan decision 3)                                                                                                                    | Make, model, event and registration folder levels; Photo Mechanic code lists later |
+| General  | No single default: presets (by year and date, by date, events and trips), any layout, or one matched from a folder the user already keeps ([MOD-2](./mod-2-implementation.md)) | Nothing new; this is the core working without species                              |
 
 ## GPS tagging for every mode
 
@@ -791,8 +791,9 @@ hygiene, General, modes and bring-over.
     with the master app's family name later; until then it stays Lifer.
 13. **Does the Cull entry show in the master app?** Recommend yes, with mode-neutral offer words, behind the same
     switch.
-14. **Default General folder layout.** Recommend `<year>/<date> <trip or place>`, which today's levels already
-    support.
+14. **Default General folder layout.** Decided 2026-12-24: no single default. Presets, an editable pattern for
+    every layout, and "Match a folder I already have", confirmed by the user before use
+    ([MOD-2](./mod-2-implementation.md), "Folder layouts").
 15. **Brand direction for the master app and modes.** Recommend direction C: a neutral master mark drawn in the
     family's style, platform symbols with labels for modes, and the two birds kept for Lifer and Preen.
 16. **When to adopt a contributor agreement.** Recommend before the first outside contribution is merged, and
