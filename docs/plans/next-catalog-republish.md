@@ -729,6 +729,9 @@ manatus`) with taxon class `actinopterygii` (fish), although its order is Sireni
       republish.
     - Also confirm the republished seed matches the current schema (migration 173 dropped
       `region_species.seasonality`), so first launch no longer relies on the tolerant loader.
+    - Publish the places part of the seed (`regions`, `sea_zones`, `gazetteer_places`) as its own
+      asset in the manifest. Installs without Wildlife load only those tables (MOD-1); today they
+      read them from the full seed. The master app (MOD-3) is the first build that needs it.
 
 Items 1 to 5 change the schema or the pipeline. Any migration needs the maintainer's approval first.
 Data refreshes must stay one parameterised, resumable command; never rerun a finished long job.
