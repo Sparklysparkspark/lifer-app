@@ -123,7 +123,8 @@ and after), `V` (black and white).
 
 Reserved for the companion culling app, so the two apps stay consistent: `T` (show or hide the culling app's
 decision bar, Lightroom's Show/Hide Toolbar, which Lifer already reserves) and `Mod+Alt+Shift+E` (Export
-with Previous, a Lightroom chord) and `Mod+Alt+F` (the culling app's second pass view) and `H` (zoom to the animal's eye, 100 percent) and `Shift+G` (scenes view) and `Shift+S` (split a burst).
+with Previous, a Lightroom chord) and `Mod+Alt+F` (the culling app's second pass view) and `H` (zoom to the animal's eye, 100 percent) and `Shift+G` (scenes view) and `Shift+S` (split a burst) and `Q` (open the tag field: code replacements and facet tags,
+which the archive's own tag field will share) and `Shift+Q` (switch a scene's genre).
 
 ## Conflicts in Lifer today
 

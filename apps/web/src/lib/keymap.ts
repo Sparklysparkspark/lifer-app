@@ -234,6 +234,8 @@ export const RESERVED_CHORDS: readonly string[] = [
   "H",
   "Shift+G",
   "Shift+S",
+  "Q",
+  "Shift+Q",
 ];
 
 /** The parts of a DOM or React keyboard event the registry reads. */
