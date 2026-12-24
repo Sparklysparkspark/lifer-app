@@ -221,6 +221,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/library/layout-match/:id",
   "/api/library/reimport/general-ids",
   "/api/captures/move-mode/status",
+  "/api/settings/modes/wildlife/status",
   "/api/library/set-aside/:id/preview",
   "/api/library/set-aside/:id/suggestions",
   "/api/storage-volumes",
