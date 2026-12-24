@@ -126,6 +126,55 @@ describe.skipIf(!url)("applyChangeSet", () => {
     expect(await mod.undoImport(USER, CATALOG)).toBe(false);
   });
 
+  it("writes to a photo outside Wildlife, its files' metadata builds without a species, and undo restores it", async () => {
+    const g = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, species_id, domain, fingerprint, tags) VALUES ($1, NULL, 'general', 'lra-g', '{pond}') RETURNING id`,
+        [USER],
+      )
+    ).rows[0].id;
+    // A file Lifer can't reach, so building its metadata runs without writing anything.
+    await db.query(
+      `INSERT INTO originals (user_id, capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+       VALUES ($1, $2, 'jpeg', 'path', '/nowhere/lra-g.jpg', true, 'lra-g', 1)`,
+      [USER, g],
+    );
+    const general = async () =>
+      (await db.query(`SELECT quality_rating, tags FROM captures_all WHERE id = $1`, [g])).rows[0];
+    try {
+      const cs: ChangeSet = {
+        inBoth: [],
+        photos: [
+          photo(g, {
+            rating: 3,
+            keywords: ["Bridge"],
+            current: { rating: null, flag: null, lat: null, lon: null, tags: ["pond"] },
+          }),
+        ],
+        albums: [],
+        unmapped: [],
+        notInLifer: [],
+        addFolders: [],
+        addFiles: null,
+        noWildlife: 0,
+        needSpecies: 0,
+        needSpeciesFolders: [],
+        total: 1,
+      };
+      expect(await mod.applyChangeSet(ctx, USER, CATALOG, cs, new Set(ALL), false)).toEqual({ photos: 1, albums: 0 });
+      expect(await general()).toEqual({ quality_rating: 3, tags: ["pond", "Bridge"] });
+      const { captureWriteData } = await import("../../uploads/xmpSidecarSync.js");
+      const write = await captureWriteData(USER, g, { linked: true });
+      expect(write?.data).toMatchObject({ species: [], rating: 3, tags: ["pond", "Bridge"] });
+
+      expect(await mod.undoImport(USER, CATALOG)).toBe(true);
+      expect(await general()).toEqual({ quality_rating: null, tags: ["pond"] });
+    } finally {
+      await db.query(`DELETE FROM originals WHERE capture_id = $1`, [g]);
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [g]);
+    }
+  });
+
   it("undoes every apply since the last undo, leaving what the user changed since", async () => {
     const cs = (over: Partial<ChangeSet>): ChangeSet => ({
       inBoth: [],

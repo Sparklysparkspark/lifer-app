@@ -56,7 +56,7 @@ const chunks = <T>(rows: T[]) =>
 async function writeRows(db: PoolClient, userId: string, set: string, shape: string, rows: object[], only = "TRUE") {
   for (const part of chunks(rows))
     await db.query(
-      `UPDATE captures c SET ${set} FROM jsonb_to_recordset($1::jsonb) AS v(${shape}) WHERE c.id = v.id AND c.user_id = $2 AND ${only}`,
+      `UPDATE library_captures c SET ${set} FROM jsonb_to_recordset($1::jsonb) AS v(${shape}) WHERE c.id = v.id AND c.user_id = $2 AND ${only}`,
       [JSON.stringify(part), userId],
     );
 }
