@@ -30,8 +30,9 @@ const KEYS = [
 // Words that mean a developer's message reached the page.
 const RAW_ERROR =
   /TypeError|ReferenceError|Cannot read propert|is not a function|undefined is not|\[object Object\]|Internal Server Error|Unexpected token/;
-// Missing thumbnails on the seed are not the walker's concern.
-const BENIGN_CONSOLE = /Failed to load resource: the server responded with a status of 404/;
+// Missing thumbnails on the seed are not the walker's concern, and a 503 is the API's answer for an
+// outside service it can't reach (iNaturalist, the pack index), which CI never can.
+const BENIGN_CONSOLE = /Failed to load resource: the server responded with a status of (404|503)/;
 
 // mulberry32: small, fast and the same on every system.
 function random(seed: number): () => number {
