@@ -609,11 +609,18 @@ export default function ReviewPage() {
         {header}
         <EmptyState
           title={t("review.emptyTitle")}
-          description={t(wildlife ? "review.emptyDescription" : "review.emptyDescriptionNoWildlife")}
+          description={
+            wildlife
+              ? t("review.emptyDescription")
+              : // The buttons it points to show only when something was ignored.
+                files?.ignored || files?.ignoredFolders
+                ? t("review.emptyDescriptionNoWildlife")
+                : undefined
+          }
           action={
             wildlife
               ? { label: t("review.toCollection"), onClick: () => navigate("/") }
-              : { label: t("review.toGallery"), onClick: () => navigate("/gallery") }
+              : { label: t("review.toLibrary"), onClick: () => navigate("/gallery") }
           }
         />
       </main>
