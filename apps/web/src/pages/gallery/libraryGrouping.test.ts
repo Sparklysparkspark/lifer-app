@@ -54,3 +54,17 @@ describe("folder filter", () => {
     expect(params.has("startAt")).toBe(false);
   });
 });
+
+describe("Rarity and group grouping", () => {
+  it("puts photos with no species under Other photos, last", () => {
+    const items = [
+      { photoId: "g1", speciesId: null, tier: null } as unknown as GalleryItem,
+      { photoId: "w1", speciesId: "s1", tier: "common" } as unknown as GalleryItem,
+    ];
+    const groups = groupGalleryItems(items, "tier")!;
+    expect(groups.map((g) => [g.label, g.entries.map((e) => e.item.photoId)])).toEqual([
+      ["Common", ["w1"]],
+      ["Other photos", ["g1"]],
+    ]);
+  });
+});

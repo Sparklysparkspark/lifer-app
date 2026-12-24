@@ -359,11 +359,19 @@ export function groupGalleryItems(
   if (groupBy === "region") return groupItemsByRegion(items);
   if (groupBy !== "broad" && groupBy !== "group" && groupBy !== "tier" && groupBy !== "localTier") return null;
   const byKey = new Map<string, { item: GalleryItem; i: number }[]>();
-  items.forEach((item, i) => groupInto(byKey, speciesGroupKey(item, groupBy, namingStyles), { item, i }));
+  // A photo with no species has no tier or group either: it goes under its own heading, last.
+  items.forEach((item, i) =>
+    groupInto(byKey, item.speciesId ? speciesGroupKey(item, groupBy, namingStyles) : "", { item, i }),
+  );
   const byTier = groupBy === "tier" || groupBy === "localTier";
-  return orderGroupKeys([...byKey.keys()], groupBy, (key) => byKey.get(key)!.map((e) => e.item)).map((key) => ({
+  const named = [...byKey.keys()].filter(Boolean);
+  const keys = [
+    ...orderGroupKeys(named, groupBy, (key) => byKey.get(key)!.map((e) => e.item)),
+    ...(byKey.has("") ? [""] : []),
+  ];
+  return keys.map((key) => ({
     key,
-    label: byTier ? tierLabel(key) : key,
+    label: !key ? i18n.t("species.photoGrid.otherPhotos") : byTier ? tierLabel(key) : key,
     entries: byKey.get(key)!,
   }));
 }
