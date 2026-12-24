@@ -237,13 +237,15 @@ export const DOMAIN_PROTOCOL = 3;
 export const peerTakes = (c: Pick<CaptureChange, "domain">, protocol: number) =>
   protocol >= DOMAIN_PROTOCOL || (c.domain ?? "wildlife") === "wildlife";
 
-/** `protocol` is the reader's; the cursor still moves past rows it can't take. */
+/** `protocol` is the reader's: a row it can't take comes as purged, so an old copy goes too.
+ *  `outsideWildlife` lists only photos outside Wildlife, for a reader catching up after its upgrade. */
 export async function listChanges(
   db: Db,
   userId: string,
   cursor: ChangeCursor,
   limit: number,
   protocol = DOMAIN_PROTOCOL,
+  outsideWildlife = false,
 ): Promise<ChangesPage> {
   const horizon = await commitHorizon(db);
   const res = await db.query(
@@ -251,11 +253,12 @@ export async function listChanges(
      FROM (
        (SELECT c.updated_at AS at, c.id, false AS purged FROM captures_all c
         WHERE c.user_id = $1 AND (c.updated_at, c.id) > ($2::timestamptz, $3::uuid) AND c.updated_at < $5::timestamptz
+          AND (NOT $6 OR c.domain <> 'wildlife')
         ORDER BY c.updated_at, c.id LIMIT $4)
        UNION ALL
        (SELECT t.deleted_at, t.ref::uuid, true FROM sync_tombstones t
         WHERE t.user_id = $1 AND t.kind = 'capture' AND (t.deleted_at, t.ref::uuid) > ($2::timestamptz, $3::uuid)
-          AND t.deleted_at < $5::timestamptz
+          AND t.deleted_at < $5::timestamptz AND NOT $6
         ORDER BY t.deleted_at, t.ref::uuid LIMIT $4)
        ORDER BY at, id LIMIT $4
      ) u
@@ -263,15 +266,15 @@ export async function listChanges(
      LEFT JOIN species s ON s.id = c.species_id
      LEFT JOIN photos p ON p.id = c.current_photo_id
      ORDER BY u.at, u.id`,
-    [userId, cursor.since, cursor.after, limit, horizon],
+    [userId, cursor.since, cursor.after, limit, horizon, outsideWildlife],
   );
-  const items = res.rows
-    .filter((r) => !r.purged)
-    .map(captureFromRow)
-    .filter((c) => peerTakes(c, protocol));
-  const purged = res.rows
-    .filter((r) => r.purged)
-    .map((r) => ({ id: r.id as string, deletedAt: r.updated_at as string }));
+  const items: CaptureChange[] = [];
+  const purged: ChangesPage["purged"] = [];
+  for (const r of res.rows) {
+    const c = r.purged ? null : captureFromRow(r);
+    if (c && peerTakes(c, protocol)) items.push(c);
+    else purged.push({ id: r.id, deletedAt: r.updated_at });
+  }
   const end = res.rows.at(-1);
   const last = end ? { since: end.updated_at as string, after: end.id as string } : null;
   return { items, purged, last, next: res.rows.length === limit ? last : null };

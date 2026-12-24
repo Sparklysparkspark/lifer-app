@@ -47702,6 +47702,7 @@ export interface paths {
           after?: string;
           limit?: number;
           protocol?: number;
+          outsideWildlife?: boolean;
         };
         header?: never;
         path?: never;

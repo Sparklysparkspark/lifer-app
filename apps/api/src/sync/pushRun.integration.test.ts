@@ -24,6 +24,7 @@ describe.skipIf(!url)("push job", () => {
   const pushed: string[] = [];
   const markBatches: number[] = [];
   let userId = "";
+  let syncProtocol: number | undefined;
 
   beforeAll(async () => {
     db = new pg.Pool({ connectionString: url });
@@ -34,7 +35,8 @@ describe.skipIf(!url)("push job", () => {
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
         res.setHeader("content-type", "application/json");
-        if (req.url === "/health") return res.end(JSON.stringify({ instanceId: "push-run-test" }));
+        if (req.url === "/health")
+          return res.end(JSON.stringify({ instanceId: "push-run-test", ...(syncProtocol && { syncProtocol }) }));
         if (req.url === "/api/sync/push") {
           const { captures, userSpecies } = JSON.parse(body) as {
             captures: { id: string; scientificName: string }[];
@@ -135,5 +137,15 @@ describe.skipIf(!url)("push job", () => {
     expect(pushJob.status.error).toMatch(/^1 photo couldn't/);
     const row = (await db.query(`SELECT pushed_at IS NULL AS due FROM captures_all WHERE id = $1`, [GENERAL])).rows[0];
     expect(row).toEqual({ due: true });
+  });
+
+  it("sends the held-back photo once the server says protocol 3", async () => {
+    syncProtocol = 3;
+    const { pushJob, startPush } = await import("./push.js");
+    expect(startPush()).toBe(true);
+    await vi.waitFor(() => expect(pushJob.status.running).toBe(false), { timeout: 20_000, interval: 50 });
+    expect(pushed).toContain(GENERAL);
+    // The stand-in asks for its file, which waits for an upload of photos without a species.
+    expect(pushJob.status.error).toMatch(/^1 photo couldn't/);
   });
 });

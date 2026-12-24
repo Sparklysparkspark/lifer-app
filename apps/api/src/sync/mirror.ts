@@ -52,6 +52,8 @@ export type MirrorDerivative = "thumb" | "medium";
 
 interface StoredCursor extends ChangeCursor {
   instanceId: string;
+  /** The sync protocol the cursor was earned under; missing means before 3. */
+  protocol?: number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -407,8 +409,8 @@ export async function adoptServer(userId: string, instanceId: string, confirmed 
   }
 }
 
-function saveCursor(position: ChangeCursor, instanceId: string): Promise<void> {
-  return setInstallSetting(pool, CURSOR_KEY, { ...position, instanceId } satisfies StoredCursor);
+function saveCursor(position: ChangeCursor, instanceId: string, protocol: number): Promise<void> {
+  return setInstallSetting(pool, CURSOR_KEY, { ...position, instanceId, protocol } satisfies StoredCursor);
 }
 
 export const mirrorJob = createJob<MirrorResult>("mirror-pull");
@@ -431,17 +433,63 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
   const derivative = ((await getInstallSetting<string>(pool, DERIVATIVE_KEY)) as MirrorDerivative | null) ?? "thumb";
   await adoptServer(userId, server.instanceId);
   const cursor = await getInstallSetting<StoredCursor>(pool, CURSOR_KEY);
-  let position: ChangeCursor = cursor ?? FIRST_CURSOR;
+  const position: ChangeCursor = cursor ?? FIRST_CURSOR;
   const totals: MirrorResult = { applied: 0, removed: 0, kept: 0, skippedSpecies: 0, userSpecies: 0, library: 0 };
   const fetchFile = fetcherFor(server);
   // Once a capture misses a file, the saved cursor stays before it so a later pull retries it.
   let held = false;
   const resetsAtStart = cursorResets;
-  const save = (at: ChangeCursor) =>
-    cursorResets === resetsAtStart ? saveCursor(at, server.instanceId) : Promise.resolve();
-
   // Only to a server that knows the parameter: an older one's feed is wildlife and wants none.
-  const protocolParam = (server.syncProtocol ?? 2) >= DOMAIN_PROTOCOL ? `&protocol=${SYNC_PROTOCOL}` : "";
+  const current = (server.syncProtocol ?? 2) >= DOMAIN_PROTOCOL;
+  const protocolParam = current ? `&protocol=${SYNC_PROTOCOL}` : "";
+  // A cursor earned below protocol 3 has moved past photos outside Wildlife the feed held back.
+  let earned = current && (!cursor || (cursor.protocol ?? 2) >= DOMAIN_PROTOCOL) ? SYNC_PROTOCOL : 2;
+  const save = (at: ChangeCursor) =>
+    cursorResets === resetsAtStart ? saveCursor(at, server.instanceId, earned) : Promise.resolve();
+
+  // Pages from `from`; `track` saves the cursor as it goes. Whether any capture still lacks a file.
+  const pullPages = async (from: ChangeCursor, query: string, track: boolean): Promise<boolean> => {
+    let at = from;
+    let missed = false;
+    for (;;) {
+      ctx.throwIfCancelled();
+      assertStillLinked(server);
+      const res = await serverFetch(
+        server,
+        `/sync/changes?since=${encodeURIComponent(at.since)}&after=${at.after}&limit=${PAGE}${query}`,
+      );
+      if (!res.ok) throw serverRefused(res, "change list");
+      const page = parseRemoteJson(ChangesPageSchema, await res.json(), "server's change list");
+      if (!page.last) break;
+      const files = await fetchDerivatives(pool, userId, page.items, fetchFile, derivative);
+      const r = await withTransaction(async (client) => {
+        const purged = page.purged.map((p) => ({ ...p, base: null }));
+        const removed = await dropCaptures(client, userId, purged);
+        const applied = await applyChanges(client, userId, page.items, files, derivative);
+        return { ...applied, removed: applied.removed + removed };
+      });
+      totals.applied += r.applied;
+      totals.removed += r.removed;
+      totals.kept += r.kept;
+      totals.skippedSpecies += r.skippedSpecies;
+      const missing = r.firstMissing !== null ? page.items[r.firstMissing] : undefined;
+      if (missing) missed = true;
+      at = page.last;
+      if (track) {
+        const tries = missing ? (missedTries.get(missing.id) ?? 0) + 1 : 0;
+        if (missing) missedTries.set(missing.id, tries);
+        if (!held && missing && tries <= MAX_MISSED_TRIES) {
+          held = true;
+          const before = page.items[r.firstMissing! - 1];
+          if (before) await save({ since: before.updatedAt, after: before.id });
+        }
+        if (!held) await save(at);
+      }
+      ctx.update({ processed: totals.applied + totals.removed });
+      if (!page.next) break;
+    }
+    return missed;
+  };
 
   // Trips and albums first: captures carry their trip.
   ctx.update({ phase: "albums" });
@@ -449,40 +497,17 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
   totals.library += rows.applied + rows.removed;
 
   ctx.update({ phase: "captures" });
-  for (;;) {
-    ctx.throwIfCancelled();
-    assertStillLinked(server);
-    const res = await serverFetch(
-      server,
-      `/sync/changes?since=${encodeURIComponent(position.since)}&after=${position.after}&limit=${PAGE}${protocolParam}`,
-    );
-    if (!res.ok) throw serverRefused(res, "change list");
-    const page = parseRemoteJson(ChangesPageSchema, await res.json(), "server's change list");
-    if (!page.last) break;
-    const files = await fetchDerivatives(pool, userId, page.items, fetchFile, derivative);
-    const r = await withTransaction(async (client) => {
-      const purged = page.purged.map((p) => ({ ...p, base: null }));
-      const removed = await dropCaptures(client, userId, purged);
-      const applied = await applyChanges(client, userId, page.items, files, derivative);
-      return { ...applied, removed: applied.removed + removed };
-    });
-    totals.applied += r.applied;
-    totals.removed += r.removed;
-    totals.kept += r.kept;
-    totals.skippedSpecies += r.skippedSpecies;
-    const missing = r.firstMissing !== null ? page.items[r.firstMissing] : undefined;
-    const tries = missing ? (missedTries.get(missing.id) ?? 0) + 1 : 0;
-    if (missing) missedTries.set(missing.id, tries);
-    if (!held && missing && tries <= MAX_MISSED_TRIES) {
-      held = true;
-      const before = page.items[r.firstMissing! - 1];
-      if (before) await save({ since: before.updatedAt, after: before.id });
-    }
-    position = page.last;
-    if (!held) await save(position);
-    ctx.update({ processed: totals.applied + totals.removed });
-    if (!page.next) break;
+  // Once, after either side moves to protocol 3: what the older feed held back. Until every one has
+  // its file, the cursor keeps its old protocol so the next pull tries again.
+  if (
+    current &&
+    earned < DOMAIN_PROTOCOL &&
+    !(await pullPages(FIRST_CURSOR, `${protocolParam}&outsideWildlife=true`, false))
+  ) {
+    earned = SYNC_PROTOCOL;
+    await save(position);
   }
+  await pullPages(position, protocolParam, true);
 
   ctx.update({ phase: "membership" });
   const members = await pullLibraryMembers(server, userId);
