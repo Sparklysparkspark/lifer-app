@@ -92,7 +92,7 @@ Trashing sets `captures_all.deleted_at`; a cull reject imported as hidden sets `
 
 Identity statements read every mode instead (`library_captures`, or `captures_all` where trash is involved): duplicate checks, file identity, album and trip membership writes, and sync.
 
-**Moving between modes.** A photo moves with `POST /captures/move-mode` (`apps/api/src/captures/moveMode.ts`). Leaving Wildlife keeps its species in `captures_all.wildlife_species_id` (M244) while `species_id` is cleared, so moving back restores it, or takes a species the user picks. A version moves with its photo, and a link across modes is refused. Files follow through the filing queue, and the move has an undo token held in memory for an hour.
+**Moving between modes.** A photo moves with `POST /captures/move-mode` (`apps/api/src/captures/moveMode.ts`). Leaving Wildlife keeps its species in `captures_all.wildlife_species_id` (M244) while `species_id` is cleared, so moving back restores it, or takes a species the user picks. A version moves with its photo, and a link across modes is refused. Files follow through the filing queue, and the move has an undo token held in memory for an hour (a restart drops it).
 
 **Filing rules per mode.** Wildlife reads `users.filing_rules`. Every other mode reads `users.mode_filing_rules -> <mode>` (M243), so nothing a Lifer user set is rewritten. Presets are `MODE_FILING_PRESETS` in `packages/shared/src/folderLayout.ts`; `name:<pattern>` levels are built by `packages/shared/src/folderPattern.ts`, which the server files by and the web app previews with.
 

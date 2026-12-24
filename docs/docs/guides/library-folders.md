@@ -94,7 +94,7 @@ Words outside braces are kept as typed, so `{year} Miscellaneous` gives `2026 Mi
 
 Each part has its own **Undo**. Folders that don't fit the pattern, such as an `Archive` or your own subfolders inside a trip, are left alone and listed.
 
-Moving a photo to another mode files its files to the new mode's layout, with **Undo** for an hour. A new layout applies to new photos; **Reorganize** brings older ones in line, as below.
+Moving a photo to another mode files its files to the new mode's layout, with **Undo** right after. A new layout applies to new photos; **Reorganize** brings older ones in line, as below.
 
 ## Applying changes to existing photos
 
