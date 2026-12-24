@@ -132,8 +132,9 @@ async function groupOf(userId: string, captureId: string): Promise<string | null
   return res.rows[0]?.head ?? null;
 }
 
-/** What the link picker shows of `ids`, in their order. Leaves out `groupId` itself and anything
- *  that isn't a still photo. A photo with versions is offered: the link joins its group. */
+/** What the link picker shows of `ids`, in their order. Leaves out `groupId` itself, anything
+ *  that isn't a still photo and photos of another mode. A photo with versions is offered: the
+ *  link joins its group. */
 async function describeCandidates(userId: string, groupId: string, ids: string[]) {
   const res = await pool.query<{
     id: string;
@@ -145,7 +146,8 @@ async function describeCandidates(userId: string, groupId: string, ids: string[]
   }>(
     `SELECT c.id, c.current_photo_id, c.taken_at, c.taken_at_zoned, COALESCE(s.common_name, s.scientific_name) AS species,
             (SELECT o.ref FROM originals o WHERE o.capture_id = c.id ORDER BY o.kind = 'raw' LIMIT 1) AS ref
-     FROM captures c
+     FROM library_captures c
+     JOIN captures_all g ON g.id = $3 AND g.domain = c.domain
      JOIN photos p ON p.id = c.current_photo_id AND COALESCE(p.kind, 'image') = 'image'
      LEFT JOIN species s ON s.id = c.species_id
      WHERE c.id = ANY($1::uuid[]) AND c.user_id = $2 AND c.id <> $3
@@ -267,8 +269,8 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       }
 
       const nearby = await pool.query<{ id: string }>(
-        `SELECT c.id FROM captures c, captures_all g
-         WHERE g.id = $1 AND c.user_id = $2 AND c.id <> g.id AND g.taken_at IS NOT NULL
+        `SELECT c.id FROM library_captures c, captures_all g
+         WHERE g.id = $1 AND c.user_id = $2 AND c.id <> g.id AND c.domain = g.domain AND g.taken_at IS NOT NULL
            AND c.taken_at BETWEEN g.taken_at - make_interval(secs => $3) AND g.taken_at + make_interval(secs => $3)
          ORDER BY abs(extract(epoch FROM c.taken_at - g.taken_at)), c.id
          LIMIT $4`,
@@ -324,10 +326,11 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       const q = request.query.q.trim();
       if (!q) return { items: [] };
       const byName = await pool.query<{ capture_id: string }>(
-        `SELECT o.capture_id FROM originals o JOIN captures c ON c.id = o.capture_id
+        `SELECT o.capture_id FROM originals o JOIN library_captures c ON c.id = o.capture_id
+         JOIN captures_all g ON g.id = $4 AND g.domain = c.domain
          WHERE o.user_id = $1 AND regexp_replace(o.ref, '^.*[/\\\\]', '') ILIKE $2 ESCAPE '\\'
          GROUP BY o.capture_id ORDER BY max(c.taken_at) DESC NULLS LAST LIMIT $3`,
-        [userId, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, CANDIDATE_LIMIT],
+        [userId, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, CANDIDATE_LIMIT, groupId],
       );
       const filters = await galleryFiltersFor({ excludeVideo: "1" }, userId);
       const found = "error" in filters ? null : await searchGallery(userId, q, filters, { quick: true });
