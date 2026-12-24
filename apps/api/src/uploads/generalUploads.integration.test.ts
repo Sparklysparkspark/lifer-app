@@ -19,6 +19,7 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000001001";
 const WILD_ONLY = "eeeeeeee-0000-4000-8000-000000001002";
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000100a";
+const DRIVE = "eeeeeeee-0000-4000-8000-00000000100d";
 const TOKEN = "lifer_test_general_uploads_1001";
 const WILD_TOKEN = "lifer_test_general_uploads_1002";
 
@@ -107,6 +108,8 @@ describe.skipIf(!url)("uploads take a mode", () => {
       await db.query(`DELETE FROM sessions WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM users WHERE id = $1`, [u]);
     }
+    await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM storage_volumes WHERE id = $1`, [DRIVE]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
   }
 
@@ -342,5 +345,113 @@ describe.skipIf(!url)("uploads take a mode", () => {
     expect(await captureOf(exported.json().captureId)).toMatchObject({ domain: "general", species_id: null });
     const none = await db.query(`SELECT 1 FROM capture_versions WHERE capture_id = $1`, [exported.json().captureId]);
     expect(none.rowCount).toBe(0);
+  });
+  it("takes a loose RAW filed under a species onto a General photo and files it by General's rules", async () => {
+    const taken = "2026:05:06 10:00:00";
+    const loose = await post(
+      "/uploads/raw",
+      { speciesId: SPECIES, allowUnmatchedFallback: "1" },
+      "files",
+      "IMG_0600.CR3",
+      await file("loose/IMG_0600.CR3", press(taken, "6")),
+      "image/x-canon-cr3",
+    );
+    expect(loose.statusCode, loose.body).toBe(201);
+    expect(loose.json().results[0]).toMatchObject({ filed: true });
+    const raw = await db.query<{ id: string; ref: string }>(
+      `SELECT id, ref FROM originals WHERE user_id = $1 AND capture_id IS NULL AND ref LIKE '%IMG_0600%'`,
+      [USER],
+    );
+    expect(raw.rows[0].ref).toContain("Mode Kingfisher");
+
+    const jpg = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0600.jpg",
+      await file("loose/IMG_0600.jpg", press(taken, "6"), 130),
+      "image/jpeg",
+    );
+    expect(jpg.statusCode, jpg.body).toBe(201);
+    const { captureId } = jpg.json();
+    expect(await captureOf(captureId)).toMatchObject({ domain: "general", species_id: null });
+    const { processFilingQueue } = await import("./filingQueue.js");
+    await processFilingQueue();
+    const filed = await refs(captureId);
+    expect(filed.raw).toBe(
+      path.join(await generalFolder("raw", "RAW", new Date("2026-05-06T10:00:00Z")), "IMG_0600.cr3"),
+    );
+    expect(readFileSync(filed.raw).length).toBeGreaterThan(0);
+    expect(raw.rows[0].ref).not.toBe(filed.raw);
+  });
+
+  it("files a General upload onto a chosen drive and into a trip's folder by General's layout", async () => {
+    const drive = path.join(dir, "Card Drive");
+    mkdirSync(drive, { recursive: true });
+    await db.query(
+      `INSERT INTO storage_volumes (id, kind, label, root_path, last_known_mount_path) VALUES ($1, 'root', 'Card Drive', $2, $2)`,
+      [DRIVE, drive],
+    );
+    const onDrive = await post(
+      "/uploads",
+      { domain: "general", volumeId: DRIVE },
+      "file",
+      "IMG_0700.jpg",
+      await file("drive/IMG_0700.jpg", press("2026:05:07 10:00:00", "7")),
+      "image/jpeg",
+    );
+    expect(onDrive.statusCode, onDrive.body).toBe(201);
+    const d = await db.query<{ ref: string; volume_id: string; volume_relative_path: string }>(
+      `SELECT ref, volume_id, volume_relative_path FROM originals WHERE capture_id = $1`,
+      [onDrive.json().captureId],
+    );
+    expect(d.rows[0]).toEqual({
+      ref: path.join(drive, "Lifer Originals", "General", "2026", "2026-05-07", "Adjusted", "IMG_0700.jpg"),
+      volume_id: DRIVE,
+      volume_relative_path:
+        "/" + path.join("Lifer Originals", "General", "2026", "2026-05-07", "Adjusted", "IMG_0700.jpg"),
+    });
+
+    const tripFolder = path.join(dir, "Trips", "Lake Week");
+    const trip = await db.query<{ id: string }>(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date)
+       VALUES ($1, 'Lake Week', $2, $2, '2026-05-08', '2026-05-10') RETURNING id`,
+      [USER, tripFolder],
+    );
+    const tripId = trip.rows[0].id;
+    const jpg = await post(
+      "/uploads",
+      { domain: "general", tripId },
+      "file",
+      "IMG_0800.jpg",
+      await file("trip/IMG_0800.jpg", press("2026:05:08 10:00:00", "8")),
+      "image/jpeg",
+    );
+    expect(jpg.statusCode, jpg.body).toBe(201);
+    const rawOnly = await post(
+      "/uploads",
+      { domain: "general", tripId },
+      "file",
+      "IMG_0801.CR3",
+      await file("trip/IMG_0801.CR3", press("2026:05:09 10:00:00", "9")),
+      "image/x-canon-cr3",
+    );
+    expect(rawOnly.statusCode, rawOnly.body).toBe(201);
+    for (const [res, kind] of [
+      [jpg, "jpeg"],
+      [rawOnly, "raw"],
+    ] as const) {
+      const { captureId } = res.json();
+      expect(await captureOf(captureId)).toMatchObject({ domain: "general", species_id: null });
+      const ref = (await refs(captureId))[kind];
+      expect(ref.startsWith(tripFolder + path.sep), ref).toBe(true);
+      expect(ref).not.toContain("Kingfisher");
+    }
+    expect(path.relative(tripFolder, (await refs(jpg.json().captureId)).jpeg)).toBe(
+      path.join("Adjusted", "IMG_0800.jpg"),
+    );
+    expect(path.relative(tripFolder, (await refs(rawOnly.json().captureId)).raw)).toBe(
+      path.join("RAW", "IMG_0801.cr3"),
+    );
   });
 });
