@@ -66,6 +66,9 @@ commands.allow = [
   "companion_set_paired",
   "companion_set_keep_syncing",
   "companion_set_autostart",
+  # family.rs: the family page's Open and Quit-and-open buttons; each checks is_bundled_page.
+  "family_open_other",
+  "family_take_over",
   # plugins.rs: companion apps found on this computer, and starting and stopping them; each checks is_app_page.
   "plugins_list",
   "plugin_start",

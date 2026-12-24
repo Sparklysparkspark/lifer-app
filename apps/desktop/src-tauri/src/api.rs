@@ -328,6 +328,34 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
     envs
         .entry("MAP_DOWNLOAD_URL".into())
         .or_insert_with(|| "https://github.com/Sparklysparkspark/lifer-app/releases/download/map-latest/world-z8.pmtiles".into());
+    let mut resolved_data_dir = data_dir.unwrap_or_else(|| crate::commands::local_library_dir(app));
+    envs.insert("LIFER_APP_BUILD".into(), crate::APP_BUILD.into());
+    // The API's settings.json folder (localSettings.ts): ~/.lifer, or Beaver's own ~/.beaver.
+    let settings_dir = app
+        .path()
+        .home_dir()
+        .ok()
+        .map(|home| home.join(crate::SETTINGS_DIR));
+    if let Some(dir) = &settings_dir {
+        envs.insert(
+            "LIFER_SETTINGS_DIR".into(),
+            dir.to_string_lossy().into_owned(),
+        );
+    }
+    let api_settings = settings_dir
+        .and_then(|dir| std::fs::read_to_string(dir.join("settings.json")).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    if let Some(moved_to) = api_settings
+        .as_ref()
+        .and_then(|s| library_moved_to(&resolved_data_dir, s))
+    {
+        eprintln!("[api] the library moved to {moved_to}; opening it there");
+        follow_moved_library(&app_data_dir, &resolved_data_dir, &moved_to);
+        resolved_data_dir = moved_to;
+    }
+    // Before the database starts: a library another app of the family owns stays closed.
+    crate::family::check_library_owner(app, Path::new(&resolved_data_dir))?;
+    envs.insert("DATA_DIR".into(), resolved_data_dir);
     // An explicit DATABASE_URL wins in debug builds only, so a released app never skips its own
     // database and migrations. Otherwise use embedded Postgres, reusing one already started here.
     let already_running_url = {
@@ -362,32 +390,6 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
             pg_data.to_string_lossy().into_owned(),
         );
     }
-    let mut resolved_data_dir = data_dir.unwrap_or_else(|| crate::commands::local_library_dir(app));
-    envs.insert("LIFER_APP_BUILD".into(), crate::APP_BUILD.into());
-    // The API's settings.json folder (localSettings.ts): ~/.lifer, or Beaver's own ~/.beaver.
-    let settings_dir = app
-        .path()
-        .home_dir()
-        .ok()
-        .map(|home| home.join(crate::SETTINGS_DIR));
-    if let Some(dir) = &settings_dir {
-        envs.insert(
-            "LIFER_SETTINGS_DIR".into(),
-            dir.to_string_lossy().into_owned(),
-        );
-    }
-    let api_settings = settings_dir
-        .and_then(|dir| std::fs::read_to_string(dir.join("settings.json")).ok())
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
-    if let Some(moved_to) = api_settings
-        .as_ref()
-        .and_then(|s| library_moved_to(&resolved_data_dir, s))
-    {
-        eprintln!("[api] the library moved to {moved_to}; opening it there");
-        follow_moved_library(&app_data_dir, &resolved_data_dir, &moved_to);
-        resolved_data_dir = moved_to;
-    }
-    envs.insert("DATA_DIR".into(), resolved_data_dir);
     // Shared app assets (offline basemap, reference-photo cache), independent of DATA_DIR.
     envs.insert(
         "APP_DATA_DIR".into(),

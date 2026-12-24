@@ -6,6 +6,7 @@ mod crash_report;
 mod dropped_folders;
 mod editors;
 mod embedded_db;
+mod family;
 mod fsutil;
 mod local_credential;
 mod local_inference;
@@ -103,7 +104,7 @@ fn error_fragment(error: &str) -> String {
         .finish()
 }
 
-async fn apply_config(app: AppHandle, window: WebviewWindow) {
+pub(crate) async fn apply_config(app: AppHandle, window: WebviewWindow) {
     let config = store::read_config(&app_data_dir(&app));
     match config {
         Some(cfg) if cfg.mode.as_deref() == Some("local") => {
@@ -113,6 +114,8 @@ async fn apply_config(app: AppHandle, window: WebviewWindow) {
                     // Phones paired earlier can sync again, with or without the window.
                     companion::reconcile(&app).await;
                 }
+                // Another app of the family owns the library: the family page offers it.
+                Err(e) if family::show_if_owned_library(&window, &e) => {}
                 // Shown on the setup page, not a dialog: a startup dialog can fail to appear and
                 // leave the window on the loading screen.
                 Err(e) => navigate_or_picker(&window, &setup_error_url(&app, &e)),
@@ -179,6 +182,11 @@ pub fn run() {
     tauri::Builder::default()
         // Must be first: a second launch shows this copy's window instead of starting another.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // The other app of the family is opening in this one's place (family.rs).
+            if argv.iter().any(|a| a == family::YIELD_ARG) {
+                app.exit(0);
+                return;
+            }
             // Start at login firing while Lifer already runs shouldn't pop the window.
             if !argv.iter().any(|a| a == "--hidden") {
                 tray::show_main_window(app);
@@ -266,9 +274,15 @@ pub fn run() {
             plugin_install::plugin_handoffs,
             plugin_install::plugin_handoff_set,
             plugin_install::plugin_handoff_clear,
+            family::family_open_other,
+            family::family_take_over,
             menu::set_plugin_menu
         ])
         .setup(|app| {
+            // Nothing is running to make way for this one's family app, so there's nothing to do.
+            if std::env::args().any(|a| a == family::YIELD_ARG) {
+                std::process::exit(0);
+            }
             let handle = app.handle().clone();
             crash_report::install_panic_hook(app_data_dir(&handle));
             preview_cache::init(&handle);
@@ -388,7 +402,10 @@ pub fn run() {
             let handle2 = handle.clone();
             let window2 = window.clone();
             tauri::async_runtime::spawn(async move {
-                apply_config(handle2, window2).await;
+                // Before the database or the API: another app of the family may be open.
+                if family::claim_at_startup(&window2) {
+                    apply_config(handle2, window2).await;
+                }
             });
 
             let handle3 = handle.clone();
@@ -449,6 +466,7 @@ pub fn run() {
                 api::stop_api(app_handle);
                 local_inference::stop(app_handle);
                 app_handle.state::<plugins::PluginHost>().stop_all();
+                family::release(app_handle);
             }
         });
 }
