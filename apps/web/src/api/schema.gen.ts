@@ -7546,7 +7546,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** POST /captures/move-mode */
+    /**
+     * Move photos to another mode
+     * @description Send `captureIds` and `mode`. Each photo moves with its whole version group. Into Wildlife every photo takes `speciesId`, or without one the species it had before it left Wildlife (400 `species_required` for a photo that never had one). 400 `mode_off` when the mode, or a photo's own, is off; `species_outside_wildlife` for a species sent with another mode. Over 5,000 photos run in the background (`background: true`): follow GET /captures/move-mode/status. `undoToken` undoes the move once, for an hour.
+     */
     post: {
       parameters: {
         query?: never;
@@ -7626,7 +7629,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** GET /captures/move-mode/status */
+    /** Progress of a background move to another mode */
     get: {
       parameters: {
         query?: never;
@@ -7708,7 +7711,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** POST /captures/move-mode/undo */
+    /**
+     * Undo a move to another mode
+     * @description Send the move's `undoToken`. 404 once it can't be undone.
+     */
     post: {
       parameters: {
         query?: never;
@@ -56637,7 +56643,7 @@ export interface paths {
     put?: never;
     /**
      * Import a photo
-     * @description multipart/form-data. Accepted photos: .jpg/.jpeg/.jpe (image/jpeg, image/jpg, image/pjpeg); .png (image/png); .webp (image/webp); .tif/.tiff (image/tiff, image/tif, image/x-tiff); .heic/.heif/.hif (image/heic, image/heif, image/heic-sequence, image/heif-sequence); .avif (image/avif); .jp2/.jpf/.jpx/.j2k/.j2c (image/jp2, image/jpx); .jxl (image/jxl). A camera RAW (or a TIFF holding sensor data) can also be sent on its own. The file's own metadata (capture time, GPS, camera, star rating) is read on import. With `skipDuplicates=1`, an exact copy you already have returns that photo (200, `duplicate: true`) instead of a second one. `cullMarks` decides what happens to a photo a culling app rejected (xmp:Rating -1, a Lightroom, digiKam, Vireo or SuperPicky reject flag): `ignore` (the default) imports it, `skip` answers 200 with `skipped: "rejected"` and imports nothing, `hide` imports it hidden (`hidden: true`, out of the gallery and life list until unhidden). A verdict on `rawFile` counts for `file` too. Send the XMP sidecar of the file or its RAW as `xmpFile` (or `xmpUploadId`) and its rating, pick or reject, colour label and keywords are read as from a sidecar on disk. The 201 answer carries `sha256` (hex SHA-256 of the stored file, and of the duplicate on 200) and `rawSha256` when a RAW came with it, so you can verify the transfer. The file is only read, never changed. Instead of `file`, send `uploadId` (a finished resumable upload, see /uploads/tus) or, after POST /uploads/inspect, `stagedId` with `fileName` and `fileType` to import the copy the server kept. 410 means that copy is gone (expired, already imported or never finished), so send the file again; 409 means the same upload is being imported by another request.
+     * @description multipart/form-data. Accepted photos: .jpg/.jpeg/.jpe (image/jpeg, image/jpg, image/pjpeg); .png (image/png); .webp (image/webp); .tif/.tiff (image/tiff, image/tif, image/x-tiff); .heic/.heif/.hif (image/heic, image/heif, image/heic-sequence, image/heif-sequence); .avif (image/avif); .jp2/.jpf/.jpx/.j2k/.j2c (image/jp2, image/jpx); .jxl (image/jxl). `domain` is the photo's mode (`wildlife`, `general`, ...): Wildlife photos need `speciesId`, other modes take none. Left out, a photo with `speciesId` is Wildlife and one without goes to the account's import mode, so a General-only account needs neither field. A camera RAW (or a TIFF holding sensor data) can also be sent on its own. The file's own metadata (capture time, GPS, camera, star rating) is read on import. With `skipDuplicates=1`, an exact copy you already have returns that photo (200, `duplicate: true`) instead of a second one. `cullMarks` decides what happens to a photo a culling app rejected (xmp:Rating -1, a Lightroom, digiKam, Vireo or SuperPicky reject flag): `ignore` (the default) imports it, `skip` answers 200 with `skipped: "rejected"` and imports nothing, `hide` imports it hidden (`hidden: true`, out of the gallery and life list until unhidden). A verdict on `rawFile` counts for `file` too. Send the XMP sidecar of the file or its RAW as `xmpFile` (or `xmpUploadId`) and its rating, pick or reject, colour label and keywords are read as from a sidecar on disk. The 201 answer carries `sha256` (hex SHA-256 of the stored file, and of the duplicate on 200) and `rawSha256` when a RAW came with it, so you can verify the transfer. The file is only read, never changed. Instead of `file`, send `uploadId` (a finished resumable upload, see /uploads/tus) or, after POST /uploads/inspect, `stagedId` with `fileName` and `fileType` to import the copy the server kept. 410 means that copy is gone (expired, already imported or never finished), so send the file again; 409 means the same upload is being imported by another request.
      */
     post: {
       parameters: {
@@ -56661,9 +56667,14 @@ export interface paths {
             rawFile?: string;
             /**
              * Format: uuid
-             * @description Required. Find it with GET /species?q=
+             * @description Wildlife photos only. Find it with GET /species?q=
              */
-            speciesId: string;
+            speciesId?: string;
+            /**
+             * @description The mode to file it in (optional)
+             * @enum {string}
+             */
+            domain?: "wildlife" | "vehicles" | "general" | "sports";
             /** Format: uuid */
             regionId?: string;
             locationLabel?: string;

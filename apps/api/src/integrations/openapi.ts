@@ -5,6 +5,7 @@
 // integrationsDocs.test.ts checks it against the routes and the API guide.
 import { APP_VERSION } from "@lifer/core/config.js";
 import { PHOTO_FORMATS } from "@lifer/core/uploads/formats.js";
+import { MODES } from "@lifer/shared";
 import type { CatalogRoute } from "../lib/schema.js";
 
 type Method = "get" | "post" | "patch" | "put" | "delete" | "head" | "options";
@@ -470,43 +471,56 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
       description:
         "multipart/form-data. Accepted photos: " +
         ACCEPTED_FORMATS_TEXT +
-        '. A camera RAW (or a TIFF holding sensor data) can also be sent on its own. The file\'s own metadata (capture time, GPS, camera, star rating) is read on import. With `skipDuplicates=1`, an exact copy you already have returns that photo (200, `duplicate: true`) instead of a second one. `cullMarks` decides what happens to a photo a culling app rejected (xmp:Rating -1, a Lightroom, digiKam, Vireo or SuperPicky reject flag): `ignore` (the default) imports it, `skip` answers 200 with `skipped: "rejected"` and imports nothing, `hide` imports it hidden (`hidden: true`, out of the gallery and life list until unhidden). A verdict on `rawFile` counts for `file` too. Send the XMP sidecar of the file or its RAW as `xmpFile` (or `xmpUploadId`) and its rating, pick or reject, colour label and keywords are read as from a sidecar on disk. The 201 answer carries `sha256` (hex SHA-256 of the stored file, and of the duplicate on 200) and `rawSha256` when a RAW came with it, so you can verify the transfer. The file is only read, never changed. Instead of `file`, send `uploadId` (a finished resumable upload, see /uploads/tus) or, after POST /uploads/inspect, `stagedId` with `fileName` and `fileType` to import the copy the server kept. 410 means that copy is gone (expired, already imported or never finished), so send the file again; 409 means the same upload is being imported by another request.',
-      multipart: obj(
-        {
-          file: { type: "string", format: "binary", description: "The photo (or a RAW file on its own)" },
-          rawFile: { type: "string", format: "binary", description: "Optional RAW that goes with `file`" },
-          speciesId: { ...uuid, description: "Required. Find it with GET /species?q=" },
-          regionId: uuid,
-          locationLabel: str,
-          albumId: uuid,
-          tripId: uuid,
-          skipDuplicates: { type: "string", enum: ["1"] },
-          cullMarks: {
-            type: "string",
-            enum: ["ignore", "skip", "hide"],
-            description: "What to do if a culling app rejected the photo: ignore (default), skip or hide",
-          },
-          uploadId: {
-            ...str,
-            description:
-              "Instead of `file`: a finished resumable upload (the last path segment of its /uploads/tus URL)",
-          },
-          xmpFile: { type: "string", format: "binary", description: "Optional XMP sidecar of `file` or `rawFile`" },
-          xmpUploadId: { ...str, description: "Instead of `xmpFile`: the sidecar as a finished resumable upload" },
-          rawUploadId: { ...str, description: "Instead of `rawFile`: the RAW as a finished resumable upload" },
-          stagedId: { ...str, description: "Instead of `file`: the `stagedId` from POST /uploads/inspect" },
-          fileName: {
-            ...str,
-            description: "With `stagedId`: the original file name (optional with `uploadId`, which knows its own)",
-          },
-          fileType: {
-            ...str,
-            description: "With `stagedId`: the file's MIME type, e.g. image/jpeg (optional with `uploadId`)",
-          },
+        ". `domain` is the photo's mode (`wildlife`, `general`, ...): Wildlife photos need `speciesId`, other modes take none. Left out, a photo with `speciesId` is Wildlife and one without goes to the account's import mode, so a General-only account needs neither field. A camera RAW (or a TIFF holding sensor data) can also be sent on its own. The file's own metadata (capture time, GPS, camera, star rating) is read on import. With `skipDuplicates=1`, an exact copy you already have returns that photo (200, `duplicate: true`) instead of a second one. `cullMarks` decides what happens to a photo a culling app rejected (xmp:Rating -1, a Lightroom, digiKam, Vireo or SuperPicky reject flag): `ignore` (the default) imports it, `skip` answers 200 with `skipped: \"rejected\"` and imports nothing, `hide` imports it hidden (`hidden: true`, out of the gallery and life list until unhidden). A verdict on `rawFile` counts for `file` too. Send the XMP sidecar of the file or its RAW as `xmpFile` (or `xmpUploadId`) and its rating, pick or reject, colour label and keywords are read as from a sidecar on disk. The 201 answer carries `sha256` (hex SHA-256 of the stored file, and of the duplicate on 200) and `rawSha256` when a RAW came with it, so you can verify the transfer. The file is only read, never changed. Instead of `file`, send `uploadId` (a finished resumable upload, see /uploads/tus) or, after POST /uploads/inspect, `stagedId` with `fileName` and `fileType` to import the copy the server kept. 410 means that copy is gone (expired, already imported or never finished), so send the file again; 409 means the same upload is being imported by another request.",
+      multipart: obj({
+        file: { type: "string", format: "binary", description: "The photo (or a RAW file on its own)" },
+        rawFile: { type: "string", format: "binary", description: "Optional RAW that goes with `file`" },
+        speciesId: { ...uuid, description: "Wildlife photos only. Find it with GET /species?q=" },
+        domain: { type: "string", enum: [...MODES], description: "The mode to file it in (optional)" },
+        regionId: uuid,
+        locationLabel: str,
+        albumId: uuid,
+        tripId: uuid,
+        skipDuplicates: { type: "string", enum: ["1"] },
+        cullMarks: {
+          type: "string",
+          enum: ["ignore", "skip", "hide"],
+          description: "What to do if a culling app rejected the photo: ignore (default), skip or hide",
         },
-        { required: ["speciesId"] },
-      ),
+        uploadId: {
+          ...str,
+          description: "Instead of `file`: a finished resumable upload (the last path segment of its /uploads/tus URL)",
+        },
+        xmpFile: { type: "string", format: "binary", description: "Optional XMP sidecar of `file` or `rawFile`" },
+        xmpUploadId: { ...str, description: "Instead of `xmpFile`: the sidecar as a finished resumable upload" },
+        rawUploadId: { ...str, description: "Instead of `rawFile`: the RAW as a finished resumable upload" },
+        stagedId: { ...str, description: "Instead of `file`: the `stagedId` from POST /uploads/inspect" },
+        fileName: {
+          ...str,
+          description: "With `stagedId`: the original file name (optional with `uploadId`, which knows its own)",
+        },
+        fileType: {
+          ...str,
+          description: "With `stagedId`: the file's MIME type, e.g. image/jpeg (optional with `uploadId`)",
+        },
+      }),
     },
+  },
+  "/captures/move-mode": {
+    post: {
+      summary: "Move photos to another mode",
+      description:
+        "Send `captureIds` and `mode`. Each photo moves with its whole version group. Into Wildlife every photo takes `speciesId`, or without one the species it had before it left Wildlife (400 `species_required` for a photo that never had one). 400 `mode_off` when the mode, or a photo's own, is off; `species_outside_wildlife` for a species sent with another mode. Over 5,000 photos run in the background (`background: true`): follow GET /captures/move-mode/status. `undoToken` undoes the move once, for an hour.",
+    },
+  },
+  "/captures/move-mode/undo": {
+    post: {
+      summary: "Undo a move to another mode",
+      description: "Send the move's `undoToken`. 404 once it can't be undone.",
+    },
+  },
+  "/captures/move-mode/status": {
+    get: { summary: "Progress of a background move to another mode" },
   },
   "/uploads/inspect": {
     post: {
