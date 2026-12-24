@@ -69,7 +69,8 @@ export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: Fi
   if (!settings) return null;
   // Modes with their own rules to edit; Wildlife-only accounts see today's screen.
   const editable = modes.filter((m) => m === "wildlife" || MODE_FILING_PRESETS[m]);
-  const mode = editable.includes(picked) ? picked : "wildlife";
+  // With Wildlife off, the first mode that's on, never Wildlife's rules.
+  const mode = editable.includes(picked) ? picked : (editable[0] ?? "wildlife");
   const rules: FilingRules =
     mode === "wildlife"
       ? settings.filingRules

@@ -112,6 +112,18 @@ describe("Where files go with modes", () => {
     expect(screen.queryByRole("button", { name: "General" })).toBeNull();
   });
 
+  it("shows General's layouts, with no mode switch, when General is the only mode", async () => {
+    modes = ["general"];
+    render(
+      <ConfirmProvider>
+        <WhereFilesGo />
+      </ConfirmProvider>,
+    );
+    expect(await screen.findByRole("heading", { name: "By year and date" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Wildlife" })).toBeNull();
+    expect(screen.queryByText("Camera RAWs")).toBeNull();
+  });
+
   it("saves each General preset under mode general and never touches Wildlife's rules", async () => {
     await openGeneral();
     const presets = MODE_FILING_PRESETS.general!;
