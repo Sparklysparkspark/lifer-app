@@ -1,4 +1,6 @@
 import type { FolderNaming } from "./folderNaming.js";
+import { MONTH_NAMES, isNamePattern } from "./folderPattern.js";
+import type { Mode } from "./modes.js";
 
 // The library's folder layout (users.folder_layout): an ordered list of levels, outermost first.
 // A level is a folder only when the photo has a value for it; the RAW/Adjusted/Video/Audio folder
@@ -47,8 +49,9 @@ export function folderLayoutPreset(layout: readonly string[]): FolderLayoutPrese
 /** A level in a filing rule: one of FOLDER_LEVELS, "fixed:<name>" (the same folder every time),
  *  "date:<pattern>" (the capture date written the user's way) or "dateLabel:<pattern>" (that date,
  *  then the trip or place name). Patterns use YYYY, MM, DD, MMM and MMMM between - _ . or spaces,
- *  and may carry the person's own words ("YYYY Pictures"). */
-export type LayoutLevel = FolderLevel | `fixed:${string}` | `date:${string}` | `dateLabel:${string}`;
+ *  and may carry the person's own words ("YYYY Pictures"). "name:<pattern>" builds the name from
+ *  tokens and words (folderPattern.ts). */
+export type LayoutLevel = FolderLevel | `fixed:${string}` | `date:${string}` | `dateLabel:${string}` | `name:${string}`;
 
 // shortcut: words are written as they are, so one spelled with a capital YYYY, MM or DD in it would
 // be read as a date part; add quoting if that ever turns up.
@@ -63,24 +66,10 @@ export function isLayoutLevel(level: string): level is LayoutLevel {
     const name = level.slice(6);
     return name.trim().length > 0 && name.length <= 120 && !/[/\\]|^\.\.?$/.test(name);
   }
+  if (level.startsWith("name:")) return isNamePattern(level.slice(5));
   const m = /^(date|dateLabel):(.{1,60})$/.exec(level);
   return !!m && DATE_PATTERN.test(m[2]) && /YYYY|MM|DD/.test(m[2]);
 }
-
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 /** A "YYYY-MM-DD" day written in `pattern`'s format. */
 export function formatDatePattern(pattern: string, day: string): string {
@@ -98,6 +87,9 @@ export type FilingKind = (typeof FILING_KINDS)[number];
 export interface FilingRule {
   /** Folder levels (LayoutLevel), outermost first. */
   layout: string[];
+  /** Levels per kind of photo: in an event, on a trip, or anything else. A kind with no branch
+   *  files by "other", then by layout. */
+  branches?: { when: "event" | "trip" | "other"; levels: string[] }[];
   /** A folder the tree starts in, such as "RAW". */
   topFolder: string | null;
   /** Ends in Lifer's RAW, Adjusted, Video or Audio folder. */
@@ -141,3 +133,39 @@ export function filingRuleFor(rules: FilingRules, kind: FilingKind): FilingRule 
 export function isFolderLevel(level: string): level is FolderLevel {
   return KNOWN_LEVELS.has(level);
 }
+
+const TAXON_LEVELS: ReadonlySet<FolderLevel> = new Set([
+  "wildlifeYear",
+  "group",
+  "order",
+  "family",
+  "genus",
+  "species",
+]);
+
+/** The plain levels a mode's rules may use: taxon levels are Wildlife's alone. */
+export function levelsAllowedFor(mode: Mode): readonly FolderLevel[] {
+  return mode === "wildlife" ? FOLDER_LEVELS : FOLDER_LEVELS.filter((l) => !TAXON_LEVELS.has(l));
+}
+
+const generalRule = (layout: string[], branches?: FilingRule["branches"]): FilingRules => ({
+  edit: { ...DEFAULT_FILING_RULES.edit, layout, ...(branches ? { branches } : {}) },
+});
+const byYearOther = ["fixed:By year", "name:{year} Miscellaneous", "name:{month short} {year}"];
+
+/** Ready-made rules per mode, the first used until the user picks. Wildlife's are
+ *  FOLDER_LAYOUT_PRESETS. */
+export const MODE_FILING_PRESETS: Partial<Record<Mode, { id: string; rules: FilingRules }[]>> = {
+  general: [
+    { id: "yearAndDate", rules: generalRule(["fixed:General", "name:{year}", "name:{date} {trip or place}"]) },
+    { id: "date", rules: generalRule(["name:{year}", "name:{date}"]) },
+    {
+      id: "eventsAndTrips",
+      rules: generalRule(byYearOther, [
+        { when: "event", levels: ["fixed:Events", "name:{event} {year}"] },
+        { when: "trip", levels: ["fixed:Trips", "name:{trip} {year}"] },
+        { when: "other", levels: byYearOther },
+      ]),
+    },
+  ],
+};
