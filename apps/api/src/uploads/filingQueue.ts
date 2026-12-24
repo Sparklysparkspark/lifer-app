@@ -549,7 +549,8 @@ export function nudgeFilingQueue(): void {
 
 /** One pass now, waiting for it: for tests and callers that need the files placed. */
 export async function processFilingQueue(): Promise<void> {
-  filingQueueJob.start((ctx) => runQueue(ctx, true));
+  // A pass already running may have read the queue before the caller's change, so this runs its own.
+  while (!filingQueueJob.start((ctx) => runQueue(ctx, true))) await filingQueueJob.settled();
   await filingQueueJob.settled();
   await removeOwedCopies();
 }

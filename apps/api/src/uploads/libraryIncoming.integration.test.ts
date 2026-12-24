@@ -338,6 +338,27 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
   }, 60_000);
 
+  it("files a held import once the folder answers, even past a pass that started before it did", async () => {
+    const { checkLibraryFolder, setLibraryProbe } = await import("@lifer/core/lib/libraryFolder.js");
+    const { filingQueueJob } = await import("./filingQueue.js");
+    setLibraryDriveCheck(null);
+    setLibraryProbe((d) => (d === lib ? new Promise(() => {}) : Promise.resolve(null)));
+    try {
+      await importFile(await jpeg("IMG_33.jpg"));
+      expect((await original())[0].ref.startsWith(hold + path.sep)).toBe(true);
+    } finally {
+      setLibraryProbe(null);
+    }
+    // A background pass that began while the folder still wasn't answering.
+    let release!: () => void;
+    filingQueueJob.start(() => new Promise((r) => (release = () => r({ label: null, moved: 0, failed: 0 }))));
+    await checkLibraryFolder();
+    const done = processFilingQueue();
+    release();
+    await done;
+    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+  }, 60_000);
+
   it("moves held files into a library folder that answers, only slowly", async () => {
     const { CHECK_TIMEOUT_MS, libraryUnreachable, setLibraryProbe } = await import("@lifer/core/lib/libraryFolder.js");
     setLibraryDriveCheck(null);
