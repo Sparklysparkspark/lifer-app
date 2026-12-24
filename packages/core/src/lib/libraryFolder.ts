@@ -81,7 +81,8 @@ const DIRS = [
   ["appData", APP_DATA_DIR],
 ] as const;
 
-function record(found: Array<FolderProblem | null>): LibraryFolderStatus {
+/** `held`: a late answer's, carried from the last check, since working it out stats the drive. */
+function record(found: Array<FolderProblem | null>, held?: boolean): LibraryFolderStatus {
   const problems: LibraryFolderStatus["problems"] = [];
   DIRS.forEach(([folder, dir], i) => {
     const problem = found[i];
@@ -93,7 +94,7 @@ function record(found: Array<FolderProblem | null>): LibraryFolderStatus {
   cached.importsHeldLocally =
     problems.length === 1 &&
     (library?.problem === "missing" || library?.problem === "unreachable") &&
-    libraryUnplugged();
+    (held ?? libraryUnplugged());
   return cached;
 }
 
@@ -109,7 +110,7 @@ export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
       (late) => {
         if (cached !== latest) return;
         found[i] = late;
-        latest = record(found);
+        latest = record(found, latest.importsHeldLocally);
       },
       () => {},
     );
@@ -149,7 +150,11 @@ const MOUNT_PARENTS = /^\/(Volumes|mnt|media|run\/media)(\/[^/]+)?$/;
 const looksLikeMountParent = (dir: string) => {
   const parent = path.dirname(dir);
   if (parent === dir || MOUNT_PARENTS.test(dir)) return true;
-  const [here, up, appData] = [devOf(dir), devOf(parent), devOf(APP_DATA_DIR)];
+  const [here, up] = [devOf(dir), devOf(parent)];
+  // An app data folder that didn't answer the last check is never statted; only the drive boundary counts.
+  const appData = cached.problems.some((p) => p.folder === "appData" && p.problem === "unreachable")
+    ? here
+    : devOf(APP_DATA_DIR);
   return here !== null && (here !== up || here !== appData);
 };
 let mountParentCheck = looksLikeMountParent;
@@ -166,7 +171,6 @@ export function libraryUnplugged(): boolean {
   if (!SINGLE_USER_MODE) return false;
   // Before the stats below, which would block the main thread on a drive that isn't answering.
   if (libraryUnreachable()) return true;
-  if (cached.problems.some((p) => p.problem === "unreachable")) return false;
   if (!librarySeenBefore()) return false;
   let at = path.resolve(DATA_DIR);
   if (devOf(at) !== null) return false;

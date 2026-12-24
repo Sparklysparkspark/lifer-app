@@ -17,10 +17,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function load(dataDir: string, singleUser: boolean) {
+async function load(dataDir: string, singleUser: boolean, appDataDir = root) {
   vi.doMock("../config.js", () => ({
     DATA_DIR: dataDir,
-    APP_DATA_DIR: root,
+    APP_DATA_DIR: appDataDir,
     SINGLE_USER_MODE: singleUser,
     LIBRARY_ROOTS: [],
   }));
@@ -94,22 +94,46 @@ describe("checkLibraryFolder", () => {
     expect(libraryUnreachable()).toBe(false);
   });
 
-  it("never stats its way to an app data folder that didn't answer", async () => {
+  async function desktopWithStatSpy(dataDir: string, appDataDir = root) {
     vi.useFakeTimers();
-    const gone = path.join(root, "Lifer");
     const real = await vi.importActual<typeof import("node:fs")>("node:fs");
     const statSync = vi.fn(real.statSync);
     vi.doMock("node:fs", () => ({ ...real, statSync }));
     vi.doMock("../localSettings.js", () => ({
-      readLocalSettings: () => ({ librarySeen: gone }),
+      readLocalSettings: () => ({ librarySeen: dataDir }),
       writeLocalSettings: () => {},
     }));
-    const { checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnplugged, setLibraryProbe } = await load(gone, true);
+    return { statSync, ...(await load(dataDir, true, appDataDir)) };
+  }
+
+  it("still finds an unplugged library drive while only the app data folder didn't answer, never statting that", async () => {
+    const appData = path.join(root, "hung");
+    // A drive that's gone: no part of its path is there below where drives mount (or the root).
+    const gone = path.join(path.sep, "Volumes", `lifer-test-gone-${process.pid}`, "Lifer");
+    const { statSync, checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnplugged, setLibraryProbe } =
+      await desktopWithStatSpy(gone, appData);
     setLibraryProbe((dir) => (dir === gone ? Promise.resolve("missing") : new Promise(() => {})));
     const pending = checkLibraryFolder();
     await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
     await pending;
-    expect(libraryUnplugged()).toBe(false);
+    expect(libraryUnplugged()).toBe(true);
+    expect(statSync.mock.calls.some(([p]) => p === appData)).toBe(false);
+  });
+
+  it("takes a slow folder's late answer without statting the drive", async () => {
+    const gone = path.join(root, "Lifer");
+    const { statSync, checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnreachable, setLibraryProbe } =
+      await desktopWithStatSpy(gone);
+    setLibraryProbe((dir) =>
+      dir === gone
+        ? new Promise((r) => setTimeout(() => r("missing"), CHECK_TIMEOUT_MS + 1_000))
+        : Promise.resolve(null),
+    );
+    const pending = checkLibraryFolder();
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+    expect((await pending).importsHeldLocally).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(libraryUnreachable()).toBe(false);
     expect(statSync).not.toHaveBeenCalled();
   });
 
