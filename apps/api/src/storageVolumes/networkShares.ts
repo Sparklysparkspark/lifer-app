@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { pool } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
+import { appName } from "../lib/appBuild.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -352,7 +353,7 @@ export function connectCommand(
   mountPath: string,
   platform: NodeJS.Platform = process.platform,
 ): { command: string; args: string[] } {
-  if (!isValidShareUrl(url)) throw new Error("Not a share address Lifer can connect");
+  if (!isValidShareUrl(url)) throw new Error(`Not a share address ${appName()} can connect`);
   if (platform === "darwin") return { command: "/usr/bin/osascript", args: ["-e", `mount volume "${url}"`] };
   if (platform === "win32") {
     const unc = `\\\\${url.replace(/^\w+:\/\/(?:[^@/]*@)?/, "").replace(/\//g, "\\")}`;

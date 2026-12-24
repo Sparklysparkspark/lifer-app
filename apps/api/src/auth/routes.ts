@@ -12,6 +12,7 @@ import { Ok, replies, withSchemas, type InvalidInputReply } from "../lib/schema.
 import { AuthUser, Me } from "./responses.js";
 import { defaultModesFor } from "@lifer/shared";
 import { appBuild } from "../lib/appBuild.js";
+import { appName } from "../lib/appBuild.js";
 
 // These forms show the server's message to a person (the setup and sign-in pages, the desktop
 // app's server check), so a malformed body keeps the plain sentence they always got.
@@ -66,7 +67,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         const existing = await client.query(`SELECT 1 FROM users LIMIT 1`);
         if (existing.rows.length > 0) {
           await client.query("ROLLBACK").catch(() => {});
-          return reply.code(403).send({ error: "This Lifer instance already has an account set up" });
+          return reply.code(403).send({ error: `This ${appName()} instance already has an account set up` });
         }
 
         const passwordHash = await hashPassword(password);

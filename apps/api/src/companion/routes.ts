@@ -21,9 +21,10 @@ import { ipRateLimitKey, isRateLimited, recordAttempt } from "../auth/rateLimite
 import { createDeviceKey, listDevices, revokeDevice } from "./devices.js";
 import { finishPakeSession, mintPairingCode, startPakeSession, takePairingCode } from "./pairing.js";
 import { DeviceList, PairCode, PairedDevice, PakeStarted } from "./responses.js";
+import { appName } from "../lib/appBuild.js";
 
 const PAIR_ATTEMPTS_PER_MINUTE = 5;
-const CODE_INVALID = "That code isn't valid. Show a new one in Lifer.";
+const CODE_INVALID = `That code isn't valid. Show a new one in ${appName()}.`;
 const DeviceFields = {
   deviceName: Type.String({ minLength: 1, maxLength: 100 }),
   platform: Type.Enum(DEVICE_PLATFORMS),
@@ -80,7 +81,7 @@ export async function companionRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: "A desktop pairing code needs its certificate fingerprint." });
       }
       const instanceId = await readInstanceId();
-      if (!instanceId) return reply.code(503).send({ error: "Lifer is still starting. Try again in a moment." });
+      if (!instanceId) return reply.code(503).send({ error: `${appName()} is still starting. Try again in a moment.` });
       // Only a desktop's code takes part in typed pairing (a server's TLS is checked by the system).
       const cert = SINGLE_USER_MODE ? request.body.certSha256 : undefined;
       const { code, expiresAt } = mintPairingCode(request.user!.id, cert);
@@ -115,11 +116,11 @@ export async function companionRoutes(fastify: FastifyInstance): Promise<void> {
       let userId: string | null;
       if (code !== undefined) userId = takePairingCode(code);
       else if (SINGLE_USER_MODE)
-        return reply.code(400).send({ error: "Scan the code shown in Lifer on your computer." });
+        return reply.code(400).send({ error: `Scan the code shown in ${appName()} on your computer.` });
       else userId = (await getSessionUser(request))?.id ?? null;
       if (!userId) return reply.code(401).send({ error: CODE_INVALID });
       const paired = await issueDeviceKey(userId, deviceName, platform);
-      return paired ?? reply.code(503).send({ error: "Lifer is still starting. Try again in a moment." });
+      return paired ?? reply.code(503).send({ error: `${appName()} is still starting. Try again in a moment.` });
     },
   );
 
@@ -167,7 +168,7 @@ export async function companionRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = finishPakeSession(session, tagA);
       if (!userId) return reply.code(401).send({ error: CODE_INVALID });
       const paired = await issueDeviceKey(userId, deviceName, platform);
-      return paired ?? reply.code(503).send({ error: "Lifer is still starting. Try again in a moment." });
+      return paired ?? reply.code(503).send({ error: `${appName()} is still starting. Try again in a moment.` });
     },
   );
 

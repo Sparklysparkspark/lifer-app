@@ -29,6 +29,7 @@ import { metadataGoesInFile } from "../uploads/exif.js";
 import { moveSidecars } from "../uploads/sidecarNames.js";
 import { tagWithRegisteredVolume, type VolumeTag } from "../storageVolumes/resolve.js";
 import { assertTripFoldersWithinRoots, isTripBusy } from "./jobs.js";
+import { appName } from "../lib/appBuild.js";
 
 // Written when a move starts and removed when it ends, so a move cut short by a quit or crash
 // carries on at the next start (resumeTripFileMove).
@@ -261,7 +262,7 @@ async function planMove(userId: string, trip: TripRow, folder: string, includeLi
     message = "All of this trip's files are already in that folder, and new photos are saved there";
   } else if (items.length > 0 && !writable) {
     problem = "read_only";
-    message = "Lifer can't save files in that folder. Choose another, or check the folder's permissions";
+    message = `${appName()} can't save files in that folder. Choose another, or check the folder's permissions`;
   } else if (freeBytes != null && neededBytes * ROOM_MARGIN > freeBytes) {
     problem = "no_room";
     message = `Not enough space there: the files need ${formatBytes(neededBytes)} and ${formatBytes(freeBytes)} is free`;
@@ -339,7 +340,8 @@ const STOPS_EVERYTHING = new Set(["ENOSPC", "EACCES", "EPERM", "EROFS"]);
 function plainMessage(err: unknown): string {
   const code = (err as NodeJS.ErrnoException).code;
   if (err instanceof DiskFullError || code === "ENOSPC") return "The drive is full";
-  if (code === "EACCES" || code === "EPERM" || code === "EROFS") return "Lifer isn't allowed to save files there";
+  if (code === "EACCES" || code === "EPERM" || code === "EROFS")
+    return `${appName()} isn't allowed to save files there`;
   return (err as Error).message;
 }
 
@@ -696,7 +698,7 @@ export async function tripFileMoveRoutes(fastify: FastifyInstance): Promise<void
       }
       if (plan.problem) return reply.code(400).send({ error: plan.message! });
       if (plan.items.length + plan.already === 0)
-        return reply.code(400).send({ error: "This trip has no files Lifer can move" });
+        return reply.code(400).send({ error: `This trip has no files ${appName()} can move` });
       if (!startMove(userId, tripId, request.body.folder, request.body.includeLinked === true))
         return reply.code(409).send({ error: "Files are already moving. Try again once that's done" });
       return { started: true };

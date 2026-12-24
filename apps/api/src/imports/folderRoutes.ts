@@ -27,6 +27,7 @@ import {
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { chooseFolders, unchooseFolders, unreadableReply } from "../library/setAside.js";
 import { identifyRoutes } from "./identifyRoutes.js";
+import { appName } from "../lib/appBuild.js";
 
 const Started = Type.Object({
   id: Type.String(),
@@ -85,11 +86,11 @@ export function personalFolderRefusal(dir: string, home = os.homedir()): string 
   const real = canonicalPath(dir);
   const homeReal = canonicalPath(home);
   if (isWithin(real, homeReal))
-    return "Lifer doesn't import your whole home folder. Choose a folder with just the photos.";
+    return `${appName()} doesn't import your whole home folder. Choose a folder with just the photos.`;
   const name = ["Desktop", "Documents", "Downloads"].find(
     (n) => path.join(homeReal, n).toLowerCase() === real.toLowerCase(),
   );
-  return name ? `Lifer doesn't import your whole ${name} folder. Choose a folder with just the photos.` : null;
+  return name ? `${appName()} doesn't import your whole ${name} folder. Choose a folder with just the photos.` : null;
 }
 
 // The import job is one shared scan, so only the latest run's id has progress to show.
@@ -126,7 +127,8 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       },
     },
     async (request, reply) => {
-      if (!SINGLE_USER_MODE) return reply.code(400).send({ error: "Folder imports are for the Lifer desktop app." });
+      if (!SINGLE_USER_MODE)
+        return reply.code(400).send({ error: `Folder imports are for the ${appName()} desktop app.` });
       const folder = request.body.path;
       if (!path.isAbsolute(folder)) return reply.code(400).send({ error: "path must be an absolute folder path" });
       const dir = path.resolve(folder);

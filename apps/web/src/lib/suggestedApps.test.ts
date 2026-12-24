@@ -62,3 +62,11 @@ describe("installerFor", () => {
     expect(installErrorKey(new Error("x"))).toBe("suggestedApps.failed");
   });
 });
+
+describe("offer words", () => {
+  it("name this build's app, which is Lifer here", async () => {
+    const { SUGGESTED_APPS } = await import("./suggestedApps");
+    expect(SUGGESTED_APPS[0]?.description).toContain("into Lifer.");
+    expect(SUGGESTED_APPS[0]?.publisher).toBe("the maker of Lifer");
+  });
+});

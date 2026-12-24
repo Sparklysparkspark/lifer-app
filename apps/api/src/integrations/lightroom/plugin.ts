@@ -5,6 +5,7 @@ import { access, constants, cp, mkdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { WEB_DIST_DIR } from "@lifer/core/config.js";
+import { appName } from "../../lib/appBuild.js";
 
 const PLUGIN = "lifer.lrplugin";
 
@@ -82,7 +83,7 @@ export async function installPlugin(): Promise<void> {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "EACCES" || code === "EPERM" || code === "EROFS")
       throw new PluginFolderError(
-        `Lifer can't write to ${state.folder}. Its owner may be another account: give your account access to it, then try again.`,
+        `${appName()} can't write to ${state.folder}. Its owner may be another account: give your account access to it, then try again.`,
       );
     throw err;
   }

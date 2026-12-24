@@ -11,6 +11,7 @@ import i18n from "i18next";
 import ICU from "i18next-icu";
 import { initReactI18next } from "react-i18next";
 import en from "../locales/en.json";
+import { appName } from "../lib/appBuild";
 import { setFormatLocale } from "../lib/format";
 import {
   formattingLocale,
@@ -53,7 +54,8 @@ void i18n
     partialBundledLanguages: true,
     initAsync: false,
     // React escapes what it renders; escaping here too would show &amp; in the page.
-    interpolation: { escapeValue: false },
+    // {appName} is the product name in copy, so no call site passes it.
+    interpolation: { escapeValue: false, defaultVariables: { appName: appName() } },
     returnNull: false,
     react: { useSuspense: false },
   });

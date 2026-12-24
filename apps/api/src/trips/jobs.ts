@@ -29,6 +29,7 @@ import { TripImportStatus, TripInspection, TripScanStatus } from "./responses.js
 import { CULL_MARKS_OPTIONS, idleJobStatus, type CullMarks, type CullMarksOption, type JobStatus } from "@lifer/shared";
 import { scheduleTripRecordsSave } from "../lib/libraryRecords.js";
 import { plainImportError } from "./importError.js";
+import { appName } from "../lib/appBuild.js";
 
 // A broken model fails every photo the same way, so it's logged once per run.
 let suggestionFailureLogged = false;
@@ -376,7 +377,7 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       reply.header("Cache-Control", "private, max-age=60");
       if (TRANSCODED_PREVIEW_EXTENSIONS.has(path.extname(absolutePath).toLowerCase())) {
         const format = await sniffPhotoFormat(absolutePath).catch(() => null);
-        if (!format) return reply.code(400).send({ error: "That file isn't a photo Lifer can read" });
+        if (!format) return reply.code(400).send({ error: `That file isn't a photo ${appName()} can read` });
         const working = await prepareWorkingImage(absolutePath, format);
         try {
           const jpeg = await sharp(await imageInput(working.decodePath), originalSharpOptions())
@@ -494,7 +495,7 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       // HEIC, AVIF, JPEG 2000 and JPEG XL are matched on the working JPEG: prepareWorkingImage makes an
       // upright JPEG copy for them (a no-op for other formats).
       const format = await sniffPhotoFormat(absolutePath).catch(() => null);
-      if (!format) return reply.code(400).send({ error: "That file isn't a photo Lifer can read" });
+      if (!format) return reply.code(400).send({ error: `That file isn't a photo ${appName()} can read` });
       const working = await prepareWorkingImage(absolutePath, format);
       const buffer = await readFile(working.inferencePath).finally(() => working.release());
       const tags = await readExifTags(absolutePath);

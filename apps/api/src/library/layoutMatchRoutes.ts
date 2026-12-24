@@ -16,6 +16,7 @@ import { levelAllowed, parseFilingRule } from "../lib/userFileSettings.js";
 import { SlowFolderError, proposeLayout, readFolderTree, ruleLevelsFor, type Proposal } from "./layoutMatch.js";
 import { queueInPlace } from "./routes.js";
 import { chooseFolders, unchooseFolders, unreadableReply, type ChosenFolder } from "./setAside.js";
+import { appName } from "../lib/appBuild.js";
 
 interface Match {
   id: string;
@@ -118,7 +119,7 @@ export async function layoutMatchRoutes(fastify: FastifyInstance): Promise<void>
       const userId = request.user!.id;
       if (!path.isAbsolute(request.body.path)) return reply.code(400).send({ error: "Pick a folder" });
       if ([...matches.values()].some((m) => m.userId === userId && m.running))
-        return reply.code(409).send({ error: "Lifer is still reading the last folder" });
+        return reply.code(409).send({ error: `${appName()} is still reading the last folder` });
       return reply.code(202).send(status(startMatch(userId, assertAllowedPath(request.body.path))));
     },
   );
@@ -189,7 +190,7 @@ export async function layoutMatchRoutes(fastify: FastifyInstance): Promise<void>
         branches.find((b) => b.when === "other")?.levels ?? MODE_FILING_PRESETS.general![0].rules.edit.layout;
       const rule = { ...DEFAULT_FILING_RULES.edit, layout, branches, subfolder: false, folder: m.folder };
       if (![...layout, ...branches.flatMap((b) => b.levels)].every((l) => levelAllowed(l, mode)))
-        return reply.code(400).send({ error: "A folder name there is too long for Lifer to file into" });
+        return reply.code(400).send({ error: `A folder name there is too long for ${appName()} to file into` });
 
       // The import is checked first: a drive that's gone leaves nothing half done.
       let picked: ChosenFolder[] | undefined;

@@ -24,6 +24,7 @@ import { fullRender, isJpegPath } from "./fullRender.js";
 import { imageInput, originalSharpOptions } from "@lifer/core/lib/imageLimits.js";
 import { currentHdrRendition } from "./hdr/renditions.js";
 import { reportMissingFile } from "../movedPhotos/relink.js";
+import { appName } from "../lib/appBuild.js";
 
 // Smaller copies of the display image: a 1,024px one for grid tiles (the thumbnail is soft on dense
 // screens, the display image too big) and a 2,048px long-edge one for a phone's full screen. Made
@@ -747,7 +748,7 @@ export async function photoRoutes(fastify: FastifyInstance): Promise<void> {
       // (RAW video, or a codec ffmpeg here can't read) can't be played.
       const ext = path.extname(original.ref).toLowerCase();
       if (ext !== ".mp4" && ext !== ".mov") {
-        return reply.code(415).send({ error: "Lifer can't play this video", code: "unplayable" });
+        return reply.code(415).send({ error: `${appName()} can't play this video`, code: "unplayable" });
       }
       const contentType = ext === ".mov" ? "video/quicktime" : "video/mp4";
       return sendRangeableFile(request, reply, original.ref, st, contentType);

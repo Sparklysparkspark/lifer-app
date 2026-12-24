@@ -26,6 +26,7 @@ import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { Flag, replies, withSchemas } from "../lib/schema.js";
 import { desktopOnly } from "./requireDesktopMode.js";
 import { AnyJobStatus, StorageLocation, StorageMoveOutcome } from "./responses.js";
+import { appName } from "../lib/appBuild.js";
 
 // Reads one entry, not the whole listing: the folder may be a large library on a NAS.
 async function hasEntries(dir: string): Promise<boolean> {
@@ -64,7 +65,7 @@ export async function libraryMoveGate(request: FastifyRequest, reply: FastifyRep
   if (["GET", "HEAD", "OPTIONS"].includes(request.method) || !libraryMoving()) return;
   if (STILL_ALLOWED_WHILE_MOVING.test(request.url)) return;
   return reply.code(409).send({
-    error: "Your library is being moved. Try again once the move is done and Lifer has restarted.",
+    error: `Your library is being moved. Try again once the move is done and ${appName()} has restarted.`,
     code: "library_moving",
   });
 }
@@ -375,7 +376,9 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
         // A finished move (or one that failed after its copy) still needs a restart before DATA_DIR
         // reflects it; moving again from the stale DATA_DIR would move a folder that is already gone.
         return reply.code(409).send({
-          error: running ? "Your library is already being moved" : "Restart Lifer before moving the library again",
+          error: running
+            ? "Your library is already being moved"
+            : `Restart ${appName()} before moving the library again`,
         });
       }
 
@@ -383,7 +386,7 @@ export async function storageMoveRoutes(fastify: FastifyInstance): Promise<void>
       if ([...runningJobNames].some((name) => FILE_JOBS.test(name)) || setAsideImporting()) {
         return reply
           .code(409)
-          .send({ error: "Wait for Lifer to finish moving or importing files, then move the library" });
+          .send({ error: `Wait for ${appName()} to finish moving or importing files, then move the library` });
       }
       const oldDir = DATA_DIR;
       const hadExistingContent = await hasEntries(oldDir);

@@ -13,6 +13,7 @@ import { hashApiKey } from "../auth/apiKeys.js";
 import { requireAuth, requireScope } from "../auth/session.js";
 import { isRateLimited, recordAttempt } from "../auth/rateLimiter.js";
 import { cancelPairRequest, createPairRequest, pendingPairRequests } from "./pairing.js";
+import { appName } from "../lib/appBuild.js";
 
 export const HOST_SCOPE = "host.preference";
 // Lifer's window checks for opens every 2 s; one that hasn't for this long isn't showing this
@@ -224,7 +225,8 @@ export async function hostPreferenceRoutes(fastify: FastifyInstance): Promise<vo
       // An app opens only itself, and only once the person said yes.
       if (request.body.pluginId !== paired.pluginId)
         return reply.code(403).send({ error: "An app can only open itself." });
-      if (!paired.hostOpen) return reply.code(403).send({ error: "Opening inside Lifer is turned off for this app." });
+      if (!paired.hostOpen)
+        return reply.code(403).send({ error: `Opening inside ${appName()} is turned off for this app.` });
       if (!admit(paired.pluginId, reply)) return reply;
       return requestOpen(paired.userId, paired.pluginId);
     },

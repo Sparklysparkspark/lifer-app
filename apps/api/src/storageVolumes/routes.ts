@@ -16,6 +16,7 @@ import path from "node:path";
 import { AddedStorageVolume, LibraryLocation, LibraryLocationList, StorageVolumeList } from "./responses.js";
 import { connectShare, libraryLocations } from "./networkShares.js";
 import { revealFile } from "../originals/browse.js";
+import { appName } from "../lib/appBuild.js";
 
 // A label must have something besides spaces, since it's trimmed before saving.
 const Label = Type.String({ pattern: "\\S" });
@@ -119,7 +120,7 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
     },
     async (request, reply) => {
       const location = await connectShare(request.user!.id, request.body.mountPath);
-      if (!location) return reply.code(404).send({ error: "Lifer doesn't know which share that is" });
+      if (!location) return reply.code(404).send({ error: `${appName()} doesn't know which share that is` });
       return location;
     },
   );
@@ -136,7 +137,7 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
     },
     async (request, reply) => {
       const location = (await libraryLocations(request.user!.id)).find((l) => l.mountPath === request.body.mountPath);
-      if (!location) return reply.code(404).send({ error: "Lifer doesn't know which share that is" });
+      if (!location) return reply.code(404).send({ error: `${appName()} doesn't know which share that is` });
       if (location.status !== "connected") return reply.code(409).send({ error: "That share isn't connected" });
       await revealFile(location.mountedAt ?? location.mountPath);
       return { ok: true };
@@ -169,8 +170,7 @@ export async function storageVolumesRoutes(fastify: FastifyInstance): Promise<vo
       if (!(await getVolumeId(mountPath))) return unidentified();
       if (await isSameVolumeAsDataDir(mountPath, DATA_DIR)) {
         return reply.code(400).send({
-          error:
-            "That folder is on the same drive as your main Lifer storage, so there's no need to register it separately",
+          error: `That folder is on the same drive as your main ${appName()} storage, so there's no need to register it separately`,
         });
       }
       const added = await registerDrive(request.user!.id, folderPath, label.trim());

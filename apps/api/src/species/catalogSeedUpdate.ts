@@ -32,6 +32,7 @@ import { installHasMode } from "../lib/modes.js";
 import { ensureSpeciesSearchNames } from "./search.js";
 import { ensureRegionRollup } from "../regions/rollup.js";
 import { COUNTRIES_SQL, descendantIdsSql } from "@lifer/core/regions/regionTree.js";
+import { appName } from "../lib/appBuild.js";
 
 export { fetchCatalogManifest, type CatalogManifest };
 
@@ -1324,7 +1325,7 @@ export function catalogFirstBootState(): "running" | "failed" | null {
 export async function waitForFirstBootCatalog(): Promise<void> {
   await firstBootSeed.catch(() => {});
   if (firstBootSeedState === "failed") {
-    throw new Error("Lifer couldn't load its species catalog. Restart Lifer to try again.");
+    throw new Error(`${appName()} couldn't load its species catalog. Restart ${appName()} to try again.`);
   }
 }
 

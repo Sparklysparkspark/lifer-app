@@ -62,6 +62,7 @@ import {
   storeObservations,
   syncObservations,
 } from "./observationMatch.js";
+import { appName } from "../lib/appBuild.js";
 
 interface ClusterRow {
   id: string;
@@ -110,8 +111,7 @@ const trustedOrigins = async () => (await getInstallSetting<string[]>(pool, TRUS
 
 function notAvailable(reply: { code: (n: number) => { send: (b: unknown) => void } }): void {
   reply.code(501).send({
-    error:
-      "iNaturalist linking isn't available in this version of Lifer. To use your own iNaturalist app, set INAT_CLIENT_ID.",
+    error: `iNaturalist linking isn't available in this version of ${appName()}. To use your own iNaturalist app, set INAT_CLIENT_ID.`,
   });
 }
 
@@ -316,7 +316,7 @@ export async function inaturalistRoutes(fastify: FastifyInstance): Promise<void>
       const origin = returnOrigin(request);
       if (!origin || !isAllowedReturnOrigin(origin)) {
         return reply.code(400).send({
-          error: "iNaturalist sign-in needs Lifer opened over https, or at a local network address.",
+          error: `iNaturalist sign-in needs ${appName()} opened over https, or at a local network address.`,
         });
       }
       // A first sign-in from this address says where the code will be sent and waits for a yes.
@@ -1426,7 +1426,7 @@ async function checkPending(userId: string, account: { accessToken: string }, on
           break;
         }
         log.warn(`[inaturalist] couldn't check observation ${id}: ${(err as Error).message}`);
-        lastChecked.set(id, { at: Date.now(), note: "Couldn't reach iNaturalist. Lifer will try again." });
+        lastChecked.set(id, { at: Date.now(), note: `Couldn't reach iNaturalist. ${appName()} will try again.` });
         // iNaturalist is likely down or rate limiting: stop rather than ask about every one.
         break;
       }

@@ -7,6 +7,7 @@ import { requireAuth } from "../../auth/session.js";
 import { Nullable, Open, Uuid, jobStatusFields, replies, withSchemas } from "../../lib/schema.js";
 import { albumItemRows } from "../../albums/routes.js";
 import { SEND_IDLE, applePhotosJob, runApplePhotos } from "./send.js";
+import { appName } from "../../lib/appBuild.js";
 
 export const applePhotosAvailable = () => SINGLE_USER_MODE && process.platform === "darwin";
 
@@ -24,7 +25,7 @@ const SendStatus = Open({
 
 export async function applePhotosRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
-  const unavailable = { error: "Only available in the Lifer app on a Mac", code: "desktop_only" };
+  const unavailable = { error: `Only available in the ${appName()} app on a Mac`, code: "desktop_only" };
 
   app.get(
     "/apple-photos/status",

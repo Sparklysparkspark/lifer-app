@@ -21,6 +21,7 @@ import { IdParams, notFoundOnInvalidId, replies, withSchemas } from "../lib/sche
 import { matchSpeciesFromPath } from "../species/matchByFilename.js";
 import { checkStoredSubject, unsureWithoutAnimal } from "../species/wildlifeCheck.js";
 import { PhotoSuggestions, VideoSuggestions } from "./responses.js";
+import { appName } from "../lib/appBuild.js";
 
 // Both routes take multipart/form-data, read part by part from the stream, so there's no body
 // schema: the handlers check the fields (`file`, `regionId`, `uploadId`) as they arrive.
@@ -257,7 +258,7 @@ export async function speciesSuggestRoutes(fastify: FastifyInstance): Promise<vo
         if (fileName && isRawVideoName(fileName)) {
           return {
             suggestions: [],
-            error: "Lifer can't read the frames of this camera's RAW video, so pick its species yourself.",
+            error: `${appName()} can't read the frames of this camera's RAW video, so pick its species yourself.`,
             code: "raw_video",
             stagedId: await keep(),
             uploadId,

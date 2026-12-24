@@ -21,6 +21,7 @@ import { cullDecision, readCullMarks, readPairCullMarks } from "../uploads/cullM
 import { insertCapture, insertOriginal } from "../uploads/captureRows.js";
 import { derivativeFiles, removeFiles } from "../uploads/common.js";
 import { log } from "@lifer/core/lib/log.js";
+import { appName } from "../lib/appBuild.js";
 
 export interface TripImportResult {
   captureId: string;
@@ -64,7 +65,7 @@ export async function importTripFile(
   );
   if (speciesId && speciesRes.rows.length === 0) throw new Error("Unknown species");
   // An empty or non-photo file never reaches the native decoders, so it can't take the server down.
-  if (!(await sniffPhotoFormat(absolutePath))) throw new Error("This file isn't a photo Lifer can read");
+  if (!(await sniffPhotoFormat(absolutePath))) throw new Error(`This file isn't a photo ${appName()} can read`);
 
   const tags = await readExifTags(absolutePath);
   const exif = await extractExif(absolutePath, tags);

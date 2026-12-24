@@ -9,6 +9,7 @@ import { requireAuth } from "../auth/session.js";
 import { Nullable, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { speciesInGroupSql } from "../species/speciesInGroupSql.js";
 import { addToList } from "./targetLists.js";
+import { appName } from "../lib/appBuild.js";
 
 const EXAMPLES = 6;
 
@@ -148,7 +149,7 @@ export async function targetGroupRoutes(fastify: FastifyInstance): Promise<void>
         return reply.code(404).send({ error: "Target list not found" });
       if (!(await regionExists(regionId))) return reply.code(404).send({ error: "Region not found" });
       const group = await catalogGroup(q);
-      if (!group) return reply.code(400).send({ error: "Lifer's catalog has no group by that name" });
+      if (!group) return reply.code(400).send({ error: `${appName()}'s catalog has no group by that name` });
 
       return withTransaction(async (db) => {
         const species = await db.query<{ id: string }>(GROUP_SPECIES_SQL, [

@@ -45,7 +45,7 @@ const PRODUCT = /\b(Preen|Cull)\b/;
 const COUNTED =
   /^\s+(?:[\w-]+\s+)?(photos|files|sightings|observations|versions|albums|videos|items|folders|tags|places|regions|trips|keys|edits|originals|downloads|RAWs|species\s+(?:are|aren't|have|were|need))\b/;
 const NOT_A_COUNT =
-  /^(name|names|species|speciesName|region|tag|album|folder|place|trip|query|search|taxon|kind|label|group|scope|country|drive|app|title|year|date|when|size|list|looksLike|from|to|location|camera|step)$/;
+  /^(appName|name|names|species|speciesName|region|tag|album|folder|place|trip|query|search|taxon|kind|label|group|scope|country|drive|app|title|year|date|when|size|list|looksLike|from|to|location|camera|step)$/;
 export function countWithoutPlural(raw) {
   const walk = (els, inPlural) =>
     els.some((el, i) => {

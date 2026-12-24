@@ -64,7 +64,7 @@
         "title": "No species in this album yet"
       },
       "share": "Share…",
-      "shareNeedsServer": "Sharing needs a Lifer server",
+      "shareNeedsServer": "Sharing needs a {appName} server",
       "delete": "Delete album",
       "speciesLoadFailed": "Couldn't load this album's species.",
       "removeFailed": "Couldn't remove this photo from the album.",
@@ -326,7 +326,7 @@
   },
   "auth": {
     "forgot": {
-      "truenasIntro": "Open Apps, select Lifer, click Shell on the lifer container, then run:",
+      "truenasIntro": "Open Apps, select {appName}, click Shell on the lifer container, then run:",
       "copyCommand": "Copy {command}",
       "copied": "Copied",
       "copy": "Copy",
@@ -473,7 +473,7 @@
       "adding": "Adding {name}…",
       "ebirdHint": "Have an eBird life list? <a>Import it in Settings</a>",
       "inatSearch": "Also search iNaturalist",
-      "inatSearchHint": "For insects, plants, fungi and anything else Lifer's lists don't cover. Sends your search to iNaturalist.",
+      "inatSearchHint": "For insects, plants, fungi and anything else {appName}'s lists don't cover. Sends your search to iNaturalist.",
       "intro": "Pick a species this list is missing. It shows up marked \"Added by you\", and you can remove it from its card's menu.",
       "markSeen": "Mark as seen",
       "markSeenFailed": "Couldn't mark {name} as seen.",
@@ -522,8 +522,8 @@
     },
     "firstRun": {
       "chooseRegions": "Choose regions",
-      "description": "Choose the countries you photograph in. Lifer downloads each one's species list, so you can see what you've photographed and what's still out there.",
-      "title": "Welcome to Lifer"
+      "description": "Choose the countries you photograph in. {appName} downloads each one's species list, so you can see what you've photographed and what's still out there.",
+      "title": "Welcome to {appName}"
     },
     "loadFailed": {
       "description": "Something went wrong fetching your collection. Try again.",
@@ -540,7 +540,7 @@
     },
     "noSearchMatch": {
       "clear": "Clear search",
-      "description": "Try a common or scientific name, or press {shortcut} to search all of Lifer.",
+      "description": "Try a common or scientific name, or press {shortcut} to search all of {appName}.",
       "title": "No species here match \"{search}\""
     },
     "packPrompt": {
@@ -549,10 +549,10 @@
       "download": "Download",
       "downloadNow": "Download now",
       "downloadRegion": "Download {region}",
-      "noPack": "No download is published for {region} yet. Check <a>Species downloads</a> later, or ask your Lifer admin about it.",
+      "noPack": "No download is published for {region} yet. Check <a>Species downloads</a> later, or ask your {appName} admin about it.",
       "noTaxonPack": "No download covers {region}'s {taxon} yet. Check <a>Species downloads</a> later.",
       "notDownloaded": "{region}'s species list isn't downloaded yet",
-      "otherTaxaBody": "Lifer has no dataset to download for insects, plants, fungi and the like. Add a whole group from iNaturalist, or search for one species.",
+      "otherTaxaBody": "{appName} has no dataset to download for insects, plants, fungi and the like. Add a whole group from iNaturalist, or search for one species.",
       "otherTaxaGroupTitle": "No {group} added for {region} yet",
       "otherTaxaTitle": "No other species added for {region} yet",
       "photographed": {
@@ -697,7 +697,7 @@
     "noDated": "No dated photos yet."
   },
   "commandPalette": {
-    "label": "Search Lifer",
+    "label": "Search {appName}",
     "placeholder": "Search species, photos, regions, trips, settings…",
     "searching": "Searching",
     "close": "Close search",
@@ -740,7 +740,7 @@
     "inat": {
       "noLocalMatch": "No local match for \"{query}\", search iNaturalist",
       "search": "Search iNaturalist",
-      "sublabel": "Add a species Lifer has no data for"
+      "sublabel": "Add a species {appName} has no data for"
     },
     "searchAllPhotos": "Search all photos for \"{query}\"",
     "searchTripPhotos": "Search all photos in this trip for \"{query}\"",
@@ -765,40 +765,40 @@
   "errors": {
     "api": {
       "desktop_only": "Only available in the desktop app",
-      "no_region": "That place has no species list in Lifer",
+      "no_region": "That place has no species list in {appName}",
       "not_found": "That wasn't found",
       "wrong_state": "That can't be done in its current state",
       "missing_scope": "This key doesn't have permission to do that",
       "not_imported_by_key": "This key can only tag photos it imported",
       "primary_species": "That's already this photo's primary species",
-      "unknown_species": "That species isn't in Lifer's catalog",
+      "unknown_species": "That species isn't in {appName}'s catalog",
       "folder_unavailable": "This folder isn't available right now. Connect the drive or share, then try again.",
       "immich_too_old": "This Immich is too old to link. Update it and try again.",
       "immich_unreachable": "Couldn't connect to Immich. Check the address and API key.",
       "invalid_request": "The request wasn't valid. Check what you entered and try again.",
-      "ignored_folder_unreadable": "This folder is inside an ignored folder Lifer can't read.",
-      "library_folder_unavailable": "Lifer's library folder is missing, so this couldn't be saved. Move it back, or choose its new location in Settings > Storage.",
-      "model_mismatch": "These recognition vectors come from a different model than the one Lifer uses.",
+      "ignored_folder_unreadable": "This folder is inside an ignored folder {appName} can't read.",
+      "library_folder_unavailable": "{appName}'s library folder is missing, so this couldn't be saved. Move it back, or choose its new location in Settings > Storage.",
+      "model_mismatch": "These recognition vectors come from a different model than the one {appName} uses.",
       "models_not_ready": "Download the species-matching model in Settings to match an animal.",
       "no_checklist": "This region has no checklist of its own. Pick a country, or a province or state inside one.",
       "no_video_frames": "Couldn't read any frames from this video",
-      "raw_video": "Lifer can't read the frames of this camera's RAW video, so pick its species yourself.",
-      "unplayable": "Lifer can't play this video",
-      "unreadable": "Lifer can't read this file's format.",
-      "file_not_found": "Lifer can't see that file.",
-      "path_not_allowed": "Lifer doesn't have access to that folder.",
+      "raw_video": "{appName} can't read the frames of this camera's RAW video, so pick its species yourself.",
+      "unplayable": "{appName} can't play this video",
+      "unreadable": "{appName} can't read this file's format.",
+      "file_not_found": "{appName} can't see that file.",
+      "path_not_allowed": "{appName} doesn't have access to that folder.",
       "not_added": "You haven't added that species to this checklist",
-      "not_computed": "Only facets Lifer works out from the photo's data can be accepted all at once",
+      "not_computed": "Only facets {appName} works out from the photo's data can be accepted all at once",
       "pack_index_unavailable": "Couldn't reach the list of downloadable regions. Check your connection and try again.",
       "reorganize_failed": "Couldn't reorganize your originals",
       "storage_move_failed": "Couldn't move this library",
       "folder_not_empty": "That folder already has files in it. Merge your library into it, or choose an empty folder.",
-      "library_moving": "Your library is being moved. Try again once the move is done and Lifer has restarted.",
+      "library_moving": "Your library is being moved. Try again once the move is done and {appName} has restarted.",
       "plugin_id_taken": "Another connected app already uses this app's id. Revoke it in Settings > Integrations > Connected apps first.",
       "undo_expired": "That can no longer be undone",
       "suggestion_failed": "Couldn't suggest a species for this file",
       "unavailable": "This file isn't available right now",
-      "server_only": "Immich works with a Lifer server, not the desktop app",
+      "server_only": "Immich works with a {appName} server, not the desktop app",
       "version_link_refused": "This photo has versions of its own. Split them out first.",
       "version_link_other_mode": "This photo is in another mode. Move it to the same mode first.",
       "mode_off": "That mode is off. Turn it on in Settings first.",
@@ -814,19 +814,19 @@
     "user": {
       "diskFull": "There isn't enough free space on the drive. Free up some space and try again.",
       "diskFullSizes": "Needs {needed}, {free} free. Free up some space and try again.",
-      "network": "Couldn't reach Lifer. Check your connection and try again.",
+      "network": "Couldn't reach {appName}. Check your connection and try again.",
       "notAllowed": "Your account isn't allowed to do that.",
-      "notFound": "Lifer couldn't find that. It may have been moved or deleted.",
+      "notFound": "{appName} couldn't find that. It may have been moved or deleted.",
       "offline": "You're offline. Check your connection and try again.",
-      "permission": "Lifer isn't allowed to do that. Check the folder's permissions and try again.",
+      "permission": "{appName} isn't allowed to do that. Check the folder's permissions and try again.",
       "signedOut": "You've been signed out. Sign in again to continue.",
-      "slow": "Lifer is taking too long to answer. Try again in a moment.",
+      "slow": "{appName} is taking too long to answer. Try again in a moment.",
       "unknown": "Something went wrong. Please try again."
     }
   },
   "folderPicker": {
     "browseFailed": "Couldn't browse that folder",
-    "roots": "Folders Lifer can use",
+    "roots": "Folders {appName} can use",
     "allFolders": ".. (all folders)",
     "upOneLevel": ".. (up one level)",
     "use": "Use this folder",
@@ -839,7 +839,7 @@
   },
   "folderDrop": {
     "browser": "Dropping folders works in the desktop app. Here, use {button}.",
-    "desktop": "Lifer can't take dropped folders here. Use {button}."
+    "desktop": "{appName} can't take dropped folders here. Use {button}."
   },
   "gallery": {
     "noLocation": "No location",
@@ -1227,11 +1227,11 @@
         "question": "Do I need to register an external drive?"
       },
       "otherTaxa": {
-        "answer": "Yes, turn on \"Search iNaturalist for other species\" under <speciesLink>Settings → Species & Import</speciesLink>. After that, jumping to a species from the header search box will offer a \"Search iNaturalist\" option whenever there's no local match, searching by scientific name works best, then you pick which region it belongs to. It shows up under its own group (Insects, Fungi, Plants, and so on) on your Collection page, without rarity or occurrence data, since Lifer has no real dataset behind those groups yet.",
-        "question": "Can I add species for a group Lifer doesn't have a dataset for (insects, plants, fungi, and the like)?"
+        "answer": "Yes, turn on \"Search iNaturalist for other species\" under <speciesLink>Settings → Species & Import</speciesLink>. After that, jumping to a species from the header search box will offer a \"Search iNaturalist\" option whenever there's no local match, searching by scientific name works best, then you pick which region it belongs to. It shows up under its own group (Insects, Fungi, Plants, and so on) on your Collection page, without rarity or occurrence data, since {appName} has no real dataset behind those groups yet.",
+        "question": "Can I add species for a group {appName} doesn't have a dataset for (insects, plants, fungi, and the like)?"
       },
       "rarity": {
-        "badges": "On a region's checklist a species card shows two rarities: how rare it is there (\"Rare here\", hover it for the region's name) and worldwide (\"Common worldwide\": how hard it is where it's easiest to find). \"Rarity here\" in Group, Sort and Filter uses the first. Elsewhere a card shows only the worldwide rarity. Lifer rates each species against the most-reported species of its group in each province or state: eBird and GBIF sightings for birds, iNaturalist photos for mammals, reptiles, amphibians and fish. A country's rarity is its easiest well-surveyed province. Open Rarity in a card's menu to see the numbers behind it.",
+        "badges": "On a region's checklist a species card shows two rarities: how rare it is there (\"Rare here\", hover it for the region's name) and worldwide (\"Common worldwide\": how hard it is where it's easiest to find). \"Rarity here\" in Group, Sort and Filter uses the first. Elsewhere a card shows only the worldwide rarity. {appName} rates each species against the most-reported species of its group in each province or state: eBird and GBIF sightings for birds, iNaturalist photos for mammals, reptiles, amphibians and fish. A country's rarity is its easiest well-surveyed province. Open Rarity in a card's menu to see the numbers behind it.",
         "common": "<term>Common:</term> an everyday species, seen anywhere, anytime (House Sparrows, Mallards, crows).",
         "endangered": "Rarity isn't how endangered a species is: an endangered wader can be on every mudflat, and a species of no conservation concern can be legendary if it lives in one hard-to-reach spot. The IUCN status is shown beside the rarity instead. Where there are too few records or photos to tell, a species shows \"Unrated\" instead of a guess. Marine invertebrates aren't rated yet.",
         "epic": "<term>Epic:</term> needs a dedicated trip and some luck; a highlight of years in the field.",
@@ -1245,7 +1245,7 @@
       },
       "share": {
         "answer": "On a server/self-hosted install, yes: group photos into an <albumsLink>Album</albumsLink> and share it as a public link, no account needed to view. You control whether the link requires a password, when it expires, and whether visitors can download the photos. Location data is never included in a shared link, even if you turn on the camera-info option. This isn't available in desktop mode, since a local install has no public address to hand out.",
-        "question": "Can I share photos with someone who doesn't use Lifer?"
+        "question": "Can I share photos with someone who doesn't use {appName}?"
       },
       "undownloaded": {
         "answer": "You can still search for a species by name, but its detail page will prompt you to download that region before showing reference photos or habitat info. That reference data is bundled into the region download rather than fetched on demand, so it only shows up once the region is downloaded from <regionsLink>Settings → Species and import → Species downloads</regionsLink>.",
@@ -1258,9 +1258,9 @@
     },
     "faqTitle": "F.A.Q.",
     "library": {
-      "drives": "A library spread across several drives can register each one in <storageLink>Settings → Storage</storageLink>, and Lifer remembers which drive each photo is on. Most people never need this.",
+      "drives": "A library spread across several drives can register each one in <storageLink>Settings → Storage</storageLink>, and {appName} remembers which drive each photo is on. Most people never need this.",
       "editedJpeg": "your edited JPEG",
-      "intro": "Every original photo you import goes straight into your library's <strong>Storage location</strong>, grouped by animal group (Birds/Mammals/Fish/Other) then species, so your library stays usable outside Lifer too:",
+      "intro": "Every original photo you import goes straight into your library's <strong>Storage location</strong>, grouped by animal group (Birds/Mammals/Fish/Other) then species, so your library stays usable outside {appName} too:",
       "matchingRaw": "matching RAW file",
       "speciesName": "species name",
       "title": "Your library structure",
@@ -1277,7 +1277,7 @@
         "title": "Import a whole session"
       },
       "raw": {
-        "body": "The quickest way for a whole session: on <importLink>Import photos</importLink>, open <strong>\"Add RAWs to existing photos\"</strong> and point <strong>\"Choose a folder\"</strong> at your whole SD card. Lifer matches each RAW to the JPEG you already imported from it, by file name and capture time, and files it under that species, with no species to pick. You can also drop RAWs in with their JPEGs in a normal import. A RAW that doesn't match anything is simply left alone on your card rather than guessed at. To keep a RAW you haven't edited yet, add it from that species' page with <strong>Import</strong>, then <strong>\"Choose RAW files\"</strong>.",
+        "body": "The quickest way for a whole session: on <importLink>Import photos</importLink>, open <strong>\"Add RAWs to existing photos\"</strong> and point <strong>\"Choose a folder\"</strong> at your whole SD card. {appName} matches each RAW to the JPEG you already imported from it, by file name and capture time, and files it under that species, with no species to pick. You can also drop RAWs in with their JPEGs in a normal import. A RAW that doesn't match anything is simply left alone on your card rather than guessed at. To keep a RAW you haven't edited yet, add it from that species' page with <strong>Import</strong>, then <strong>\"Choose RAW files\"</strong>.",
         "title": "Match RAW files"
       },
       "regions": {
@@ -1285,7 +1285,7 @@
         "title": "Download your regions"
       },
       "trip": {
-        "body": "Trips references an existing folder you have in place. It never copies or moves your photos. The <tripsLink>Trips</tripsLink> page lets you point Lifer at an entire trip folder, and re-scanning the same trip later picks up any new photos, and their matching RAWs, automatically. On a server install, the folder has to be inside the library folder or a folder the admin declared with LIFER_LIBRARY_ROOTS.",
+        "body": "Trips references an existing folder you have in place. It never copies or moves your photos. The <tripsLink>Trips</tripsLink> page lets you point {appName} at an entire trip folder, and re-scanning the same trip later picks up any new photos, and their matching RAWs, automatically. On a server install, the folder has to be inside the library folder or a folder the admin declared with LIFER_LIBRARY_ROOTS.",
         "folders": "For this feature you'll want to organize the files into \"Adjusted\" and \"RAW\" folders so that the app knows where to look.",
         "title": "Import a trip"
       },
@@ -1391,18 +1391,18 @@
       "edited": "{count, plural, one {{formatted} looks like an edited copy of a photo you imported} other {{formatted} look like edited copies of photos you imported}}",
       "show": "Show them",
       "hide": "Hide them",
-      "imported": "Already in Lifer",
-      "skippedBefore": "Skipped before, not in Lifer",
+      "imported": "Already in {appName}",
+      "skippedBefore": "Skipped before, not in {appName}",
       "more": "And {formatted} more",
       "checking": "Checking {formatted, plural, one {{formatted} file} other {{formatted} files}} against your library",
-      "inLifer": "{count, plural, one {{formatted} of {total} files is already in Lifer} other {{formatted} of {total} files are already in Lifer}}",
+      "inLifer": "{count, plural, one {{formatted} of {total} files is already in {appName}} other {{formatted} of {total} files are already in {appName}}}",
       "skippedCount": "{count, plural, one {{formatted} skipped before} other {{formatted} skipped before}}",
       "newCount": "{count, plural, =0 {none are new} one {{formatted} is new} other {{formatted} are new}}",
-      "inLiferAs": "Already in Lifer as {species}",
-      "inLiferTitle": "{count, plural, one {Already in Lifer ({formatted})} other {Already in Lifer ({formatted})}}",
+      "inLiferAs": "Already in {appName} as {species}",
+      "inLiferTitle": "{count, plural, one {Already in {appName} ({formatted})} other {Already in {appName} ({formatted})}}",
       "skippedTitle": "{count, plural, one {Skipped before ({formatted})} other {Skipped before ({formatted})}}",
-      "clear": "Move the ones already in Lifer to the Trash",
-      "clearNone": "None of these files could be moved to the Trash: Lifer couldn't confirm a matching copy in your library.",
+      "clear": "Move the ones already in {appName} to the Trash",
+      "clearNone": "None of these files could be moved to the Trash: {appName} couldn't confirm a matching copy in your library.",
       "cleared": "{count, plural, one {Moved {formatted} file} other {Moved {formatted} files}}{sidecars, plural, =0 {} one { and # sidecar file} other { and # sidecar files}} to the Trash. {count, plural, one {It's still there if you need it.} other {They're still there if you need them.}}",
       "clearFailed": "Couldn't move those files to the Trash"
     },
@@ -1435,7 +1435,7 @@
       "title": "Skipped ({formatted})",
       "notWildlife": "Not wildlife ({formatted})",
       "marked": "Marked not wildlife ({formatted})",
-      "duplicates": "Already in Lifer ({formatted})",
+      "duplicates": "Already in {appName} ({formatted})",
       "looksLike": "Doesn't look like wildlife: it looks like {looksLike}",
       "markedNote": "You marked it as not wildlife",
       "asSpecies": "Imported as {species}",
@@ -1454,7 +1454,7 @@
       "hiddenHint": "Hidden photos stay out of your gallery and life list. Find them with the Gallery's Hidden filter."
     },
     "invertebrate": {
-      "message": "This looks like {looksLike}. Lifer's built-in species lists don't cover insects and spiders, so find it on iNaturalist.",
+      "message": "This looks like {looksLike}. {appName}'s built-in species lists don't cover insects and spiders, so find it on iNaturalist.",
       "search": "Search iNaturalist",
       "searchOptIn": "Turns on iNaturalist search, which sends what you type to iNaturalist"
     },
@@ -1467,10 +1467,10 @@
       "remove": "Remove",
       "importAnyway": "Import anyway",
       "earlierPhoto": "Your earlier photo of {species}",
-      "duplicateExact": "This photo is already in Lifer: {species}{dated, select, yes {, {date}} other {}}. Importing it anyway files it under that species.",
-      "duplicateSimilar": "A very similar photo (maybe edited or re-exported) is already in Lifer: {species}{dated, select, yes {, {date}} other {}}. Importing it anyway files it under that species.",
-      "duplicateExactGeneral": "This photo is already in Lifer as a General photo{dated, select, yes {, {date}} other {}}. Importing it anyway adds it again.",
-      "duplicateSimilarGeneral": "A very similar photo (maybe edited or re-exported) is already in Lifer as a General photo{dated, select, yes {, {date}} other {}}. Importing it anyway adds this one too.",
+      "duplicateExact": "This photo is already in {appName}: {species}{dated, select, yes {, {date}} other {}}. Importing it anyway files it under that species.",
+      "duplicateSimilar": "A very similar photo (maybe edited or re-exported) is already in {appName}: {species}{dated, select, yes {, {date}} other {}}. Importing it anyway files it under that species.",
+      "duplicateExactGeneral": "This photo is already in {appName} as a General photo{dated, select, yes {, {date}} other {}}. Importing it anyway adds it again.",
+      "duplicateSimilarGeneral": "A very similar photo (maybe edited or re-exported) is already in {appName} as a General photo{dated, select, yes {, {date}} other {}}. Importing it anyway adds this one too.",
       "general": "General",
       "generalWhy": "Doesn't look like wildlife (it looks like {looksLike})",
       "moveToWildlife": "Move to Wildlife",
@@ -1485,7 +1485,7 @@
       "compare": "Compare",
       "compareTip": "Look at your photo beside the suggested species' photos",
       "meta": {
-        "rawMatch": "RAW for your photo already in Lifer",
+        "rawMatch": "RAW for your photo already in {appName}",
         "editedVersion": "Edited version of the photo you already have",
         "samePhotoAs": "Same photo as {name}"
       },
@@ -1519,11 +1519,11 @@
       "noReferencePhoto": "No reference photo yet",
       "animal": {
         "choose": "Choose the animal",
-        "chooseTip": "Match a different animal in your photo, or a part Lifer missed",
+        "chooseTip": "Match a different animal in your photo, or a part {appName} missed",
         "identify": "Identify this animal",
         "identifyTip": "Match species on the animal in the box",
         "reset": "Reset",
-        "resetTip": "Go back to the animal Lifer found",
+        "resetTip": "Go back to the animal {appName} found",
         "hint": "{count, plural, =0 {Drag a box around the animal.} other {Drag a box around the animal, or press its number.}}",
         "editorLabel": "Box around the animal",
         "matching": "Matching the animal you chose",
@@ -1541,13 +1541,13 @@
     "rows": {
       "filed": "{photos, plural, one {# photo} other {# photos}} filed under {species, plural, one {# species} other {# species}}",
       "view": "View",
-      "duplicateCount": "{formatted} already in Lifer",
+      "duplicateCount": "{formatted} already in {appName}",
       "similarCount": "{formatted} look like photos you have",
       "removed": "{count, plural, one {Removed # file from this import} other {Removed {formatted} files from this import}}",
-      "removedRemembered": "{count, plural, one {Removed # file from this import. Lifer won't offer it again from this folder.} other {Removed {formatted} files from this import. Lifer won't offer them again from this folder.}}",
+      "removedRemembered": "{count, plural, one {Removed # file from this import. {appName} won't offer it again from this folder.} other {Removed {formatted} files from this import. {appName} won't offer them again from this folder.}}",
       "undo": "Undo",
       "undoPartlyFailed": "Undo partly failed: {count, plural, one {# file} other {# files}} couldn't be removed. Try undo again.",
-      "undoKept": "{count, plural, one {# photo already in Lifer was left as it was} other {# photos already in Lifer were left as they were}}: Lifer couldn't tell which file this import added.",
+      "undoKept": "{count, plural, one {# photo already in {appName} was left as it was} other {# photos already in {appName} were left as they were}}: {appName} couldn't tell which file this import added.",
       "placesSet": "{count, plural, one {Place set for # photo} other {Places set for {formatted} photos}}",
       "placesFailed": "The photos are in, but their places couldn't be set. Set them from the map's Needs placing list.",
       "importPhotos": "Import {count, plural, =0 {photos} one {# photo} other {# photos}}",
@@ -1585,9 +1585,9 @@
       "removeVideo": "Remove this video from the import list",
       "uploadFailed": "Upload failed",
       "libraryFolderMissing": "Your library folder ({folder}) isn't connected, so nothing was imported. Connect its drive, or choose another folder in Settings > Storage.",
-      "nothingLeftToImport": "Nothing left to import: the checks found these photos are already in Lifer or aren't wildlife.",
+      "nothingLeftToImport": "Nothing left to import: the checks found these photos are already in {appName} or aren't wildlife.",
       "tripHint": "{count, plural, one {# photo was} other {# photos were}} taken during {name}.",
-      "unsupported": "Skipped {count, plural, one {a file that isn't} other {# files that aren't}} a photo, RAW or video Lifer can read: {names}{more, plural, =0 {} other {, and # more}}",
+      "unsupported": "Skipped {count, plural, one {a file that isn't} other {# files that aren't}} a photo, RAW or video {appName} can read: {names}{more, plural, =0 {} other {, and # more}}",
       "reassignFailed": "The RAW was added, but its photo's species couldn't be changed. Change it on the photo.",
       "pauseMatching": "Pause matching",
       "resumeMatching": "Resume matching"
@@ -1612,8 +1612,8 @@
       "photoPlace": "Set place for this photo"
     },
     "space": {
-      "tight": "Your disk is nearly full, so Lifer will match photos in smaller batches and keep fewer temporary files. Free some space to speed this up.",
-      "paused": "Lifer paused the import with {free} free so your library isn't harmed. {imported, number} of {total, plural, one {# photo was imported} other {# photos were imported}}; the rest are still where they were. Free at least {toFree} and press Continue.",
+      "tight": "Your disk is nearly full, so {appName} will match photos in smaller batches and keep fewer temporary files. Free some space to speed this up.",
+      "paused": "{appName} paused the import with {free} free so your library isn't harmed. {imported, number} of {total, plural, one {# photo was imported} other {# photos were imported}}; the rest are still where they were. Free at least {toFree} and press Continue.",
       "full": "Your disk is too full to import with {free} free. Free at least {toFree} and press Continue.",
       "continue": "Continue"
     },
@@ -1636,18 +1636,18 @@
     },
     "move": {
       "label": "Move photos into my library",
-      "help": "After import, originals and their .xmp sidecars go to the Trash, including ones already in Lifer. Put them back from there if needed.",
+      "help": "After import, originals and their .xmp sidecars go to the Trash, including ones already in {appName}. Put them back from there if needed.",
       "moved": "{count, plural, one {Moved {formatted} photo} other {Moved {formatted} photos}}{sidecars, plural, =0 { into your library.} one { and # sidecar file into your library.} other { and # sidecar files into your library.}}",
-      "cleared": "{count, plural, one {Moved {formatted} already in Lifer to the Trash} other {Moved {formatted} already in Lifer to the Trash}}{sidecars, plural, =0 {.} one {, with # sidecar file.} other {, with # sidecar files.}}",
+      "cleared": "{count, plural, one {Moved {formatted} already in {appName} to the Trash} other {Moved {formatted} already in {appName} to the Trash}}{sidecars, plural, =0 {.} one {, with # sidecar file.} other {, with # sidecar files.}}",
       "stayed": "{count, plural, one {{formatted} original stayed where it was.} other {{formatted} originals stayed where they were.}}",
       "reasons": {
-        "notInSourceFolder": "The original stays where it is: Lifer can only move files you chose on this computer.",
+        "notInSourceFolder": "The original stays where it is: {appName} can only move files you chose on this computer.",
         "inLibrary": "The original stays where it is: it's in your library's own folders.",
         "unreadable": "The original stays where it is: it changed or couldn't be read.",
-        "noLibraryCopy": "The original stays where it is: Lifer couldn't confirm its copy in your library.",
+        "noLibraryCopy": "The original stays where it is: {appName} couldn't confirm its copy in your library.",
         "partnerStays": "The original stays where it is: its RAW or JPG partner wasn't imported with it, so the two stay together.",
         "trashFailed": "The original stays where it is: it couldn't be moved to the Trash.",
-        "notPicked": "The original stays where it is: Lifer can only move files picked with Choose files or Choose a folder, not dragged in."
+        "notPicked": "The original stays where it is: {appName} can only move files picked with Choose files or Choose a folder, not dragged in."
       }
     },
     "tripFit": {
@@ -1691,7 +1691,7 @@
     "loadFailed": "Couldn't load your iNaturalist observations",
     "notConnected": {
       "title": "Not signed in",
-      "description": "Lifer only sends the sightings you choose.",
+      "description": "{appName} only sends the sightings you choose.",
       "action": "Sign in to iNaturalist"
     },
     "tabs": {
@@ -1705,11 +1705,11 @@
       "sending": "Sending to iNaturalist...",
       "nothingToSend": "Nothing to send. These photos are already on iNaturalist, or their species isn't matched there yet.",
       "sent": "{count, plural, one {Sent # sighting to iNaturalist.} other {Sent # sightings to iNaturalist.}}",
-      "sentOneIncomplete": "Sent. Add what's missing on iNaturalist, then come back to Lifer.",
+      "sentOneIncomplete": "Sent. Add what's missing on iNaturalist, then come back to {appName}.",
       "sentIncomplete": "{count, plural, one {Sent # sighting.} other {Sent # sightings.}} {incomplete, plural, one {# needs} other {# need}} a location or date on iNaturalist.",
       "finish": "Show",
       "view": "View on iNaturalist",
-      "linkedExisting": "{count, plural, one {# sighting was already on iNaturalist, so Lifer linked it.} other {# sightings were already on iNaturalist, so Lifer linked them.}}",
+      "linkedExisting": "{count, plural, one {# sighting was already on iNaturalist, so {appName} linked it.} other {# sightings were already on iNaturalist, so {appName} linked them.}}",
       "maybeOnInat": "{count, plural, one {This looks like it may already be on iNaturalist.} other {# sightings look like they may already be on iNaturalist.}}",
       "checkMatches": "Check Maybe on iNaturalist",
       "sendAnyway": "Send anyway",
@@ -1779,7 +1779,7 @@
       "set": "Set location",
       "sent": "Location sent to iNaturalist {when}",
       "waiting": "Waiting to send",
-      "failed": "Couldn't update iNaturalist: {reason, select, reconnect {reconnect your account in Settings} notFound {the observation is no longer there} refused {iNaturalist didn't accept the location} noLocation {the photos have no location in Lifer} other {try again later}}",
+      "failed": "Couldn't update iNaturalist: {reason, select, reconnect {reconnect your account in Settings} notFound {the observation is no longer there} refused {iNaturalist didn't accept the location} noLocation {the photos have no location in {appName}} other {try again later}}",
       "conflict": "{count, plural, one {iNaturalist already has a location for this sighting. Replace it with yours?} other {iNaturalist already has a location for # sightings. Replace them with yours?}}",
       "replace": "Replace",
       "keep": "Keep iNaturalist's",
@@ -1790,7 +1790,7 @@
       "saveFailed": "Couldn't save the location. Try again."
     },
     "pending": {
-      "steps": "Add what's missing on iNaturalist. Lifer checks by itself and moves each one to Completed when it's done.",
+      "steps": "Add what's missing on iNaturalist. {appName} checks by itself and moves each one to Completed when it's done.",
       "checkNow": "Check now",
       "selectHint": "Select observations to check them",
       "finished": "{count, plural, one {# observation finished on iNaturalist.} other {# observations finished on iNaturalist.}}",
@@ -1835,7 +1835,7 @@
       "noDate": "{count, plural, one {# has no date yet} other {# have no date yet}}"
     },
     "existing": {
-      "noModel": "Download the species-matching model in Settings to compare photos. Until then, Lifer links nothing by itself.",
+      "noModel": "Download the species-matching model in Settings to compare photos. Until then, {appName} links nothing by itself.",
       "reading": "Reading your observations",
       "comparing": "Comparing photos",
       "linked": "{count, plural, one {Linked # photo to an observation you already have on iNaturalist.} other {Linked # photos to observations you already have on iNaturalist.}}",
@@ -1890,7 +1890,7 @@
       "ignoredCount": "{count, plural, one {Ignored (#)} other {Ignored (#)}}",
       "both": "Waiting and ignored",
       "origin": "Added by",
-      "sentByLifer": "Sent by Lifer"
+      "sentByLifer": "Sent by {appName}"
     },
     "previewCaption": "{name}, {date}",
     "observations": {
@@ -1922,7 +1922,7 @@
     "revealHint": "Opens the folder that holds this file",
     "saveFrame": "Save frame at {time} as a photo",
     "frameSaved": "Frame saved as a photo",
-    "frameDuplicate": "That frame is already in Lifer",
+    "frameDuplicate": "That frame is already in {appName}",
     "frameFailed": "Couldn't save that frame",
     "ebirdChecklist": "Open checklist on eBird",
     "label": "Photo viewer",
@@ -1933,7 +1933,7 @@
     "previous": "Previous",
     "next": "Next",
     "noPreview": "No preview available",
-    "videoUnplayable": "Lifer can't play this video. The original file is kept as it is.",
+    "videoUnplayable": "{appName} can't play this video. The original file is kept as it is.",
     "viewSpecies": "View species ↗",
     "similar": "Similar photos",
     "noDate": "No date"
@@ -1998,14 +1998,14 @@
     "localityLabel": "Town or area",
     "localityPlaceholder": "e.g. Prince George, British Columbia",
     "movePinHere": "Move the pin here",
-    "localityAuto": "Left empty, Lifer fills it in from the point",
+    "localityAuto": "Left empty, {appName} fills it in from the point",
     "localitySource": {
       "region": "Worked out from the region",
       "user": "Typed by you",
       "inaturalist": "From your iNaturalist observations",
       "gazetteer": "From the nearest town",
       "online": "From the online result",
-      "townList": "From Lifer's town list"
+      "townList": "From {appName}'s town list"
     },
     "workOutAgain": "Work it out again",
     "notesLabel": "Notes",
@@ -2051,7 +2051,7 @@
       "confirm": "Remove name"
     },
     "help": {
-      "remove": "Removing a name takes it off its photos and keeps each photo's region. Renaming to a name you already use merges the two, and Lifer asks first.",
+      "remove": "Removing a name takes it off its photos and keeps each photo's region. Renaming to a name you already use merges the two, and {appName} asks first.",
       "scope": "Changes include hidden photos, which the counts leave out, but not photos in the Trash. With place folders in your folder layout, the files move to match."
     },
     "noPlaceNames": "No photos have a place name yet."
@@ -2284,7 +2284,7 @@
       "countAll": "{count, plural, one {Targets # species} other {Targets # species}}",
       "inatCount": "{count, plural, one {# species on iNaturalist. It becomes a target when it's added, in the background.} other {# species on iNaturalist. Each becomes a target as it's added, in the background.}}",
       "none": "Nothing in this group to target in {region}.",
-      "notInCatalog": "Lifer's checklists have no group called “{query}”. To target plants, insects or fungi, turn on iNaturalist search in Settings, under Species and import.",
+      "notInCatalog": "{appName}'s checklists have no group called “{query}”. To target plants, insects or fungi, turn on iNaturalist search in Settings, under Species and import.",
       "newListNamed": "New list named {name}",
       "includePhotographed": "Include species I've already photographed",
       "searching": "Looking for the group…",
@@ -2331,21 +2331,21 @@
     "continue": "Continue",
     "done": {
       "bringingBack": "Bringing back your photos…",
-      "bringBackFailed": "Lifer couldn't bring back every photo in this folder.",
+      "bringBackFailed": "{appName} couldn't bring back every photo in this folder.",
       "broughtBack": "Your photos are back.",
       "collection": "Go to my collection",
-      "description": "Show Lifer where your photos are, or start fresh. Then import some and Lifer suggests the species in each one.",
+      "description": "Show {appName} where your photos are, or start fresh. Then import some and {appName} suggests the species in each one.",
       "downloadMore": "You can download more any time in <a>Settings > Species and import > Species downloads</a>.",
       "existingDescription": "Your seen and target species, card covers and crops come back with them.",
       "import": "Import your first photos",
       "importMore": "Import more photos",
       "title": "Your photos",
-      "descriptionDownloading": "While your species lists download, show Lifer where your photos are."
+      "descriptionDownloading": "While your species lists download, show {appName} where your photos are."
     },
     "existing": {
       "noRegions": "Choose the countries you photograph in, then continue. Your photos come back by themselves at the end.",
       "notChecked": "Couldn't check which countries it used yet. Choose the countries you photograph in, then continue. Your photos come back by themselves at the end.",
-      "title": "This folder already has a Lifer library",
+      "title": "This folder already has a {appName} library",
       "withRegions": "The countries it used are chosen below. Add any others you photograph in, then continue. Your photos come back by themselves at the end."
     },
     "groups": {
@@ -2353,7 +2353,7 @@
       "choose": "Choose the animals you photograph.",
       "chooseOne": "Choose at least one animal group",
       "chosenOf": "{chosen} of {total}",
-      "description": "Lifer will download the species lists for these animals in {regions}.",
+      "description": "{appName} will download the species lists for these animals in {regions}.",
       "download": "Download {count, plural, one {# country} other {# countries}}",
       "downloadFailed": "The download didn't finish. Check your connection, then download again.",
       "later": "You can add other animals or countries later from Settings.",
@@ -2366,11 +2366,11 @@
     "regions": {
       "addSuggestion": "Add {name}",
       "browse": "Browse by continent",
-      "catalogFailed": "Lifer couldn't load its species catalog. Restart the server to try again, and check its logs if this keeps happening.",
+      "catalogFailed": "{appName} couldn't load its species catalog. Restart the server to try again, and check its logs if this keeps happening.",
       "catalogLoading": "Getting the species list ready",
       "catalogUnreachable": "Couldn't reach the server to check on the species catalog. Retrying…",
       "chosen": "{count, plural, one {# country} other {# countries}} chosen",
-      "description": "Choose the countries you photograph in. Lifer downloads each one's species list, so you can see what you've photographed and what's still out there. You can add more anytime.",
+      "description": "Choose the countries you photograph in. {appName} downloads each one's species list, so you can see what you've photographed and what's still out there. You can add more anytime.",
       "mapHint": "Click a country on the map to add or remove it.",
       "regionsFailed": "Couldn't load the list of countries. Retrying…",
       "searchPlaceholder": "Search for a country…",
@@ -2386,7 +2386,7 @@
       "title": "Do you already have wildlife photos?",
       "yes": "Yes, show me where",
       "no": "No, I'm starting fresh",
-      "freshTitle": "How should Lifer file new photos?",
+      "freshTitle": "How should {appName} file new photos?",
       "kept": "New photos will be filed the same way. Nothing moves.",
       "later": "You can change this any time in Settings > Library > Where files go.",
       "importWaiting": "Your photos import where they are once the species lists finish.",
@@ -2395,7 +2395,7 @@
       "importFailed": "Couldn't start importing your photos.",
       "lightroom": "Yes, in Lightroom Classic",
       "addingMarks": "Adding your Lightroom ratings, flags, keywords and collections",
-      "needSpecies": "{count, plural, one {# photo needs} other {# photos need}} a species before {count, plural, one {it joins} other {they join}} your library. Lifer couldn't tell from {count, plural, one {its folder or keywords} other {their folders or keywords}}.",
+      "needSpecies": "{count, plural, one {# photo needs} other {# photos need}} a species before {count, plural, one {it joins} other {they join}} your library. {appName} couldn't tell from {count, plural, one {its folder or keywords} other {their folders or keywords}}.",
       "matchSpecies": "Match species"
     }
   },
@@ -2411,7 +2411,7 @@
       "placeChip": "Place",
       "taxonValue": "{name}, {what}",
       "taxonDetail": "{what}, {count, plural, one {# observation} other {# observations}}",
-      "liferRegion": "Has a Lifer checklist",
+      "liferRegion": "Has a {appName} checklist",
       "nativeOnly": "Native species only",
       "count": "{count, plural, one {# species, for example:} other {# species, for example:}}",
       "none": "No Research Grade sightings of this group in {place} yet.",
@@ -2439,7 +2439,7 @@
     "errors": {
       "offline": "You're offline. Try again when you're connected.",
       "busy": "iNaturalist is busy, try again in a few minutes.",
-      "noRegion": "Pick a place that has a Lifer region.",
+      "noRegion": "Pick a place that has a {appName} region.",
       "failed": "Couldn't reach iNaturalist. Try again."
     },
     "status": {
@@ -2504,7 +2504,7 @@
     "markSeenFailed": "Couldn't mark {name} as seen.",
     "addFailed": "Couldn't add that species",
     "title": "Search iNaturalist",
-    "intro": "For species Lifer has no data for, like insects, plants and fungi. They get a photo and description from iNaturalist, but no rarity or occurrence data.",
+    "intro": "For species {appName} has no data for, like insects, plants and fungi. They get a photo and description from iNaturalist, but no rarity or occurrence data.",
     "oneSpecies": "One species",
     "importList": "Import a list",
     "bulkHint": "One species per line. Scientific names work best; common names and iNaturalist taxon IDs also work.",
@@ -2546,7 +2546,7 @@
       "hide": "Hide",
       "only": "Only",
       "unedited": "Not edited yet",
-      "uneditedHint": "RAW photos with no edited version. Edits Lifer has linked count."
+      "uneditedHint": "RAW photos with no edited version. Edits {appName} has linked count."
     },
     "editedRaw": {
       "label": "Edited photos",
@@ -2597,15 +2597,15 @@
   },
   "connectedApps": {
     "showInSidebar": "Show {name} in the sidebar",
-    "openInBackground": "Open in the background when Lifer starts",
-    "openInBackgroundLabel": "Open {name} in the background when Lifer starts",
+    "openInBackground": "Open in the background when {appName} starts",
+    "openInBackgroundLabel": "Open {name} in the background when {appName} starts",
     "openInBackgroundHint": "It's ready the moment you open it, and rests until then.",
-    "openInside": "Open inside Lifer",
-    "grantWaiting": "Allowed. Connects the first time you open it from Lifer.",
+    "openInside": "Open inside {appName}",
+    "grantWaiting": "Allowed. Connects the first time you open it from {appName}.",
     "cancelGrant": "Cancel",
     "cancelGrantLabel": "Cancel allowing {name}",
     "cancelGrantFailed": "Couldn't cancel. Try again.",
-    "openInsideLabel": "Open {name} inside Lifer",
+    "openInsideLabel": "Open {name} inside {appName}",
     "openInsideFailed": "Couldn't change this setting.",
     "paired": "Connected apps",
     "none": "No apps are connected",
@@ -2614,7 +2614,7 @@
       "yourDataWrite": "Rate and label photos, and choose featured photos",
       "imports": "Import photos into your library",
       "identify": "Identify species in photos and confirm them in your library",
-      "hostPreference": "Ask to open inside Lifer",
+      "hostPreference": "Ask to open inside {appName}",
       "openData": "Read open reference photos and data"
     },
     "lastUsed": "Last used {date}",
@@ -2642,11 +2642,11 @@
     "notices": "Notices from this app",
     "noticesLabel": "Notices from {name}",
     "showInSidebarRow": "Show in the sidebar",
-    "notConnected": "Not connected. Opening it from Lifer connects it.",
+    "notConnected": "Not connected. Opening it from {appName} connects it.",
     "revokeAppRow": "Revoke access",
     "revokeAppHint": "Ends its access to your library and hides it from the sidebar. It stays installed until you uninstall it.",
     "revokeAppLabel": "Revoke access for {name}",
-    "revokeAppMessage": "It stops working with your library and leaves the sidebar. Opening it from Lifer connects it again.",
+    "revokeAppMessage": "It stops working with your library and leaves the sidebar. Opening it from {appName} connects it again.",
     "revokedApp": "{name} no longer has access",
     "versionRow": "Version {version}",
     "open": "Open",
@@ -2659,11 +2659,11 @@
   },
   "lightroom": {
     "title": "Lightroom Classic catalogue",
-    "intro": "Bring your Lightroom Classic photos into Lifer, with their ratings, flags, keywords and collections.",
+    "intro": "Bring your Lightroom Classic photos into {appName}, with their ratings, flags, keywords and collections.",
     "desktopOnly": "Importing a catalogue is only available in the desktop app, because the catalogue is a file on your computer.",
     "catalogue": "Catalogue",
     "noneChosen": "No catalogue chosen",
-    "readOnly": "Lifer only reads it. Your catalogue is never changed.",
+    "readOnly": "{appName} only reads it. Your catalogue is never changed.",
     "choose": "Choose catalogue",
     "change": "Choose another",
     "fileKind": "Lightroom Classic catalogue",
@@ -2671,7 +2671,7 @@
     "reading": "Reading the catalogue",
     "applying": "Importing",
     "changes": "What to bring over",
-    "groupCounts": "{total, plural, one {# item} other {# items}}, {change} would change, {conflicts, plural, one {# differs} other {# differ}} from Lifer",
+    "groupCounts": "{total, plural, one {# item} other {# items}}, {change} would change, {conflicts, plural, one {# differs} other {# differ}} from {appName}",
     "group": {
       "ratings": "Star ratings",
       "flags": "Pick and reject flags",
@@ -2681,9 +2681,9 @@
       "smartAlbums": "Smart collections as smart albums"
     },
     "wins": "Use Lightroom's value when they differ",
-    "winsDescription": "Off by default: where Lifer already has a different rating, flag or place, Lifer's stays.",
-    "leftOut": "{labels, plural, one {# colour label} other {# colour labels}} and {captions, plural, one {# caption} other {# captions}} aren't brought over, because Lifer has no place for them.",
-    "unmapped": "Collections Lifer can't make albums of: {names}.",
+    "winsDescription": "Off by default: where {appName} already has a different rating, flag or place, {appName}'s stays.",
+    "leftOut": "{labels, plural, one {# colour label} other {# colour labels}} and {captions, plural, one {# caption} other {# captions}} aren't brought over, because {appName} has no place for them.",
+    "unmapped": "Collections {appName} can't make albums of: {names}.",
     "unmappedMore": "{count} more",
     "treeFailed": "Couldn't read the catalogue's folders and collections",
     "scope": {
@@ -2710,33 +2710,33 @@
     "needSpecies": {
       "title": "Waiting for a species",
       "label": "{count, plural, one {# photo needs} other {# photos need}} a species",
-      "description": "Lifer couldn't tell what {count, plural, one {it shows} other {they show}} from {count, plural, one {its folder or keywords} other {their folders or keywords}}. On the Import page, each gets a suggestion to confirm.",
+      "description": "{appName} couldn't tell what {count, plural, one {it shows} other {they show}} from {count, plural, one {its folder or keywords} other {their folders or keywords}}. On the Import page, each gets a suggestion to confirm.",
       "button": "Match species",
       "failed": "Couldn't open these photos for matching"
     },
     "inBoth": {
-      "title": "In both Lifer and Lightroom",
+      "title": "In both {appName} and Lightroom",
       "photos": "{count, plural, one {# photo} other {# photos}}",
       "summary": {
         "same": "{count, plural, other {# the same file}}",
-        "copy": "{count, plural, one {# copy Lifer made} other {# copies Lifer made}}",
-        "kept": "{count, plural, one {# Lifer copy kept} other {# Lifer copies kept}}",
+        "copy": "{count, plural, one {# copy {appName} made} other {# copies {appName} made}}",
+        "kept": "{count, plural, one {# {appName} copy kept} other {# {appName} copies kept}}",
         "offline": "{count, plural, other {# on a drive that isn't connected}}",
-        "double": "{count, plural, other {# in Lifer twice}}",
+        "double": "{count, plural, other {# in {appName} twice}}",
         "unsure": "{count, plural, other {# unsure}}"
       },
       "checking": "Checking which photos are copies",
       "fixing": "Updating photos",
       "copy": {
-        "label": "Copies Lifer made",
-        "description": "Lifer holds its own copy of Lightroom's file. Use Lightroom's files to keep one: species, albums and edits stay, and Lifer's copies are deleted after 7 days."
+        "label": "Copies {appName} made",
+        "description": "{appName} holds its own copy of Lightroom's file. Use Lightroom's files to keep one: species, albums and edits stay, and {appName}'s copies are deleted after 7 days."
       },
       "unsure": {
         "label": "Probably the same",
         "description": "Same name and time, but the files differ or can't be compared."
       },
       "double": {
-        "label": "In Lifer twice",
+        "label": "In {appName} twice",
         "description": "Imported more than once. Merging keeps one photo with every species, album and tag; the others go to the Trash."
       },
       "offline": {
@@ -2745,7 +2745,7 @@
       },
       "all": {
         "useLightroom": "Use Lightroom's files",
-        "keepLifer": "Keep Lifer's copies",
+        "keepLifer": "Keep {appName}'s copies",
         "same": "They're the same",
         "different": "Not the same",
         "merge": "Merge",
@@ -2753,7 +2753,7 @@
       },
       "one": {
         "useLightroom": "Use Lightroom's file",
-        "keepLifer": "Keep Lifer's copy",
+        "keepLifer": "Keep {appName}'s copy",
         "same": "Same photo",
         "different": "Not the same",
         "merge": "Merge",
@@ -2761,7 +2761,7 @@
       },
       "done": {
         "useLightroom": "{count, plural, one {Linked # photo to Lightroom's file.} other {Linked # photos to Lightroom's files.}}",
-        "keepLifer": "{count, plural, one {Kept Lifer's copy of # photo.} other {Kept Lifer's copies of # photos.}}",
+        "keepLifer": "{count, plural, one {Kept {appName}'s copy of # photo.} other {Kept {appName}'s copies of # photos.}}",
         "same": "{count, plural, one {# photo marked the same.} other {# photos marked the same.}}",
         "different": "{count, plural, one {# photo marked not the same.} other {# photos marked not the same.}}",
         "merge": "{count, plural, one {Merged # photo.} other {Merged # photos.}}",
@@ -2774,8 +2774,8 @@
       "show": "Show photos",
       "hide": "Hide photos",
       "firstOf": "The first {shown} of {total}.",
-      "liferFile": "In Lifer:",
-      "alsoIn": "{count, plural, one {Also in Lifer:} other {Also in Lifer (#):}}"
+      "liferFile": "In {appName}:",
+      "alsoIn": "{count, plural, one {Also in {appName}:} other {Also in {appName} (#):}}"
     },
     "applyFailed": "Couldn't bring over the marks",
     "summary": {
@@ -2788,10 +2788,10 @@
       "places": "{count, plural, other {# with a place}}",
       "collections": "{count, plural, one {# collection} other {# collections}}",
       "noMarks": "No ratings, flags, keywords or collections",
-      "inLifer": "{count, plural, other {# already in Lifer}}"
+      "inLifer": "{count, plural, other {# already in {appName}}}"
     },
     "bring": {
-      "title": "Not in Lifer yet",
+      "title": "Not in {appName} yet",
       "folders": "{count, plural, one {# folder} other {# folders}}",
       "inPlace": "Photos are read where they are. Nothing is copied or moved.",
       "label": "Import photos and marks",
@@ -2800,14 +2800,14 @@
       "button": "{count, plural, one {Import # photo} other {Import # photos}}",
       "failed": "Couldn't start the import",
       "find": "Find folder…",
-      "missing": "{count, plural, one {Lifer can't find # folder} other {Lifer can't find # folders}}",
+      "missing": "{count, plural, one {{appName} can't find # folder} other {{appName} can't find # folders}}",
       "missingHelp": "Its photos aren't where the catalogue says. Choose where {folder} is now.",
       "findFailed": "Couldn't use that folder"
     },
     "plugin": {
       "title": "Lightroom plugin",
-      "label": "Lifer plugin",
-      "description": "Tag, identify and send photos to Lifer from inside Lightroom.",
+      "label": "{appName} plugin",
+      "description": "Tag, identify and send photos to {appName} from inside Lightroom.",
       "installed": "Installed. In Lightroom, choose Library > Plug-in Extras > Connect to Lifer. Then select photos and choose Identify species with Lifer from the same menu.",
       "install": "Install plugin",
       "update": "Update plugin",
@@ -2833,7 +2833,7 @@
     "partial": "{total, plural, one {Opened {opened, number} of # photo in {name}.} other {Opened {opened, number} of # photos in {name}.}}",
     "onDrive": "{count, plural, one {# is on a drive that isn't connected:} other {# are on a drive that isn't connected:}} {drives}.",
     "missing": "{count, plural, one {# photo's file couldn't be found.} other {# photos' files couldn't be found.}}",
-    "limit": "{max, plural, other {Lifer opens up to # photos at a time.}}",
+    "limit": "{max, plural, other {{appName} opens up to # photos at a time.}}",
     "fallback": "The photo editor you chose isn't on this computer anymore, so photos open in {name}. Choose another in Settings > General.",
     "pickFailed": "Couldn't use that app. Choose another one."
   },
@@ -2887,7 +2887,7 @@
     "originalUnavailable": "Original unavailable"
   },
   "hostPreference": {
-    "title": "{name}: Open inside Lifer from now on?",
+    "title": "{name}: Open inside {appName} from now on?",
     "offTitle": "{name}: Open in its own window from now on?",
     "yes": "Yes",
     "notNow": "Not now"
@@ -2901,7 +2901,7 @@
     "scopes": {
       "userdataWrite": "Rate your photos, mark them pick or reject, give them a colour label, choose each species' featured photo and its crop, and mark species that need a better photo. You can undo each change in Settings > Connected apps."
     },
-    "title": "Allow {name} to connect to Lifer?",
+    "title": "Allow {name} to connect to {appName}?",
     "willBeAbleTo": "{name} will be able to:"
   },
   "photoTile": {
@@ -2911,7 +2911,7 @@
   },
   "suggestedApps": {
     "toggle": "Show suggested apps",
-    "toggleHint": "Apps you can add to Lifer. Turning this off hides every suggestion.",
+    "toggleHint": "Apps you can add to {appName}. Turning this off hides every suggestion.",
     "madeBy": "Made by {publisher}.",
     "connects": "When you first open it, {name} can:",
     "website": "Visit their website",
@@ -2930,11 +2930,11 @@
       "point1": "Finds the sharp shots and the eyes",
       "point2": "Flags new lifers",
       "point3": "Sorts a card into scenes and names the species",
-      "tagline": "{name} culls. Lifer remembers.",
+      "tagline": "{name} culls. {appName} remembers.",
       "shotLoupe": "Preen showing the best frame of a kingfisher burst and why it was picked",
       "shotScenes": "Preen sorting a shoot into scenes, each named by species",
-      "free": "Lifer stays free and complete without it.",
-      "trial": "Free 30-day trial for Lifer users",
+      "free": "{appName} stays free and complete without it.",
+      "trial": "Free 30-day trial for {appName} users",
       "priceUsd": "Then $69 for the first 100 buyers, then $99. One-time, no subscription.",
       "priceEur": "Then €69 for the first 100 buyers, then €99, VAT included. One-time, no subscription.",
       "priceGbp": "Then £69 for the first 100 buyers, then £99, VAT included. One-time, no subscription.",
@@ -2947,7 +2947,7 @@
       "activate": "Activate",
       "keyWaits": "{name} gets your key once it's installed.",
       "keySaveFailed": "Couldn't keep your key. Try again.",
-      "keyTooOld": "This version of {name} can't take a key from Lifer yet. Open {name} and choose Activate licence.",
+      "keyTooOld": "This version of {name} can't take a key from {appName} yet. Open {name} and choose Activate licence.",
       "keyClosed": "{name} closed before it took your key. Try again.",
       "keyOpenFailed": "Couldn't open {name}. Try again.",
       "keyPasteInApp": "Your key is copied. In {name}, open Settings, then Licence, choose Activate and paste it.",
@@ -2963,7 +2963,7 @@
     "stepDownload": "Download {name}",
     "stepVerify": "Check the publisher's signatures",
     "stepOpen": "Open the installer",
-    "afterInstall": "Finish in the installer. Lifer tells you when {name} is ready.",
+    "afterInstall": "Finish in the installer. {appName} tells you when {name} is ready.",
     "installed": "{name} is installed.",
     "alreadyInstalled": "{name} is already installed on this computer.",
     "open": "Open {name}",
@@ -2972,12 +2972,12 @@
     "noteIntelMac": "On this Mac the app runs on the CPU only, so it is slower than on a Mac with Apple silicon.",
     "error": {
       "notSetUp": "This app's publisher details are not set up yet.",
-      "noInstaller": "Lifer can't install {name} on this computer. Get it from the publisher's website instead.",
+      "noInstaller": "{appName} can't install {name} on this computer. Get it from the publisher's website instead.",
       "busy": "{name} is already downloading.",
       "offline": "Couldn't reach the download. Check your connection and try again.",
       "unavailable": "The download isn't available right now. Try again later.",
       "verification": "The download didn't match what the publisher signed. Nothing was installed.",
-      "tooLarge": "The download is larger than Lifer accepts. Nothing was installed.",
+      "tooLarge": "The download is larger than {appName} accepts. Nothing was installed.",
       "space": "There isn't enough free space for the download. Free some space and try again.",
       "blocked": "Your system wouldn't open the installer. Get {name} from the publisher's website instead."
     },
@@ -3055,7 +3055,7 @@
       "updatePassword": "Update password"
     },
     "ebirdImport": {
-      "checklists": "{count, plural, one {# checklist} other {# checklists}} kept, so Lifer can suggest which photos belong to each trip's checklists.",
+      "checklists": "{count, plural, one {# checklist} other {# checklists}} kept, so {appName} can suggest which photos belong to each trip's checklists.",
       "checklistsFailed": "Checklists couldn't be read from this file, so trips can't match them.",
       "failed": "Import failed",
       "undoFailed": "Couldn't undo the import",
@@ -3094,7 +3094,7 @@
       },
       "language": {
         "automatic": "Automatic (match my system)",
-        "description": "The language of Lifer's menus, buttons and messages. Species names come from the catalog and don't change.",
+        "description": "The language of {appName}'s menus, buttons and messages. Species names come from the catalog and don't change.",
         "saveFailed": "Couldn't save your language",
         "title": "Language"
       },
@@ -3125,7 +3125,7 @@
         "resetting": "Resetting…",
         "resetFailed": "Couldn't reset the tips",
         "tour": "Guided tour",
-        "tourDescription": "A quick look at the main parts of Lifer."
+        "tourDescription": "A quick look at the main parts of {appName}."
       },
       "updates": {
         "label": "App updates",
@@ -3145,16 +3145,16 @@
         "offline": "You're offline. Connect to the internet to check for updates.",
         "downloadFailed": "Couldn't download the update",
         "installFailed": "Couldn't install the update",
-        "relaunchFailed": "The update is installed. Quit and reopen Lifer to finish.",
+        "relaunchFailed": "The update is installed. Quit and reopen {appName} to finish.",
         "openLinkFailed": "Couldn't open the download link",
-        "translocated": "Lifer is running from a temporary location. Move Lifer.app into Applications, then try again.",
-        "macBlocked": "macOS blocked Lifer from replacing itself. You can install the new version by hand:",
-        "downloadZip": "Download Lifer {version} (.zip)",
-        "zipSteps": "Open the .zip, then drag Lifer into Applications, replacing the old copy.",
+        "translocated": "{appName} is running from a temporary location. Move {appName}.app into Applications, then try again.",
+        "macBlocked": "macOS blocked {appName} from replacing itself. You can install the new version by hand:",
+        "downloadZip": "Download {appName} {version} (.zip)",
+        "zipSteps": "Open the .zip, then drag {appName} into Applications, replacing the old copy.",
         "windowsInstaller": "Download the installer from the <a>Releases page</a> and run it.",
         "otherDownload": "Download the latest version from the <a>Releases page</a>.",
         "macAlso": "You can also get it from the <a>Releases page</a>.",
-        "macGatekeeper": "If macOS blocks the new version on first open, go to <b>System Settings, Privacy & Security</b>, click <b>Open Anyway</b>, then open Lifer again.",
+        "macGatekeeper": "If macOS blocks the new version on first open, go to <b>System Settings, Privacy & Security</b>, click <b>Open Anyway</b>, then open {appName} again.",
         "windowsSmartScreen": "If Windows says \"Windows protected your PC\", click <b>More info</b>, then <b>Run anyway</b>."
       },
       "map": {
@@ -3200,13 +3200,13 @@
       "unlink": "Unlink",
       "unlinkFailed": "Couldn't unlink Immich",
       "albums": "Albums to bring in",
-      "albumsChosen": "{count, plural, =0 {Choose the albums Lifer brings in.} one {# album chosen} other {# albums chosen}}",
+      "albumsChosen": "{count, plural, =0 {Choose the albums {appName} brings in.} one {# album chosen} other {# albums chosen}}",
       "albumCount": "{count, plural, one {# photo} other {# photos}}",
       "noAlbums": "This Immich has no albums yet.",
       "albumsFailed": "Couldn't load your Immich albums",
       "saveFailed": "Couldn't save the change",
       "writeTags": "Add species tags in Immich",
-      "writeTagsDescription": "Tags each photo you confirm with its species, like Lifer/Bald Eagle. Lifer changes nothing else in Immich.",
+      "writeTagsDescription": "Tags each photo you confirm with its species, like Lifer/Bald Eagle. {appName} changes nothing else in Immich.",
       "sync": "Sync",
       "syncNow": "Sync now",
       "neverSynced": "Syncs every hour. Not synced yet.",
@@ -3215,7 +3215,7 @@
       "unrecognized": "{count, plural, one {# waiting for a species: <a>pick it</a>.} other {# waiting for a species: <a>pick them</a>.}}",
       "failed": "{count, plural, one {# photo couldn't be brought in.} other {# photos couldn't be brought in.}}",
       "albumsLabel": "Bring in Immich albums",
-      "serverOnly": "Available when Lifer runs on a server.",
+      "serverOnly": "Available when {appName} runs on a server.",
       "skipped": "{count, plural, one {# video or RAW file skipped.} other {# videos and RAW files skipped.}}",
       "listing": "Reading your albums",
       "importing": "Bringing in photos",
@@ -3224,14 +3224,14 @@
     },
     "integrations": {
       "trustTitle": "Sign in to iNaturalist from this address?",
-      "trustMessage": "iNaturalist will send you back to a Lifer page on the web, which passes the sign-in on to {address}. Only continue if that is your own Lifer.",
+      "trustMessage": "iNaturalist will send you back to a {appName} page on the web, which passes the sign-in on to {address}. Only continue if that is your own {appName}.",
       "trustConfirm": "Continue",
       "connectFailed": "Couldn't start the iNaturalist sign-in",
       "disconnectFailed": "Couldn't disconnect iNaturalist",
       "inatAccount": "iNaturalist account",
       "connectedAs": "Connected as {username}.",
       "linkDescription": "Send the sightings you choose to iNaturalist as observations.",
-      "finishSignIn": "Finish signing in on iNaturalist, then come back to Lifer.",
+      "finishSignIn": "Finish signing in on iNaturalist, then come back to {appName}.",
       "disconnect": "Disconnect",
       "openInat": "Open iNaturalist",
       "connect": "Sign in",
@@ -3271,10 +3271,10 @@
       "watched": {
         "title": "Watched folders",
         "label": "Import new photos automatically",
-        "description": "Lifer checks these folders and adds new photos where they are, once they finish copying. Nothing is moved.",
+        "description": "{appName} checks these folders and adds new photos where they are, once they finish copying. Nothing is moved.",
         "add": "Add folder",
         "remove": "Stop watching",
-        "unavailable": "Not connected right now. Lifer will carry on when it's back.",
+        "unavailable": "Not connected right now. {appName} will carry on when it's back.",
         "switchLabel": "Watch {folder}",
         "saveFailed": "Couldn't update watched folders",
         "coveredBy": "Already covered by {folder}",
@@ -3285,7 +3285,7 @@
       "bringIn": {
         "title": "Bring in your work from {app}",
         "label": "Past work",
-        "description": "{app} saves each piece of work as a folder of photos with their ratings and species, and Lifer adds them. Nothing in {app} changes.",
+        "description": "{app} saves each piece of work as a folder of photos with their ratings and species, and {appName} adds them. Nothing in {app} changes.",
         "look": "Show past work",
         "looking": "Looking…",
         "lookFailed": "Couldn't ask {app} for its past work",
@@ -3425,7 +3425,7 @@
         "purpose": "Powers import suggestions and searching photos by what's in them.",
         "activeIdentification": "Suggestions use the identification model (BioCLIP 2).",
         "activeGeneralRunning": "Suggestions use the general model until this finishes.",
-        "activeGeneralPending": "Suggestions use the general model until the identification model finishes setting up. Lifer tries again each time it starts.",
+        "activeGeneralPending": "Suggestions use the general model until the identification model finishes setting up. {appName} tries again each time it starts.",
         "activeGeneral": "Suggestions use the general, less accurate model.",
         "size": "About 680 MB.",
         "sceneMissing": "Download the rest (about 61 MB) to search photos by scene and color too.",
@@ -3447,12 +3447,12 @@
       },
       "importConfirm": {
         "title": "{count, plural, one {Import this folder?} other {Import these # folders?}}",
-        "message": "Lifer matches each photo in {count, plural, one {\"{folder}\"} other {these # folders}} to a species from its tags and folder names, and {files, select, move {moves matched photos into your library's species folders} other {adds them where they are, without moving them}}.{library, select, lifer { It's a Lifer library, so its seen species, targets, card covers, trips and albums come too.} other {}} Photos it can't match are listed for you to review, with a suggestion from iNaturalist when \"Search iNaturalist for other species\" is on."
+        "message": "{appName} matches each photo in {count, plural, one {\"{folder}\"} other {these # folders}} to a species from its tags and folder names, and {files, select, move {moves matched photos into your library's species folders} other {adds them where they are, without moving them}}.{library, select, lifer { It's a {appName} library, so its seen species, targets, card covers, trips and albums come too.} other {}} Photos it can't match are listed for you to review, with a suggestion from iNaturalist when \"Search iNaturalist for other species\" is on."
       },
       "rescanConfirm": {
         "title": "Rescan your library?",
-        "messageDrive": "Lifer reads \"{drive}\"'s photo folder, adds anything missing and repairs photos whose drive was renamed. Your files aren't changed.",
-        "message": "Lifer reads your photo library, adds any photos it's missing and brings back what the library remembers. Your files aren't changed."
+        "messageDrive": "{appName} reads \"{drive}\"'s photo folder, adds anything missing and repairs photos whose drive was renamed. Your files aren't changed.",
+        "message": "{appName} reads your photo library, adds any photos it's missing and brings back what the library remembers. Your files aren't changed."
       },
       "cancelConfirm": {
         "title": "Stop this import?",
@@ -3462,7 +3462,7 @@
       },
       "folder": {
         "label": "{count, plural, =0 {Folder} one {Folder} other {Folders}}",
-        "liferLibrary": "This is a Lifer library. Its seen species, targets, card covers, trips and albums come back with the photos.",
+        "liferLibrary": "This is a {appName} library. Its seen species, targets, card covers, trips and albums come back with the photos.",
         "anyLayout": "Photos from any folder layout, matched by their species tags and folder names.",
         "ariaLabel": "Folder to import",
         "choose": "Choose folders…",
@@ -3474,7 +3474,7 @@
         "reading": "Reading now",
         "files": "{count, plural, one {{formatted} file} other {{formatted} files}}",
         "added": "{formatted} added",
-        "known": "{formatted} already in Lifer",
+        "known": "{formatted} already in {appName}",
         "leftOut": "{formatted} without wildlife",
         "serverRootsHint": "This server can only reach folders inside the library folder. Mount others and list them in LIFER_LIBRARY_ROOTS (see Storage)."
       },
@@ -3501,7 +3501,7 @@
         "leftOutSoFar": "{count, plural, one {# photo without wildlife} other {# photos without wildlife}} skipped so far"
       },
       "summary": {
-        "added": "Added {count, plural, one {# photo} other {# photos}}{known, plural, =0 {} other { (# already in Lifer)}}{raws, plural, =0 {} one { and matched # RAW file} other { and matched # RAW files}}.",
+        "added": "Added {count, plural, one {# photo} other {# photos}}{known, plural, =0 {} other { (# already in {appName})}}{raws, plural, =0 {} one { and matched # RAW file} other { and matched # RAW files}}.",
         "moved": "Moved {count, plural, one {# file} other {# files}} into your library.",
         "relinked": "Repaired {count, plural, one {# file} other {# files}} whose saved location had changed.",
         "ignored": "Skipped {count, plural, one {# file} other {# files}} you chose to ignore.",
@@ -3520,19 +3520,19 @@
       },
       "rescan": {
         "label": "Rescan this library",
-        "description": "Adds photos in your library that Lifer is missing, and repairs photos on a renamed drive.",
+        "description": "Adds photos in your library that {appName} is missing, and repairs photos on a renamed drive.",
         "ariaLabel": "Library to rescan",
         "mainLibrary": "Main library",
         "button": "Rescan"
       },
       "setAside": {
         "label": "Photos set aside",
-        "description": "{count, plural, one {# photo} other {# photos}} Lifer couldn't file on its own. It tries again as its matching improves.",
+        "description": "{count, plural, one {# photo} other {# photos}} {appName} couldn't file on its own. It tries again as its matching improves.",
         "whyTagged": "Tagged {tags}, which could be {count} species",
         "whyName": "Its name could be {count} species",
-        "whyUnknown": "Tagged {tags}, not a species Lifer knows",
+        "whyUnknown": "Tagged {tags}, not a species {appName} knows",
         "whyFailed": "Couldn't be brought in: {reason}",
-        "failedReason": "Lifer couldn't read it",
+        "failedReason": "{appName} couldn't read it",
         "more": "Show {count, number} more",
         "ignoreAll": "Ignore all {count, number}"
       },
@@ -3568,7 +3568,7 @@
       "signInFailed": "Couldn't sign in",
       "deleteLocalConfirm": {
         "title": "Delete local files?",
-        "message": "Permanently delete the photos and collection data on this computer? Lifer only does it once everything here is on the server. This can't be undone."
+        "message": "Permanently delete the photos and collection data on this computer? {appName} only does it once everything here is on the server. This can't be undone."
       },
       "deleteLocal": "Delete local files",
       "deleteLocalFailed": "Couldn't delete your local files",
@@ -3578,7 +3578,7 @@
       "server": "Server",
       "useLocal": "Use local library",
       "signInLabel": "Sign in to a server",
-      "signInDescription": "View and manage a library on a Lifer server you run.",
+      "signInDescription": "View and manage a library on a {appName} server you run.",
       "serverAddress": "Server address",
       "connecting": "Connecting…",
       "connect": "Connect",
@@ -3623,7 +3623,7 @@
       "suggestNeedsModel": "Needs species recognition. <a>Download it in Offline data</a>.",
       "suggestDescription": "Compares each photo with your own photos and reference photos, without sending anything online.",
       "inatSearch": "Search iNaturalist for other species",
-      "inatSearchDescription": "For insects, plants, fungi and anything else Lifer's lists don't cover, and for suggesting a species for library photos Lifer can't match. Sends those names to iNaturalist.",
+      "inatSearchDescription": "For insects, plants, fungi and anything else {appName}'s lists don't cover, and for suggesting a species for library photos {appName} can't match. Sends those names to iNaturalist.",
       "inatAdd": "Add a species from iNaturalist",
       "inatAddDescription": "Find a species by name and add it to a region's checklist.",
       "search": "Search",
@@ -3664,23 +3664,23 @@
         "move": "Move",
         "moveConfirm": {
           "title": "Move your photo library?",
-          "message": "Move your photo library from {from} to {to}? Every file in it moves and Lifer's records follow.",
+          "message": "Move your photo library from {from} to {to}? Every file in it moves and {appName}'s records follow.",
           "confirm": "Move and restart"
         },
         "mergeConfirm": {
           "title": "Merge into the library already there?",
-          "message": "{to} already has photos in it, perhaps another Lifer library. Lifer can add your library from {from} to it: nothing there is replaced, a file identical to one there is kept once, and a different file with the same name arrives with -2. After the restart, Lifer brings in the photos that were already there.",
+          "message": "{to} already has photos in it, perhaps another {appName} library. {appName} can add your library from {from} to it: nothing there is replaced, a file identical to one there is kept once, and a different file with the same name arrives with -2. After the restart, {appName} brings in the photos that were already there.",
           "confirm": "Merge and restart"
         },
         "chooseConfirm": {
           "title": "Use {folder} as your library folder?",
           "confirm": "Choose folder and restart"
         },
-        "restartWarning": "Lifer will restart to use this folder. Anything running (imports, downloads) will pause and resume.",
-        "importsRunning": "Lifer is still importing photos. Try again once the import finishes.",
-        "saveForLaunchFailed": "Your library was moved, but Lifer couldn't save the new location for next launch. After restarting, pick {folder} again with the \"Change Server / Library\" menu item.",
-        "moved": "Your library has been moved. Restart Lifer for the new location to take effect.",
-        "saved": "Saved. Restart Lifer for the new location to take effect.",
+        "restartWarning": "{appName} will restart to use this folder. Anything running (imports, downloads) will pause and resume.",
+        "importsRunning": "{appName} is still importing photos. Try again once the import finishes.",
+        "saveForLaunchFailed": "Your library was moved, but {appName} couldn't save the new location for next launch. After restarting, pick {folder} again with the \"Change Server / Library\" menu item.",
+        "moved": "Your library has been moved. Restart {appName} for the new location to take effect.",
+        "saved": "Saved. Restart {appName} for the new location to take effect.",
         "moveFailed": "Couldn't move this library",
         "containerHint": "The folder inside the container. To move it, change LIFER_STORAGE_DIR in docker-compose and redeploy."
       },
@@ -3719,21 +3719,21 @@
       },
       "removeAll": {
         "group": "Uninstall",
-        "label": "Remove all Lifer data",
-        "description": "Deletes everything Lifer keeps on this computer, then quits. Your photos stay where they are.",
+        "label": "Remove all {appName} data",
+        "description": "Deletes everything {appName} keeps on this computer, then quits. Your photos stay where they are.",
         "open": "Remove",
         "listIntro": "This deletes, from this computer:",
-        "listDatabase": "Lifer's database: your collection, seen and target species, albums, trips, tags, ratings and notes",
+        "listDatabase": "{appName}'s database: your collection, seen and target species, albums, trips, tags, ratings and notes",
         "listDownloads": "Thumbnails, downloaded models, downloaded regions and the offline map",
-        "listSettings": "Lifer's settings, logs and caches",
+        "listSettings": "{appName}'s settings, logs and caches",
         "listApps": "Other apps you installed stay installed. Each has its own uninstaller.",
         "photosKept": "Your photos are not deleted.",
         "photosFolder": "They stay in <code>{folder}</code>.",
-        "reimportHint": "Reimporting that folder on a fresh install brings back your species, albums, trips, tags and ratings. Only Lifer's settings are lost.",
+        "reimportHint": "Reimporting that folder on a fresh install brings back your species, albums, trips, tags and ratings. Only {appName}'s settings are lost.",
         "typeToConfirm": "Type <b>{word}</b> to confirm",
         "typeToConfirmLabel": "Type {word} to confirm",
         "confirm": "Remove everything and quit",
-        "failed": "Lifer couldn't remove its data."
+        "failed": "{appName} couldn't remove its data."
       },
       "health": {
         "label": "Check archive health",
@@ -3816,7 +3816,7 @@
         "failed": "The last send stopped: {error}",
         "later": "It sends when the app connects to the server and every half hour, or when you click Sync now.",
         "signIn": "Sign in to the server again to keep syncing.",
-        "unreachable": "Couldn't reach the server. Lifer tries again at the next sync."
+        "unreachable": "Couldn't reach the server. {appName} tries again at the next sync."
       },
       "signInAgain": "Sign in again",
       "signInFailed": "Couldn't sign in to the server again. Try again.",
@@ -3835,7 +3835,7 @@
         "usageTermsPlaceholder": "Optional, for example: All rights reserved",
         "description": "Written into new photos, and updated when a photo's species or place changes.",
         "help": {
-          "where": "Lifer writes these into JPEG, TIFF, PNG, DNG, HEIC, AVIF, JPEG 2000 and JPEG XL files themselves, and into an .xmp sidecar for RAW files and videos, where Lightroom and other apps read them.",
+          "where": "{appName} writes these into JPEG, TIFF, PNG, DNG, HEIC, AVIF, JPEG 2000 and JPEG XL files themselves, and into an .xmp sidecar for RAW files and videos, where Lightroom and other apps read them.",
           "empty": "Empty fields write nothing. A variable with no value for a photo is left out, along with its comma or brackets.",
           "kept": "A caption typed in another app is never replaced."
         },
@@ -3867,9 +3867,9 @@
       "keptEdits": {
         "review": "Review",
         "title": "Values edited in another app",
-        "description": "Lifer left these as they are. Tick the ones Lifer should write over.",
+        "description": "{appName} left these as they are. Tick the ones {appName} should write over.",
         "now": "Now: {value}",
-        "wanted": "Lifer would write: {value}",
+        "wanted": "{appName} would write: {value}",
         "empty": "Empty",
         "firstOnly": "Showing the first {count, plural, one {# photo} other {# photos}}.",
         "keep": "Keep them",
@@ -3880,7 +3880,7 @@
         "description": "Applies to new imports. Reorganize renames photos already in your library.",
         "help": {
           "seq": "The running number counts up for each name in a folder, so each day's photos of a species start again at 0001.",
-          "companions": "A photo's RAW file and video get the same name, and a name already taken gets -2. Files Lifer doesn't manage are never renamed."
+          "companions": "A photo's RAW file and video get the same name, and a name already taken gets -2. Files {appName} doesn't manage are never renamed."
         },
         "presets": {
           "original": "Keep original name",
@@ -3905,7 +3905,7 @@
         "saveFailed": "Couldn't change this setting"
       },
       "insert": "Insert:",
-      "unknownVariable": "Lifer doesn't know {variable}. Pick a variable from Insert.",
+      "unknownVariable": "{appName} doesn't know {variable}. Pick a variable from Insert.",
       "templates": {
         "title": "Titles, captions and keywords",
         "fields": {
@@ -3918,7 +3918,7 @@
           "title": "Shown as the photo's title in other apps.",
           "headline": "A short summary line. Empty unless you add one.",
           "caption": "Longer text describing the photo.",
-          "keywords": "Separate keywords with commas. Added to the species keywords Lifer already writes."
+          "keywords": "Separate keywords with commas. Added to the species keywords {appName} already writes."
         },
         "placeholders": {
           "title": "Type text, or insert a token",
@@ -3932,8 +3932,8 @@
             "hint": "Writes only when the photo has nothing there yet."
           },
           "replace": {
-            "label": "Replace what Lifer wrote",
-            "hint": "Updates text Lifer wrote earlier, and keeps anything typed in another app."
+            "label": "Replace what {appName} wrote",
+            "hint": "Updates text {appName} wrote earlier, and keeps anything typed in another app."
           },
           "append": {
             "label": "Add to the end",
@@ -4009,9 +4009,9 @@
     "phones": {
       "title": "Phones",
       "listTitle": "Paired phones",
-      "pairLabel": "Lifer on your phone",
-      "pairDescription": "Scan a code or type 6 digits in Lifer on your phone to sync this library with it. Both need to be on the same Wi-Fi.",
-      "pairServerDescription": "Scan a code or type 6 digits in Lifer on your phone to connect it to this server.",
+      "pairLabel": "{appName} on your phone",
+      "pairDescription": "Scan a code or type 6 digits in {appName} on your phone to sync this library with it. Both need to be on the same Wi-Fi.",
+      "pairServerDescription": "Scan a code or type 6 digits in {appName} on your phone to connect it to this server.",
       "pair": "Connect",
       "viaServer": "Your phone connects to your server",
       "viaServerDescription": "This computer is linked to a server, so phones pair with the server instead of with this computer.",
@@ -4031,18 +4031,18 @@
       },
       "revokeFailed": "Couldn't revoke the phone.",
       "optionFailed": "Couldn't change that setting.",
-      "keepSyncing": "Keep syncing with your phone when Lifer is closed",
-      "keepSyncingDescription": "Lifer stays in the menu bar or system tray. Quit it from there to stop everything.",
+      "keepSyncing": "Keep syncing with your phone when {appName} is closed",
+      "keepSyncingDescription": "{appName} stays in the menu bar or system tray. Quit it from there to stop everything.",
       "autostart": "Start at login",
-      "autostartDescription": "Opens Lifer in the menu bar or system tray when you sign in to this computer.",
+      "autostartDescription": "Opens {appName} in the menu bar or system tray when you sign in to this computer.",
       "modalTitle": "Connect a phone",
-      "modalSteps": "Open Lifer on your phone and scan this code, or type the 6 digits below it.",
-      "notInStores": "Lifer for iPhone and Android isn't in the app stores yet.",
-      "getApp": "Get Lifer for your phone",
+      "modalSteps": "Open {appName} on your phone and scan this code, or type the 6 digits below it.",
+      "notInStores": "{appName} for iPhone and Android isn't in the app stores yet.",
+      "getApp": "Get {appName} for your phone",
       "unreachable": "Your phone can't reach {address}, the address this page is open on.",
-      "unreachableHelp": "Open Lifer by this computer's network address, such as http://192.168.1.20:3000, and connect from there.",
+      "unreachableHelp": "Open {appName} by this computer's network address, such as http://192.168.1.20:3000, and connect from there.",
       "addressLabel": "Address your phone connects to",
-      "qrAlt": "Pairing code to scan with Lifer on your phone",
+      "qrAlt": "Pairing code to scan with {appName} on your phone",
       "typedCode": "Code {digits}",
       "expiresIn": "Valid for {time}",
       "expired": "This code has expired.",
@@ -4358,7 +4358,7 @@
   },
   "portfolio": {
     "title": "Portfolio",
-    "description": "Pick what to show and Lifer builds a small website with your best photos and your life list.",
+    "description": "Pick what to show and {appName} builds a small website with your best photos and your life list.",
     "loadFailed": "Couldn't load your portfolio.",
     "saveFailed": "Couldn't save your portfolio changes. Try again.",
     "name": "Title",
@@ -4647,13 +4647,13 @@
       "dismiss": "Hide until next launch"
     },
     "lowSpace": {
-      "message": "Your disk is nearly full ({free} free). Free some space so Lifer can keep importing and saving.",
+      "message": "Your disk is nearly full ({free} free). Free some space so {appName} can keep importing and saving.",
       "dismiss": "Dismiss"
     },
     "libraryFolder": {
-      "cantSave": "Lifer can't save photos right now",
+      "cantSave": "{appName} can't save photos right now",
       "missing": "Your library folder is missing:",
-      "unreachable": "Lifer can't reach your library folder:",
+      "unreachable": "{appName} can't reach your library folder:",
       "chooseLocation": "Choose new location",
       "checkAgain": "Check again",
       "stillMissing": "Still missing. Move the folder back, or choose where it is now.",
@@ -4661,14 +4661,14 @@
       "remindLater": "Remind me later",
       "problem": {
         "libraryMissing": "The photo library folder {path} is missing, so nothing can be saved there.",
-        "libraryMoved": "The photo library folder {path} was moved or deleted while Lifer was running, so nothing can be saved there.",
+        "libraryMoved": "The photo library folder {path} was moved or deleted while {appName} was running, so nothing can be saved there.",
         "appDataMissing": "The app data folder {path} is missing, so nothing can be saved there.",
-        "appDataMoved": "The app data folder {path} was moved or deleted while Lifer was running, so nothing can be saved there."
+        "appDataMoved": "The app data folder {path} was moved or deleted while {appName} was running, so nothing can be saved there."
       }
     },
     "crashReport": {
-      "quit": "Lifer quit unexpectedly.",
-      "problem": "Lifer ran into a problem.",
+      "quit": "{appName} quit unexpectedly.",
+      "problem": "{appName} ran into a problem.",
       "privacy": "The report holds only the crash details, never anything about your photos or collection.",
       "note": "What were you doing? (optional)",
       "details": "Show what will be sent",
@@ -4824,10 +4824,10 @@
     "here": "Here",
     "worldwide": "Worldwide",
     "iucn": "IUCN",
-    "howRated": "How Lifer rates this",
+    "howRated": "How {appName} rates this",
     "yourRarity": "Your rarity",
-    "lifersRarity": "Lifer's rarity",
-    "replaces": "Replaces Lifer's rarity on this device.",
+    "lifersRarity": "{appName}'s rarity",
+    "replaces": "Replaces {appName}'s rarity on this device.",
     "everywhereNotJust": "Everywhere, not just {place}",
     "everywhereNotJustHere": "Everywhere, not just here",
     "notRated": "Not rated yet",
@@ -4840,7 +4840,7 @@
       "notEnoughRecords": "Not enough records{where} yet to say how hard this is to find.",
       "fewPhotos": "Few people photograph this species, so its photos{where} can't show whether it's hard to find or just overlooked.",
       "domestic": "Domestic or captive animal, not rated.",
-      "untieredGroup": "Lifer doesn't rate this group yet: there are too few records to be reliable.",
+      "untieredGroup": "{appName} doesn't rate this group yet: there are too few records to be reliable.",
       "vagrant": "A rare visitor{where}, not a regular resident.",
       "easiestIn": "Easiest to find in {place}.",
       "easiestInWhere": "Easiest to find in {place}, where it's {tier}.",
@@ -4886,7 +4886,7 @@
       "rules": "The rules choose the photos. A photo you remove by hand stays out."
     },
     "trip": {
-      "dates": "Set the trip's dates and Lifer suggests the photos taken during them."
+      "dates": "Set the trip's dates and {appName} suggests the photos taken during them."
     },
     "map": {
       "pins": "Click a pin to see its photos, or a cluster to zoom in."
@@ -4957,7 +4957,7 @@
       "destinationHint": "Each photo you import is copied here, sorted into Birds, Mammals and so on by species, with its RAW.",
       "destinationLabel": "Save wildlife to",
       "failed": "Couldn't create this trip",
-      "folderHint": "Your trip's own folder, edits and all. Lifer only reads it and offers the wildlife it finds.",
+      "folderHint": "Your trip's own folder, edits and all. {appName} only reads it and offers the wildlife it finds.",
       "folderLabel": "Trip folder",
       "namePlaceholder": "Trip name",
       "submit": "Create trip",
@@ -5001,7 +5001,7 @@
       "moveTitle": "Move trip files",
       "moveDescription": "Moves this trip's photos, RAW files and sidecars to another folder. The trip uses that folder from then on.",
       "relinkTitle": "Point to where I moved them",
-      "relinkDescription": "Moved this trip's folder yourself? Choose where it is now. Lifer checks each photo is there before changing anything.",
+      "relinkDescription": "Moved this trip's folder yourself? Choose where it is now. {appName} checks each photo is there before changing anything.",
       "moveTo": "Move to",
       "movedTo": "Where the trip's folder is now",
       "chooseFolder": "Choose a folder",
@@ -5009,12 +5009,12 @@
       "checkFailed": "Couldn't check that folder",
       "willMove": "{count, plural, one {# file} other {# files}} ({size}) will move here. Each copy is checked before the original is removed.",
       "finishMove": "Everything is already there. Moving finishes the earlier move.",
-      "nothingToMove": "This trip has no files Lifer can move.",
+      "nothingToMove": "This trip has no files {appName} can move.",
       "copySpace": "This folder is on another drive, so the files are copied there ({size}).",
       "alreadyThere": "{count, plural, one {# file is already there.} other {# files are already there.}}",
       "linked": "{count, plural, one {# of your own files is linked where it is. It stays there unless you tick below.} other {# of your own files are linked where they are. They stay there unless you tick below.}}",
       "includeLinked": "Also move my own linked files",
-      "includeLinkedHelp": "Lifer copies each file, checks the copy, updates the library, then removes the original. Nothing is removed until its checked copy exists.",
+      "includeLinkedHelp": "{appName} copies each file, checks the copy, updates the library, then removes the original. Nothing is removed until its checked copy exists.",
       "linkedMoved": "{count, plural, one {# of them was your own linked file.} other {# of them were your own linked files.}}",
       "outside": "{count, plural, one {# file isn't in the trip's folder and stays where it is.} other {# files aren't in the trip's folder and stay where they are.}}",
       "missing": "{count, plural, one {# file can't be found. It's listed when the move ends.} other {# files can't be found. They're listed when the move ends.}}",
@@ -5052,17 +5052,17 @@
         "missing": "Not found",
         "notManaged": "Your own file, linked in place: not moved",
         "outside": "Not in the trip's folder: not moved",
-        "sizeDiffers": "A different size from the photo Lifer knows",
+        "sizeDiffers": "A different size from the photo {appName} knows",
         "failed": "Couldn't be moved"
       }
     },
     "empty": {
-      "description": "Start a trip before you go and your imports join it, or point Lifer at a trip's photo folder, which stays just as it is.",
+      "description": "Start a trip before you go and your imports join it, or point {appName} at a trip's photo folder, which stays just as it is.",
       "title": "No trips yet"
     },
     "header": {
-      "relocateInfo": "Where Lifer looks for new photos for this trip. Changing it doesn't move any files.",
-      "relocateInfoDetail": "To move the photos Lifer saved for this trip, use \"Move trip files to\" in the trip's ⋯ menu.",
+      "relocateInfo": "Where {appName} looks for new photos for this trip. Changing it doesn't move any files.",
+      "relocateInfoDetail": "To move the photos {appName} saved for this trip, use \"Move trip files to\" in the trip's ⋯ menu.",
       "tripFolder": "Trip folder:",
       "relocate": "Change",
       "photoCount": "{count, plural, one {# photo} other {# photos}}",
@@ -5077,7 +5077,7 @@
     "info": {
       "addMore": "Add more photos to the trip folder anytime, then use \"Add more photos\": only photos you haven't imported yet are offered.",
       "copiedOnImport": "Each photo you import is copied into the trip's \"Save wildlife to\" folder (a \"Wildlife\" folder inside the trip unless you choose another), sorted into Birds, Mammals and so on by species. Its RAW comes along when one with the same filename is in the trip folder.",
-      "pointAtFolder": "Point a trip at your trip's own folder, however it's organized. Lifer only reads it: it finds the photos, and you pick out the wildlife.",
+      "pointAtFolder": "Point a trip at your trip's own folder, however it's organized. {appName} only reads it: it finds the photos, and you pick out the wildlife.",
       "relocate": "To move a trip's files, use \"Move trip files to\" on the trip. Moved its folder yourself (a new computer, a renamed drive)? Use \"Point to where I moved them\" instead of importing again."
     },
     "jobs": {
@@ -5250,7 +5250,7 @@
     }
   },
   "updates": {
-    "appAvailable": "Lifer {version} is available.",
+    "appAvailable": "{appName} {version} is available.",
     "dismiss": "Dismiss",
     "packsAvailable": "{count, plural, one {# region update} other {# region updates}} available ({size}).",
     "seeWhatsNew": "See what's new",
@@ -5304,7 +5304,7 @@
     "title": "Sensitive species",
     "description": "Species whose places stay off your share links.",
     "help": {
-      "which": "Lifer lists threatened species you have photos of. Add any other species, or mark one as not sensitive.",
+      "which": "{appName} lists threatened species you have photos of. Add any other species, or mark one as not sensitive.",
       "effect": "Share links show these species' province or state and country, never the place or its coordinates."
     },
     "searchPlaceholder": "Search species",
@@ -5390,8 +5390,8 @@
     "title": "Similar photos",
     "description": "Bursts and repeats: photos of one species, taken moments apart, that look almost the same.",
     "help": {
-      "how": "Lifer compares each photo with the ones taken just before it. Photos of the same species taken within 15 seconds that look almost alike, or within 3 minutes that look nearly identical, form a group.",
-      "review": "Open a group to compare, rate, hide or delete its photos. Lifer never removes anything by itself.",
+      "how": "{appName} compares each photo with the ones taken just before it. Photos of the same species taken within 15 seconds that look almost alike, or within 3 minutes that look nearly identical, form a group.",
+      "review": "Open a group to compare, rate, hide or delete its photos. {appName} never removes anything by itself.",
       "missing": "Photos with no date, and photos still waiting for species matching, aren't grouped yet."
     },
     "count": "{count, plural, one {# photo} other {# photos}}",
@@ -5507,7 +5507,7 @@
     "showAll": "Show every version and RAW as its own photo",
     "showingAll": "Showing all versions and RAWs ({count, plural, one {# file} other {# files}})",
     "showPhoto": "Show its photo",
-    "importHint": "Keep prints and edits in a folder next to the original, such as Prints, Versions or B&W, and Lifer links them as one photo.",
+    "importHint": "Keep prints and edits in a folder next to the original, such as Prints, Versions or B&W, and {appName} links them as one photo.",
     "notice": {
       "found": "Found {versions, plural, one {# version} other {# versions}} of {photos, plural, one {# photo} other {# photos}}. Each counts as one photo.",
       "howItWorks": "See how it works",
@@ -5516,7 +5516,7 @@
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
-    "intro": "Lifer follows Lightroom's keys where Lightroom has one.",
+    "intro": "{appName} follows Lightroom's keys where Lightroom has one.",
     "guide": "Read in the guide",
     "scope": {
       "global": "Everywhere",
@@ -5579,7 +5579,7 @@
       "rate4Next": "Rate 4 stars and go to the next",
       "rate5Next": "Rate 5 stars and go to the next",
       "toggleSidebar": "Show or hide the sidebar",
-      "reviewConfirm": "Confirm Lifer's suggestion",
+      "reviewConfirm": "Confirm {appName}'s suggestion",
       "reviewPick": "Choose a suggestion by number",
       "reviewNotSure": "Not sure, come back later",
       "reviewNext": "Next encounter",
@@ -5709,7 +5709,7 @@
     "progress": "{confirmed} of {total, plural, one {{total} photo} other {{total} photos}} confirmed",
     "loadFailed": "Couldn't load the photos waiting for review.",
     "emptyTitle": "Nothing to review",
-    "emptyDescription": "Photos Lifer names by itself wait here until you confirm them.",
+    "emptyDescription": "Photos {appName} names by itself wait here until you confirm them.",
     "emptyDescriptionNoWildlife": "Nothing needs a decision. Photos and folders you ignored are in the buttons above.",
     "toLibrary": "Go to Library",
     "toCollection": "Go to Collection",
@@ -5840,7 +5840,7 @@
     "done": "Done",
     "import": {
       "title": "Import photos",
-      "body": "Add photos from a memory card or folder. Lifer suggests the species in each one."
+      "body": "Add photos from a memory card or folder. {appName} suggests the species in each one."
     },
     "collection": {
       "title": "Collection",
@@ -5864,7 +5864,7 @@
     },
     "review": {
       "title": "Review",
-      "body": "Check the species Lifer suggested for your newest photos."
+      "body": "Check the species {appName} suggested for your newest photos."
     },
     "search": {
       "title": "Search and shortcuts",
@@ -5884,7 +5884,7 @@
     "toReview": "{count, plural, one {# moved photo to review} other {# moved photos to review}}",
     "review": "Review",
     "noneFound": "No moved photos found.",
-    "unreadable": "{count, plural, one {Lifer couldn't open # folder.} other {Lifer couldn't open # folders.}}",
+    "unreadable": "{count, plural, one {{appName} couldn't open # folder.} other {{appName} couldn't open # folders.}}",
     "tripFolderMoved": "The {trip} folder moved to {folder}. Use it?",
     "tripFolderUsed": "Trip folder updated",
     "useIt": "Use it",
@@ -5899,7 +5899,7 @@
     "settings": {
       "title": "Moved photos",
       "auto": "Look for moved photos automatically",
-      "autoDescription": "Finds photos you moved or renamed and updates where Lifer looks for them. Your files are never changed.",
+      "autoDescription": "Finds photos you moved or renamed and updates where {appName} looks for them. Your files are never changed.",
       "placesCount": "{count, plural, =0 {Places where photos live} other {Places where photos live (# added)}}",
       "placesHelp": "Add the folder that holds your photos, such as Family Trips. Everything inside it is searched, so one entry is enough.",
       "addedList": "Folders you added",
@@ -5945,10 +5945,10 @@
       "skipFailed": "Couldn't skip that photo. Try again.",
       "skipped": "Skipped this photo",
       "unskipFailed": "Couldn't bring that photo back. Try again.",
-      "inLifer": "The photo in Lifer"
+      "inLifer": "The photo in {appName}"
     },
     "suggest": {
-      "line": "Moved a folder? Add its new parent folder so Lifer can find your photos again.",
+      "line": "Moved a folder? Add its new parent folder so {appName} can find your photos again.",
       "add": "Choose folder",
       "pickTitle": "Choose where your photos are now"
     }
@@ -5983,7 +5983,7 @@
     },
     "peakto": {
       "name": "Peakto",
-      "how": "Set XMP round trip to Automatic and watch your Lifer folder."
+      "how": "Set XMP round trip to Automatic and watch your {appName} folder."
     }
   },
   "fileWriting": {
@@ -6007,12 +6007,12 @@
     "linked": {
       "label": "Also write keywords next to linked files",
       "description": "Adds a sidecar file beside photos in linked folders. The photos themselves never change.",
-      "help": "Lifer only updates sidecars it made. A sidecar from another app is left alone.",
+      "help": "{appName} only updates sidecars it made. A sidecar from another app is left alone.",
       "previewFailed": "Couldn't check the linked folders. Try again.",
       "confirm": {
         "title": "Write sidecars in linked folders?",
         "create": "{count, plural, one {# new sidecar file} other {# new sidecar files}}",
-        "update": "{count, plural, one {# sidecar Lifer made before, updated} other {# sidecars Lifer made before, updated}}",
+        "update": "{count, plural, one {# sidecar {appName} made before, updated} other {# sidecars {appName} made before, updated}}",
         "skip": "{count, plural, one {# sidecar from another app, left alone} other {# sidecars from other apps, left alone}}",
         "unavailable": "{count, plural, one {# photo on a drive that isn't connected, skipped} other {# photos on drives that aren't connected, skipped}}",
         "action": "Write sidecars"
@@ -6020,7 +6020,7 @@
     },
     "apply": {
       "label": "Update existing photos",
-      "description": "Writes keywords where these settings say, for photos already in Lifer.",
+      "description": "Writes keywords where these settings say, for photos already in {appName}.",
       "action": "Update",
       "running": "Updating photos",
       "result": "{count, plural, one {# photo updated} other {# photos updated}}",
@@ -6036,13 +6036,13 @@
     "sending": "Updating keywords",
     "found": "{count, plural, one {# photo found in Apple Photos} other {# photos found in Apple Photos}}",
     "notFound": "{count, plural, one {# photo isn't in your Photos library and is skipped} other {# photos aren't in your Photos library and are skipped}}",
-    "explain": "Lifer adds species names and tags as keywords, replacing the ones it added before. Your own keywords stay.",
-    "noneFound": "None of these photos are in your Photos library. Lifer looks for each photo by its original file name and the time it was taken.",
+    "explain": "{appName} adds species names and tags as keywords, replacing the ones it added before. Your own keywords stay.",
+    "noneFound": "None of these photos are in your Photos library. {appName} looks for each photo by its original file name and the time it was taken.",
     "send": "Add keywords",
     "done": "{count, plural, one {Keywords updated on # photo} other {Keywords updated on # photos}}",
     "unchanged": "{count, plural, one {# photo already had them} other {# photos already had them}}",
     "failed": "{count, plural, one {# photo couldn't be changed} other {# photos couldn't be changed}}",
-    "denied": "Lifer isn't allowed to control Photos. In System Settings, open Privacy & Security, then Automation, turn on Photos under Lifer, and try again.",
+    "denied": "{appName} isn't allowed to control Photos. In System Settings, open Privacy & Security, then Automation, turn on Photos under {appName}, and try again.",
     "unavailable": "Photos couldn't be opened. Open Photos, then try again.",
     "error": "Couldn't reach Apple Photos. Try again.",
     "tryAgain": "Try again"
@@ -6114,18 +6114,18 @@
     "found": "Looks like you file",
     "examples": "Example files",
     "partly": "About {percent}% of these files follow it. The rest stay where they are.",
-    "none": "Lifer couldn't find a pattern to follow in these folders.",
+    "none": "{appName} couldn't find a pattern to follow in these folders.",
     "pickLayout": "Pick a layout",
     "reading": "Reading your folders",
     "readFailed": "Couldn't read these folders.",
     "keep": "Keep my structure",
     "adjust": "Adjust",
-    "useLayout": "Use a Lifer layout instead",
+    "useLayout": "Use a {appName} layout instead",
     "folders": "Folders to read",
     "addFolder": "Add another folder",
     "readExisting": {
       "label": "Read my existing folders",
-      "description": "Lifer files new photos the way your folders already are. Nothing moves.",
+      "description": "{appName} files new photos the way your folders already are. Nothing moves.",
       "choose": "Choose folders"
     },
     "offerTitle": "Keep how this folder is organized?",
@@ -6165,11 +6165,11 @@
       "connectHint": "They're kept on the library's drive meanwhile and move by themselves once it's connected.",
       "useAnother": "Use another drive this time",
       "failed": "{count, plural, one {# file couldn't move} other {# files couldn't move}}: {reason}",
-      "failedFallback": "Lifer will try again.",
+      "failedFallback": "{appName} will try again.",
       "moved": "{count, plural, one {Moved # file} other {Moved # files}} to {drive}",
       "redirectFailed": "Couldn't switch drives.",
       "saving": "Saving {formatted} to your library…",
-      "savingFailed": "Couldn't save {formatted} to your library: {reason}. Lifer keeps trying.",
+      "savingFailed": "Couldn't save {formatted} to your library: {reason}. {appName} keeps trying.",
       "savingWaits": "Waiting for your library drive to save {formatted}."
     },
     "counts": {
@@ -6181,7 +6181,7 @@
     },
     "naming": {
       "label": "{taxon} folders",
-      "lifer": "Lifer's names",
+      "lifer": "{appName}'s names",
       "mine": "As my folders do it",
       "common": "English names",
       "numbered": "Numbered in field-guide order",
@@ -6239,15 +6239,15 @@
     },
     "match": {
       "button": "Match a folder I already have",
-      "reading": "Reading your folder names. You can keep using Lifer.",
+      "reading": "Reading your folder names. You can keep using {appName}.",
       "readFailed": "Couldn't read that folder",
       "title": "A layout from your folder",
       "noPatternTitle": "No pattern found",
-      "noPattern": "Lifer couldn't find a pattern it can follow in this folder.",
+      "noPattern": "{appName} couldn't find a pattern it can follow in this folder.",
       "noPatternSaw": "It saw {counts}.",
       "foldersAtLevel": "{count, plural, one {# folder} other {# folders}}",
       "orPickPreset": "You can start from one of these instead.",
-      "sampled": "This folder is big, so Lifer read a sample of its folder names.",
+      "sampled": "This folder is big, so {appName} read a sample of its folder names.",
       "everythingElse": "Everything else",
       "kindFor": "What {name} holds",
       "kind": {
@@ -6266,9 +6266,9 @@
       "nothingKept": "Pick at least one folder to keep.",
       "makeTrips": "Make these folders trips and events",
       "makeTripsHint": "{count, plural, =0 {No named folders to make.} one {1 folder becomes a trip or event.} other {# folders become trips and events.}}",
-      "import": "Add the photos in this folder to Lifer where they are",
+      "import": "Add the photos in this folder to {appName} where they are",
       "importHint": "Nothing is moved or renamed.",
-      "neverWritten": "New photos are filed into these folders. Lifer never moves, renames or changes anything already in them, and adds no files of its own.",
+      "neverWritten": "New photos are filed into these folders. {appName} never moves, renames or changes anything already in them, and adds no files of its own.",
       "confirm": "Use this layout",
       "applyFailed": "Couldn't save this layout",
       "saved": "Layout saved.",

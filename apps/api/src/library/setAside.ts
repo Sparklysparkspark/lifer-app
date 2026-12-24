@@ -20,7 +20,7 @@ import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
 import { restoreCaptures, trashCaptures } from "../captures/trash.js";
 import { sendFilePreview } from "../lib/filePreview.js";
 import { createJob, runningJobNames, type JobContext } from "../lib/job.js";
-import { userModes } from "../lib/modes.js";
+import { installHasMode, userModes } from "../lib/modes.js";
 import { Nullable, Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { getAppliedCatalogVersion } from "../species/catalogSeedUpdate.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
@@ -44,6 +44,7 @@ import {
   type VolumeContext,
 } from "./reimport.js";
 import { isAppStaging, tidyStaging } from "./appStaging.js";
+import { appName } from "../lib/appBuild.js";
 
 type Tried = { row: Row; status: string };
 // Held while an undo moves photos back into staging, for the next pass.
@@ -499,7 +500,11 @@ async function tick(): Promise<void> {
 
 const POLL_MS = 60_000;
 
-const retrySoon = () => void tick().catch((err: unknown) => log.warn({ err }, "[set-aside] check failed"));
+// Skipped while Wildlife is off, so turning it off stops the retries without a restart.
+const retrySoon = () =>
+  void installHasMode("wildlife")
+    .then((on) => (on ? tick() : undefined))
+    .catch((err: unknown) => log.warn({ err }, "[set-aside] check failed"));
 
 /** Tries set-aside files again now and whenever the matcher, the catalog (an update applied) or a
  *  drive (plugged back in) changes. A look a minute is one small query. */
@@ -752,7 +757,7 @@ export async function chooseFolders(
 }
 
 export const unreadableReply = (name: string) => ({
-  error: `${name} is inside an ignored folder Lifer can't read.`,
+  error: `${name} is inside an ignored folder ${appName()} can't read.`,
   code: "ignored_folder_unreadable",
 });
 
@@ -1359,7 +1364,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       if (await libraryFolderAmong(request.user!.id, request.body.paths))
-        return reply.code(400).send({ error: "Lifer's library folders can't be ignored." });
+        return reply.code(400).send({ error: `${appName()}'s library folders can't be ignored.` });
       return { ignored: await ignoreFolders(request.user!.id, request.body.paths) };
     },
   );
@@ -1483,7 +1488,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       if (runningJobNames.has("library-reimport"))
         return reply.code(409).send({ error: "Wait for the import to finish" });
       const species = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [speciesId]);
-      if (species.rows.length === 0) return reply.code(404).send({ error: "That species isn't in Lifer" });
+      if (species.rows.length === 0) return reply.code(404).send({ error: `That species isn't in ${appName()}` });
       // Again: a scan may have started during the lookup.
       if (runningJobNames.has("library-reimport"))
         return reply.code(409).send({ error: "Wait for the import to finish" });

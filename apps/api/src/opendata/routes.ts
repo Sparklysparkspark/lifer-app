@@ -12,6 +12,7 @@ import { requireScope } from "../auth/session.js";
 import { IdParams, Nullable, Open, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { regionAt } from "../regions/regionAt.js";
 import { SENSITIVE_IUCN } from "../settings/metadataSettings.js";
+import { appName } from "../lib/appBuild.js";
 
 const scope = requireScope("opendata.read");
 
@@ -643,7 +644,7 @@ async function openVectorPage(query: { since?: string; cursor?: string; limit?: 
 function modelMismatch(reply: FastifyReply, model: string) {
   return reply
     .code(409)
-    .send({ error: `Lifer ranks ${CLIP_SPACE.modelVersion} vectors, not ${model}.`, code: "model_mismatch" });
+    .send({ error: `${appName()} ranks ${CLIP_SPACE.modelVersion} vectors, not ${model}.`, code: "model_mismatch" });
 }
 
 async function suggestEnabled(userId: string): Promise<boolean> {

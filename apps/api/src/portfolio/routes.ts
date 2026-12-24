@@ -21,6 +21,7 @@ import { Nullable, Ok, Open, DateTime, jobStatusFields, replies, withSchemas } f
 import { loadPortfolioContent } from "./content.js";
 import { renderPortfolio, type PortfolioContent } from "./render.js";
 import { EMPTY_SPEC, PortfolioSpec } from "./spec.js";
+import { appName } from "../lib/appBuild.js";
 
 interface ExportExtra {
   destination: string | null;
@@ -204,14 +205,14 @@ export async function portfolioRoutes(fastify: FastifyInstance): Promise<void> {
       const dir = assertAllowedPath(destination);
       if (!(await isDirectory(dir))) return reply.code(400).send({ error: "That folder doesn't exist" });
       if (isWithinResolved(ORIGINALS_DIR, dir))
-        return reply.code(400).send({ error: "Choose a folder outside your Lifer library" });
+        return reply.code(400).send({ error: `Choose a folder outside your ${appName()} library` });
       if (
         !(await access(dir, constants.W_OK).then(
           () => true,
           () => false,
         ))
       )
-        return reply.code(400).send({ error: "Lifer can't write to that folder" });
+        return reply.code(400).send({ error: `${appName()} can't write to that folder` });
       const started = portfolioExportJob.start((ctx) => runExport(ctx, userId, dir), { destination: dir });
       if (!started) return reply.code(409).send({ error: "An export is already running" });
       jobUserId = userId;
@@ -247,7 +248,7 @@ export async function portfolioRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       // A desktop app isn't reachable from the internet; the link is for a server.
-      if (SINGLE_USER_MODE) return reply.code(409).send({ error: "Share links need a Lifer server" });
+      if (SINGLE_USER_MODE) return reply.code(409).send({ error: `Share links need a ${appName()} server` });
       const token = randomBytes(32).toString("base64url");
       await pool.query(
         `INSERT INTO portfolios (user_id, spec, share_token_hash, shared_at) VALUES ($1, $2, $3, now())

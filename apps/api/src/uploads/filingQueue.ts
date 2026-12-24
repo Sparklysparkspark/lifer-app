@@ -56,6 +56,7 @@ import {
 import type { PendingTransfer } from "./managedFolders.js";
 import { existingSidecars, findOnDisk, moveSidecars, sidecarFor, unsharedSidecars } from "./sidecarNames.js";
 import { trashDeferredSources } from "./sourceTrash.js";
+import { appName } from "../lib/appBuild.js";
 
 type Queryable = Pick<PoolClient, "query">;
 
@@ -167,7 +168,7 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   const resolved = await resolveOriginalPath(o);
   if (!resolved.path) throw new Error(`Its file is on ${resolved.volumeLabel ?? "a drive"}, which isn't connected`);
   const from = resolved.path;
-  if (!existsSync(from)) throw new Error("The file isn't where Lifer saved it");
+  if (!existsSync(from)) throw new Error(`The file isn't where ${appName()} saved it`);
   const mode = o.domain ?? "wildlife";
   const subject = subjectOf(mode, o.species_id);
   if (!subject) throw new Error("The file has no species to file it under");

@@ -25,6 +25,7 @@ import { whileImporting } from "../uploads/preparedAhead.js";
 import { NotWildlife, SpeciesSuggestion } from "../uploads/responses.js";
 import { receiveMultipartFile, type ReceivedFile } from "../uploads/uploadSource.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
+import { appName } from "../lib/appBuild.js";
 
 // The read-only routes also take imports.write, so a plugin paired before `identify` existed works.
 const IDENTIFY = requireScope("identify", ["imports.write"], { missingScope403: true });
@@ -167,9 +168,13 @@ interface Refusal {
 export const MODELS_NOT_READY: Refusal = {
   status: 409,
   code: "models_not_ready",
-  error: "Lifer's species-matching model isn't ready. Download it in Lifer's Settings.",
+  error: `${appName()}'s species-matching model isn't ready. Download it in ${appName()}'s Settings.`,
 };
-export const UNREADABLE: Refusal = { status: 415, code: "unreadable", error: "Lifer can't read this file's format." };
+export const UNREADABLE: Refusal = {
+  status: 415,
+  code: "unreadable",
+  error: `${appName()} can't read this file's format.`,
+};
 const isRefusal = (err: unknown): err is Refusal => err === MODELS_NOT_READY || err === UNREADABLE;
 
 const wallClockDate = (s: string | undefined) => {
@@ -366,7 +371,8 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
         throw err;
       }
       const info = await stat(file).catch(() => null);
-      if (!info?.isFile()) return reply.code(404).send({ error: "Lifer can't see that file.", code: "file_not_found" });
+      if (!info?.isFile())
+        return reply.code(404).send({ error: `${appName()} can't see that file.`, code: "file_not_found" });
       return whileImporting(() => identifyFile(request.user!.id, file, path.basename(file), null, hints, sent)).catch(
         (err) => refuse(reply, err),
       );

@@ -13,6 +13,11 @@ async function load(value: string | undefined) {
 }
 
 describe("appBuild", () => {
+  it("names the app in messages", async () => {
+    expect((await load(undefined)).appName()).toBe("Lifer");
+    expect((await load("beaver")).appName()).toBe("Beaver");
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     query.mockClear();

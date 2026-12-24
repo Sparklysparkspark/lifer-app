@@ -6,6 +6,7 @@ import { PORT, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { requireAuth } from "../auth/session.js";
 import { issuePluginKey } from "../plugins/pairing.js";
 import { Nullable, replies, withSchemas } from "../lib/schema.js";
+import { appName } from "../lib/appBuild.js";
 
 const AssistantSetup = Type.Object({
   available: Type.Boolean({ description: "This install ships the assistant server, so setup needs nothing else" }),
@@ -68,7 +69,7 @@ export async function assistantSetupRoutes(fastify: FastifyInstance): Promise<vo
     },
     async (_request, reply) => {
       const script = builtScript();
-      if (!script) return reply.code(404).send({ error: "This Lifer doesn't include the assistant file" });
+      if (!script) return reply.code(404).send({ error: `This ${appName()} doesn't include the assistant file` });
       reply.header("Content-Type", "text/javascript; charset=utf-8");
       reply.header("Content-Disposition", 'attachment; filename="lifer-mcp.mjs"');
       return reply.send(createReadStream(script));

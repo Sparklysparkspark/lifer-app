@@ -1,6 +1,7 @@
 // Lightroom smart collection rules to a Lifer smart album's Gallery filters, where they map.
 // Lifer's filters are all ANDed, so only a collection whose rules all must match can be taken.
 import type { LuaValue } from "./luaTable.js";
+import { appName } from "../../lib/appBuild.js";
 
 export interface MappedRules {
   version: 2;
@@ -22,9 +23,9 @@ const day = (v: LuaValue) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test
 
 /** The rules as Lifer filters, or why they can't be (and the collection is reported, not guessed at). */
 export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reason: string } {
-  if (!isObj(parsed)) return { reason: "The rules are in a form Lifer doesn't read" };
+  if (!isObj(parsed)) return { reason: `The rules are in a form ${appName()} doesn't read` };
   if (parsed.combine !== undefined && parsed.combine !== "intersect")
-    return { reason: "It matches photos that meet any one rule; Lifer's filters need all of them" };
+    return { reason: `It matches photos that meet any one rule; ${appName()}'s filters need all of them` };
   const query: MappedRules["query"] = {};
   // Lightroom lists the rules in the table itself, beside `combine`.
   const rules = asList(parsed.rules ?? parsed);
@@ -34,7 +35,7 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
   let hi = 5;
   let rated = false;
   for (const rule of rules) {
-    if (!isObj(rule)) return { reason: "A rule is in a form Lifer doesn't read" };
+    if (!isObj(rule)) return { reason: `A rule is in a form ${appName()} doesn't read` };
     const { criteria, operation, value } = rule;
     if (criteria === "rating" && typeof value === "number") {
       rated = true;
@@ -45,20 +46,20 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
       else if (operation === "==") {
         lo = Math.max(lo, Math.round(value));
         hi = Math.min(hi, Math.round(value));
-      } else return { reason: `Rating rule "${String(operation)}" has no Lifer match` };
+      } else return { reason: `Rating rule "${String(operation)}" has no ${appName()} match` };
     } else if (criteria === "captureTime") {
       const from = day(value);
       const to = day(rule.value2 ?? null);
       if (operation === ">" || operation === ">=" || operation === "after") {
-        if (!from) return { reason: "A date rule has a date Lifer can't read" };
+        if (!from) return { reason: `A date rule has a date ${appName()} can't read` };
         query.dateFrom = from;
       } else if (operation === "<" || operation === "<=" || operation === "before") {
-        if (!from) return { reason: "A date rule has a date Lifer can't read" };
+        if (!from) return { reason: `A date rule has a date ${appName()} can't read` };
         query.dateTo = from;
       } else if (operation === "in" && from && to) {
         query.dateFrom = from;
         query.dateTo = to;
-      } else return { reason: "A date rule has no Lifer match" };
+      } else return { reason: `A date rule has no ${appName()} match` };
     } else if (
       criteria === "keywords" &&
       typeof value === "string" &&
@@ -67,15 +68,16 @@ export function mapSmartRules(parsed: LuaValue): { rules: MappedRules } | { reas
       operation === "=="
     ) {
       // Several tag values would be read as "any of", not "all of", so only one is taken.
-      if (query.tag) return { reason: "It needs several keywords at once, which Lifer's tag filter can't express" };
+      if (query.tag)
+        return { reason: `It needs several keywords at once, which ${appName()}'s tag filter can't express` };
       query.tag = [value.trim()];
-    } else return { reason: `The "${String(criteria)}" rule has no Lifer match` };
+    } else return { reason: `The "${String(criteria)}" rule has no ${appName()} match` };
   }
   if (rated) {
     if (lo > hi) return { reason: "Its rating rules match no photo" };
     if (hi <= 0) query.unrated = "1";
     else if (lo <= 0 && hi < 5)
-      return { reason: "It mixes unrated and rated photos, which Lifer's rating filter can't express" };
+      return { reason: `It mixes unrated and rated photos, which ${appName()}'s rating filter can't express` };
     else {
       if (lo >= 1) query.ratingMin = String(lo);
       if (hi < 5) query.ratingMax = String(hi);

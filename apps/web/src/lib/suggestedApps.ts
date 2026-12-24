@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type ApiBody } from "../api/client";
 import { useDeploymentMode } from "../hooks/useDeploymentMode";
 import suggested from "../data/suggestedApps.json";
+import { appName } from "./appBuild";
 import { awaitInstall } from "./appHandoff";
 import { usePlugins } from "./plugins";
 import { tauriInvoke } from "./tauri";
@@ -86,7 +87,13 @@ export interface SuggestedApp {
   buyUrl?: string;
 }
 
-export const SUGGESTED_APPS: readonly SuggestedApp[] = suggested as SuggestedApp[];
+// The offer's words name this build's app, so {appName} in the data is filled in here.
+const named = (text: string) => text.replaceAll("{appName}", appName());
+export const SUGGESTED_APPS: readonly SuggestedApp[] = (suggested as SuggestedApp[]).map((a) => ({
+  ...a,
+  description: named(a.description),
+  publisher: named(a.publisher),
+}));
 
 let targetPromise: Promise<string | null> | undefined;
 /** This computer's target key (darwin-aarch64, darwin-x86_64, ...), asked of the desktop shell

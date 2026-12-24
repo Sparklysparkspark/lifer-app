@@ -26,6 +26,7 @@ import {
   undoBatch,
   useTripFolder,
 } from "./relink.js";
+import { appName } from "../lib/appBuild.js";
 
 const PassResult = Open({
   missing: Type.Integer(),
@@ -127,7 +128,7 @@ export async function movedPhotosRoutes(fastify: FastifyInstance): Promise<void>
     async (request, reply) => {
       const { tripId, manual } = request.body;
       if (manual && movedPhotosJob.status.running)
-        return reply.code(409).send({ error: "Lifer is already looking for moved photos" });
+        return reply.code(409).send({ error: `${appName()} is already looking for moved photos` });
       return { started: await startLook(request.user!.id, { tripId, manual }) };
     },
   );

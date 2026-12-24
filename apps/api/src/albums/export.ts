@@ -34,6 +34,7 @@ import { captureFacts, templateValues } from "../uploads/templateVars.js";
 import { resolveSpeciesFolderName } from "../uploads/speciesFolderName.js";
 import { albumItemRows } from "./routes.js";
 import { filesCaptureOf } from "../lib/versionFiles.js";
+import { appName } from "../lib/appBuild.js";
 
 interface ExportExtra {
   albumId: string | null;
@@ -341,14 +342,14 @@ export async function albumExportRoutes(fastify: FastifyInstance): Promise<void>
       if (!(await isDirectory(dir))) return reply.code(400).send({ error: "That folder doesn't exist" });
       // Copies inside the library would be found again by a rescan as more photos.
       if (isWithinResolved(ORIGINALS_DIR, dir))
-        return reply.code(400).send({ error: "Choose a folder outside your Lifer library" });
+        return reply.code(400).send({ error: `Choose a folder outside your ${appName()} library` });
       if (
         !(await access(dir, constants.W_OK).then(
           () => true,
           () => false,
         ))
       )
-        return reply.code(400).send({ error: "Lifer can't write to that folder" });
+        return reply.code(400).send({ error: `${appName()} can't write to that folder` });
 
       const albumId = request.params.id;
       const started = albumExportJob.start(

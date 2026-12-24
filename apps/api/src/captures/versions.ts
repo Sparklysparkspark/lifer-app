@@ -28,6 +28,7 @@ import {
   versionLabel,
   withVersionChanges,
 } from "../uploads/versionGrouping.js";
+import { appName } from "../lib/appBuild.js";
 
 const MAX_BATCH = 500;
 const NEARBY_SECONDS = 120;
@@ -622,7 +623,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
     },
     async (request, reply) => {
       if (!startVersionGroupingPass({ userId: request.user!.id, folder: request.body.folder })) {
-        return reply.code(409).send({ error: "Lifer is already looking for versions." });
+        return reply.code(409).send({ error: `${appName()} is already looking for versions.` });
       }
       return reply.code(202).send({ started: true });
     },
@@ -665,7 +666,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
     { preValidation: requireAuth, schema: { response: replies(Type.Object({ started: Type.Boolean() }), 202) } },
     async (request, reply) => {
       if (!startIdenticalCopiesLook(request.user!.id))
-        return reply.code(409).send({ error: "Lifer is already looking for identical copies." });
+        return reply.code(409).send({ error: `${appName()} is already looking for identical copies.` });
       return reply.code(202).send({ started: true });
     },
   );

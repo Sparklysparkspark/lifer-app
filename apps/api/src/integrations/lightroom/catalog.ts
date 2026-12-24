@@ -25,6 +25,7 @@ import type {
   Scope,
   Unmapped,
 } from "./types.js";
+import { appName } from "../../lib/appBuild.js";
 
 const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the server room to answer
 
@@ -779,7 +780,7 @@ function mapCollections(
       unmapped.push({
         kind: "publishService",
         name,
-        reason: "It is a publish service collection, which Lifer doesn't import",
+        reason: `It is a publish service collection, which ${appName()} doesn't import`,
       });
   }
   return { albums, unmapped };

@@ -33,6 +33,7 @@ import {
   takePairCode,
 } from "./pairing.js";
 import { hostPreferenceRoutes, setHostOpen } from "./hostPreference.js";
+import { appName } from "../lib/appBuild.js";
 
 const PAIR_ATTEMPTS_PER_MINUTE = 5;
 
@@ -124,17 +125,17 @@ export async function pluginRoutes(fastify: FastifyInstance): Promise<void> {
       }
 
       if (code !== undefined) {
-        if (SINGLE_USER_MODE) return reply.code(400).send({ error: "Pairing codes are for Lifer servers." });
+        if (SINGLE_USER_MODE) return reply.code(400).send({ error: `Pairing codes are for ${appName()} servers.` });
         const name = request.body.name?.trim();
         if (!name) return reply.code(400).send({ error: "name is required with a code." });
         const userId = takePairCode(code);
-        if (!userId) return reply.code(401).send({ error: "That code isn't valid. Make a new one in Lifer." });
+        if (!userId) return reply.code(401).send({ error: `That code isn't valid. Make a new one in ${appName()}.` });
         // The key upsert would otherwise hand this caller another app's key slot.
         if (await pluginIdHeldByOther(userId, pluginId, name)) return reply.code(409).send(ID_HELD);
         return { key: await issuePluginKey(userId, pluginId, name, scopes), scopes };
       }
 
-      if (!SINGLE_USER_MODE) return reply.code(400).send({ error: "Tickets are for the Lifer desktop app." });
+      if (!SINGLE_USER_MODE) return reply.code(400).send({ error: `Tickets are for the ${appName()} desktop app.` });
       const taken = await takeHostTicket(pluginId, ticket!);
       if (!taken) return reply.code(401).send({ error: "That ticket isn't valid." });
       const outside = scopes.filter((s) => !taken.entry.scopes.includes(s));

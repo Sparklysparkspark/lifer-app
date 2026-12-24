@@ -13,3 +13,8 @@ export function appBuild(): AppBuild {
   build = value && APP_BUILDS.includes(value as AppBuild) ? (value as AppBuild) : "lifer";
   return build;
 }
+
+/** The product name in messages people read. */
+export function appName(): string {
+  return appBuild() === "beaver" ? "Beaver" : "Lifer";
+}

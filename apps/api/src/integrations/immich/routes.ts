@@ -17,9 +17,11 @@ import {
 } from "./client.js";
 import { loadLink, requestSync, saveLink, syncJob } from "./sync.js";
 import { inIgnoredFolder } from "../../library/setAside.js";
+import { appName } from "../../lib/appBuild.js";
 
 async function serverOnly(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  if (SINGLE_USER_MODE) await reply.code(404).send({ error: "Immich is for a Lifer server", code: "server_only" });
+  if (SINGLE_USER_MODE)
+    await reply.code(404).send({ error: `Immich is for a ${appName()} server`, code: "server_only" });
 }
 const guard = { preValidation: [serverOnly, requireAuth] };
 
