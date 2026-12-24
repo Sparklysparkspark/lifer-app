@@ -22,6 +22,21 @@ import { ExifTool } from "exiftool-vendored";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../collection/defaultCardCrop.js", () => ({ ensureDefaultCardCropLater: () => {} }));
+// A test can hold a file move mid-way, as a filing pass would be when Undo comes in.
+const moveGate: { held: Promise<void> | null; reached: () => void } = { held: null, reached: () => {} };
+vi.mock("../lib/originalsWrite.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/originalsWrite.js")>();
+  return {
+    ...real,
+    moveOriginal: async (...args: Parameters<typeof real.moveOriginal>) => {
+      if (moveGate.held) {
+        moveGate.reached();
+        await moveGate.held;
+      }
+      return real.moveOriginal(...args);
+    },
+  };
+});
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "6e6e6e6e-0000-4000-8000-000000001201";
@@ -316,6 +331,55 @@ describe.skipIf(!url)("Move to another mode", () => {
     // A token works once.
     expect((await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken })).statusCode).toBe(404);
   });
+
+  it("Undo puts files back even when a filing pass is moving them by the earlier mode", async () => {
+    const owl = await capture(USER, OWL, "2026-01-20");
+    const original = await file(owl.captureId, "IMG_20.jpg");
+    const before = await refOf(original);
+    const { processFilingQueue } = await import("../uploads/filingQueue.js");
+    let release = () => {};
+    moveGate.held = new Promise((r) => (release = r));
+    const reached = new Promise<void>((r) => (moveGate.reached = r));
+    try {
+      const { undoToken } = (
+        await call(USER, "POST", "/api/captures/move-mode", { captureIds: [owl.captureId], mode: "general" })
+      ).json();
+      const queued = await vi.waitFor(
+        async () => {
+          const q = await db.query<{ id: string }>(`SELECT id FROM filing_queue WHERE original_id = $1`, [original]);
+          expect(q.rowCount).toBe(1);
+          return q.rows[0].id;
+        },
+        { timeout: 20_000, interval: 100 },
+      );
+      const pass = processFilingQueue();
+      await reached;
+      // The pass read the General layout; Undo comes in before its file lands there.
+      expect((await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken })).json()).toEqual({
+        restored: 1,
+      });
+      await vi.waitFor(
+        async () => {
+          const q = await db.query(`SELECT 1 FROM filing_queue WHERE original_id = $1 AND id <> $2`, [
+            original,
+            queued,
+          ]);
+          expect(q.rowCount).toBe(1);
+        },
+        { timeout: 20_000, interval: 100 },
+      );
+      moveGate.held = null;
+      release();
+      await pass;
+    } finally {
+      moveGate.held = null;
+      release();
+    }
+    await processFilingQueue();
+    expect(await row(owl.captureId)).toMatchObject({ domain: "wildlife", species_id: OWL });
+    expect(await refOf(original)).toBe(before);
+    expect(readFileSync(before, "utf8")).toBe("bytes IMG_20.jpg");
+  }, 60_000);
 
   it("moves General photos back to Wildlife with the species each had, or the one chosen", async () => {
     const owl = await capture(USER, OWL, "2026-03-01");

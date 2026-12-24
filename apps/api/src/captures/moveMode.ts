@@ -58,6 +58,8 @@ interface UndoStep {
   before: Row[];
   covers: Cover[];
   heads: string[];
+  /** The move's own file work, which Undo's waits for so its writes and refiles land last. */
+  following: Promise<void>;
   expires: number;
 }
 
@@ -135,11 +137,12 @@ async function applyRows(
 
 // Files follow in the background: Lifer's species keywords leave (or come back to) the sidecars and
 // embedded metadata, then each group's managed files are re-filed by their new mode's layout.
-function followFiles(userId: string, ids: string[], heads: string[]): void {
+function followFiles(userId: string, ids: string[], heads: string[], after?: Promise<void>): Promise<void> {
   invalidateUserVectors(userId);
   const limit = createLimiter(4);
   const headSet = new Set(heads);
-  void (async () => {
+  return (async () => {
+    await after;
     for (const id of ids) if (!headSet.has(id)) await limit(() => syncCaptureXmpSidecarsLogged(userId, id));
     await Promise.all(
       heads.map((id) =>
@@ -226,10 +229,10 @@ export async function moveToMode(
   if (!result) return { moved: 0, undoToken: null };
   for (const id of result.recrop) ensureDefaultCardCropLater(userId, id);
   const ids = result.before.map((r) => r.id);
-  followFiles(userId, ids, result.heads);
+  const following = followFiles(userId, ids, result.heads);
   return {
     moved: ids.length,
-    undoToken: remember({ userId, before: result.before, covers: result.covers, heads: result.heads }),
+    undoToken: remember({ userId, before: result.before, covers: result.covers, heads: result.heads, following }),
   };
 }
 
@@ -274,10 +277,11 @@ export async function undoModeMove(userId: string, token: string): Promise<numbe
     return recrop.filter((id) => !restored.has(id));
   });
   for (const id of recrop) ensureDefaultCardCropLater(userId, id);
-  followFiles(
+  void followFiles(
     userId,
     step.before.map((r) => r.id),
     step.heads,
+    step.following,
   );
   return step.before.length;
 }

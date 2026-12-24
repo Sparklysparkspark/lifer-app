@@ -740,9 +740,15 @@ export async function refileCapture(userId: string, captureId: string): Promise<
       const sub = rule.folder && rule.volumeIds.includes(row.volume_id) ? rule.folder : VOLUME_ORIGINALS_SUBDIR;
       if (path.resolve(at.mountPath!, sub) !== path.resolve(at.root)) continue;
     }
-    await queueTransfers(pool, userId, row.id, [
-      { action: "move", volumeId: row.volume_id, folder: row.volume_id ? null : at.root, kind },
-    ]);
+    const folder = row.volume_id ? null : at.root;
+    // Replaces a row already queued for the same place, which a pass may be moving by the photo's
+    // earlier mode right now; the new row then files it again by the mode it has now.
+    await pool.query(
+      `DELETE FROM filing_queue WHERE original_id = $1 AND action = 'move'
+          AND COALESCE(volume_id::text, folder) = COALESCE($2::text, $3)`,
+      [row.id, row.volume_id, folder],
+    );
+    await queueTransfers(pool, userId, row.id, [{ action: "move", volumeId: row.volume_id, folder, kind }]);
     queued++;
   }
   return queued;
