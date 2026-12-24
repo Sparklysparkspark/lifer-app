@@ -185,6 +185,12 @@ describe("PhotoMenu for a photo with no species", () => {
     expect(shown).not.toContain("Send to iNaturalist");
   });
 
+  it("still offers the featured item where the page's own species is implied", () => {
+    // A species page leaves speciesId out: every photo there is that species.
+    renderMenu({ photo: { ...photo, speciesId: undefined }, onToggleFeatured: () => {} });
+    expect(items()).toContain("Set as featured photo");
+  });
+
   it("still offers Send to iNaturalist when the species just isn't known here", () => {
     renderMenu({ photo: { ...photo, speciesId: undefined } });
     expect(items()).toContain("Send to iNaturalist");
