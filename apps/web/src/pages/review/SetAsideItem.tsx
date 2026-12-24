@@ -32,6 +32,7 @@ export default function SetAsideItem({
   onNotSure,
   onIgnore,
   onIgnoreFolder,
+  onAddGeneral,
   position,
   total,
 }: {
@@ -46,6 +47,8 @@ export default function SetAsideItem({
   onIgnore: () => void;
   /** Ignores the photo's whole folder and its subfolders. */
   onIgnoreFolder: () => void;
+  /** Only with General on. */
+  onAddGeneral?: () => void;
   position: number;
   total: number;
 }) {
@@ -127,6 +130,11 @@ export default function SetAsideItem({
           <Button variant="ghost" onClick={onNotSure}>
             {t("review.notSure")}
           </Button>
+          {onAddGeneral && (
+            <Button variant="ghost" onClick={onAddGeneral}>
+              {t("settings.reimport.leftOut.addGeneral")}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onIgnore}>
             {count > 1 ? t("settings.reimport.setAside.ignoreAll", { count }) : t("settings.reimport.review.ignore")}
           </Button>

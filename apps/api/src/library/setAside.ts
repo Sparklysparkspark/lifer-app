@@ -423,7 +423,7 @@ async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ ad
   return { added };
 }
 
-/** "Add as General photos" on photos left out as not wildlife: some by id, or a whole group. One
+/** "Add as General photos": set-aside photos by id (Review's too), or a whole left-out group. One
  *  background job, resumed after a restart; undone, as one batch, by undoImportAnyway. */
 export async function addAsGeneral(
   userId: string,
@@ -443,14 +443,23 @@ export async function addAsGeneral(
     const res = await client.query(
       `WITH picked AS (
          SELECT f.* FROM set_aside_files f
-          WHERE ${STILL_SET_ASIDE} AND f.status IN ('not_wildlife', 'maybe_wildlife')
+          WHERE ${STILL_SET_ASIDE} AND f.status = ANY($5)
             AND ($2::uuid[] IS NULL OR f.id = ANY($2)) AND ($3::text[] IS NULL OR f.status = ANY($3))
           FOR UPDATE OF f),
        kept AS (
          INSERT INTO set_aside_import_batch_files (batch_id, set_aside_id, snapshot)
          SELECT $4, id, to_jsonb(picked) FROM picked)
-       UPDATE set_aside_files f SET import_batch_id = $4 FROM picked WHERE f.id = picked.id`,
-      [userId, ids, kind ? STATUSES[kind] : null, batchId],
+       -- A Review photo the person called General is no longer retried as wildlife; Undo restores its status.
+       UPDATE set_aside_files f SET import_batch_id = $4,
+              status = CASE WHEN f.status IN ('ambiguous', 'unrecognized') THEN 'not_wildlife' ELSE f.status END
+         FROM picked WHERE f.id = picked.id`,
+      [
+        userId,
+        ids,
+        kind ? STATUSES[kind] : null,
+        batchId,
+        ids ? STATUSES.ignored : [...STATUSES.notWildlife, ...STATUSES.maybeWildlife],
+      ],
     );
     const queued = res.rowCount ?? 0;
     if (queued === 0) await client.query(`DELETE FROM set_aside_import_batches WHERE id = $1`, [batchId]);

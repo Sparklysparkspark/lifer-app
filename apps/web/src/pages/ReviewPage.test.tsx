@@ -49,6 +49,8 @@ vi.mock("../components/importReview/ImportCompareView", () => ({
     </button>
   ),
 }));
+let modes = ["wildlife"];
+vi.mock("../hooks/useModes", () => ({ useModes: () => modes }));
 const openViewer = vi.fn();
 vi.mock("../components/Lightbox", () => ({ useLightbox: () => ({ open: openViewer, node: null }) }));
 
@@ -95,6 +97,7 @@ let encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  modes = ["wildlife"];
   filesReply = noFiles;
   foldersReply = { folders: [], ignored: [] };
   encounters = [encounter("a", "Osprey"), encounter("b", "Merlin")];
@@ -189,6 +192,26 @@ describe("ReviewPage", () => {
     await act(async () => void vi.advanceTimersByTime(8000));
     expect(post).toHaveBeenCalledWith("/library/set-aside/import", { ids: ["f1"], speciesId: "sp-eur" });
     expect(post).toHaveBeenCalledWith("/library/ignore", { contentHash: "hash-f2" });
+  });
+
+  it("adds a set-aside photo as General with General on, moving on to the next", async () => {
+    encounters = [];
+    filesReply = {
+      total: 2,
+      files: [setAside("f1", "/a/one.jpg"), setAside("f2", "/b/two.jpg")],
+      leftOut: noFiles.leftOut,
+    };
+    const { unmount } = renderPage();
+    await screen.findByRole("heading", { name: "one.jpg" });
+    expect(screen.queryByRole("button", { name: "Add as General photos" })).toBeNull();
+    unmount();
+
+    modes = ["wildlife", "general"];
+    post.mockResolvedValue({ queued: 1, batchId: "g1" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Add as General photos" }));
+    expect(screen.getByRole("heading", { name: "two.jpg" })).toBeTruthy();
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/add-as-general", { ids: ["f1"] }));
   });
 
   it("lists ignored photos only when there are some, and Stop ignoring brings them back", async () => {

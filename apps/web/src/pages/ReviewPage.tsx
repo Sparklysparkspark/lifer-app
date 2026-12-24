@@ -30,6 +30,7 @@ import {
   optionsOf,
   previewUrl,
   sameGroup,
+  useAddAsGeneral,
   useIgnoreFolders,
   type SetAsideFile,
   type SetAsideOption,
@@ -72,7 +73,8 @@ export default function ReviewPage() {
   const toast = useToast();
   const name = useSpeciesName();
   // Species suggestions and set-aside photos are Wildlife; folders and ignored photos stay.
-  const wildlife = useModes().includes("wildlife");
+  const modes = useModes();
+  const wildlife = modes.includes("wildlife");
   const [wildQueue, setQueue] = useState<Queue | null>(null);
   const queue = wildlife ? wildQueue : NO_SIGHTINGS;
   const [files, setFiles] = useState<SetAsideList | null>(null);
@@ -424,6 +426,18 @@ export default function ReviewPage() {
     [decide, markFiles, failedFiles, t],
   );
 
+  const { add: addAsGeneral } = useAddAsGeneral(
+    useCallback(() => void flushPending().then(loadFiles), [flushPending, loadFiles]),
+  );
+  // shortcut: a group adds only its loaded photos; send `like` once the server takes it for General.
+  const addGeneral = useCallback(
+    (some: SetAsideFile[]) => {
+      markFiles(some)(true);
+      void addAsGeneral({ ids: some.map((f) => f.id) });
+    },
+    [markFiles, addAsGeneral],
+  );
+
   // The loaded sightings are done but more wait on the server: send what's pending, then fetch them.
   const more = !!queue && queue.encounterCount > queue.encounters.length;
   useEffect(() => {
@@ -717,6 +731,7 @@ export default function ReviewPage() {
             onNotSure={notSure}
             onIgnore={() => ignoreFiles(actOn, like)}
             onIgnoreFolder={() => void ignoreFolders([folderOf(currentFile.path)])}
+            onAddGeneral={modes.includes("general") ? () => addGeneral(actOn) : undefined}
             position={waitingFiles.indexOf(currentFile) + 1}
             total={filesLeft}
           />

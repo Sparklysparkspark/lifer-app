@@ -348,4 +348,27 @@ describe.skipIf(!url)("imports land in the right mode", () => {
       await new Promise((r) => setTimeout(r, 50));
     expect((await capturesIn("Earlier")).map((c) => c.domain)).toEqual(["general", "general", "general"]);
   }, 60_000);
+
+  it("adds a photo waiting in Review as General by id, and Undo puts it back in Review", async () => {
+    await setModes(["wildlife", "general"]);
+    await photo("Unsure", "owl.jpg", 250);
+    await walk("Unsure");
+    const [row] = (
+      await db.query<{ id: string; status: string }>(`SELECT id, status FROM set_aside_files WHERE path LIKE $1`, [
+        `${path.join(dataDir, "Unsure")}/%`,
+      ])
+    ).rows;
+    expect(row.status).toBe("unrecognized");
+
+    const { queued, batchId } = (await call("POST", "/api/library/set-aside/add-as-general", { ids: [row.id] })).json();
+    expect(queued).toBe(1);
+    while ((await call("GET", "/api/library/set-aside/add-as-general/status")).json().running)
+      await new Promise((r) => setTimeout(r, 50));
+    expect((await capturesIn("Unsure")).map((c) => [c.name, c.domain, c.species_id])).toEqual([
+      ["owl.jpg", "general", null],
+    ]);
+
+    await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`);
+    expect(await setAsideIn("Unsure")).toEqual([{ name: "owl.jpg", status: "unrecognized" }]);
+  });
 });
