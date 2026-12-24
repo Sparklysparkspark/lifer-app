@@ -2,7 +2,7 @@
 // type the web app's calls; fields not listed still pass through.
 import { Type } from "typebox";
 import { LoadProgress, Nullable, Open, Uuid, jobStatusFields } from "../lib/schema.js";
-import { FILING_KINDS } from "@lifer/shared";
+import { FILING_KINDS, MODES } from "@lifer/shared";
 import { SpeciesNameDisplay } from "./speciesNameDisplay.js";
 
 /** Folder levels, outermost first (packages/shared/src/folderLayout.ts LayoutLevel). */
@@ -126,6 +126,7 @@ export const Settings = Open({
   libraryRoots: Type.Array(Open({ label: Type.String(), path: Type.String() }), {
     description: "Admin-declared extra library folders; always empty on desktop",
   }),
+  modes: Type.Array(Type.Enum([...MODES]), { description: "The modes this account has on" }),
 });
 
 /** A background job's status whose `result` isn't described. */

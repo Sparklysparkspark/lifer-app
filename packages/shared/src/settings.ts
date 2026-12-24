@@ -1,6 +1,7 @@
 import type { FilingRules } from "./folderLayout.js";
 import type { LibraryRoot } from "./storageVolume.js";
 import type { LoadProgress } from "./job.js";
+import type { Mode } from "./modes.js";
 
 // GET /settings: the signed-in account's preferences plus a few per-install facts. The web app
 // checks the route's generated response type against this one, so the two can't drift apart.
@@ -37,4 +38,6 @@ export interface SettingsResponse {
   catalogProgress?: LoadProgress | null;
   // Admin-declared extra library folders; always [] on desktop.
   libraryRoots: LibraryRoot[];
+  // The modes this account has on.
+  modes: Mode[];
 }

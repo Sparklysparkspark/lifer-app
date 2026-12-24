@@ -39,6 +39,7 @@ import {
 } from "./responses.js";
 import { FILING_KINDS, isLayoutLevel, type FilingKind, type FilingRules as Rules } from "@lifer/shared";
 import { getUserFileSettings, parseFilingRule } from "../lib/userFileSettings.js";
+import { userModes } from "../lib/modes.js";
 import { folderLayoutExample } from "../uploads/managedFolders.js";
 import { detectFiling } from "../uploads/filingDetect.js";
 import { SpeciesNameDisplay, getSpeciesNameDisplay, setSpeciesNameDisplay } from "./speciesNameDisplay.js";
@@ -156,6 +157,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       catalogLoading: catalogFirstBootState(),
       catalogProgress: catalogLoadProgress(),
       libraryRoots: SINGLE_USER_MODE ? [] : LIBRARY_ROOTS,
+      modes: await userModes(request.user!.id),
     };
   });
 

@@ -59,6 +59,7 @@ const settings: SettingsResponse = {
   deploymentMode: "server",
   catalogLoading: null,
   libraryRoots: [],
+  modes: ["wildlife"],
 };
 
 // Answers GET /settings; anything else never resolves, so sections that need more stay quiet.

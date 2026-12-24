@@ -289,6 +289,34 @@ describe.skipIf(!url)("settings routes", () => {
     expect((await userRow()).locale).toBeNull();
   });
 
+  it("answers an existing account with Wildlife as its only mode, beside the other settings", async () => {
+    const res = await call("GET", "/api/settings");
+    expect(res.statusCode).toBe(200);
+    expect(Object.keys(res.json()).sort()).toEqual(
+      [
+        "abaCodesAvailable",
+        "anyTaxaSearchEnabled",
+        "catalogLoading",
+        "catalogProgress",
+        "dataDir",
+        "deploymentMode",
+        "fetchWithheldPhotos",
+        "filingRules",
+        "hideObscureSpecies",
+        "libraryRoots",
+        "locale",
+        "modes",
+        "speciesNameDisplay",
+        "speciesNamingStyles",
+        "speciesSuggestEnabled",
+        "technicalDiving",
+        "tipsEnabled",
+        "tipsSeen",
+      ].sort(),
+    );
+    expect(res.json().modes).toEqual(["wildlife"]);
+  });
+
   it.each([
     ["a malformed tag", { locale: "english please" }],
     ["a missing value", {}],

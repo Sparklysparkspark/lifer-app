@@ -30726,7 +30726,8 @@
                     "dataDir",
                     "deploymentMode",
                     "catalogLoading",
-                    "libraryRoots"
+                    "libraryRoots",
+                    "modes"
                   ],
                   "properties": {
                     "filingRules": {
@@ -32028,6 +32029,11 @@
                         "additionalProperties": true
                       },
                       "description": "Admin-declared extra library folders; always empty on desktop"
+                    },
+                    "modes": {
+                      "type": "array",
+                      "items": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                      "description": "The modes this account has on"
                     }
                   },
                   "additionalProperties": true

@@ -34612,6 +34612,8 @@ export interface paths {
               } & {
                 [key: string]: unknown;
               })[];
+              /** @description The modes this account has on */
+              modes: ("wildlife" | "vehicles" | "general" | "sports")[];
             } & {
               [key: string]: unknown;
             };
