@@ -35,6 +35,7 @@ const DRIVE = "eeeeeeee-0000-4000-8000-00000000100d";
 const TOKEN = "lifer_test_general_uploads_1001";
 const WILD_TOKEN = "lifer_test_general_uploads_1002";
 const GENERAL_TOKEN = "lifer_test_general_uploads_1003";
+const SYNC_KEY = "lifer_test_general_uploads_sync_1002";
 
 type Tags = Record<string, string>;
 const press = (taken: string, serial: string): Tags => ({
@@ -72,6 +73,7 @@ describe.skipIf(!url)("uploads take a mode", () => {
     bytes: Buffer,
     type: string,
     token = TOKEN,
+    apiKey?: string,
   ) {
     const body = new FormData();
     for (const [k, v] of Object.entries(fields)) body.append(k, v);
@@ -81,8 +83,8 @@ describe.skipIf(!url)("uploads take a mode", () => {
       method: "POST",
       url: `/api${route}`,
       payload: Buffer.from(await res.arrayBuffer()),
-      headers: { "content-type": res.headers.get("content-type")! },
-      cookies: { [cookieName]: token },
+      headers: { "content-type": res.headers.get("content-type")!, ...(apiKey && { "x-api-key": apiKey }) },
+      cookies: apiKey ? {} : { [cookieName]: token },
     });
   }
 
@@ -119,6 +121,7 @@ describe.skipIf(!url)("uploads take a mode", () => {
       await db.query(`DELETE FROM originals WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM sessions WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM api_keys WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM users WHERE id = $1`, [u]);
     }
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
@@ -153,6 +156,11 @@ describe.skipIf(!url)("uploads take a mode", () => {
       `INSERT INTO sessions (id, user_id, expires_at)
        VALUES ($1, $2, now() + interval '1 day'), ($3, $4, now() + interval '1 day'), ($5, $6, now() + interval '1 day')`,
       [hashToken(TOKEN), USER, hashToken(WILD_TOKEN), WILD_ONLY, hashToken(GENERAL_TOKEN), GENERAL_ONLY],
+    );
+    const { hashApiKey } = await import("../auth/apiKeys.js");
+    await db.query(
+      `INSERT INTO api_keys (user_id, name, key_hash, permissions) VALUES ($1, 'desktop', $2, '{sync,photos.read,photos.write}')`,
+      [WILD_ONLY, hashApiKey(SYNC_KEY)],
     );
     const { forgetModes } = await import("../lib/modes.js");
     forgetModes();
@@ -209,6 +217,26 @@ describe.skipIf(!url)("uploads take a mode", () => {
       "video/mp4",
     );
     expect(video.statusCode).toBe(400);
+  });
+
+  it("takes a linked desktop's upload in a mode that's off and keeps it out of sight", async () => {
+    const bytes = await file("sync-off/IMG_0002.jpg", press("2026:05:02 10:00:00", "2"));
+    const res = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0002.jpg",
+      bytes,
+      "image/jpeg",
+      "",
+      SYNC_KEY,
+    );
+    expect(res.statusCode).toBe(201);
+    const id = res.json().captureId as string;
+    expect(await captureOf(id)).toMatchObject({ domain: "general", species_id: null });
+    const { capturesFor, userModes } = await import("../lib/modes.js");
+    const seen = await db.query(`SELECT 1 FROM ${capturesFor(await userModes(WILD_ONLY))} c WHERE c.id = $1`, [id]);
+    expect(seen.rowCount).toBe(0);
   });
 
   it("pairs a General JPEG and its RAW and files both by General's rules", async () => {

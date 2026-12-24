@@ -191,7 +191,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           }
         }
 
-        const subject = await uploadSubject(request.user!.id, fields);
+        const subject = await uploadSubject(request, fields);
         if ("error" in subject) return reply.code(400).send({ error: subject.error });
         const { domain, speciesId } = subject;
         const regionId = fields.regionId || null;

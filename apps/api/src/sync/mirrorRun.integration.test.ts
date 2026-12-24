@@ -169,7 +169,7 @@ describe.skipIf(!url)("mirror pull", () => {
     const copies = await db.query(`SELECT 1 FROM captures_all WHERE fingerprint = 'mirror-run-leaving'`);
     expect(copies.rowCount).toBe(2);
     const cursor = await db.query(`SELECT value FROM install_settings WHERE key = 'mirror_cursor'`);
-    expect(cursor.rows[0].value.protocol).toBe(3);
+    expect(cursor.rows[0].value.protocol).toBe(4);
   });
 
   it("stops repeating the catch-up for a photo the server never has a file for", async () => {
@@ -181,8 +181,8 @@ describe.skipIf(!url)("mirror pull", () => {
     );
     const earned = async () =>
       (await db.query(`SELECT value FROM install_settings WHERE key = 'mirror_cursor'`)).rows[0].value.protocol;
-    for (let i = 0; i < 6 && (await earned()) !== 3; i++) await pull();
-    expect(await earned()).toBe(3);
+    for (let i = 0; i < 6 && (await earned()) !== 4; i++) await pull();
+    expect(await earned()).toBe(4);
     const before = catchUps;
     await pull();
     expect(catchUps).toBe(before);

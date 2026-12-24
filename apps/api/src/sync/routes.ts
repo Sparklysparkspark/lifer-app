@@ -26,6 +26,7 @@ import {
   UserSpeciesListSchema,
   UserSpeciesSchema,
 } from "./changes.js";
+import { readModes, SyncModesSchema, takeModes } from "./modes.js";
 import {
   adoptServer,
   DERIVATIVE_KEY,
@@ -42,7 +43,7 @@ import {
   PushReplySchema,
 } from "./pushServer.js";
 import { coverClipsLater } from "../collection/coverClip.js";
-import { pushJob, startPush, waitingCounts } from "./push.js";
+import { heldForModes, pushJob, startPush, waitingCounts } from "./push.js";
 import {
   AlbumPageSchema,
   applyPushedLibrary,
@@ -79,6 +80,9 @@ const SyncStatus = Open({
     photos: Type.Integer({ description: "Photos, species marks and deletions of them" }),
     albums: Type.Integer({ description: "Albums with their photos, and deletions" }),
     trips: Type.Integer({ description: "Trips and deletions" }),
+  }),
+  heldForModes: Type.Integer({
+    description: "Photos outside Wildlife the last push held back: the server must be updated to take them",
   }),
   derivative: Derivative,
   packs: AnyJobStatus,
@@ -178,6 +182,18 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       return { items: await listUserSpecies(pool, request.user!.id) };
     },
+  );
+
+  // The account's modes: newest choice wins, so a device that never chose can't reset them.
+  app.get(
+    "/sync/modes",
+    { preValidation: requireScope("sync", ["companion"]), schema: { response: replies(SyncModesSchema) } },
+    async (request) => readModes(pool, request.user!.id),
+  );
+  app.put(
+    "/sync/modes",
+    { preValidation: requireScope("sync"), schema: { body: SyncModesSchema, response: replies(SyncModesSchema) } },
+    async (request) => takeModes(pool, request.user!.id, request.body),
   );
 
   // Albums, trips and their membership, one feed each: same cursor rule as /sync/changes, with the
@@ -326,6 +342,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       unpushed: waiting.photos + waiting.albums + waiting.trips,
       serverChanged: (await pendingServer(pool)) !== null,
       signInNeeded: signInNeeded(link),
+      heldForModes,
       derivative: ((await getInstallSetting<string>(pool, DERIVATIVE_KEY)) as MirrorDerivative | null) ?? "thumb",
       packs: packSyncJob.status,
       mirror: mirrorJob.status,

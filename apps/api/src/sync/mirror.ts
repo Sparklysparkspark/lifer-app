@@ -20,6 +20,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { getOrCreateLocalUser } from "../auth/session.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { SYNC_PROTOCOL } from "../lib/health.js";
+import { appBuild } from "../lib/appBuild.js";
 import { createJob, type JobContext } from "../lib/job.js";
 import { derivativeFiles, removeFiles } from "../uploads/common.js";
 import { parseRemoteJson } from "../offlinePacks/schemas.js";
@@ -36,6 +37,7 @@ import {
   type ChangeCursor,
   type UserSpeciesRow,
 } from "./changes.js";
+import { MODES_PROTOCOL, readModes, SyncModesSchema, takeModes } from "./modes.js";
 import { forgetLibraryCursors, forgetLibraryPushes, pullLibraryMembers, pullLibraryRows } from "./libraryMirror.js";
 import { assertStillLinked, linkedServer, serverFetch, serverRefused, type LinkedServer } from "./serverLink.js";
 
@@ -427,6 +429,18 @@ function saveCursor(position: ChangeCursor, instanceId: string, protocol: number
   return setInstallSetting(pool, CURSOR_KEY, { ...position, instanceId, protocol } satisfies StoredCursor);
 }
 
+/** Keeps the newer choice of modes on both sides: the server takes ours if newer, and answers
+ *  the winner, which this side takes if newer. Lifer never sends or takes modes. */
+export async function syncModes(server: LinkedServer, userId: string): Promise<void> {
+  if (appBuild() === "lifer" || (server.syncProtocol ?? 2) < MODES_PROTOCOL) return;
+  const res = await serverFetch(server, "/sync/modes", {
+    method: "PUT",
+    body: JSON.stringify(await readModes(pool, userId)),
+  });
+  if (!res.ok) throw serverRefused(res, "modes");
+  await takeModes(pool, userId, parseRemoteJson(SyncModesSchema, await res.json(), "server's modes"));
+}
+
 export const mirrorJob = createJob<MirrorResult>("mirror-pull");
 
 function fetcherFor(server: LinkedServer): FetchDerivative {
@@ -446,6 +460,7 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
   const userId = (await getOrCreateLocalUser()).id;
   const derivative = ((await getInstallSetting<string>(pool, DERIVATIVE_KEY)) as MirrorDerivative | null) ?? "thumb";
   await adoptServer(userId, server.instanceId);
+  await syncModes(server, userId);
   const cursor = await getInstallSetting<StoredCursor>(pool, CURSOR_KEY);
   const position: ChangeCursor = cursor ?? FIRST_CURSOR;
   const totals: MirrorResult = { applied: 0, removed: 0, kept: 0, skippedSpecies: 0, userSpecies: 0, library: 0 };

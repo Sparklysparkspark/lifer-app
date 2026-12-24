@@ -28,6 +28,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/sync/albums",
   "/api/sync/link/proof",
   "/api/sync/link/user",
+  "/api/sync/modes",
   "/api/sync/changes",
   "/api/sync/preferences",
   "/api/sync/region-tree",

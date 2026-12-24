@@ -262,17 +262,20 @@ async function undoPreparedFiles(files: Pick<PreparedFiles, "written" | "moved">
 }
 
 /** The photo's mode (the `domain` field) and species. Left out, a photo sent with a species is
- *  Wildlife and one without goes by importModeFor, so a General-only account needs neither. */
+ *  Wildlife and one without goes by importModeFor, so a General-only account needs neither. A
+ *  linked desktop's push may send a mode that's off: stored there, out of sight, so it never fails. */
 export async function uploadSubject(
-  userId: string,
+  request: FastifyRequest,
   fields: Record<string, string>,
 ): Promise<{ domain: Mode; speciesId: string | null } | { error: string }> {
+  const userId = request.user!.id;
   const sent = fields.domain || null;
   if (sent && !MODES.includes(sent as Mode)) return { error: `domain must be one of ${MODES.join(", ")}` };
   const domain =
     (sent as Mode | null) ?? (fields.speciesId ? "wildlife" : await importModeFor(userId, { status: "unsure" }));
   if (!domain) return { error: "speciesId field is required" };
-  if (!(await userModes(userId)).includes(domain)) return { error: "That mode is off for this account" };
+  if (!(await userModes(userId)).includes(domain) && !request.apiKeyScopes?.includes("sync"))
+    return { error: "That mode is off for this account" };
   if (domain !== "wildlife")
     return fields.speciesId ? { error: "speciesId is only for Wildlife photos" } : { domain, speciesId: null };
   if (!fields.speciesId) return { error: "speciesId field is required" };
@@ -298,7 +301,7 @@ export async function importPhoto(
     return result(400, { error: "mode must be store or link" });
   }
   const mode: UploadMode = fields.mode === "link" ? "link" : "store";
-  const subject = await uploadSubject(userId, fields);
+  const subject = await uploadSubject(request, fields);
   if ("error" in subject) return result(400, { error: subject.error });
   const { domain, speciesId } = subject;
   const regionId = fields.regionId || null;

@@ -25,7 +25,6 @@ import { parseRemoteJson } from "../offlinePacks/schemas.js";
 import {
   CAPTURE_COLUMNS,
   captureFromRow,
-  DOMAIN_PROTOCOL,
   asSyncApply,
   isoStamp,
   upsertUserSpecies,
@@ -33,7 +32,8 @@ import {
   userSpeciesFromRow,
   type PushedUserSpecies,
 } from "./changes.js";
-import { adoptServer, applyChanges, dropCaptures } from "./mirror.js";
+import { MODES_PROTOCOL } from "./modes.js";
+import { adoptServer, applyChanges, dropCaptures, syncModes } from "./mirror.js";
 import {
   pushLibraryDeletions,
   pushLibraryMembers,
@@ -87,7 +87,7 @@ const DUE = `((c.origin = 'local' AND c.pushed_at IS NULL) OR c.updated_at > c.p
   AND NOT (c.pushed_at IS NULL AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('jpeg', 'raw'))
            AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('video', 'audio')))`;
 
-/** Photos outside Wildlife wait here, still due, for a server on protocol 3 or later. */
+/** Photos outside Wildlife wait here, still due, for a server that takes modes. */
 async function unpushedCaptures(userId: string, serverProtocol: number): Promise<LocalCapture[]> {
   const res = await pool.query(
     `SELECT c.id AS local_id, COALESCE(c.remote_id, c.id) AS id, c.origin, c.updated_at::text AS updated_at,
@@ -98,7 +98,7 @@ async function unpushedCaptures(userId: string, serverProtocol: number): Promise
      FROM captures_all c LEFT JOIN species s ON s.id = c.species_id LEFT JOIN photos p ON p.id = c.current_photo_id
      WHERE c.user_id = $1 AND ${DUE} AND (c.domain = 'wildlife' OR $2)
      ORDER BY c.updated_at, c.id`,
-    [userId, serverProtocol >= DOMAIN_PROTOCOL],
+    [userId, serverProtocol >= MODES_PROTOCOL],
   );
   return res.rows.map((r) => {
     const { photo: _photo, ...capture } = captureFromRow(r);
@@ -250,6 +250,9 @@ export async function unpushedCount(userId: string, db: Db = pool): Promise<numb
 
 export const pushJob = createJob<PushResult>("sync-push");
 
+/** Photos outside Wildlife the last push held back from a server too old to take modes. */
+export let heldForModes = 0;
+
 /** Records the server's answer for one capture. A conflict takes the server's copy here now:
  *  the mirror's cursor may already be past it. */
 async function settle(userId: string, o: PushOutcome, c: LocalCapture, totals: PushResult): Promise<void> {
@@ -276,6 +279,8 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
   if (!server) throw new Error("The linked server didn't answer");
   const userId = (await getOrCreateLocalUser()).id;
   await adoptServer(userId, server.instanceId);
+  // Before any photo, so the server has their modes on.
+  await syncModes(server, userId);
   const totals: PushResult = {
     pushed: 0,
     uploaded: 0,
@@ -310,6 +315,15 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
   totals.conflicts += rows.conflicts;
 
   const captures = await unpushedCaptures(userId, server.syncProtocol ?? 2);
+  heldForModes =
+    (server.syncProtocol ?? 2) >= MODES_PROTOCOL
+      ? 0
+      : (
+          await pool.query<{ n: number }>(
+            `SELECT count(*)::int AS n FROM captures_all c WHERE c.user_id = $1 AND ${DUE} AND c.domain <> 'wildlife'`,
+            [userId],
+          )
+        ).rows[0].n;
   ctx.update({ phase: "captures", total: captures.length, processed: 0 });
   for (let i = 0; i < captures.length; i += BATCH) {
     ctx.throwIfCancelled();
@@ -325,7 +339,7 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
         await settle(userId, o, c, totals);
         continue;
       }
-      // Only a photo outside Wildlife has no species; it goes to a protocol 3 server only (unpushedCaptures).
+      // Only a photo outside Wildlife has no species; it goes to a server that takes modes only (unpushedCaptures).
       const speciesId = c.scientificName ? speciesIds[c.scientificName]! : null;
       const serverId = await uploadCapture(server, c, speciesId, ctx.signal).catch((err) => {
         log.warn({ err, captureId: c.localId }, "[sync] push: upload failed");

@@ -26,6 +26,7 @@ describe.skipIf(!url)("push job", () => {
   const markBatches: number[] = [];
   /** The import forms the stand-in took, as raw multipart text. */
   const imports: string[] = [];
+  const urls: string[] = [];
   let userId = "";
   let syncProtocol: number | undefined;
 
@@ -37,6 +38,7 @@ describe.skipIf(!url)("push job", () => {
       let body = "";
       req.on("data", (chunk) => (body += chunk));
       req.on("end", () => {
+        urls.push(req.url ?? "");
         res.setHeader("content-type", "application/json");
         if (req.url === "/health")
           return res.end(JSON.stringify({ instanceId: "push-run-test", ...(syncProtocol && { syncProtocol }) }));
@@ -154,7 +156,7 @@ describe.skipIf(!url)("push job", () => {
     expect(due.rows[0].n).toBe(0);
   });
 
-  it("holds a photo outside Wildlife back from a server before protocol 3, still due and not failed", async () => {
+  it("holds a photo outside Wildlife back from a server before protocol 4, still due and not failed", async () => {
     const { pushJob } = await import("./push.js");
     expect(pushed).not.toContain(GENERAL);
     expect(pushJob.status.error).toMatch(/^1 photo couldn't/);
@@ -162,8 +164,8 @@ describe.skipIf(!url)("push job", () => {
     expect(row).toEqual({ due: true });
   });
 
-  it("sends the held-back photo once the server says protocol 3", async () => {
-    syncProtocol = 3;
+  it("sends the held-back photo once the server says protocol 4, and Lifer never syncs modes", async () => {
+    syncProtocol = 4;
     const { pushJob, startPush } = await import("./push.js");
     expect(startPush()).toBe(true);
     await vi.waitFor(() => expect(pushJob.status.running).toBe(false), { timeout: 20_000, interval: 50 });
@@ -177,5 +179,6 @@ describe.skipIf(!url)("push job", () => {
     expect(row).toEqual({ remote_id: GENERAL_ON_SERVER });
     // Its metadata follows under the server's id.
     expect(pushed).toContain(GENERAL_ON_SERVER);
+    expect(urls.filter((u) => u.startsWith("/api/sync/modes"))).toEqual([]);
   });
 });
