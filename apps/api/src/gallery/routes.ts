@@ -1209,11 +1209,12 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       const source = allVersions ? allVersionsSource(filters.modes) : galleryCapturesSource(filters);
       const localTier = galleryLocalTierColumn(filters, param) + (allVersions ? VERSION_COLUMNS : "");
       // A month jump is a keyset start: everything before the next month, then the undated, as the
-      // newest sort pages them. Months are the camera's clock's, as GET /gallery/months counts them.
+      // newest sort pages them. Months are the camera's clock's, as GET /gallery/months counts them;
+      // the plain taken_at bound (a day of slack covers every UTC offset) lets the index narrow it.
       const after = cursor
         ? galleryAfterCursorSql(sortKeys, cursor, param)
         : startAt
-          ? `AND (${takenAtLocal("c")} < ${param(nextMonthStart(startAt))}::timestamptz OR c.taken_at IS NULL)`
+          ? `AND ((c.taken_at < ${param(nextMonthStart(startAt))}::timestamptz + interval '1 day' AND ${takenAtLocal("c")} < $${params.length}::timestamptz) OR c.taken_at IS NULL)`
           : "";
       // Counted on the first page only.
       const countQuery = !cursor
