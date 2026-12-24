@@ -851,7 +851,12 @@ async function planLiferWrite(target: string, data: LiferTags, mode: "embedded" 
         : field === "title" && own === undefined && have !== "" && have !== fields.title.value
           ? await looksLikeLifersTitle(have)
           : false;
-    const plan = textFieldPlan(have, fields[field], overwrite ? have : own, fallback);
+    // A photo with no species (it left Wildlife) takes Lifer's own species text out with it.
+    const cleared =
+      data.species.length === 0 && fields[field].rule !== "off" && fields[field].value === "" && !!own && have === own;
+    const plan = cleared
+      ? { value: "", own: "", whole: false }
+      : textFieldPlan(have, fields[field], overwrite ? have : own, fallback);
     if (plan === "edited") {
       edited.push(field);
       editedValues.push({ field, current: have, wanted: fields[field].value });

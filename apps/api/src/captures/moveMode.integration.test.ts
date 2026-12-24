@@ -109,7 +109,13 @@ describe.skipIf(!url)("Move to another mode", () => {
   const keywordsIn = async (ref: string) => {
     const t = (await exiftool.read(ref)) as unknown as Record<string, unknown>;
     const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : v == null ? [] : [String(v)]);
-    return { flat: list(t.Subject).sort(), iptc: list(t.Keywords).sort(), tree: list(t.HierarchicalSubject).sort() };
+    return {
+      flat: list(t.Subject).sort(),
+      iptc: list(t.Keywords).sort(),
+      tree: list(t.HierarchicalSubject).sort(),
+      title: list(t.Title),
+      objectName: list(t.ObjectName),
+    };
   };
   const refOf = async (id: string) =>
     (await db.query<{ ref: string }>(`SELECT ref FROM originals WHERE id = $1`, [id])).rows[0].ref;
@@ -436,6 +442,10 @@ describe.skipIf(!url)("Move to another mode", () => {
     expect(moved.flat).toEqual(["Backyard", "Sunset"]);
     expect(moved.iptc).toEqual(["Backyard", "Sunset"]);
     expect(moved.tree).toEqual(["Lifer Tags|Backyard"]);
+    // The species title Lifer wrote leaves with the species.
+    expect(before.title).toEqual(["Moving Owl"]);
+    expect(moved.title).toEqual([]);
+    expect(moved.objectName).toEqual([]);
 
     await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken });
     await filesFollow(1);
