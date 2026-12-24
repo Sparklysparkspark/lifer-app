@@ -32054,7 +32054,8 @@
                     "deploymentMode",
                     "catalogLoading",
                     "libraryRoots",
-                    "modes"
+                    "modes",
+                    "modesChosen"
                   ],
                   "properties": {
                     "filingRules": {
@@ -33456,6 +33457,10 @@
                       "type": "array",
                       "items": { "enum": ["wildlife", "vehicles", "general", "sports"] },
                       "description": "The modes this account has on"
+                    },
+                    "modesChosen": {
+                      "type": "boolean",
+                      "description": "Whether the person has ever picked their modes"
                     },
                     "modeFilingRules": {
                       "type": "object",
@@ -42715,6 +42720,136 @@
                         }
                       },
                       "description": "Photos that kept a value someone edited in another app: what it says, and what Lifer would write"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/settings/modes": {
+      "put": {
+        "summary": "PUT /settings/modes",
+        "tags": ["settings"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["modes"],
+                "properties": {
+                  "modes": {
+                    "type": "array",
+                    "items": { "enum": ["wildlife", "general"] },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["modes"],
+                  "properties": { "modes": { "type": "array", "items": { "enum": ["wildlife", "general"] } } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/settings/modes/wildlife/status": {
+      "get": {
+        "summary": "GET /settings/modes/wildlife/status",
+        "tags": ["settings"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result",
+                    "catalogProgress"
+                  ],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": { "anyOf": [{}, { "type": "null" }] },
+                    "catalogProgress": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["processed", "total"],
+                          "properties": { "processed": { "type": "number" }, "total": { "type": "number" } },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
                     }
                   },
                   "additionalProperties": true
