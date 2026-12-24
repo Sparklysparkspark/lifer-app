@@ -3184,7 +3184,18 @@
       "species": "Species and import",
       "storage": "Storage",
       "metadata": "Metadata",
+      "modes": "Modes",
       "regions": "Species downloads"
+    },
+    "modes": {
+      "wildlife": "Birds and other animals, by species",
+      "general": "Everything else, by date and folder",
+      "footer": "Turning a mode off only hides it. Its photos stay in your library and come back when you turn it on again.",
+      "loading": "Loading the species list. You can keep working.",
+      "loadingCount": "Loading the species list: {done} of {total}. You can keep working.",
+      "off": "{mode} is off. Its photos are kept.",
+      "undo": "Undo",
+      "saveFailed": "Couldn't change your modes"
     },
     "help": "Help",
     "immich": {

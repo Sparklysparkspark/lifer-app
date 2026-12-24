@@ -1313,7 +1313,18 @@
     },
     "groups": {
       "general": "A tab in the Settings sidebar (also listed in the command palette). Keep tab names short.",
-      "offlineData": "Settings tab for the downloaded species catalog, downloaded regions and maps."
+      "offlineData": "Settings tab for the downloaded species catalog, downloaded regions and maps.",
+      "modes": "Settings tab where each kind of photography (Wildlife, General) is switched on or off."
+    },
+    "modes": {
+      "wildlife": "One line under the Wildlife switch in Settings > Modes.",
+      "general": "One line under the General switch in Settings > Modes.",
+      "footer": "Note under the mode switches: turning one off hides it, never deletes photos.",
+      "loading": "Progress line under Wildlife while its species list loads in the background.",
+      "loadingCount": "Same, with counts; {done} and {total} are numbers.",
+      "off": "Toast after turning a mode off; {mode} is its name (Wildlife or General).",
+      "undo": "Toast button that turns the mode back on.",
+      "saveFailed": "Error under the mode switches when saving fails."
     },
     "help": "Link at the bottom of the Settings sidebar to the online Settings documentation.",
     "integrations": {

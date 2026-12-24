@@ -21,9 +21,10 @@ export default function SettingsPage({ subpage }: { subpage?: "downloads" }) {
   const params = useParams<{ groupId?: string }>();
   const groupId = subpage ? "species" : params.groupId;
   const { settings, error: settingsError, refresh } = useSettings();
-  const wildlife = useModes().includes("wildlife");
+  const modes = useModes();
+  const wildlife = modes.includes("wildlife");
 
-  const visibleGroups = GROUPS.filter((g) => g.visible({ mode: deploymentMode, isTauri, wildlife }));
+  const visibleGroups = GROUPS.filter((g) => g.visible({ mode: deploymentMode, isTauri, wildlife, modes }));
   // A deep link to a mode-dependent group waits for the mode instead of bouncing to General.
   const awaitingMode =
     deploymentMode === null &&

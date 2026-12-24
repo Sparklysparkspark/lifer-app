@@ -224,7 +224,8 @@ export default function CommandPalette({
   const { settings } = useSettings();
   const anyTaxaSearchEnabled = settings?.anyTaxaSearchEnabled ?? false;
   // Species search, recent species, species downloads and other taxa are Wildlife features.
-  const wildlife = useModes().includes("wildlife");
+  const modes = useModes();
+  const wildlife = modes.includes("wildlife");
 
   const [query, setQuery] = useState("");
   const [regionDismissed, setRegionDismissed] = useState(false);
@@ -411,7 +412,7 @@ export default function CommandPalette({
       action: { type: "navigate", to: `/albums/${a.id}` },
     }));
     const settingsEntries: StaticEntry[] = SETTINGS_GROUPS.filter((g) =>
-      g.visible({ mode, isTauri: inTauri, wildlife }),
+      g.visible({ mode, isTauri: inTauri, wildlife, modes }),
     ).map((g) => ({
       id: `settings:${g.id}`,
       label: g.label,
@@ -468,6 +469,7 @@ export default function CommandPalette({
     anyTaxaSearchEnabled,
     onInatSearch,
     wildlife,
+    modes,
   ]);
 
   const flat = useMemo(() => flattenGroups(groups), [groups]);

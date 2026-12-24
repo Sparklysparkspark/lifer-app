@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
 import i18n from "../../i18n";
 import type { DeploymentMode } from "../../hooks/useDeploymentMode";
+import type { Mode } from "@lifer/shared";
+import { appBuild } from "../../lib/appBuild";
 import AccountSettings from "./AccountSettings";
 import GeneralSettings from "./GeneralSettings";
 import IntegrationsSettings from "./IntegrationsSettings";
 import LibrarySettings from "./LibrarySettings";
 import MetadataSettings from "./MetadataSettings";
+import ModesSettings from "./ModesSettings";
 import OfflineDataSettings from "./OfflineDataSettings";
 import ServerSettings from "./ServerSettings";
 import SpeciesImportSettings from "./SpeciesImportSettings";
@@ -17,7 +20,12 @@ import StorageSettings from "./StorageSettings";
 interface SettingsGroup {
   id: string;
   readonly label: string;
-  visible: (ctx: { mode: DeploymentMode | null; isTauri: boolean; wildlife: boolean }) => boolean;
+  visible: (ctx: {
+    mode: DeploymentMode | null;
+    isTauri: boolean;
+    wildlife: boolean;
+    modes: readonly Mode[];
+  }) => boolean;
   Component: () => ReactNode;
 }
 
@@ -37,6 +45,15 @@ export const GROUPS: SettingsGroup[] = [
     },
     visible: ({ mode }) => mode === "server",
     Component: AccountSettings,
+  },
+  {
+    id: "modes",
+    get label() {
+      return i18n.t("settings.groups.modes");
+    },
+    // Beaver always; a server only once an account has a non-Wildlife mode (the API 404s otherwise). Never in Lifer.
+    visible: ({ mode, modes }) => appBuild() === "beaver" || (mode === "server" && modes.some((m) => m !== "wildlife")),
+    Component: ModesSettings,
   },
   {
     id: "species",
