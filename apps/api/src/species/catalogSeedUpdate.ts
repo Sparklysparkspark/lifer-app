@@ -28,6 +28,7 @@ import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { log } from "@lifer/core/lib/log.js";
 import { normalizeIucnStatus, type LoadProgress } from "@lifer/shared";
 import { upgradeRegionLocalities } from "../places/gazetteer.js";
+import { installHasMode } from "../lib/modes.js";
 import { ensureSpeciesSearchNames } from "./search.js";
 import { ensureRegionRollup } from "../regions/rollup.js";
 import { COUNTRIES_SQL, descendantIdsSql } from "@lifer/core/regions/regionTree.js";
@@ -84,6 +85,8 @@ const MERGE_TABLES: Array<{ table: string; pkColumns: string[]; excludeFromUpdat
   // After regions, whose id remap it takes. The seed carries the whole town list.
   { table: "gazetteer_places", pkColumns: ["geoname_id"], excludeFromUpdate: [] },
 ];
+// Place data every mode needs (town search, place names); the rest of the seed is Wildlife's.
+const PLACES_TABLES = ["regions", "sea_zones", "gazetteer_places"];
 const PHOTOS_TABLE = "species_reference_photos";
 // Only present in seeds published before the gallery embeddings moved to their own asset.
 const LEGACY_GALLERY_TABLE = "species_reference_gallery_embeddings";
@@ -1331,13 +1334,15 @@ export function seedCatalogIfEmpty(pool: Pool): Promise<{ seeded: boolean; merge
   // Marked running before the first await so nothing asking in between sees "not loading".
   firstBootSeedState = "running";
   const run = (async () => {
-    const res = await pool.query(`SELECT 1 FROM species LIMIT 1`);
+    // Without Wildlife only the places load, so a filled regions table means done.
+    const wildlife = await installHasMode("wildlife");
+    const res = await pool.query(wildlife ? `SELECT 1 FROM species LIMIT 1` : `SELECT 1 FROM regions LIMIT 1`);
     if (res.rowCount) return { seeded: false };
     // Its schema changes can deadlock with a request reading the same tables during setup; the
     // seed is one transaction, so a deadlocked attempt rolls back whole and is tried again.
     for (let attempt = 1; ; attempt++) {
       try {
-        return await seedEmptyCatalog(pool);
+        return await seedEmptyCatalog(pool, wildlife);
       } catch (err) {
         if ((err as { code?: string }).code !== "40P01" || attempt === 3) throw err;
         log.warn(`[catalog] first-boot seed hit a deadlock, trying again (attempt ${attempt + 1})`);
@@ -1357,7 +1362,10 @@ export function seedCatalogIfEmpty(pool: Pool): Promise<{ seeded: boolean; merge
   return run;
 }
 
-async function seedEmptyCatalog(pool: Pool): Promise<{ seeded: boolean; merged?: Record<string, number> }> {
+async function seedEmptyCatalog(
+  pool: Pool,
+  wildlife: boolean,
+): Promise<{ seeded: boolean; merged?: Record<string, number> }> {
   const bundled = await verifiedBundledSeed();
   let seedPath: string;
   let version: number | null;
@@ -1373,7 +1381,14 @@ async function seedEmptyCatalog(pool: Pool): Promise<{ seeded: boolean; merged?:
     // Regions first, committed, so the country list works while the rest loads. Uses the image's
     // regions-only copy when present; the full pass re-merges regions harmlessly.
     await applyCatalogSeedFile(pool, bundled?.regionsPath ?? seedPath, null, noProgress, ["regions"]);
-    const merged = await applyCatalogSeedFile(pool, seedPath, version, noProgress);
+    // Places only records no version, so turning Wildlife on later loads the whole seed.
+    const merged = await applyCatalogSeedFile(
+      pool,
+      seedPath,
+      version,
+      noProgress,
+      wildlife ? undefined : PLACES_TABLES,
+    );
     return { seeded: true, merged };
   } finally {
     if (!bundled) rmSync(seedPath, { force: true });
