@@ -135,6 +135,10 @@ describe("renderFolderName", () => {
     expect(renderFolderName("{trip} {country}", trip)).toBe("Kenya");
     expect(renderFolderName("{month short} {year}", undated)).toBe("Undated");
     // Whole words only: "Mar" is not in "Marsa".
+    // A date never drops another date.
+    expect(renderFolderName("{year}-{month}-{day}", { day: "2026-03-03" })).toBe("2026-03-03");
+    expect(renderFolderName("{year}-{month}-{day}", { day: "2026-11-11" })).toBe("2026-11-11");
+    expect(renderFolderName("{month} {day}", { day: "2026-11-11" })).toBe("11 11");
     expect(renderFolderName("{trip} {month short}", { day, trip: { name: "Marsa", kind: "trip" } })).toBe("Marsa Mar");
   });
 
@@ -163,13 +167,27 @@ describe("renderFolderName", () => {
   });
 });
 
+describe("composed and decomposed names", () => {
+  const nfd = "Zu\u0308rich"; // "Zürich" as macOS file APIs can return it
+  it("writes NFC and treats both forms as the same words", () => {
+    expect(safeFolderName(nfd)).toBe("Z\u00fcrich");
+    expect(renderFolderName("{trip} {place}", { day, trip: { name: nfd, kind: "trip" }, place: "Z\u00fcrich" })).toBe(
+      "Z\u00fcrich",
+    );
+  });
+});
+
 describe("safeFolderName", () => {
   it("makes a name every system accepts", () => {
     expect(safeFolderName('a/b\\c:d*e?f"g<h>i|j')).toBe("a b c d e f g h i j");
     expect(safeFolderName("  ..Trip.. ")).toBe("Trip");
     expect(safeFolderName("tab\tnew\nline")).toBe("tab new line");
     expect(safeFolderName("CON")).toBe("CON_");
-    expect(safeFolderName("nul.txt")).toBe("nul.txt_");
+    expect(safeFolderName("nul.txt")).toBe("nul_.txt");
+    expect(safeFolderName("Aux. Party")).toBe("Aux_. Party");
+    expect(safeFolderName("NUL .txt")).toBe("NUL_ .txt");
+    expect(safeFolderName("CONIN$")).toBe("CONIN$_");
+    expect(safeFolderName("conout$.log")).toBe("conout$_.log");
     expect(safeFolderName("Console")).toBe("Console");
     expect(safeFolderName("..")).toBeNull();
     expect(safeFolderName(" . ")).toBeNull();
@@ -191,6 +209,9 @@ describe("name: levels", () => {
     expect(isLayoutLevel("name:{species}")).toBe(false);
     expect(isLayoutLevel("name:{year")).toBe(false);
     expect(isLayoutLevel("name:{}")).toBe(false);
+    expect(isLayoutLevel("name:{{year}} {year?}")).toBe(true);
+    expect(isLayoutLevel("name:{trip?}")).toBe(false);
+    expect(isLayoutLevel("name:{year}}")).toBe(false);
     expect(isLayoutLevel("name:{year}/{date}")).toBe(false);
     expect(isLayoutLevel("name:a\\b")).toBe(false);
     expect(isLayoutLevel("name:..")).toBe(false);
@@ -205,10 +226,12 @@ describe("patternOf", () => {
     for (const p of ["YYYY-MM-DD", "MMMM YYYY Pictures", "DD MMM", "YYYYMMDD", "YYYY_MM"]) {
       expect(renderFolderName(patternOf(`date:${p}`)!, { day })).toBe(formatDatePattern(p, day));
     }
-    expect(patternOf("dateLabel:YYYY-MM-DD")).toBe("{year}-{month}-{day} {trip or place}");
+    expect(patternOf("dateLabel:YYYY-MM-DD")).toBe("{year?}-{month?}-{day?} {trip or place}");
     expect(renderFolderName(patternOf("dateLabel:YYYY-MM-DD")!, trip)).toBe("2026-03-14 Kenya");
     expect(patternOf("fixed:Wildlife")).toBe("Wildlife");
-    expect(patternOf("month")).toBe("{year}-{month}");
+    expect(patternOf("month")).toBe("{year?}-{month?}");
+    expect(patternOf("fixed:Shots {2019}")).toBe("Shots {{2019}}");
+    expect(renderFolderName(patternOf("fixed:Shots {2019}")!, undated)).toBe("Shots {2019}");
     expect(patternOf("species")).toBeNull();
   });
 });

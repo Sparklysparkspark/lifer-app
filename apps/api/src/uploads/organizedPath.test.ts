@@ -1,5 +1,5 @@
 import path from "node:path";
-import { FOLDER_LAYOUT_PRESETS, type FolderLevel } from "@lifer/shared";
+import { FOLDER_LAYOUT_PRESETS, patternOf, renderFolderName, type FolderLevel } from "@lifer/shared";
 import { describe, expect, it } from "vitest";
 import { originalsFolder } from "./organizedPath.js";
 
@@ -201,5 +201,50 @@ describe("originalsFolder with the person's own folder naming", () => {
         subfolder: null,
       }),
     ).toBe(lib("Pandionidae", "Pandion"));
+  });
+});
+
+describe("patternOf", () => {
+  const levels = [
+    "year",
+    "month",
+    "date",
+    "country",
+    "province",
+    "place",
+    "fixed:Shots {2019}",
+    "date:YYYY-MM-DD",
+    "date:MMMM YYYY Pictures",
+    "date:DD MMM",
+    "dateLabel:YYYY-MM-DD",
+    "dateLabel:DD MMM",
+  ];
+  const photos = [
+    { tripName: "Kenya", country: "Kenya", province: "Rift Valley", locationLabel: "Naivasha" },
+    { tripName: null, locationLabel: "Naivasha" },
+    { tripName: null },
+  ];
+  const days = ["2026-03-03T08:00:00", "2026-11-11T08:00:00", null];
+
+  it("writes the same folder as today's levels, for dated and undated photos", () => {
+    for (const level of levels)
+      for (const photo of photos)
+        for (const wallClock of days) {
+          const expected = originalsFolder(base, {
+            ...osprey,
+            ...photo,
+            layout: [level],
+            takenAtWallClock: wallClock,
+            subfolder: null,
+          });
+          const name = renderFolderName(patternOf(level)!, {
+            day: wallClock?.slice(0, 10) ?? null,
+            trip: photo.tripName ? { name: photo.tripName, kind: "trip" } : null,
+            place: photo.locationLabel,
+            country: photo.country,
+            province: photo.province,
+          });
+          expect(path.join(base, name ?? ""), `${level} ${wallClock}`).toBe(expected);
+        }
   });
 });

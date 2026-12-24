@@ -45,13 +45,18 @@ export const PATTERN_TOKENS = [
 ] as const;
 export type PatternToken = (typeof PATTERN_TOKENS)[number];
 const KNOWN_TOKENS = new Set<string>(PATTERN_TOKENS);
+const DATE_SET = new Set<string>(DATE_TOKENS);
+// Values compared for repeats: a date never drops another date ("2026-03-03" keeps its "03"s).
+const FREE_TEXT = new Set(["trip", "event", "trip or place", "place", "country", "province"]);
 
-/** An undated photo's date tokens, so undated photos get one folder of their own. */
+/** An undated photo's date tokens, so undated photos get one folder of their own. A date token
+ *  ending in "?", such as "{year?}", is empty instead, as today's date levels are. */
 export const UNDATED = "Undated";
 
 function tokenValue(token: string, f: PhotoFacts): string | null {
-  if ((DATE_TOKENS as readonly string[]).includes(token)) {
-    if (!f.day) return UNDATED;
+  const date = token.replace(/\?$/, "");
+  if (DATE_SET.has(date)) {
+    if (!f.day) return date === token ? UNDATED : null;
     const [y, m, d] = f.day.split("-");
     const month = MONTH_NAMES[Number(m) - 1] ?? m;
     const byToken: Record<string, string> = {
@@ -62,7 +67,7 @@ function tokenValue(token: string, f: PhotoFacts): string | null {
       day: d,
       date: f.day,
     };
-    return byToken[token];
+    return byToken[date];
   }
   const trip = f.trip?.name.trim() ? f.trip : null;
   switch (token) {
@@ -85,13 +90,29 @@ function tokenValue(token: string, f: PhotoFacts): string | null {
   }
 }
 
-const TOKEN = /\{([^{}]*)\}/g;
+// "{{" and "}}" are literal braces; anything else in braces is a token.
+const TOKEN = /\{\{|\}\}|\{([^{}]*)\}/g;
+const isToken = (t: string) => KNOWN_TOKENS.has(t) || (t.endsWith("?") && DATE_SET.has(t.slice(0, -1)));
+
+/** `pattern` split into words and token names, alternating: even entries are words (escapes
+ *  resolved), odd ones token names. */
+function parse(pattern: string): string[] {
+  const parts = [""];
+  let last = 0;
+  for (const m of pattern.matchAll(TOKEN)) {
+    parts[parts.length - 1] += pattern.slice(last, m.index) + (m[1] === undefined ? m[0][0] : "");
+    if (m[1] !== undefined) parts.push(m[1], "");
+    last = m.index + m[0].length;
+  }
+  parts[parts.length - 1] += pattern.slice(last);
+  return parts;
+}
 
 /** A valid pattern: at most 120 characters, no path separators, only known tokens, and braces
- *  only around a token. */
+ *  only around a token or doubled. */
 export function isNamePattern(pattern: string): boolean {
   if (!pattern.trim() || pattern.length > 120 || /[/\\]|^\.\.?$/.test(pattern.trim())) return false;
-  for (const m of pattern.matchAll(TOKEN)) if (!KNOWN_TOKENS.has(m[1])) return false;
+  for (const m of pattern.matchAll(TOKEN)) if (m[1] !== undefined && !isToken(m[1])) return false;
   return !/[{}]/.test(pattern.replace(TOKEN, ""));
 }
 
@@ -108,14 +129,16 @@ const inside = (needle: string[], hay: string[]) =>
  *  empty. An empty token drops with the separator beside it, and a value already in the name
  *  isn't repeated ("{trip} {year}" for the trip "Canada 2007" is "Canada 2007"). */
 export function renderFolderName(pattern: string, facts: PhotoFacts): string | null {
-  const parts = pattern.split(TOKEN);
-  // split with a capture group: odd entries are token names, even ones the words between.
-  const values = parts.map((p, i) => (i % 2 ? (tokenValue(p, facts)?.trim() ?? "") : null));
-  const tokens = values.flatMap((v, i) => (v === null ? [] : [{ i, w: words(v) }]));
+  const parts = parse(pattern);
+  // NFC: macOS file APIs can hand back decomposed names, which would never match composed ones.
+  const values = parts.map((p, i) => (i % 2 ? (tokenValue(p, facts)?.normalize("NFC").trim() ?? "") : null));
+  const tokens = values.flatMap((v, i) =>
+    v === null ? [] : [{ i, w: words(v), free: FREE_TEXT.has(parts[i]) || v === UNDATED }],
+  );
   for (const a of tokens) {
     // Dropped when an earlier token says the same, or another says it and more.
     const repeated = tokens.some(
-      (b) => b !== a && values[b.i] && inside(a.w, b.w) && (b.w.length > a.w.length || b.i < a.i),
+      (b) => b !== a && (a.free || b.free) && values[b.i] && inside(a.w, b.w) && (b.w.length > a.w.length || b.i < a.i),
     );
     if (repeated) values[a.i] = "";
   }
@@ -135,7 +158,8 @@ export function renderFolderName(pattern: string, facts: PhotoFacts): string | n
   return safeFolderName(trimChars(out, SEPARATORS));
 }
 
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
+// Windows refuses a device name even with spaces or an extension after it ("nul.txt").
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\s*\..*)?$/i;
 const MAX_BYTES = 240;
 
 /** `name` as a folder name every system accepts: no characters Windows or macOS refuse (each
@@ -143,14 +167,17 @@ const MAX_BYTES = 240;
  *  Windows device name, and short enough for any filesystem. Null when nothing is left. */
 export function safeFolderName(name: string): string | null {
   // eslint-disable-next-line no-control-regex
-  let s = name.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ");
+  let s = name
+    .normalize("NFC")
+    .replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ");
   s = trimChars(s, ". ");
   const chars = Array.from(s).slice(0, 120);
   const encoder = new TextEncoder();
   while (chars.length && encoder.encode(chars.join("")).length > MAX_BYTES) chars.pop();
   s = trimChars(chars.join(""), ". ");
   if (!s) return null;
-  return RESERVED.test(s) ? `${s}_` : s;
+  return s.replace(RESERVED, (_, device: string, rest = "") => `${device}_${rest}`);
 }
 
 /** The levels a photo files under: the branch for its trip's kind, else the "other" branch,
@@ -161,17 +188,18 @@ export function levelsForPhoto(rule: FilingRule, facts: PhotoFacts): string[] {
   return branch?.levels ?? rule.layout;
 }
 
+// "?" date tokens: today's date levels make no folder, and no date, for an undated photo.
 const DATE_PART: Record<string, string> = {
-  YYYY: "{year}",
-  MMMM: "{month name}",
-  MMM: "{month short}",
-  MM: "{month}",
-  DD: "{day}",
+  YYYY: "{year?}",
+  MMMM: "{month name?}",
+  MMM: "{month short?}",
+  MM: "{month?}",
+  DD: "{day?}",
 };
 const PLAIN_LEVEL: Record<string, string> = {
-  year: "{year}",
-  month: "{year}-{month}",
-  date: "{date}",
+  year: "{year?}",
+  month: "{year?}-{month?}",
+  date: "{date?}",
   country: "{country}",
   province: "{province}",
   place: "{place}",
@@ -181,7 +209,7 @@ const PLAIN_LEVEL: Record<string, string> = {
  *  language can't write (taxon levels, "Wildlife <year>", the "Trips/<trip>" pair). */
 export function patternOf(level: string): string | null {
   if (level.startsWith("name:")) return level.slice(5);
-  if (level.startsWith("fixed:")) return level.slice(6);
+  if (level.startsWith("fixed:")) return level.slice(6).replace(/[{}]/g, "$&$&");
   const date = (p: string) => p.replace(/YYYY|MMMM|MMM|MM|DD/g, (t) => DATE_PART[t]);
   if (level.startsWith("date:")) return date(level.slice(5));
   if (level.startsWith("dateLabel:")) return `${date(level.slice(10))} {trip or place}`;
