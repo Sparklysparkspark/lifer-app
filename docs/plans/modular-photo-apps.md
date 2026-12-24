@@ -695,9 +695,13 @@ Sizes: **S** is days, **M** is one to three weeks, **L** is a month or more of f
 - The Library page (timeline and folders) and core Stats.
 - Left over from MOD-1, needing General's filing rules or copy: pairing a RAW with a species-less photo (uploads
   `rawMatching.ts`, `raw.ts`, `library/reimport.ts`), saving a frame from a General video (`videoFrame.ts`), the
-  gallery and album/trip photo grids moving to `library_captures` with their counts, a species-less photo in the
-  metadata template preview, and Review with Wildlife off (the set-aside folder list and the species-review empty
-  state wording).
+  gallery and album/trip photo grids moving to `library_captures` together with the album and trip counts, covers,
+  cover picks and excluded count (`albums/routes.ts`, `trips/routes.ts`, `lib/autoCovers.ts:58`, `trash.ts:312`)
+  and the album suggestions' pre-filters (`albums/suggestions.ts`), the version link candidates
+  (`captures/versions.ts:270`, `:327`) with `describeCandidates`, a photo API mark (`userdata/writeRoutes.ts:186`)
+  with `applyPhotoMarks`, a species-less photo in the metadata template preview, and Review with Wildlife off (the
+  set-aside folder list and the species-review empty state wording). Album membership, tags, trip membership, the
+  library records file, shares and portfolio already take every mode.
 
 **MOD-3: The master app build (M).**
 
