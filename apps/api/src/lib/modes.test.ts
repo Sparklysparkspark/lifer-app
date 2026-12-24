@@ -8,7 +8,7 @@ const query = vi.fn(async (sql: string) => {
 });
 vi.mock("@lifer/core/db.js", () => ({ pool: { query: (sql: string) => query(sql) } }));
 
-const { forgetModes, installHasMode, userModes } = await import("./modes.js");
+const { capturesFor, forgetModes, importModeFor, installHasMode, userModes, viewModes } = await import("./modes.js");
 
 describe("installHasMode", () => {
   beforeEach(() => {
@@ -50,5 +50,77 @@ describe("userModes", () => {
     expect(await userModes("a")).toEqual(["general", "sports"]);
     users = [];
     expect(await userModes("b")).toEqual(["wildlife"]);
+  });
+});
+
+describe("capturesFor", () => {
+  it("is exactly `captures` for Wildlife alone, so Lifer's SQL doesn't change", () => {
+    expect(capturesFor(["wildlife"])).toBe("captures");
+  });
+
+  it("filters library_captures by the modes, in one order whatever the order given", () => {
+    const both = "(SELECT * FROM library_captures WHERE domain IN ('wildlife', 'general'))";
+    expect(capturesFor(["wildlife", "general"])).toBe(both);
+    expect(capturesFor(["general", "wildlife", "general"])).toBe(both);
+    expect(capturesFor(["general"])).toBe("(SELECT * FROM library_captures WHERE domain IN ('general'))");
+  });
+
+  it("refuses an unknown mode and an empty list", () => {
+    expect(() => capturesFor(["general", "x'); DROP TABLE users; --" as never])).toThrow(/Unknown mode/);
+    expect(() => capturesFor([])).toThrow();
+  });
+});
+
+describe("viewModes", () => {
+  beforeEach(() => forgetModes());
+
+  it("is the account's modes", async () => {
+    users = [["wildlife", "general"]];
+    expect(await viewModes("a")).toEqual(["wildlife", "general"]);
+  });
+});
+
+describe("importModeFor", () => {
+  const outcomes = {
+    settled: { status: "settled" },
+    unsure: { status: "unsure" },
+    notWildlife: { status: "not-wildlife", sure: true },
+    noAnimal: { status: "not-wildlife", sure: false },
+  } as const;
+  const decide = async (modes: string[]) => {
+    const answers: Record<string, string | null> = {};
+    for (const [name, outcome] of Object.entries(outcomes)) {
+      forgetModes();
+      users = [modes];
+      answers[name] = await importModeFor("a", outcome);
+    }
+    return answers;
+  };
+
+  it("keeps today's path for a Wildlife-only account", async () => {
+    expect(await decide(["wildlife"])).toEqual({
+      settled: "wildlife",
+      unsure: null,
+      notWildlife: null,
+      noAnimal: null,
+    });
+  });
+
+  it("makes every photo General with General alone", async () => {
+    expect(await decide(["general"])).toEqual({
+      settled: "general",
+      unsure: "general",
+      notWildlife: "general",
+      noAnimal: "general",
+    });
+  });
+
+  it("makes only a sure not-wildlife photo General with both on", async () => {
+    expect(await decide(["wildlife", "general"])).toEqual({
+      settled: "wildlife",
+      unsure: null,
+      notWildlife: "general",
+      noAnimal: null,
+    });
   });
 });

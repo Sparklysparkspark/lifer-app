@@ -1,6 +1,6 @@
 // Which modes (packages/shared/src/modes.ts) are on, per account and for the install. Nothing
 // changes modes yet (users.modes, migration 241), so the answers are cached for the process.
-import { INSTALL_DEFAULT_MODES, type Mode } from "@lifer/shared";
+import { INSTALL_DEFAULT_MODES, MODES, type Mode } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 
 const byUser = new Map<string, Mode[]>();
@@ -33,4 +33,38 @@ export async function installHasMode(mode: Mode): Promise<boolean> {
 export function forgetModes(): void {
   byUser.clear();
   installModes = null;
+}
+
+/** The FROM source for anything the user looks at (lists, counts, covers, facets, folders).
+ * Wildlife alone is exactly `captures`, so Lifer's SQL doesn't change; other sets filter
+ * `library_captures` by inlined literals, safe because each is checked against MODES. Identity
+ * statements (duplicates, file identity, membership writes, sync) read every mode instead. */
+export function capturesFor(modes: readonly Mode[]): string {
+  for (const m of modes) if (!MODES.includes(m)) throw new Error(`Unknown mode: ${String(m)}`);
+  if (modes.length === 0) throw new Error("capturesFor needs at least one mode");
+  // In MODES order, so the same set always gives the same SQL.
+  const set = MODES.filter((m) => modes.includes(m));
+  if (set.length === 1 && set[0] === "wildlife") return "captures";
+  return `(SELECT * FROM library_captures WHERE domain IN (${set.map((m) => `'${m}'`).join(", ")}))`;
+}
+
+/** The modes whose photos the account sees. A photo in a mode that's off stays out of sight and
+ * comes back when the mode is on again. MOD-3 narrows this by the mode switcher. */
+export function viewModes(userId: string): Promise<Mode[]> {
+  return userModes(userId);
+}
+
+/** What an import's wildlife pass concluded about a photo. `not-wildlife` is reimport's left-out
+ * shape: `sure` false means probably no wildlife. */
+export type ImportOutcome = { status: "settled" } | { status: "unsure" } | { status: "not-wildlife"; sure: boolean };
+
+/** The one place an import decides a photo's mode, so every import path agrees. Null means
+ * today's path: set aside, or ask in Review. */
+export async function importModeFor(userId: string, outcome: ImportOutcome): Promise<Mode | null> {
+  const modes = await userModes(userId);
+  const wildlife = modes.includes("wildlife");
+  if (wildlife && outcome.status === "settled") return "wildlife";
+  // MOD-6 adds the vehicle check here, before General.
+  if (modes.includes("general") && (!wildlife || (outcome.status === "not-wildlife" && outcome.sure))) return "general";
+  return null;
 }
