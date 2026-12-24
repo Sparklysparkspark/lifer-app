@@ -54,6 +54,9 @@ export interface TripRecord {
   activeOverride?: boolean | null;
   /** The trip's folder is the user's own, not one Lifer made: no record is written there. */
   externalFolder?: boolean;
+  /** Absent in older records: a trip that doesn't follow the layout. */
+  kind?: "trip" | "event";
+  followsLayout?: boolean;
 }
 /** A folder's trips by id; several trips can share a destination folder. */
 interface TripRecordFile {
@@ -198,11 +201,14 @@ export async function saveTripRecords(userId: string): Promise<void> {
     region_id: string | null;
     active_override: boolean | null;
     external_folder: boolean;
+    kind: "trip" | "event";
+    follows_layout: boolean;
   }>(
     `SELECT t.id, t.name, t.description, t.source_folder, t.destination_folder, t.cover_layout,
             ${captureFile("t.cover_capture_id")} AS cover_file, t.cover_crop_x, t.cover_crop_y, t.cover_crop_size,
             t.quad_photo_ids, t.quad_crops, t.created_at, t.start_date::text AS start_date,
-            t.end_date::text AS end_date, t.region_id, t.active_override, t.external_folder
+            t.end_date::text AS end_date, t.region_id, t.active_override, t.external_folder,
+            t.kind, t.follows_layout
        FROM trips t WHERE t.user_id = $1`,
     [userId],
   );
@@ -236,6 +242,8 @@ export async function saveTripRecords(userId: string): Promise<void> {
       regionId: t.region_id,
       activeOverride: t.active_override,
       ...(t.external_folder ? { externalFolder: true } : {}),
+      kind: t.kind,
+      followsLayout: t.follows_layout,
     });
     library?.set(t.id, recordAt(ORIGINALS_DIR));
     if (!inBase) continue;
@@ -558,9 +566,9 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
     await client.query(
       `INSERT INTO trips (id, user_id, name, description, source_folder, destination_folder, cover_layout,
                           quad_photo_ids, quad_crops, created_at, start_date, end_date, region_id, active_override,
-                          external_folder)
+                          external_folder, kind, follows_layout)
        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, 'single'), $8, $9, COALESCE($10::timestamptz, now()),
-               $11::date, $12::date, (SELECT id FROM regions WHERE id = $13::uuid), $14, $15)`,
+               $11::date, $12::date, (SELECT id FROM regions WHERE id = $13::uuid), $14, $15, $16, $17)`,
       [
         id,
         userId,
@@ -578,6 +586,8 @@ async function restoreTrip(userId: string, base: string, id: string, record: Tri
         record.regionId ?? null,
         record.activeOverride ?? null,
         record.externalFolder ?? false,
+        record.kind === "event" ? "event" : "trip",
+        record.followsLayout ?? false,
       ],
     );
     const joined = await joinTrip(client, id, userId, files, destination ?? source);

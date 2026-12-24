@@ -70,11 +70,13 @@ describe.skipIf(!url)("library records: trips and album details", () => {
       photos.push(p.rows[0].id);
       files.push(file);
     }
-    // A trip of the first two photos, with a framed cover; an album with details and one without photos.
+    // An event of the first two photos that follows the layout, with a framed cover; an album with details and one without photos.
     const trip = await db.query<{ id: string }>(
       `INSERT INTO trips (user_id, name, description, source_folder, destination_folder, cover_capture_id,
-                          cover_crop_x, cover_crop_y, cover_crop_size, start_date, end_date, active_override)
-       VALUES ($1, 'Costa Rica', 'Two weeks on the Osa', $2, $3, $4, 10, 20, 50, '2026-05-03', '2026-05-10', false)
+                          cover_crop_x, cover_crop_y, cover_crop_size, start_date, end_date, active_override,
+                          kind, follows_layout)
+       VALUES ($1, 'Costa Rica', 'Two weeks on the Osa', $2, $3, $4, 10, 20, 50, '2026-05-03', '2026-05-10', false,
+               'event', true)
        RETURNING id`,
       [USER, tripFolder, path.join(tripFolder, "Wildlife"), captures[1]],
     );
@@ -120,6 +122,8 @@ describe.skipIf(!url)("library records: trips and album details", () => {
       endDate: "2026-05-10",
       regionId: null,
       activeOverride: false,
+      kind: "event",
+      followsLayout: true,
     });
     expect(record.photos).toHaveLength(2);
   });
@@ -136,7 +140,7 @@ describe.skipIf(!url)("library records: trips and album details", () => {
 
     const trip = await db.query(
       `SELECT name, description, source_folder, destination_folder, cover_capture_id, cover_crop_x::float AS x,
-              start_date::text AS start_date, end_date::text AS end_date, active_override
+              start_date::text AS start_date, end_date::text AS end_date, active_override, kind, follows_layout
          FROM trips WHERE user_id = $1`,
       [USER],
     );
@@ -151,6 +155,8 @@ describe.skipIf(!url)("library records: trips and album details", () => {
         start_date: "2026-05-03",
         end_date: "2026-05-10",
         active_override: false,
+        kind: "event",
+        follows_layout: true,
       },
     ]);
     const inTrip = await db.query(`SELECT id FROM captures WHERE user_id = $1 AND trip_id IS NOT NULL ORDER BY id`, [
