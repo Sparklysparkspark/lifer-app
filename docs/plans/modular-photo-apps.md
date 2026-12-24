@@ -689,7 +689,15 @@ Sizes: **S** is days, **M** is one to three weeks, **L** is a month or more of f
 - Check: Lifer looks and behaves exactly as today. Wildlife tests pass unchanged, and a screenshot pass of every
   page matches.
 
-**MOD-2: General mode and per-mode filing (M to L). In progress** ([plan](./mod-2-implementation.md)): waves 1 to 3 shipped; wave 4 (web screens, sync) and the wave 5 verification are left. The MOD-1 statements about what is shown are left for MOD-3.
+**MOD-2: General mode and per-mode filing (M to L). Done** ([plan](./mod-2-implementation.md)): waves 1 to 5 shipped. The MOD-1 statements about what is shown are left for MOD-3.
+
+Open decisions for the owner:
+
+- **Which folder a new trip or event files into under the "Events and trips" layout.** Today a trip's own folder
+  wins, so an event started with Start a trip files into `Trips/<name>`. Recommend letting the kind the user picks
+  (trip or event) choose `Trips/` or `Events/`.
+- **The layout matcher's fit threshold.** A folder level counts as a pattern when 70 percent of its folders fit
+  (`FIT_SHARE` in `library/layoutMatch.ts`). Recommend keeping it until real libraries show misses either way.
 
 - Filing rules per mode, General's default layout, Move to another mode with files following.
 - Versions linking within a mode. Not-wildlife photos become General photos when General is on.
