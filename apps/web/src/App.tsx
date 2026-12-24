@@ -85,7 +85,7 @@ function usePreloadPages() {
   const wildlife = useModes().includes("wildlife");
   useEffect(() => {
     const timer = setTimeout(() => {
-      const pages = [
+      const pages: (() => Promise<unknown>)[] = [
         GalleryPage.preload,
         CollectionsPage.preload,
         AlbumDetailPage.preload,
