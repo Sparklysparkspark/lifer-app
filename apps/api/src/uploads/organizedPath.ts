@@ -5,10 +5,12 @@ import {
   formatDatePattern,
   namedFolder,
   otherTaxaGroupLabel,
+  renderFolderName,
   type FolderLevel,
   type FolderNaming,
   type NamedLevel,
   type TaxonClass,
+  type TripKind,
 } from "@lifer/shared";
 import { sanitizeForFilesystem } from "./speciesFolderName.js";
 
@@ -47,6 +49,10 @@ export function originalsFolder(
     inatIconicTaxon?: string | null;
     namingStyles?: string[];
     tripName?: string | null;
+    /** The trip's kind, for "name:" levels' {trip} and {event}; a trip when not given. */
+    tripKind?: TripKind | null;
+    /** The camera model, for "name:" levels' {camera}. */
+    camera?: string | null;
     /** The region's country and province names (regions/photoPlace.ts). */
     country?: string | null;
     province?: string | null;
@@ -98,7 +104,18 @@ export function originalsFolder(
       ? taxon("species", opts.scientificName, opts.speciesFolderName, opts.speciesFolderName)
       : opts.speciesFolderName;
   const label = name(opts.tripName) ?? name(opts.locationLabel);
+  const facts = {
+    day,
+    trip: opts.tripName ? { name: opts.tripName, kind: opts.tripKind ?? "trip" } : null,
+    place: opts.locationLabel ?? null,
+    country: opts.country ?? null,
+    province: opts.province ?? null,
+    camera: opts.camera ?? null,
+  };
+  // Stored "date:" and "dateLabel:" levels keep their own rendering below, never their patternOf
+  // form, so existing paths stay put.
   const folderFor = (level: string): string | null => {
+    if (level.startsWith("name:")) return renderFolderName(level.slice(5), facts);
     if (level.startsWith("fixed:")) return name(level.slice(6));
     if (level.startsWith("date:")) return day ? name(formatDatePattern(level.slice(5), day)) : null;
     if (level.startsWith("dateLabel:")) {

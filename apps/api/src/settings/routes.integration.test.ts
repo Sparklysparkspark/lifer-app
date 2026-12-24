@@ -163,7 +163,12 @@ describe.skipIf(!url)("settings routes", () => {
     ["an unknown level", { edit: rule(["group", "camera"]) }, "Unknown folder level"],
     ["a date with no date in it", { edit: rule(["date:--"]) }, "Unknown folder level"],
     ["a fixed folder that climbs out", { edit: rule(["fixed:.."]) }, "Unknown folder level"],
-    ["a named level, until filing reads it", { edit: rule(["name:{trip} {year}"]) }, "Unknown folder level"],
+    ["a named level with an unknown token", { edit: rule(["name:{trip} {weather}"]) }, "Unknown folder level"],
+    [
+      "branches in a Wildlife rule",
+      { edit: rule(["year"], { branches: [{ when: "trip", levels: ["trip"] }] }) },
+      /^Branches/,
+    ],
     ["a drive that isn't the user's", { edit: rule(["species"], { volumeIds: [USER] }) }, "Unknown drive"],
     [
       "a folder outside the library",
@@ -175,6 +180,51 @@ describe.skipIf(!url)("settings routes", () => {
     expect(res.statusCode).toBeGreaterThanOrEqual(400);
     expect(res.json().error).toMatch(error);
     expect((await call("GET", "/api/settings")).json().filingRules).toEqual({ edit: rule(["group", "species"]) });
+  });
+
+  it("saves a mode's rules apart from Wildlife's, with branches and named levels, and refuses taxon levels there", async () => {
+    const branches = [{ when: "event", levels: ["fixed:Events", "name:{event} {year}"] }];
+    const general = { edit: rule(["name:{year}"], { branches }) };
+    // Off: refused.
+    expect((await call("PUT", "/api/settings/filing-rules", { ...general, mode: "general" })).statusCode).toBe(400);
+    const { forgetModes } = await import("../lib/modes.js");
+    await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [USER]);
+    forgetModes();
+    try {
+      // Before any are saved, General shows its first preset.
+      expect((await call("GET", "/api/settings")).json().modeFilingRules.general.edit.layout).toEqual([
+        "fixed:General",
+        "name:{year}",
+        "name:{date} {trip or place}",
+      ]);
+      const res = await call("PUT", "/api/settings/filing-rules", { ...general, mode: "general" });
+      expect([res.statusCode, res.json()]).toEqual([200, { filingRules: general }]);
+      const after = (await call("GET", "/api/settings")).json();
+      expect(after.modeFilingRules).toEqual({ general });
+      expect(after.filingRules).toEqual({ edit: rule(["group", "species"]) });
+      const taxon = await call("PUT", "/api/settings/filing-rules", {
+        edit: rule(["year", "species"]),
+        mode: "general",
+      });
+      expect([taxon.statusCode, taxon.json().error]).toEqual([400, "Unknown folder level"]);
+      const example = await call(
+        "GET",
+        `/api/settings/folder-layout/example?mode=general&layout=name:{year}&subfolder=false&branches=${encodeURIComponent(
+          JSON.stringify(branches),
+        )}`,
+      );
+      expect(example.json()).toEqual({
+        path: path.join("2026", "IMG_4411.jpg"),
+        sample: true,
+        branches: [
+          { when: "event", path: path.join("Events", "Christmas 2026", "IMG_4411.jpg") },
+          { when: "other", path: path.join("2026", "IMG_4411.jpg") },
+        ],
+      });
+    } finally {
+      await db.query(`UPDATE users SET modes = '{wildlife}', mode_filing_rules = '{}' WHERE id = $1`, [USER]);
+      forgetModes();
+    }
   });
 
   it.each([
@@ -243,7 +293,7 @@ describe.skipIf(!url)("settings routes", () => {
       path.join("2025", "2025-06-14", "Adjusted", "IMG_4411.jpg"),
     );
     expect((await call("GET", "/api/settings/folder-layout/example?layout=group,camera")).statusCode).toBe(400);
-    expect((await call("GET", "/api/settings/folder-layout/example?layout=year,name:{year}")).statusCode).toBe(400);
+    expect((await call("GET", "/api/settings/folder-layout/example?layout=year,name:{weather}")).statusCode).toBe(400);
   });
 
   it("still refuses aba_code when no pack has ABA codes, in the handler", async () => {

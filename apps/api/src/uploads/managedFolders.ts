@@ -30,8 +30,19 @@ import {
   type ChosenVolumeDestination as ChosenVolume,
 } from "../storageVolumes/resolve.js";
 import { captureTimeFromTags, readExifTags } from "./exif.js";
-import { PLACE_FOLDER_LEVELS, filingRuleFor, type FilingKind, type FilingRule, type FolderLevel } from "@lifer/shared";
+import {
+  DEFAULT_FILING_RULES,
+  PLACE_FOLDER_LEVELS,
+  filingRuleFor,
+  levelsForPhoto,
+  type FilingKind,
+  type FilingRule,
+  type FolderLevel,
+  type Mode,
+  type TripKind,
+} from "@lifer/shared";
 import { originalsFolder } from "./organizedPath.js";
+import { queueTransfers } from "./filingQueue.js";
 import { photoPlaceForRegion } from "../regions/photoPlace.js";
 import { resolveSpeciesFolderName, sanitizeForFilesystem } from "./speciesFolderName.js";
 
@@ -320,11 +331,12 @@ export interface ManagedFileLocation {
 
 /** Where a managed original is and which root it was filed under. Null when its volume isn't
  *  connected, so nothing can be moved. `otherTripFolders` are roots too, for a file whose photo
- *  just left that trip. */
+ *  just left that trip. `settings`: its mode's, Wildlife's when left out. */
 export async function locateManagedOriginal(
   userId: string,
   row: ManagedOriginalRow,
   otherTripFolders: string[] = [],
+  settings?: UserFileSettings,
 ): Promise<ManagedFileLocation | null> {
   let filePath = row.ref;
   let mountPath: string | null = null;
@@ -335,7 +347,10 @@ export async function locateManagedOriginal(
     filePath = `${mountPath}${row.volume_relative_path}`;
   }
   const tripDirs = [...(row.trip_destination ? [row.trip_destination] : []), ...otherTripFolders];
-  const root = rootOf(filePath, fileRoots(await getUserFileSettings(userId), row.volume_id, mountPath, tripDirs));
+  const root = rootOf(
+    filePath,
+    fileRoots(settings ?? (await getUserFileSettings(userId)), row.volume_id, mountPath, tripDirs),
+  );
   return { path: filePath, mountPath, root: root?.dir ?? null, tripRoot: root?.trip ?? false };
 }
 
@@ -427,53 +442,84 @@ async function speciesFolderParts(userId: string, speciesId: string, namingStyle
 
 const DATE_LEVELS = new Set<string>(["wildlifeYear", "year", "month", "date"]);
 const TAXON_LEVELS = new Set<string>(["group", "order", "family", "genus", "species"]);
-const isDateLevel = (l: string) => DATE_LEVELS.has(l) || l.startsWith("date:") || l.startsWith("dateLabel:");
+const isDateLevel = (l: string) =>
+  DATE_LEVELS.has(l) || l.startsWith("date:") || l.startsWith("dateLabel:") || l.startsWith("name:");
+/** The rule has a level that goes by the capture date, in any branch: the file's own clock is read. */
+export const ruleIsDated = (rule: FilingRule) =>
+  [...rule.layout, ...(rule.branches ?? []).flatMap((b) => b.levels)].some(isDateLevel);
 const isPlaceLevel = (l: string) => PLACE_FOLDER_LEVELS.has(l as FolderLevel);
 
+/** What a file is filed by: a Wildlife photo's species, or another mode's own facts. */
+export type FilingSubject = { mode: "wildlife"; speciesId: string } | { mode: Exclude<Mode, "wildlife"> };
+
+export interface FilingFacts {
+  subfolder: Subfolder;
+  takenAt: Date | null;
+  wallClock?: string | null;
+  locationLabel?: string | null;
+  /** The capture's region, for the country and province folders. */
+  regionId?: string | null;
+  /** The capture's trip, for the trip folder and the event, trip or other branch. */
+  tripId?: string | null;
+  /** For "name:" levels' {camera}. */
+  camera?: string | null;
+  allowLocation?: boolean;
+  /** A JPEG shot beside a RAW, which follows the camera JPEG rule. */
+  cameraJpeg?: boolean;
+}
+
+const usesToken = (layout: readonly string[], token: RegExp) =>
+  layout.some((l) => l.startsWith("name:") && token.test(l));
+
 /** The folder a new or refiled original goes in under `base` (filingTarget's, or the file's own
- *  root), following its kind's filing rule. Every caller files through here, so files of a kind
- *  that share a layout always share one species folder. `allowLocation: false` leaves out the
- *  trip, country, province and place levels (a trip's own folder, a reimport). Pass `settings` to
- *  reuse ones already read. */
-export async function speciesFolder(
+ *  root), following its kind's filing rule in the subject's mode. Every caller files through here,
+ *  so files of a kind that share a layout always share one folder. `allowLocation: false` leaves
+ *  out the trip, country, province and place levels (a trip's own folder, a reimport); outside
+ *  Wildlife it leaves out every level, so a trip's or event's own folder takes its photos straight
+ *  in. Pass `settings` (the subject's mode's) to reuse ones already read. */
+export async function filingFolder(
   userId: string,
-  speciesId: string,
+  subject: FilingSubject,
   base: string,
-  o: {
-    subfolder: Subfolder;
-    takenAt: Date | null;
-    wallClock?: string | null;
-    locationLabel?: string | null;
-    /** The capture's region, for the country and province folders. */
-    regionId?: string | null;
-    /** The capture's trip, for the trip folder. */
-    tripId?: string | null;
-    allowLocation?: boolean;
-    /** A JPEG shot beside a RAW, which follows the camera JPEG rule. */
-    cameraJpeg?: boolean;
-  },
+  o: FilingFacts,
   settings?: UserFileSettings,
 ): Promise<string> {
-  const s = settings ?? (await getUserFileSettings(userId));
+  const s = settings ?? (await getUserFileSettings(userId, subject.mode));
   const rule = filingRuleFor(s.rules, filingKindFor(o.subfolder, o.cameraJpeg));
   const allowLocation = o.allowLocation ?? true;
-  const layout = allowLocation ? rule.layout : rule.layout.filter((l) => !isPlaceLevel(l));
-  const labelled = layout.some((l) => l.startsWith("dateLabel:")) && allowLocation;
+  const wantsTrip =
+    !!rule.branches ||
+    rule.layout.some((l) => l === "trip" || l.startsWith("dateLabel:")) ||
+    usesToken(rule.layout, /\{(trip|event|trip or place)\}/);
+  const trip =
+    allowLocation && wantsTrip && o.tripId
+      ? (
+          await pool.query<{ name: string | null; kind: TripKind }>(`SELECT name, kind FROM trips WHERE id = $1`, [
+            o.tripId,
+          ])
+        ).rows[0]
+      : undefined;
+  const tripName = trip?.name ?? null;
+  let layout = rule.branches
+    ? levelsForPhoto(rule, { day: null, trip: tripName ? { name: tripName, kind: trip!.kind } : null })
+    : rule.layout;
+  if (!allowLocation) layout = subject.mode === "wildlife" ? layout.filter((l) => !isPlaceLevel(l)) : [];
   const place =
-    layout.includes("country") || layout.includes("province")
+    layout.includes("country") || layout.includes("province") || usesToken(layout, /\{(country|province)\}/)
       ? await photoPlaceForRegion(pool, o.regionId ?? null)
       : null;
-  const tripName =
-    (layout.includes("trip") || labelled) && o.tripId
-      ? ((await pool.query<{ name: string | null }>(`SELECT name FROM trips WHERE id = $1`, [o.tripId])).rows[0]
-          ?.name ?? null)
-      : null;
+  const taxa =
+    subject.mode === "wildlife"
+      ? await speciesFolderParts(userId, subject.speciesId, s.namingStyles)
+      : { speciesFolderName: "", taxonClass: null };
   return originalsFolder(base, {
-    ...(await speciesFolderParts(userId, speciesId, s.namingStyles)),
+    ...taxa,
     layout,
     topFolder: rule.topFolder,
     naming: rule.naming,
     tripName,
+    tripKind: trip?.kind ?? null,
+    camera: o.camera ?? null,
     locationLabel: allowLocation ? (o.locationLabel ?? null) : null,
     country: place?.country ?? null,
     province: place?.state ?? null,
@@ -481,6 +527,17 @@ export async function speciesFolder(
     takenAtWallClock: o.wallClock ?? null,
     subfolder: rule.subfolder ? o.subfolder : null,
   });
+}
+
+/** filingFolder for a Wildlife photo of `speciesId`. */
+export function speciesFolder(
+  userId: string,
+  speciesId: string,
+  base: string,
+  o: FilingFacts,
+  settings?: UserFileSettings,
+): Promise<string> {
+  return filingFolder(userId, { mode: "wildlife", speciesId }, base, o, settings);
 }
 
 /** The folder the kind's filing rule files a managed original in, under `location.root`: what
@@ -491,28 +548,31 @@ export async function organizedFolderFor(
   location: ManagedFileLocation,
   original: {
     kind: string;
-    speciesId: string;
+    subject: FilingSubject;
     takenAt: Date | null;
     locationLabel: string | null;
     regionId: string | null;
     tripId: string | null;
+    camera?: string | null;
     cameraJpeg?: boolean;
   },
+  /** The subject's mode's. */
   settings: UserFileSettings,
 ): Promise<string | null> {
   if (!location.root) return null;
   const rule = filingRuleFor(settings.rules, filingKindFor(subfolderFor(original.kind), original.cameraJpeg));
-  return speciesFolder(
+  return filingFolder(
     userId,
-    original.speciesId,
+    original.subject,
     location.root,
     {
       subfolder: subfolderFor(original.kind),
       takenAt: original.takenAt,
-      wallClock: rule.layout.some(isDateLevel) ? await fileWallClock(location.path) : null,
+      wallClock: ruleIsDated(rule) ? await fileWallClock(location.path) : null,
       locationLabel: original.locationLabel,
       regionId: original.regionId,
       tripId: original.tripId,
+      camera: original.camera,
       allowLocation: !location.tripRoot,
       cameraJpeg: original.cameraJpeg,
     },
@@ -609,7 +669,7 @@ export async function moveManagedOriginalToSpeciesFolder(
       location,
       {
         kind: row.kind,
-        speciesId,
+        subject: { mode: "wildlife", speciesId },
         takenAt: row.taken_at,
         locationLabel: row.location_label,
         regionId: row.region_id,
@@ -634,14 +694,100 @@ export async function moveManagedOriginalToSpeciesFolder(
   };
 }
 
+/** The subject a capture of `domain` is filed by; null for a Wildlife one with no species. */
+export const subjectOf = (domain: Mode, speciesId: string | null): FilingSubject | null =>
+  domain !== "wildlife" ? { mode: domain } : speciesId ? { mode: "wildlife", speciesId } : null;
+
+/** After a fact its layout uses changed (its mode, its trip's kind or name): every managed
+ *  original of the capture and its linked versions is filed again under its own root by its
+ *  mode's rules, through the filing queue (copy, verify, record, remove). A file in a trip's own
+ *  folder, held, on a drive that isn't connected, or not Lifer's (linked, in place) stays where it
+ *  is. Returns how many were queued. */
+export async function refileCapture(userId: string, captureId: string): Promise<number> {
+  const res = await pool.query<
+    ManagedOriginalRow & { id: string; kind: string; domain: Mode; has_raw: boolean; camera_original: boolean | null }
+  >(
+    `SELECT o.id, o.ref, o.kind, o.volume_id, o.volume_relative_path, o.camera_original, c.domain,
+            t.destination_folder AS trip_destination,
+            EXISTS (SELECT 1 FROM originals r WHERE r.capture_id = o.capture_id AND r.kind = 'raw') AS has_raw
+       FROM originals o
+       JOIN captures_all c ON c.id = o.capture_id
+       LEFT JOIN trips t ON t.id = c.trip_id
+      WHERE o.managed AND o.user_id = $1
+        AND (o.capture_id = $2 OR o.capture_id IN
+              (SELECT capture_id FROM capture_versions WHERE group_capture_id = $2 AND state = 'linked'))`,
+    [userId, captureId],
+  );
+  const settingsByMode = new Map<Mode, UserFileSettings>();
+  let queued = 0;
+  for (const row of res.rows) {
+    const settings = settingsByMode.get(row.domain) ?? (await getUserFileSettings(userId, row.domain));
+    settingsByMode.set(row.domain, settings);
+    const at = await locateManagedOriginal(userId, row, [], settings);
+    if (!at?.root || at.tripRoot || !(await stat(at.path).catch(() => null))) continue;
+    // On a drive: the queue files it under that drive's base for its rule, so its path stays relative to it.
+    const kind = reorganizeKind({ kind: row.kind, hasRaw: row.has_raw, cameraOriginal: row.camera_original });
+    await queueTransfers(pool, userId, row.id, [
+      { action: "move", volumeId: row.volume_id, folder: row.volume_id ? null : at.root, kind },
+    ]);
+    queued++;
+  }
+  return queued;
+}
+
+/** Where filing would put a capture's file of `kind` now (its trip's folder, else the rule's
+ *  base, then its layout); null for a Wildlife capture with no species. */
+export async function filingFolderForCapture(captureId: string, kind: FilingKind): Promise<string | null> {
+  const c = (
+    await pool.query<{
+      user_id: string;
+      domain: Mode;
+      species_id: string | null;
+      taken_at: Date | null;
+      location_label: string | null;
+      region_id: string | null;
+      trip_id: string | null;
+      camera_model: string | null;
+      trip_destination: string | null;
+    }>(
+      `SELECT c.user_id, c.domain, c.species_id, c.taken_at, c.location_label, c.region_id, c.trip_id, c.camera_model,
+              t.destination_folder AS trip_destination
+         FROM captures_all c LEFT JOIN trips t ON t.id = c.trip_id WHERE c.id = $1`,
+      [captureId],
+    )
+  ).rows[0];
+  const subject = c && subjectOf(c.domain, c.species_id);
+  if (!c || !subject) return null;
+  const settings = await getUserFileSettings(c.user_id, c.domain);
+  const target = await filingTarget(c.user_id, kind, { tripBaseDir: c.trip_destination }, settings);
+  return filingFolder(
+    c.user_id,
+    subject,
+    target.base,
+    {
+      subfolder: kind === "raw" ? "RAW" : kind === "video" ? "Video" : kind === "audio" ? "Audio" : "Adjusted",
+      cameraJpeg: kind === "cameraJpeg",
+      takenAt: c.taken_at,
+      locationLabel: c.location_label,
+      regionId: c.region_id,
+      tripId: c.trip_id,
+      camera: c.camera_model,
+      allowLocation: !c.trip_destination,
+    },
+    settings,
+  );
+}
+
 /** Where `rule` would file one of the user's recent files of this kind, as a path under the
  *  rule's folder (one with the most levels filled, so the example shows them), or a sample's before
  *  there are any: Settings' live example. */
 export async function folderLayoutExample(
   userId: string,
-  rule: Pick<FilingRule, "layout" | "topFolder" | "subfolder">,
+  rule: Pick<FilingRule, "layout" | "topFolder" | "subfolder" | "branches">,
   kind: FilingKind = "edit",
-): Promise<{ path: string; sample: boolean }> {
+  mode: Mode = "wildlife",
+): Promise<{ path: string; sample: boolean; branches?: { when: BranchKind; path: string }[] }> {
+  if (mode !== "wildlife") return modeLayoutExample(rule, kind);
   const current = await getUserFileSettings(userId);
   // The saved rule's folder naming, so the example shows names the way they'll be written.
   const naming = filingRuleFor(current.rules, kind).naming;
@@ -709,4 +855,43 @@ export async function folderLayoutExample(
   });
   const file = { raw: "IMG_4411.CR3", video: "MVI_4411.MP4", audio: "ZOOM0411.WAV" }[kind as string] ?? "IMG_4411.jpg";
   return { path: path.join(folder, file), sample: true };
+}
+
+type BranchKind = NonNullable<FilingRule["branches"]>[number]["when"];
+const SAMPLE_TRIPS: Record<BranchKind, { name: string; kind: TripKind } | null> = {
+  event: { name: "Christmas", kind: "event" },
+  trip: { name: "Kenya", kind: "trip" },
+  other: null,
+};
+
+/** Outside Wildlife: one sample path per branch (a photo at an event, on a trip, and any other),
+ *  `path` being the "other" one. */
+function modeLayoutExample(
+  rule: Pick<FilingRule, "layout" | "topFolder" | "subfolder" | "branches">,
+  kind: FilingKind,
+): { path: string; sample: boolean; branches: { when: BranchKind; path: string }[] } {
+  const subfolder = rule.subfolder ? subfolderFor(kind) : null;
+  const file = { raw: "IMG_4411.CR3", video: "MVI_4411.MP4", audio: "ZOOM0411.WAV" }[kind as string] ?? "IMG_4411.jpg";
+  // Photos outside every branch file by the layout, so "other" always has an example.
+  const whens = [...new Set<BranchKind>([...(rule.branches ?? []).map((b) => b.when), "other"])];
+  const branches = whens.map((when) => {
+    const trip = SAMPLE_TRIPS[when];
+    const folder = originalsFolder("", {
+      layout: levelsForPhoto({ ...DEFAULT_FILING_RULES.edit, ...rule }, { day: null, trip }),
+      topFolder: rule.topFolder,
+      speciesFolderName: "",
+      taxonClass: null,
+      tripName: trip?.name ?? null,
+      tripKind: trip?.kind ?? null,
+      country: "Kenya",
+      province: "Nairobi",
+      locationLabel: "Nairobi",
+      camera: "Canon EOS R5",
+      takenAt: null,
+      takenAtWallClock: "2026-03-14T08:30:00",
+      subfolder,
+    });
+    return { when, path: path.join(folder, file) };
+  });
+  return { path: branches.find((b) => b.when === "other")!.path, sample: true, branches };
 }

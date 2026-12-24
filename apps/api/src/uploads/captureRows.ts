@@ -3,7 +3,7 @@
 import { fingerprintFile } from "../movedPhotos/fingerprint.js";
 import type { PoolClient } from "pg";
 import { pool } from "@lifer/core/db.js";
-import type { CullMarks } from "@lifer/shared";
+import type { CullMarks, Mode } from "@lifer/shared";
 import type { ExtractedExif } from "./exif.js";
 import { takenAtOffsetMinutes } from "../captures/takenAtLocal.js";
 import { regionForPhotoPlace } from "../regions/photoPlace.js";
@@ -16,7 +16,10 @@ type FingerprintPair = { strict: string | null; loose: string | null };
 
 export interface CaptureInsert {
   userId: string;
-  speciesId: string;
+  /** Null outside Wildlife: only a Wildlife photo has a species. */
+  speciesId: string | null;
+  /** The photo's mode; Wildlife when left out. */
+  mode?: Mode;
   /** The content hash the duplicate check compares. */
   fingerprint: string;
   /** Lets a RAW sibling indexed later find this capture (exif.ts). */
@@ -41,15 +44,15 @@ export async function markImportedByKey(captureId: string, keyId: string, db: Qu
   await db.query(`UPDATE captures_all SET imported_by_key_id = $2 WHERE id = $1`, [captureId, keyId]);
 }
 
-/** Inserts through the `captures` view, so the caller hides the capture last, if at all. */
+/** Inserts a visible capture, so the caller hides the capture last, if at all. */
 export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<string> {
   const res = await db.query<{ id: string }>(
-    `INSERT INTO captures
-       (user_id, species_id, fingerprint, exif_fingerprint, exif_fingerprint_loose, taken_at, lat, lon,
+    `INSERT INTO captures_all
+       (domain, user_id, species_id, fingerprint, exif_fingerprint, exif_fingerprint_loose, taken_at, lat, lon,
         camera_model, lens, focal_length_mm, aperture, shutter, iso, quality_rating, trip_id, region_id,
         location_label, cull_verdict, cull_label, tags, identification_state, suggestion_percent, taken_at_zoned,
         life_stage, sex, plumage, morph, taken_at_offset_minutes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,COALESCE($21::text[], '{}'),
+     VALUES (COALESCE($30, 'wildlife'), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,COALESCE($21::text[], '{}'),
         COALESCE($22, 'confirmed'), $23, $24, $25, $26, $27, $28, $29)
      RETURNING id`,
     [
@@ -84,6 +87,7 @@ export async function insertCapture(db: Queryable, c: CaptureInsert): Promise<st
       c.exif.appearance?.plumage ?? null,
       c.exif.appearance?.morph ?? null,
       takenAtOffsetMinutes(c.exif),
+      c.mode ?? null,
     ],
   );
   return res.rows[0].id;

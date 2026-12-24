@@ -37,6 +37,15 @@ const LevelNaming = Type.Object(
 export const FilingRule = Type.Object(
   {
     layout: FolderLayout,
+    branches: Type.Optional(
+      Type.Array(
+        Type.Object(
+          { when: Type.Enum(["event", "trip", "other"]), levels: FolderLayout },
+          { additionalProperties: false },
+        ),
+        { maxItems: 3, description: "Levels for a photo at an event, on a trip, or anything else; not in Wildlife" },
+      ),
+    ),
     topFolder: Nullable(Type.String({ maxLength: 120 })),
     subfolder: Type.Boolean({ description: "Ends in Lifer's RAW, Adjusted, Video or Audio folder" }),
     volumeIds: Type.Array(Uuid(), {
@@ -78,6 +87,12 @@ export const FilingRules = Type.Object(
     video: Type.Optional(FilingRule),
     audio: Type.Optional(FilingRule),
   },
+  { additionalProperties: false },
+);
+
+/** Filing rules per mode other than Wildlife, for the modes that are on. */
+export const ModeFilingRules = Type.Object(
+  Object.fromEntries(MODES.filter((m) => m !== "wildlife").map((m) => [m, Type.Optional(FilingRules)])),
   { additionalProperties: false },
 );
 
@@ -127,6 +142,7 @@ export const Settings = Open({
     description: "Admin-declared extra library folders; always empty on desktop",
   }),
   modes: Type.Array(Type.Enum([...MODES]), { description: "The modes this account has on" }),
+  modeFilingRules: Type.Optional(ModeFilingRules),
 });
 
 /** A background job's status whose `result` isn't described. */

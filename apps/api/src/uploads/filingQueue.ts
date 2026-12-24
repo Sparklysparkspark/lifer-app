@@ -11,7 +11,7 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
 import { Type } from "typebox";
-import { filingRuleFor, FILING_KINDS, type FilingKind } from "@lifer/shared";
+import { filingRuleFor, FILING_KINDS, type FilingKind, type Mode } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { DATA_DIR, LEGACY_ORIGINALS_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
 import { libraryUnreachable } from "@lifer/core/lib/libraryFolder.js";
@@ -39,9 +39,11 @@ import {
   isHeld,
   isHeldLocally,
   locateManagedOriginal,
+  filingFolder,
   ruleBaseOn,
-  speciesFolder,
+  ruleIsDated,
   subfolderFor,
+  subjectOf,
   substituteDrive,
 } from "./managedFolders.js";
 import type { PendingTransfer } from "./managedFolders.js";
@@ -86,6 +88,15 @@ interface Target {
   base: string;
 }
 
+/** The mode the row's file is filed by; an unmatched RAW (no capture) is Wildlife's. */
+async function modeOf(row: QueueRow): Promise<Mode> {
+  const res = await pool.query<{ domain: Mode | null }>(
+    `SELECT c.domain FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id WHERE o.id = $1`,
+    [row.original_id],
+  );
+  return res.rows[0]?.domain ?? "wildlife";
+}
+
 /** Where a waiting row's files go now, or null while its drive or folder isn't there. */
 async function targetFor(row: QueueRow): Promise<Target | null> {
   if (row.folder) {
@@ -99,7 +110,7 @@ async function targetFor(row: QueueRow): Promise<Target | null> {
   if (!dest) return null;
   const label = await pool.query<{ label: string }>(`SELECT label FROM storage_volumes WHERE id = $1`, [row.volume_id]);
   // The rule's folder on that drive while the rule still lists it; else its "Lifer Originals".
-  const rule = filingRuleFor((await getUserFileSettings(row.user_id)).rules, row.filing_kind);
+  const rule = filingRuleFor((await getUserFileSettings(row.user_id, await modeOf(row))).rules, row.filing_kind);
   const volume = rule.volumeIds.includes(row.volume_id!) ? ruleBaseOn(rule, dest) : dest;
   return { volume, label: label.rows[0]?.label ?? "", base: volume.baseDir };
 }
@@ -129,9 +140,12 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     region_id: string | null;
     trip_id: string | null;
     trip_destination: string | null;
+    domain: Mode | null;
+    camera_model: string | null;
   }>(
     `SELECT o.ref, o.managed, o.kind, o.volume_id, o.volume_relative_path, COALESCE(c.species_id, o.species_id) AS species_id,
-            c.taken_at, c.location_label, c.region_id, c.trip_id, t.destination_folder AS trip_destination
+            c.taken_at, c.location_label, c.region_id, c.trip_id, t.destination_folder AS trip_destination,
+            c.domain, c.camera_model
        FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id LEFT JOIN trips t ON t.id = c.trip_id
       WHERE o.id = $1`,
     [row.original_id],
@@ -147,18 +161,19 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   if (!resolved.path) throw new Error(`Its file is on ${resolved.volumeLabel ?? "a drive"}, which isn't connected`);
   const from = resolved.path;
   if (!existsSync(from)) throw new Error("The file isn't where Lifer saved it");
-  if (!o.species_id) throw new Error("The file has no species to file it under");
+  const mode = o.domain ?? "wildlife";
+  const subject = subjectOf(mode, o.species_id);
+  if (!subject) throw new Error("The file has no species to file it under");
   // The file itself is on that drive now: no copy is owed there.
   if (row.action === "copy" && row.volume_id === o.volume_id) {
     await pool.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
     return;
   }
-  const settings = await getUserFileSettings(row.user_id);
-  const layout = filingRuleFor(settings.rules, row.filing_kind).layout;
-  const dated = layout.some((l) => /^(year|month|date|wildlifeYear)$|^date/.test(l));
-  const folder = await speciesFolder(
+  const settings = await getUserFileSettings(row.user_id, mode);
+  const dated = ruleIsDated(filingRuleFor(settings.rules, row.filing_kind));
+  const folder = await filingFolder(
     row.user_id,
-    o.species_id,
+    subject,
     target.base,
     {
       subfolder: subfolderFor(o.kind),
@@ -167,6 +182,7 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
       locationLabel: o.location_label,
       regionId: o.region_id,
       tripId: o.trip_id,
+      camera: o.camera_model,
       cameraJpeg: row.filing_kind === "cameraJpeg",
     },
     settings,
@@ -176,9 +192,14 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   if (row.action === "copy") {
     if (!target.volume) throw new Error("A copy needs a drive");
     // The copy sits where its file sits under its root: the matching place on this drive.
-    const at = await locateManagedOriginal(row.user_id, o);
+    const at = await locateManagedOriginal(row.user_id, o, [], settings);
     const sub = at?.root && !at.tripRoot ? path.relative(at.root, from) : null;
     await placeCopy(row, target.volume, from, sub ? path.join(target.base, sub) : planned);
+    return;
+  }
+  // Already where its rule files it (a refile that changed nothing): adopting it would remove it.
+  if (path.resolve(planned) === path.resolve(from)) {
+    await pool.query(`DELETE FROM filing_queue WHERE id = $1`, [row.id]);
     return;
   }
   await mkdir(folder, { recursive: true });
@@ -215,6 +236,8 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   }).catch((err: unknown) => log.warn({ err, ref: from }, "[filing-queue] Couldn't move a sidecar"));
   if (isHeld(from))
     await removeEmptyDirsUpward(path.dirname(from), isHeldLocally(from) ? LOCAL_HOLD_DIR : HOLD_DIR).catch(() => {});
+  // Refiled within its root: the folders it left are tidied up to that root.
+  else if (isWithin(target.base, from)) await removeEmptyDirsUpward(path.dirname(from), target.base).catch(() => {});
   await followCopies(pool, [row.original_id]);
 }
 

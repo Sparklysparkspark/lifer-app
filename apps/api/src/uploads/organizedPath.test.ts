@@ -247,4 +247,47 @@ describe("patternOf", () => {
           expect(path.join(base, name ?? ""), `${level} ${wallClock}`).toBe(expected);
         }
   });
+
+  // Where the pattern form says it differently, filing keeps the stored level's own folder: these
+  // are what Lifer writes today, and stay so.
+  it("keeps today's folder where the pattern form would differ", () => {
+    const one = (level: string, tripName: string, wallClock: string | null) =>
+      originalsFolder(base, { ...osprey, tripName, layout: [level], takenAtWallClock: wallClock, subfolder: null });
+    const pattern = (level: string, trip: string, day: string | null) =>
+      renderFolderName(patternOf(level)!, { day, trip: { name: trip, kind: "trip" } });
+    // Undated: today's level drops the date words with the date.
+    expect(one("dateLabel:MMMM YYYY Pictures", "Kenya", null)).toBe(lib("Kenya"));
+    expect(pattern("dateLabel:MMMM YYYY Pictures", "Kenya", null)).toBe("Pictures Kenya");
+    // A trip name with the year in it: today's level writes the year twice.
+    expect(one("dateLabel:YYYY", "Kenya 2026", "2026-03-14T08:00:00")).toBe(lib("2026 Kenya 2026"));
+    expect(pattern("dateLabel:YYYY", "Kenya 2026", "2026-03-14")).toBe("Kenya 2026");
+  });
+});
+
+describe("originalsFolder with name: levels", () => {
+  const general = { speciesFolderName: "", taxonClass: null, takenAt: null, subfolder: "Adjusted" as const };
+  it("renders patterns from the photo's facts", () => {
+    expect(
+      originalsFolder(base, {
+        ...general,
+        layout: ["fixed:Events", "name:{event} {year}"],
+        tripName: "Christmas",
+        tripKind: "event",
+        takenAtWallClock: "2026-12-25T10:00:00",
+      }),
+    ).toBe(lib("Events", "Christmas 2026", "Adjusted"));
+    expect(
+      originalsFolder(base, {
+        ...general,
+        layout: ["name:{year}", "name:{date} {trip or place}", "name:{camera}"],
+        locationLabel: "Nairobi",
+        camera: "Canon EOS R5",
+        takenAtWallClock: "2026-03-14T08:00:00",
+      }),
+    ).toBe(lib("2026", "2026-03-14 Nairobi", "Canon EOS R5", "Adjusted"));
+    // Undated: one "Undated" folder, not a pile at the top.
+    expect(originalsFolder(base, { ...general, layout: ["name:{year}", "name:{date}"] })).toBe(
+      lib("Undated", "Undated", "Adjusted"),
+    );
+  });
 });

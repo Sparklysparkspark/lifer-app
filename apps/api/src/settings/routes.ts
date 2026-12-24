@@ -37,8 +37,15 @@ import {
   ReorganizePreview,
   Settings,
 } from "./responses.js";
-import { FILING_KINDS, isLayoutLevel, type FilingKind, type FilingRules as Rules } from "@lifer/shared";
-import { getUserFileSettings, parseFilingRule } from "../lib/userFileSettings.js";
+import {
+  FILING_KINDS,
+  MODES,
+  isLayoutLevel,
+  type FilingKind,
+  type FilingRules as Rules,
+  type Mode,
+} from "@lifer/shared";
+import { getUserFileSettings, levelAllowed, parseFilingRule } from "../lib/userFileSettings.js";
 import { userModes } from "../lib/modes.js";
 import { folderLayoutExample } from "../uploads/managedFolders.js";
 import { detectFiling } from "../uploads/filingDetect.js";
@@ -46,17 +53,28 @@ import { SpeciesNameDisplay, getSpeciesNameDisplay, setSpeciesNameDisplay } from
 
 export { recoverInterruptedStorageMigration } from "./storageMove.js";
 
-// shortcut: organizedPath can't file "name:" levels yet, so they're refused until MOD2-04 wires them.
-const fileableLevel = (level: string) => isLayoutLevel(level) && !level.startsWith("name:");
+// After a mode's rules change, Reorganize can be limited to that mode's files.
+const ReorganizeMode = Type.Optional(
+  Type.Enum([...MODES], { description: "Only this mode's files; every file if left out" }),
+);
 
 /** Why a filing rule can't be saved, or null. A drive must be one of the user's (or a library
  *  root); a folder on it is relative, and one without a drive is absolute and, on a server, inside
  *  the allowed roots. */
 async function invalidRule(
   userId: string,
-  rule: { layout: string[]; topFolder: string | null; volumeIds: string[]; folder: string | null },
+  rule: {
+    layout: string[];
+    branches?: { levels: string[] }[];
+    topFolder: string | null;
+    volumeIds: string[];
+    folder: string | null;
+  },
+  mode: Mode,
 ): Promise<string | null> {
-  if (!rule.layout.every(fileableLevel)) return "Unknown folder level";
+  const levels = [...rule.layout, ...(rule.branches ?? []).flatMap((b) => b.levels)];
+  if (!levels.every((l) => levelAllowed(l, mode))) return "Unknown folder level";
+  if (mode === "wildlife" && rule.branches?.length) return "Branches are for other modes";
   if (rule.topFolder?.trim() && !isLayoutLevel(`fixed:${rule.topFolder.trim()}`)) return "Bad top folder";
   if (rule.volumeIds.length > 0) {
     const known = await pool.query(
@@ -137,6 +155,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       `SELECT hide_obscure_species, species_suggest_enabled, any_taxa_search_enabled, technical_diving, species_naming_styles, tips_enabled, tips_seen, locale FROM users WHERE id = $1`,
       [request.user!.id],
     );
+    const others = (await userModes(request.user!.id)).filter((m) => m !== "wildlife");
     return {
       filingRules: (await getUserFileSettings(request.user!.id)).rules,
       hideObscureSpecies: res.rows[0]?.hide_obscure_species ?? true,
@@ -161,28 +180,54 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       catalogProgress: catalogLoadProgress(),
       libraryRoots: SINGLE_USER_MODE ? [] : LIBRARY_ROOTS,
       modes: await userModes(request.user!.id),
+      // Only with a mode other than Wildlife on, so a Wildlife account's answer is as before.
+      ...(others.length > 0 && {
+        modeFilingRules: Object.fromEntries(
+          await Promise.all(others.map(async (m) => [m, (await getUserFileSettings(request.user!.id, m)).rules])),
+        ),
+      }),
     };
   });
 
-  // Where each kind of file is filed. Only new imports follow it; existing files move only via the
-  // explicit "Reorganize".
+  // Where each kind of file is filed, for Wildlife or the given mode. Only new imports follow it;
+  // existing files move only via the explicit "Reorganize".
   app.put(
     "/settings/filing-rules",
     {
       preValidation: requireAuth,
-      schema: { body: FilingRules, response: replies(Type.Object({ filingRules: FilingRules })) },
+      schema: {
+        body: Type.Object(
+          {
+            ...FilingRules.properties,
+            mode: Type.Optional(
+              Type.Enum([...MODES], { description: "The mode the rules are for; Wildlife if left out" }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Type.Object({ filingRules: FilingRules })),
+      },
     },
     async (request, reply) => {
       const userId = request.user!.id;
+      const mode = request.body.mode ?? "wildlife";
+      if (mode !== "wildlife" && !(await userModes(userId)).includes(mode))
+        return reply.code(400).send({ error: "That mode is off" });
       const rules: Partial<Rules> = {};
       for (const kind of FILING_KINDS) {
         const given = request.body[kind];
         if (!given) continue;
-        const bad = await invalidRule(userId, given);
+        const bad = await invalidRule(userId, given, mode);
         if (bad) return reply.code(400).send({ error: bad });
-        rules[kind] = parseFilingRule(given)!;
+        rules[kind] = parseFilingRule(given, mode)!;
       }
-      await pool.query(`UPDATE users SET filing_rules = $1 WHERE id = $2`, [JSON.stringify(rules), userId]);
+      if (mode === "wildlife")
+        await pool.query(`UPDATE users SET filing_rules = $1 WHERE id = $2`, [JSON.stringify(rules), userId]);
+      else
+        await pool.query(
+          `UPDATE users SET mode_filing_rules = jsonb_set(mode_filing_rules, ARRAY[$3], $1::jsonb) WHERE id = $2`,
+          [JSON.stringify(rules), userId, mode],
+        );
       return { filingRules: rules as Rules };
     },
   );
@@ -199,21 +244,52 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
           kind: Type.Optional(Type.Enum([...FILING_KINDS])),
           topFolder: Type.Optional(Type.String({ maxLength: 120 })),
           subfolder: Type.Optional(Type.Enum(["true", "false"])),
+          mode: Type.Optional(Type.Enum([...MODES])),
+          branches: Type.Optional(
+            Type.String({ maxLength: 8000, description: "JSON of the rule's branches, outside Wildlife" }),
+          ),
         }),
-        response: replies(Type.Object({ path: Type.String(), sample: Type.Boolean() })),
+        response: replies(
+          Type.Object({
+            path: Type.String(),
+            sample: Type.Boolean(),
+            branches: Type.Optional(
+              Type.Array(Type.Object({ when: Type.Enum(["event", "trip", "other"]), path: Type.String() }), {
+                description: "One example per branch, outside Wildlife",
+              }),
+            ),
+          }),
+        ),
       },
     },
     async (request, reply) => {
       const { query } = request;
+      const mode = query.mode ?? "wildlife";
       const layout = query.layout.split(",").filter(Boolean);
-      if (layout.length === 0 || !layout.every(fileableLevel))
+      let branches: { when: "event" | "trip" | "other"; levels: string[] }[] | undefined;
+      try {
+        branches = query.branches ? JSON.parse(query.branches) : undefined;
+      } catch {
+        return reply.code(400).send({ error: "Bad branches" });
+      }
+      const whens = ["event", "trip", "other"];
+      if (
+        branches &&
+        (mode === "wildlife" ||
+          !Array.isArray(branches) ||
+          !branches.every((b) => whens.includes(b?.when) && Array.isArray(b.levels) && b.levels.length > 0))
+      )
+        return reply.code(400).send({ error: "Bad branches" });
+      const levels = [...layout, ...(branches ?? []).flatMap((b) => b.levels)];
+      if (layout.length === 0 || !levels.every((l) => typeof l === "string" && levelAllowed(l, mode)))
         return reply.code(400).send({ error: "Unknown folder level" });
       const topFolder = query.topFolder?.trim() || null;
       if (topFolder && !isLayoutLevel(`fixed:${topFolder}`)) return reply.code(400).send({ error: "Bad top folder" });
       return folderLayoutExample(
         request.user!.id,
-        { layout, topFolder, subfolder: query.subfolder !== "false" },
+        { layout, branches, topFolder, subfolder: query.subfolder !== "false" },
         (query.kind ?? "edit") as FilingKind,
+        mode,
       );
     },
   );
@@ -443,13 +519,19 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        querystring: Type.Object({ background: Flag("1 to start the job and return at once, for polling") }),
+        querystring: Type.Object({
+          background: Flag("1 to start the job and return at once, for polling"),
+          mode: ReorganizeMode,
+        }),
         response: replies(ReorganizeOutcome),
       },
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      if (!reorganizeJob.start((ctx) => runReorganize(ctx, userId, reorganizeJob.status), { phase: "preparing" })) {
+      const { mode } = request.query;
+      const run = (ctx: Parameters<typeof runReorganize>[0]) =>
+        runReorganize(ctx, userId, reorganizeJob.status, undefined, mode);
+      if (!reorganizeJob.start(run, { phase: "preparing" })) {
         return reply.code(409).send({ error: "Photos are already being reorganized" });
       }
       if (request.query.background === "1") return { started: true };
@@ -465,8 +547,11 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
   // The moves between drives Reorganize would make, per kind, for its confirmation.
   app.get(
     "/settings/reorganize-originals/preview",
-    { preValidation: requireAuth, schema: { response: replies(ReorganizePreview) } },
-    async (request) => ({ moves: await reorganizePreview(request.user!.id) }),
+    {
+      preValidation: requireAuth,
+      schema: { querystring: Type.Object({ mode: ReorganizeMode }), response: replies(ReorganizePreview) },
+    },
+    async (request) => ({ moves: await reorganizePreview(request.user!.id, request.query.mode) }),
   );
 
   app.get(
