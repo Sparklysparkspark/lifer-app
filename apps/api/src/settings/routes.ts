@@ -46,6 +46,9 @@ import { SpeciesNameDisplay, getSpeciesNameDisplay, setSpeciesNameDisplay } from
 
 export { recoverInterruptedStorageMigration } from "./storageMove.js";
 
+// shortcut: organizedPath can't file "name:" levels yet, so they're refused until MOD2-04 wires them.
+const fileableLevel = (level: string) => isLayoutLevel(level) && !level.startsWith("name:");
+
 /** Why a filing rule can't be saved, or null. A drive must be one of the user's (or a library
  *  root); a folder on it is relative, and one without a drive is absolute and, on a server, inside
  *  the allowed roots. */
@@ -53,7 +56,7 @@ async function invalidRule(
   userId: string,
   rule: { layout: string[]; topFolder: string | null; volumeIds: string[]; folder: string | null },
 ): Promise<string | null> {
-  if (!rule.layout.every(isLayoutLevel)) return "Unknown folder level";
+  if (!rule.layout.every(fileableLevel)) return "Unknown folder level";
   if (rule.topFolder?.trim() && !isLayoutLevel(`fixed:${rule.topFolder.trim()}`)) return "Bad top folder";
   if (rule.volumeIds.length > 0) {
     const known = await pool.query(
@@ -203,7 +206,7 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const { query } = request;
       const layout = query.layout.split(",").filter(Boolean);
-      if (layout.length === 0 || !layout.every(isLayoutLevel))
+      if (layout.length === 0 || !layout.every(fileableLevel))
         return reply.code(400).send({ error: "Unknown folder level" });
       const topFolder = query.topFolder?.trim() || null;
       if (topFolder && !isLayoutLevel(`fixed:${topFolder}`)) return reply.code(400).send({ error: "Bad top folder" });

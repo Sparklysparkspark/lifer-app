@@ -163,6 +163,7 @@ describe.skipIf(!url)("settings routes", () => {
     ["an unknown level", { edit: rule(["group", "camera"]) }, "Unknown folder level"],
     ["a date with no date in it", { edit: rule(["date:--"]) }, "Unknown folder level"],
     ["a fixed folder that climbs out", { edit: rule(["fixed:.."]) }, "Unknown folder level"],
+    ["a named level, until filing reads it", { edit: rule(["name:{trip} {year}"]) }, "Unknown folder level"],
     ["a drive that isn't the user's", { edit: rule(["species"], { volumeIds: [USER] }) }, "Unknown drive"],
     [
       "a folder outside the library",
@@ -242,6 +243,7 @@ describe.skipIf(!url)("settings routes", () => {
       path.join("2025", "2025-06-14", "Adjusted", "IMG_4411.jpg"),
     );
     expect((await call("GET", "/api/settings/folder-layout/example?layout=group,camera")).statusCode).toBe(400);
+    expect((await call("GET", "/api/settings/folder-layout/example?layout=year,name:{year}")).statusCode).toBe(400);
   });
 
   it("still refuses aba_code when no pack has ABA codes, in the handler", async () => {
