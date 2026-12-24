@@ -75,7 +75,8 @@ const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 
 // Fetched at module load, alongside the sign-in check, so the first paint of "/" waits on nothing new.
-if (INSTALL_DEFAULT_MODES.includes("wildlife")) CollectionPage.preload().catch(ignore("Couldn't preload the collection"));
+if (INSTALL_DEFAULT_MODES.includes("wildlife"))
+  CollectionPage.preload().catch(ignore("Couldn't preload the collection"));
 
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local
 // read, the Regions map's country outlines) loads in the background, so no first visit waits on it.
@@ -102,7 +103,8 @@ function usePreloadPages() {
         );
       }
       for (const load of pages) load().catch(ignore("Couldn't preload a page"));
-      if (wildlife && isTauri()) countryBoundariesResource.load().catch(ignore("Couldn't preload the country outlines"));
+      if (wildlife && isTauri())
+        countryBoundariesResource.load().catch(ignore("Couldn't preload the country outlines"));
     }, PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, [wildlife]);

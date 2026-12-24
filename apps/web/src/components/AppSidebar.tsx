@@ -353,9 +353,7 @@ export function AppSidebar() {
       </div>
       <nav aria-label={t("nav.main")} className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
         <div className="flex flex-col gap-0.5">
-          {wildlife && (
-            <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />
-          )}
+          {wildlife && <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />}
           <SidebarLink
             to="/gallery"
             icon={ICONS.gallery}
@@ -387,7 +385,9 @@ export function AppSidebar() {
         </div>
         {/* Services and apps beside Lifer's own pages; the divider goes when none is showing. */}
         <div className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5 empty:hidden">
-          {wildlife && inat?.available && <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />}
+          {wildlife && inat?.available && (
+            <SidebarLink to="/inaturalist" iconSrc={INAT_ICON} label={t("nav.inaturalist")} />
+          )}
           <PluginLinks />
           <SuggestedLinks />
         </div>
