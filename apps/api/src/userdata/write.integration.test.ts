@@ -206,17 +206,22 @@ describe.skipIf(!url)("userdata.write endpoints (API key)", () => {
     );
   });
 
-  it("doesn't mark a photo outside Wildlife yet", async () => {
+  it("marks a General photo, leaves the species alone, and undoes it", async () => {
     const c = await db.query<{ id: string }>(
-      `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', gen_random_uuid()::text) RETURNING id`,
+      `INSERT INTO captures_all (user_id, domain, fingerprint, quality_rating) VALUES ($1, 'general', gen_random_uuid()::text, 2) RETURNING id`,
       [USER],
     );
     const p = await db.query<{ id: string }>(
       `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nonexistent/g.webp', '/nonexistent/g.webp') RETURNING id`,
       [c.rows[0].id],
     );
-    expect((await call("PATCH", `/api/userdata/v1/photos/${p.rows[0].id}`, WRITE, { rating: 5 })).statusCode).toBe(404);
-    expect(await capture(c.rows[0].id)).toEqual({ quality_rating: null, cull_verdict: null, cull_label: null });
+    const before = await mark();
+    const res = await call("PATCH", `/api/userdata/v1/photos/${p.rows[0].id}`, WRITE, { rating: 5, flag: "pick" });
+    expect(res.statusCode).toBe(200);
+    expect(await capture(c.rows[0].id)).toEqual({ quality_rating: 5, cull_verdict: "pick", cull_label: null });
+    expect(await mark()).toEqual(before);
+    await undo((res.json() as { changeId: string }).changeId);
+    expect(await capture(c.rows[0].id)).toEqual({ quality_rating: 2, cull_verdict: null, cull_label: null });
     await db.query(`DELETE FROM captures_all WHERE id = $1`, [c.rows[0].id]);
   });
 

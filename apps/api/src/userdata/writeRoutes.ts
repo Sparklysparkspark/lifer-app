@@ -43,14 +43,15 @@ async function applyPhotoMarks(userId: string, captureId: string, marks: PhotoMa
     params.push(marks[k]);
     return `${MARK_COLUMNS[k]} = $${params.length}`;
   });
-  const res = await pool.query<{ species_id: string }>(
-    `UPDATE captures SET ${sets.join(", ")} WHERE id = $1 AND user_id = $2 RETURNING species_id`,
+  // Every mode's photos, so companion apps can mark General ones too.
+  const res = await pool.query<{ species_id: string | null }>(
+    `UPDATE library_captures SET ${sets.join(", ")} WHERE id = $1 AND user_id = $2 RETURNING species_id`,
     params,
   );
-  const speciesId = res.rows[0]?.species_id;
-  if (!speciesId) return false;
+  if (res.rows.length === 0) return false;
+  const speciesId = res.rows[0].species_id;
   // As PATCH /captures/:id/rating: best_quality is the species' highest rating.
-  if ("rating" in marks)
+  if ("rating" in marks && speciesId)
     await pool.query(
       `UPDATE user_species SET best_quality = (
          SELECT MAX(quality_rating) FROM captures WHERE user_id = $1 AND species_id = $2
@@ -183,7 +184,7 @@ export async function userdataWriteRoutes(fastify: FastifyInstance): Promise<voi
         cull_verdict: Flag;
         cull_label: string | null;
       }>(
-        `SELECT c.id, c.quality_rating, c.cull_verdict, c.cull_label FROM photos p JOIN captures c ON c.id = p.capture_id
+        `SELECT c.id, c.quality_rating, c.cull_verdict, c.cull_label FROM photos p JOIN library_captures c ON c.id = p.capture_id
          WHERE p.id = $1 AND c.user_id = $2`,
         [request.params.id, userId],
       );

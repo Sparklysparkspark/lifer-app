@@ -393,6 +393,19 @@ describe.skipIf(!url)("metadata field templates", { timeout: 30_000 }, () => {
     expect((await call("GET", "/settings/metadata-preview")).json().sample).toBe(false);
   });
 
+  it("previews a General photo with no species values", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, domain, fingerprint, taken_at) VALUES ($1, 'general', 'fields-general', '2024-05-12T09:00:00Z') RETURNING id`,
+      [USER],
+    );
+    const res = await call("GET", `/settings/metadata-preview?captureId=${c.rows[0].id}`);
+    expect(res.statusCode).toBe(200);
+    const { values, fields } = res.json();
+    expect(values).toMatchObject({ species: null, scientific: null, family: null, names: null, count: null });
+    expect(values.longdate).toBe("12 May 2024");
+    expect(JSON.stringify(fields)).not.toMatch(/undefined|Test /);
+  });
+
   it("writes a photo's metadata into the RAW linked to it as a version", async () => {
     const { captureWriteData } = await import("../uploads/xmpSidecarSync.js");
     const group = await capture("fields-raw-group", [{ kind: "jpeg", file: path.join(dir, "IMG_9.jpg") }]);

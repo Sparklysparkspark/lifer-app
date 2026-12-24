@@ -14,7 +14,8 @@ import { photoPlaceForRegion } from "../regions/photoPlace.js";
 import { composeSpeciesName, sanitizeForFilesystem } from "./speciesFolderName.js";
 
 export interface PhotoFacts {
-  speciesId: string;
+  /** Null for a photo outside Wildlife: its species values come back empty. */
+  speciesId: string | null;
   takenAt: Date | null;
   /** The camera's own clock ("YYYY-MM-DDTHH:MM:SS"), which dates go by when known. */
   wallClock?: string | null;
@@ -128,7 +129,7 @@ export async function templateValues(
 /** A capture's facts as stored, or null for a trashed or missing one. */
 export async function captureFacts(captureId: string): Promise<PhotoFacts | null> {
   const res = await pool.query<{
-    species_id: string;
+    species_id: string | null;
     taken_at: Date | null;
     location_label: string | null;
     region_id: string | null;
