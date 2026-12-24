@@ -453,8 +453,14 @@ export async function handleRawPrimaryUpload(
   );
 
   if (previewBuffer) {
-    queueCaptureVectors(captureId, photoId, previewBuffer, contentHash(previewBuffer), (err) =>
-      log.warn({ err, captureId }, "Couldn't compute a species-suggestion embedding for this RAW capture"),
+    queueCaptureVectors(
+      captureId,
+      photoId,
+      previewBuffer,
+      contentHash(previewBuffer),
+      (err) => log.warn({ err, captureId }, "Couldn't compute a species-suggestion embedding for this RAW capture"),
+      undefined,
+      subject.mode === "wildlife",
     );
   }
 

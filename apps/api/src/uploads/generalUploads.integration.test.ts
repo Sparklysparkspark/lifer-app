@@ -13,15 +13,28 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
 import { ExifTool } from "exiftool-vendored";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Spied, so a test can tell whether any species model ran.
+vi.mock("@lifer/core/species/embeddings.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@lifer/core/species/embeddings.js")>();
+  return {
+    ...real,
+    photoVectors: vi.fn(real.photoVectors),
+    storeIdCaptureEmbedding: vi.fn(real.storeIdCaptureEmbedding),
+    suggestionVectorKind: vi.fn(real.suggestionVectorKind),
+  };
+});
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000001001";
 const WILD_ONLY = "eeeeeeee-0000-4000-8000-000000001002";
+const GENERAL_ONLY = "eeeeeeee-0000-4000-8000-000000001003";
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000100a";
 const DRIVE = "eeeeeeee-0000-4000-8000-00000000100d";
 const TOKEN = "lifer_test_general_uploads_1001";
 const WILD_TOKEN = "lifer_test_general_uploads_1002";
+const GENERAL_TOKEN = "lifer_test_general_uploads_1003";
 
 type Tags = Record<string, string>;
 const press = (taken: string, serial: string): Tags => ({
@@ -98,7 +111,7 @@ describe.skipIf(!url)("uploads take a mode", () => {
   }
 
   async function cleanup() {
-    for (const u of [USER, WILD_ONLY]) {
+    for (const u of [USER, WILD_ONLY, GENERAL_ONLY]) {
       await db.query(`DELETE FROM user_species WHERE user_id = $1`, [u]);
       await db.query(`DELETE FROM capture_versions WHERE user_id = $1`, [u]);
       await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE user_id = $1`, [u]);
@@ -127,8 +140,9 @@ describe.skipIf(!url)("uploads take a mode", () => {
     await cleanup();
     await db.query(
       `INSERT INTO users (id, email, password_hash, modes)
-       VALUES ($1, 'general-uploads@test', 'x', '{wildlife,general}'), ($2, 'general-uploads-wild@test', 'x', '{wildlife}')`,
-      [USER, WILD_ONLY],
+       VALUES ($1, 'general-uploads@test', 'x', '{wildlife,general}'), ($2, 'general-uploads-wild@test', 'x', '{wildlife}'),
+              ($3, 'general-uploads-general@test', 'x', '{general}')`,
+      [USER, WILD_ONLY, GENERAL_ONLY],
     );
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
@@ -137,8 +151,8 @@ describe.skipIf(!url)("uploads take a mode", () => {
     );
     await db.query(
       `INSERT INTO sessions (id, user_id, expires_at)
-       VALUES ($1, $2, now() + interval '1 day'), ($3, $4, now() + interval '1 day')`,
-      [hashToken(TOKEN), USER, hashToken(WILD_TOKEN), WILD_ONLY],
+       VALUES ($1, $2, now() + interval '1 day'), ($3, $4, now() + interval '1 day'), ($5, $6, now() + interval '1 day')`,
+      [hashToken(TOKEN), USER, hashToken(WILD_TOKEN), WILD_ONLY, hashToken(GENERAL_TOKEN), GENERAL_ONLY],
     );
     const { forgetModes } = await import("../lib/modes.js");
     forgetModes();
@@ -244,6 +258,58 @@ describe.skipIf(!url)("uploads take a mode", () => {
     await syncCaptureXmpSidecars(USER, captureId);
     expect(readFileSync(ref).equals(bytes)).toBe(true);
     expect(statSync(ref).mtimeMs).toBe(past.getTime());
+  });
+
+  it("runs no species model for a General import, or on a General-only account's check", async () => {
+    const embeddings = await import("@lifer/core/species/embeddings.js");
+    const photoVectors = vi.mocked(embeddings.photoVectors);
+    const idVectors = vi.mocked(embeddings.storeIdCaptureEmbedding);
+    photoVectors.mockClear();
+    idVectors.mockClear();
+    const general = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0160.jpg",
+      await file("models/IMG_0160.jpg", press("2026:05:02 12:00:00", "16")),
+      "image/jpeg",
+    );
+    expect(general.statusCode, general.body).toBe(201);
+    await vi.waitFor(() => expect(photoVectors).toHaveBeenCalled());
+    for (const [, opts] of photoVectors.mock.calls) {
+      expect(opts.kinds).toEqual(["clip"]);
+      expect(opts.presence).toBeFalsy();
+    }
+    expect(idVectors).not.toHaveBeenCalled();
+
+    // Wildlife's import still counts the animals.
+    photoVectors.mockClear();
+    const wild = await post(
+      "/uploads",
+      { speciesId: SPECIES },
+      "file",
+      "IMG_0161.jpg",
+      await file("models/IMG_0161.jpg", press("2026:05:02 12:01:00", "16"), 125),
+      "image/jpeg",
+    );
+    expect(wild.statusCode, wild.body).toBe(201);
+    await vi.waitFor(() => expect(photoVectors).toHaveBeenCalled());
+    expect(photoVectors.mock.calls[0][1].presence).toBe(true);
+
+    const suggestionKind = vi.mocked(embeddings.suggestionVectorKind);
+    suggestionKind.mockClear();
+    const check = await post(
+      "/uploads/inspect",
+      {},
+      "file",
+      "IMG_0162.jpg",
+      await file("models/IMG_0162.jpg", press("2026:05:02 12:02:00", "16"), 135),
+      "image/jpeg",
+      GENERAL_TOKEN,
+    );
+    expect(check.statusCode, check.body).toBe(200);
+    expect(suggestionKind).not.toHaveBeenCalled();
+    expect(check.json()).toMatchObject({ suggestions: [], notWildlife: null, waitingForSpecies: false });
   });
 
   it("files a General RAW sent on its own and shows it", async () => {

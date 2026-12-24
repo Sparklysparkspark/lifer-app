@@ -72,6 +72,7 @@ import { isAllowedSource } from "./knownFilesRoutes.js";
 import { matchPace, noteMatchTime } from "./matchPace.js";
 import { packSetupPending } from "../offlinePacks/download.js";
 import { modelDownload } from "../species/modelDownloadJob.js";
+import { userModes } from "../lib/modes.js";
 
 /** Species packs, or the matching model, still being set up: a match now may miss its species. */
 export const speciesSetupPending = (hasModel: boolean): boolean =>
@@ -306,7 +307,10 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
 
     // One worker job computes both the whole-photo and cropped vectors, so the photo is decoded
     // once. The commit reuses both from memory.
-    const suggestionModel = !quick && !dup && embedSource ? await suggestionVectorKind(pool).catch(() => null) : null;
+    // A General-only account never matches species, so no species model runs for it.
+    const wildlife = (await userModes(userId)).includes("wildlife");
+    const suggestionModel =
+      !quick && !dup && embedSource && wildlife ? await suggestionVectorKind(pool).catch(() => null) : null;
     const photoKey = embedSource?.key ?? null;
     const analysis =
       !quick && !dup && embedSource
@@ -456,7 +460,12 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
 
     // Matched before its species are installed: checked again once they are (imports/importJobs.ts).
     const waitingForSpecies =
-      !quick && !possibleDuplicate && !knownPhoto && !!embedSource && speciesSetupPending(!!suggestionModel);
+      wildlife &&
+      !quick &&
+      !possibleDuplicate &&
+      !knownPhoto &&
+      !!embedSource &&
+      speciesSetupPending(!!suggestionModel);
 
     // Where the animal sits, for the import screen's compare view. Only after matching ran the
     // detector here, so this reuses its detection; client vectors mean it never ran, so none.
@@ -523,7 +532,12 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
     // or spider is named so it can point to iNaturalist. Skipped for duplicates and photos whose
     // own keywords name a species.
     const subjectCheck: SubjectCheck =
-      !possibleDuplicate && !knownPhoto && embedSource && embedding && suggestions[0]?.source !== "keyword_tag"
+      wildlife &&
+      !possibleDuplicate &&
+      !knownPhoto &&
+      embedSource &&
+      embedding &&
+      suggestions[0]?.source !== "keyword_tag"
         ? await bytesForChecks()
             .then((bytes) => checkSubject(bytes, Array.from(embedding!)))
             .catch(() => ({ notWildlife: null, invertebrate: null, maybeNotWildlife: null }))

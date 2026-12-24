@@ -148,7 +148,8 @@ const MAX_BUFFERED_COMMIT_BYTES = 256 * 1024 * 1024;
 let bufferedCommitBytes = 0;
 
 /** `onDone` runs once the job is over either way, e.g. to remove a working copy it read. The
- *  scene is stored only with the photo it describes (`photoId`). */
+ *  scene is stored only with the photo it describes (`photoId`). `wildlife`: only a Wildlife
+ *  photo gets the species-ID vector and the animal count. */
 export function queueCaptureVectors(
   captureId: string,
   photoId: string | null,
@@ -156,6 +157,7 @@ export function queueCaptureVectors(
   key: string,
   onError: (err: unknown) => void,
   onDone?: () => void,
+  wildlife = true,
 ): void {
   const heldBytes = "path" in image ? 0 : image.byteLength;
   if (heldBytes > 0 && bufferedCommitBytes + heldBytes > MAX_BUFFERED_COMMIT_BYTES) {
@@ -167,18 +169,20 @@ export function queueCaptureVectors(
   bufferedCommitBytes += heldBytes;
   commitVectorLimit(async () => {
     try {
-      const kinds: PhotoVectorKind[] = idModel.isDownloaded() ? ["clip", "id-crop"] : ["clip"];
+      const kinds: PhotoVectorKind[] = wildlife && idModel.isDownloaded() ? ["clip", "id-crop"] : ["clip"];
       // Both in one job (one read and decode); storeIdCaptureEmbedding then reuses the second.
       // The animal count comes from the same job's detection pass.
-      const { vectors, presence } = photoVectors(image, { kinds, key, presence: true, priority: "commit" });
-      const count = await presence;
-      const countedAs = photoId ? await captureShowing(photoId) : captureId;
-      if (countedAs) await storeSubjectCount(countedAs, count);
+      const { vectors, presence } = photoVectors(image, { kinds, key, presence: wildlife, priority: "commit" });
+      if (wildlife) {
+        const count = await presence;
+        const countedAs = photoId ? await captureShowing(photoId) : captureId;
+        if (countedAs) await storeSubjectCount(countedAs, count);
+      }
       const clip = await vectors.clip;
       const shownAs = photoId ? await captureShowing(photoId) : captureId;
       if (!shownAs) return;
       await storeCaptureEmbedding(pool, shownAs, clip);
-      await storeIdCaptureEmbedding(pool, shownAs, image, { key, priority: "commit" });
+      if (wildlife) await storeIdCaptureEmbedding(pool, shownAs, image, { key, priority: "commit" });
       if (photoId) await storeCaptureScene(pool, shownAs, photoId, image, { priority: "commit" });
       // Reuses the detection above by content hash; the background vector is one more CLIP pass.
       if (photoId) await storeCaptureFrame(shownAs, photoId, image, { key, priority: "commit" });

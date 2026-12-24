@@ -960,5 +960,6 @@ async function afterCommit(
     fingerprint,
     (err) => log.warn({ err, captureId }, "Couldn't compute a species-suggestion embedding for this capture"),
     removeCopy ?? undefined,
+    target.domain === "wildlife",
   );
 }
