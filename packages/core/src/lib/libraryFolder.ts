@@ -76,15 +76,14 @@ function describe(folder: "library" | "appData", dir: string, problem: FolderPro
 // The last check's answer, so a sync caller never stats a hung drive.
 let cached: LibraryFolderStatus = { ok: true, importsHeldLocally: false, problems: [] };
 
-/** Checks the folders off the main thread, so a hung network drive can't stall every request. */
-export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
+const DIRS = [
+  ["library", DATA_DIR],
+  ["appData", APP_DATA_DIR],
+] as const;
+
+function record(found: Array<FolderProblem | null>): LibraryFolderStatus {
   const problems: LibraryFolderStatus["problems"] = [];
-  const dirs = [
-    ["library", DATA_DIR],
-    ["appData", APP_DATA_DIR],
-  ] as const;
-  const found = await Promise.all(dirs.map(([, dir]) => problemFor(dir)));
-  dirs.forEach(([folder, dir], i) => {
+  DIRS.forEach(([folder, dir], i) => {
     const problem = found[i];
     if (problem) problems.push({ folder, path: dir, problem, message: describe(folder, dir, problem) });
   });
@@ -96,6 +95,26 @@ export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
     (library?.problem === "missing" || library?.problem === "unreachable") &&
     libraryUnplugged();
   return cached;
+}
+
+/** Checks the folders off the main thread, so a hung network drive can't stall every request. */
+export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
+  const found = await Promise.all(DIRS.map(([, dir]) => problemFor(dir)));
+  const status = record(found);
+  // A slow drive's answer still counts once it comes, so files held for it can move in.
+  let latest = status;
+  DIRS.forEach(([, dir], i) => {
+    if (found[i] !== "unreachable") return;
+    probing.get(dir)?.then(
+      (late) => {
+        if (cached !== latest) return;
+        found[i] = late;
+        latest = record(found);
+      },
+      () => {},
+    );
+  });
+  return status;
 }
 
 /** The library folder's problem when it's known: a check that timed out (a drive still spinning
@@ -147,6 +166,7 @@ export function libraryUnplugged(): boolean {
   if (!SINGLE_USER_MODE) return false;
   // Before the stats below, which would block the main thread on a drive that isn't answering.
   if (libraryUnreachable()) return true;
+  if (cached.problems.some((p) => p.problem === "unreachable")) return false;
   if (!librarySeenBefore()) return false;
   let at = path.resolve(DATA_DIR);
   if (devOf(at) !== null) return false;

@@ -338,6 +338,24 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
   }, 60_000);
 
+  it("moves held files into a library folder that answers, only slowly", async () => {
+    const { CHECK_TIMEOUT_MS, libraryUnreachable, setLibraryProbe } = await import("@lifer/core/lib/libraryFolder.js");
+    setLibraryDriveCheck(null);
+    setLibraryProbe((d) =>
+      d === lib ? new Promise((r) => setTimeout(() => r(null), CHECK_TIMEOUT_MS + 500)) : Promise.resolve(null),
+    );
+    try {
+      await importFile(await jpeg("IMG_32.jpg"));
+      const [held] = await original();
+      expect(held.ref.startsWith(hold + path.sep)).toBe(true);
+      await vi.waitFor(() => expect(libraryUnreachable()).toBe(false), { timeout: 5_000 });
+      await processFilingQueue();
+      expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+    } finally {
+      setLibraryProbe(null);
+    }
+  }, 60_000);
+
   it("refuses an import while a library folder it has never seen is missing", async () => {
     const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
     const { chmodSync } = await import("node:fs");

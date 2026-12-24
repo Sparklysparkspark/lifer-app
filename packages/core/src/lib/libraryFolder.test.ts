@@ -11,6 +11,8 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
   vi.doUnmock("../config.js");
+  vi.doUnmock("../localSettings.js");
+  vi.doUnmock("node:fs");
   vi.doUnmock("node:fs/promises");
   vi.useRealTimers();
 });
@@ -75,6 +77,40 @@ describe("checkLibraryFolder", () => {
       expect(knownLibraryProblem(status)).toBeUndefined();
     }
     expect(stat.mock.calls.filter(([p]) => p === hung)).toHaveLength(1);
+  });
+
+  it("takes a slow folder's late answer as the status once it comes", async () => {
+    vi.useFakeTimers();
+    const slow = path.join(root, "NAS");
+    const { checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnreachable, setLibraryProbe } = await load(slow, true);
+    setLibraryProbe((dir) =>
+      dir === slow ? new Promise((r) => setTimeout(() => r(null), CHECK_TIMEOUT_MS + 1_000)) : Promise.resolve(null),
+    );
+    const pending = checkLibraryFolder();
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+    expect((await pending).problems).toMatchObject([{ problem: "unreachable" }]);
+    expect(libraryUnreachable()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(libraryUnreachable()).toBe(false);
+  });
+
+  it("never stats its way to an app data folder that didn't answer", async () => {
+    vi.useFakeTimers();
+    const gone = path.join(root, "Lifer");
+    const real = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const statSync = vi.fn(real.statSync);
+    vi.doMock("node:fs", () => ({ ...real, statSync }));
+    vi.doMock("../localSettings.js", () => ({
+      readLocalSettings: () => ({ librarySeen: gone }),
+      writeLocalSettings: () => {},
+    }));
+    const { checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnplugged, setLibraryProbe } = await load(gone, true);
+    setLibraryProbe((dir) => (dir === gone ? Promise.resolve("missing") : new Promise(() => {})));
+    const pending = checkLibraryFolder();
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+    await pending;
+    expect(libraryUnplugged()).toBe(false);
+    expect(statSync).not.toHaveBeenCalled();
   });
 
   it("holds imports on the desktop while the library folder doesn't answer", async () => {
