@@ -371,9 +371,10 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
     // takes as the match.
     const dupPhotoId = dup
       ? ((
-          await pool.query<{ current_photo_id: string | null }>(`SELECT current_photo_id FROM captures WHERE id = $1`, [
-            dup.capture_id,
-          ])
+          await pool.query<{ current_photo_id: string | null }>(
+            `SELECT current_photo_id FROM library_captures WHERE id = $1`,
+            [dup.capture_id],
+          )
         ).rows[0]?.current_photo_id ?? null)
       : null;
     const possibleDuplicate = dup

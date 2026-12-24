@@ -177,6 +177,36 @@ describe.skipIf(!url)("photo file caching", () => {
     }
   });
 
+  it("serves a General photo to its owner and 404s it to anyone else", async () => {
+    const other = "ffffffff-0000-4000-8000-000000000512";
+    await db.query(`DELETE FROM users WHERE id = $1`, [other]);
+    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'pc-other@test', 'x')`, [other]);
+    try {
+      const ids: string[] = [];
+      for (const owner of [USER, other]) {
+        const c = await db.query<{ id: string }>(
+          `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', $2) RETURNING id`,
+          [owner, `pc-general-${owner}`],
+        );
+        const p = await db.query<{ id: string }>(
+          `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, $2, $3) RETURNING id`,
+          [c.rows[0].id, path.join(dir, "d.webp"), path.join(dir, "t.webp")],
+        );
+        await db.query(
+          `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size) VALUES ($1, 'jpeg', 'path', $2, false, 'h', 1)`,
+          [c.rows[0].id, path.join(dir, "orig.jpg")],
+        );
+        ids.push(p.rows[0].id);
+      }
+      for (const kind of ["thumb", "display", "original"]) {
+        expect([kind, (await get(`/photos/${ids[0]}/${kind}`)).statusCode]).toEqual([kind, 200]);
+        expect([kind, (await get(`/photos/${ids[1]}/${kind}`)).statusCode]).toEqual([kind, 404]);
+      }
+    } finally {
+      await db.query(`DELETE FROM users WHERE id = $1`, [other]);
+    }
+  });
+
   it("only accepts 0 or 1 for download", async () => {
     const bad = await get(`/photos/${photoId}/original?download=yes`);
     expect([bad.statusCode, bad.json()]).toEqual([

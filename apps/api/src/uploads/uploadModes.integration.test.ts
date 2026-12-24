@@ -5,6 +5,7 @@
 // allowed folders), skipDuplicates hands back the existing photo, and an unlinked RAW is claimed
 // by one capture only.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -273,6 +274,21 @@ describe.skipIf(!url)("upload modes and filing", () => {
     const rawAgain = await post("/uploads", await form({ speciesId: SPECIES, skipDuplicates: "1" }, raw));
     expect(rawAgain.statusCode, rawAgain.body).toBe(200);
     expect(rawAgain.json()).toMatchObject({ captureId: rawFirst.json().captureId, duplicate: true });
+  }, 60_000);
+
+  it("hands back a General photo with the same content instead of importing it again", async () => {
+    const bytes = await shot(65, "2024:06:05 11:00:00");
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    const general = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', $2) RETURNING id`,
+        [USER, sha],
+      )
+    ).rows[0].id;
+    const file = [{ field: "file", name: "IMG_0650.jpg", bytes, type: "image/jpeg" }];
+    const again = await post("/uploads", await form({ speciesId: SPECIES, skipDuplicates: "1" }, file));
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json()).toMatchObject({ captureId: general, duplicate: true, sha256: sha });
   }, 60_000);
 
   it("never takes a RAW another capture claimed while this import was saving", async () => {

@@ -18,7 +18,7 @@ import { whileImporting } from "./preparedAhead.js";
 import { UploadResponses } from "./responses.js";
 
 interface VideoRow {
-  species_id: string;
+  species_id: string | null;
   region_id: string | null;
   trip_id: string | null;
   location_label: string | null;
@@ -49,7 +49,7 @@ export async function videoFrameRoutes(fastify: FastifyInstance): Promise<void> 
           `SELECT c.species_id, c.region_id, c.trip_id, c.location_label, c.lat, c.lon, c.taken_at,
                   o.ref, o.volume_id, o.volume_relative_path
              FROM photos p
-             JOIN captures c ON c.id = p.capture_id
+             JOIN library_captures c ON c.id = p.capture_id
              JOIN originals o ON o.capture_id = c.id AND o.kind = 'video'
             WHERE p.id = $1 AND c.user_id = $2 AND p.kind = 'video'`,
           [request.params.id, request.user!.id],
@@ -88,7 +88,8 @@ export async function videoFrameRoutes(fastify: FastifyInstance): Promise<void> 
           uploadId: null,
           finish: async () => {},
         };
-        const fields: Record<string, string> = { speciesId: row.species_id };
+        const fields: Record<string, string> = {};
+        if (row.species_id) fields.speciesId = row.species_id;
         if (row.region_id) fields.regionId = row.region_id;
         if (row.trip_id) fields.tripId = row.trip_id;
         if (row.location_label) fields.locationLabel = row.location_label;

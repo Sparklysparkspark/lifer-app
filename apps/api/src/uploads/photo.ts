@@ -489,7 +489,7 @@ async function findDuplicate(
 ): Promise<ImportResult | null> {
   if (fields.skipDuplicates !== "1") return null;
   const existing = await pool.query<{ id: string; current_photo_id: string | null }>(
-    `SELECT id, current_photo_id FROM captures WHERE user_id = $1 AND fingerprint = $2 LIMIT 1`,
+    `SELECT id, current_photo_id FROM library_captures WHERE user_id = $1 AND fingerprint = $2 LIMIT 1`,
     [userId, fingerprint],
   );
   const row = existing.rows[0];

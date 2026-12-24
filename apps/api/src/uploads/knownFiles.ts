@@ -45,7 +45,7 @@ export async function knownFingerprints(
     `(SELECT DISTINCT ON (o.source_quick_hash) o.source_quick_hash AS fp, 'imported' AS status, NULL AS reason,
             c.current_photo_id AS photo_id, s.id AS species_id, s.common_name, s.scientific_name
        FROM originals o
-       LEFT JOIN captures c ON c.id = o.capture_id
+       LEFT JOIN library_captures c ON c.id = o.capture_id
        LEFT JOIN species s ON s.id = c.species_id
       WHERE o.user_id = $1 AND o.source_quick_hash = ANY($2::text[])
       ORDER BY o.source_quick_hash, (c.id IS NULL), o.id)

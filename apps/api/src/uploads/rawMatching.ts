@@ -1,5 +1,6 @@
 // Finds which already-imported JPEG capture a RAW file belongs to: by filename stem verified
 // against the capture time, then by EXIF fingerprint (strict, then loose).
+// shortcut: RAWs pair only with photos that have a species (`captures`), until MOD-2 adds General filing.
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
 import { readPreservedFileName, type CaptureTime, type ExifFingerprint, type ExtractedExif } from "./exif.js";

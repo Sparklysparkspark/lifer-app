@@ -246,8 +246,8 @@ blocks a duplicate), and the existing test for the feature passes unchanged.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Import identity         | `uploads/photo.ts` (1, fingerprint dedupe `:492`), `uploads/knownFiles.ts` (1), `uploads/videoFrame.ts` (1)                                                                                                                        | **MOD1-08.** Highest value: without it a later General photo would import twice                                                              |
 | Import identity         | `uploads/inspect.ts` (2)                                                                                                                                                                                                           | **MOD1-08** for `:374`; `:251` joins species, MOD-2                                                                                          |
-| RAW pairing             | `uploads/rawMatching.ts` (3)                                                                                                                                                                                                       | **MOD1-08** for `:37`, `:69`; `:96` joins species, MOD-2                                                                                     |
-| File serving            | `photos/routes.ts` (1, ownership check `:299`)                                                                                                                                                                                     | **MOD1-08.** A photo in any mode must display                                                                                                |
+| RAW pairing             | `uploads/rawMatching.ts` (3)                                                                                                                                                                                                       | Wildlife until MOD-2: a RAW pairs only with a photo that has a species, as filing it needs General's rules                                   |
+| File serving            | `photos/routes.ts` (1, `:299` species cover fallback)                                                                                                                                                                              | Wildlife. File serving already reads `captures_all` with an owner check, so any mode displays                                                |
 | Places and GPS          | `captures/locationHistory.ts` (1), `captures/places.ts` (1), `places/placePrivacy.ts` (1), `places/sendHints.ts` (2), `places/suggestions.ts` (2), `places/savedSpots.ts` (5)                                                      | **MOD1-09**                                                                                                                                  |
 | Time                    | `captures/takenAtLocal.ts` (1), `captures/takenAtShift.ts` (3)                                                                                                                                                                     | **MOD1-09**, except `takenAtShift.ts:49` (species), MOD-2                                                                                    |
 | Albums                  | `albums/routes.ts` (14, none with species), `albums/suggestions.ts` (5)                                                                                                                                                            | **MOD1-10**; `suggestions.ts:148` (species rule) stays wildlife                                                                              |
@@ -274,12 +274,12 @@ blocks a duplicate), and the existing test for the feature passes unchanged.
 ### MOD1-08 Import identity and file serving
 
 - **Model:** Opus 5.5. **Review:** Opus 5.5. **Size:** S.
-- **Files:** `apps/api/src/uploads/photo.ts`, `knownFiles.ts`, `videoFrame.ts`, `inspect.ts`, `rawMatching.ts`,
-  `apps/api/src/photos/routes.ts`, and their tests.
+- **Files:** `apps/api/src/uploads/photo.ts`, `knownFiles.ts`, `videoFrame.ts`, `inspect.ts`, and their tests;
+  `apps/api/src/photos/routes.ts` tests only.
 - **What changes:** the statements marked MOD1-08 above read `library_captures`.
 - **Test:** existing import, dedupe, RAW pairing and photo-serving tests pass unchanged. New: importing a file whose
   fingerprint matches a test-inserted `general` capture is a duplicate, not a new photo; its photo serves to its owner
-  and 404s to another user; a RAW pairs with a `general` JPEG by stem and time.
+  and 404s to another user. Pairing a RAW with a `general` JPEG waits for MOD-2's General filing.
 
 ### MOD1-09 Places, GPS and time
 
