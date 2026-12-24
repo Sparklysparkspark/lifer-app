@@ -336,6 +336,8 @@ tests run against `lifer_test`. API servers outside vitest run with `HOME` set t
 
 ## Open decisions (each with a recommendation)
 
+Decided 2026-12-23: the owner accepted every recommendation below, including YuNet plus AuraFace v1 with their training-data grey areas.
+
 1. **Events table core or Sports-only?** Recommend core-shaped (`events.mode`), used by Sports first, so Vehicles
    motorsport and General weddings can adopt it later with no migration.
 2. **Face data in sync between the user's own instances?** Recommend no. Each instance recomputes faces; confirmed

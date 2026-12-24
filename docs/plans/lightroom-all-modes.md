@@ -270,6 +270,8 @@ LRM-3 has run for a while.
 
 ## Open decisions (each with a recommendation)
 
+Decided 2026-12-23: the owner accepted every recommendation below, including mirroring removals (1), which replaces the 2026-12-02 "merge, never remove" rule for linked keywords and synced tags.
+
 1. **Mirror keyword removals?** The two-way plan said other keywords and tags merge and are never removed by the
    other side. "In step both ways" needs removals. Recommend: mirror removals for linked keywords and tags that
    sync carried, never for keywords Lifer has never seen, with the mass-change guard.
