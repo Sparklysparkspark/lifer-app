@@ -3,13 +3,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+let settingsValue: { modes: string[] } | null = null;
 const useStatsData = vi.fn();
 const useStatsDownloads = vi.fn();
 vi.mock("./stats/useStatsData", () => ({ useStatsData: (...a: unknown[]) => useStatsData(...a) }));
 vi.mock("./stats/useStatsDownloads", () => ({ useStatsDownloads: (...a: unknown[]) => useStatsDownloads(...a) }));
 vi.mock("../hooks/useSettings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../hooks/useSettings")>()),
-  useSettings: () => ({ settings: null }),
+  useSettings: () => ({ settings: settingsValue }),
 }));
 vi.mock("../hooks/useScrollMemory", () => ({ useScrollMemory: () => {} }));
 // The sections have their own tests; this one is about the page's choices.
@@ -26,9 +27,9 @@ vi.mock("./stats/PhotoSetModal", () => ({
     </div>
   ),
 }));
-vi.mock("../components/CollectionStats", () => ({ default: none }));
+vi.mock("../components/CollectionStats", () => ({ default: () => <p>species panel</p> }));
 vi.mock("./stats/StatsHighlights", () => ({ default: none }));
-vi.mock("./stats/CollectionIntelligence", () => ({ default: none }));
+vi.mock("./stats/CollectionIntelligence", () => ({ default: () => <p>species intelligence</p> }));
 vi.mock("./stats/StatsCharts", () => ({
   CountriesCard: none,
   ExifChart: (p: { onOpenBucket: (i: number, row: object) => void }) => (
@@ -66,6 +67,7 @@ function renderPage(entry = "/stats") {
 }
 
 beforeEach(() => {
+  settingsValue = null;
   localStorage.clear();
   useStatsData.mockReturnValue({ stats, loadError: null, portfolio: null, years: {} });
   useStatsDownloads.mockReturnValue({});
@@ -97,6 +99,18 @@ describe("StatsPage", () => {
     cleanup();
     renderPage();
     expect(rawSwitch().getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("shows the species panels with Wildlife on and hides them without it", () => {
+    renderPage();
+    expect(screen.getByText("species panel")).toBeTruthy();
+    expect(screen.getByText("species intelligence")).toBeTruthy();
+
+    cleanup();
+    settingsValue = { modes: ["general"] };
+    renderPage();
+    expect(screen.queryByText("species panel")).toBeNull();
+    expect(screen.queryByText("species intelligence")).toBeNull();
   });
 
   it("reads unreadable storage as on", () => {

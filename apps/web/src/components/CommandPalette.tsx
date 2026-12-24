@@ -12,6 +12,7 @@ import { useRegions } from "../hooks/useRegions";
 import { downloadedTaxaByCountry, usePackIndex } from "../lib/packIndex";
 import { regionsReachableFrom } from "../lib/regionGrouping";
 import { useSettings } from "../hooks/useSettings";
+import { useModes } from "../hooks/useModes";
 import { backStateFor } from "../lib/backLabel";
 import { docsUrl } from "../lib/docs";
 import { onAccountReset } from "../lib/resource";
@@ -218,6 +219,8 @@ export default function CommandPalette({
   const [mediaPreset] = usePersistedState<GalleryMediaPreset>(GALLERY_MEDIA_PRESET_KEY, "photos");
   const { settings } = useSettings();
   const anyTaxaSearchEnabled = settings?.anyTaxaSearchEnabled ?? false;
+  // Species search, recent species, species downloads and other taxa are Wildlife features.
+  const wildlife = useModes().includes("wildlife");
 
   const [query, setQuery] = useState("");
   const [regionDismissed, setRegionDismissed] = useState(false);
@@ -260,9 +263,11 @@ export default function CommandPalette({
       () => {
         const params = new URLSearchParams({ q: trimmed });
         if (regionId) params.set("regionId", regionId);
-        track(api.get(apiPath("/species", {}, params), { signal: controller.signal }), (r) =>
-          setSpecies(r.results.slice(0, 6)),
-        );
+        if (wildlife) {
+          track(api.get(apiPath("/species", {}, params), { signal: controller.signal }), (r) =>
+            setSpecies(r.results.slice(0, 6)),
+          );
+        }
         if (trimmed.length >= MIN_PHOTO_QUERY) {
           const photoParams = new URLSearchParams({
             q: trimmed,
@@ -292,7 +297,7 @@ export default function CommandPalette({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed, regionId, rawFiles, editedRaw, mediaPreset, scopeKind, scopeId]);
+  }, [trimmed, regionId, rawFiles, editedRaw, mediaPreset, scopeKind, scopeId, wildlife]);
 
   const regionName = useMemo(
     () => (regionId ? (allRegions?.find((r) => r.id === regionId)?.name ?? null) : null),
@@ -305,7 +310,7 @@ export default function CommandPalette({
       : lists?.albums.find((a) => a.id === scope.id)?.name);
 
   const groups = useMemo<PaletteGroup[]>(() => {
-    const speciesItems: PaletteItem[] = species.map((s) => {
+    const speciesItems: PaletteItem[] = (wildlife ? species : []).map((s) => {
       const { primary, secondary } = speciesNameParts(s);
       return {
         id: `species:${s.id}`,
@@ -321,11 +326,13 @@ export default function CommandPalette({
       thumbUrl: `/api/photos/${p.photoId}/thumb`,
       action: { type: "navigate", to: p.speciesId ? speciesPath(p.speciesId, null) : fallbackTo },
     });
-    const actionEntries: StaticEntry[] = ACTIONS.map(({ labelKey, sublabelKey, ...entry }) => ({
-      ...entry,
-      label: t(labelKey),
-      sublabel: sublabelKey ? t(sublabelKey) : pageChord(entry.action),
-    }));
+    const actionEntries: StaticEntry[] = ACTIONS.filter((a) => wildlife || a.id !== "action:offline").map(
+      ({ labelKey, sublabelKey, ...entry }) => ({
+        ...entry,
+        label: t(labelKey),
+        sublabel: sublabelKey ? t(sublabelKey) : pageChord(entry.action),
+      }),
+    );
 
     if (!trimmed) {
       return [
@@ -344,7 +351,7 @@ export default function CommandPalette({
     }
 
     // The iNaturalist fallback, for taxa Lifer has no data for.
-    if (anyTaxaSearchEnabled && onInatSearch && trimmed.length >= 2) {
+    if (wildlife && anyTaxaSearchEnabled && onInatSearch && trimmed.length >= 2) {
       speciesItems.push({
         id: "species:inat",
         label:
@@ -456,6 +463,7 @@ export default function CommandPalette({
     inTauri,
     anyTaxaSearchEnabled,
     onInatSearch,
+    wildlife,
   ]);
 
   const flat = useMemo(() => flattenGroups(groups), [groups]);

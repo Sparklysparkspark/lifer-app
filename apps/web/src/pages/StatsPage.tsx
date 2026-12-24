@@ -8,6 +8,7 @@ import { LoadingScreen } from "../components/LoadingScreen";
 import Button from "../components/Button";
 import FormMessage from "../components/FormMessage";
 import { useSettings } from "../hooks/useSettings";
+import { useModes } from "../hooks/useModes";
 import { usePersistedState } from "../hooks/usePersistedState";
 import { buttonClasses } from "../lib/buttonClasses";
 import { backStateFor } from "../lib/backLabel";
@@ -76,6 +77,7 @@ export default function StatsPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const speciesName = useSpeciesName();
+  const wildlife = useModes().includes("wildlife");
   const [filter, setFilter] = useState<PhotoFilter>("all");
   // Matches the rest of the app, which shows RAW-only photos by default.
   const [includeRaw, setIncludeRaw] = usePersistedState("stats.includeRaw", true);
@@ -256,7 +258,7 @@ export default function StatsPage() {
       ) : (
         <div className="mx-auto max-w-5xl space-y-section p-page">
           {/* The life-list count is the page's headline number, so it leads. */}
-          <CollectionStatsPanel />
+          {wildlife && <CollectionStatsPanel />}
           {timeline}
           <StatsHighlights stats={stats} headlines={headlines} />
           <MonthlyChart perMonth={stats.perMonth} />
@@ -285,13 +287,15 @@ export default function StatsPage() {
           />
           <TimeOfDayChart timeOfDay={stats.timeOfDay} busiestHour={headlines.busiestHour?.hour} />
           <CountriesCard countries={stats.countriesPhotographed} />
-          <CollectionIntelligence
-            highlights={highlights}
-            archiveHealth={data.archiveHealth}
-            photographyDna={data.photographyDna}
-            years={data.years}
-            namingStyles={namingStyles}
-          />
+          {wildlife && (
+            <CollectionIntelligence
+              highlights={highlights}
+              archiveHealth={data.archiveHealth}
+              photographyDna={data.photographyDna}
+              years={data.years}
+              namingStyles={namingStyles}
+            />
+          )}
         </div>
       )}
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAccountCaches } from "../lib/resource";
@@ -25,13 +25,15 @@ vi.mock("../api/client", async (importOriginal) => ({
 
 let fixtureRegions: unknown[] = [];
 let fixturePacks: unknown[] = [];
+let fixtureModes: string[] | undefined;
 
 function respond(path: string): unknown {
   if (path === "/trips") return { trips: [] };
   if (path === "/albums") return { albums: [] };
   if (path === "/regions") return { regions: fixtureRegions };
   if (path === "/offline-packs/index") return { generatedAt: "", packs: fixturePacks, freeBytes: null };
-  if (path === "/settings") return { deploymentMode: "server", dataDir: "/data", libraryRoots: [] };
+  if (path === "/settings")
+    return { deploymentMode: "server", dataDir: "/data", libraryRoots: [], modes: fixtureModes };
   if (path.startsWith("/species?")) {
     return { results: [{ id: "sp-1", scientific_name: "Ardea herodias", common_name: "Great Blue Heron" }] };
   }
@@ -60,6 +62,7 @@ beforeEach(() => {
   resetAccountCaches();
   fixtureRegions = [];
   fixturePacks = [];
+  fixtureModes = undefined;
   localStorage.clear();
   vi.clearAllMocks();
   get.mockImplementation((path: string) => Promise.resolve(respond(path)));
@@ -94,6 +97,21 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(await screen.findByText("Species page sp-1")).toBeTruthy();
+  });
+
+  it("without Wildlife searches no species and drops the species downloads entry", async () => {
+    fixtureModes = ["general"];
+    renderPalette();
+    await waitFor(() => expect(get.mock.calls.some((c) => c[0] === "/settings")).toBe(true));
+    await act(async () => {});
+
+    const input = screen.getByRole("combobox", { name: "Search Lifer" });
+    fireEvent.change(input, { target: { value: "heron" } });
+    await waitFor(() => expect(get.mock.calls.some((c) => (c[0] as string).startsWith("/gallery/search?"))).toBe(true));
+    expect(get.mock.calls.some((c) => (c[0] as string).startsWith("/species?"))).toBe(false);
+
+    fireEvent.change(input, { target: { value: "offline" } });
+    expect(screen.queryByRole("option", { name: "Offline data" })).toBeNull();
   });
 
   it("lets the species it opens go back to the page the palette was opened on", async () => {
