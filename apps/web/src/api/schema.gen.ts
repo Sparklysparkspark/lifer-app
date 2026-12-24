@@ -51512,6 +51512,7 @@ export interface paths {
               activeOverride: boolean | null;
               kind?: "trip" | "event";
               externalFolder?: boolean;
+              followsLayout?: boolean;
               baseUpdatedAt: string | null;
             }[];
             savedSpots?: {
@@ -51774,6 +51775,7 @@ export interface paths {
                                 activeOverride: boolean | null;
                                 kind?: "trip" | "event";
                                 externalFolder?: boolean;
+                                followsLayout?: boolean;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -51849,6 +51851,7 @@ export interface paths {
                                 activeOverride: boolean | null;
                                 kind?: "trip" | "event";
                                 externalFolder?: boolean;
+                                followsLayout?: boolean;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -51924,6 +51927,7 @@ export interface paths {
                                 activeOverride: boolean | null;
                                 kind?: "trip" | "event";
                                 externalFolder?: boolean;
+                                followsLayout?: boolean;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -52844,6 +52848,7 @@ export interface paths {
                 activeOverride: boolean | null;
                 kind?: "trip" | "event";
                 externalFolder?: boolean;
+                followsLayout?: boolean;
                 /** Format: date-time */
                 updatedAt: string;
               }[];

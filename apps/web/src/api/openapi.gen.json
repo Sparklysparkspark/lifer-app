@@ -50860,6 +50860,7 @@
                           ]
                         },
                         "externalFolder": { "type": "boolean" },
+                        "followsLayout": { "type": "boolean" },
                         "baseUpdatedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
                       }
                     },
@@ -51603,6 +51604,7 @@
                                                 ]
                                               },
                                               "externalFolder": { "type": "boolean" },
+                                              "followsLayout": { "type": "boolean" },
                                               "updatedAt": { "type": "string", "format": "date-time" }
                                             }
                                           },
@@ -51865,6 +51867,7 @@
                                                 ]
                                               },
                                               "externalFolder": { "type": "boolean" },
+                                              "followsLayout": { "type": "boolean" },
                                               "updatedAt": { "type": "string", "format": "date-time" }
                                             }
                                           },
@@ -52127,6 +52130,7 @@
                                                 ]
                                               },
                                               "externalFolder": { "type": "boolean" },
+                                              "followsLayout": { "type": "boolean" },
                                               "updatedAt": { "type": "string", "format": "date-time" }
                                             }
                                           },
@@ -53193,6 +53197,7 @@
                             ]
                           },
                           "externalFolder": { "type": "boolean" },
+                          "followsLayout": { "type": "boolean" },
                           "updatedAt": { "type": "string", "format": "date-time" }
                         }
                       }
