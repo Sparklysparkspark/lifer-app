@@ -86,6 +86,8 @@ export interface paths {
                      * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                      */
                     similarTo?: string;
+                    /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                    folder?: string[];
                     /**
                      * @description 1 for photos with no capture date only
                      * @enum {unknown}
@@ -310,6 +312,8 @@ export interface paths {
                  * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                  */
                 similarTo?: string;
+                /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                folder?: string[];
                 /**
                  * @description 1 for photos with no capture date only
                  * @enum {unknown}
@@ -486,6 +490,8 @@ export interface paths {
                    * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                    */
                   similarTo?: string;
+                  /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                  folder?: string[];
                   /**
                    * @description 1 for photos with no capture date only
                    * @enum {unknown}
@@ -722,6 +728,8 @@ export interface paths {
                    * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                    */
                   similarTo?: string;
+                  /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                  folder?: string[];
                   /**
                    * @description 1 for photos with no capture date only
                    * @enum {unknown}
@@ -857,11 +865,10 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                scientificName: string;
+                speciesId: string | null;
+                scientificName: string | null;
                 commonName: string | null;
-                taxonClass: string;
+                taxonClass: string | null;
                 takenAt: string | null;
                 takenAtZoned: boolean | null;
                 cameraModel: string | null;
@@ -1123,6 +1130,8 @@ export interface paths {
                  * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                  */
                 similarTo?: string;
+                /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                folder?: string[];
                 /**
                  * @description 1 for photos with no capture date only
                  * @enum {unknown}
@@ -1299,6 +1308,8 @@ export interface paths {
                    * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                    */
                   similarTo?: string;
+                  /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                  folder?: string[];
                   /**
                    * @description 1 for photos with no capture date only
                    * @enum {unknown}
@@ -1701,11 +1712,10 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                scientificName: string;
+                speciesId: string | null;
+                scientificName: string | null;
                 commonName: string | null;
-                taxonClass: string;
+                taxonClass: string | null;
                 takenAt: string | null;
                 takenAtZoned: boolean | null;
                 cameraModel: string | null;
@@ -2853,6 +2863,8 @@ export interface paths {
                      * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                      */
                     similarTo?: string;
+                    /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                    folder?: string[];
                     /**
                      * @description 1 for photos with no capture date only
                      * @enum {unknown}
@@ -5498,11 +5510,10 @@ export interface paths {
                   height: number | null;
                   /** Format: uuid */
                   captureId: string;
-                  /** Format: uuid */
-                  speciesId: string;
-                  scientificName: string;
+                  speciesId: string | null;
+                  scientificName: string | null;
                   commonName: string | null;
-                  taxonClass: string;
+                  taxonClass: string | null;
                   takenAt: string | null;
                   takenAtZoned: boolean | null;
                   cameraModel: string | null;
@@ -9991,11 +10002,10 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                scientificName: string;
+                speciesId: string | null;
+                scientificName: string | null;
                 commonName: string | null;
-                taxonClass: string;
+                taxonClass: string | null;
                 takenAt: string | null;
                 takenAtZoned: boolean | null;
                 cameraModel: string | null;
@@ -13003,6 +13013,8 @@ export interface paths {
           albumId?: string[];
           /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
           similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
           /** @description 1 for photos with no capture date only */
           missingDate?: "0" | "1";
           /** @description 1 for photos with no coordinates only */
@@ -13057,6 +13069,8 @@ export interface paths {
           limit?: number;
           /** @description nextCursor from the previous page, with the same sort and filters */
           cursor?: string;
+          /** @description YYYY-MM: with the newest sort and no cursor, the first page starts at this month's end */
+          startAt?: string;
           /** @description 1 to also list every version of a photo (prints, edits, exports) as its own item, each with `version`. Counts elsewhere stay one per photo */
           allVersions?: "0" | "1";
         };
@@ -13080,11 +13094,10 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                scientificName: string;
+                speciesId: string | null;
+                scientificName: string | null;
                 commonName: string | null;
-                taxonClass: string;
+                taxonClass: string | null;
                 takenAt: string | null;
                 takenAtZoned: boolean | null;
                 cameraModel: string | null;
@@ -13388,6 +13401,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/gallery/folders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The folders holding your photos' originals, with photo counts per mode
+     * @description Real folders on disk, a drive's under the drive's name, each counting the photos in it or below. A drive that isn't connected still lists its folders. List a folder's photos with GET /gallery?folder= its key.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              folders: {
+                /** @description Pass as the gallery's folder filter */
+                key: string;
+                parent: string | null;
+                /** @description The path below its parent; a top folder's whole path, or a drive's name */
+                name: string;
+                /** @description Photos in the folder or below, per mode (only modes with photos there) */
+                counts: {
+                  [key: string]: number;
+                };
+                /** @description False for a folder on a drive that isn't connected now */
+                connected: boolean;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the gallery.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/gallery/has-video": {
     parameters: {
       query?: never;
@@ -13501,6 +13594,8 @@ export interface paths {
           albumId?: string[];
           /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
           similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
           /** @description 1 for photos with no capture date only */
           missingDate?: "0" | "1";
           /** @description 1 for photos with no coordinates only */
@@ -13668,6 +13763,8 @@ export interface paths {
           albumId?: string[];
           /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
           similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
           /** @description 1 for photos with no capture date only */
           missingDate?: "0" | "1";
           /** @description 1 for photos with no coordinates only */
@@ -13873,6 +13970,8 @@ export interface paths {
           albumId?: string[];
           /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
           similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
           /** @description 1 for photos with no capture date only */
           missingDate?: "0" | "1";
           /** @description 1 for photos with no coordinates only */
@@ -14042,6 +14141,8 @@ export interface paths {
           albumId?: string[];
           /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
           similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
           /** @description 1 for photos with no capture date only */
           missingDate?: "0" | "1";
           /** @description 1 for photos with no coordinates only */
@@ -14109,6 +14210,162 @@ export interface paths {
               captureIds: string[];
               /** @description Each capture's photo, in the same order */
               photoIds: string[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the gallery.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/gallery/months": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Photos per month under the GET /gallery filters, newest first, for jumping with startAt */
+    get: {
+      parameters: {
+        query?: {
+          /** @description Comma-separated taxon classes */
+          taxa?: string;
+          /** @description Region, or "uncategorized" for photos with no region */
+          regionId?: (string | "uncategorized")[];
+          /** @description Taken on or after (YYYY-MM-DD) */
+          dateFrom?: string;
+          /** @description Taken on or before (YYYY-MM-DD) */
+          dateTo?: string;
+          /** @description Only photos with this tag */
+          tag?: string[];
+          /** @description Only photos with this place name */
+          place?: string[];
+          /** @description Only photos of this life stage */
+          lifeStage?: ("egg" | "larva" | "nymph" | "pupa" | "juvenile" | "subadult" | "adult")[];
+          /** @description Only photos of this sex */
+          sex?: ("male" | "female" | "unknown")[];
+          /** @description Only photos with this plumage, ignoring case */
+          plumage?: string[];
+          /** @description Only photos with this morph, ignoring case */
+          morph?: string[];
+          /** @description Only photos with coordinates in this box: west,south,east,north in degrees */
+          bbox?: string;
+          /** @description Only these photos */
+          photoId?: string[];
+          /** @description Only photos whose coordinates fall inside this saved place */
+          spotId?: string;
+          /** @description Only photos near this saved place but not filed under its name, as the Places page offers */
+          nearSpotId?: string;
+          /** @description With bbox: also photos with no coordinates set to exactly this region (a map ring), in the same list */
+          orRegionOnly?: string[];
+          /** @description Only photos in this trip */
+          tripId?: string[];
+          /** @description Only photos in this album */
+          albumId?: string[];
+          /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
+          similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
+          /** @description 1 for photos with no capture date only */
+          missingDate?: "0" | "1";
+          /** @description 1 for photos with no coordinates only */
+          missingCoordinates?: "0" | "1";
+          /** @description Only species of this rarity tier */
+          tier?: ("legendary" | "epic" | "rare" | "uncommon" | "occasional" | "common" | "unrated")[];
+          /** @description With tier: the region whose local tier counts */
+          tierRegionId?: string;
+          /** @description Only photos with one of these comma-separated actions (flying, behavior, resting), as Stats' Photography DNA reads them */
+          action?: string;
+          /** @description Only photos with one of these comma-separated framings (close, environmental) */
+          framing?: string;
+          /** @description Older single shot type: flight and behavior are an action, portrait and environmental a framing */
+          shotKind?: "flight" | "behavior" | "portrait" | "environmental";
+          /** @description 1 for 5-star photos only (the same as ratingMin=5) */
+          onlyTopRated?: "0" | "1";
+          /** @description Only photos rated at least this many stars */
+          ratingMin?: "1" | "2" | "3" | "4" | "5";
+          /** @description Only photos rated at most this many stars */
+          ratingMax?: "1" | "2" | "3" | "4" | "5";
+          /** @description 1 for photos with no star rating only (not with ratingMin or ratingMax) */
+          unrated?: "0" | "1";
+          /** @description 1 for photos not yet sent to iNaturalist */
+          notOnInat?: "0" | "1";
+          /** @description Only photos with at least this many animals */
+          animalsMin?: string;
+          /** @description Only photos with at most this many animals */
+          animalsMax?: string;
+          /** @description 1 for species cover photos only */
+          onlyFeatured?: "0" | "1";
+          /** @description 1 for videos only */
+          onlyVideo?: "0" | "1";
+          /** @description 1 for sound recordings only */
+          onlyAudio?: "0" | "1";
+          /** @description 1 to leave videos out */
+          excludeVideo?: "0" | "1";
+          /** @description 1 for photos with a RAW original only (RAW-only photos included) */
+          onlyHasRaw?: "0" | "1";
+          /** @description 1 to leave out edited photos that have a RAW original (RAW-only photos stay) */
+          excludeHasRaw?: "0" | "1";
+          /** @description 0 to leave out photos whose only original is a RAW */
+          includeRaw?: "0" | "1";
+          /** @description 1 for only the photos whose only original is a RAW */
+          onlyRaw?: "0" | "1";
+          /** @description 1 for RAW photos with no edited version yet: no JPEG, TIFF or PNG beside the RAW or linked to it as a version */
+          unedited?: "0" | "1";
+          /** @description 1 for only the photos imported hidden because a culling app rejected them */
+          hidden?: "0" | "1";
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              months: {
+                /** @description Null for photos with no date */
+                month: string | null;
+                count: number;
+              }[];
             };
           };
         };
@@ -14261,6 +14518,8 @@ export interface paths {
           albumId?: string[];
           /** @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets */
           similarTo?: string;
+          /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+          folder?: string[];
           /** @description 1 for photos with no capture date only */
           missingDate?: "0" | "1";
           /** @description 1 for photos with no coordinates only */
@@ -14334,11 +14593,10 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                scientificName: string;
+                speciesId: string | null;
+                scientificName: string | null;
                 commonName: string | null;
-                taxonClass: string;
+                taxonClass: string | null;
                 takenAt: string | null;
                 takenAtZoned: boolean | null;
                 cameraModel: string | null;
@@ -14588,7 +14846,7 @@ export interface paths {
     };
     /**
      * Groups of near-identical photos (bursts and repeats), largest first
-     * @description Photos of the same species, taken within 15 seconds and almost the same picture, or within 3 minutes and closer still, judged by their stored image vectors. Photos with no date or no vector are never grouped. List a group with GET /gallery?similarTo= its captureId. Lifer only lists them: nothing is changed or deleted.
+     * @description Photos of the same species (or of the same mode, for photos without one), taken within 15 seconds and almost the same picture, or within 3 minutes and closer still, judged by their stored image vectors. Photos with no date or no vector are never grouped. List a group with GET /gallery?similarTo= its captureId. Lifer only lists them: nothing is changed or deleted.
      */
     get: {
       parameters: {
@@ -14620,10 +14878,9 @@ export interface paths {
                  */
                 captureId: string;
                 count: number;
-                /** Format: uuid */
-                speciesId: string;
+                speciesId: string | null;
                 commonName: string | null;
-                scientificName: string;
+                scientificName: string | null;
                 firstTakenAt: string | null;
                 lastTakenAt: string | null;
                 takenAtZoned: boolean | null;
@@ -28213,6 +28470,8 @@ export interface paths {
                      * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                      */
                     similarTo?: string;
+                    /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                    folder?: string[];
                     /**
                      * @description 1 for photos with no capture date only
                      * @enum {unknown}
@@ -28421,6 +28680,8 @@ export interface paths {
                    * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                    */
                   similarTo?: string;
+                  /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                  folder?: string[];
                   /**
                    * @description 1 for photos with no capture date only
                    * @enum {unknown}
@@ -28595,6 +28856,8 @@ export interface paths {
                      * @description Only this photo and its near-identical ones (bursts and repeats), whatever the RAW and video presets
                      */
                     similarTo?: string;
+                    /** @description Only photos with an original in this folder or below: a key from GET /gallery/folders */
+                    folder?: string[];
                     /**
                      * @description 1 for photos with no capture date only
                      * @enum {unknown}
@@ -33980,6 +34243,12 @@ export interface paths {
               filingRules: {
                 edit: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -34099,6 +34368,12 @@ export interface paths {
                 };
                 raw?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -34218,6 +34493,12 @@ export interface paths {
                 };
                 cameraJpeg?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -34337,6 +34618,12 @@ export interface paths {
                 };
                 video?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -34456,6 +34743,12 @@ export interface paths {
                 };
                 audio?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -34614,6 +34907,1889 @@ export interface paths {
               })[];
               /** @description The modes this account has on */
               modes: ("wildlife" | "vehicles" | "general" | "sports")[];
+              modeFilingRules?: {
+                vehicles?: {
+                  edit: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  raw?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  cameraJpeg?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  video?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  audio?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                };
+                general?: {
+                  edit: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  raw?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  cameraJpeg?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  video?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  audio?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                };
+                sports?: {
+                  edit: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  raw?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  cameraJpeg?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  video?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                  audio?: {
+                    layout: string[];
+                    /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                    branches?: {
+                      /** @enum {unknown} */
+                      when: "event" | "trip" | "other";
+                      levels: string[];
+                    }[];
+                    topFolder: string | null;
+                    /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
+                    subfolder: boolean;
+                    /** @description The drives or library roots, in the order they fill; empty for this computer or the library */
+                    volumeIds: string[];
+                    /**
+                     * @description With two or more drives: fill one then the next, or copy each file to every drive
+                     * @enum {unknown}
+                     */
+                    multiDrive: "fill" | "mirror";
+                    /** @description Fill mode moves on below this free space */
+                    keepFreeGb: number;
+                    folder: string | null;
+                    /** @description How taxon folders are named, per level */
+                    naming?: {
+                      group?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      order?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      family?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      genus?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                      species?: {
+                        /**
+                         * @description mine: the pattern learned from the person's folders; the others are presets
+                         * @enum {unknown}
+                         */
+                        style: "mine" | "common" | "scientific" | "numbered" | "natgeo";
+                        pattern: {
+                          /** @enum {unknown} */
+                          name: "common" | "scientific";
+                          separator: ("_" | "-" | "." | " ") | null;
+                          /** @enum {unknown} */
+                          number: "none" | "taxonomic" | "asFolders" | "natgeo7";
+                          numberSeparator: string;
+                          numberWidth: number;
+                        } | null;
+                        /** @description Existing folders by the catalog name they stand for, reused exactly */
+                        folders: {
+                          [key: string]: string;
+                        };
+                      };
+                    };
+                  };
+                };
+              };
             } & {
               [key: string]: unknown;
             };
@@ -36080,6 +38256,12 @@ export interface paths {
           "application/json": {
             edit: {
               layout: string[];
+              /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+              branches?: {
+                /** @enum {unknown} */
+                when: "event" | "trip" | "other";
+                levels: string[];
+              }[];
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
@@ -36199,6 +38381,12 @@ export interface paths {
             };
             raw?: {
               layout: string[];
+              /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+              branches?: {
+                /** @enum {unknown} */
+                when: "event" | "trip" | "other";
+                levels: string[];
+              }[];
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
@@ -36318,6 +38506,12 @@ export interface paths {
             };
             cameraJpeg?: {
               layout: string[];
+              /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+              branches?: {
+                /** @enum {unknown} */
+                when: "event" | "trip" | "other";
+                levels: string[];
+              }[];
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
@@ -36437,6 +38631,12 @@ export interface paths {
             };
             video?: {
               layout: string[];
+              /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+              branches?: {
+                /** @enum {unknown} */
+                when: "event" | "trip" | "other";
+                levels: string[];
+              }[];
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
@@ -36556,6 +38756,12 @@ export interface paths {
             };
             audio?: {
               layout: string[];
+              /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+              branches?: {
+                /** @enum {unknown} */
+                when: "event" | "trip" | "other";
+                levels: string[];
+              }[];
               topFolder: string | null;
               /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
               subfolder: boolean;
@@ -36673,6 +38879,11 @@ export interface paths {
                 };
               };
             };
+            /**
+             * @description The mode the rules are for; Wildlife if left out
+             * @enum {unknown}
+             */
+            mode?: "wildlife" | "vehicles" | "general" | "sports";
           };
         };
       };
@@ -36687,6 +38898,12 @@ export interface paths {
               filingRules: {
                 edit: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -36806,6 +39023,12 @@ export interface paths {
                 };
                 raw?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -36925,6 +39148,12 @@ export interface paths {
                 };
                 cameraJpeg?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -37044,6 +39273,12 @@ export interface paths {
                 };
                 video?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -37163,6 +39398,12 @@ export interface paths {
                 };
                 audio?: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -37370,6 +39611,12 @@ export interface paths {
                 driveLabel: string | null;
                 rule: {
                   layout: string[];
+                  /** @description Levels for a photo at an event, on a trip, or anything else; not in Wildlife */
+                  branches?: {
+                    /** @enum {unknown} */
+                    when: "event" | "trip" | "other";
+                    levels: string[];
+                  }[];
                   topFolder: string | null;
                   /** @description Ends in Lifer's RAW, Adjusted, Video or Audio folder */
                   subfolder: boolean;
@@ -37547,6 +39794,9 @@ export interface paths {
           kind?: "edit" | "raw" | "cameraJpeg" | "video" | "audio";
           topFolder?: string;
           subfolder?: "true" | "false";
+          mode?: "wildlife" | "vehicles" | "general" | "sports";
+          /** @description JSON of the rule's branches, outside Wildlife */
+          branches?: string;
         };
         header?: never;
         path?: never;
@@ -37563,6 +39813,12 @@ export interface paths {
             "application/json": {
               path: string;
               sample: boolean;
+              /** @description One example per branch, outside Wildlife */
+              branches?: {
+                /** @enum {unknown} */
+                when: "event" | "trip" | "other";
+                path: string;
+              }[];
             };
           };
         };
@@ -38797,6 +41053,8 @@ export interface paths {
         query?: {
           /** @description 1 to start the job and return at once, for polling */
           background?: "1";
+          /** @description Only this mode's files; every file if left out */
+          mode?: "wildlife" | "vehicles" | "general" | "sports";
         };
         header?: never;
         path?: never;
@@ -38934,7 +41192,10 @@ export interface paths {
     /** GET /settings/reorganize-originals/preview */
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Only this mode's files; every file if left out */
+          mode?: "wildlife" | "vehicles" | "general" | "sports";
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -45907,7 +48168,7 @@ export interface paths {
                 iso: number | null;
                 shutterSeconds: number | null;
                 shutterLabel: string | null;
-                scientificName: string;
+                scientificName: string | null;
                 commonName: string | null;
                 photoId: string | null;
                 camera: string | null;
@@ -50451,9 +52712,8 @@ export interface paths {
               items: ({
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                speciesName: string;
+                speciesId: string | null;
+                speciesName: string | null;
                 /** Format: date-time */
                 deletedAt: string;
                 pendingDeleteRaw: boolean | null;
@@ -50756,6 +53016,11 @@ export interface paths {
                 coverCropSize: number | null;
                 /** @enum {unknown} */
                 coverLayout: "single" | "quad";
+                /**
+                 * @description An event files under its own folder branch
+                 * @enum {unknown}
+                 */
+                kind: "trip" | "event";
                 /** @description Up to 4 recent photos, for a quad cover */
                 quadPhotoIds: string[];
                 /** @description A scan or import is running */
@@ -50816,6 +53081,8 @@ export interface paths {
             name?: string;
             sourceFolder: string;
             destinationFolder?: string;
+            /** @enum {unknown} */
+            kind?: "trip" | "event";
           };
         };
       };
@@ -50906,6 +53173,11 @@ export interface paths {
               coverCropSize: number | null;
               /** @enum {unknown} */
               coverLayout: "single" | "quad";
+              /**
+               * @description An event files under its own folder branch
+               * @enum {unknown}
+               */
+              kind: "trip" | "event";
               /** @description The photo picked for a species' card on this trip, while it's still in the trip */
               speciesCovers: {
                 /** Format: uuid */
@@ -51030,6 +53302,8 @@ export interface paths {
             endDate?: string | null;
             regionId?: string | null;
             activeOverride?: boolean | null;
+            /** @enum {unknown} */
+            kind?: "trip" | "event";
           };
         };
       };
@@ -52233,9 +54507,8 @@ export interface paths {
                 height: number | null;
                 /** Format: uuid */
                 captureId: string;
-                /** Format: uuid */
-                speciesId: string;
-                scientificName: string;
+                speciesId: string | null;
+                scientificName: string | null;
                 commonName: string | null;
                 takenAt: string | null;
                 takenAtZoned: boolean | null;
@@ -53554,6 +55827,8 @@ export interface paths {
             endDate?: string | null;
             regionId?: string | null;
             folder?: string;
+            /** @enum {unknown} */
+            kind?: "trip" | "event";
           };
         };
       };
