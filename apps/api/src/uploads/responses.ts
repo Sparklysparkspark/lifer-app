@@ -2,7 +2,7 @@
 // routes share. They document the answer in the OpenAPI document and type the web app's calls;
 // fields not listed still pass through.
 import { Type } from "typebox";
-import { CULL_LABELS } from "@lifer/shared";
+import { CULL_LABELS, MODES } from "@lifer/shared";
 import { DateTime, Nullable, Open, Uuid } from "../lib/schema.js";
 
 /** One species suggestion (SpeciesSuggestion in @lifer/core species/suggest.ts). */
@@ -49,6 +49,9 @@ export const Invertebrate = Nullable(Open({ looksLike: Type.String() }));
 /** A box in percent of the upright photo. */
 export const PercentBox = Open({ x: Type.Number(), y: Type.Number(), w: Type.Number(), h: Type.Number() });
 
+/** The photo's mode: only a Wildlife photo has a species and its names. */
+const PhotoMode = Type.Enum([...MODES]);
+
 export const UploadInspection = Open({
   takenAt: Nullable(DateTime()),
   cameraTime: Nullable(
@@ -60,9 +63,10 @@ export const UploadInspection = Open({
     Open({
       captureId: Uuid(),
       photoId: Nullable(Uuid()),
-      speciesId: Uuid(),
-      speciesName: Type.String(),
-      scientificName: Type.String(),
+      speciesId: Nullable(Uuid()),
+      domain: PhotoMode,
+      speciesName: Nullable(Type.String()),
+      scientificName: Nullable(Type.String()),
       commonName: Nullable(Type.String()),
       takenAt: Nullable(DateTime()),
       exact: Type.Boolean(),
@@ -87,9 +91,10 @@ export const UploadInspection = Open({
   rawMatch: Nullable(
     Open({
       captureId: Uuid(),
-      speciesId: Uuid(),
-      speciesName: Type.String(),
-      scientificName: Type.String(),
+      speciesId: Nullable(Uuid()),
+      domain: PhotoMode,
+      speciesName: Nullable(Type.String()),
+      scientificName: Nullable(Type.String()),
       commonName: Nullable(Type.String()),
     }),
   ),
@@ -99,9 +104,10 @@ export const UploadInspection = Open({
     Open({
       captureId: Uuid(),
       photoId: Nullable(Uuid()),
-      speciesId: Uuid(),
-      speciesName: Type.String(),
-      scientificName: Type.String(),
+      speciesId: Nullable(Uuid()),
+      domain: PhotoMode,
+      speciesName: Nullable(Type.String()),
+      scientificName: Nullable(Type.String()),
       commonName: Nullable(Type.String()),
       takenAt: Nullable(DateTime()),
     }),

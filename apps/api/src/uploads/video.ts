@@ -13,7 +13,8 @@ import { requireAuth } from "../auth/session.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { generateAudioDerivatives, generateVideoDerivatives } from "@lifer/core/uploads/image.js";
 import { captureTimeFromTags, extractExif, readExifTags, type CaptureTime, type ExtractedExif } from "./exif.js";
-import { filingTarget, speciesFolder } from "./managedFolders.js";
+import { filingFolder, filingTarget } from "./managedFolders.js";
+import { filingSubjectOf, uploadSubject } from "./photo.js";
 import { insertCapture, insertOriginal } from "./captureRows.js";
 import { resolveChosenVolumeDestination } from "../storageVolumes/resolve.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
@@ -25,6 +26,7 @@ import { Type } from "typebox";
 import { ACCEPTED_VIDEO_EXTENSIONS, VIDEO_TYPES } from "@lifer/core/uploads/formats.js";
 import { Uuid, replies, withSchemas } from "../lib/schema.js";
 import { markCollected, markHeard } from "../lib/userSpecies.js";
+import { getUserFileSettings } from "../lib/userFileSettings.js";
 import {
   UPLOAD_TX_TIMEOUTS,
   derivativeFiles,
@@ -189,12 +191,13 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           }
         }
 
-        const speciesId = fields.speciesId;
-        if (!speciesId) return reply.code(400).send({ error: "speciesId field is required" });
+        const subject = await uploadSubject(request.user!.id, fields);
+        if ("error" in subject) return reply.code(400).send({ error: subject.error });
+        const { domain, speciesId } = subject;
         const regionId = fields.regionId || null;
         if (regionId !== null && !isUuid(regionId))
           return reply.code(400).send({ error: "regionId must be a region id" });
-        if (!isUuid(speciesId)) return reply.code(400).send({ error: "Unknown species" });
+        if (speciesId !== null && !isUuid(speciesId)) return reply.code(400).send({ error: "Unknown species" });
         if (fields.tripId && !isUuid(fields.tripId)) return reply.code(400).send({ error: "Unknown trip" });
         if (fields.albumId && !isUuid(fields.albumId)) return reply.code(400).send({ error: "Unknown album" });
         if (!tmpPath || !fingerprint) return reply.code(400).send({ error: "No file uploaded" });
@@ -233,9 +236,8 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           albumId = albumRes.rows[0].id;
         }
 
-        const speciesRes = await pool.query<{ id: string }>(`SELECT id FROM species WHERE id = $1`, [speciesId]);
-        if (speciesRes.rows.length === 0) return reply.code(400).send({ error: "Unknown species" });
-        const species = speciesRes.rows[0];
+        if (speciesId && (await pool.query(`SELECT 1 FROM species WHERE id = $1`, [speciesId])).rows.length === 0)
+          return reply.code(400).send({ error: "Unknown species" });
 
         let exif: ExtractedExif;
         let time: CaptureTime | null = null;
@@ -281,28 +283,35 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
             await moveFile(finalRef, tmpPath!).catch(() => rmSync(finalRef!, { force: true }));
         };
         // Before the derivatives, so a missing drive fails before any file work.
-        const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume, bytes: fileSize });
+        const settings = await getUserFileSettings(userId, domain);
+        const target = await filingTarget(userId, spec.kind, { tripBaseDir, chosenVolume, bytes: fileSize }, settings);
         try {
           derivatives =
             spec.kind === "video"
               ? await generateVideoDerivatives(tmpPath, photoId, proxy?.path ?? null)
               : { ...(await generateAudioDerivatives(tmpPath, photoId)), previewPath: null };
-          const folder = await speciesFolder(userId, species.id, target.base, {
-            subfolder: spec.subfolder,
-            takenAt: exif.takenAt,
-            wallClock: time?.wallClock,
-            locationLabel,
-            regionId,
-            tripId,
-            allowLocation: !tripBaseDir,
-          });
+          const folder = await filingFolder(
+            userId,
+            filingSubjectOf(domain, speciesId),
+            target.base,
+            {
+              subfolder: spec.subfolder,
+              takenAt: exif.takenAt,
+              wallClock: time?.wallClock,
+              locationLabel,
+              regionId,
+              tripId,
+              allowLocation: !tripBaseDir,
+            },
+            settings,
+          );
           finalRef = await moveIntoLibraryNamed(
             userId,
             tmpPath,
             folder,
             {
               facts: {
-                speciesId: species.id,
+                speciesId,
                 takenAt: exif.takenAt,
                 wallClock: time?.wallClock,
                 locationLabel,
@@ -339,6 +348,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           captureId = await insertCapture(client, {
             userId,
             speciesId,
+            mode: domain,
             fingerprint,
             exif,
             tripId,
@@ -352,11 +362,11 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
             [photoId, captureId, displayPath, thumbPath, width, height, spec.kind, durationSeconds, previewPath],
           );
 
-          await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+          await client.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
 
-          if (spec.kind === "video")
+          if (speciesId && spec.kind === "video")
             await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
-          else await markHeard(client, userId, speciesId);
+          else if (speciesId) await markHeard(client, userId, speciesId);
 
           await insertOriginal(client, {
             userId,
@@ -387,7 +397,7 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           client?.release();
         }
         // This photo may just have become the species' cover: frame the card on the animal.
-        if (spec.kind === "video") ensureDefaultCardCropLater(userId, speciesId);
+        if (speciesId && spec.kind === "video") ensureDefaultCardCropLater(userId, speciesId);
         ok = true;
         return reply.code(201).send({ captureId, photoId });
       } finally {

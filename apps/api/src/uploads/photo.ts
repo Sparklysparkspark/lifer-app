@@ -42,7 +42,8 @@ import { markCollected } from "../lib/userSpecies.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import type { ImageSource } from "@lifer/core/species/inference.js";
 import { handleRawPrimaryUpload } from "./raw.js";
-import { CULL_MARKS_OPTIONS, type CullMarks, type CullMarksOption } from "@lifer/shared";
+import { CULL_MARKS_OPTIONS, MODES, type CullMarks, type CullMarksOption, type Mode } from "@lifer/shared";
+import { importModeFor, userModes } from "../lib/modes.js";
 import { cullDecision, readCullMarks, readPairCullMarks } from "./cullMarks.js";
 import { prepareWorkingImage, type WorkingImage } from "./workingImage.js";
 import {
@@ -63,10 +64,12 @@ import {
   type ChosenVolume,
 } from "./common.js";
 import {
+  filingFolder,
   filingKindFor,
   filingTarget,
   moveManagedOriginalToSpeciesFolder,
-  speciesFolder,
+  refileCapture,
+  type FilingSubject,
   type PendingTransfer,
   type Subfolder,
 } from "./managedFolders.js";
@@ -191,7 +194,9 @@ type SpeciesRow = {
 interface ImportTarget {
   userId: string;
   mode: UploadMode;
-  species: SpeciesRow;
+  /** The photo's mode; only a Wildlife photo has a species. */
+  domain: Mode;
+  species: SpeciesRow | null;
   regionId: string | null;
   tripId: string | null;
   /** A trip's own folder: the destination ahead of chosenVolume and ORIGINALS_DIR. */
@@ -255,6 +260,28 @@ async function undoPreparedFiles(files: Pick<PreparedFiles, "written" | "moved">
   await working?.release();
 }
 
+/** The photo's mode (the `domain` field) and species. Left out, a photo sent with a species is
+ *  Wildlife and one without goes by importModeFor, so a General-only account needs neither. */
+export async function uploadSubject(
+  userId: string,
+  fields: Record<string, string>,
+): Promise<{ domain: Mode; speciesId: string | null } | { error: string }> {
+  const sent = fields.domain || null;
+  if (sent && !MODES.includes(sent as Mode)) return { error: `domain must be one of ${MODES.join(", ")}` };
+  const domain =
+    (sent as Mode | null) ?? (fields.speciesId ? "wildlife" : await importModeFor(userId, { status: "unsure" }));
+  if (!domain) return { error: "speciesId field is required" };
+  if (!(await userModes(userId)).includes(domain)) return { error: "That mode is off for this account" };
+  if (domain !== "wildlife")
+    return fields.speciesId ? { error: "speciesId is only for Wildlife photos" } : { domain, speciesId: null };
+  if (!fields.speciesId) return { error: "speciesId field is required" };
+  return { domain, speciesId: fields.speciesId };
+}
+
+/** How a capture is filed: by its species in Wildlife, by its mode's own rules elsewhere. */
+export const filingSubjectOf = (domain: Mode, speciesId: string | null): FilingSubject =>
+  domain === "wildlife" && speciesId ? { mode: "wildlife", speciesId } : { mode: domain as Exclude<Mode, "wildlife"> };
+
 // Returns the response instead of sending it, so the route can release the upload's sources
 // (removing a used resumable upload) before the client hears back.
 export async function importPhoto(
@@ -270,11 +297,12 @@ export async function importPhoto(
     return result(400, { error: "mode must be store or link" });
   }
   const mode: UploadMode = fields.mode === "link" ? "link" : "store";
-  const speciesId = fields.speciesId;
-  if (!speciesId) return result(400, { error: "speciesId field is required" });
+  const subject = await uploadSubject(userId, fields);
+  if ("error" in subject) return result(400, { error: subject.error });
+  const { domain, speciesId } = subject;
   const regionId = fields.regionId || null;
   if (regionId !== null && !isUuid(regionId)) return result(400, { error: "regionId must be a region id" });
-  if (!isUuid(speciesId)) return result(400, { error: "Unknown species" });
+  if (speciesId !== null && !isUuid(speciesId)) return result(400, { error: "Unknown species" });
   if (fields.tripId && !isUuid(fields.tripId)) return result(400, { error: "Unknown trip" });
   if (fields.albumId && !isUuid(fields.albumId)) return result(400, { error: "Unknown album" });
   // What to do with a photo a culling app rejected. "ignore" when not sent, so a script keeps
@@ -362,15 +390,18 @@ export async function importPhoto(
     albumId = albumRes.rows[0].id;
   }
 
-  const speciesRes = await pool.query<SpeciesRow>(
-    `SELECT id, common_name, scientific_name, taxon_class, family FROM species WHERE id = $1`,
-    [speciesId],
-  );
-  if (speciesRes.rows.length === 0) return result(400, { error: "Unknown species" });
+  const speciesRes = speciesId
+    ? await pool.query<SpeciesRow>(
+        `SELECT id, common_name, scientific_name, taxon_class, family FROM species WHERE id = $1`,
+        [speciesId],
+      )
+    : null;
+  if (speciesRes && speciesRes.rows.length === 0) return result(400, { error: "Unknown species" });
   const target: ImportTarget = {
     userId,
     mode,
-    species: speciesRes.rows[0],
+    domain,
+    species: speciesRes?.rows[0] ?? null,
     regionId,
     tripId,
     tripBaseDir,
@@ -390,7 +421,7 @@ export async function importPhoto(
       { path: photo.path, sha256: photo.sha256, size: photo.size },
       fileName,
       userId,
-      target.species,
+      filingSubjectOf(domain, speciesId),
       chosenVolume,
       tripBaseDir,
       tripId,
@@ -442,16 +473,18 @@ export async function importPhoto(
           source.fileName ?? path.basename(source.path),
           tags as Record<string, unknown>,
           meta.exifFingerprint.strict,
+          domain,
         ).catch(() => null);
   if (versionOf) {
+    // A head outside Wildlife has no species: the LEFT JOIN still gives its trip folder.
     const joined = await pool.query<SpeciesRow & { trip_folder: string | null }>(
       `SELECT s.id, s.common_name, s.scientific_name, s.taxon_class, s.family,
               (SELECT destination_folder FROM trips WHERE id = $2) AS trip_folder
-       FROM species s WHERE s.id = $1`,
+       FROM (SELECT 1) one LEFT JOIN species s ON s.id = $1`,
       [versionOf.speciesId, versionOf.tripId],
     );
     const { trip_folder, ...species } = joined.rows[0];
-    target.species = species;
+    target.species = species.id ? species : null;
     if (versionOf.tripId) {
       target.tripId = versionOf.tripId;
       target.tripBaseDir = mode === "store" ? trip_folder : null;
@@ -583,7 +616,7 @@ async function prepareFiles(
     let filedVolume: ChosenVolume | null = null;
     let transfers: PendingTransfer[] = [];
     if (target.mode === "store") {
-      const settings = await getUserFileSettings(target.userId);
+      const settings = await getUserFileSettings(target.userId, target.domain);
       // A JPEG sent with its RAW is the camera's own only when no editor made it.
       const cameraJpeg = !!raw && source.format === "jpeg" && meta.cameraOriginal;
       // Both destinations first, so a drive with no room fails before any file is moved.
@@ -598,16 +631,16 @@ async function prepareFiles(
         ? await filingTarget(target.userId, "raw", { ...picked, bytes: raw.file.size }, settings)
         : null;
       const folderFor = (subfolder: Subfolder, base: string) =>
-        speciesFolder(
+        filingFolder(
           target.userId,
-          target.species.id,
+          filingSubjectOf(target.domain, target.species?.id ?? null),
           base,
           { ...folderOptions(subfolder, target, meta), cameraJpeg },
           settings,
         );
       const photoExtension = storedPhotoExtension(source.format, source.fileName);
       const facts = {
-        speciesId: target.species.id,
+        speciesId: target.species?.id ?? null,
         takenAt: meta.exif.takenAt,
         wallClock: meta.time?.wallClock,
         locationLabel: target.locationLabel,
@@ -753,7 +786,8 @@ async function insertCaptureTx(
 
     const captureId = await insertCapture(client, {
       userId,
-      speciesId: species.id,
+      speciesId: species?.id ?? null,
+      mode: target.domain,
       fingerprint: source.fingerprint,
       exifFingerprint: meta.exifFingerprint,
       exif: meta.exif,
@@ -769,10 +803,10 @@ async function insertCaptureTx(
       [files.photoId, captureId, displayPath, thumbPath, width, height],
     );
 
-    await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [files.photoId, captureId]);
+    await client.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [files.photoId, captureId]);
 
     // A hidden photo doesn't add its species to the life list until it's unhidden.
-    if (!meta.hidden)
+    if (!meta.hidden && species)
       await markCollected(client, userId, species.id, files.photoId, meta.exif.localTakenAt ?? meta.exif.takenAt);
 
     await insertOriginal(client, {
@@ -870,14 +904,19 @@ async function afterCommit(
   const { userId, species } = target;
   // This photo may just have become the species' cover: frame the card on the animal.
   // Awaited when already found, so the card is framed by the time the import answers.
-  if (!meta.hidden && files.cardCrop)
+  if (!meta.hidden && species && files.cardCrop)
     await ensureDefaultCardCrop(userId, species.id, { photoId: files.photoId, crop: files.cardCrop });
-  else if (!meta.hidden) ensureDefaultCardCropLater(userId, species.id);
+  else if (!meta.hidden && species) ensureDefaultCardCropLater(userId, species.id);
 
   // The claimed RAW now belongs to this capture: file it in the species' RAW folder, within the
   // folder (library, drive or trip) it was filed under. If the move works but the ref can't be
   // saved, it's moved back so the stored path stays true.
-  if (claimedRaw) {
+  if (claimedRaw && !species) {
+    // Outside Wildlife the queue files it by the mode's rules, like any refile.
+    await refileCapture(userId, captureId).catch((err: unknown) =>
+      log.warn({ err, captureId, originalId: claimedRaw.id }, "Linked this capture's RAW but couldn't file it"),
+    );
+  } else if (claimedRaw && species) {
     try {
       const move = await moveManagedOriginalToSpeciesFolder(userId, claimedRaw.id, species.id);
       if (move) {

@@ -6,6 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import sharp from "sharp";
 import { pool } from "@lifer/core/db.js";
+import type { Mode } from "@lifer/shared";
 import { requireScope } from "../auth/session.js";
 import { replies, withSchemas } from "../lib/schema.js";
 import { UploadInspection } from "./responses.js";
@@ -242,13 +243,14 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
     const [dupRes, embedSource] = await Promise.all([
       pool.query<{
         capture_id: string;
-        species_id: string;
+        domain: Mode;
+        species_id: string | null;
         common_name: string | null;
-        scientific_name: string;
+        scientific_name: string | null;
         taken_at: string | null;
       }>(
-        `SELECT c.id AS capture_id, c.species_id, s.common_name, s.scientific_name, c.taken_at
-     FROM captures c JOIN species s ON s.id = c.species_id
+        `SELECT c.id AS capture_id, c.domain, c.species_id, s.common_name, s.scientific_name, c.taken_at
+     FROM library_captures c LEFT JOIN species s ON s.id = c.species_id
      WHERE c.user_id = $1 AND c.fingerprint = $2 AND $2 <> ''
      LIMIT 1`,
         [userId, fingerprint],
@@ -293,9 +295,10 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
     let dup = dupRes.rows[0] as
       | {
           capture_id: string;
-          species_id: string;
+          domain?: Mode;
+          species_id: string | null;
           common_name: string | null;
-          scientific_name: string;
+          scientific_name: string | null;
           taken_at: string | null;
         }
       | undefined;
@@ -382,6 +385,7 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
           captureId: dup.capture_id,
           photoId: dupPhotoId,
           speciesId: dup.species_id,
+          domain: dup.domain ?? "wildlife",
           speciesName: dup.common_name ?? dup.scientific_name,
           scientificName: dup.scientific_name,
           commonName: dup.common_name,
@@ -575,6 +579,7 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
       rawMatch: rawMatch && {
         captureId: rawMatch.id,
         speciesId: rawMatch.species_id,
+        domain: rawMatch.domain,
         speciesName: rawMatch.common_name ?? rawMatch.scientific_name,
         scientificName: rawMatch.scientific_name,
         commonName: rawMatch.common_name,
@@ -583,6 +588,7 @@ export async function inspectFile(userId: string, file: InspectSource, opts: Ins
         captureId: editedVersion.captureId,
         photoId: editedVersion.photoId,
         speciesId: editedVersion.speciesId,
+        domain: editedVersion.domain,
         speciesName: editedVersion.commonName ?? editedVersion.scientificName,
         scientificName: editedVersion.scientificName,
         commonName: editedVersion.commonName,

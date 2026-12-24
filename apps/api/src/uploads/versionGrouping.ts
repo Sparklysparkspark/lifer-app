@@ -17,7 +17,7 @@ import { hideCapturesTx, unhideCapturesTx, type HiddenCover } from "../captures/
 import { ensureDefaultCardCropLater, preferEditedCoversLater } from "../collection/defaultCardCrop.js";
 import { readVersionTags } from "./exif.js";
 import { lastOriginalInsertAt } from "./captureRows.js";
-import { baseStem } from "@lifer/shared";
+import { baseStem, type Mode } from "@lifer/shared";
 import { VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 
 export { baseStem };
@@ -557,9 +557,11 @@ export interface EditedVersionTarget {
   /** The photo to join: the RAW's capture, or the group it is already shown under. */
   captureId: string;
   photoId: string | null;
-  speciesId: string;
+  /** Null outside Wildlife, with its names. */
+  speciesId: string | null;
   commonName: string | null;
-  scientificName: string;
+  scientificName: string | null;
+  domain: Mode;
   takenAt: Date | null;
   tripId: string | null;
   regionId: string | null;
@@ -592,6 +594,8 @@ export async function findEditedVersionTarget(
   fileName: string,
   tags: Record<string, unknown>,
   strictFingerprint: string | null,
+  /** The import's mode, when known: a head in another mode isn't joined. */
+  domain: Mode | null = null,
 ): Promise<EditedVersionTarget | null> {
   const { documentId, press: pressFingerprint } = versionEvidenceOf(fileName, tags, strictFingerprint);
   const press = pressFingerprint != null;
@@ -614,10 +618,11 @@ export async function findEditedVersionTarget(
   // Only a photo on show: one the user hid stays out of it.
   const head = await pool.query<Omit<EditedVersionTarget, "evidence">>(
     `SELECT c.id AS "captureId", c.current_photo_id AS "photoId", c.species_id AS "speciesId",
-            s.common_name AS "commonName", s.scientific_name AS "scientificName", c.taken_at AS "takenAt",
+            s.common_name AS "commonName", s.scientific_name AS "scientificName", c.domain, c.taken_at AS "takenAt",
             c.trip_id AS "tripId", c.region_id AS "regionId", c.location_label AS "locationLabel"
-     FROM captures c JOIN species s ON s.id = c.species_id WHERE c.id = $1`,
-    [heads[0]],
+     FROM library_captures c LEFT JOIN species s ON s.id = c.species_id
+     WHERE c.id = $1 AND ($2::text IS NULL OR c.domain = $2)`,
+    [heads[0], domain],
   );
   if (!head.rows[0]) return null;
   return {

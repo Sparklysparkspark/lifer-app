@@ -1,6 +1,6 @@
 // POST /photos/:id/frame: saves one exact frame of a video as a new photo, at the video's full
 // size and unadjusted. The frame is filed through the ordinary photo import, so it gets
-// derivatives, a folder and the species like any other photo.
+// derivatives, a folder, the mode and the species like any other photo.
 import { createHash } from "node:crypto";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -18,6 +18,7 @@ import { whileImporting } from "./preparedAhead.js";
 import { UploadResponses } from "./responses.js";
 
 interface VideoRow {
+  domain: string;
   species_id: string | null;
   region_id: string | null;
   trip_id: string | null;
@@ -46,10 +47,10 @@ export async function videoFrameRoutes(fastify: FastifyInstance): Promise<void> 
     async (request, reply) => {
       const row = (
         await pool.query<VideoRow>(
-          `SELECT c.species_id, c.region_id, c.trip_id, c.location_label, c.lat, c.lon, c.taken_at,
+          `SELECT c.domain, c.species_id, c.region_id, c.trip_id, c.location_label, c.lat, c.lon, c.taken_at,
                   o.ref, o.volume_id, o.volume_relative_path
              FROM photos p
-             JOIN captures c ON c.id = p.capture_id
+             JOIN library_captures c ON c.id = p.capture_id
              JOIN originals o ON o.capture_id = c.id AND o.kind = 'video'
             WHERE p.id = $1 AND c.user_id = $2 AND p.kind = 'video'`,
           [request.params.id, request.user!.id],
@@ -88,7 +89,8 @@ export async function videoFrameRoutes(fastify: FastifyInstance): Promise<void> 
           uploadId: null,
           finish: async () => {},
         };
-        const fields: Record<string, string> = {};
+        // The video's mode, so a frame of a General video is a General photo.
+        const fields: Record<string, string> = { domain: row.domain };
         if (row.species_id) fields.speciesId = row.species_id;
         if (row.region_id) fields.regionId = row.region_id;
         if (row.trip_id) fields.tripId = row.trip_id;

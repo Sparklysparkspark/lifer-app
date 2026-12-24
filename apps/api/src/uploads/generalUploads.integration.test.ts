@@ -1,0 +1,346 @@
+// Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
+// Uploads take a mode: a General photo, its RAW, a RAW on its own, a video and its frame file by
+// General's rules with no species; an edit joins a General RAW, never a head in another mode;
+// a species or a mode that's off is refused.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Fastify, { type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import multipart from "@fastify/multipart";
+import pg from "pg";
+import sharp from "sharp";
+import { ExifTool } from "exiftool-vendored";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.TEST_DATABASE_URL;
+const USER = "eeeeeeee-0000-4000-8000-000000001001";
+const WILD_ONLY = "eeeeeeee-0000-4000-8000-000000001002";
+const SPECIES = "eeeeeeee-0000-4000-8000-00000000100a";
+const TOKEN = "lifer_test_general_uploads_1001";
+const WILD_TOKEN = "lifer_test_general_uploads_1002";
+
+type Tags = Record<string, string>;
+const press = (taken: string, serial: string): Tags => ({
+  DateTimeOriginal: taken,
+  SubSecTimeOriginal: "45",
+  SerialNumber: serial,
+  Model: "Canon EOS R5",
+});
+
+describe.skipIf(!url)("uploads take a mode", () => {
+  let app: FastifyInstance;
+  let db: pg.Pool;
+  let dir: string;
+  let cookieName = "";
+  let exiftool: ExifTool;
+
+  async function file(rel: string, tags: Tags, shade = 120): Promise<Buffer> {
+    const out = path.join(dir, "files", rel);
+    mkdirSync(path.dirname(out), { recursive: true });
+    // A JPEG body stands in for a RAW too: exiftool reads by content.
+    const jpeg = `${out}.tmp.jpg`;
+    await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: shade, g: 90, b: 40 } } })
+      .jpeg()
+      .toFile(jpeg);
+    await exiftool.write(jpeg, tags as never, { writeArgs: ["-overwrite_original"] });
+    renameSync(jpeg, out);
+    return readFileSync(out);
+  }
+
+  async function post(
+    route: string,
+    fields: Record<string, string>,
+    field: string,
+    name: string,
+    bytes: Buffer,
+    type: string,
+    token = TOKEN,
+  ) {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(fields)) body.append(k, v);
+    body.append(field, new Blob([new Uint8Array(bytes)], { type }), name);
+    const res = new Response(body);
+    return app.inject({
+      method: "POST",
+      url: `/api${route}`,
+      payload: Buffer.from(await res.arrayBuffer()),
+      headers: { "content-type": res.headers.get("content-type")! },
+      cookies: { [cookieName]: token },
+    });
+  }
+
+  const captureOf = async (id: string) =>
+    (
+      await db.query<{ domain: string; species_id: string | null; current_photo_id: string | null }>(
+        `SELECT domain, species_id, current_photo_id FROM captures_all WHERE id = $1`,
+        [id],
+      )
+    ).rows[0];
+  const refs = async (captureId: string) =>
+    Object.fromEntries(
+      (
+        await db.query<{ kind: string; ref: string }>(`SELECT kind, ref FROM originals WHERE capture_id = $1`, [
+          captureId,
+        ])
+      ).rows.map((r) => [r.kind, r.ref]),
+    );
+  /** Where General's rules put a file of this kind and date. */
+  async function generalFolder(kind: "raw" | "edit", subfolder: "RAW" | "Adjusted" | "Video", takenAt: Date | null) {
+    const { filingFolder, filingTarget } = await import("./managedFolders.js");
+    const { getUserFileSettings } = await import("../lib/userFileSettings.js");
+    const settings = await getUserFileSettings(USER, "general");
+    const base = (await filingTarget(USER, kind, {}, settings)).base;
+    return filingFolder(USER, { mode: "general" }, base, { subfolder, takenAt }, settings);
+  }
+
+  async function cleanup() {
+    for (const u of [USER, WILD_ONLY]) {
+      await db.query(`DELETE FROM user_species WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM capture_versions WHERE user_id = $1`, [u]);
+      await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM filing_queue WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM originals WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM sessions WHERE user_id = $1`, [u]);
+      await db.query(`DELETE FROM users WHERE id = $1`, [u]);
+    }
+    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+  }
+
+  beforeAll(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), "lifer-general-uploads-"));
+    process.env.DATABASE_URL = url;
+    process.env.DATA_DIR = dir;
+    process.env.APP_DATA_DIR = path.join(dir, "app-data");
+    process.env.SINGLE_USER_MODE = "0";
+    delete process.env.LIFER_LIBRARY_ROOTS;
+    db = new pg.Pool({ connectionString: url });
+    exiftool = new ExifTool();
+    const { hashToken } = await import("../auth/session.js");
+    ({ SESSION_COOKIE_NAME: cookieName } = await import("@lifer/core/config.js"));
+    await cleanup();
+    await db.query(
+      `INSERT INTO users (id, email, password_hash, modes)
+       VALUES ($1, 'general-uploads@test', 'x', '{wildlife,general}'), ($2, 'general-uploads-wild@test', 'x', '{wildlife}')`,
+      [USER, WILD_ONLY],
+    );
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+       VALUES ($1, 921001, 'Alcedo modalis', 'Mode Kingfisher', 'aves')`,
+      [SPECIES],
+    );
+    await db.query(
+      `INSERT INTO sessions (id, user_id, expires_at)
+       VALUES ($1, $2, now() + interval '1 day'), ($3, $4, now() + interval '1 day')`,
+      [hashToken(TOKEN), USER, hashToken(WILD_TOKEN), WILD_ONLY],
+    );
+    const { forgetModes } = await import("../lib/modes.js");
+    forgetModes();
+    app = Fastify();
+    await app.register(cookie);
+    await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } });
+    const { uploadRoutes } = await import("./routes.js");
+    const { photoRoutes } = await import("../photos/routes.js");
+    await app.register(uploadRoutes, { prefix: "/api" });
+    await app.register(photoRoutes, { prefix: "/api" });
+    await app.ready();
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.close();
+    if (db) {
+      await cleanup();
+      await db.end();
+    }
+    await exiftool?.end();
+    const { closeExiftool } = await import("./exif.js");
+    await closeExiftool();
+    const { pool } = await import("@lifer/core/db.js");
+    await pool.end();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("refuses a species with General, a mode that's off, and an unknown mode", async () => {
+    const bytes = await file("refuse/IMG_0001.jpg", press("2026:05:01 10:00:00", "1"));
+    const general = await post(
+      "/uploads",
+      { domain: "general", speciesId: SPECIES },
+      "file",
+      "IMG_0001.jpg",
+      bytes,
+      "image/jpeg",
+    );
+    expect(general.statusCode).toBe(400);
+    expect(general.json().error).toMatch(/only for Wildlife/);
+    const off = await post("/uploads", { domain: "general" }, "file", "IMG_0001.jpg", bytes, "image/jpeg", WILD_TOKEN);
+    expect(off.statusCode).toBe(400);
+    expect(off.json().error).toMatch(/off/);
+    const unknown = await post("/uploads", { domain: "cars" }, "file", "IMG_0001.jpg", bytes, "image/jpeg");
+    expect(unknown.statusCode).toBe(400);
+    // Both modes on and neither sent: it can't tell, so the species is still asked for.
+    const neither = await post("/uploads", {}, "file", "IMG_0001.jpg", bytes, "image/jpeg");
+    expect(neither.json().error).toBe("speciesId field is required");
+    const video = await post(
+      "/uploads/video",
+      { domain: "general", speciesId: SPECIES },
+      "file",
+      "c.mp4",
+      bytes,
+      "video/mp4",
+    );
+    expect(video.statusCode).toBe(400);
+  });
+
+  it("pairs a General JPEG and its RAW and files both by General's rules", async () => {
+    const taken = "2026:05:02 10:00:00";
+    const jpg = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0100.jpg",
+      await file("pair/IMG_0100.jpg", press(taken, "2")),
+      "image/jpeg",
+    );
+    expect(jpg.statusCode, jpg.body).toBe(201);
+    const { captureId } = jpg.json();
+    expect(await captureOf(captureId)).toMatchObject({ domain: "general", species_id: null });
+    expect((await captureOf(captureId)).current_photo_id).not.toBeNull();
+    expect((await db.query(`SELECT 1 FROM user_species WHERE user_id = $1`, [USER])).rowCount).toBe(0);
+
+    const raw = await post(
+      "/uploads/raw",
+      {},
+      "files",
+      "IMG_0100.CR3",
+      await file("pair/IMG_0100.CR3", press(taken, "2"), 121),
+      "image/x-canon-cr3",
+    );
+    expect(raw.statusCode, raw.body).toBe(201);
+    expect(raw.json().results[0]).toMatchObject({ linked: true, captureId });
+
+    const at = new Date("2026-05-02T10:00:00Z");
+    const filed = await refs(captureId);
+    expect(path.dirname(filed.jpeg)).toBe(await generalFolder("edit", "Adjusted", at));
+    expect(path.dirname(filed.raw)).toBe(await generalFolder("raw", "RAW", at));
+    expect(filed.jpeg).not.toContain("Kingfisher");
+  });
+
+  it("files a General RAW sent on its own and shows it", async () => {
+    const res = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0200.CR3",
+      await file("solo/IMG_0200.CR3", press("2026:05:03 10:00:00", "3")),
+      "image/x-canon-cr3",
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    const { captureId } = res.json();
+    expect(await captureOf(captureId)).toMatchObject({ domain: "general", species_id: null });
+    const shown = await db.query(`SELECT 1 FROM library_captures WHERE id = $1`, [captureId]);
+    expect(shown.rowCount).toBe(1);
+    expect(path.dirname((await refs(captureId)).raw)).toBe(
+      await generalFolder("raw", "RAW", new Date("2026-05-03T10:00:00Z")),
+    );
+  });
+
+  it("saves a frame of a General video as a General photo beside it", async () => {
+    const ffmpeg = createRequire(import.meta.url)("ffmpeg-static") as string;
+    const clip = path.join(dir, "clip.mp4");
+    execFileSync(
+      ffmpeg,
+      [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=duration=2:size=64x48:rate=10",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:v",
+        "libx264",
+        clip,
+      ],
+      { stdio: "ignore" },
+    );
+    const video = await post(
+      "/uploads/video",
+      { domain: "general" },
+      "file",
+      "CLIP_0300.mp4",
+      readFileSync(clip),
+      "video/mp4",
+    );
+    expect(video.statusCode, video.body).toBe(201);
+    const v = video.json() as { captureId: string; photoId: string };
+    expect(await captureOf(v.captureId)).toMatchObject({ domain: "general", species_id: null });
+
+    const frame = await app.inject({
+      method: "POST",
+      url: `/api/photos/${v.photoId}/frame`,
+      payload: { atSeconds: 1 },
+      cookies: { [cookieName]: TOKEN },
+    });
+    expect(frame.statusCode, frame.body).toBe(201);
+    const f = frame.json() as { captureId: string };
+    expect(await captureOf(f.captureId)).toMatchObject({ domain: "general", species_id: null });
+    const taken = await db.query<{ taken_at: Date | null }>(`SELECT taken_at FROM captures_all WHERE id = $1`, [
+      f.captureId,
+    ]);
+    expect(path.dirname((await refs(f.captureId)).jpeg)).toBe(
+      await generalFolder("edit", "Adjusted", taken.rows[0].taken_at),
+    );
+  });
+
+  it("joins an edited JPEG to its General RAW, and never a General export to a Wildlife RAW", async () => {
+    const generalPress = press("2026:05:04 10:00:00", "4");
+    const head = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0400.CR3",
+      await file("ver/IMG_0400.CR3", generalPress),
+      "image/x-canon-cr3",
+    );
+    expect(head.statusCode, head.body).toBe(201);
+    const edit = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0400.jpg",
+      await file("ver/IMG_0400.jpg", { ...generalPress, Software: "Adobe Lightroom 10.0 (Macintosh)" }, 140),
+      "image/jpeg",
+    );
+    expect(edit.statusCode, edit.body).toBe(201);
+    const linked = await db.query(`SELECT group_capture_id, state FROM capture_versions WHERE capture_id = $1`, [
+      edit.json().captureId,
+    ]);
+    expect(linked.rows[0]).toEqual({ group_capture_id: head.json().captureId, state: "linked" });
+
+    const wildPress = press("2026:05:05 10:00:00", "5");
+    const wild = await post(
+      "/uploads",
+      { speciesId: SPECIES },
+      "file",
+      "IMG_0500.CR3",
+      await file("ver/IMG_0500.CR3", wildPress),
+      "image/x-canon-cr3",
+    );
+    expect(wild.statusCode, wild.body).toBe(201);
+    const exported = await post(
+      "/uploads",
+      { domain: "general" },
+      "file",
+      "IMG_0500.jpg",
+      await file("ver/IMG_0500.jpg", { ...wildPress, Software: "Adobe Lightroom 10.0 (Macintosh)" }, 150),
+      "image/jpeg",
+    );
+    expect(exported.statusCode, exported.body).toBe(201);
+    expect(await captureOf(exported.json().captureId)).toMatchObject({ domain: "general", species_id: null });
+    const none = await db.query(`SELECT 1 FROM capture_versions WHERE capture_id = $1`, [exported.json().captureId]);
+    expect(none.rowCount).toBe(0);
+  });
+});

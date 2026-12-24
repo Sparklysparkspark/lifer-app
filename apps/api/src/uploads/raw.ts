@@ -24,7 +24,7 @@ import {
 } from "./exif.js";
 import { syncCaptureXmpSidecars } from "./xmpSidecarSync.js";
 import { isRawExtension, isRawFile } from "@lifer/core/uploads/formats.js";
-import { filingTarget, speciesFolder } from "./managedFolders.js";
+import { filingFolder, filingTarget, speciesFolder, type FilingSubject } from "./managedFolders.js";
 import { insertCapture, insertOriginal } from "./captureRows.js";
 import { resolveChosenVolumeDestination, resolveOriginalPath } from "../storageVolumes/resolve.js";
 import { ensureDir } from "@lifer/core/lib/safeFs.js";
@@ -33,10 +33,12 @@ import { ensureDefaultCardCropLater } from "../collection/defaultCardCrop.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { log } from "@lifer/core/lib/log.js";
 import { markCollected } from "../lib/userSpecies.js";
+import { getUserFileSettings } from "../lib/userFileSettings.js";
 import type { CullMarks } from "@lifer/shared";
 import { NO_CULL_MARKS } from "./cullMarks.js";
 import { contentHash } from "@lifer/core/species/inference.js";
 import { findRawRelatedCaptures, type RawCaptureMatch } from "./rawMatching.js";
+import { filingSubjectOf } from "./photo.js";
 import { claimUploadById, isUploadSourceError, type ReceivedFile } from "./uploadSource.js";
 import { copiesOf, queueCopyRemovals } from "./filingQueue.js";
 import {
@@ -60,7 +62,7 @@ interface RawUploadOutcome {
   collision: boolean;
   captureId?: string;
   speciesCommonName?: string | null;
-  speciesScientificName?: string;
+  speciesScientificName?: string | null;
   /** Filed straight into a species' RAW folder without matching a capture (allowUnmatchedFallback). */
   filed?: boolean;
   /** Already present (identical content) in that species' RAW folder, so not added again. */
@@ -84,20 +86,29 @@ async function fileRawWithCapture(
   fingerprint: ExifFingerprint,
   chosenVolume: ChosenVolume | null,
 ): Promise<string> {
-  const target = await filingTarget(userId, "raw", {
-    tripBaseDir: match.trip_folder,
-    chosenVolume,
-    bytes: file.size,
-  });
-  const folder = await speciesFolder(userId, match.species_id, target.base, {
-    subfolder: "RAW",
-    takenAt: exif.takenAt,
-    wallClock: time?.wallClock,
-    locationLabel: match.location_label,
-    regionId: match.region_id,
-    tripId: match.trip_id,
-    allowLocation: !match.trip_folder,
-  });
+  const settings = await getUserFileSettings(userId, match.domain);
+  const target = await filingTarget(
+    userId,
+    "raw",
+    { tripBaseDir: match.trip_folder, chosenVolume, bytes: file.size },
+    settings,
+  );
+  const subject = filingSubjectOf(match.domain, match.species_id);
+  const folder = await filingFolder(
+    userId,
+    subject,
+    target.base,
+    {
+      subfolder: "RAW",
+      takenAt: exif.takenAt,
+      wallClock: time?.wallClock,
+      locationLabel: match.location_label,
+      regionId: match.region_id,
+      tripId: match.trip_id,
+      allowLocation: !match.trip_folder,
+    },
+    settings,
+  );
   // Named after the capture's own file when the user names files by template.
   const companion = await pool.query<{ ref: string }>(
     `SELECT ref FROM originals WHERE capture_id = $1 AND kind <> 'raw' AND managed = true LIMIT 1`,
@@ -271,13 +282,7 @@ export async function handleRawPrimaryUpload(
   file: { path: string; sha256: string; size: number },
   rawFileName: string,
   userId: string,
-  species: {
-    id: string;
-    common_name: string | null;
-    scientific_name: string;
-    taxon_class: string | null;
-    family: string | null;
-  },
+  subject: FilingSubject,
   chosenVolume: ChosenVolume | null,
   tripBaseDir: string | null,
   tripId: string | null,
@@ -293,6 +298,7 @@ export async function handleRawPrimaryUpload(
   let previewBuffer: Buffer | null = await extractEmbeddedPreview(file.path);
 
   const rawHash = file.sha256;
+  const speciesId = subject.mode === "wildlife" ? subject.speciesId : null;
 
   const matches = await findRawRelatedCaptures(userId, rawFileName, exif, fingerprint, time);
   if (matches.length === 1) {
@@ -313,7 +319,8 @@ export async function handleRawPrimaryUpload(
   // No match (or an ambiguous one, left for manual review): a new capture under the species being
   // imported into. Files are written before the transaction and removed again on failure.
   // First, so a missing drive fails before any file work.
-  const target = await filingTarget(userId, "raw", { tripBaseDir, chosenVolume, bytes: file.size });
+  const settings = await getUserFileSettings(userId, subject.mode);
+  const target = await filingTarget(userId, "raw", { tripBaseDir, chosenVolume, bytes: file.size }, settings);
   const written: string[] = [];
   let photo: {
     id: string;
@@ -334,22 +341,28 @@ export async function handleRawPrimaryUpload(
       if (d) photo = { id: photoId, ...d };
       else previewBuffer = null;
     }
-    const folder = await speciesFolder(userId, species.id, target.base, {
-      subfolder: "RAW",
-      takenAt: exif.takenAt,
-      wallClock: time?.wallClock,
-      locationLabel: place.locationLabel,
-      regionId: place.regionId,
-      tripId,
-      allowLocation: !tripBaseDir,
-    });
+    const folder = await filingFolder(
+      userId,
+      subject,
+      target.base,
+      {
+        subfolder: "RAW",
+        takenAt: exif.takenAt,
+        wallClock: time?.wallClock,
+        locationLabel: place.locationLabel,
+        regionId: place.regionId,
+        tripId,
+        allowLocation: !tripBaseDir,
+      },
+      settings,
+    );
     dest = await moveIntoLibraryNamed(
       userId,
       file.path,
       folder,
       {
         facts: {
-          speciesId: species.id,
+          speciesId,
           takenAt: exif.takenAt,
           wallClock: time?.wallClock,
           locationLabel: place.locationLabel,
@@ -382,7 +395,8 @@ export async function handleRawPrimaryUpload(
     await client.query(UPLOAD_TX_TIMEOUTS);
     captureId = await insertCapture(client, {
       userId,
-      speciesId: species.id,
+      speciesId,
+      mode: subject.mode,
       fingerprint: rawHash,
       exifFingerprint: fingerprint,
       exif,
@@ -397,10 +411,11 @@ export async function handleRawPrimaryUpload(
         `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height) VALUES ($1,$2,$3,$4,$5,$6)`,
         [photo.id, captureId, photo.displayPath, photo.thumbPath, photo.width, photo.height],
       );
-      await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photo.id, captureId]);
+      await client.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photo.id, captureId]);
     }
 
-    if (!cull.hidden) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
+    if (!cull.hidden && speciesId)
+      await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
 
     await insertOriginal(client, {
       userId,
@@ -430,7 +445,7 @@ export async function handleRawPrimaryUpload(
   }
 
   // This photo may just have become the species' cover: frame the card on the animal.
-  if (!cull.hidden) ensureDefaultCardCropLater(userId, species.id);
+  if (!cull.hidden && speciesId) ensureDefaultCardCropLater(userId, speciesId);
   // A RAW's species keywords and rating go in an .xmp sidecar next to it, where Lightroom and
   // digiKam look.
   syncCaptureXmpSidecars(userId, captureId).catch((err) =>

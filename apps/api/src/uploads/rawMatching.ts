@@ -1,17 +1,19 @@
 // Finds which already-imported JPEG capture a RAW file belongs to: by filename stem verified
 // against the capture time, then by EXIF fingerprint (strict, then loose).
-// shortcut: RAWs pair only with photos that have a species (`captures`), until MOD-2 adds General filing.
+// Any mode's photo pairs: the RAW is filed and shown with it, in its mode.
 import path from "node:path";
 import { pool } from "@lifer/core/db.js";
+import type { Mode } from "@lifer/shared";
 import { readPreservedFileName, type CaptureTime, type ExifFingerprint, type ExtractedExif } from "./exif.js";
 import { sanitizeUploadName } from "./common.js";
 
 export type RawCaptureMatch = {
-  /** The capture's id. Its species is species_id. */
+  /** The capture's id. Its species is species_id, null outside Wildlife. */
   id: string;
-  species_id: string;
+  domain: Mode;
+  species_id: string | null;
   common_name: string | null;
-  scientific_name: string;
+  scientific_name: string | null;
   taxon_class: string | null;
   trip_folder: string | null;
   location_label: string | null;
@@ -34,9 +36,9 @@ async function findRawFilenameMatch(
   // The stem comparison runs in the query (directory, extension and any "-2" suffix stripped from
   // the stored ref), so only an actual match comes back.
   const candidates = await pool.query<RawCaptureMatch & { taken_at: Date | null }>(
-    `SELECT c.id, c.species_id, s.common_name, s.scientific_name, s.taxon_class, c.taken_at, t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id
-     FROM captures c
-     JOIN species s ON s.id = c.species_id
+    `SELECT c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class, c.taken_at, t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id
+     FROM library_captures c
+     LEFT JOIN species s ON s.id = c.species_id
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
      LEFT JOIN trips t ON t.id = c.trip_id
      WHERE c.user_id = $1
@@ -65,10 +67,10 @@ async function findRawPreservedNameMatch(
   const times = [takenAt, legacyTakenAt].filter((t): t is Date => t != null);
   if (!rawStem || times.length === 0) return null;
   const candidates = await pool.query<RawCaptureMatch & { ref: string }>(
-    `SELECT DISTINCT ON (c.id) c.id, c.species_id, s.common_name, s.scientific_name, s.taxon_class,
+    `SELECT DISTINCT ON (c.id) c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class,
             t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id, o.ref
-     FROM captures c
-     JOIN species s ON s.id = c.species_id
+     FROM library_captures c
+     LEFT JOIN species s ON s.id = c.species_id
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg' AND o.managed = true
      LEFT JOIN trips t ON t.id = c.trip_id
      WHERE c.user_id = $1
@@ -93,8 +95,8 @@ async function findRawFingerprintMatches(
   value: string,
 ) {
   return pool.query<RawCaptureMatch>(
-    `SELECT c.id, c.species_id, s.common_name, s.scientific_name, s.taxon_class, t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id
-     FROM captures c JOIN species s ON s.id = c.species_id
+    `SELECT c.id, c.domain, c.species_id, s.common_name, s.scientific_name, s.taxon_class, t.destination_folder AS trip_folder, c.location_label, c.region_id, c.trip_id
+     FROM library_captures c LEFT JOIN species s ON s.id = c.species_id
      LEFT JOIN trips t ON t.id = c.trip_id
      WHERE c.user_id = $1 AND c.${column} = $2
        AND NOT EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind = 'raw')`,
