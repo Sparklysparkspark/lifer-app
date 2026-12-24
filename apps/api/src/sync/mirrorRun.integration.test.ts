@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database. The mirror pull end
 // to end against a stand-in server whose change feed is the real one, for another user in the same
-// database: a reader before protocol 3 loses a photo that leaves Wildlife, and once both sides are on
-// 3 the pull catches up on what the older feed held back.
+// database: a reader before protocol 3 keeps its copy of a photo that leaves Wildlife, and once both
+// sides are on 3 the pull catches up on what the older feed held back.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -31,6 +31,9 @@ describe.skipIf(!url)("mirror pull", () => {
   const ids = new Map<string, string>();
   const local = (id: string) => ids.get(id) ?? (ids.set(id, randomUUID()), ids.get(id)!);
   const serverRows: Record<string, string> = {};
+  // Photos (desktop ids) the server has no file for, and how many catch-up pages were asked for.
+  const noFile = new Set<string>();
+  let catchUps = 0;
 
   const capture = async (domain: string, fingerprint: string) => {
     const c = await db.query<{ id: string }>(
@@ -46,9 +49,10 @@ describe.skipIf(!url)("mirror pull", () => {
   };
   const desktopRow = async (serverId: string) =>
     (
-      await db.query(`SELECT domain, species_id IS NULL AS no_species FROM captures_all WHERE id = $1`, [
-        local(serverId),
-      ])
+      await db.query(
+        `SELECT domain, species_id IS NULL AS no_species, deleted_at IS NOT NULL AS trashed FROM captures_all WHERE id = $1`,
+        [local(serverId)],
+      )
     ).rows[0] ?? null;
   const pull = async () => {
     const { mirrorJob, startMirrorPull } = await import("./mirror.js");
@@ -83,10 +87,14 @@ describe.skipIf(!url)("mirror pull", () => {
       res.setHeader("content-type", "application/json");
       if (u.pathname === "/health")
         return res.end(JSON.stringify({ instanceId: INSTANCE, ...(protocol && { syncProtocol: protocol }) }));
-      if (u.pathname.startsWith("/api/photos/")) return res.end("webp-bytes");
+      if (u.pathname.startsWith("/api/photos/")) {
+        if (noFile.has(u.pathname.split("/")[3])) res.statusCode = 404;
+        return res.end("webp-bytes");
+      }
       if (u.pathname === "/api/sync/user-species") return res.end(JSON.stringify({ items: [] }));
       if (u.pathname === "/api/sync/changes") {
         const q = u.searchParams;
+        if (q.get("outsideWildlife") === "true") catchUps++;
         void listChanges(
           db,
           SERVER_USER,
@@ -134,17 +142,20 @@ describe.skipIf(!url)("mirror pull", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("before protocol 3 takes wildlife only, and drops a photo once it leaves Wildlife", async () => {
+  const wild = { domain: "wildlife", no_species: false, trashed: false };
+  const general = { domain: "general", no_species: true, trashed: false };
+
+  it("before protocol 3 takes wildlife only, and keeps its copy of a photo that leaves Wildlife", async () => {
     protocol = undefined;
     await pull();
-    expect(await desktopRow(serverRows.wildlife)).toEqual({ domain: "wildlife", no_species: false });
-    expect(await desktopRow(serverRows.leaving)).toEqual({ domain: "wildlife", no_species: false });
+    expect(await desktopRow(serverRows.wildlife)).toEqual(wild);
+    expect(await desktopRow(serverRows.leaving)).toEqual(wild);
     expect(await desktopRow(serverRows.general)).toBeNull();
 
     await db.query(`UPDATE captures_all SET domain = 'general', species_id = NULL WHERE id = $1`, [serverRows.leaving]);
     await pull();
-    expect(await desktopRow(serverRows.leaving)).toBeNull();
-    expect(await desktopRow(serverRows.wildlife)).toEqual({ domain: "wildlife", no_species: false });
+    expect(await desktopRow(serverRows.leaving)).toEqual(wild);
+    expect(await desktopRow(serverRows.wildlife)).toEqual(wild);
     const cursor = await db.query(`SELECT value FROM install_settings WHERE key = 'mirror_cursor'`);
     expect(cursor.rows[0].value.protocol).toBe(2);
   });
@@ -152,9 +163,28 @@ describe.skipIf(!url)("mirror pull", () => {
   it("once the server is on protocol 3, catches up on what the older feed held back, once", async () => {
     protocol = 3;
     await pull();
-    expect(await desktopRow(serverRows.general)).toEqual({ domain: "general", no_species: true });
-    expect(await desktopRow(serverRows.leaving)).toEqual({ domain: "general", no_species: true });
+    expect(await desktopRow(serverRows.general)).toEqual(general);
+    // The stale wildlife copy is updated in place, not copied.
+    expect(await desktopRow(serverRows.leaving)).toEqual(general);
+    const copies = await db.query(`SELECT 1 FROM captures_all WHERE fingerprint = 'mirror-run-leaving'`);
+    expect(copies.rowCount).toBe(2);
     const cursor = await db.query(`SELECT value FROM install_settings WHERE key = 'mirror_cursor'`);
     expect(cursor.rows[0].value.protocol).toBe(3);
+  });
+
+  it("stops repeating the catch-up for a photo the server never has a file for", async () => {
+    const id = await capture("general", "mirror-run-nofile");
+    const photo = await db.query<{ id: string }>(`SELECT current_photo_id AS id FROM captures_all WHERE id = $1`, [id]);
+    noFile.add(local(photo.rows[0].id));
+    await db.query(
+      `UPDATE install_settings SET value = jsonb_set(value, '{protocol}', '2') WHERE key = 'mirror_cursor'`,
+    );
+    const earned = async () =>
+      (await db.query(`SELECT value FROM install_settings WHERE key = 'mirror_cursor'`)).rows[0].value.protocol;
+    for (let i = 0; i < 6 && (await earned()) !== 3; i++) await pull();
+    expect(await earned()).toBe(3);
+    const before = catchUps;
+    await pull();
+    expect(catchUps).toBe(before);
   });
 });

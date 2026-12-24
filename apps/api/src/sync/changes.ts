@@ -237,7 +237,8 @@ export const DOMAIN_PROTOCOL = 3;
 export const peerTakes = (c: Pick<CaptureChange, "domain">, protocol: number) =>
   protocol >= DOMAIN_PROTOCOL || (c.domain ?? "wildlife") === "wildlife";
 
-/** `protocol` is the reader's: a row it can't take comes as purged, so an old copy goes too.
+/** `protocol` is the reader's: a row it can't take is left out, never purged (an old reader would
+ *  trash its own copy), and the cursor still moves past it.
  *  `outsideWildlife` lists only photos outside Wildlife, for a reader catching up after its upgrade. */
 export async function listChanges(
   db: Db,
@@ -271,9 +272,8 @@ export async function listChanges(
   const items: CaptureChange[] = [];
   const purged: ChangesPage["purged"] = [];
   for (const r of res.rows) {
-    const c = r.purged ? null : captureFromRow(r);
-    if (c && peerTakes(c, protocol)) items.push(c);
-    else purged.push({ id: r.id, deletedAt: r.updated_at });
+    if (r.purged) purged.push({ id: r.id, deletedAt: r.updated_at });
+    else if (peerTakes(r, protocol)) items.push(captureFromRow(r));
   }
   const end = res.rows.at(-1);
   const last = end ? { since: end.updated_at as string, after: end.id as string } : null;

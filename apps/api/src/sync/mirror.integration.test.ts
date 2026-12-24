@@ -426,4 +426,16 @@ describe.skipIf(!url)("mirror", () => {
     );
     expect(mirrored.rows[0]).toEqual({ domain: "general", species_id: null, has_photo: true });
   });
+
+  it("never purges a photo that only left Wildlife for an older reader; a deletion still purges", async () => {
+    const start = (await listChanges(db, SERVER_USER, FIRST_CURSOR, 500)).last!;
+    const moved = await serverCapture(SPECIES, "mirror-moved");
+    const gone = await serverCapture(SPECIES, "mirror-deleted");
+    await db.query(`UPDATE captures_all SET domain = 'general', species_id = NULL WHERE id = $1`, [moved.captureId]);
+    await db.query(`DELETE FROM captures_all WHERE id = $1`, [gone.captureId]);
+    const old = await listChanges(db, SERVER_USER, start, 100, 2);
+    expect(old.items).toEqual([]);
+    expect(old.purged.map((p) => p.id)).toEqual([gone.captureId]);
+    expect(old.last).toEqual((await listChanges(db, SERVER_USER, start, 100, 3)).last);
+  });
 });

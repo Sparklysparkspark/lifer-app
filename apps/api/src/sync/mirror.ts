@@ -447,7 +447,7 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
   const save = (at: ChangeCursor) =>
     cursorResets === resetsAtStart ? saveCursor(at, server.instanceId, earned) : Promise.resolve();
 
-  // Pages from `from`; `track` saves the cursor as it goes. Whether any capture still lacks a file.
+  // Pages from `from`; `track` saves the cursor as it goes. Whether any capture still lacks a file and is worth another try.
   const pullPages = async (from: ChangeCursor, query: string, track: boolean): Promise<boolean> => {
     let at = from;
     let missed = false;
@@ -473,11 +473,11 @@ async function run(ctx: JobContext<MirrorResult>): Promise<MirrorResult> {
       totals.kept += r.kept;
       totals.skippedSpecies += r.skippedSpecies;
       const missing = r.firstMissing !== null ? page.items[r.firstMissing] : undefined;
-      if (missing) missed = true;
+      const tries = missing ? (missedTries.get(missing.id) ?? 0) + 1 : 0;
+      if (missing) missedTries.set(missing.id, tries);
+      if (missing && tries <= MAX_MISSED_TRIES) missed = true;
       at = page.last;
       if (track) {
-        const tries = missing ? (missedTries.get(missing.id) ?? 0) + 1 : 0;
-        if (missing) missedTries.set(missing.id, tries);
         if (!held && missing && tries <= MAX_MISSED_TRIES) {
           held = true;
           const before = page.items[r.firstMissing! - 1];
