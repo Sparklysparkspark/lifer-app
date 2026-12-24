@@ -25,6 +25,13 @@ const MIGRATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const BACKUP_STALL: Duration = Duration::from_secs(10 * 60);
 // The first launch creates and migrates the database before the API answers.
 const LOCAL_API_TIMEOUT: Duration = Duration::from_secs(120);
+// A hung API (its event loop stuck) never exits, so once it has answered it's asked every
+// HEALTH_EVERY, and ended after HEALTH_MISSES unanswered in a row for the usual restart to run.
+const HEALTH_EVERY: Duration = Duration::from_secs(15);
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
+const HEALTH_MISSES: u32 = 3;
+// The sidecar's output, started over once it passes this at a spawn.
+const API_LOG_MAX: u64 = 5 * 1024 * 1024;
 // Inherited from the user's shell, these could switch off the API's launch-token gate.
 // DATABASE_URL would point the API at a foreign database; dev builds re-add it in start_api.
 const STRIPPED_ENV: &[&str] = &[
@@ -463,9 +470,17 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
         stopping: stopping.clone(),
     });
 
+    watch_liveness(app.clone(), stopping.clone());
+    let mut log = open_api_log(app);
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = rx.recv().await {
+            if let (Some(file), CommandEvent::Stdout(line) | CommandEvent::Stderr(line)) =
+                (log.as_mut(), &event)
+            {
+                use std::io::Write;
+                let _ = file.write_all(line);
+            }
             match event {
                 CommandEvent::Stdout(line) => {
                     print!("[api] {}", String::from_utf8_lossy(&line));
@@ -498,6 +513,103 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
     });
 
     Ok(())
+}
+
+// The terminal is gone in a packaged app, so the API's output is kept where a bug report can find it.
+fn open_api_log(app: &AppHandle) -> Option<std::fs::File> {
+    use tauri::Manager;
+    let dir = app.path().app_log_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("api.log");
+    let full = std::fs::metadata(&path).is_ok_and(|m| m.len() > API_LOG_MAX);
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true);
+    if full {
+        options.write(true).truncate(true);
+    } else {
+        options.append(true);
+    }
+    options.open(path).ok()
+}
+
+#[derive(Default)]
+struct Liveness {
+    answered_once: bool,
+    misses: u32,
+}
+
+impl Liveness {
+    /// Whether to end the API. Misses only count once it has answered (startup can be slow), and
+    /// a sleep since the last check starts the count over.
+    fn should_end(&mut self, answered: bool, slept: bool) -> bool {
+        if answered {
+            self.answered_once = true;
+            self.misses = 0;
+            return false;
+        }
+        if slept {
+            self.misses = 0;
+        }
+        if !self.answered_once {
+            return false;
+        }
+        self.misses += 1;
+        self.misses >= HEALTH_MISSES
+    }
+}
+
+// Ends with its child: a stop or restart swaps the child out of the slot, so this never ends a
+// child it wasn't started for. Database upgrades and migrations finish before any child spawns.
+fn watch_liveness(app: AppHandle, stopping: Arc<AtomicBool>) {
+    use tauri::Manager;
+    tauri::async_runtime::spawn(async move {
+        let Ok(client) = reqwest::Client::builder().timeout(HEALTH_TIMEOUT).build() else {
+            return;
+        };
+        let url = format!("http://127.0.0.1:{LOCAL_PORT}/health");
+        let ours = |app: &AppHandle| {
+            lock(&app.state::<ApiState>().child)
+                .as_ref()
+                .is_some_and(|c| Arc::ptr_eq(&c.stopping, &stopping))
+        };
+        let mut liveness = Liveness::default();
+        let mut last = std::time::SystemTime::now();
+        loop {
+            tokio::time::sleep(HEALTH_EVERY).await;
+            if stopping.load(Ordering::SeqCst) || !ours(&app) {
+                return;
+            }
+            // The wall clock runs on through a sleep; the timer above doesn't.
+            let now = std::time::SystemTime::now();
+            let slept =
+                now.duration_since(last).unwrap_or_default() > HEALTH_EVERY * 2 + HEALTH_TIMEOUT;
+            last = now;
+            // Any answer means its event loop is running.
+            let answered = client.get(&url).send().await.is_ok();
+            if !liveness.should_end(answered, slept) {
+                continue;
+            }
+            let state = app.state::<ApiState>();
+            // Left in its slot, as a crash leaves it, so its exit runs the usual restart (then the
+            // crash dialog if it keeps happening) and no other start spawns a second one meanwhile.
+            let pid = lock(&state.child)
+                .as_ref()
+                .filter(|c| Arc::ptr_eq(&c.stopping, &stopping))
+                .map(|c| c.child.pid());
+            if let Some(pid) = pid {
+                let note = "Lifer's backend stopped answering, so it was ended.\n";
+                eprint!("[api] {note}");
+                lock(&state.recent_stderr).push_str(note);
+                kill_children(pid);
+                // SAFETY: plain kill(2) on our own sidecar's pid.
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(pid as libc::pid_t, libc::SIGKILL)
+                };
+            }
+            return;
+        }
+    });
 }
 
 async fn handle_unexpected_exit(app: &AppHandle, stopping: &Arc<AtomicBool>, code: i32) {
@@ -680,7 +792,13 @@ fn kill_with_children(child: Option<CommandChild>) {
     let Some(child) = child else {
         return;
     };
-    let pid = child.pid().to_string();
+    kill_children(child.pid());
+    let _ = child.kill();
+}
+
+// On Windows this ends `pid` itself too.
+fn kill_children(pid: u32) {
+    let pid = pid.to_string();
     #[cfg(unix)]
     let _ = crate::pg_upgrade::command(Path::new(PKILL))
         .args(["-KILL", "-P", &pid])
@@ -689,7 +807,6 @@ fn kill_with_children(child: Option<CommandChild>) {
     let _ = crate::pg_upgrade::command(Path::new("taskkill"))
         .args(["/F", "/T", "/PID", &pid])
         .status();
-    let _ = child.kill();
 }
 
 pub async fn stop_api_async(app: &AppHandle) {
@@ -843,6 +960,22 @@ pub async fn test_login(url: &str, email: &str, password: &str) -> Result<Vec<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hung_api_is_ended_after_three_misses_in_a_row_once_it_has_answered() {
+        let mut l = Liveness::default();
+        // Still starting: misses don't count.
+        assert!(!(0..5).any(|_| l.should_end(false, false)));
+        assert!(!l.should_end(true, false));
+        assert!(!l.should_end(false, false));
+        assert!(!l.should_end(false, false));
+        // A sleep starts the count over.
+        assert!(!l.should_end(false, true));
+        assert!(!l.should_end(false, false));
+        assert!(l.should_end(false, false));
+        assert!(!l.should_end(true, false));
+        assert!(!l.should_end(false, false));
+    }
 
     #[cfg(windows)]
     #[test]
