@@ -25,11 +25,15 @@ const MIGRATION_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const BACKUP_STALL: Duration = Duration::from_secs(10 * 60);
 // The first launch creates and migrates the database before the API answers.
 const LOCAL_API_TIMEOUT: Duration = Duration::from_secs(120);
-// A hung API (its event loop stuck) never exits, so once it has answered it's asked every
-// HEALTH_EVERY, and ended after HEALTH_MISSES unanswered in a row for the usual restart to run.
+// A hung API never exits, so once it has answered it's asked every HEALTH_EVERY and ended when
+// it stays silent past its own freeze limit (eventLoopWatchdog.ts) plus a margin: a backstop for
+// when its own watchdog couldn't act. That watchdog's pause has no long-running users, so the
+// longer limit covers deliberate work too.
 const HEALTH_EVERY: Duration = Duration::from_secs(15);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
-const HEALTH_MISSES: u32 = 3;
+const FREEZE_DEFAULT_SECS: f64 = 120.0;
+const FREEZE_MIN_SECS: f64 = 30.0;
+const FREEZE_MARGIN_SECS: f64 = 30.0;
 // The sidecar's output, started over once it passes this at a spawn.
 const API_LOG_MAX: u64 = 5 * 1024 * 1024;
 // Inherited from the user's shell, these could switch off the API's launch-token gate.
@@ -470,7 +474,13 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
         stopping: stopping.clone(),
     });
 
-    watch_liveness(app.clone(), stopping.clone());
+    watch_liveness(
+        app.clone(),
+        stopping.clone(),
+        spec.envs
+            .get("LIFER_FREEZE_RESTART_SECONDS")
+            .map(String::as_str),
+    );
     let mut log = open_api_log(app);
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -532,8 +542,22 @@ fn open_api_log(app: &AppHandle) -> Option<std::fs::File> {
     options.open(path).ok()
 }
 
-#[derive(Default)]
+/// Misses in a row that end the API, read as the API reads LIFER_FREEZE_RESTART_SECONDS; None
+/// when that turns its restarts off (0 or not a number).
+fn misses_allowed(freeze_secs: Option<&str>) -> Option<u32> {
+    let secs = match freeze_secs.map(str::trim) {
+        None | Some("") => FREEZE_DEFAULT_SECS,
+        Some(raw) => raw
+            .parse::<f64>()
+            .ok()
+            .filter(|s| s.is_finite() && *s > 0.0)?,
+    };
+    let limit = secs.max(FREEZE_MIN_SECS) + FREEZE_MARGIN_SECS;
+    Some((limit / HEALTH_EVERY.as_secs_f64()).ceil() as u32)
+}
+
 struct Liveness {
+    limit: u32,
     answered_once: bool,
     misses: u32,
 }
@@ -554,14 +578,17 @@ impl Liveness {
             return false;
         }
         self.misses += 1;
-        self.misses >= HEALTH_MISSES
+        self.misses >= self.limit
     }
 }
 
 // Ends with its child: a stop or restart swaps the child out of the slot, so this never ends a
 // child it wasn't started for. Database upgrades and migrations finish before any child spawns.
-fn watch_liveness(app: AppHandle, stopping: Arc<AtomicBool>) {
+fn watch_liveness(app: AppHandle, stopping: Arc<AtomicBool>, freeze_secs: Option<&str>) {
     use tauri::Manager;
+    let Some(limit) = misses_allowed(freeze_secs) else {
+        return;
+    };
     tauri::async_runtime::spawn(async move {
         let Ok(client) = reqwest::Client::builder().timeout(HEALTH_TIMEOUT).build() else {
             return;
@@ -572,7 +599,11 @@ fn watch_liveness(app: AppHandle, stopping: Arc<AtomicBool>) {
                 .as_ref()
                 .is_some_and(|c| Arc::ptr_eq(&c.stopping, &stopping))
         };
-        let mut liveness = Liveness::default();
+        let mut liveness = Liveness {
+            limit,
+            answered_once: false,
+            misses: 0,
+        };
         let mut last = std::time::SystemTime::now();
         loop {
             tokio::time::sleep(HEALTH_EVERY).await;
@@ -962,8 +993,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_hung_api_is_ended_after_three_misses_in_a_row_once_it_has_answered() {
-        let mut l = Liveness::default();
+    fn a_hung_api_is_ended_only_after_its_own_freeze_limit_once_it_has_answered() {
+        // 120 s default + 30 s margin, in 15 s checks; the API's 30 s floor; 0 or junk turns it off.
+        assert_eq!(misses_allowed(None), Some(10));
+        assert_eq!(misses_allowed(Some("")), Some(10));
+        assert_eq!(misses_allowed(Some("300")), Some(22));
+        assert_eq!(misses_allowed(Some("5")), Some(4));
+        assert_eq!(misses_allowed(Some("0")), None);
+        assert_eq!(misses_allowed(Some("off")), None);
+
+        let mut l = Liveness {
+            limit: 3,
+            answered_once: false,
+            misses: 0,
+        };
         // Still starting: misses don't count.
         assert!(!(0..5).any(|_| l.should_end(false, false)));
         assert!(!l.should_end(true, false));
