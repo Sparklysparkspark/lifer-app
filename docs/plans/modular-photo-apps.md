@@ -567,12 +567,16 @@ Symbol names need checking against the current SF Symbols and Fluent sets before
 **Recommendation: C.** It answers the owner's worry directly (no bird for a car person) without inventing brand
 glyphs per mode. Lifer itself is untouched: its perched bird stays its app icon and in-app mark.
 
-### Accent colour (decided 2026-12-23)
+### Names and accent colours (decided 2026-12-23)
 
-The master app is blue, in the same family as Lifer's sage green (`#68745e`) and Preen's rust red (`#a5432a`): a
-muted slate blue at the same lightness. Accent `#4a6a8a` (white text 5.65:1, 4.89:1 on the light canvas), link
-`#3d5873` on light and `#a9bfd6` on dark. The build overlay sets these in `theme.css` (MOD-3); Lifer keeps green.
-Working title: Beaver, with Clutch on the shortlist; the name is still open.
+- **Beaver** is the master app (working title; beavers build dams). Its accent is a neutral graphite, so each
+  mode's colour stands out inside it: `#5b5750` on light (white text 7.2:1), `#77726a` on dark (3.8:1 on the dark
+  canvas).
+- **Clutch** is the Vehicles mode, and the name for a vehicles-only download if one is ever made (MOD-8). Its colour
+  is a slate blue in the same family as Lifer's sage green (`#68745e`) and Preen's rust red (`#a5432a`): `#4a6a8a`,
+  link `#3d5873` on light and `#a9bfd6` on dark.
+- Wildlife keeps Lifer's green. General and Sports colours are still to choose.
+- The build overlay sets these in `theme.css` (MOD-3); Lifer itself keeps green.
 
 ### App icons
 
