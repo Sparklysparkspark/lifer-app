@@ -93,6 +93,22 @@ describe("LibraryFolderBanner", () => {
     await screen.findByText(/Still missing/);
   });
 
+  it("says a folder that isn't answering can't be reached, not that it's missing", async () => {
+    const message = "Lifer's photo library folder (/Volumes/NAS/Birds) isn't responding.";
+    folderStatus = {
+      ok: false,
+      problems: [{ folder: "library", path: "/Volumes/NAS/Birds", problem: "unreachable", message }],
+    };
+    render(<LibraryFolderBanner />);
+    await screen.findByText("Lifer can't reach your library folder:");
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByText(message)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(screen.queryByText(/Still missing/)).toBeNull();
+  });
+
   it("picks the folder first, then confirms the restart naming it", async () => {
     confirm.mockResolvedValue(true);
     pick.mockResolvedValue("/Volumes/Photos/Birds");

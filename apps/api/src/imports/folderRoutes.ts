@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
 import { ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { isDirectory } from "@lifer/core/lib/allowedPaths.js";
-import { LibraryFolderUnavailableError, libraryFolderStatus, libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
+import { LibraryFolderUnavailableError, checkLibraryFolder, libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
 import { canonicalPath, isWithin } from "@lifer/core/lib/pathContainment.js";
 import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
@@ -136,7 +136,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       const mode = request.body.mode === "in-place" && known ? "in-place" : "copy";
       if (libraryMoving()) return reply.code(409).send({ error: "Wait for the library move to finish." });
       // A copy is filed into the library as it's read: an unplugged drive's wait on this computer.
-      const missing = libraryFolderStatus().problems.find((p) => p.folder === "library");
+      const missing = (await checkLibraryFolder()).problems.find((p) => p.folder === "library");
       if (mode === "copy" && missing && !libraryUnplugged()) throw new LibraryFolderUnavailableError(missing.message);
       // Choosing a folder wins over an ignored one holding it.
       // Checked first, so an import that can't start changes nothing.

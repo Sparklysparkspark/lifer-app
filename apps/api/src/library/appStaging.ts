@@ -7,7 +7,7 @@ import path from "node:path";
 import { APP_DATA_DIR, ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";
 import { DiskFullError, ensureRoom } from "@lifer/core/lib/freeSpace.js";
-import { libraryFolderStatus } from "@lifer/core/lib/libraryFolder.js";
+import { checkLibraryFolder } from "@lifer/core/lib/libraryFolder.js";
 import { log } from "@lifer/core/lib/log.js";
 import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
@@ -134,7 +134,7 @@ export async function sweepAppImports(maxAgeMs = 24 * 60 * 60_000): Promise<void
  *  then the emptied folders. */
 export async function tidyLegacyAppImports(): Promise<void> {
   if (await getInstallSetting(pool, LEGACY_DONE)) return;
-  if (libraryMoving() || libraryFolderStatus().problems.some((p) => p.folder === "library")) return;
+  if (libraryMoving() || (await checkLibraryFolder()).problems.some((p) => p.folder === "library")) return;
   const dir = LEGACY_DIR();
   if (existsSync(dir)) {
     const claimed = await claimedShots(dir);

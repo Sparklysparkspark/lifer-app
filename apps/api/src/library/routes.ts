@@ -27,7 +27,7 @@ import {
 } from "./reimport.js";
 import { resolveChosenVolumeDestination } from "../storageVolumes/resolve.js";
 import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
-import { libraryFolderStatus } from "@lifer/core/lib/libraryFolder.js";
+import { checkLibraryFolder } from "@lifer/core/lib/libraryFolder.js";
 import {
   isLiferLibrary,
   libraryRecord,
@@ -984,7 +984,7 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
   // Polled by the app's banner: is the photo library folder still there?
-  app.get("/library/folder-status", { preValidation: requireAuth, schema: {} }, async () => libraryFolderStatus());
+  app.get("/library/folder-status", { preValidation: requireAuth, schema: {} }, async () => checkLibraryFolder());
 
   // Setup asks whether the chosen folder already holds a Lifer library, to offer back the
   // countries and animal groups it had and then its photos (a reimport).

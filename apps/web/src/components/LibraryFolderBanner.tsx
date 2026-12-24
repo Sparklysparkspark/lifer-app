@@ -13,7 +13,12 @@ import { FolderBrowser } from "./FolderPicker";
 
 interface LibraryFolderStatus {
   ok: boolean;
-  problems: Array<{ folder: "library" | "appData"; path: string; problem: "missing" | "moved"; message: string }>;
+  problems: Array<{
+    folder: "library" | "appData";
+    path: string;
+    problem: "missing" | "moved" | "unreadable" | "unreachable";
+    message: string;
+  }>;
 }
 
 const POLL_MS = 60_000;
@@ -110,13 +115,15 @@ export default function LibraryFolderBanner() {
   if (!status || status.ok || dismissed) return null;
   const library = status.problems.find((p) => p.folder === "library");
   const first = library ?? status.problems[0];
+  // A folder that won't answer or open isn't missing; the server's message says which.
+  const gone = first.problem === "missing" || first.problem === "moved";
 
   async function checkAgain() {
     setChecking(true);
     setNote(null);
     const res = await check();
     setChecking(false);
-    if (res && !res.ok) setNote(t("status.libraryFolder.stillMissing"));
+    if (res && !res.ok && gone) setNote(t("status.libraryFolder.stillMissing"));
   }
 
   // Picked first, then confirmed with the folder named, as Settings > Storage does.
@@ -160,7 +167,9 @@ export default function LibraryFolderBanner() {
         <div className="min-w-0 flex-1 basis-64">
           <p className="font-medium">{t("status.libraryFolder.cantSave")}</p>
           <p className="flex min-w-0 items-baseline gap-1.5">
-            <span className="shrink-0">{t("status.libraryFolder.missing")}</span>
+            <span className="shrink-0">
+              {t(gone ? "status.libraryFolder.missing" : "status.libraryFolder.unreachable")}
+            </span>
             <FolderPath path={first.path} />
           </p>
         </div>
@@ -192,7 +201,9 @@ export default function LibraryFolderBanner() {
       {showDetails &&
         status.problems.map((p) => (
           <p key={p.folder} className="mt-1 break-words">
-            {t(PROBLEM_KEYS[p.folder][p.problem], { path: p.path })}
+            {p.problem === "missing" || p.problem === "moved"
+              ? t(PROBLEM_KEYS[p.folder][p.problem], { path: p.path })
+              : p.message}
           </p>
         ))}
       <Modal open={browsing} onClose={() => setBrowsing(false)} title={t("status.libraryFolder.chooseLocation")}>

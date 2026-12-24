@@ -4616,6 +4616,7 @@
     "libraryFolder": {
       "cantSave": "Lifer can't save photos right now",
       "missing": "Your library folder is missing:",
+      "unreachable": "Lifer can't reach your library folder:",
       "chooseLocation": "Choose new location",
       "checkAgain": "Check again",
       "stillMissing": "Still missing. Move the folder back, or choose where it is now.",

@@ -43,7 +43,7 @@ export async function ensureDir(dir: string): Promise<void> {
   for (const folder of missing.reverse()) {
     // A library folder that was here is on a drive that's gone: never a new empty one in its place.
     if (folder === path.resolve(DATA_DIR) && libraryUnplugged())
-      throw explainMissingLibraryFolder(folder) ?? new Error(`The library folder ${folder} is missing`);
+      throw (await explainMissingLibraryFolder(folder)) ?? new Error(`The library folder ${folder} is missing`);
     try {
       await mkdir(folder);
     } catch (err) {
@@ -51,7 +51,7 @@ export async function ensureDir(dir: string): Promise<void> {
       // Parent "exists" but can't be written into: most likely the library folder was moved away
       // or its drive unplugged (/Volumes refuses a new folder), so say that instead of the code.
       if (isCode(err, "ENOENT") || isCode(err, "EACCES") || isCode(err, "EPERM")) {
-        const explained = explainMissingLibraryFolder(folder);
+        const explained = await explainMissingLibraryFolder(folder);
         if (explained) throw explained;
       }
       const reason = (err as NodeJS.ErrnoException).code ?? (err as Error).message;

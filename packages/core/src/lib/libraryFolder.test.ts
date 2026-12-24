@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,8 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
   vi.doUnmock("../config.js");
+  vi.doUnmock("node:fs/promises");
+  vi.useRealTimers();
 });
 
 async function load(dataDir: string, singleUser: boolean) {
@@ -23,16 +25,16 @@ async function load(dataDir: string, singleUser: boolean) {
   return import("./libraryFolder.js");
 }
 
-describe("libraryFolderStatus", () => {
+describe("checkLibraryFolder", () => {
   it("is ok while the library folder exists", async () => {
-    const { libraryFolderStatus } = await load(root, false);
-    expect(libraryFolderStatus()).toEqual({ ok: true, importsHeldLocally: false, problems: [] });
+    const { checkLibraryFolder } = await load(root, false);
+    expect(await checkLibraryFolder()).toEqual({ ok: true, importsHeldLocally: false, problems: [] });
   });
 
   it("reports a missing library folder with the Docker fix on a server", async () => {
     const gone = path.join(root, "Lifer");
-    const { libraryFolderStatus } = await load(gone, false);
-    const status = libraryFolderStatus();
+    const { checkLibraryFolder } = await load(gone, false);
+    const status = await checkLibraryFolder();
     expect(status.ok).toBe(false);
     expect(status.problems).toHaveLength(1);
     expect(status.problems[0]).toMatchObject({ folder: "library", path: gone, problem: "missing" });
@@ -40,8 +42,35 @@ describe("libraryFolderStatus", () => {
   });
 
   it("points desktop users at Settings instead", async () => {
-    const { libraryFolderStatus } = await load(path.join(root, "gone"), true);
-    expect(libraryFolderStatus().problems[0].message).toMatch(/Settings > Storage/);
+    const { checkLibraryFolder } = await load(path.join(root, "gone"), true);
+    expect((await checkLibraryFolder()).problems[0].message).toMatch(/Settings > Storage/);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "reports a folder it can't write to",
+    async () => {
+      const locked = path.join(root, "Lifer");
+      mkdirSync(locked, 0o500);
+      const { checkLibraryFolder } = await load(locked, false);
+      expect((await checkLibraryFolder()).problems[0]).toMatchObject({ folder: "library", problem: "unreadable" });
+      chmodSync(locked, 0o700);
+    },
+  );
+
+  it("calls a folder that doesn't answer unreachable, with one probe in flight", async () => {
+    const hung = path.join(root, "NAS");
+    const real = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    const fine = { isDirectory: () => true, nlink: 1 };
+    const stat = vi.fn((p: string) => (p === hung ? new Promise(() => {}) : Promise.resolve(fine)));
+    vi.doMock("node:fs/promises", () => ({ ...real, stat, access: async () => {} }));
+    vi.useFakeTimers();
+    const { checkLibraryFolder, CHECK_TIMEOUT_MS } = await load(hung, false);
+    for (let i = 0; i < 2; i++) {
+      const pending = checkLibraryFolder();
+      await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+      expect((await pending).problems).toMatchObject([{ folder: "library", problem: "unreachable" }]);
+    }
+    expect(stat.mock.calls.filter(([p]) => p === hung)).toHaveLength(1);
   });
 });
 
@@ -49,9 +78,9 @@ describe("explainMissingLibraryFolder", () => {
   it("explains a failed write inside a missing library folder, and nothing else", async () => {
     const gone = path.join(root, "Lifer");
     const { explainMissingLibraryFolder } = await load(gone, false);
-    const err = explainMissingLibraryFolder(path.join(gone, "Lifer Photos", "Birds"));
+    const err = await explainMissingLibraryFolder(path.join(gone, "Lifer Photos", "Birds"));
     expect(err?.statusCode).toBe(503);
     expect(err?.message).toMatch(/is missing/);
-    expect(explainMissingLibraryFolder(path.join(root, "elsewhere"))).toBeNull();
+    expect(await explainMissingLibraryFolder(path.join(root, "elsewhere"))).toBeNull();
   });
 });

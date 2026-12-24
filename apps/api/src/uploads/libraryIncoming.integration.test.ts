@@ -299,7 +299,7 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
 
   it("holds imports while a library folder it has seen is unplugged, then moves them in", async () => {
     const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
-    const { libraryFolderStatus, setMountParentCheck } = await import("@lifer/core/lib/libraryFolder.js");
+    const { checkLibraryFolder, setMountParentCheck } = await import("@lifer/core/lib/libraryFolder.js");
     setLibraryDriveCheck(null);
     // The folder above the library stands in for where its drive mounted.
     setMountParentCheck((d) => d === dir);
@@ -308,11 +308,11 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     expect(res.statusCode).toBe(201);
     const [held] = await original();
     expect(held.ref.startsWith(hold + path.sep)).toBe(true);
-    expect(libraryFolderStatus().importsHeldLocally).toBe(true);
+    expect((await checkLibraryFolder()).importsHeldLocally).toBe(true);
     // Nothing made an empty library folder in its place meanwhile.
     expect(existsSync(lib)).toBe(false);
     plugIn();
-    expect(libraryFolderStatus().importsHeldLocally).toBe(false);
+    expect((await checkLibraryFolder()).importsHeldLocally).toBe(false);
     await processFilingQueue();
     expect((await original())[0].ref).toBe(planned(held.ref));
   }, 60_000);
