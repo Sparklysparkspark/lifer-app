@@ -160,3 +160,18 @@ describe("sortPhotos species orders", () => {
     expect(ids(sortPhotos(photos, "rarity"))).toEqual(["owl-new", "owl-old", "owl-undated", "duck", "moose"]);
   });
 });
+
+describe("sortPhotos with a photo that has no species", () => {
+  const some = { commonName: "Moose", scientificName: "Alces alces", sortOrder: 1 };
+  const none = { commonName: null, scientificName: null, sortOrder: null };
+  const list = [
+    { id: "general-new", takenAt: "2024-01-01T00:00:00Z", ...none },
+    { id: "moose", takenAt: "2020-01-01T00:00:00Z", ...some },
+  ];
+
+  it("puts it after the species under every species sort", () => {
+    for (const by of ["taxonomic", "name", "scientific", "rarity"] as const) {
+      expect(sortPhotos(list, by).map((p) => p.id)).toEqual(["moose", "general-new"]);
+    }
+  });
+});

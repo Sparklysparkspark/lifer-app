@@ -52,7 +52,7 @@ import { GallerySelectBar, HiddenSelectBar } from "./gallery/GallerySelection";
 import { useToast } from "../hooks/useToast";
 import { errorMessage } from "../lib/errorMessage";
 import { cullInfo } from "../lib/cullInfo";
-import { useSpeciesName } from "../lib/speciesName";
+import { usePhotoName } from "../lib/speciesName";
 import { useApiResource } from "../lib/resource";
 import { ignore } from "../lib/ignore";
 import Tip from "../components/Tip";
@@ -73,7 +73,7 @@ const PhotoMap = lazy(() => import("../components/PhotoMap"));
 // Every photo across all species, as one browsable, filterable, searchable masonry grid.
 export default function GalleryPage() {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const goBack = useGoBack();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   // A burst frame the grid doesn't list was picked in the viewer: it pages through that scene.

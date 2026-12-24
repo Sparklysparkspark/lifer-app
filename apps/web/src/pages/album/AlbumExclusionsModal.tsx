@@ -9,7 +9,7 @@ import PhotoTile from "../../components/PhotoTile";
 import { useSelectMode } from "../../hooks/useSelectMode";
 import { useToast } from "../../hooks/useToast";
 import { useApiResource } from "../../lib/resource";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import type { GalleryItem } from "../gallery/types";
 
 // Shown a page at a time, so an album with thousands left out still opens quickly.
@@ -28,7 +28,7 @@ export default function AlbumExclusionsModal({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const resource = useApiResource<{ items: GalleryItem[] }>(`/albums/${albumId}/exclusions`);
   const items = resource.data?.items ?? null;
   const select = useSelectMode(items, (item) => item.captureId, true);

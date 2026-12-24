@@ -28,7 +28,7 @@ type TrashItem = TrashResponse["items"][number];
 const trashId = (item: TrashItem) => item.captureId;
 // The most the batch restore route takes in one request.
 const RESTORE_BATCH = 500;
-const trashTile = (item: TrashItem): PhotoGridTileData => ({ ...item, alt: item.speciesName });
+const trashTile = (item: TrashItem): PhotoGridTileData => ({ ...item, alt: item.speciesName ?? "" });
 
 function daysLeft(purgesAt: string): number {
   const ms = new Date(purgesAt).getTime() - Date.now();
@@ -132,7 +132,7 @@ export default function TrashedPhotosPage() {
   const itemsWithPhoto = visibleItems.filter((it) => it.photoId);
   // No captureId: a trashed photo has no versions or editors to open.
   const slides: LightboxSlide[] = itemsWithPhoto.map((it) =>
-    photoSlide({ ...it, photoId: it.photoId!, captureId: null }, { caption: it.speciesName }),
+    photoSlide({ ...it, photoId: it.photoId!, captureId: null }, { caption: it.speciesName ?? undefined }),
   );
 
   return (
@@ -248,7 +248,7 @@ export default function TrashedPhotosPage() {
           renderLabel={(item) =>
             captions.showLabels && (
               <>
-                <p className="mt-1 truncate text-footnote text-muted">{item.speciesName}</p>
+                {item.speciesName && <p className="mt-1 truncate text-footnote text-muted">{item.speciesName}</p>}
                 <p className="truncate text-footnote text-muted">
                   {metaLine([
                     t("trash.daysLeft", { count: daysLeft(item.purgesAt) }),

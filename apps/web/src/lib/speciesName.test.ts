@@ -11,6 +11,7 @@ import {
   setSpeciesNamePrefs,
   speciesDisplayName,
   speciesNameParts,
+  usePhotoName,
   useSpeciesName,
   useSpeciesNamePrefs,
   type NamedSpecies,
@@ -230,5 +231,18 @@ describe("the account's saved choice", () => {
     setSpeciesNamePrefs({ also: [] });
     await loadWith({ main: "scientific", also: ["ebird"] });
     expect(renderHook(() => useSpeciesNamePrefs()).result.current).toEqual({ main: "common", also: [] });
+  });
+});
+
+describe("usePhotoName", () => {
+  const base = { commonName: null, scientificName: null, locationLabel: null, regionName: null, takenAt: null };
+
+  it("names a photo by its species, else its place, else its date, never a placeholder", () => {
+    const { result } = renderHook(() => usePhotoName());
+    expect(result.current({ ...base, commonName: "Osprey", scientificName: "Pandion haliaetus" })).toBe("Osprey");
+    expect(result.current({ ...base, locationLabel: "Burnaby Lake", regionName: "BC" })).toBe("Burnaby Lake");
+    expect(result.current({ ...base, regionName: "British Columbia" })).toBe("British Columbia");
+    expect(result.current({ ...base, takenAt: "2026-05-04T12:00:00Z", takenAtZoned: true })).toMatch(/2026/);
+    expect(result.current(base)).toBe("");
   });
 });

@@ -9,7 +9,7 @@ import type { PhotoCaptionPrefs } from "../../hooks/usePhotoCaptionPrefs";
 import { itemShotData } from "../gallery/galleryHelpers";
 import type { useSelectMode } from "../../hooks/useSelectMode";
 import { MenuItem } from "../../components/Menu";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import { usePhotoEdits, type PhotoEditPatch } from "../../hooks/usePhotoEdits";
 
 const albumPhotoId = (p: AlbumPhoto) => p.captureId;
@@ -63,7 +63,7 @@ export default function AlbumPhotoGrid({
   onUpdateItem: (captureId: string, patch: PhotoEditPatch) => void;
 }) {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const closeMenu = () => menu.setOpenKey(null);
   const [addingCaptureId, setAddingCaptureId] = useState<string | null>(null);
   const edits = usePhotoEdits({ reload: onReload, update: onUpdateItem });

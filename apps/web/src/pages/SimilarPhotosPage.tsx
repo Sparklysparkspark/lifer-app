@@ -7,7 +7,7 @@ import PhotosIcon from "../components/PhotosIcon";
 import { errorMessage } from "../lib/errorMessage";
 import { formatDate, formatDateSpan, formatWallClock, type DateStyle } from "../lib/format";
 import { docsUrl } from "../lib/docs";
-import { useSpeciesName } from "../lib/speciesName";
+import { usePhotoName } from "../lib/speciesName";
 import { useApiRoute } from "../lib/resource";
 import { useToast } from "../hooks/useToast";
 
@@ -21,7 +21,7 @@ const when = (iso: string | null, zoned: boolean | null, style?: DateStyle) =>
 // it can be compared, rated, hidden or deleted; this page only lists them.
 export default function SimilarPhotosPage() {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const res = useApiRoute(apiPath("/gallery/similar", {}, { limit: String(PAGE) }));
   const groups = res.data?.groups ?? null;
   const total = res.data?.total ?? 0;
@@ -47,7 +47,7 @@ export default function SimilarPhotosPage() {
     return {
       key: g.captureId,
       to: `/gallery?similarTo=${g.captureId}`,
-      primary: speciesName(g),
+      primary: speciesName({ ...g, takenAt: g.firstTakenAt }),
       secondary: sameDay
         ? `${when(g.firstTakenAt, g.takenAtZoned)} · ${when(g.firstTakenAt, g.takenAtZoned, "time")}`
         : formatDateSpan(g.firstTakenAt, g.lastTakenAt, "medium", !g.takenAtZoned),

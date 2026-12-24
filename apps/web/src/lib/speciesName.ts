@@ -8,6 +8,7 @@
 // with the English common name as the fallback.
 import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { formatTakenAt } from "./format";
 import { getSettingsState, subscribeSettings } from "../hooks/useSettings";
 import {
   ALSO_SHOW_ORDER,
@@ -135,4 +136,29 @@ export function useSpeciesNameParts(prefs?: SpeciesNamePrefs): (species: NamedSp
   const stored = useSpeciesNamePrefs();
   const active = prefs ?? stored;
   return useCallback((species: NamedSpecies) => speciesNameParts(species, active, locale), [active, locale]);
+}
+
+/** The species fields a photo carries; null for a photo of a mode without species. */
+export interface PhotoNameFields {
+  scientificName: string | null;
+  commonName?: string | null;
+  abaCode?: string | null;
+  ebirdCode?: string | null;
+  locationLabel?: string | null;
+  regionName?: string | null;
+  takenAt?: string | null;
+  takenAtZoned?: boolean | null;
+}
+
+/** A photo's name where only its thumbnail shows: the species' main name, else the place, else the
+ *  date. Never a placeholder like "Unknown species". */
+export function usePhotoName(prefs?: SpeciesNamePrefs): (photo: PhotoNameFields) => string {
+  const name = useSpeciesName(prefs);
+  return useCallback(
+    (p) =>
+      p.scientificName
+        ? name({ ...p, scientificName: p.scientificName })
+        : p.locationLabel || p.regionName || formatTakenAt(p.takenAt, p.takenAtZoned),
+    [name],
+  );
 }

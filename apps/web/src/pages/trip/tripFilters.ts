@@ -6,12 +6,14 @@ import type { TripPhoto } from "./types";
 
 interface Named {
   commonName: string | null;
-  scientificName: string;
+  scientificName: string | null;
 }
 
 // `query` is already trimmed and lowercased.
 function nameMatches(item: Named, query: string): boolean {
-  return (item.commonName ?? "").toLowerCase().includes(query) || item.scientificName.toLowerCase().includes(query);
+  return (
+    (item.commonName ?? "").toLowerCase().includes(query) || (item.scientificName ?? "").toLowerCase().includes(query)
+  );
 }
 
 /** The trip's photo grid: the search box (by species name), the Filters panel and its species
@@ -27,7 +29,7 @@ export function visibleTripPhotos(
   return sortPhotos(
     photos.filter(
       (p) =>
-        (speciesIds.size === 0 || speciesIds.has(p.speciesId)) &&
+        (speciesIds.size === 0 || (p.speciesId !== null && speciesIds.has(p.speciesId))) &&
         (!query || nameMatches(p, query)) &&
         matchesPhotoFilters(p, { hasRaw: p.hasRaw, rawOnly: p.originalKind === "raw" }, filters),
     ),
@@ -48,6 +50,8 @@ export function groupTripPhotos(
   groupBy: TripPhotoGroupBy,
   speciesName: (p: TripPhoto) => string,
   namingStyles?: string[],
+  /** The heading for photos with no species. */
+  otherLabel = "",
 ): {
   photos: TripPhoto[];
   groups: Array<{ key: string; label: string; entries: Array<{ item: TripPhoto; i: number }> }> | null;
@@ -56,10 +60,13 @@ export function groupTripPhotos(
   const byKey = new Map<string, TripPhoto[]>();
   const labels = new Map<string, string>();
   for (const p of sorted) {
-    const key = groupBy === "species" ? p.speciesId : speciesGroupKey(p, groupBy, namingStyles);
+    const key = groupBy === "species" ? (p.speciesId ?? "") : speciesGroupKey(p, groupBy, namingStyles);
     if (!byKey.has(key)) {
       byKey.set(key, []);
-      labels.set(key, groupBy === "species" ? speciesName(p) : groupBy === "tier" ? tierLabel(key) : key);
+      labels.set(
+        key,
+        groupBy === "species" ? (p.speciesId ? speciesName(p) : otherLabel) : groupBy === "tier" ? tierLabel(key) : key,
+      );
     }
     byKey.get(key)!.push(p);
   }

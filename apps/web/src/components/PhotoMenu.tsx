@@ -132,7 +132,7 @@ export default function PhotoMenu({
               {t("photoMenu.viewSpecies")}
             </MenuLink>
           )}
-          {onToggleFeatured && (
+          {onToggleFeatured && photo.speciesId && (
             <MenuItem onSelect={act(onToggleFeatured)}>
               {featured ? t("photoMenu.unfeature") : t("photoMenu.feature")}
             </MenuItem>

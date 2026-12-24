@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import Button from "../Button";
 import FormMessage from "../FormMessage";
 import InlineSpinner from "../InlineSpinner";
@@ -28,7 +28,7 @@ export default function MapPhotoPanel({
   onChanged?: () => void;
 }) {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [open, setOpen] = useState<number | null>(null);

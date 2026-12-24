@@ -12,7 +12,7 @@ import SegmentedControl from "../../components/SegmentedControl";
 import { MenuGroup, MenuItem } from "../../components/Menu";
 import type { TripDetail, TripPhoto } from "./types";
 import type { TripEdits } from "./useTripEdits";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import { backStateFor } from "../../lib/backLabel";
 
 const tripPhotoId = (p: TripPhoto) => p.captureId;
@@ -45,7 +45,7 @@ export default function TripPhotoGrid({
   /** After an edit the server works something out for (names, counts, the cover). */
   onReload: () => void;
 }) {
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const { t } = useTranslation();
   const location = useLocation();
   const [addingCaptureId, setAddingCaptureId] = useState<string | null>(null);

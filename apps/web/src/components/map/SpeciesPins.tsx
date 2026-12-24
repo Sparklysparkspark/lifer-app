@@ -7,7 +7,7 @@ import { onAccountReset, onPhotosDeleted, useApiResource } from "../../lib/resou
 import { MOVED_PHOTOS_CHANGED } from "../../hooks/useMovedPhotos";
 import { useLatest } from "../../hooks/useLatest";
 import { formatNumber } from "../../lib/format";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName, useSpeciesName } from "../../lib/speciesName";
 import { MAX_MARK_RADIUS, pickNearest, pickSlop, type PickCandidate } from "../../lib/mapPick";
 import {
   PICKABLE,
@@ -96,6 +96,7 @@ export default function SpeciesPins({
   const { t } = useTranslation();
   const toast = useToast();
   const speciesName = useSpeciesName();
+  const photoName = usePhotoName();
   // Mounted only while the View menu's Show map pins is on, so off asks for nothing.
   const { data } = useApiResource<PinData>(`/collection/map?regionId=${regionId}`);
   const pins = useMemo(() => {
@@ -133,14 +134,14 @@ export default function SpeciesPins({
   const slides = useMemo<LightboxSlide[]>(
     () =>
       (preview?.items ?? []).map((i) =>
-        librarySlide(i, speciesName(i), {
+        librarySlide(i, photoName(i), {
           rate: (id, rating) => actions.current.rate(id, rating),
           reassign: (id, from, to) => actions.current.reassign(id, from, to),
           changed: () => actions.current.changed(),
           deleted: (id) => actions.current.deleted(id),
         }),
       ),
-    [preview?.items, speciesName, actions],
+    [preview?.items, photoName, actions],
   );
 
   // The parked map keeps its layers between visits.

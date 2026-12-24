@@ -47,4 +47,4 @@ export function librarySlide(i: LibraryPhoto, caption: string, a: LibrarySlideAc
 
 /** "Bald Eagle, Nov 17, 2026, 7:42 PM": a photo's name where only its thumbnail shows. */
 export const slideCaption = (name: string, i: { takenAt: string | null; takenAtZoned?: boolean | null }) =>
-  [name, formatTakenAt(i.takenAt, i.takenAtZoned)].filter(Boolean).join(", ");
+  [name, formatTakenAt(i.takenAt, i.takenAtZoned)].filter((v, n, all) => v && all.indexOf(v) === n).join(", ");

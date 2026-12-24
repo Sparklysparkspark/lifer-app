@@ -9,7 +9,7 @@ import Button from "../../components/Button";
 import { versionName } from "../../lib/photoVersions";
 import { useGoBack } from "../../hooks/useGoBack";
 import PhotosIcon from "../../components/PhotosIcon";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import { groupGalleryItems, itemShotData, type GalleryGroupBy } from "./galleryHelpers";
 import type { GalleryDisplayPrefs } from "./useGalleryDisplayPrefs";
 import type { GalleryItem } from "./types";
@@ -67,7 +67,7 @@ export default function GalleryGrid({
 }) {
   const { t } = useTranslation();
   const { showCameraInfo, showLabels, showRatings } = display;
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const shotLines = useMemo(() => new Map(items.map((it) => [it.photoId, itemShotData(it)])), [items]);
   const groups = useMemo(() => groupGalleryItems(items, groupBy, namingStyles), [items, groupBy, namingStyles]);
   // Stable, so a selection or menu change only re-renders the tiles it touches.

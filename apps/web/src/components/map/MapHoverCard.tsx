@@ -4,7 +4,7 @@ import { api, apiPath } from "../../api/client";
 import { formatNumber } from "../../lib/format";
 import { onAccountReset, onPhotosDeleted } from "../../lib/resource";
 import { MOVED_PHOTOS_CHANGED } from "../../hooks/useMovedPhotos";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import type { GalleryItem } from "../../pages/gallery/types";
 import Button from "../Button";
 import ProgressiveImg from "../ProgressiveImg";
@@ -77,7 +77,7 @@ export default function MapHoverCard({
   onPointerLeave: () => void;
 }) {
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const [loaded, setLoaded] = useState<{ key: string; samples: Samples } | null>(null);
   const key = query?.toString() ?? "";
   useEffect(() => {

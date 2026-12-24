@@ -13,7 +13,7 @@ import Button, { IconButton } from "../components/Button";
 import { OVERLAY_REVEAL } from "../lib/buttonClasses";
 import FormMessage from "../components/FormMessage";
 import { downloadFile } from "../lib/downloadFile";
-import { DEFAULT_SPECIES_NAME_PREFS, normaliseSpeciesNamePrefs, useSpeciesName } from "../lib/speciesName";
+import { DEFAULT_SPECIES_NAME_PREFS, normaliseSpeciesNamePrefs, usePhotoName } from "../lib/speciesName";
 import Checkbox from "../components/Checkbox";
 import EmptyState from "../components/EmptyState";
 import Panel from "../components/Panel";
@@ -41,7 +41,7 @@ export default function SharePage() {
   const [content, setContent] = useState<ShareContent | null>(null);
   // The owner's order, never this browser's own View menu choice.
   const ownerNames = useMemo(() => normaliseSpeciesNamePrefs(content?.speciesNames), [content?.speciesNames]);
-  const speciesName = useSpeciesName(ownerNames ?? DEFAULT_SPECIES_NAME_PREFS);
+  const speciesName = usePhotoName(ownerNames ?? DEFAULT_SPECIES_NAME_PREFS);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);

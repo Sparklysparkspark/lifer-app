@@ -34,7 +34,7 @@ interface SortablePhoto {
   takenAt?: string | null;
   qualityRating?: number | null;
   commonName?: string | null;
-  scientificName?: string;
+  scientificName?: string | null;
   taxonClass?: string | null;
   taxonOrder?: string | null;
   family?: string | null;
@@ -109,7 +109,8 @@ export function sortPhotos<T extends SortablePhoto>(photos: T[], sortBy: PhotoSo
   if (sortBy === "newest") return photos;
   const bySpecies = SPECIES_SORTS[sortBy];
   return [...photos].sort((a, b) => {
-    if (bySpecies) return bySpecies(a, b);
+    // A photo with no species (null, not merely missing) follows the species.
+    if (bySpecies) return Number(a.scientificName === null) - Number(b.scientificName === null) || bySpecies(a, b);
     if (sortBy === "oldest") {
       return (a.takenAt ? new Date(a.takenAt).getTime() : 0) - (b.takenAt ? new Date(b.takenAt).getTime() : 0);
     }

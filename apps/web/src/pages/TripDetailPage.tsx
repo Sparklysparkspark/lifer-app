@@ -33,7 +33,7 @@ import PhotoFiltersMenu from "../components/PhotoFiltersMenu";
 import { GRID_PHOTO_FILTER_SECTIONS, PHOTO_SORTS } from "../lib/photoGridSections";
 import SelectModeToggle from "../components/SelectModeToggle";
 import { DEFAULT_RAW_FILES } from "../lib/photoListFilters";
-import { useSpeciesName } from "../lib/speciesName";
+import { usePhotoName } from "../lib/speciesName";
 import { useScrollMemory } from "../hooks/useScrollMemory";
 import { useSearchParamsKeepingState, useUrlParam } from "../hooks/useSearchParamsKeepingState";
 import { useGalleryFilters } from "./gallery/useGalleryFilters";
@@ -114,7 +114,7 @@ export default function TripDetailPage() {
 function TripDetail() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   // Set by "Start a trip": the folder is new and empty, so offer uploads instead of a scan.
   const [searchParams, setSearchParams] = useSearchParamsKeepingState();
   const buildMode = searchParams.get("mode") === "build";
@@ -291,13 +291,14 @@ function TripDetail() {
     ],
   );
   const { photos: visiblePhotos, groups: photoGroups } = useMemo(
-    () => groupTripPhotos(sortedPhotos, photoGroupBy, speciesName, namingStyles),
-    [sortedPhotos, photoGroupBy, speciesName, namingStyles],
+    () => groupTripPhotos(sortedPhotos, photoGroupBy, speciesName, namingStyles, t("species.photoGrid.otherPhotos")),
+    [sortedPhotos, photoGroupBy, speciesName, namingStyles, t],
   );
   // The species picker's choices: every species in the trip, with its photo count.
   const speciesChoices = useMemo(() => {
     const byId = new Map<string, { id: string; label: string; count: number }>();
     for (const p of photos ?? []) {
+      if (!p.speciesId) continue;
       const choice = byId.get(p.speciesId);
       if (choice) choice.count++;
       else byId.set(p.speciesId, { id: p.speciesId, label: speciesName(p), count: 1 });

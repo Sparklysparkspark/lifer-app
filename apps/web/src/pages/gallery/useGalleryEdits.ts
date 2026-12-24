@@ -245,7 +245,7 @@ export function useGalleryEdits({
   }
 
   // A correction can be undone by moving the photos back to the species they came from.
-  function showMoved(moved: Array<{ captureId: string; from: string | undefined }>, to: SpeciesResult) {
+  function showMoved(moved: Array<{ captureId: string; from: string | null | undefined }>, to: SpeciesResult) {
     const undo = moved.every((m) => m.from)
       ? {
           label: t("common.undo"),
@@ -273,6 +273,7 @@ export function useGalleryEdits({
   }
 
   async function toggleFeatured(item: GalleryItem) {
+    if (!item.speciesId) return;
     const featuring = !item.isFeatured;
     setItems((prev) => (prev ? withFeatured(prev, item, featuring) : prev));
     try {

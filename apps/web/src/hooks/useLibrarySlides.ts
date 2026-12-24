@@ -7,7 +7,7 @@ import { api, apiPath } from "../api/client";
 import type { LightboxSlide } from "../components/Lightbox";
 import { errorMessage } from "../lib/errorMessage";
 import { librarySlide } from "../lib/librarySlide";
-import { useSpeciesName } from "../lib/speciesName";
+import { usePhotoName } from "../lib/speciesName";
 import type { GalleryItem } from "../pages/gallery/types";
 import { useLatest } from "./useLatest";
 import { useReassignCapture } from "./usePhotoEdits";
@@ -20,7 +20,7 @@ const LOOKUP_MAX = 500;
 export function useLibrarySlides(photoIds: readonly string[], slides: LightboxSlide[], onChanged?: () => void) {
   const { t } = useTranslation();
   const toast = useToast();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const [items, setItems] = useState<Map<string, GalleryItem>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   // A catalog photo has no id here and stays as it is.

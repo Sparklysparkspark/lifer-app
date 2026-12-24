@@ -142,3 +142,19 @@ describe("tripTaxonFilters", () => {
     ).toEqual(["aves", "mammalia", "insecta"]);
   });
 });
+
+describe("a trip photo with no species", () => {
+  const general = photo({ photoId: "g", speciesId: null, scientificName: null, commonName: null });
+  const moose = photo({ photoId: "m" });
+
+  it("searches without a name and drops out of a species pick", () => {
+    expect(ids(visibleTripPhotos([general, moose], "moose", anyPhoto, "newest"))).toEqual(["m"]);
+    expect(ids(visibleTripPhotos([general, moose], "", anyPhoto, "newest", new Set(["s"])))).toEqual(["m"]);
+    expect(ids(visibleTripPhotos([general, moose], "", anyPhoto, "newest"))).toEqual(["g", "m"]);
+  });
+
+  it("groups by species under its own heading, last when the sort puts it last", () => {
+    const { groups } = groupTripPhotos([moose, general], "species", () => "Moose", undefined, "Other photos");
+    expect(groups!.map((g) => g.label)).toEqual(["Moose", "Other photos"]);
+  });
+});

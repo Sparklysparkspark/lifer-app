@@ -43,7 +43,7 @@ import SearchInput from "./SearchInput";
 import { ignore } from "../lib/ignore";
 import { pageNumber } from "../lib/mainPages";
 import { isTauri } from "../lib/tauri";
-import { namePartClass, useSpeciesName, useSpeciesNameParts } from "../lib/speciesName";
+import { namePartClass, usePhotoName, useSpeciesNameParts } from "../lib/speciesName";
 import SpeciesNameText from "./SpeciesNameText";
 import { IconButton } from "./Button";
 import { TOUR_STATE } from "./Tour";
@@ -59,9 +59,13 @@ interface SpeciesHit {
 
 interface PhotoHit {
   photoId: string;
-  speciesId?: string;
+  speciesId?: string | null;
   commonName: string | null;
-  scientificName: string;
+  scientificName: string | null;
+  locationLabel?: string | null;
+  regionName?: string | null;
+  takenAt?: string | null;
+  takenAtZoned?: boolean | null;
 }
 
 type Named = { id: string; name: string };
@@ -193,7 +197,7 @@ export default function CommandPalette({
   /** Opens the iNaturalist search after the palette closes (the provider owns that modal). */
   onInatSearch?: (query: string, regionId: string | null) => void;
 }) {
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const speciesNameParts = useSpeciesNameParts();
   const navigate = useNavigate();
   const location = useLocation();

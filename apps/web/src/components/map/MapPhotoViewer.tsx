@@ -6,7 +6,7 @@ import { useReassignCapture } from "../../hooks/usePhotoEdits";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
 import { useApiRoute } from "../../lib/resource";
-import { useSpeciesName } from "../../lib/speciesName";
+import { usePhotoName } from "../../lib/speciesName";
 import type { GalleryItem } from "../../pages/gallery/types";
 import Lightbox from "../Lightbox";
 import { librarySlide } from "../../lib/librarySlide";
@@ -63,7 +63,7 @@ export function MarkPhotoViewer({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const speciesName = useSpeciesName();
+  const speciesName = usePhotoName();
   const { items, cursor, total } = photos;
   const changed = useLatest(() => {
     void photos.reload();

@@ -169,3 +169,18 @@ describe("PhotoMenu", () => {
     expect(adjust).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PhotoMenu for a photo with no species", () => {
+  it("offers no View species or featured item", () => {
+    renderMenu({
+      photo: { ...photo, speciesId: null },
+      speciesLinkState: {},
+      onToggleFeatured: () => {},
+      onAddToAlbum: () => {},
+    });
+    const shown = items();
+    expect(shown).not.toContain("View species");
+    expect(shown).not.toContain("Set as featured photo");
+    expect(shown).toContain("Add to album");
+  });
+});
