@@ -50117,6 +50117,9 @@
                             "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }]
                           },
                           "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                          "wildlifeSpecies": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }]
+                          },
                           "fingerprint": { "type": "string", "minLength": 1, "maxLength": 500 },
                           "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                           "lat": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
@@ -50657,6 +50660,9 @@
                           "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }]
                         },
                         "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                        "wildlifeSpecies": {
+                          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }]
+                        },
                         "fingerprint": { "type": "string", "minLength": 1, "maxLength": 500 },
                         "takenAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
                         "lat": { "anyOf": [{ "type": "number", "minimum": -90, "maximum": 90 }, { "type": "null" }] },
@@ -50847,6 +50853,13 @@
                         "endDate": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
                         "regionId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
                         "activeOverride": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                        "kind": {
+                          "anyOf": [
+                            { "type": "string", "const": "trip" },
+                            { "type": "string", "const": "event" }
+                          ]
+                        },
+                        "externalFolder": { "type": "boolean" },
                         "baseUpdatedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] }
                       }
                     },
@@ -51186,6 +51199,12 @@
                                         ]
                                       },
                                       "domain": { "enum": ["wildlife", "vehicles", "general", "sports"] },
+                                      "wildlifeSpecies": {
+                                        "anyOf": [
+                                          { "type": "string", "minLength": 1, "maxLength": 500 },
+                                          { "type": "null" }
+                                        ]
+                                      },
                                       "fingerprint": { "type": "string", "minLength": 1, "maxLength": 500 },
                                       "takenAt": {
                                         "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }]
@@ -51577,6 +51596,13 @@
                                               "activeOverride": {
                                                 "anyOf": [{ "type": "boolean" }, { "type": "null" }]
                                               },
+                                              "kind": {
+                                                "anyOf": [
+                                                  { "type": "string", "const": "trip" },
+                                                  { "type": "string", "const": "event" }
+                                                ]
+                                              },
+                                              "externalFolder": { "type": "boolean" },
                                               "updatedAt": { "type": "string", "format": "date-time" }
                                             }
                                           },
@@ -51832,6 +51858,13 @@
                                               "activeOverride": {
                                                 "anyOf": [{ "type": "boolean" }, { "type": "null" }]
                                               },
+                                              "kind": {
+                                                "anyOf": [
+                                                  { "type": "string", "const": "trip" },
+                                                  { "type": "string", "const": "event" }
+                                                ]
+                                              },
+                                              "externalFolder": { "type": "boolean" },
                                               "updatedAt": { "type": "string", "format": "date-time" }
                                             }
                                           },
@@ -52087,6 +52120,13 @@
                                               "activeOverride": {
                                                 "anyOf": [{ "type": "boolean" }, { "type": "null" }]
                                               },
+                                              "kind": {
+                                                "anyOf": [
+                                                  { "type": "string", "const": "trip" },
+                                                  { "type": "string", "const": "event" }
+                                                ]
+                                              },
+                                              "externalFolder": { "type": "boolean" },
                                               "updatedAt": { "type": "string", "format": "date-time" }
                                             }
                                           },
@@ -53146,6 +53186,13 @@
                           "endDate": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
                           "regionId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
                           "activeOverride": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "trip" },
+                              { "type": "string", "const": "event" }
+                            ]
+                          },
+                          "externalFolder": { "type": "boolean" },
                           "updatedAt": { "type": "string", "format": "date-time" }
                         }
                       }

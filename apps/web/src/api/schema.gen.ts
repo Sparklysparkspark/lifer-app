@@ -50806,6 +50806,7 @@ export interface paths {
                 scientificName: string | null;
                 /** @enum {unknown} */
                 domain?: "wildlife" | "vehicles" | "general" | "sports";
+                wildlifeSpecies?: string | null;
                 fingerprint: string;
                 takenAt: string | null;
                 lat: number | null;
@@ -51442,6 +51443,7 @@ export interface paths {
               scientificName: string | null;
               /** @enum {unknown} */
               domain?: "wildlife" | "vehicles" | "general" | "sports";
+              wildlifeSpecies?: string | null;
               fingerprint: string;
               takenAt: string | null;
               lat: number | null;
@@ -51508,6 +51510,8 @@ export interface paths {
               endDate: string | null;
               regionId: string | null;
               activeOverride: boolean | null;
+              kind?: "trip" | "event";
+              externalFolder?: boolean;
               baseUpdatedAt: string | null;
             }[];
             savedSpots?: {
@@ -51644,6 +51648,7 @@ export interface paths {
                       scientificName: string | null;
                       /** @enum {unknown} */
                       domain?: "wildlife" | "vehicles" | "general" | "sports";
+                      wildlifeSpecies?: string | null;
                       fingerprint: string;
                       takenAt: string | null;
                       lat: number | null;
@@ -51767,6 +51772,8 @@ export interface paths {
                                 endDate: string | null;
                                 regionId: string | null;
                                 activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -51840,6 +51847,8 @@ export interface paths {
                                 endDate: string | null;
                                 regionId: string | null;
                                 activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -51913,6 +51922,8 @@ export interface paths {
                                 endDate: string | null;
                                 regionId: string | null;
                                 activeOverride: boolean | null;
+                                kind?: "trip" | "event";
+                                externalFolder?: boolean;
                                 /** Format: date-time */
                                 updatedAt: string;
                               }
@@ -52831,6 +52842,8 @@ export interface paths {
                 endDate: string | null;
                 regionId: string | null;
                 activeOverride: boolean | null;
+                kind?: "trip" | "event";
+                externalFolder?: boolean;
                 /** Format: date-time */
                 updatedAt: string;
               }[];
