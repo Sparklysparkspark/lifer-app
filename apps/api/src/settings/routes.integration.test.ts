@@ -358,6 +358,7 @@ describe.skipIf(!url)("settings routes", () => {
         "libraryRoots",
         "locale",
         "modes",
+        "modesChosen",
         "speciesNameDisplay",
         "speciesNamingStyles",
         "speciesSuggestEnabled",
@@ -367,6 +368,10 @@ describe.skipIf(!url)("settings routes", () => {
       ].sort(),
     );
     expect(res.json().modes).toEqual(["wildlife"]);
+    expect(res.json().modesChosen).toBe(false);
+    await db.query(`UPDATE users SET modes_changed_at = now() WHERE id = $1`, [USER]);
+    expect((await call("GET", "/api/settings")).json().modesChosen).toBe(true);
+    await db.query(`UPDATE users SET modes_changed_at = NULL WHERE id = $1`, [USER]);
   });
 
   it.each([

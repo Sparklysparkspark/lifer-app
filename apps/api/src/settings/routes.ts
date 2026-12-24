@@ -152,8 +152,9 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       tips_enabled: boolean;
       tips_seen: string[];
       locale: string | null;
+      modes_chosen: boolean;
     }>(
-      `SELECT hide_obscure_species, species_suggest_enabled, any_taxa_search_enabled, technical_diving, species_naming_styles, tips_enabled, tips_seen, locale FROM users WHERE id = $1`,
+      `SELECT hide_obscure_species, species_suggest_enabled, any_taxa_search_enabled, technical_diving, species_naming_styles, tips_enabled, tips_seen, locale, modes_changed_at IS NOT NULL AS modes_chosen FROM users WHERE id = $1`,
       [request.user!.id],
     );
     const others = (await userModes(request.user!.id)).filter((m) => m !== "wildlife");
@@ -181,6 +182,8 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
       catalogProgress: catalogLoadProgress(),
       libraryRoots: SINGLE_USER_MODE ? [] : LIBRARY_ROOTS,
       modes: await userModes(request.user!.id),
+      // False until the person picks their modes (Beaver's first run, Settings > Modes).
+      modesChosen: res.rows[0]?.modes_chosen ?? false,
       // Only with a mode other than Wildlife on, so a Wildlife account's answer is as before.
       ...(others.length > 0 && {
         modeFilingRules: Object.fromEntries(

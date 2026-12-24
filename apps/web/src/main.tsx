@@ -11,7 +11,11 @@ import { tauriCurrentWindow, tauriInvoke } from "./lib/tauri";
 import { ignore } from "./lib/ignore";
 import { handleContextMenu } from "./lib/contextMenu";
 import { startLocalApiSession } from "./lib/localApiSession";
+import { appBuild } from "./lib/appBuild";
 import "./index.css";
+
+// Before the first render, so the build's accent is right on the first frame. Lifer sets none.
+if (appBuild() !== "lifer") document.documentElement.setAttribute("data-app", appBuild());
 
 // Inside Tauri, rebuild window.liferSetup from invoke() since no preload script survives the
 // window navigating to the API origin. A no-op in a browser tab or the server deployment.

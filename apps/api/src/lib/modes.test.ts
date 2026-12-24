@@ -7,6 +7,8 @@ const query = vi.fn(async (sql: string) => {
   return { rows: users.slice(0, 1).map((modes) => ({ modes })) };
 });
 vi.mock("@lifer/core/db.js", () => ({ pool: { query: (sql: string) => query(sql) } }));
+let build = "lifer";
+vi.mock("./appBuild.js", () => ({ appBuild: () => build }));
 
 const { capturesFor, forgetModes, importModeFor, installHasMode, userModes, viewModes } = await import("./modes.js");
 
@@ -20,6 +22,13 @@ describe("installHasMode", () => {
   it("follows the build's default before the first account exists", async () => {
     expect(await installHasMode("wildlife")).toBe(true);
     expect(await installHasMode("general")).toBe(false);
+  });
+
+  it("follows Beaver's default, General alone, before the first account exists", async () => {
+    build = "beaver";
+    expect(await installHasMode("wildlife")).toBe(false);
+    expect(await installHasMode("general")).toBe(true);
+    build = "lifer";
   });
 
   it("is on for a mode any account has on", async () => {

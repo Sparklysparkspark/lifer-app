@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useTaskbarProgress } from "./hooks/useTaskbarProgress";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { INSTALL_DEFAULT_MODES } from "@lifer/shared";
+import { defaultModesFor } from "@lifer/shared";
+import { appBuild } from "./lib/appBuild";
 import { useAuth } from "./hooks/useAuth";
 import { useModes } from "./hooks/useModes";
 import { useLocaleSync } from "./hooks/useLocalePreference";
@@ -76,7 +77,7 @@ const YearInReviewPage = lazy(() => import("./pages/YearInReviewPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
 
 // Fetched at module load, alongside the sign-in check, so the first paint of "/" waits on nothing new.
-if (INSTALL_DEFAULT_MODES.includes("wildlife"))
+if (defaultModesFor(appBuild()).includes("wildlife"))
   CollectionPage.preload().catch(ignore("Couldn't preload the collection"));
 
 // A few seconds after opening, the sidebar pages' code (and in the desktop app, where it's a local

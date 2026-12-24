@@ -316,6 +316,7 @@ describe("GET /health", () => {
       instanceId: "inst-1",
       syncProtocol: 3,
       version: "dev",
+      app: "lifer",
     });
     expect(res.body).not.toContain(TOKEN);
   });

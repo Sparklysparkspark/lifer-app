@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { INSTALL_DEFAULT_MODES } from "@lifer/shared";
+import { defaultModesFor } from "@lifer/shared";
+import { appBuild } from "../lib/appBuild";
 import { useAuth } from "../hooks/useAuth";
 import { api } from "../api/client";
 import Button from "../components/Button";
@@ -78,8 +79,8 @@ export default function LoginPage() {
       if (needsSetup) {
         setJustRegistered(true);
         await register(email, password);
-        // A new account starts with the install default modes; onboarding is Wildlife's.
-        navigate(INSTALL_DEFAULT_MODES.includes("wildlife") ? "/onboarding" : "/", { replace: true });
+        // A new account starts with the build's default modes; onboarding is Wildlife's.
+        navigate(defaultModesFor(appBuild()).includes("wildlife") ? "/onboarding" : "/", { replace: true });
       } else {
         await login(email, password);
       }

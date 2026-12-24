@@ -142,6 +142,7 @@ export const Settings = Open({
     description: "Admin-declared extra library folders; always empty on desktop",
   }),
   modes: Type.Array(Type.Enum([...MODES]), { description: "The modes this account has on" }),
+  modesChosen: Type.Boolean({ description: "Whether the person has ever picked their modes" }),
   modeFilingRules: Type.Optional(ModeFilingRules),
 });
 

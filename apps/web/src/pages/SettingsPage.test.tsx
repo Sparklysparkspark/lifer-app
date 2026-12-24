@@ -60,6 +60,7 @@ const settings: SettingsResponse = {
   catalogLoading: null,
   libraryRoots: [],
   modes: ["wildlife"],
+  modesChosen: false,
 };
 
 // Answers GET /settings; anything else never resolves, so sections that need more stay quiet.

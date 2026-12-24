@@ -5,6 +5,8 @@ import { pool } from "@lifer/core/db.js";
 import { hashApiKey } from "./apiKeys.js";
 import { SESSION_COOKIE_NAME, SESSION_TTL_MS, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { hasLocalCredential } from "./localCredential.js";
+import { defaultModesFor } from "@lifer/shared";
+import { appBuild } from "../lib/appBuild.js";
 
 export interface SessionUser {
   id: string;
@@ -22,8 +24,8 @@ export async function getOrCreateLocalUser(): Promise<SessionUser> {
   // NOTHING and the losers read back the winner's row.
   const randomPasswordHash = randomBytes(32).toString("hex");
   const inserted = await pool.query<{ id: string }>(
-    `INSERT INTO users (email, password_hash) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id`,
-    [LOCAL_USER_EMAIL, randomPasswordHash],
+    `INSERT INTO users (email, password_hash, modes) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id`,
+    [LOCAL_USER_EMAIL, randomPasswordHash, defaultModesFor(appBuild())],
   );
   if (inserted.rows[0]) {
     cachedLocalUserId = inserted.rows[0].id;

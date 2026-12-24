@@ -6,10 +6,12 @@
 // server by it, so a server stays the same server across every address it's reached at.
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
+import { APP_BUILDS } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { APP_VERSION } from "@lifer/core/config.js";
 import { Nullable } from "./schema.js";
 import { getInstallSetting } from "./installSettings.js";
+import { appBuild } from "./appBuild.js";
 
 /** 2: albums, trips and their membership sync beside captures and species marks.
  *  3: captures carry their mode (domain), and a photo outside Wildlife has no species. */
@@ -46,6 +48,7 @@ export function registerHealthRoute(
             instanceId: Nullable(Type.String()),
             syncProtocol: Type.Integer(),
             version: Type.String(),
+            app: Type.Enum([...APP_BUILDS], { description: "Which desktop build this API serves" }),
           }),
         },
       },
@@ -56,6 +59,7 @@ export function registerHealthRoute(
       instanceId: await instanceId(),
       syncProtocol: SYNC_PROTOCOL,
       version: APP_VERSION,
+      app: appBuild(),
     }),
   );
 }

@@ -10,6 +10,8 @@ import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { hasLaunchTokenHeader, localCredentialConfig, setLocalSessionCookie } from "./localCredential.js";
 import { Ok, replies, withSchemas, type InvalidInputReply } from "../lib/schema.js";
 import { AuthUser, Me } from "./responses.js";
+import { defaultModesFor } from "@lifer/shared";
+import { appBuild } from "../lib/appBuild.js";
 
 // These forms show the server's message to a person (the setup and sign-in pages, the desktop
 // app's server check), so a malformed body keeps the plain sentence they always got.
@@ -69,8 +71,8 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
 
         const passwordHash = await hashPassword(password);
         const userRes = await client.query<{ id: string; email: string }>(
-          `INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email`,
-          [normalizedEmail, passwordHash],
+          `INSERT INTO users (email, password_hash, modes) VALUES ($1, $2, $3) RETURNING id, email`,
+          [normalizedEmail, passwordHash, defaultModesFor(appBuild())],
         );
 
         await createSession(userRes.rows[0].id, reply, client);
