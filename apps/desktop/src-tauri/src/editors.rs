@@ -447,7 +447,7 @@ pub fn open_in(
     if editor_id == SYSTEM {
         // The system default handler would run programs and scripts, so only media Lifer keeps.
         if !files.iter().all(|f| is_media_file(f)) {
-            return Err("Lifer only opens photos, videos and sidecars".into());
+            return Err(crate::named("Lifer only opens photos, videos and sidecars"));
         }
         for f in files {
             app.opener()

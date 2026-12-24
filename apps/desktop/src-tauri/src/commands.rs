@@ -398,7 +398,7 @@ pub(crate) fn local_library_dir(app: &AppHandle) -> String {
         .unwrap_or_else(|| in_app_data.to_string_lossy().into_owned())
 }
 
-/// Pictures/Lifer, made if missing.
+/// Pictures/<product name> (Pictures/Lifer or Pictures/Beaver), made if missing.
 fn default_library_dir(app: &AppHandle) -> Option<String> {
     let paths = app.path();
     // Linux without XDG user folders has no picture_dir.
@@ -406,7 +406,7 @@ fn default_library_dir(app: &AppHandle) -> Option<String> {
         .picture_dir()
         .or_else(|_| paths.home_dir().map(|h| h.join("Pictures")))
         .ok()?;
-    let dir = pictures.join("Lifer");
+    let dir = pictures.join(crate::APP_NAME);
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir.to_string_lossy().into_owned())
 }
@@ -436,10 +436,10 @@ pub(crate) async fn update_lifer(window: WebviewWindow, app: AppHandle) -> Strin
     .await;
     match result {
         Ok(true) => app.restart(),
-        Ok(false) => "There's no newer Lifer to install yet. Open this library with the version that last opened it.".into(),
+        Ok(false) => crate::named("There's no newer Lifer to install yet. Open this library with the version that last opened it."),
         Err(e) => {
             eprintln!("[lifer] update_lifer failed: {e}");
-            "Couldn't update Lifer. Check the connection, or download the latest version from liferwildlife.com.".into()
+            crate::named("Couldn't update Lifer. Check the connection, or download the latest version from liferwildlife.com.")
         }
     }
 }

@@ -40,6 +40,30 @@ use security::{
 };
 use server_watch::{ensure_server_watcher, reachable_server, STARTUP_SERVER_TRIES};
 
+// This binary's product: Lifer, or Beaver with `--features beaver` (tauri.beaver.conf.json).
+pub(crate) const APP_NAME: &str = if cfg!(feature = "beaver") {
+    "Beaver"
+} else {
+    "Lifer"
+};
+/// LIFER_APP_BUILD for the API (apps/api/src/lib/appBuild.ts) and window.__LIFER_APP__ for pages.
+pub(crate) const APP_BUILD: &str = if cfg!(feature = "beaver") {
+    "beaver"
+} else {
+    "lifer"
+};
+/// The API's settings folder in the home folder (localSettings.ts); each product has its own.
+pub(crate) const SETTINGS_DIR: &str = if cfg!(feature = "beaver") {
+    ".beaver"
+} else {
+    ".lifer"
+};
+
+/// User-facing text with "Lifer" swapped for this build's product name; Lifer's own is unchanged.
+pub(crate) fn named(text: &str) -> String {
+    text.replace("Lifer", APP_NAME)
+}
+
 const WINDOW_LABEL: &str = "main";
 const PICKER_PAGE: &str = "picker.html";
 
@@ -134,10 +158,10 @@ fn warn_if_translocated(app: &AppHandle) {
     }
     let opener_handle = app.clone();
     app.dialog()
-        .message(
+        .message(named(
             "Lifer is running from a temporary location, so updates can't install.\n\nQuit Lifer, drag Lifer.app into your Applications folder, then open it from there.",
-        )
-        .title("Move Lifer to Applications")
+        ))
+        .title(named("Move Lifer to Applications"))
         .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
             "Open Applications Folder".into(),
@@ -270,7 +294,7 @@ pub fn run() {
             #[allow(unused_mut)]
             let mut window_builder =
                 WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App("index.html".into()))
-                    .title("Lifer")
+                    .title(APP_NAME)
                     .inner_size(width, height)
                     .maximized(saved.maximized)
                     .background_color(canvas)
@@ -303,12 +327,13 @@ pub fn run() {
                 // Runs before page scripts on every origin; main.tsx's shim needs the platform
                 // synchronously.
                 // __LIFER_STORE_UPDATES__: Flathub updates a Flatpak, so the web app hides Lifer's
-                // own updater there.
+                // own updater there. __LIFER_APP__: which product, so pages name and colour it.
                 .initialization_script(format!(
-                    "window.__LIFER_PLATFORM__ = {:?}; window.__LIFER_ARCH__ = {:?}; window.__LIFER_STORE_UPDATES__ = {};",
+                    "window.__LIFER_PLATFORM__ = {:?}; window.__LIFER_ARCH__ = {:?}; window.__LIFER_STORE_UPDATES__ = {}; window.__LIFER_APP__ = {:?};",
                     commands::platform(),
                     commands::arch(),
-                    std::env::var_os("FLATPAK_ID").is_some()
+                    std::env::var_os("FLATPAK_ID").is_some(),
+                    APP_BUILD
                 ))
                 // Only app, local API and configured-server pages load in this window.
                 .on_navigation(move |url| {
@@ -373,7 +398,7 @@ pub fn run() {
                     .unwrap_or_else(|_| event.payload().to_string());
                 handle3
                     .dialog()
-                    .message(format!("Lifer stopped unexpectedly.\n\n{detail}"))
+                    .message(format!("{APP_NAME} stopped unexpectedly.\n\n{detail}"))
                     .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                     .blocking_show();
             });
@@ -430,6 +455,47 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    // The feature and the config overlay must name the same product, or the shell and its
+    // bundle disagree about which app this is.
+    #[test]
+    fn identity_matches_this_builds_config() {
+        let base: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let overlay: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.beaver.conf.json")).unwrap();
+        let config = if cfg!(feature = "beaver") {
+            &overlay
+        } else {
+            &base
+        };
+        let endpoint = config["plugins"]["updater"]["endpoints"][0]
+            .as_str()
+            .unwrap();
+        assert_eq!(config["productName"], APP_NAME);
+        if cfg!(feature = "beaver") {
+            assert_eq!(config["identifier"], "app.lifer.beaver");
+            assert!(endpoint.ends_with("/releases/latest/download/latest-beaver.json"));
+            assert_eq!((APP_BUILD, SETTINGS_DIR), ("beaver", ".beaver"));
+            assert_eq!(named("Quit Lifer"), "Quit Beaver");
+        } else {
+            assert_eq!(config["identifier"], "app.lifer.desktop");
+            assert!(endpoint.ends_with("/releases/latest/download/latest.json"));
+            assert_eq!((APP_BUILD, SETTINGS_DIR), ("lifer", ".lifer"));
+            assert_eq!(named("Quit Lifer"), "Quit Lifer");
+        }
+        // Same release, same signing key: only the identity differs.
+        assert_eq!(overlay.get("version"), None);
+        assert_eq!(overlay["plugins"]["updater"].get("pubkey"), None);
+        assert_eq!(
+            base["plugins"]["updater"]["endpoints"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
 
     #[test]
     fn startup_errors_reach_the_setup_page_unchanged() {

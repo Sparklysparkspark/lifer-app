@@ -54,6 +54,8 @@
     "check:all": "npm run check:mobile && npm run check:raw-controls && npm run check:design-tokens && npm run check:token-export && npm run check:em-dashes && npm run check:i18n && npm run check:copy && npm run check:ux-code && npm run check:remembered-state && npm run check:shortcuts-doc",
     "gen:api-types": "tsx apps/api/scripts/gen-api-types.ts",
     "check:api-types": "tsx apps/api/scripts/gen-api-types.ts --check",
+    "desktop:dev:beaver": "npm run tauri -w desktop -- dev --config src-tauri/tauri.beaver.conf.json --features beaver",
+    "desktop:build:beaver": "npm run dist:beaver -w desktop",
     "build": "npm run build --workspaces --if-present"
   },
   "engines": {

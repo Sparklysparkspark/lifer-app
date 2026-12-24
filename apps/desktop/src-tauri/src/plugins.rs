@@ -4,6 +4,7 @@
 // this file launches, watches and stops the approved app's process.
 use crate::api::lock;
 use crate::fsutil::write_atomic;
+use crate::APP_NAME;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -507,14 +508,14 @@ pub(crate) fn check_file_safety(path: &Path) -> Result<(), String> {
     let meta = fs::metadata(path).map_err(|_| format!("The app at {shown} is missing."))?;
     if meta.mode() & 0o002 != 0 {
         return Err(format!(
-            "The app at {shown} can be changed by anyone on this computer, so Lifer won't open it."
+            "The app at {shown} can be changed by anyone on this computer, so {APP_NAME} won't open it."
         ));
     }
     // SAFETY: geteuid has no preconditions and can't fail.
     let me = unsafe { libc::geteuid() };
     if meta.uid() != me && meta.uid() != 0 {
         return Err(format!(
-            "The app at {shown} belongs to another user, so Lifer won't open it."
+            "The app at {shown} belongs to another user, so {APP_NAME} won't open it."
         ));
     }
     // A folder another user can write to lets them swap the file between the check and the launch.
@@ -524,7 +525,7 @@ pub(crate) fn check_file_safety(path: &Path) -> Result<(), String> {
         let open = m.mode() & 0o002 != 0 && m.mode() & 0o1000 == 0;
         if open || (m.uid() != me && m.uid() != 0) {
             return Err(format!(
-                "The folder holding the app at {shown} can be changed by another user, so Lifer won't open it."
+                "The folder holding the app at {shown} can be changed by another user, so {APP_NAME} won't open it."
             ));
         }
     }
@@ -768,7 +769,10 @@ impl PluginHost {
         ask: Option<Ask>,
     ) -> Result<Running, String> {
         let exe = PathBuf::from(&plugin.executable);
-        let unreadable = format!("Lifer couldn't read {}, so it won't open it.", plugin.name);
+        let unreadable = format!(
+            "{APP_NAME} couldn't read {}, so it won't open it.",
+            plugin.name
+        );
         let shown = unreadable.clone();
         let identity = tauri::async_runtime::spawn_blocking(move || {
             check_file_safety(&exe)?;
@@ -794,7 +798,7 @@ impl PluginHost {
             approve(data_dir, &plugin.id, &identity).map_err(|e| {
                 plain(
                     format!(
-                        "Lifer couldn't remember that you allowed {}. Open it again.",
+                        "{APP_NAME} couldn't remember that you allowed {}. Open it again.",
                         plugin.name
                     ),
                     e,
@@ -803,7 +807,7 @@ impl PluginHost {
         }
         // A process spawned now could outlive Lifer's exit.
         if self.0.quitting.load(Ordering::SeqCst) {
-            return Err("Lifer is quitting.".into());
+            return Err(crate::named("Lifer is quitting."));
         }
         let generation = self.0.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let (mut process, endpoint, ticket) = launch(plugin, self.0.start_timeout).await?;
@@ -818,7 +822,7 @@ impl PluginHost {
         if !matches && !process.exited() {
             tauri::async_runtime::spawn_blocking(move || process.kill());
             return Err(format!(
-                "{} isn't the app you allowed, so Lifer stopped it.",
+                "{} isn't the app you allowed, so {APP_NAME} stopped it.",
                 plugin.name
             ));
         }
@@ -844,7 +848,7 @@ impl PluginHost {
             Ok(running) if self.0.quitting.load(Ordering::SeqCst) => {
                 drop(slots);
                 running.process.into_iter().for_each(Owned::kill);
-                Err("Lifer is quitting.".into())
+                Err(crate::named("Lifer is quitting."))
             }
             Ok(running) => {
                 share_ticket(&running.plugin, &running.ticket, true);
@@ -1313,8 +1317,10 @@ async fn launch(
             Some(endpoint) if proves_ticket(&endpoint.origin, &ticket).await => {
                 return Ok((owned, endpoint, ticket))
             }
-            Some(_) => format!("{name} didn't answer Lifer's check, so Lifer won't show its page."),
-            None => format!("{name} gave Lifer an address it can't open."),
+            Some(_) => format!(
+                "{name} didn't answer {APP_NAME}'s check, so {APP_NAME} won't show its page."
+            ),
+            None => format!("{name} gave {APP_NAME} an address it can't open."),
         },
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
             format!("{name} didn't start within {} seconds.", timeout.as_secs())
@@ -1332,7 +1338,7 @@ fn confirm(app: &AppHandle, plugin: &Plugin, identity: &Identity, changed: bool)
     let signed = match identity {
         Identity::Signer(s) => format!("Signed by {s}."),
         Identity::Sha256(_) => {
-            "It isn't signed, so Lifer asks again whenever the app's file changes.".into()
+            crate::named("It isn't signed, so Lifer asks again whenever the app's file changes.")
         }
     };
     let (title, lead) = if changed {
@@ -1348,7 +1354,8 @@ fn confirm(app: &AppHandle, plugin: &Plugin, identity: &Identity, changed: bool)
     };
     app.dialog()
         .message(format!(
-            "{lead}\n\n{}\n{signed}",
+            "{}\n\n{}\n{signed}",
+            crate::named(lead),
             display_path(&plugin.executable)
         ))
         .title(title)
@@ -2493,7 +2500,10 @@ mod tests {
             let p = fake(&d, &format!("{}\ncat > /dev/null", ready(port)));
             let host = fast();
             let err = start(&host, &p, &d, asker(true).0).unwrap_err();
-            assert!(err.contains("didn't answer Lifer's check"), "{err}");
+            assert!(
+                err.contains(&format!("didn't answer {APP_NAME}'s check")),
+                "{err}"
+            );
             assert_eq!(launches(&d), 1);
         }
 
@@ -2510,7 +2520,10 @@ mod tests {
             );
             let host = fast();
             let err = start(&host, &p, &d, asker(true).0).unwrap_err();
-            assert!(err.contains("didn't answer Lifer's check"), "{err}");
+            assert!(
+                err.contains(&format!("didn't answer {APP_NAME}'s check")),
+                "{err}"
+            );
             assert_eq!(launches(&d), 1);
         }
 

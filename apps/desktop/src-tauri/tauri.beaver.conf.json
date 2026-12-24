@@ -1,0 +1,18 @@
+{
+  "productName": "Beaver",
+  "identifier": "app.lifer.beaver",
+  "bundle": {
+    "icon": [
+      "icons-beaver/32x32.png",
+      "icons-beaver/128x128.png",
+      "icons-beaver/128x128@2x.png",
+      "icons-beaver/icon.icns",
+      "icons-beaver/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Sparklysparkspark/lifer-app/releases/latest/download/latest-beaver.json"]
+    }
+  }
+}

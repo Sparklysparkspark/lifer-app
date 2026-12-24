@@ -9,7 +9,8 @@ import { log } from "./lib/log.js";
 // Tests never read or write the real desktop settings, which name the user's own photo library.
 const CONFIG_DIR = process.env.VITEST
   ? path.join(os.tmpdir(), `lifer-test-settings-${process.pid}`)
-  : path.join(os.homedir(), ".lifer");
+  : // The desktop shell names each product's own folder (~/.lifer, or Beaver's ~/.beaver).
+    (process.env.LIFER_SETTINGS_DIR ?? path.join(os.homedir(), ".lifer"));
 const CONFIG_PATH = path.join(CONFIG_DIR, "settings.json");
 
 export interface StorageMigration {

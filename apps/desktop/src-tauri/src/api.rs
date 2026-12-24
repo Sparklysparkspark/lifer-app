@@ -169,12 +169,12 @@ async fn wait_until_ours(app: &AppHandle) -> Result<(), String> {
             return Ok(());
         }
         if lock(&app.state::<ApiState>().child).is_none() {
-            return Err("Lifer's backend stopped before it was ready.".into());
+            return Err(crate::named("Lifer's backend stopped before it was ready."));
         }
         if start.elapsed() > LOCAL_API_TIMEOUT {
-            return Err(format!(
+            return Err(crate::named(&format!(
                 "Lifer's backend didn't start in time. If another program is using port {LOCAL_PORT}, quit it and open Lifer again."
-            ));
+            )));
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
@@ -200,9 +200,9 @@ async fn wait_for_port_free(timeout: Duration) -> Result<(), String> {
             return Ok(());
         }
         if start.elapsed() > timeout {
-            return Err(format!(
+            return Err(crate::named(&format!(
                 "Another program (possibly an earlier copy of Lifer) is still using port {LOCAL_PORT}. Quit it and open Lifer again."
-            ));
+            )));
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
@@ -347,7 +347,7 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
         let backups = migration_backups(&postgresql, &app_data_dir);
         run_migrations(app, &resources, &url, backups).await?;
         *lock(&state.postgres) = Some(postgresql);
-        crate::pg_upgrade::report_setup("Starting Lifer…", 0.97);
+        crate::pg_upgrade::report_setup(&crate::named("Starting Lifer…"), 0.97);
         url
     };
     envs.insert("DATABASE_URL".into(), database_url);
@@ -363,11 +363,21 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
         );
     }
     let mut resolved_data_dir = data_dir.unwrap_or_else(|| crate::commands::local_library_dir(app));
-    let api_settings = app
+    envs.insert("LIFER_APP_BUILD".into(), crate::APP_BUILD.into());
+    // The API's settings.json folder (localSettings.ts): ~/.lifer, or Beaver's own ~/.beaver.
+    let settings_dir = app
         .path()
         .home_dir()
         .ok()
-        .and_then(|home| std::fs::read_to_string(home.join(".lifer").join("settings.json")).ok())
+        .map(|home| home.join(crate::SETTINGS_DIR));
+    if let Some(dir) = &settings_dir {
+        envs.insert(
+            "LIFER_SETTINGS_DIR".into(),
+            dir.to_string_lossy().into_owned(),
+        );
+    }
+    let api_settings = settings_dir
+        .and_then(|dir| std::fs::read_to_string(dir.join("settings.json")).ok())
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
     if let Some(moved_to) = api_settings
         .as_ref()
@@ -407,7 +417,7 @@ pub async fn start_api(app: &AppHandle, data_dir: Option<String>) -> Result<(), 
 
 // DATA_DIR from this shell beats the API's own settings.json, so a library move the shell never
 // heard about (quit after the copy, or a relink that failed) would reopen the emptied old folder.
-// `settings` is the API's ~/.lifer/settings.json (localSettings.ts).
+// `settings` is the API's settings.json in SETTINGS_DIR (localSettings.ts).
 fn library_moved_to(configured: &str, settings: &serde_json::Value) -> Option<String> {
     let migration = &settings["migration"];
     // Once copied, startup recovery relinks the records to `to`, so that is the library.
@@ -628,9 +638,9 @@ fn watch_liveness(app: AppHandle, stopping: Arc<AtomicBool>, freeze_secs: Option
                 .filter(|c| Arc::ptr_eq(&c.stopping, &stopping))
                 .map(|c| c.child.pid());
             if let Some(pid) = pid {
-                let note = "Lifer's backend stopped answering, so it was ended.\n";
+                let note = crate::named("Lifer's backend stopped answering, so it was ended.\n");
                 eprint!("[api] {note}");
-                lock(&state.recent_stderr).push_str(note);
+                lock(&state.recent_stderr).push_str(&note);
                 kill_children(pid);
                 // SAFETY: plain kill(2) on our own sidecar's pid.
                 #[cfg(unix)]

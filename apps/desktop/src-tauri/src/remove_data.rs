@@ -3,6 +3,7 @@
 //! then leaves nothing behind. Photo libraries are never deleted, including the default one, which
 //! lives inside the app data folder.
 
+use crate::APP_NAME;
 use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -67,7 +68,12 @@ fn collect(path: &Path, keep: &[PathBuf], out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The `dataDir` in ~/.lifer/settings.json, if the file has one.
+/// This app's own settings folder: ~/.lifer for Lifer, ~/.beaver for Beaver, never the other's.
+fn settings_dir(home: &Path) -> PathBuf {
+    home.join(crate::SETTINGS_DIR)
+}
+
+/// The `dataDir` in the API's settings.json, if the file has one.
 fn settings_data_dir(path: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(path).ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -112,10 +118,10 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
     // Asked natively as well as on the page, so script in the page alone can't delete anything.
     let dialog = app
         .dialog()
-        .message(
+        .message(crate::named(
             "This deletes Lifer's database on this computer (your collection, captures, albums and settings), along with its thumbnails, downloaded regions and caches, then quits Lifer.\n\nYour photo folders are not touched. Other apps you installed stay installed; each has its own uninstaller. This can't be undone.",
-        )
-        .title("Remove all Lifer data?")
+        ))
+        .title(crate::named("Remove all Lifer data?"))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
             "Remove All Data".into(),
@@ -162,11 +168,9 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
         keep.extend(cfg.data_dir.into_iter().map(PathBuf::from));
         keep.extend(cfg.last_local_data_dir.into_iter().map(PathBuf::from));
     }
-    // The server also reads a library folder from ~/.lifer/settings.json when nothing else sets one.
+    // The server also reads a library folder from its settings.json when nothing else sets one.
     if let Some(home) = &home {
-        keep.extend(settings_data_dir(
-            &home.join(".lifer").join("settings.json"),
-        ));
+        keep.extend(settings_data_dir(&settings_dir(home).join("settings.json")));
     }
     let doomed = plan(&roots, &keep);
 
@@ -184,11 +188,13 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
     if let Some(home) = home {
         // Only the settings file: ~/.lifer is also the recovery folder of a library kept in the
         // home folder itself.
-        let dot_lifer = home.join(".lifer");
+        let dot_lifer = settings_dir(&home);
         let _ = std::fs::remove_file(dot_lifer.join("settings.json"));
         let _ = std::fs::remove_dir(&dot_lifer);
-        // The database engine versions before 0.10 downloaded.
-        let _ = std::fs::remove_dir_all(home.join(".theseus").join("postgresql"));
+        // The database engine Lifer versions before 0.10 downloaded; Beaver never had it.
+        if !cfg!(feature = "beaver") {
+            let _ = std::fs::remove_dir_all(home.join(".theseus").join("postgresql"));
+        }
     }
     // WebView2 locks its EBWebView folder while the window is open; it holds nothing of the user's.
     let left: Vec<String> = failed
@@ -198,7 +204,7 @@ pub(crate) async fn remove_all_data(window: WebviewWindow, app: AppHandle) -> Re
         .collect();
     if !left.is_empty() {
         return Err(format!(
-            "Lifer couldn't remove everything. Quit Lifer, then delete these yourself: {}",
+            "{APP_NAME} couldn't remove everything. Quit {APP_NAME}, then delete these yourself: {}",
             left.join(", ")
         ));
     }
@@ -241,6 +247,17 @@ fn remove_one(path: &Path, failed: &mut Vec<PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removes_only_this_apps_own_settings_folder() {
+        let home = Path::new("/home/someone");
+        let expected = if cfg!(feature = "beaver") {
+            ".beaver"
+        } else {
+            ".lifer"
+        };
+        assert_eq!(settings_dir(home), home.join(expected));
+    }
 
     fn temp(name: &str) -> PathBuf {
         let dir =

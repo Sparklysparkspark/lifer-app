@@ -10,3 +10,13 @@ window.__liferStartupStatus = (title, detail) => {
   const note = document.getElementById("startup-note");
   if (note) note.hidden = false;
 };
+
+// Beaver shares this page; lib.rs sets window.__LIFER_APP__ before any page script runs.
+if (window.__LIFER_APP__ === "beaver") {
+  document.addEventListener("DOMContentLoaded", () => {
+    document.title = "Beaver";
+    for (const el of document.querySelectorAll("#startup-title, #startup-note")) {
+      el.textContent = el.textContent.replaceAll("Lifer", "Beaver");
+    }
+  });
+}

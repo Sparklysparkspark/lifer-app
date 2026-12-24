@@ -11,7 +11,8 @@
     "fetch-catalog-seed": "node scripts/fetch-catalog-seed.js",
     "resign-macos": "node scripts/resign-macos.js",
     "build-update-manifest": "node scripts/build-update-manifest.js",
-    "dist": "npm run build -w web && npm run build -w api && npm run prepare-resources && npm run fetch-node-sidecar && npm run fetch-catalog-seed && node scripts/tauri-build.js && npm run resign-macos"
+    "dist": "npm run build -w web && npm run build -w api && npm run prepare-resources && npm run fetch-node-sidecar && npm run fetch-catalog-seed && node scripts/tauri-build.js && npm run resign-macos",
+    "dist:beaver": "npm run build -w web && npm run build -w api && npm run prepare-resources && npm run fetch-node-sidecar && npm run fetch-catalog-seed && node scripts/tauri-build.js --beaver && node scripts/resign-macos.js --beaver"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

@@ -96,7 +96,7 @@ pub fn load_or_create_identity(dir: &Path) -> Result<Identity, String> {
         .map_err(|e| e.to_string())?;
     params
         .distinguished_name
-        .push(rcgen::DnType::CommonName, "Lifer");
+        .push(rcgen::DnType::CommonName, crate::APP_NAME);
     let cert = params.self_signed(&key_pair).map_err(|e| e.to_string())?;
     let (cert_pem, key_pem) = (cert.pem(), key_pair.serialize_pem());
     // Key first: a crash between the two leaves a pair that fails to parse and is remade.
@@ -474,12 +474,20 @@ async fn forward(
         .map_err(|_| text(StatusCode::BAD_REQUEST, "Bad request"))?;
     let res = tokio::time::timeout(UPSTREAM_TIMEOUT, ctx.client.request(upstream))
         .await
-        .map_err(|_| text(StatusCode::GATEWAY_TIMEOUT, "Lifer took too long to answer"))?
+        .map_err(|_| {
+            text(
+                StatusCode::GATEWAY_TIMEOUT,
+                &crate::named("Lifer took too long to answer"),
+            )
+        })?
         .map_err(|e| {
             if is_too_large(&e) {
                 text(StatusCode::PAYLOAD_TOO_LARGE, "Too large")
             } else {
-                text(StatusCode::BAD_GATEWAY, "Lifer isn't answering")
+                text(
+                    StatusCode::BAD_GATEWAY,
+                    &crate::named("Lifer isn't answering"),
+                )
             }
         })?;
 

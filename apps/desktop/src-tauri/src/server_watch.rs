@@ -1,5 +1,6 @@
 // When the remote server is unreachable, open the library on this computer instead of a blank window.
 // Once the server answers again, offer to push local additions or switch back. The saved mode stays remote.
+use crate::APP_NAME;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -90,7 +91,7 @@ pub(crate) async fn use_local_while_offline(
     state.offered.store(false, Ordering::SeqCst);
     app.dialog()
         .message(format!(
-            "Lifer can't reach your server at {}.\n\nYou can keep working in the library on this computer. When the server is back, Lifer will offer to push what you've added to it.",
+            "{APP_NAME} can't reach your server at {}.\n\nYou can keep working in the library on this computer. When the server is back, {APP_NAME} will offer to push what you've added to it.",
             server_label(cfg)
         ))
         .title("Server disconnected")

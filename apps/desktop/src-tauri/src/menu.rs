@@ -400,7 +400,13 @@ pub(crate) fn build_menu(
     )?;
     let help_menu = Submenu::new(app, "Help", true)?;
     for (id, label, _) in HELP_ITEMS {
-        help_menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
+        help_menu.append(&MenuItem::with_id(
+            app,
+            id,
+            crate::named(label),
+            true,
+            None::<&str>,
+        )?)?;
     }
     let view_menu = Submenu::with_items(
         app,
@@ -417,7 +423,7 @@ pub(crate) fn build_menu(
     let (bar, plugin_slot) = if cfg!(target_os = "macos") {
         let lifer_menu = Submenu::with_items(
             app,
-            "Lifer",
+            crate::APP_NAME,
             true,
             &[
                 &PredefinedMenuItem::about(app, None, None)?,
@@ -485,7 +491,11 @@ pub(crate) fn build_menu(
             ],
         )?;
         help_menu.append(&PredefinedMenuItem::separator(app)?)?;
-        help_menu.append(&PredefinedMenuItem::about(app, Some("About Lifer"), None)?)?;
+        help_menu.append(&PredefinedMenuItem::about(
+            app,
+            Some(&crate::named("About Lifer")),
+            None,
+        )?)?;
         let bar = Menu::with_items(
             app,
             &[

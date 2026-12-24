@@ -21,6 +21,7 @@
 // The old folder is never deleted here. Once the API has started on the new cluster (so the
 // migrations ran) and /health answers, the marker is removed and a dialog offers to delete the
 // old copy, or keep it; the docs explain where it is.
+use crate::APP_NAME;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -900,7 +901,7 @@ fn upgrade(
     if let Some(free) = free {
         if free < clone_needs {
             return Err(format!(
-                "There isn't enough free disk space to upgrade your library's database: it needs at least {} free, and {} is. Free up some space and open Lifer again.",
+                "There isn't enough free disk space to upgrade your library's database: it needs at least {} free, and {} is. Free up some space and open {APP_NAME} again.",
                 gb(clone_needs),
                 gb(free)
             ));
@@ -980,13 +981,13 @@ fn upgrade(
                 String::new()
             } else {
                 format!(
-                    " With {} free, Lifer could only try a copy-on-write clone; a full copy needs {}.",
+                    " With {} free, {APP_NAME} could only try a copy-on-write clone; a full copy needs {}.",
                     gb(free.unwrap_or(0)),
                     gb(copy_needs)
                 )
             };
             return Err(format!(
-                "Lifer couldn't upgrade your library's database to PostgreSQL {BUNDLED_PG_MAJOR}. Nothing was changed.{space}\n\n{}",
+                "{APP_NAME} couldn't upgrade your library's database to PostgreSQL {BUNDLED_PG_MAJOR}. Nothing was changed.{space}\n\n{}",
                 failures.join("\n\n")
             ));
         };
@@ -1052,7 +1053,7 @@ fn prepare_blocking(
     }
     if major > BUNDLED_PG_MAJOR {
         return Err(format!(
-            "Your library's database was made by a newer version of Lifer (PostgreSQL {major}), and this version uses PostgreSQL {BUNDLED_PG_MAJOR}. Install the latest version of Lifer to open it."
+            "Your library's database was made by a newer version of {APP_NAME} (PostgreSQL {major}), and this version uses PostgreSQL {BUNDLED_PG_MAJOR}. Install the latest version of {APP_NAME} to open it."
         ));
     }
     let Some(new_install) = installation else {
@@ -1062,7 +1063,7 @@ fn prepare_blocking(
     };
     let Some(old_install) = previous_installation(&resources, major) else {
         return Err(format!(
-            "Your library's database was made by PostgreSQL {major}, and this version of Lifer can't upgrade it directly to PostgreSQL {BUNDLED_PG_MAJOR}. Install the previous release of Lifer first and open your library with it once, then install this one. Your data is unchanged."
+            "Your library's database was made by PostgreSQL {major}, and this version of {APP_NAME} can't upgrade it directly to PostgreSQL {BUNDLED_PG_MAJOR}. Install the previous release of {APP_NAME} first and open your library with it once, then install this one. Your data is unchanged."
         ));
     };
     eprintln!(
@@ -1145,7 +1146,7 @@ fn offer_to_delete(backup: PathBuf, bytes: u64) {
         return;
     };
     let message = format!(
-        "Lifer upgraded your library's database to PostgreSQL {BUNDLED_PG_MAJOR}.\n\n\
+        "{APP_NAME} upgraded your library's database to PostgreSQL {BUNDLED_PG_MAJOR}.\n\n\
          A copy of the old database ({}) is kept in case anything looks wrong:\n{}\n\n\
          Once your library looks right, you can delete it. If you keep it, you can delete that folder yourself later.",
         gb(bytes),
@@ -1384,7 +1385,10 @@ mod tests {
             vec![],
         )
         .unwrap_err();
-        assert!(err.contains("newer version of Lifer"), "{err}");
+        assert!(
+            err.contains(&format!("newer version of {APP_NAME}")),
+            "{err}"
+        );
 
         fake_cluster(&layout.data(), BUNDLED_PG_MAJOR - 1);
         let err = prepare_blocking(Layout::new(&app), resources, installation, vec![]).unwrap_err();

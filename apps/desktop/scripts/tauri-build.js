@@ -6,5 +6,8 @@ import { target } from "./target.js";
 
 const extraArgs = (process.env.TAURI_BUILD_ARGS ?? "").split(" ").filter(Boolean);
 if (target.triple) extraArgs.push("--target", target.triple);
+// --beaver: the Beaver build, Lifer's code under its own name, identifier and update feed.
+if (process.argv.includes("--beaver"))
+  extraArgs.push("--config", "src-tauri/tauri.beaver.conf.json", "--features", "beaver");
 const result = spawnSync("npx", ["tauri", "build", ...extraArgs], { stdio: "inherit", shell: true });
 process.exit(result.status ?? 1);

@@ -1,4 +1,20 @@
 // Setup page logic. Kept out of picker.html so the CSP needs no inline scripts.
+// Beaver shares this page; lib.rs sets window.__LIFER_APP__ before any page script runs.
+const BEAVER = window.__LIFER_APP__ === "beaver";
+const named = (text) => (BEAVER ? text.replaceAll("Lifer", "Beaver") : text);
+if (BEAVER) {
+  document.title = named(document.title);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) walker.currentNode.nodeValue = named(walker.currentNode.nodeValue);
+  for (const el of document.querySelectorAll("[aria-label]"))
+    el.setAttribute("aria-label", named(el.getAttribute("aria-label")));
+  // Lifer's welcome is about wildlife; Beaver asks what you photograph after setup.
+  document.querySelector("#step-welcome .lead").textContent =
+    "Your photos, filed the way you like and easy to find again.";
+  document.querySelector("#step-welcome .note").hidden = true;
+  document.querySelector("#step-welcome source").srcset = "app-icon-beaver-dark.png";
+  document.querySelector("#step-welcome img").src = "app-icon-beaver.png";
+}
 const localButton = document.getElementById("use-local");
 const statusEl = document.getElementById("status");
 const errorEl = document.getElementById("error");
@@ -39,11 +55,13 @@ const updateActions = document.getElementById("update-actions");
 function showLibraryError(error) {
   const newer = error === NEWER_LIBRARY;
   updateActions.hidden = !newer;
-  showError(newer ? "Your library was last opened by a newer version of Lifer. Update Lifer to open it." : error);
+  showError(
+    newer ? named("Your library was last opened by a newer version of Lifer. Update Lifer to open it.") : error,
+  );
 }
 document.getElementById("update-lifer").addEventListener("click", async () => {
   updateActions.hidden = true;
-  setBusy("Downloading the latest Lifer…");
+  setBusy(named("Downloading the latest Lifer…"));
   // Success restarts the app, so a reply is always a failure.
   const failure = await window.__TAURI__.core.invoke("update_lifer");
   clearBusy();
@@ -75,7 +93,7 @@ window.__liferSetupProgress = (step, fraction) => {
 };
 
 localButton.addEventListener("click", async () => {
-  setBusy("Setting up Lifer…");
+  setBusy(named("Setting up Lifer…"));
   const result = await window.liferSetup.choose({ mode: "local" });
   // Success navigates away, so reaching here means it failed.
   clearBusy();

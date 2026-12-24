@@ -189,8 +189,8 @@ pub fn keep_running_on_close(app: &AppHandle, window: &WebviewWindow) -> bool {
         let _ = store::write_companion(&dir, &s);
         let (app, window) = (app.clone(), window.clone());
         app.dialog()
-            .message("Lifer keeps running in the menu bar or system tray so your phone can sync. You can turn this off in Settings > Connect phone.")
-            .title("Lifer is still syncing")
+            .message(crate::named("Lifer keeps running in the menu bar or system tray so your phone can sync. You can turn this off in Settings > Connect phone."))
+            .title(crate::named("Lifer is still syncing"))
             .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
                 "Keep Syncing".into(),
                 "Turn Off and Quit".into(),

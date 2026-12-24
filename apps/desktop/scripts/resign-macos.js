@@ -12,7 +12,9 @@ if (process.platform !== "darwin") {
 }
 
 // target/release/bundle, or target/<triple>/release/bundle for a cross build (target.js).
-const appPath = path.join(bundleRoot, "macos", "Lifer.app");
+// --beaver: the Beaver build's bundle (tauri-build.js).
+const appName = process.argv.includes("--beaver") ? "Beaver" : "Lifer";
+const appPath = path.join(bundleRoot, "macos", `${appName}.app`);
 
 if (!existsSync(appPath)) {
   console.error(`[resign-macos] ${appPath} doesn't exist. Did tauri build actually produce a bundle?`);
@@ -26,12 +28,16 @@ const infoPlistPath = path.join(appPath, "Contents", "Info.plist");
 // Same TCC gap for Near Me's "use my location": without this key, geolocation fails
 // immediately with no prompt.
 const usageDescriptions = {
-  NSDesktopFolderUsageDescription: "Lifer reads your photo library folder, which some users keep under Desktop.",
-  NSDocumentsFolderUsageDescription: "Lifer reads your photo library folder, which some users keep under Documents.",
-  NSDownloadsFolderUsageDescription: "Lifer reads your photo library folder, which some users keep under Downloads.",
-  NSRemovableVolumesUsageDescription: "Lifer reads photo libraries and RAW imports stored on external drives.",
-  NSLocationWhenInUseUsageDescription: "Lifer uses your location to find nearby species records and hotspots.",
+  NSDesktopFolderUsageDescription: `${appName} reads your photo library folder, which some users keep under Desktop.`,
+  NSDocumentsFolderUsageDescription: `${appName} reads your photo library folder, which some users keep under Documents.`,
+  NSDownloadsFolderUsageDescription: `${appName} reads your photo library folder, which some users keep under Downloads.`,
+  NSRemovableVolumesUsageDescription: `${appName} reads photo libraries and RAW imports stored on external drives.`,
+  NSLocationWhenInUseUsageDescription: `${appName} uses your location to find nearby species records and hotspots.`,
 };
+// Info.plist (merged by Tauri) words this one for Lifer.
+if (appName !== "Lifer") {
+  usageDescriptions.NSAppleEventsUsageDescription = `${appName} adds keywords to photos in Apple Photos when you choose Send keywords to Apple Photos.`;
+}
 // execFileSync with an argv array avoids shell quoting fighting PlistBuddy's own -c quoting.
 for (const [key, value] of Object.entries(usageDescriptions)) {
   try {

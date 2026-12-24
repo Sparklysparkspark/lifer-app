@@ -61,9 +61,9 @@ fn build(app: &AppHandle) -> tauri::Result<TrayItems> {
         false,
         None::<&str>,
     )?;
-    let open = MenuItem::with_id(app, "open", "Open Lifer", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", crate::named("Open Lifer"), true, None::<&str>)?;
     let pause = CheckMenuItem::with_id(app, "pause", "Pause Syncing", true, false, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Lifer", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", crate::named("Quit Lifer"), true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -77,7 +77,7 @@ fn build(app: &AppHandle) -> tauri::Result<TrayItems> {
     )?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        .tooltip("Lifer")
+        .tooltip(crate::APP_NAME)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main_window(app),
             "pause" => companion::set_paused(app, !companion::is_paused(app)),

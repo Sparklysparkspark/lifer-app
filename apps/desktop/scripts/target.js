@@ -45,10 +45,9 @@ export const tauriArch = target.arch === "arm64" ? "aarch64" : "x86_64";
 // Where `tauri build` writes the installers: target/release/bundle for a host build,
 // target/<triple>/release/bundle when --target is passed.
 export const bundleRoot = path.join(
-  __dirname,
-  "..",
-  "src-tauri",
-  "target",
+  process.env.CARGO_TARGET_DIR
+    ? path.resolve(process.env.CARGO_TARGET_DIR)
+    : path.join(__dirname, "..", "src-tauri", "target"),
   ...(target.triple ? [target.triple] : []),
   "release",
   "bundle",

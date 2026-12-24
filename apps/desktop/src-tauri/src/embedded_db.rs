@@ -3,6 +3,7 @@
 // The server is bundled with the app (scripts/stage-postgres.js), so nothing is downloaded.
 // A data folder made by an older PostgreSQL major is upgraded first (pg_upgrade.rs).
 use crate::pg_upgrade;
+use crate::APP_NAME;
 use postgresql_commands::pg_ctl::{Mode, PgCtlBuilder};
 use postgresql_commands::psql::PsqlBuilder;
 use postgresql_commands::traits::{AsyncCommandExecutor, CommandBuilder};
@@ -267,7 +268,7 @@ async fn rotate_legacy_password(
 // Neither the shared password nor a pending one opens the cluster: its own password file is gone.
 fn locked_out_message(password_file: &Path, detail: &str) -> String {
     format!(
-        "Lifer couldn't open your library's database because its password file is missing or out of date:\n{}\n\nIf you have a backup of this computer, restore that file to the same place and open Lifer again. Your library's data is still there.\n\n({detail})",
+        "{APP_NAME} couldn't open your library's database because its password file is missing or out of date:\n{}\n\nIf you have a backup of this computer, restore that file to the same place and open {APP_NAME} again. Your library's data is still there.\n\n({detail})",
         password_file.display()
     )
 }
