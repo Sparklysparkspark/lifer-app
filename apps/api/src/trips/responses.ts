@@ -7,6 +7,7 @@ import { CullMarks, Invertebrate, NotWildlife, SpeciesSuggestion } from "../uplo
 
 const Percent = Nullable(Type.Number());
 const CoverLayout = Type.Enum(["single", "quad"]);
+const TripKind = Type.Enum(["trip", "event"], { description: "An event files under its own folder branch" });
 const TripDateFields = {
   startDate: Nullable(Type.String({ format: "date" })),
   endDate: Nullable(Type.String({ format: "date", description: "None while the trip is still going" })),
@@ -31,6 +32,7 @@ export const TripList = Open({
       coverCropY: Percent,
       coverCropSize: Percent,
       coverLayout: CoverLayout,
+      kind: TripKind,
       quadPhotoIds: Type.Array(Uuid(), { description: "Up to 4 recent photos, for a quad cover" }),
       processing: Type.Boolean({ description: "A scan or import is running" }),
       ...TripDateFields,
@@ -49,6 +51,7 @@ export const TripDetail = Open({
   coverCropY: Percent,
   coverCropSize: Percent,
   coverLayout: CoverLayout,
+  kind: TripKind,
   speciesCovers: Type.Array(Type.Object({ speciesId: Uuid(), photoId: Uuid() }), {
     description: "The photo picked for a species' card on this trip, while it's still in the trip",
   }),
@@ -71,8 +74,8 @@ export const TripPhotos = Open({
       width: Nullable(Type.Integer()),
       height: Nullable(Type.Integer()),
       captureId: Uuid(),
-      speciesId: Uuid(),
-      scientificName: Type.String(),
+      speciesId: Nullable(Uuid()),
+      scientificName: Nullable(Type.String()),
       commonName: Nullable(Type.String()),
       takenAt: Nullable(DateTime()),
       takenAtZoned: Nullable(Type.Boolean()),

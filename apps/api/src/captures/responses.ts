@@ -35,8 +35,8 @@ export const TrashList = Open({
   items: Type.Array(
     Open({
       captureId: Uuid(),
-      speciesId: Uuid(),
-      speciesName: Type.String(),
+      speciesId: Nullable(Uuid()),
+      speciesName: Nullable(Type.String({ description: "None for a photo outside Wildlife" })),
       deletedAt: DateTime(),
       pendingDeleteRaw: Nullable(Type.Boolean()),
       photoId: Nullable(Uuid()),

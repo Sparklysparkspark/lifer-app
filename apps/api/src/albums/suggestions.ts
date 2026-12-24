@@ -3,6 +3,7 @@
 // exactly like one built by hand.
 import { pool } from "@lifer/core/db.js";
 import { takenAtLocal } from "../captures/takenAtLocal.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 import { log } from "@lifer/core/lib/log.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { libraryStamp } from "../gallery/routes.js";
@@ -113,8 +114,9 @@ const GROUP_LABELS = [
 
 /** Years with enough 4+ star photos, newest first. A cheap pre-filter; the rules make the count. */
 async function bestYears(userId: string): Promise<number[]> {
+  const src = capturesFor(await viewModes(userId));
   const res = await pool.query<{ year: number }>(
-    `SELECT extract(year FROM ${takenAtLocal("c")})::int AS year FROM captures c
+    `SELECT extract(year FROM ${takenAtLocal("c")})::int AS year FROM ${src} c
       WHERE user_id = $1 AND quality_rating >= 4 AND taken_at IS NOT NULL
       GROUP BY 1 HAVING count(*) >= $2 ORDER BY 1 DESC LIMIT 3`,
     [userId, MIN_SUGGESTION_PHOTOS],
@@ -124,8 +126,9 @@ async function bestYears(userId: string): Promise<number[]> {
 
 /** Trips with enough 4+ star photos, most recently photographed first. */
 async function highlightTrips(userId: string): Promise<Array<{ id: string; name: string }>> {
+  const src = capturesFor(await viewModes(userId));
   const res = await pool.query<{ id: string; name: string }>(
-    `SELECT t.id, t.name FROM trips t JOIN captures c ON c.trip_id = t.id
+    `SELECT t.id, t.name FROM trips t JOIN ${src} c ON c.trip_id = t.id
       WHERE t.user_id = $1 AND c.quality_rating >= 4
       GROUP BY t.id HAVING count(*) >= $2
       ORDER BY max(c.taken_at) DESC NULLS LAST, t.created_at DESC LIMIT 2`,
@@ -171,11 +174,12 @@ async function topGroups(userId: string): Promise<string[]> {
 
 /** The countries with the most photos, when there's more than one (one would be the whole library). */
 async function topCountries(userId: string): Promise<Array<{ id: string; name: string }>> {
+  const src = capturesFor(await viewModes(userId));
   const res = await pool.query<{ id: string; name: string }>(
     `WITH RECURSIVE up AS (
        SELECT r.id AS start_id, r.id, COALESCE(r.home_country_id, r.parent_id) AS up_id, r.sovereignty_group, 0 AS depth
          FROM regions r
-        WHERE r.id IN (SELECT DISTINCT region_id FROM captures WHERE user_id = $1 AND region_id IS NOT NULL)
+        WHERE r.id IN (SELECT DISTINCT region_id FROM ${src} rc WHERE user_id = $1 AND region_id IS NOT NULL)
        UNION ALL
        -- A province shown under its continent still belongs to its country.
        SELECT up.start_id, r.id, COALESCE(r.home_country_id, r.parent_id), r.sovereignty_group, up.depth + 1
@@ -186,7 +190,7 @@ async function topCountries(userId: string): Promise<Array<{ id: string; name: s
        SELECT DISTINCT ON (start_id) start_id, id FROM up WHERE sovereignty_group IS NOT NULL ORDER BY start_id, depth
      ),
      counted AS (
-       SELECT country.id, count(*) AS n FROM captures c JOIN country ON country.start_id = c.region_id
+       SELECT country.id, count(*) AS n FROM ${src} c JOIN country ON country.start_id = c.region_id
         WHERE c.user_id = $1 GROUP BY country.id
      )
      SELECT r.id, r.name FROM counted JOIN regions r ON r.id = counted.id

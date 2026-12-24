@@ -21,6 +21,8 @@ import { GALLERY_TIER_SQL } from "../gallery/routes.js";
 import { filesCaptureOf } from "../lib/versionFiles.js";
 import { BEST_PHOTO_ORDER, rawPreviewOf } from "../lib/bestPhotoOrder.js";
 import { sensitiveForKey } from "../companion/privacy.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
+import { refileCaptures } from "../uploads/reorganizeOriginals.js";
 
 // The shared pick order under this file's `cc` alias.
 const BEST_PHOTO_ORDER_CC = BEST_PHOTO_ORDER.replaceAll("c.", "cc.");
@@ -45,6 +47,7 @@ const tripNotFound = notFoundOnInvalidId("Trip not found");
 // Folder paths are checked against the allowed roots in the handlers, not here.
 const FolderPath = Type.String({ minLength: 1 });
 const TripDate = Type.String({ format: "date" });
+const TripKind = Type.Enum(["trip", "event"]);
 
 // The date, region and active columns every trip answer carries (TripSummary in @lifer/shared).
 const DATE_COLUMNS = `t.start_date::text AS start_date, t.end_date::text AS end_date, t.region_id, t.active_override`;
@@ -76,6 +79,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
             name: Type.Optional(Type.String()),
             sourceFolder: FolderPath,
             destinationFolder: Type.Optional(FolderPath),
+            kind: Type.Optional(TripKind),
           },
           { additionalProperties: false },
         ),
@@ -105,8 +109,8 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if ("error" in destination) return reply.code(400).send({ error: destination.error });
 
       const res = await pool.query<{ id: string }>(
-        `INSERT INTO trips (user_id, name, source_folder, destination_folder) VALUES ($1, $2, $3, $4) RETURNING id`,
-        [userId, name, allowedSource, destination.path],
+        `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [userId, name, allowedSource, destination.path, request.body.kind ?? "trip"],
       );
       return reply.code(201).send({ id: res.rows[0].id, destinationFolder: destination.path });
     },
@@ -127,6 +131,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
             endDate: Type.Optional(Nullable(TripDate)),
             regionId: Type.Optional(Nullable(Uuid())),
             folder: Type.Optional(FolderPath),
+            kind: Type.Optional(TripKind),
           },
           { additionalProperties: false },
         ),
@@ -146,9 +151,9 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if ("error" in prepared) return reply.code(400).send({ error: prepared.error });
       try {
         const res = await pool.query<{ id: string }>(
-          `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id)
-           VALUES ($1, $2, $3, $3, $4, $5, $6) RETURNING id`,
-          [userId, name, prepared.path, startDate, endDate ?? null, regionId ?? null],
+          `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date, region_id, kind)
+           VALUES ($1, $2, $3, $3, $4, $5, $6, $7) RETURNING id`,
+          [userId, name, prepared.path, startDate, endDate ?? null, regionId ?? null, request.body.kind ?? "trip"],
         );
         return reply.code(201).send({ id: res.rows[0].id, folder: prepared.path });
       } catch (err) {
@@ -164,9 +169,10 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
     { preValidation: requireScope("trips.read"), schema: { response: replies(TripList) } },
     async (request) => {
       const userId = request.user!.id;
+      const src = capturesFor(await viewModes(userId));
       const res = await pool.query(
         `SELECT
-         t.id, t.name, t.source_folder, t.destination_folder, t.cover_layout, ${DATE_COLUMNS},
+         t.id, t.name, t.source_folder, t.destination_folder, t.cover_layout, t.kind, ${DATE_COLUMNS},
          agg.species_count, agg.capture_count, agg.earliest_taken_at, agg.latest_taken_at,
          -- The user's explicit pick (trips.cover_capture_id) wins when set; otherwise falls
          -- back to the most recent capture with a photo.
@@ -187,17 +193,17 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
        CROSS JOIN LATERAL (
          SELECT count(DISTINCT c.species_id) AS species_count, count(c.id) AS capture_count,
                 min(c.taken_at) AS earliest_taken_at, max(c.taken_at) AS latest_taken_at
-         FROM captures c WHERE c.trip_id = t.id
+         FROM ${src} c WHERE c.trip_id = t.id
        ) agg
        LEFT JOIN LATERAL (
-         SELECT cc.id, cc.current_photo_id FROM captures cc
+         SELECT cc.id, cc.current_photo_id FROM ${src} cc
          WHERE cc.trip_id = t.id AND cc.current_photo_id IS NOT NULL
          ORDER BY (cc.id = t.cover_capture_id) DESC, ${rawPreviewOf("cc")}, ${BEST_PHOTO_ORDER_CC}
          LIMIT 1
        ) cover_c ON true
        LEFT JOIN LATERAL (
          SELECT array_agg(sub.photo_id) AS photo_ids FROM (
-           SELECT cc.current_photo_id AS photo_id FROM captures cc
+           SELECT cc.current_photo_id AS photo_id FROM ${src} cc
            WHERE cc.trip_id = t.id AND cc.current_photo_id IS NOT NULL
            ORDER BY ${BEST_PHOTO_ORDER_CC}
            LIMIT 4
@@ -223,6 +229,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
           coverCropY: r.cover_crop_y == null ? null : Number(r.cover_crop_y),
           coverCropSize: r.cover_crop_size == null ? null : Number(r.cover_crop_size),
           coverLayout: r.cover_layout,
+          kind: r.kind,
           quadPhotoIds: r.quad_photo_ids ?? [],
           // A scan or import is running: the card shows a loading state instead of a cover.
           processing: isTripBusy(r.id),
@@ -242,7 +249,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       const res = await pool.query(
-        `SELECT id, name, description, source_folder, destination_folder, cover_capture_id, cover_crop_x, cover_crop_y, cover_crop_size, cover_layout,
+        `SELECT id, name, description, source_folder, destination_folder, cover_capture_id, cover_crop_x, cover_crop_y, cover_crop_size, cover_layout, kind,
               ${DATE_COLUMNS}
        FROM trips t WHERE id = $1 AND user_id = $2`,
         [request.params.id, userId],
@@ -261,6 +268,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
         coverCropY: trip.cover_crop_y == null ? null : Number(trip.cover_crop_y),
         coverCropSize: trip.cover_crop_size == null ? null : Number(trip.cover_crop_size),
         coverLayout: trip.cover_layout,
+        kind: trip.kind,
         speciesCovers: [...covers].map(([speciesId, photoId]) => ({ speciesId, photoId })),
         ...dateFields(trip),
       };
@@ -269,7 +277,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
 
   // Points a trip at a new source or destination folder (a moved drive or restored backup). No
   // files move and no rows change here: the next scan relinks the destination's copies by
-  // content hash, as when a file moves within the folder.
+  // content hash, as when a file moves within the folder. A new kind re-files other modes' files.
   app.patch(
     "/trips/:id",
     {
@@ -288,6 +296,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
             endDate: Type.Optional(Nullable(TripDate)),
             regionId: Type.Optional(Nullable(Uuid())),
             activeOverride: Type.Optional(Nullable(Type.Boolean())),
+            kind: Type.Optional(TripKind),
           },
           { additionalProperties: false },
         ),
@@ -296,9 +305,9 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const { sourceFolder, destinationFolder, name, description, coverLayout } = request.body;
+      const { sourceFolder, destinationFolder, name, description, coverLayout, kind } = request.body;
       if (Object.keys(request.body).length === 0) return reply.code(400).send({ error: "Nothing to change" });
-      if ((sourceFolder ?? destinationFolder) !== undefined && movingTripId() === request.params.id)
+      if ((sourceFolder ?? destinationFolder ?? kind) !== undefined && movingTripId() === request.params.id)
         return reply.code(409).send({ error: FILES_MOVING });
       let allowedDestination: string | undefined;
       if (destinationFolder !== undefined) {
@@ -319,7 +328,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: "name can't be empty" });
       }
       if (name && name.trim().length > MAX_NAME_LENGTH) return reply.code(400).send({ error: NAME_TOO_LONG });
-      const tripRes = await pool.query(`SELECT id FROM trips WHERE id = $1 AND user_id = $2`, [
+      const tripRes = await pool.query<{ kind: string }>(`SELECT kind FROM trips WHERE id = $1 AND user_id = $2`, [
         request.params.id,
         userId,
       ]);
@@ -338,7 +347,8 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
              start_date = CASE WHEN $8::boolean THEN $9::date ELSE start_date END,
              end_date = CASE WHEN $10::boolean THEN $11::date ELSE end_date END,
              region_id = CASE WHEN $12::boolean THEN $13::uuid ELSE region_id END,
-             active_override = CASE WHEN $14::boolean THEN $15::boolean ELSE active_override END
+             active_override = CASE WHEN $14::boolean THEN $15::boolean ELSE active_override END,
+             kind = COALESCE($16, kind)
            WHERE id = $1`,
           [
             request.params.id,
@@ -356,12 +366,21 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
             request.body.regionId ?? null,
             given("activeOverride"),
             request.body.activeOverride ?? null,
+            kind ?? null,
           ],
         );
       } catch (err) {
         const message = tripFieldError(err);
         if (message) return reply.code(400).send({ error: message });
         throw err;
+      }
+      // Other modes' layouts branch on trips and events, so their files move; setting it back undoes it.
+      if (kind && kind !== tripRes.rows[0].kind) {
+        const moved = await pool.query<{ id: string }>(
+          `SELECT id FROM captures_all WHERE trip_id = $1 AND user_id = $2 AND domain <> 'wildlife' AND deleted_at IS NULL`,
+          [request.params.id, userId],
+        );
+        refileCaptures(userId, { captureIds: moved.rows.map((r) => r.id) });
       }
       return { ok: true };
     },
@@ -407,7 +426,8 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
 
       if (captureId) {
-        const captureRes = await pool.query(`SELECT id FROM captures WHERE id = $1 AND trip_id = $2 AND user_id = $3`, [
+        const src = capturesFor(await viewModes(userId));
+        const captureRes = await pool.query(`SELECT id FROM ${src} c WHERE id = $1 AND trip_id = $2 AND user_id = $3`, [
           captureId,
           request.params.id,
           userId,
@@ -605,8 +625,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Every photo from the trip, in the same shape as /gallery items so the web can reuse its grid.
-  // Stays on `captures` (species columns) until MOD-2, with the trip's counts and covers; move them
-  // together. Trip membership already reads `library_captures`.
+  // Species columns are null for a photo outside Wildlife.
   app.get(
     "/trips/:id/photos",
     {
@@ -631,9 +650,9 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
               (SELECT io.inat_observation_id FROM capture_inaturalist_observations io WHERE io.capture_id = c.id AND io.photo_sent) AS inat_observation_id,
               -- For the species sorts, as the Gallery's.
               s.taxon_class, s.taxon_order, s.family, s.sort_order, ${GALLERY_TIER_SQL} AS tier
-       FROM captures c
+       FROM ${capturesFor(await viewModes(userId))} c
        JOIN photos p ON p.id = c.current_photo_id
-       JOIN species s ON s.id = c.species_id
+       LEFT JOIN species s ON s.id = c.species_id
        -- jpeg-preferred tiebreak (same as Gallery/species detail's own capture query) - a
        -- capture whose only original is a RAW file has no jpeg to win the tiebreak, so this
        -- resolves to 'raw', which the frontend uses to hide "Download original" (Download RAW

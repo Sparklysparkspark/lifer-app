@@ -17,6 +17,7 @@ import { canonicalPath, isWithinResolved } from "@lifer/core/lib/pathContainment
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 import { Flag, IdParams, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { TrashList } from "./responses.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 import { handBackShownVersionsTx, showVersionTx } from "../uploads/versionGrouping.js";
 
 // Sets deleted_at, which hides the capture everywhere via the `captures` view. deleteRaw is
@@ -254,6 +255,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       volume_id: string | null;
       volume_relative_path: string | null;
     }> = [];
+    const albumSrc = capturesFor(await viewModes(userId));
     const purgedIds = await withTransaction(async (client) => {
       // A purge runs for minutes: a photo restored since it was listed stays, files and all.
       const live = await client.query<{ id: string }>(
@@ -309,7 +311,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
         await client.query(
           `UPDATE albums a SET cover_photo_id = (
              SELECT c.current_photo_id FROM album_captures ac
-               JOIN captures c ON c.id = ac.capture_id
+               JOIN ${albumSrc} c ON c.id = ac.capture_id
                WHERE ac.album_id = a.id AND ac.capture_id <> ALL($3::uuid[]) AND c.current_photo_id IS NOT NULL
                ORDER BY c.quality_rating DESC NULLS LAST, c.taken_at DESC NULLS LAST LIMIT 1
            ), cover_crop_x = NULL, cover_crop_y = NULL, cover_crop_size = NULL
@@ -515,9 +517,9 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
     const userId = request.user!.id;
     const res = await pool.query<{
       id: string;
-      species_id: string;
+      species_id: string | null;
       common_name: string | null;
-      scientific_name: string;
+      scientific_name: string | null;
       deleted_at: string;
       pending_delete_raw: boolean;
       photo_id: string | null;
@@ -533,7 +535,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
               EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind = 'raw') AS has_raw_original,
               o.kind AS original_kind
        FROM captures_all c
-       JOIN species s ON s.id = c.species_id
+       LEFT JOIN species s ON s.id = c.species_id
        LEFT JOIN photos p ON p.id = c.current_photo_id
        -- One original per capture, preferring the jpeg (same tiebreak as GALLERY_ITEM_JOINS).
        LEFT JOIN LATERAL (

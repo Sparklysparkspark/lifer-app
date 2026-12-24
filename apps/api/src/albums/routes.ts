@@ -28,6 +28,7 @@ import {
 } from "./responses.js";
 import { albumSuggestions, dismissSuggestion, restoreSuggestion } from "./suggestions.js";
 import { photoSetSpeciesCards } from "../collection/photoSetSpecies.js";
+import { capturesFor, viewModes } from "../lib/modes.js";
 import { resolveQuadSlots } from "../lib/quadCover.js";
 import { applyDefaultCoverCrops } from "./defaultCoverCrops.js";
 import { preferEditedCovers } from "../lib/autoCovers.js";
@@ -75,11 +76,10 @@ export async function albumItemRows<T extends AlbumMember = GalleryRow>(
     const out = new Set(excluded.rows.map((r) => r.capture_id));
     return rows.filter((r) => !out.has(r.capture_id));
   }
-  // Gallery rows, counts and covers stay on `captures` until MOD-2; move them together.
   const res = await pool.query(
     `SELECT ${columns}
      FROM album_captures ac
-     JOIN captures c ON c.id = ac.capture_id
+     JOIN ${capturesFor(await viewModes(userId))} c ON c.id = ac.capture_id
      ${GALLERY_ITEM_FRAME_JOINS}
      WHERE ac.album_id = $1 AND c.user_id = $2
      ORDER BY ac.added_at DESC`,
@@ -156,10 +156,11 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => {
+      const src = capturesFor(await viewModes(request.user!.id));
       const res = await pool.query(
         `SELECT a.id, a.name, a.description, a.cover_layout, a.cover_crop_x, a.cover_crop_y, a.cover_crop_size, a.created_at,
               a.quad_photo_ids, a.quad_crops, a.rules,
-              (SELECT count(*) FROM album_captures ac JOIN captures c ON c.id = ac.capture_id
+              (SELECT count(*) FROM album_captures ac JOIN ${src} c ON c.id = ac.capture_id
                 WHERE ac.album_id = a.id) AS capture_count,
               -- cover_p resolves NULL when cover_photo_id's own capture has been trashed (see
               -- the /albums/:id route's own comment on this trap), falls back to the album's
@@ -174,18 +175,18 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
                 SELECT array_agg(sub.photo_id) FROM (
                   SELECT c.current_photo_id AS photo_id
                   FROM album_captures ac2
-                  JOIN captures c ON c.id = ac2.capture_id
+                  JOIN ${src} c ON c.id = ac2.capture_id
                   WHERE ac2.album_id = a.id AND c.current_photo_id IS NOT NULL
                   ORDER BY ${BEST_PHOTO_ORDER}
                 ) sub
               ) AS quad_candidate_photo_ids
        FROM albums a
        LEFT JOIN LATERAL (
-         SELECT p.id, c.id AS capture_id FROM photos p JOIN captures c ON c.id = p.capture_id WHERE p.id = a.cover_photo_id
+         SELECT p.id, c.id AS capture_id FROM photos p JOIN ${src} c ON c.id = p.capture_id WHERE p.id = a.cover_photo_id
        ) cover_p ON true
        LEFT JOIN LATERAL (
          SELECT c.current_photo_id AS photo_id
-         FROM album_captures ac2 JOIN captures c ON c.id = ac2.capture_id
+         FROM album_captures ac2 JOIN ${src} c ON c.id = ac2.capture_id
          WHERE ac2.album_id = a.id AND c.current_photo_id IS NOT NULL
          ORDER BY ${AUTO_COVER_ORDER} LIMIT 1
        ) fallback ON true
@@ -345,24 +346,25 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
+      const src = capturesFor(await viewModes(userId));
       const albumRes = await pool.query(
         // NULL when the cover's capture is trashed: soft delete doesn't clear cover_photo_id.
         `SELECT a.id, a.name, a.description, a.cover_layout, a.cover_crop_x, a.cover_crop_y, a.cover_crop_size, a.created_at,
                 a.quad_photo_ids, a.quad_crops, a.rules,
-                (SELECT count(*) FROM album_exclusions ae JOIN captures c ON c.id = ae.capture_id
+                (SELECT count(*) FROM album_exclusions ae JOIN ${src} c ON c.id = ae.capture_id
                   WHERE ae.album_id = a.id) AS excluded_count,
                 cover_p.id AS resolved_cover_photo_id, cover_p.capture_id AS cover_capture_id,
                 (
                   SELECT array_agg(sub.photo_id) FROM (
                     SELECT c.current_photo_id AS photo_id
-                    FROM album_captures ac2 JOIN captures c ON c.id = ac2.capture_id
+                    FROM album_captures ac2 JOIN ${src} c ON c.id = ac2.capture_id
                     WHERE ac2.album_id = a.id AND c.current_photo_id IS NOT NULL
                     ORDER BY ${BEST_PHOTO_ORDER}
                   ) sub
                 ) AS quad_candidate_photo_ids
          FROM albums a
          LEFT JOIN LATERAL (
-           SELECT p.id, c.id AS capture_id FROM photos p JOIN captures c ON c.id = p.capture_id WHERE p.id = a.cover_photo_id
+           SELECT p.id, c.id AS capture_id FROM photos p JOIN ${src} c ON c.id = p.capture_id WHERE p.id = a.cover_photo_id
          ) cover_p ON true
          WHERE a.id = $1 AND a.user_id = $2`,
         [request.params.id, userId],
@@ -447,9 +449,10 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       const checked = request.body.rules ? checkedRules(request.body.rules) : null;
       if (checked && "error" in checked) return reply.code(400).send({ error: checked.error });
       const rules = checked?.rules ?? null;
+      const src = capturesFor(await viewModes(userId));
       if (coverPhotoId !== undefined && coverPhotoId !== null) {
         const owned = await pool.query(
-          `SELECT 1 FROM photos p JOIN captures c ON c.id = p.capture_id WHERE p.id = $1 AND c.user_id = $2`,
+          `SELECT 1 FROM photos p JOIN ${src} c ON c.id = p.capture_id WHERE p.id = $1 AND c.user_id = $2`,
           [coverPhotoId, userId],
         );
         if (owned.rowCount === 0) return reply.code(400).send({ error: "coverPhotoId is not one of your photos" });
@@ -471,7 +474,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
            updated_at = now()
          WHERE id = $1 AND user_id = $2
          RETURNING id, name, description, cover_photo_id, cover_layout, created_at, rules,
-                   (SELECT c.id FROM photos p JOIN captures c ON c.id = p.capture_id
+                   (SELECT c.id FROM photos p JOIN ${src} c ON c.id = p.capture_id
                      WHERE p.id = cover_photo_id) AS cover_capture_id`,
         [
           request.params.id,
@@ -553,6 +556,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       if (!owned) return reply.code(404).send({ error: "Album not found" });
       if (owned.rules) return reply.code(409).send({ error: SMART_ALBUM_NO_ADD });
       const { captureIds, addedAt } = request.body;
+      const src = capturesFor(await viewModes(userId));
 
       // Only the user's own captures: the caller supplies capture IDs directly here.
       const inserted = await pool.query(
@@ -570,7 +574,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
         await pool.query(
           `UPDATE albums a SET cover_photo_id = sub.photo_id, cover_auto_photo_id = sub.photo_id
            FROM (
-             SELECT c.current_photo_id AS photo_id FROM captures c
+             SELECT c.current_photo_id AS photo_id FROM ${src} c
              WHERE c.id = ANY($2) AND c.current_photo_id IS NOT NULL
              ORDER BY ${AUTO_COVER_ORDER}
              LIMIT 1
@@ -679,10 +683,11 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       if (!(await assertOwnedAlbum(request.params.id, userId))) {
         return reply.code(404).send({ error: "Album not found" });
       }
+      const src = capturesFor(await viewModes(userId));
       const res = await pool.query<GalleryRow>(
         `SELECT ${GALLERY_ITEM_COLUMNS}
          FROM album_exclusions ae
-         JOIN captures c ON c.id = ae.capture_id
+         JOIN ${src} c ON c.id = ae.capture_id
          ${GALLERY_ITEM_FRAME_JOINS}
          WHERE ae.album_id = $1 AND c.user_id = $2
          ORDER BY ae.excluded_at DESC`,
@@ -787,9 +792,10 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       // A cover whose photo is trashed isn't shown, so it counts as unset.
+      const src = capturesFor(await viewModes(userId));
       const albumRes = await pool.query<{ cover_photo_id: string | null }>(
         `SELECT p.id AS cover_photo_id FROM albums a
-           LEFT JOIN photos p ON p.id = a.cover_photo_id AND EXISTS (SELECT 1 FROM captures c WHERE c.id = p.capture_id)
+           LEFT JOIN photos p ON p.id = a.cover_photo_id AND EXISTS (SELECT 1 FROM ${src} c WHERE c.id = p.capture_id)
           WHERE a.id = $1 AND a.user_id = $2`,
         [request.params.id, userId],
       );

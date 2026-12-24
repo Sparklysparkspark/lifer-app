@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // A photo outside Wildlife (no species) takes part in the shared features: album and trip
-// membership, tags, versions and the library records file. Album counts and covers wait for MOD-2.
+// membership, album counts and covers, tags, versions and the library records file.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -75,7 +75,10 @@ describe.skipIf(!url)("photos outside Wildlife in shared features", () => {
     records = await import("../lib/libraryRecords.js");
 
     await cleanup();
-    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'general-photos@test', 'x')`, [USER]);
+    await db.query(
+      `INSERT INTO users (id, email, password_hash, modes) VALUES ($1, 'general-photos@test', 'x', '{wildlife,general}')`,
+      [USER],
+    );
     await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
       hashToken(TOKEN),
       USER,
@@ -108,7 +111,7 @@ describe.skipIf(!url)("photos outside Wildlife in shared features", () => {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it("joins an album, but its count and cover stay on Wildlife photos like its grid", async () => {
+  it("joins an album, counts in it and can be its cover", async () => {
     const album = (await call("POST", "/api/albums", { name: "Mixed" })).json();
     expect(
       (await call("POST", `/api/albums/${album.id}/captures`, { captureIds: [general.captureId] })).statusCode,
@@ -120,11 +123,13 @@ describe.skipIf(!url)("photos outside Wildlife in shared features", () => {
     expect(member.rowCount).toBe(1);
     const listed = () =>
       call("GET", "/api/albums").then((r) => r.json().albums.find((a: { id: string }) => a.id === album.id));
-    expect(await listed()).toMatchObject({ captureCount: 0, coverPhotoId: null });
+    expect(await listed()).toMatchObject({ captureCount: 1, coverPhotoId: general.photoId });
 
     await call("POST", `/api/albums/${album.id}/captures`, { captureIds: [wild.captureId] });
-    expect(await listed()).toMatchObject({ captureCount: 1, coverPhotoId: wild.photoId });
-    expect((await call("PATCH", `/api/albums/${album.id}`, { coverPhotoId: general.photoId })).statusCode).toBe(400);
+    expect((await call("PATCH", `/api/albums/${album.id}`, { coverPhotoId: wild.photoId })).statusCode).toBe(200);
+    expect(await listed()).toMatchObject({ captureCount: 2, coverPhotoId: wild.photoId });
+    expect((await call("PATCH", `/api/albums/${album.id}`, { coverPhotoId: general.photoId })).statusCode).toBe(200);
+    expect(await listed()).toMatchObject({ captureCount: 2, coverPhotoId: general.photoId });
   });
 
   it("can be tagged", async () => {
