@@ -2,6 +2,7 @@ import { Trans, useTranslation } from "react-i18next";
 import Button from "../../components/Button";
 import EditableTextField from "../../components/EditableTextField";
 import InfoTip from "../../components/InfoTip";
+import { useModes } from "../../hooks/useModes";
 import type { TripDetail, TripFolder, TripSummary } from "./types";
 
 const RELOCATE_INFO_PARAGRAPHS = ["trips.header.relocateInfo", "trips.header.relocateInfoDetail"];
@@ -22,6 +23,7 @@ export default function TripHeaderDetails({
   onSaveDescription: (description: string) => void;
 }) {
   const { t } = useTranslation();
+  const modes = useModes();
   const relocateSource = () => onRelocate("sourceFolder");
   // A started trip saves into its own folder, so one line covers both, and moving its files is in
   // the ⋯ menu. A trip made from a folder can point that folder somewhere else here.
@@ -45,7 +47,10 @@ export default function TripHeaderDetails({
       </div>
       {separateSource && (
         <div className="flex min-w-0 items-center gap-2 text-footnote text-muted">
-          <span className="shrink-0">{t("trips.header.savedTo")}</span>
+          <span className="shrink-0">
+            {/* Other modes' photos land here too, so it isn't only Wildlife's folder then. */}
+            {modes.some((m) => m !== "wildlife") ? t("trips.header.photosSavedTo") : t("trips.header.savedTo")}
+          </span>
           <span className="min-w-0 truncate" title={trip.destinationFolder}>
             {trip.destinationFolder}
           </span>

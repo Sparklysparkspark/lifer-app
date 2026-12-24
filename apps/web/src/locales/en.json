@@ -5066,6 +5066,7 @@
       "relocate": "Change",
       "photoCount": "{count, plural, one {# photo} other {# photos}}",
       "savedTo": "Wildlife saved to:",
+      "photosSavedTo": "Photos saved to:",
       "species": "<n>{count}</n> species",
       "lifers": "{count, plural, one {<n>{count}</n> lifer} other {<n>{count}</n> lifers}}",
       "rare": "<n>{count}</n> rare or rarer",
