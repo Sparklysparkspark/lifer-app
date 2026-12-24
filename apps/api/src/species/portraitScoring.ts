@@ -3,6 +3,7 @@
 // since (packs, catalog updates, vector downloads). Rows already scored are never touched again.
 import { log } from "@lifer/core/lib/log.js";
 import { scorePendingReferencePhotos } from "@lifer/core/species/referencePortrait.js";
+import { installHasMode } from "../lib/modes.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 let running = false;
@@ -24,5 +25,12 @@ async function run(): Promise<void> {
 
 export function startReferencePhotoScoring(): void {
   void run();
-  setInterval(() => void run(), HOUR_MS).unref();
+  // Skipped while Wildlife is off, so turning it off stops the runs without a restart.
+  setInterval(
+    () =>
+      void installHasMode("wildlife")
+        .then((on) => (on ? run() : undefined))
+        .catch((err) => log.warn({ err }, "Reference photo scoring failed")),
+    HOUR_MS,
+  ).unref();
 }

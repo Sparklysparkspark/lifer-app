@@ -12,6 +12,7 @@ import { userAddedInSeaZonesSql, userAddedInTreeSql } from "../regions/checklist
 import { ensureRegionRollup, regionRollupFresh } from "../regions/rollup.js";
 import { COLLECTION_WHERE, UNLOCKED_SPECIES_CTE, collectionVersion } from "./routes.js";
 import { NotModified } from "./responses.js";
+import { installHasMode } from "../lib/modes.js";
 
 const OTHER = "Other";
 const RANKS = ["class", "order", "family", "genus", "species"] as const;
@@ -359,8 +360,9 @@ const WARM_EVERY_MS = 10_000;
 /** Desktop: keeps the local user's default tree built, so Tree of life opens from memory. */
 export function startTreeWarming(userId: () => Promise<string>, log: FastifyBaseLogger): void {
   const tick = () => {
-    userId()
-      .then(warmTree)
+    // Skipped while Wildlife is off, so turning it off stops the warming without a restart.
+    installHasMode("wildlife")
+      .then((on) => (on ? userId().then(warmTree) : null))
       .catch((err) => log.warn({ err }, "Couldn't warm the Tree of life"))
       .finally(() => setTimeout(tick, WARM_EVERY_MS).unref());
   };
