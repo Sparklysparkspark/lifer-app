@@ -154,5 +154,10 @@ describe.skipIf(!url)("photos outside Wildlife in shared features", () => {
     expect(link.json()).toEqual({ groupCaptureId: wild.captureId });
     const group = (await call("GET", `/api/captures/${wild.captureId}/versions`)).json();
     expect(group.versions.map((v: { captureId: string }) => v.captureId)).toContain(general.captureId);
+
+    const split = await call("POST", `/api/captures/${general.captureId}/versions/split`);
+    expect(split.statusCode).toBe(200);
+    const hidden = await db.query(`SELECT hidden_at FROM captures_all WHERE id = $1`, [general.captureId]);
+    expect(hidden.rows[0].hidden_at).toBeNull();
   });
 });

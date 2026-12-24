@@ -87,7 +87,7 @@ export async function unhideCapturesTx(
 ): Promise<number> {
   const res = await client.query<{
     id: string;
-    species_id: string;
+    species_id: string | null;
     current_photo_id: string | null;
     taken_at: string | null;
   }>(
@@ -98,8 +98,11 @@ export async function unhideCapturesTx(
     [captureIds, userId],
   );
   for (const row of res.rows) {
-    await markCollected(client, userId, row.species_id, row.current_photo_id, row.taken_at);
-    species.add(row.species_id);
+    // A photo outside Wildlife has no species to put back on the life list.
+    if (row.species_id) {
+      await markCollected(client, userId, row.species_id, row.current_photo_id, row.taken_at);
+      species.add(row.species_id);
+    }
     const extra = await client.query<{ species_id: string }>(
       `SELECT species_id FROM capture_species WHERE capture_id = $1`,
       [row.id],
