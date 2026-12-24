@@ -700,8 +700,7 @@ Decided 2026-12-24 (owner, with the culling app's session):
     are the culling app's job, sent as tags. The archive keeps typed entry, parsing, entry lists and lookups,
     and ships no OCR model. This replaces OCR in VEH-1 and VEH-2 and drops the PaddleOCR licence check.
 17. **Drivers on the shared keys.** Settled 2026-12-24 with the culling app's session: use `Player|` for a driver, beside `Car|`, `Team|` and `Class|`, so one
-    roster file and one tag contract serve Sports and motorsport. To confirm with the culling app, since the
-    contract has no `Driver` key.
+    roster file and one tag contract serve Sports and motorsport. The contract keeps its eight keys.
 18. **Commons reference gallery.** Changed: demoted from VEH-2 to an optional VEH-3 item, built only if CLIP
     zero-shot plus the user's own photos leave standalone users clearly short. Fast make and model ID is the
     culling app's.
