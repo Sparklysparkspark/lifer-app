@@ -27,6 +27,9 @@ export const captureFields = {
   scientificName: Nullable(Type.String({ minLength: 1, maxLength: 500 })),
   /** The photo's mode (migration 240). Left out by a sender before protocol 3: wildlife. */
   domain: Type.Optional(Type.Enum([...MODES])),
+  /** Outside Wildlife: the species it had there, so a move back restores it (migration 244).
+   *  Left out by an older sender: the receiver keeps its own. */
+  wildlifeSpecies: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 500 }))),
   fingerprint: Type.String({ minLength: 1, maxLength: 500 }),
   takenAt: At,
   lat: Num,
@@ -116,6 +119,7 @@ export const isoStamp = (column: string) => `to_char(${column} AT TIME ZONE 'UTC
  *  RAW state follows the file on show, as the Gallery's RAW filters do: a RAW's capture showing its
  *  edit is "with", not "only". */
 export const CAPTURE_COLUMNS = `c.deleted_at, c.hidden_at, s.scientific_name, c.domain,
+  (SELECT ws.scientific_name FROM species ws WHERE ws.id = c.wildlife_species_id) AS wildlife_species,
   c.fingerprint, c.taken_at, c.lat, c.lon, c.camera_model, c.lens, c.focal_length_mm, c.aperture, c.shutter, c.iso,
   c.quality_rating, c.tags, c.location_label, c.location_source, c.location_accuracy_m, c.region_id, c.cull_verdict, c.cull_label, c.trip_id,
   c.life_stage, c.sex, c.plumage, c.morph, c.smart_tags_accepted, c.smart_tags_rejected,
@@ -136,6 +140,7 @@ export function captureFromRow(r: QueryResultRow): CaptureChange {
     hiddenAt: iso(r.hidden_at),
     scientificName: r.scientific_name,
     domain: r.domain,
+    wildlifeSpecies: r.wildlife_species ?? null,
     fingerprint: r.fingerprint,
     takenAt: iso(r.taken_at),
     lat: num(r.lat),

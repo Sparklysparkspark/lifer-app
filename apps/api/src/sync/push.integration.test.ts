@@ -401,4 +401,35 @@ describe.skipIf(!url)("push", () => {
     expect((await applyPushedCaptures(db, USER, [old])).outcomes).toEqual([{ id: general, status: "unknown-species" }]);
     expect(await row()).toEqual({ domain: "general", species_id: null, quality_rating: 4 });
   });
+
+  it("keeps the kept species when a sender leaves it out, and a deletion with no base never trashes a General photo", async () => {
+    const general = "eeeeeeee-0000-4000-8000-000000000828";
+    await db.query(
+      `INSERT INTO captures_all (id, user_id, domain, wildlife_species_id, fingerprint) VALUES ($1, $2, 'general', $3, 'push-kept')`,
+      [general, USER, SPECIES],
+    );
+    const kept = async () =>
+      (await db.query(`SELECT wildlife_species_id, deleted_at FROM captures_all WHERE id = $1`, [general])).rows[0];
+    const push = (over: Partial<PushedCapture>) =>
+      applyPushedCaptures(db, USER, [
+        item({ id: general, fingerprint: "push-kept", scientificName: null, domain: "general", ...over }),
+      ]);
+    // A sender from before the field: the kept species stays.
+    expect((await push({ baseUpdatedAt: await stamp(db, general) })).outcomes[0].status).toBe("updated");
+    expect(await kept()).toEqual({ wildlife_species_id: SPECIES, deleted_at: null });
+    // A species this catalog lacks leaves it too; a sent one replaces it, and null clears it.
+    await push({ baseUpdatedAt: await stamp(db, general), wildlifeSpecies: "Zzpush nowhere" });
+    expect((await kept()).wildlife_species_id).toBe(SPECIES);
+    await push({ baseUpdatedAt: await stamp(db, general), wildlifeSpecies: "Zzpush alter" });
+    expect((await kept()).wildlife_species_id).toBe(SPECIES_B);
+    await push({ baseUpdatedAt: await stamp(db, general), wildlifeSpecies: null });
+    expect((await kept()).wildlife_species_id).toBeNull();
+
+    // An older desktop never saw this photo, so a deletion it sends without a base can't be of it.
+    expect(await applyPushedCaptureDeletions(db, USER, [{ id: general, baseUpdatedAt: null }])).toBe(0);
+    expect((await kept()).deleted_at).toBeNull();
+    expect(
+      await applyPushedCaptureDeletions(db, USER, [{ id: general, baseUpdatedAt: await stamp(db, general) }]),
+    ).toBe(1);
+  });
 });

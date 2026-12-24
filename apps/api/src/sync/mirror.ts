@@ -102,7 +102,9 @@ async function saveDerivative(
 }
 
 const liveNames = (items: CaptureChange[]) => [
-  ...new Set(items.flatMap((i) => (!i.deletedAt && i.scientificName ? [i.scientificName] : []))),
+  ...new Set(
+    items.flatMap((i) => (i.deletedAt ? [] : [i.scientificName, i.wildlifeSpecies].filter((n): n is string => !!n))),
+  ),
 ];
 
 /** The species id to store: null for a photo outside Wildlife (a server before protocol 3 sends
@@ -178,7 +180,8 @@ export async function applyChanges(
   );
   const species = await speciesIdByName(db, liveNames(items));
   // $1-$5: id, user, species, fingerprint, region; then CAPTURE_META's fields; then the server's
-  // updated_at, the trip id, whether the server sent one, and the domain.
+  // updated_at, the trip id, whether the server sent one, the domain, whether the server sent a
+  // kept species this catalog can write, and its id.
   const metaColumns = CAPTURE_META.map(([column]) => column);
   const at = metaColumns.length + 6;
   const values = metaColumns.map((_, i) => `$${i + 6}`).join(", ");
@@ -204,9 +207,12 @@ export async function applyChanges(
       : null;
     const written = await db.query(
       `INSERT INTO captures_all (id, user_id, species_id, fingerprint, region_id, ${metaColumns.join(", ")},
-         remote_updated_at, origin, pushed_at, trip_id, domain)
-       VALUES ($1, $2, $3, $4, $5, ${values}, $${at}, 'mirror', now(), (SELECT id FROM trips WHERE id = $${at + 1}::uuid), $${at + 3})
+         remote_updated_at, origin, pushed_at, trip_id, domain, wildlife_species_id)
+       VALUES ($1, $2, $3, $4, $5, ${values}, $${at}, 'mirror', now(), (SELECT id FROM trips WHERE id = $${at + 1}::uuid), $${at + 3},
+         CASE WHEN $${at + 3} <> 'wildlife' THEN $${at + 5}::uuid END)
        ON CONFLICT (id) DO UPDATE SET domain = EXCLUDED.domain, species_id = EXCLUDED.species_id, region_id = EXCLUDED.region_id,
+         wildlife_species_id = CASE WHEN EXCLUDED.domain = 'wildlife' OR $${at + 4}::boolean
+           THEN EXCLUDED.wildlife_species_id ELSE captures_all.wildlife_species_id END,
          ${metaColumns.map((c) => `${c} = EXCLUDED.${c}`).join(", ")},
          trip_id = CASE WHEN $${at + 2}::boolean THEN EXCLUDED.trip_id ELSE captures_all.trip_id END,
          -- Live on the server, so back from the trash here too.
@@ -225,6 +231,9 @@ export async function applyChanges(
         item.tripId ?? null,
         item.tripId !== undefined,
         item.domain ?? "wildlife",
+        // Left out, or a species this catalog lacks: the kept one here stays.
+        item.wildlifeSpecies === null || (!!item.wildlifeSpecies && species.has(item.wildlifeSpecies)),
+        item.wildlifeSpecies ? (species.get(item.wildlifeSpecies) ?? null) : null,
       ],
     );
     if (written.rowCount === 0) {

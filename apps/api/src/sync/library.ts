@@ -68,6 +68,11 @@ export const TRIP_FIELDS: Field[] = [
   field("end_date", "endDate", "date", { read: "::text" }),
   field("region_id", "regionId", "uuid", { write: "(SELECT id FROM regions WHERE id = {}::uuid)" }),
   field("active_override", "activeOverride", "boolean"),
+  // An older sender lacks these: the receiver's own stay, else the defaults.
+  field("kind", "kind", "text", { write: "COALESCE({}::text, (SELECT kind FROM trips WHERE id = $2::uuid), 'trip')" }),
+  field("external_folder", "externalFolder", "boolean", {
+    write: "COALESCE({}::boolean, (SELECT external_folder FROM trips WHERE id = $2::uuid), false)",
+  }),
 ];
 
 export const SPOT_FIELDS: Field[] = [
@@ -114,6 +119,9 @@ const tripProps = {
   endDate: Nullable(Type.String({ format: "date" })),
   regionId: Nullable(Uuid()),
   activeOverride: Nullable(Type.Boolean()),
+  kind: Type.Optional(Type.Union([Type.Literal("trip"), Type.Literal("event")])),
+  /** A folder the user already kept, matched as a trip: never written into. */
+  externalFolder: Type.Optional(Type.Boolean()),
 };
 
 export const AlbumChangeSchema = Type.Object({ ...albumProps, updatedAt: Stamp });

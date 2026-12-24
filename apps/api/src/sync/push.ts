@@ -148,7 +148,7 @@ const toPushed = ({ localId: _l, origin: _o, files: _f, updatedAt: _u, ...item }
 async function uploadCapture(
   server: LinkedServer,
   c: LocalCapture,
-  speciesId: string,
+  speciesId: string | null,
   signal: AbortSignal,
 ): Promise<string | null> {
   const paths: Partial<Record<"jpeg" | "raw" | "video" | "audio", string>> = {};
@@ -166,7 +166,7 @@ async function uploadCapture(
   const ok = await sendCaptureToServer(
     server.baseUrl,
     authHeaders,
-    { speciesId, photoPath: main, rawPath: paths.jpeg ? (paths.raw ?? null) : null },
+    { speciesId, domain: c.domain, photoPath: main, rawPath: paths.jpeg ? (paths.raw ?? null) : null },
     {
       signal,
       chunkState: { size: TUS_INITIAL_CHUNK_SIZE },
@@ -325,9 +325,9 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
         await settle(userId, o, c, totals);
         continue;
       }
-      // shortcut: a photo without a species can't be uploaded yet, so it stays due; MOD-2's import uploads it.
-      if (!c.scientificName) continue;
-      const serverId = await uploadCapture(server, c, speciesIds[c.scientificName]!, ctx.signal).catch((err) => {
+      // Only a photo outside Wildlife has no species; it goes to a protocol 3 server only (unpushedCaptures).
+      const speciesId = c.scientificName ? speciesIds[c.scientificName]! : null;
+      const serverId = await uploadCapture(server, c, speciesId, ctx.signal).catch((err) => {
         log.warn({ err, captureId: c.localId }, "[sync] push: upload failed");
         return null;
       });

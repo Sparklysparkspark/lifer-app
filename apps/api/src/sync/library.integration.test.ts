@@ -200,4 +200,34 @@ describe.skipIf(!url)("library sync", () => {
     const [gone] = await applyPushedRows(db, USER, "albums", [album({ id: ALBUM_2, baseUpdatedAt: u })]);
     expect(gone).toMatchObject({ status: "conflict", current: null });
   });
+
+  it("carries a trip's kind and matched folder; a sender that leaves them out keeps the receiver's", async () => {
+    const id = "eeeeeeee-0000-4000-8000-000000000a32";
+    const [made] = await applyPushedRows(db, USER, "trips", [
+      trip({ id, name: "Ava's wedding", kind: "event", externalFolder: true }),
+    ]);
+    expect(made.status).toBe("updated");
+    const row = async () =>
+      (await db.query(`SELECT name, kind, external_folder FROM trips WHERE id = $1`, [id])).rows[0];
+    expect(await row()).toEqual({ name: "Ava's wedding", kind: "event", external_folder: true });
+    const feed = await listLibraryChanges(db, USER, "trips", FIRST_LIBRARY_CURSOR, 50);
+    expect(feed.items.find((t) => (t as { id: string }).id === id)).toMatchObject({
+      kind: "event",
+      externalFolder: true,
+    });
+
+    // An older sender's rename.
+    const base = made.status === "updated" ? made.updatedAt : "";
+    const { kind: _k, externalFolder: _e, ...older } = trip({ id, name: "Wedding", baseUpdatedAt: base });
+    expect((await applyPushedRows(db, USER, "trips", [older]))[0].status).toBe("updated");
+    expect(await row()).toEqual({ name: "Wedding", kind: "event", external_folder: true });
+    // A new trip from an older sender is a trip.
+    const plain = "eeeeeeee-0000-4000-8000-000000000a33";
+    const { kind: _k2, externalFolder: _e2, ...fresh } = trip({ id: plain });
+    await applyPushedRows(db, USER, "trips", [fresh]);
+    expect((await db.query(`SELECT kind, external_folder FROM trips WHERE id = $1`, [plain])).rows[0]).toEqual({
+      kind: "trip",
+      external_folder: false,
+    });
+  });
 });

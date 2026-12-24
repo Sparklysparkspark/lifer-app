@@ -5,13 +5,14 @@ import { PHOTO_FORMATS, photoFormatFor } from "@lifer/core/uploads/formats.js";
 import { tusUploadFile, type TusClientOptions } from "../lib/tusClient.js";
 import type { Agent } from "undici";
 import { viaDispatcher } from "../lib/outboundGuard.js";
+import type { Mode } from "@lifer/shared";
 
 /** Sends one capture to a remote Lifer server: each file as a resumable upload in chunks (so a
  *  proxy's body limit never matters), then an import naming them. True when the server took it. */
 export async function sendCaptureToServer(
   baseUrl: string,
   authHeaders: Record<string, string>,
-  capture: { speciesId: string; photoPath: string; rawPath: string | null },
+  capture: { speciesId: string | null; domain?: Mode; photoPath: string; rawPath: string | null },
   opts: {
     signal?: AbortSignal;
     chunkState?: { size: number };
@@ -41,7 +42,9 @@ export async function sendCaptureToServer(
     );
   };
   const form = new FormData();
-  form.set("speciesId", capture.speciesId);
+  if (capture.speciesId) form.set("speciesId", capture.speciesId);
+  // Only outside Wildlife, so a server from before modes never sees a field it doesn't know.
+  if (capture.domain && capture.domain !== "wildlife") form.set("domain", capture.domain);
   form.set("mode", "store");
   // A capture the server already has (a run cut off before it was marked migrated) comes back
   // as that photo instead of a second copy.

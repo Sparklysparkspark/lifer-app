@@ -216,4 +216,29 @@ describe.skipIf(!url)("migrating to a server over resumable uploads", () => {
     const captures = await db.query(`SELECT 1 FROM captures WHERE user_id = $1 AND fingerprint = $2`, [USER, hash]);
     expect(captures.rowCount).toBe(1);
   }, 60_000);
+
+  it("uploads a General photo with its mode and no species", async () => {
+    await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [USER]);
+    (await import("../lib/modes.js")).forgetModes();
+    const photo = await sharp({ create: { width: 120, height: 90, channels: 3, background: { r: 30, g: 140, b: 60 } } })
+      .jpeg()
+      .toBuffer();
+    const photoPath = path.join(dataDir, "IMG_5003.jpg");
+    writeFileSync(photoPath, photo);
+    const { sendCaptureToServer } = await import("./uploadToServer.js");
+    const auth = { Cookie: `${cookieName}=${SESSION}`, "x-lifer-client": "1" };
+    let captureId = "";
+    const ok = await sendCaptureToServer(
+      baseUrl,
+      auth,
+      { speciesId: null, domain: "general", photoPath, rawPath: null },
+      {
+        tus: { retryDelaysMs: [0, 0, 0] },
+        onImported: (b) => (captureId = (b as { captureId: string }).captureId),
+      },
+    );
+    expect(ok).toBe(true);
+    const row = await db.query(`SELECT domain, species_id FROM captures_all WHERE id = $1`, [captureId]);
+    expect(row.rows[0]).toEqual({ domain: "general", species_id: null });
+  }, 60_000);
 });

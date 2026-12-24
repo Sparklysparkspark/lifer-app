@@ -16,6 +16,7 @@ const SPECIES = "eeeeeeee-0000-4000-8000-00000000086a";
 const CAPTURE = "eeeeeeee-0000-4000-8000-000000000861";
 const SERVER_SPECIES = "eeeeeeee-0000-4000-8000-00000000086b";
 const GENERAL = "eeeeeeee-0000-4000-8000-000000000862";
+const GENERAL_ON_SERVER = "eeeeeeee-0000-4000-8000-000000000863";
 
 describe.skipIf(!url)("push job", () => {
   let db: pg.Pool;
@@ -23,13 +24,15 @@ describe.skipIf(!url)("push job", () => {
   const dir = process.env.APP_DATA_DIR!;
   const pushed: string[] = [];
   const markBatches: number[] = [];
+  /** The import forms the stand-in took, as raw multipart text. */
+  const imports: string[] = [];
   let userId = "";
   let syncProtocol: number | undefined;
 
   beforeAll(async () => {
     db = new pg.Pool({ connectionString: url });
     mkdirSync(dir, { recursive: true });
-    // Answers as the linked server, says it lacks every capture, and refuses every upload.
+    // Answers as the linked server, says it lacks every capture, and takes uploads in one piece.
     server = createServer((req, res) => {
       let body = "";
       req.on("data", (chunk) => (body += chunk));
@@ -52,6 +55,18 @@ describe.skipIf(!url)("push job", () => {
               deleted: 0,
             }),
           );
+        }
+        if (req.method === "POST" && req.url === "/api/uploads/tus") {
+          res.writeHead(201, { location: "/api/uploads/tus/one" });
+          return res.end();
+        }
+        if (req.method === "PATCH" && req.url === "/api/uploads/tus/one") {
+          res.writeHead(204, { "upload-offset": String(Buffer.byteLength(body)) });
+          return res.end();
+        }
+        if (req.method === "POST" && req.url === "/api/uploads") {
+          imports.push(body);
+          return res.end(JSON.stringify({ captureId: GENERAL_ON_SERVER }));
         }
         res.statusCode = 500;
         res.end("{}");
@@ -78,6 +93,13 @@ describe.skipIf(!url)("push job", () => {
       `INSERT INTO captures_all (id, user_id, domain, fingerprint) VALUES ($1, $2, 'general', 'push-run-general') ON CONFLICT (id) DO NOTHING`,
       [GENERAL, userId],
     );
+    const generalFile = path.join(dir, "general.jpg");
+    writeFileSync(generalFile, "not really a jpeg");
+    await db.query(
+      `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size)
+       VALUES ($1, 'jpeg', 'path', $2, true, 'push-run-general', 17)`,
+      [GENERAL, generalFile],
+    );
     // More marks than the server takes in one request.
     await db.query(
       `INSERT INTO species (scientific_name, common_name, taxon_class, gbif_key)
@@ -93,6 +115,7 @@ describe.skipIf(!url)("push job", () => {
   afterAll(async () => {
     server?.close();
     if (db) {
+      await db.query(`DELETE FROM originals WHERE capture_id = $1`, [GENERAL]);
       await db.query(`DELETE FROM captures_all WHERE id = ANY($1)`, [[CAPTURE, GENERAL]]);
       await db.query(`DELETE FROM sync_tombstones WHERE ref = $1`, [CAPTURE]);
       await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
@@ -145,7 +168,14 @@ describe.skipIf(!url)("push job", () => {
     expect(startPush()).toBe(true);
     await vi.waitFor(() => expect(pushJob.status.running).toBe(false), { timeout: 20_000, interval: 50 });
     expect(pushed).toContain(GENERAL);
-    // The stand-in asks for its file, which waits for an upload of photos without a species.
+    // The wildlife photo with no file still fails; the General one uploads as General, with no species.
     expect(pushJob.status.error).toMatch(/^1 photo couldn't/);
+    expect(imports).toHaveLength(1);
+    expect(imports[0]).toMatch(/name="domain"\r\n\r\ngeneral\r\n/);
+    expect(imports[0]).not.toContain('name="speciesId"');
+    const row = (await db.query(`SELECT remote_id FROM captures_all WHERE id = $1`, [GENERAL])).rows[0];
+    expect(row).toEqual({ remote_id: GENERAL_ON_SERVER });
+    // Its metadata follows under the server's id.
+    expect(pushed).toContain(GENERAL_ON_SERVER);
   });
 });

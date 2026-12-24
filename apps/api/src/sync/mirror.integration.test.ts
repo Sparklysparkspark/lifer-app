@@ -438,4 +438,50 @@ describe.skipIf(!url)("mirror", () => {
     expect(old.purged.map((p) => p.id)).toEqual([gone.captureId]);
     expect(old.last).toEqual((await listChanges(db, SERVER_USER, start, 100, 3)).last);
   });
+
+  it("carries the kept species: a move out of Wildlife on the server, then back on the desktop, restores it", async () => {
+    const { applyPushedCaptures } = await import("./pushServer.js");
+    const { capturesById } = await import("./changes.js");
+    const start = (await listChanges(db, SERVER_USER, FIRST_CURSOR, 500)).last!;
+    const { captureId } = await serverCapture(SPECIES, "mirror-kept");
+    // As moveMode does it.
+    await db.query(
+      `UPDATE captures_all SET domain = 'general', species_id = NULL, wildlife_species_id = species_id WHERE id = $1`,
+      [captureId],
+    );
+    const page = await listChanges(db, SERVER_USER, start, 100, 3);
+    expect(page.items.map((i) => [i.domain, i.scientificName, i.wildlifeSpecies])).toEqual([
+      ["general", null, "Zzmirror testus"],
+    ]);
+    await apply(asDesktop(page.items), "thumb");
+    const desktopId = local(captureId);
+    const kept = `SELECT domain, species_id, wildlife_species_id FROM captures_all WHERE id = $1`;
+    expect((await db.query(kept, [desktopId])).rows[0]).toEqual({
+      domain: "general",
+      species_id: null,
+      wildlife_species_id: SPECIES,
+    });
+    // A server that doesn't send the field leaves the kept species here as it is.
+    const { wildlifeSpecies: _w, ...older } = asDesktop(page.items)[0];
+    await apply([older], "thumb");
+    expect((await db.query(kept, [desktopId])).rows[0].wildlife_species_id).toBe(SPECIES);
+
+    await db.query(
+      `UPDATE captures_all SET domain = 'wildlife', species_id = wildlife_species_id, wildlife_species_id = NULL WHERE id = $1`,
+      [desktopId],
+    );
+    const { photo: _p, updatedAt: _u, ...pushed } = (await capturesById(db, DESKTOP_USER, [desktopId])).get(desktopId)!;
+    const base = (
+      await db.query(`SELECT ${isoStamp("remote_updated_at")} AS b FROM captures_all WHERE id = $1`, [desktopId])
+    ).rows[0].b;
+    const { outcomes } = await applyPushedCaptures(db, SERVER_USER, [
+      { ...pushed, id: captureId, baseUpdatedAt: base },
+    ]);
+    expect(outcomes).toMatchObject([{ id: captureId, status: "updated" }]);
+    expect((await db.query(kept, [captureId])).rows[0]).toEqual({
+      domain: "wildlife",
+      species_id: SPECIES,
+      wildlife_species_id: null,
+    });
+  });
 });

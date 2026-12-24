@@ -86,7 +86,9 @@ export async function applyPushedCaptures(
   userId: string,
   items: PushedCapture[],
 ): Promise<{ outcomes: PushOutcome[]; speciesIds: Record<string, string | null> }> {
-  const names = [...new Set(items.flatMap((i) => (i.scientificName ? [i.scientificName] : [])))];
+  const names = [
+    ...new Set(items.flatMap((i) => [i.scientificName, i.wildlifeSpecies].filter((n): n is string => !!n))),
+  ];
   const species = await speciesByName(db, names);
   const ids = items.map((i) => i.id);
   const found = await db.query<{ id: string; fingerprint: string; live: boolean; domain: string }>(
@@ -132,6 +134,8 @@ export async function applyPushedCaptures(
   const hasTrip = `$${CAPTURE_META.length + 7}`;
   const tripParam = `$${CAPTURE_META.length + 8}`;
   const domainParam = `$${CAPTURE_META.length + 9}`;
+  const hasKept = `$${CAPTURE_META.length + 10}`;
+  const keptParam = `$${CAPTURE_META.length + 11}`;
   for (const item of items) {
     const speciesId = item.scientificName ? species.get(item.scientificName) : undefined;
     const domain = item.domain ?? "wildlife";
@@ -153,10 +157,14 @@ export async function applyPushedCaptures(
       conflict(item, serverId);
       continue;
     }
-    // A species this catalog lacks leaves the server's species as it is.
+    // A species this catalog lacks leaves the server's species as it is; so does a kept one left out.
+    const keptId = item.wildlifeSpecies ? species.get(item.wildlifeSpecies) : null;
     const res = await db.query<{ updated_at: string }>(
       `UPDATE captures_all SET domain = ${domainParam},
-         species_id = CASE WHEN ${domainParam} = 'wildlife' THEN COALESCE($3, species_id) END, region_id = $4, ${sets}, deleted_at = ${deletedParam},
+         species_id = CASE WHEN ${domainParam} = 'wildlife' THEN COALESCE($3, species_id) END,
+         wildlife_species_id = CASE WHEN ${domainParam} = 'wildlife' THEN NULL
+           WHEN ${hasKept}::boolean THEN ${keptParam}::uuid ELSE wildlife_species_id END,
+         region_id = $4, ${sets}, deleted_at = ${deletedParam},
          trip_id = CASE WHEN ${hasTrip}::boolean THEN (SELECT id FROM trips WHERE id = ${tripParam}::uuid AND user_id = $2) ELSE trip_id END
        WHERE id = $1 AND user_id = $2
          AND CASE WHEN $5::timestamptz IS NULL THEN deleted_at IS NULL OR ${deletedParam}::timestamptz IS NOT NULL
@@ -173,6 +181,8 @@ export async function applyPushedCaptures(
         item.tripId !== undefined,
         item.tripId ?? null,
         domain,
+        keptId !== undefined && item.wildlifeSpecies !== undefined,
+        keptId ?? null,
       ],
     );
     const updatedAt = res.rows[0]?.updated_at;
@@ -189,7 +199,8 @@ export async function applyPushedCaptures(
   return { outcomes, speciesIds: Object.fromEntries(names.map((n) => [n, species.get(n) ?? null])) };
 }
 
-/** Trashes captures the desktop deleted, unless they changed here since the desktop's copy. */
+/** Trashes captures the desktop deleted, unless they changed here since the desktop's copy. One
+ *  sent with no base trashes only a wildlife photo: an older desktop never saw the others. */
 export async function applyPushedCaptureDeletions(
   db: Db,
   userId: string,
@@ -199,7 +210,8 @@ export async function applyPushedCaptureDeletions(
   const res = await db.query<{ id: string }>(
     `UPDATE captures_all c SET deleted_at = now()
      FROM unnest($2::uuid[], $3::timestamptz[]) AS d(id, base)
-     WHERE c.user_id = $1 AND c.id = d.id AND c.deleted_at IS NULL AND (d.base IS NULL OR c.updated_at <= d.base)
+     WHERE c.user_id = $1 AND c.id = d.id AND c.deleted_at IS NULL
+       AND CASE WHEN d.base IS NULL THEN c.domain = 'wildlife' ELSE c.updated_at <= d.base END
      RETURNING c.id`,
     [userId, deleted.map((d) => d.id), deleted.map((d) => d.baseUpdatedAt)],
   );
