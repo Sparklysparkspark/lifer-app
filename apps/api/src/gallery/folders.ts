@@ -105,10 +105,11 @@ async function folderTree(userId: string, modes: Mode[]): Promise<FolderNode[]> 
   const stamp = await libraryStamp(userId);
   const hit = treeCache.get(key);
   if (hit && hit.stamp === stamp && Date.now() - hit.at < TREE_TTL_MS) return hit.nodes;
+  // Every photo the grid lists with no filters (it needs a current photo); filters don't apply here.
   const res = await pool.query<{ mode: Mode; files: string[] }>(
     `SELECT c.domain AS mode, array_agg(DISTINCT ${FILE_KEY}) AS files
        FROM ${capturesFor(modes)} c JOIN originals o ON o.capture_id = c.id AND o.ref_type = 'path'
-      WHERE c.user_id = $1
+      WHERE c.user_id = $1 AND c.current_photo_id IS NOT NULL
       GROUP BY c.id, c.domain`,
     [userId],
   );
@@ -120,6 +121,25 @@ async function folderTree(userId: string, modes: Mode[]): Promise<FolderNode[]> 
 
 const settle = <T>(p: Promise<T>, fallback: T): Promise<T> =>
   Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(r, PROBE_MS, fallback).unref())]);
+
+// One check per root at a time: a stat on a hung share holds a thread until it returns.
+const rootChecks = new Map<string, Promise<boolean>>();
+
+/** Whether a root folder answers as a folder within PROBE_MS. */
+export function rootConnected(root: string): Promise<boolean> {
+  let check = rootChecks.get(root);
+  if (!check) {
+    check = fs
+      .stat(root)
+      .then(
+        (s) => s.isDirectory(),
+        () => false,
+      )
+      .finally(() => rootChecks.delete(root));
+    rootChecks.set(root, check);
+  }
+  return settle(check, false);
+}
 
 /** Each drive's name and whether it's connected now, without waiting long on one that hangs. */
 async function driveStates(ids: string[]): Promise<Map<string, { label: string; connected: boolean }>> {
@@ -141,12 +161,7 @@ async function driveStates(ids: string[]): Promise<Map<string, { label: string; 
       const connected =
         r.kind === "drive"
           ? mounted.some((v) => v.platformVolumeId === r.platform_volume_id)
-          : r.removed_at === null &&
-            !!r.root_path &&
-            (await settle(
-              fs.stat(r.root_path).then((s) => s.isDirectory()),
-              false,
-            ));
+          : r.removed_at === null && !!r.root_path && (await rootConnected(r.root_path));
       return [r.id, { label: r.label, connected }] as const;
     }),
   );

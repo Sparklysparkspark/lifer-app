@@ -223,6 +223,18 @@ describe.skipIf(!url)("Gallery with more than one mode", () => {
     expect((await get("/gallery?startAt=2013-13")).status).toBe(400);
   });
 
+  it("puts a photo in the month of the camera's clock, in the months and the jump alike", async () => {
+    // 31 March 20:00 at UTC-5 is 1 April in UTC.
+    await capture("late", "general", "2026-04-01T01:00:00Z", { ref: "/lib/Other/late.jpg" }, null);
+    await db.query(`UPDATE captures_all SET taken_at_offset_minutes = -300 WHERE id = $1`, [ids.late]);
+    try {
+      expect((await get("/gallery/months")).body.months[0]).toEqual({ month: "2026-03", count: 1 });
+      expect((await listed("/gallery?startAt=2026-03"))[0]).toBe(ids.late);
+    } finally {
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [ids.late]);
+    }
+  });
+
   it("lists real folders with counts per mode, a drive's while it's unplugged", async () => {
     type Folder = {
       key: string;
@@ -249,6 +261,18 @@ describe.skipIf(!url)("Gallery with more than one mode", () => {
     );
     expect(await listed(`/gallery?folder=${encodeURIComponent(`${DRIVE}:`)}`)).toEqual([ids.jan]);
     expect(await listed(`/gallery?folder=${encodeURIComponent("/lib/Sha")}`)).toEqual([]);
+
+    // A photo the grid doesn't list (no current photo) isn't counted.
+    await capture("bare", "general", null, { ref: "/lib/Bare/bare.jpg" }, null);
+    await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE id = $1`, [ids.bare]);
+    await setModes("{wildlife,general}");
+    try {
+      const after = (await get("/gallery/folders")).body.folders as Folder[];
+      expect(after.find((f) => f.key === "/lib/Bare")).toBeUndefined();
+      expect(after.find((f) => f.key === "/lib")?.counts).toEqual({ wildlife: 2, general: 3 });
+    } finally {
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [ids.bare]);
+    }
 
     await setModes("{wildlife}");
     const wild = (await get("/gallery/folders")).body.folders as Folder[];

@@ -1209,11 +1209,11 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       const source = allVersions ? allVersionsSource(filters.modes) : galleryCapturesSource(filters);
       const localTier = galleryLocalTierColumn(filters, param) + (allVersions ? VERSION_COLUMNS : "");
       // A month jump is a keyset start: everything before the next month, then the undated, as the
-      // newest sort pages them. Months are taken_at's, as GET /gallery/months counts them.
+      // newest sort pages them. Months are the camera's clock's, as GET /gallery/months counts them.
       const after = cursor
         ? galleryAfterCursorSql(sortKeys, cursor, param)
         : startAt
-          ? `AND (c.taken_at < ${param(nextMonthStart(startAt))}::timestamptz OR c.taken_at IS NULL)`
+          ? `AND (${takenAtLocal("c")} < ${param(nextMonthStart(startAt))}::timestamptz OR c.taken_at IS NULL)`
           : "";
       // Counted on the first page only.
       const countQuery = !cursor
@@ -1357,7 +1357,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Photos per month under the Gallery's filters, newest first, for the timeline scrubber; undated
-  // photos are the null month, last. Months are taken_at's, as the list's startAt reads them.
+  // photos are the null month, last. Months are the camera's clock's, as the list's startAt reads them.
   app.get(
     "/gallery/months",
     {
@@ -1389,7 +1389,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       };
       const where = galleryFilterSql(filters, param);
       const res = await pool.query<{ month: string | null; count: number }>(
-        `SELECT to_char(c.taken_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month, count(*)::int AS count
+        `SELECT to_char(${takenAtLocal("c")} AT TIME ZONE 'UTC', 'YYYY-MM') AS month, count(*)::int AS count
            FROM ${galleryCapturesSource(filters)} c
            ${GALLERY_ITEM_JOINS}
           WHERE c.user_id = $1
