@@ -111,6 +111,9 @@ describe("the viewer with a photo that has no species", () => {
     expect(viewer.textContent!.split(date)).toHaveLength(2);
     expect(within(viewer).queryByRole("link", { name: /^View species/ })).toBeNull();
     expect(viewer.textContent).not.toMatch(/undefined|null|Unknown species/);
+    // The caption names the action as the menu does: there is no ID to correct yet.
+    expect(within(viewer).getByRole("button", { name: "Identify" })).toBeTruthy();
+    expect(within(viewer).queryByRole("button", { name: "Correct the ID" })).toBeNull();
 
     fireEvent.click(within(viewer).getByRole("button", { name: "More options" }));
     expect(screen.getByRole("menuitem", { name: "Add to album" })).toBeTruthy();

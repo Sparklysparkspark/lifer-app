@@ -996,7 +996,7 @@ export default function Lightbox({
                       onClick={() => setCorrecting(slide)}
                       className="text-white/70 underline hover:text-white"
                     >
-                      {t("captureEdit.reassign.title")}
+                      {slide.speciesId === null ? t("photoMenu.identify") : t("captureEdit.reassign.title")}
                     </button>
                   </>
                 )}
