@@ -166,9 +166,9 @@ const MAX_BYTES = 240;
  *  becomes a space, so "Lisbon:Sintra" stays two words), no leading or trailing dots and spaces, no
  *  Windows device name, and short enough for any filesystem. Null when nothing is left. */
 export function safeFolderName(name: string): string | null {
-  // eslint-disable-next-line no-control-regex
   let s = name
     .normalize("NFC")
+    // eslint-disable-next-line no-control-regex
     .replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ");
   s = trimChars(s, ". ");
