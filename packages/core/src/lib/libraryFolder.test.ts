@@ -94,6 +94,22 @@ describe("checkLibraryFolder", () => {
     expect(libraryUnreachable()).toBe(false);
   });
 
+  it("keeps a newer check's answer when an older check times out after it", async () => {
+    vi.useFakeTimers();
+    const nas = path.join(root, "NAS");
+    const { checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnreachable, setLibraryProbe } = await load(nas, true);
+    setLibraryProbe((dir) => (dir === nas ? new Promise(() => {}) : Promise.resolve(null)));
+    const older = checkLibraryFolder();
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS / 2);
+    // The drive answers again before the older check gives up on it.
+    setLibraryProbe(null);
+    mkdirSync(nas);
+    expect((await checkLibraryFolder()).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+    expect((await older).ok).toBe(true);
+    expect(libraryUnreachable()).toBe(false);
+  });
+
   async function desktopWithStatSpy(dataDir: string, appDataDir = root) {
     vi.useFakeTimers();
     const real = await vi.importActual<typeof import("node:fs")>("node:fs");

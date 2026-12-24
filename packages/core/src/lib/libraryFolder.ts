@@ -98,9 +98,15 @@ function record(found: Array<FolderProblem | null>, held?: boolean): LibraryFold
   return cached;
 }
 
+let checksStarted = 0;
+let newestRecorded = 0;
 /** Checks the folders off the main thread, so a hung network drive can't stall every request. */
 export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
+  const started = ++checksStarted;
   const found = await Promise.all(DIRS.map(([, dir]) => problemFor(dir)));
+  // A check that timed out after a newer one answered must not put back its stale answer.
+  if (started < newestRecorded) return cached;
+  newestRecorded = started;
   const status = record(found);
   // A slow drive's answer still counts once it comes, so files held for it can move in.
   let latest = status;
