@@ -44,7 +44,6 @@ import {
 import MatchFolderLayout from "./MatchFolderLayout";
 import OrderedChecklist from "./OrderedChecklist";
 import PatternLevelEditor, { ExamplePaths, PresetCards } from "./PatternLevelEditor";
-import ReorganizeRow from "./ReorganizeRow";
 import { SettingRow } from "./shared";
 
 const PRESETS = [...(Object.keys(FOLDER_LAYOUT_PRESETS) as FolderLayoutPreset[]), "custom"] as const;
@@ -124,13 +123,6 @@ export default function WhereFilesGo({ kinds = FILING_KIND_ORDER }: { kinds?: Fi
           }}
         />
       ))}
-      {mode !== "wildlife" && (
-        <ReorganizeRow
-          mode={mode}
-          description={t("filing.reorganizeMode", { mode: t(MODE_LABEL[mode]) })}
-          confirmMessage={t("filing.reorganizeModeConfirm", { mode: t(MODE_LABEL[mode]) })}
-        />
-      )}
       {error && (
         <div className="px-panel py-2">
           <FormMessage error={error} />

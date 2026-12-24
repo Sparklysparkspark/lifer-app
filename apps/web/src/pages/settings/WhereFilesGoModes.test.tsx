@@ -129,6 +129,12 @@ describe("Where files go with modes", () => {
     expect(put.mock.calls.every(([, body]) => body.mode === "general")).toBe(true);
   });
 
+  it("leaves Reorganize to Library's one row, whichever mode is shown", async () => {
+    await openGeneral();
+    await screen.findByRole("button", { name: "Match a folder I already have" });
+    expect(screen.queryByRole("button", { name: "Reorganize" })).toBeNull();
+  });
+
   it("offers no taxon details when building a General pattern", async () => {
     await openGeneral();
     fireEvent.click(await screen.findByRole("button", { name: "Make my own" }));

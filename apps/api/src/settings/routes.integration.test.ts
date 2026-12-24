@@ -415,6 +415,24 @@ describe.skipIf(!url)("settings routes", () => {
     expect([res.statusCode, res.json()]).toEqual([400, invalid(/^Invalid query: background must be 1$/)]);
   });
 
+  it("runs one Reorganize at a time, whether or not it's limited to a mode", async () => {
+    // Holds the first run at its first query, so it's still running when the second asks.
+    const hold = await db.connect();
+    await hold.query("BEGIN");
+    await hold.query("LOCK TABLE originals IN ACCESS EXCLUSIVE MODE");
+    try {
+      const first = await call("POST", "/api/settings/reorganize-originals?background=1&mode=general");
+      expect(first.json()).toEqual({ started: true });
+      const second = await call("POST", "/api/settings/reorganize-originals?background=1");
+      expect([second.statusCode, second.json().error]).toEqual([409, "Photos are already being reorganized"]);
+    } finally {
+      await hold.query("ROLLBACK");
+      hold.release();
+    }
+    while ((await call("GET", "/api/settings/reorganize-originals/status")).json().running)
+      await new Promise((r) => setTimeout(r, 20));
+  });
+
   it("answers desktop-only routes with 404 on a server, whatever the body", async () => {
     for (const [route, payload] of [["/api/settings/delete-local-library", { confirm: "yes" }]] as const) {
       const res = await call("POST", route, payload);

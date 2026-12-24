@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { JobStatus, Mode } from "@lifer/shared";
+import type { JobStatus } from "@lifer/shared";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
@@ -24,12 +24,9 @@ const COUNTS = {
 export default function ReorganizeRow({
   description,
   confirmMessage,
-  mode,
 }: {
   description: string;
   confirmMessage: string;
-  /** Only this mode's files; every file if left out. */
-  mode?: Mode;
 }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
@@ -55,7 +52,7 @@ export default function ReorganizeRow({
     // The moves between drives, so a big one isn't a surprise; without them it still asks.
     setChecking(true);
     const moves = await api
-      .get(apiPath("/settings/reorganize-originals/preview", {}, { mode }))
+      .get("/settings/reorganize-originals/preview")
       .then((r) => r.moves ?? [])
       .catch(() => []);
     setChecking(false);
@@ -85,7 +82,7 @@ export default function ReorganizeRow({
     });
     if (!ok) return;
     setResult(null);
-    await job.start(`${BASE}?background=1${mode ? `&mode=${mode}` : ""}`);
+    await job.start(`${BASE}?background=1`);
   }
 
   return (

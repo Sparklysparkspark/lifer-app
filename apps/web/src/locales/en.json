@@ -6186,8 +6186,6 @@
       "natgeo": "National Geographic guide pages"
     },
     "modeLabel": "Photos of",
-    "reorganizeMode": "Move what Lifer already filed for {mode} to this layout. Anything in folders you keep yourself stays where it is.",
-    "reorganizeModeConfirm": "Lifer will move what it filed for {mode} into the folders this layout names. Anything in folders you keep yourself is never moved.",
     "pattern": {
       "levelLabel": "Folder level {n}",
       "addDetail": "Add a detail",
