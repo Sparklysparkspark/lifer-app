@@ -4,7 +4,7 @@ import { APPEARANCE_TEXT_MAX, LIFE_STAGES, SEXES, appearanceText, dateOnlyToTake
 import { takenAtLocal } from "./takenAtLocal.js";
 import { fillSequence } from "./appearanceSequence.js";
 import path from "node:path";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { Type } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
@@ -25,6 +25,8 @@ import { captureVersionRoutes } from "./versions.js";
 import { speciesSuggestRoutes } from "./suggest.js";
 import { queueRecheck, recheckRoutes } from "./recheck.js";
 import { takenAtShiftRoutes } from "./takenAtShift.js";
+import { MoveModeError, moveToMode } from "./moveMode.js";
+import { moveModeRoutes } from "./moveModeRoutes.js";
 import { followCopies } from "../uploads/filingQueue.js";
 import {
   PLACE_MAX,
@@ -154,6 +156,24 @@ export async function reassignCaptureSpecies(
   return { ok: true };
 }
 
+/** Giving a photo of another mode a species is Move to Wildlife with it (moveMode.ts). Callers
+ *  wanting Undo use POST /captures/move-mode, which returns the token. */
+async function moveIntoWildlife(
+  userId: string,
+  captureId: string,
+  speciesId: string,
+  reply: FastifyReply,
+  status: 200 | 201,
+) {
+  try {
+    await moveToMode(userId, [captureId], "wildlife", speciesId);
+  } catch (err) {
+    if (err instanceof MoveModeError) return reply.code(400).send({ error: err.message, code: err.code });
+    throw err;
+  }
+  return reply.code(status).send({ ok: true });
+}
+
 const SpeciesBody = Type.Object({ speciesId: Uuid() }, { additionalProperties: false });
 const captureNotFound = notFoundOnInvalidId("Capture not found");
 
@@ -218,7 +238,7 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
 
       const captureRes = await pool.query<{
-        species_id: string;
+        species_id: string | null;
         current_photo_id: string | null;
         taken_at: string | null;
         imported_by_key_id: string | null;
@@ -238,6 +258,8 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
       if (capture.species_id === speciesId) {
         return reply.code(400).send({ error: "That's already this photo's primary species", code: "primary_species" });
       }
+      // A photo of another mode has no species yet: this one makes it a Wildlife photo of it.
+      if (capture.species_id === null) return moveIntoWildlife(userId, captureId, speciesId, reply, 201);
 
       const speciesRes = await pool.query(`SELECT id FROM species WHERE id = $1`, [speciesId]);
       if (speciesRes.rows.length === 0)
@@ -291,6 +313,12 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
       const { id: captureId } = request.params;
       const { speciesId } = request.body;
       const userId = request.user!.id;
+      const other = await pool.query(
+        `SELECT 1 FROM library_captures WHERE id = $1 AND user_id = $2 AND domain <> 'wildlife'`,
+        [captureId, userId],
+      );
+      // Identifying a photo of another mode moves it to Wildlife as that species.
+      if (other.rowCount) return moveIntoWildlife(userId, captureId, speciesId, reply, 200);
       const result = await reassignCaptureSpecies(userId, captureId, speciesId, request.log);
       if (!result.ok) return reply.code(result.status).send({ error: result.error });
       return { ok: true };
@@ -567,4 +595,5 @@ export async function captureRoutes(fastify: FastifyInstance): Promise<void> {
   await app.register(recheckRoutes);
   await app.register(takenAtShiftRoutes);
   await app.register(locationRoutes);
+  await app.register(moveModeRoutes);
 }

@@ -149,7 +149,7 @@ export async function captureWriteData(
     aperture: string | null;
     shutter: string | null;
     iso: number | null;
-    species_id: string;
+    species_id: string | null;
     cover_photo_id: string | null;
     tags: string[];
     smart_tags_accepted: Record<string, string>;
@@ -180,7 +180,9 @@ export async function captureWriteData(
      UNION ALL
      SELECT s.id, s.common_name AS "commonName", s.scientific_name AS "scientificName", s.taxon_class AS "taxonClass",
             s.taxon_order AS "taxonOrder", s.family, s.aba_code AS "abaCode", s.ebird_code AS "ebirdCode"
-     FROM species s JOIN capture_species cs ON cs.species_id = s.id WHERE cs.capture_id = $2`,
+     FROM species s JOIN capture_species cs ON cs.species_id = s.id
+     -- A photo of another mode keeps its tags for a move back, but its files name no species.
+     WHERE cs.capture_id = $2 AND $1::uuid IS NOT NULL`,
     [capture.species_id, captureId],
   );
   const namingStyleRes = await pool.query<{ species_naming_styles: string[] }>(

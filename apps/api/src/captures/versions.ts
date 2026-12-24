@@ -434,6 +434,17 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       const userId = request.user!.id;
       const groupId = await groupOf(userId, request.body.groupCaptureId);
       if (!groupId) return reply.code(404).send({ error: "Capture not found" });
+      // A group lives in one mode; moving the photo first (POST /captures/move-mode) is the way across.
+      const modes = await pool.query<{ n: number }>(
+        `SELECT count(DISTINCT domain)::int AS n FROM captures_all WHERE id = ANY($1::uuid[]) AND user_id = $2`,
+        [[request.params.id, groupId], userId],
+      );
+      if (modes.rows[0].n > 1) {
+        return reply.code(400).send({
+          error: "This photo is in another mode. Move it to the same mode first.",
+          code: "version_link_other_mode",
+        });
+      }
       const linked = await withVersionChanges(userId, (client, after) =>
         linkVersionTx(client, userId, request.params.id, groupId, "manual", after),
       );
