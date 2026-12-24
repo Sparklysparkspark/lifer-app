@@ -20715,6 +20715,39 @@
         }
       }
     },
+    "/library/reimport/general-ids": {
+      "get": {
+        "summary": "GET /library/reimport/general-ids",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["captureIds"],
+                  "properties": { "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" } } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/library/reimport/status": {
       "get": {
         "summary": "GET /library/reimport/status",
