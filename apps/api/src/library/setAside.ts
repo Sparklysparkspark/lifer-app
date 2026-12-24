@@ -19,7 +19,8 @@ import { requireAuth } from "../auth/session.js";
 import { friendlyFsErrorMessage } from "../lib/friendlyFsError.js";
 import { restoreCaptures, trashCaptures } from "../captures/trash.js";
 import { sendFilePreview } from "../lib/filePreview.js";
-import { createJob, runningJobNames } from "../lib/job.js";
+import { createJob, runningJobNames, type JobContext } from "../lib/job.js";
+import { userModes } from "../lib/modes.js";
 import { Nullable, Ok, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { getAppliedCatalogVersion } from "../species/catalogSeedUpdate.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
@@ -217,12 +218,13 @@ async function tryAgain(
   row: Row,
   versions: Versions,
   forcedSpeciesId: string | null = null,
+  forcedMode: "general" | null = null,
 ): Promise<JpegOutcome["status"] | "waiting" | "gone" | "busy"> {
   if (row.immich_asset_id) {
     if (busy.has(row.immich_asset_id)) return "busy";
     busy.add(row.immich_asset_id);
     try {
-      return await retryImmichAsset(row.user_id, row.immich_asset_id, row.path, forcedSpeciesId);
+      return await retryImmichAsset(row.user_id, row.immich_asset_id, row.path, forcedSpeciesId, forcedMode);
     } finally {
       busy.delete(row.immich_asset_id);
     }
@@ -259,6 +261,8 @@ async function tryAgain(
       ctx.foreign,
       { option: ctx.cullOption },
       forcedSpeciesId,
+      null,
+      forcedMode,
     );
     // Its drive came back under another name: the row moves to the file's path now.
     if (where.path !== row.path) await pool.query(`DELETE FROM set_aside_files WHERE id = $1`, [row.id]);
@@ -367,9 +371,103 @@ export async function retrySetAside(): Promise<{ imported: number } | null> {
   return retryJob.status.result;
 }
 
+// Photos the user is adding as General: they keep their left-out status until imported, so the
+// list still shows them, and carry a General batch, so a restart resumes them.
+const PENDING_GENERAL = `f.status IN ('not_wildlife', 'maybe_wildlife')
+  AND EXISTS (SELECT 1 FROM set_aside_import_batches b WHERE b.id = f.import_batch_id AND b.mode = 'general')`;
+
+const generalJob = createJob<{ added: number }>("set-aside-general");
+
+async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ added: number }> {
+  const versions = await currentVersions();
+  const total = await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${PENDING_GENERAL}`,
+  );
+  ctx.update({ processed: 0, total: total.rows[0].n });
+  let added = 0;
+  let processed = 0;
+  let after = "00000000-0000-0000-0000-000000000000";
+  const tried: Tried[] = [];
+  for (;;) {
+    const rows = await pool.query<Row>(
+      `SELECT ${ROW_COLUMNS} FROM set_aside_files f WHERE ${PENDING_GENERAL} AND f.id > $1 ORDER BY f.id LIMIT ${BATCH}`,
+      [after],
+    );
+    if (rows.rows.length === 0) break;
+    for (const row of rows.rows) {
+      if (ctx.signal.aborted) return { added };
+      after = row.id;
+      let status: Awaited<ReturnType<typeof tryAgain>> | "failed" = "failed";
+      try {
+        status = await tryAgain(row, versions, null, "general");
+      } catch (err) {
+        log.warn({ err, file: row.path }, "[set-aside] Couldn't add a photo as General");
+      }
+      tried.push({ row, status });
+      if (status === "recovered") added++;
+      // Waiting for its drive (or another import): picked up on a later pass. Anything else stays
+      // left out, listed as before, and isn't tried again on its own.
+      else if (status !== "waiting" && status !== "busy")
+        await pool.query(`UPDATE set_aside_files SET import_batch_id = NULL WHERE id = $1`, [row.id]);
+      ctx.update({ processed: ++processed });
+    }
+  }
+  await tidyStagedRoots(tried);
+  if (added > 0) catchUpPhotoBackfills();
+  return { added };
+}
+
+/** "Add as General photos" on photos left out as not wildlife: some by id, or a whole group. One
+ *  background job, resumed after a restart; undone, as one batch, by undoImportAnyway. */
+export async function addAsGeneral(
+  userId: string,
+  ids: string[] | null,
+  kind: "notWildlife" | "maybeWildlife" | null,
+): Promise<{ queued: number; batchId: string | null }> {
+  const result = await withTransaction(async (client) => {
+    await client.query(
+      `DELETE FROM set_aside_import_batches WHERE user_id = $1 AND created_at < now() - interval '1 day'`,
+      [userId],
+    );
+    const batch = await client.query<{ id: string }>(
+      `INSERT INTO set_aside_import_batches (user_id, mode) VALUES ($1, 'general') RETURNING id`,
+      [userId],
+    );
+    const batchId = batch.rows[0].id;
+    const res = await client.query(
+      `WITH picked AS (
+         SELECT f.* FROM set_aside_files f
+          WHERE ${STILL_SET_ASIDE} AND f.status IN ('not_wildlife', 'maybe_wildlife')
+            AND ($2::uuid[] IS NULL OR f.id = ANY($2)) AND ($3::text[] IS NULL OR f.status = ANY($3))
+          FOR UPDATE OF f),
+       kept AS (
+         INSERT INTO set_aside_import_batch_files (batch_id, set_aside_id, snapshot)
+         SELECT $4, id, to_jsonb(picked) FROM picked)
+       UPDATE set_aside_files f SET import_batch_id = $4 FROM picked WHERE f.id = picked.id`,
+      [userId, ids, kind ? STATUSES[kind] : null, batchId],
+    );
+    const queued = res.rowCount ?? 0;
+    if (queued === 0) await client.query(`DELETE FROM set_aside_import_batches WHERE id = $1`, [batchId]);
+    return { queued, batchId: queued > 0 ? batchId : null };
+  });
+  if (result.queued) generalJob.start(runAddAsGeneral);
+  return result;
+}
+
 // Starts a pass when a file tried with older rules or an older catalog can be reached.
 async function tick(): Promise<void> {
   if (undoing > 0 || retryJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
+  if (!generalJob.status.running) {
+    const pending = await pool.query<Row>(
+      `SELECT DISTINCT ON (root, volume_id) ${ROW_COLUMNS} FROM set_aside_files f WHERE ${PENDING_GENERAL}`,
+    );
+    for (const row of pending.rows)
+      if ((await locate(row)) !== null) {
+        if (undoing > 0) return;
+        generalJob.start(runAddAsGeneral);
+        break;
+      }
+  }
   const versions = await currentVersions();
   const places = await pool.query<Row>(
     `SELECT DISTINCT ON (root, volume_id) ${ROW_COLUMNS} FROM set_aside_files WHERE ${STALE}`,
@@ -854,7 +952,8 @@ export async function undoImportAnyway(
   undoing++;
   try {
     retryJob.cancel();
-    await retryJob.settled();
+    generalJob.cancel();
+    await Promise.all([retryJob.settled(), generalJob.settled()]);
     const made = await pool.query<{ capture_id: string }>(
       `SELECT capture_id FROM set_aside_import_batch_files WHERE batch_id = $1 AND capture_id IS NOT NULL`,
       [batchId],
@@ -1123,6 +1222,41 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       return importAnyway(request.user!.id, ids ?? null, kind ?? null);
     },
   );
+
+  // "Add as General photos" on photos left out as not wildlife: some by id, or a whole group. Undo
+  // is the import-anyway undo with the batch id.
+  app.post(
+    "/library/set-aside/add-as-general",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          {
+            ids: Type.Optional(Type.Array(Uuid(), { minItems: 1, maxItems: 500 })),
+            kind: Type.Optional(Type.Union([Type.Literal("notWildlife"), Type.Literal("maybeWildlife")])),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(
+          Type.Object({
+            queued: Type.Integer({ description: "Photos being added as General" }),
+            batchId: Nullable(Uuid({ description: "Undoes this: POST .../import-anyway/:batchId/undo" })),
+          }),
+        ),
+      },
+    },
+    async (request, reply) => {
+      const { ids, kind } = request.body;
+      if (!ids && !kind) return reply.code(400).send({ error: "Pick photos or a group" });
+      if (!(await userModes(request.user!.id)).includes("general"))
+        return reply.code(400).send({ error: "Turn on General first" });
+      return addAsGeneral(request.user!.id, ids ?? null, kind ?? null);
+    },
+  );
+
+  app.get("/library/set-aside/add-as-general/status", { preValidation: requireAuth, schema: {} }, async () => ({
+    ...generalJob.status,
+  }));
 
   // The folders photos waiting for a species are in, for Review's folder view; and the ignored ones.
   app.get(

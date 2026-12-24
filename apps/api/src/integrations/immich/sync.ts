@@ -23,6 +23,9 @@ import { catchUpPhotoBackfills } from "../../species/embeddingBackfill.js";
 import { MATCHER_VERSION, groupByScientificName, matchSpeciesByKeywords } from "../../species/matchByKeywords.js";
 import { matchSpeciesFromFilename } from "../../species/matchByFilename.js";
 import { insertCapture } from "../../uploads/captureRows.js";
+import { importModeFor, userModes } from "../../lib/modes.js";
+import { lookAtUnnamedPhoto } from "../../library/reimport.js";
+import type { Mode } from "@lifer/shared";
 import { derivativeFiles, removeFiles, uploadTempPath } from "../../uploads/common.js";
 import {
   computeExifFingerprint,
@@ -255,6 +258,7 @@ export async function retryImmichAsset(
   assetId: string,
   label: string,
   forcedSpeciesId: string | null,
+  forcedMode: "general" | null = null,
 ): Promise<"recovered" | "unrecognized" | "waiting" | "gone"> {
   const link = await loadLink(userId);
   if (!link) return "waiting";
@@ -279,7 +283,8 @@ export async function retryImmichAsset(
       [userId, contentHash],
     );
     const captureId =
-      existing.rows[0]?.id ?? (await fileAsCapture(userId, file, path.basename(label), contentHash, forcedSpeciesId));
+      existing.rows[0]?.id ??
+      (await fileAsCapture(userId, file, path.basename(label), contentHash, forcedSpeciesId, forcedMode));
     if (!captureId) {
       // Not again until the matching or the catalog changes.
       await pool.query(
@@ -336,43 +341,59 @@ async function importAsset(
 
 /** The library reimport's species matching (keywords, then file name, then a confident suggestion),
  *  or the species the user picked, and its rows, without an originals row: the original lives in
- *  Immich. Null when unrecognized. */
+ *  Immich. With General on, a photo the reimport's check is sure has no wildlife (or any photo,
+ *  with Wildlife off) comes in as General, as a folder import decides. Null when unrecognized. */
 async function fileAsCapture(
   userId: string,
   file: string,
   fileName: string,
   contentHash: string,
   forcedSpeciesId: string | null = null,
+  forcedMode: "general" | null = null,
 ): Promise<string | null> {
   const tags = await readExifTags(file);
   const exif = await extractExif(file, tags);
-  let matches = forcedSpeciesId
-    ? (
-        await pool.query(`SELECT id, scientific_name, common_name, taxon_class, family FROM species WHERE id = $1`, [
-          forcedSpeciesId,
-        ])
-      ).rows
-    : [
-        ...(await matchSpeciesByKeywords(pool, await extractKeywordsWithSidecar(file, tags))),
-        ...(await matchSpeciesFromFilename(pool, path.basename(fileName, path.extname(fileName)))),
-      ];
+  // Unsure answering General means Wildlife is off: no match could change it.
+  let mode: Mode | null = forcedMode ?? (forcedSpeciesId ? null : await importModeFor(userId, { status: "unsure" }));
+  let species: { id: string } | null = null;
   let filing: Awaited<ReturnType<typeof proposeIdentificationForFile>> = null;
-  if (matches.length === 0 && !forcedSpeciesId) {
-    filing = await proposeIdentificationForFile(userId, file, exif.lat, exif.lon, exif.takenAt);
-    if (filing) {
-      const res = await pool.query(
-        `SELECT id, scientific_name, common_name, taxon_class, family FROM species WHERE id = $1`,
-        [filing.speciesId],
-      );
-      matches = res.rows;
+  if (!mode) {
+    let matches = forcedSpeciesId
+      ? (
+          await pool.query(`SELECT id, scientific_name, common_name, taxon_class, family FROM species WHERE id = $1`, [
+            forcedSpeciesId,
+          ])
+        ).rows
+      : [
+          ...(await matchSpeciesByKeywords(pool, await extractKeywordsWithSidecar(file, tags))),
+          ...(await matchSpeciesFromFilename(pool, path.basename(fileName, path.extname(fileName)))),
+        ];
+    if (matches.length === 0 && !forcedSpeciesId) {
+      // The no-wildlife check only with General on, so a Wildlife-only sync is as it was.
+      if ((await userModes(userId)).includes("general")) {
+        const looked = await lookAtUnnamedPhoto(userId, file, tags, true);
+        if (looked.leftOut) mode = await importModeFor(userId, looked.leftOut);
+        if (looked.leftOut && !mode) return null;
+        filing = looked.filing;
+      } else filing = await proposeIdentificationForFile(userId, file, exif.lat, exif.lon, exif.takenAt);
+      if (filing) {
+        const res = await pool.query(
+          `SELECT id, scientific_name, common_name, taxon_class, family FROM species WHERE id = $1`,
+          [filing.speciesId],
+        );
+        matches = res.rows;
+      }
+    }
+    if (!mode) {
+      const byName = groupByScientificName(matches);
+      // Two different species, or one name on several rows: left for the user, never guessed.
+      if (byName.size !== 1) return null;
+      const rows = [...byName.values()][0];
+      if (rows.length !== 1) return null;
+      species = rows[0];
+      mode = "wildlife";
     }
   }
-  const byName = groupByScientificName(matches);
-  // Two different species, or one name on several rows: left for the user, never guessed.
-  if (byName.size !== 1) return null;
-  const rows = [...byName.values()][0];
-  if (rows.length !== 1) return null;
-  const species = rows[0];
 
   const exifFingerprint = await computeExifFingerprint(file, tags);
   const photoId = randomUUID();
@@ -385,7 +406,8 @@ async function fileAsCapture(
     await client.query("BEGIN");
     const captureId = await insertCapture(client, {
       userId,
-      speciesId: species.id,
+      speciesId: species?.id ?? null,
+      mode,
       fingerprint: contentHash,
       exifFingerprint,
       exif,
@@ -400,10 +422,10 @@ async function fileAsCapture(
       `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height) VALUES ($1,$2,$3,$4,$5,$6)`,
       [photoId, captureId, derivatives.displayPath, derivatives.thumbPath, derivatives.width, derivatives.height],
     );
-    await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
-    await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
+    await client.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+    if (species) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
     await client.query("COMMIT");
-    ensureDefaultCardCropLater(userId, species.id);
+    if (species) ensureDefaultCardCropLater(userId, species.id);
     return captureId;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

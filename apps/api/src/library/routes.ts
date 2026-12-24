@@ -96,6 +96,8 @@ interface ReimportExtra {
   jpegsNotWildlife: number;
   /** Probably no wildlife: left out too, listed apart so they can be imported. */
   jpegsMaybeWildlife: number;
+  /** Photos added as General (no wildlife, or Wildlife off): the summary offers Move to Wildlife. */
+  generalCaptureIds: string[];
   // Unrecognized and ambiguous files form one review list; both can be ignored so they stop
   // resurfacing.
   unmatched: UnmatchedFile[];
@@ -148,6 +150,7 @@ function freshExtra(): ReimportExtra {
     jpegsHidden: 0,
     jpegsNotWildlife: 0,
     jpegsMaybeWildlife: 0,
+    generalCaptureIds: [],
     unmatched: [],
     rawsRecovered: 0,
     rawsAlreadyKnown: 0,
@@ -396,7 +399,8 @@ async function runReimportJob(
         if (outcome.status === "recovered") {
           job.jpegsRecovered++;
           if (outcome.hidden) job.jpegsHidden++;
-          recoveredScientificNames.add(outcome.scientificName);
+          if (outcome.scientificName) recoveredScientificNames.add(outcome.scientificName);
+          if (outcome.mode === "general") job.generalCaptureIds.push(outcome.captureId);
         } else if (outcome.status === "rejected") {
           job.jpegsRejected++;
         } else if (outcome.status === "already-known") {

@@ -9,6 +9,7 @@ import { IdParams, Nullable, Uuid, notFoundOnInvalidId, replies, withSchemas } f
 import { requireAuth, requireScope } from "../auth/session.js";
 import { scanTrip, resolveWithinTripFolder } from "./scan.js";
 import { importInboxFile } from "./import.js";
+import { userModes } from "../lib/modes.js";
 import { listRawFiles } from "./rawLink.js";
 import { extractExif, extractKeywords, readExifTags } from "../uploads/exif.js";
 import { computeEmbedding, suggestSpecies, type SpeciesSuggestion } from "@lifer/core/species/embeddings.js";
@@ -169,7 +170,7 @@ async function runImportJob(
   userId: string,
   sourceFolder: string,
   destinationFolder: string,
-  files: Array<{ relativePath: string; speciesId: string }>,
+  files: Array<{ relativePath: string; speciesId?: string }>,
   regionId: string | null,
   cullOption: CullMarksOption,
 ): Promise<ImportSummary> {
@@ -199,7 +200,7 @@ async function runImportJob(
         const outcome = await importInboxFile(
           tripId,
           userId,
-          file.speciesId,
+          file.speciesId ?? null,
           absolutePath,
           destinationFolder,
           regionId,
@@ -403,7 +404,10 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
           {
             files: Type.Array(
               Type.Object(
-                { relativePath: Type.String({ minLength: 1 }), speciesId: Uuid() },
+                {
+                  relativePath: Type.String({ minLength: 1 }),
+                  speciesId: Type.Optional(Uuid({ description: "Left out: a General photo (General must be on)" })),
+                },
                 { additionalProperties: false },
               ),
               { minItems: 1 },
@@ -434,6 +438,8 @@ export async function tripJobRoutes(fastify: FastifyInstance): Promise<void> {
       );
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
       const { files } = request.body;
+      if (files.some((f) => !f.speciesId) && !(await userModes(userId)).includes("general"))
+        return reply.code(400).send({ error: "Pick a species for every photo" });
       const regionId = request.body.regionId ?? null;
       const cullOption = request.body.cullMarks ?? "skip";
 

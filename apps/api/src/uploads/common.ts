@@ -23,7 +23,7 @@ import { captureShowing, storeSubjectCount } from "../species/detectAndCrop.js";
 import { storeCaptureFrame } from "../species/frames.js";
 import type { CaptureTime } from "./exif.js";
 import { stripForbiddenNameChars } from "./speciesFolderName.js";
-import { LOCAL_HOLD_DIR, speciesFolder, type PendingTransfer } from "./managedFolders.js";
+import { filingFolder, LOCAL_HOLD_DIR, type FilingSubject, type PendingTransfer } from "./managedFolders.js";
 import { libraryUnplugged } from "@lifer/core/lib/libraryFolder.js";
 import { keepsOriginalName } from "@lifer/shared";
 import { log } from "@lifer/core/lib/log.js";
@@ -190,7 +190,7 @@ export function queueCaptureVectors(
     .finally(() => onDone?.());
 }
 
-/** Reimport's "organize": files a recovered original into its species' RAW or Adjusted folder in
+/** Reimport's "organize": files a recovered original into its mode's RAW or Adjusted folder in
  *  the main library (ORIGINALS_DIR), wherever it was found. A file Lifer doesn't manage
  *  (managed=false) is never moved. Returns the new path (the old one when nothing moved) and the
  *  move owed to the library when its drive is unplugged and the file waits on this computer. A
@@ -199,7 +199,7 @@ export async function fileIntoMainLibrary(
   currentRef: string,
   managed: boolean,
   userId: string,
-  speciesId: string,
+  subject: FilingSubject,
   kind: "raw" | "jpeg",
   takenAt: Date | null,
   /** The file's own wall-clock capture time when known (see originalsFolder). */
@@ -212,7 +212,7 @@ export async function fileIntoMainLibrary(
   const transfers: PendingTransfer[] = held
     ? [{ action: "move", volumeId: null, folder: ORIGINALS_DIR, kind: filingKind }]
     : [];
-  const folder = await speciesFolder(userId, speciesId, held ? path.join(LOCAL_HOLD_DIR, filingKind) : ORIGINALS_DIR, {
+  const folder = await filingFolder(userId, subject, held ? path.join(LOCAL_HOLD_DIR, filingKind) : ORIGINALS_DIR, {
     subfolder: kind === "raw" ? "RAW" : "Adjusted",
     takenAt,
     wallClock: takenAtWallClock,

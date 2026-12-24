@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { queueTransfers } from "../uploads/filingQueue.js";
-import { isHeld } from "../uploads/managedFolders.js";
+import { isHeld, subjectOf } from "../uploads/managedFolders.js";
 import { isAppStaging } from "./appStaging.js";
 import { log } from "@lifer/core/lib/log.js";
 import { APP_DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
@@ -55,11 +55,12 @@ import {
   type VolumeTag,
 } from "../storageVolumes/resolve.js";
 import { markCollected } from "../lib/userSpecies.js";
-import type { CullMarksOption } from "@lifer/shared";
+import type { CullMarksOption, Mode } from "@lifer/shared";
+import { importModeFor } from "../lib/modes.js";
 import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
 import { matchingSourceRaw } from "../trips/import.js";
 import { walkFiles } from "./walkFiles.js";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import { stemOf } from "../trips/rawLink.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { computeEmbedding } from "@lifer/core/species/embeddings.js";
@@ -126,7 +127,15 @@ interface SpeciesRow {
 
 export type JpegOutcome =
   /** photoId is null for a RAW with no readable embedded preview. */
-  | { status: "recovered"; captureId: string; photoId: string | null; scientificName: string; hidden?: boolean }
+  /** scientificName is null for a photo outside Wildlife (mode). */
+  | {
+      status: "recovered";
+      captureId: string;
+      photoId: string | null;
+      scientificName: string | null;
+      mode: Mode;
+      hidden?: boolean;
+    }
   /** captureId: the capture the known file belongs to, if any. */
   | { status: "already-known"; captureId?: string | null }
   /** Already imported in place from this folder, and now moved into the library (consolidate). */
@@ -241,22 +250,23 @@ async function moveInIfLeftInPlace(
   /** Any copy of the original's bytes, not only the file it was left at. */
   anyCopy = false,
 ): Promise<boolean> {
-  const res = await pool.query<{ ref: string; managed: boolean; species_id: string | null; taken_at: Date | null }>(
-    `SELECT o.ref, o.managed, COALESCE(c.species_id, o.species_id) AS species_id, c.taken_at
+  const res = await pool.query<{
+    ref: string;
+    managed: boolean;
+    domain: Mode;
+    species_id: string | null;
+    taken_at: Date | null;
+  }>(
+    `SELECT o.ref, o.managed, COALESCE(c.domain, 'wildlife') AS domain, COALESCE(c.species_id, o.species_id) AS species_id,
+            c.taken_at
        FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id WHERE o.id = $1`,
     [originalId],
   );
   const row = res.rows[0];
-  if (!row?.species_id) return false;
+  const subject = row && subjectOf(row.domain, row.species_id);
+  if (!subject) return false;
   if (!anyCopy && (row.managed || path.resolve(row.ref) !== path.resolve(absolutePath))) return false;
-  const { ref: dest, transfers } = await fileIntoMainLibrary(
-    absolutePath,
-    true,
-    userId,
-    row.species_id,
-    kind,
-    row.taken_at,
-  );
+  const { ref: dest, transfers } = await fileIntoMainLibrary(absolutePath, true, userId, subject, kind, row.taken_at);
   try {
     await withTransaction(async (client) => {
       await client.query(
@@ -300,6 +310,15 @@ async function repairIfStale(
     [absolutePath, wantVolumeId, volumeRelativePath, existing.id],
   );
   return true;
+}
+
+/** The trip or event whose own folder is `dir` (as the folder matcher makes them). */
+async function tripOfFolder(userId: string, dir: string): Promise<string | null> {
+  const res = await pool.query<{ id: string }>(
+    `SELECT id FROM trips WHERE user_id = $1 AND destination_folder = ANY($2) ORDER BY created_at LIMIT 1`,
+    [userId, [dir, await realpath(dir).catch(() => dir)]],
+  );
+  return res.rows[0]?.id ?? null;
 }
 
 // Breaks a multi-name keyword match using the file's own folder name.
@@ -349,7 +368,7 @@ async function knownSubject(
 
 /** For a photo nothing names: the no-wildlife check (unless already done), then a suggestion from its
  *  region. One decode for both; the detector and vectors are remembered by the bytes. */
-async function lookAtUnnamedPhoto(
+export async function lookAtUnnamedPhoto(
   userId: string,
   absolutePath: string,
   tags: ExifTags,
@@ -435,11 +454,25 @@ export async function recoverJpeg(
   forcedSpeciesId: string | null = null,
   /** Already read by recoverRaw for a lone RAW, so its file isn't hashed and read twice. */
   read: { contentHash: string; tags: ExifTags } | null = null,
+  /** The mode the user chose for it ("Add as General photos"); skips matching. */
+  forcedMode: Exclude<Mode, "wildlife"> | null = null,
 ): Promise<JpegOutcome> {
   const kind = (await isRawFile(absolutePath)) ? "raw" : "jpeg";
   const contentHash = read?.contentHash ?? (await computeContentHash(absolutePath));
   return oneAtATime(contentHash, () =>
-    importJpeg(userId, absolutePath, volumeContext, organize, foreign, cull, forcedSpeciesId, read, kind, contentHash),
+    importJpeg(
+      userId,
+      absolutePath,
+      volumeContext,
+      organize,
+      foreign,
+      cull,
+      forcedSpeciesId,
+      read,
+      kind,
+      contentHash,
+      forcedMode,
+    ),
   );
 }
 
@@ -454,6 +487,7 @@ async function importJpeg(
   read: { contentHash: string; tags: ExifTags } | null,
   kind: "raw" | "jpeg",
   contentHash: string,
+  forcedMode: Exclude<Mode, "wildlife"> | null,
 ): Promise<JpegOutcome> {
   const known = await pool.query<{
     id: string;
@@ -493,17 +527,20 @@ async function importJpeg(
   const preview = kind === "raw" ? await extractEmbeddedPreview(absolutePath) : undefined;
 
   const tags: ExifTags = read?.tags ?? (await readExifTagsWithSidecarGps(absolutePath));
+  // Unsure answering General means Wildlife is off: nothing a match could find would change it.
+  let mode: Mode | null = forcedMode ?? (forcedSpeciesId ? null : await importModeFor(userId, { status: "unsure" }));
+  const matching = !mode;
   // Embedded tags, unioned with an XMP sidecar's tags when one exists.
   const candidates = await extractKeywordsWithSidecar(absolutePath, tags);
   const keywordMatches = forcedSpeciesId
     ? await forcedSpecies(forcedSpeciesId)
-    : candidates.length > 0
+    : matching && candidates.length > 0
       ? await matchSpeciesByKeywords(pool, candidates)
       : [];
 
   // The file name is always tried too: it can corroborate the tags, or name a different species
   // and flag a real ambiguity.
-  const filenameMatches = forcedSpeciesId ? [] : await matchSpeciesFromPath(pool, absolutePath);
+  const filenameMatches = forcedSpeciesId || !matching ? [] : await matchSpeciesFromPath(pool, absolutePath);
 
   const matchedById = new Map<string, KeywordMatchedSpecies>();
   for (const row of [...keywordMatches, ...filenameMatches]) matchedById.set(row.id, row);
@@ -512,7 +549,7 @@ async function importJpeg(
   // "suggested", for the user to confirm later; anything less waits in the unrecognized list.
   let filing: Awaited<ReturnType<typeof proposeIdentificationForFile>> = null;
   let wildlifeChecked = false;
-  if (matchedRows.length === 0 && !forcedSpeciesId) {
+  if (matching && matchedRows.length === 0 && !forcedSpeciesId) {
     // Checked before anything is suggested, as a single photo's import does: a family or landscape
     // shot is left out instead of filed as a species or listed for review.
     const known = await knownSubject(userId, contentHash);
@@ -525,29 +562,40 @@ async function importJpeg(
         contentHash,
       };
     const looked = await lookAtUnnamedPhoto(userId, absolutePath, tags, !known, preview);
-    if (looked.leftOut) return { ...looked.leftOut, candidates, contentHash };
+    // Sure there's no wildlife, with General on: a General photo (one click from Wildlife).
+    if (looked.leftOut) {
+      mode = await importModeFor(userId, looked.leftOut);
+      if (!mode) return { ...looked.leftOut, candidates, contentHash };
+    }
     wildlifeChecked = !!known || looked.checked;
     filing = looked.filing;
     if (filing) matchedRows = await forcedSpecies(filing.speciesId);
   }
-  if (matchedRows.length === 0) return { status: "unrecognized", candidates, contentHash, wildlifeChecked };
+  let species: SpeciesRow | null = null;
+  if (!mode) {
+    if (matchedRows.length === 0) return { status: "unrecognized", candidates, contentHash, wildlifeChecked };
 
-  const byName = groupByScientificName(matchedRows);
+    const byName = groupByScientificName(matchedRows);
 
-  let primaryRows: SpeciesRow[];
-  if (byName.size === 1) {
-    primaryRows = [...byName.values()][0];
-  } else {
-    const matched = await findRowMatchingFolder(userId, absolutePath, byName);
-    if (!matched) return { status: "ambiguous", scientificNames: [...byName.keys()], candidates, contentHash };
-    primaryRows = matched;
+    let primaryRows: SpeciesRow[];
+    if (byName.size === 1) {
+      primaryRows = [...byName.values()][0];
+    } else {
+      const matched = await findRowMatchingFolder(userId, absolutePath, byName);
+      if (!matched) return { status: "ambiguous", scientificNames: [...byName.keys()], candidates, contentHash };
+      primaryRows = matched;
+    }
+
+    if (primaryRows.length > 1) {
+      // One scientific_name on several species rows: flag it, never pick one.
+      return { status: "ambiguous", scientificNames: [primaryRows[0].scientific_name], candidates, contentHash };
+    }
+    species = primaryRows[0];
+    mode = "wildlife";
   }
-
-  if (primaryRows.length > 1) {
-    // One scientific_name on several species rows: flag it, never pick one.
-    return { status: "ambiguous", scientificNames: [primaryRows[0].scientific_name], candidates, contentHash };
-  }
-  const species = primaryRows[0];
+  const subject = species
+    ? ({ mode: "wildlife", speciesId: species.id } as const)
+    : { mode: mode as Exclude<Mode, "wildlife"> };
 
   const exif = await extractExif(absolutePath, tags);
   // The content hash is already known: only the EXIF pair is computed here.
@@ -559,7 +607,7 @@ async function importJpeg(
         absolutePath,
         true,
         userId,
-        species.id,
+        subject,
         kind,
         exif.takenAt,
         // The camera's own year, so the folder doesn't depend on the server's zone.
@@ -570,6 +618,8 @@ async function importJpeg(
   // ref=finalPath: the file's own path for Lifer's tree, or the organized destination, which is
   // untagged. A foreign folder imported in place stays unmanaged (see recoveredVolumeTag).
   const tag = await recoveredVolumeTag(userId, absolutePath, volumeContext, organize, foreign);
+  // Left in place outside Wildlife: it joins the trip or event whose own folder it's in.
+  const tripId = !species && !organize ? await tripOfFolder(userId, path.dirname(absolutePath)) : null;
 
   // Derivatives are made before the transaction so sharp's decode never holds a pool connection,
   // and removed again if the recovery doesn't commit. From the path, never the whole file in
@@ -595,7 +645,9 @@ async function importJpeg(
 
     captureId = await insertCapture(client, {
       userId,
-      speciesId: species.id,
+      speciesId: species?.id ?? null,
+      mode,
+      tripId,
       fingerprint: contentHash,
       exifFingerprint,
       exif,
@@ -618,11 +670,11 @@ async function importJpeg(
         `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height) VALUES ($1,$2,$3,$4,$5,$6)`,
         [photoId, captureId, displayPath, thumbPath, width, height],
       );
-      await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+      await client.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
     }
 
     // A hidden photo doesn't count as collected until it's unhidden (captures/hidden.ts).
-    if (!hidden) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
+    if (!hidden && species) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
 
     await insertOriginal(client, {
       userId,
@@ -639,7 +691,6 @@ async function importJpeg(
       ...tag,
     });
 
-    // Last, since the rows above are written through the `captures` view, which hides it.
     if (hidden) await client.query(`UPDATE captures_all SET hidden_at = now() WHERE id = $1`, [captureId]);
 
     await client.query("COMMIT");
@@ -653,7 +704,7 @@ async function importJpeg(
   }
 
   // This photo may just have become the species' cover: frame the card on the animal.
-  if (!hidden) ensureDefaultCardCropLater(userId, species.id);
+  if (!hidden && species) ensureDefaultCardCropLater(userId, species.id);
   // Best-effort: a missing or unreadable manifest never fails the recovery.
   await recoverAlbumMembership(userId, finalPath, captureId).catch((err: unknown) =>
     log.warn(
@@ -661,7 +712,7 @@ async function importJpeg(
       "Couldn't restore album membership from the recovery index",
     ),
   );
-  return { status: "recovered", captureId, photoId, scientificName: species.scientific_name, hidden };
+  return { status: "recovered", captureId, photoId, scientificName: species?.scientific_name ?? null, mode, hidden };
 }
 
 export type RawOutcome =
@@ -727,16 +778,17 @@ async function importRaw(
   const stem = sanitizeFilenameStem(path.basename(absolutePath, path.extname(absolutePath))).toLowerCase();
   if (!stem) return unmatched;
 
-  // shortcut: a RAW pairs only with a photo that has a species (`captures`), as filing it by species does, until MOD-2 adds General filing.
+  // Any mode's photo: the RAW files by its mode.
   const candidates = await pool.query<{
     id: string;
-    species_id: string;
+    domain: Mode;
+    species_id: string | null;
     taken_at: string | null;
     identification_state: string;
     jpeg_ref: string;
   }>(
-    `SELECT c.id, c.species_id, c.taken_at, c.identification_state, o.ref AS jpeg_ref
-     FROM captures c
+    `SELECT c.id, c.domain, c.species_id, c.taken_at, c.identification_state, o.ref AS jpeg_ref
+     FROM library_captures c
      JOIN originals o ON o.capture_id = c.id AND o.kind = 'jpeg'
      WHERE c.user_id = $1
        AND NOT EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = c.id AND ro.kind = 'raw')
@@ -752,25 +804,28 @@ async function importRaw(
   );
   const fits = candidates.rows.filter(sameTime);
   const match = beside.length === 1 ? beside[0] : fits.length === 1 ? fits[0] : null;
-  if (!match) return unmatched;
+  const subject = match && subjectOf(match.domain, match.species_id);
+  if (!match || !subject) return unmatched;
 
   // The RAW's folder names another species than the photo was filed under from its edited copy's
   // folder: one of the two is misfiled, so the user decides in Review. A species the user chose by
   // hand isn't the one its edited copy's path names, so it's left alone.
-  const rawNamed = new Set((await matchSpeciesFromPath(pool, absolutePath)).map((s) => s.id));
-  if (rawNamed.size === 1 && !rawNamed.has(match.species_id)) {
-    const jpegNamed = await matchSpeciesFromPath(pool, match.jpeg_ref);
-    const filedByLifer =
-      match.identification_state === "suggested" ||
-      (jpegNamed.length > 0 && jpegNamed.every((s) => s.id === match.species_id));
-    // Before the RAW joins, so a failed join is retried, and flagged again, on the next run.
-    if (filedByLifer)
-      await pool.query(
-        // 50: two names for one photo, so it sorts with the least sure.
-        `UPDATE captures_all SET identification_state = 'suggested', suggestion_percent = LEAST(COALESCE(suggestion_percent, 50), 50)
-          WHERE id = $1`,
-        [match.id],
-      );
+  if (subject.mode === "wildlife") {
+    const rawNamed = new Set((await matchSpeciesFromPath(pool, absolutePath)).map((s) => s.id));
+    if (rawNamed.size === 1 && !rawNamed.has(subject.speciesId)) {
+      const jpegNamed = await matchSpeciesFromPath(pool, match.jpeg_ref);
+      const filedByLifer =
+        match.identification_state === "suggested" ||
+        (jpegNamed.length > 0 && jpegNamed.every((s) => s.id === match.species_id));
+      // Before the RAW joins, so a failed join is retried, and flagged again, on the next run.
+      if (filedByLifer)
+        await pool.query(
+          // 50: two names for one photo, so it sorts with the least sure.
+          `UPDATE captures_all SET identification_state = 'suggested', suggestion_percent = LEAST(COALESCE(suggestion_percent, 50), 50)
+            WHERE id = $1`,
+          [match.id],
+        );
+    }
   }
 
   const exifFingerprint = await computeExifFingerprint(absolutePath, tags);
@@ -780,7 +835,7 @@ async function importRaw(
         absolutePath,
         true,
         userId,
-        match.species_id,
+        subject,
         "raw",
         exif.takenAt,
         captureTimeFromTags(tags)?.wallClock ?? null,

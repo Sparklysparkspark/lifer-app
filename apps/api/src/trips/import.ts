@@ -11,7 +11,7 @@ import { captureTimeFromTags, extractExif, readExifTags } from "../uploads/exif.
 import { computeFileFingerprint } from "../uploads/fileFingerprint.js";
 import { recordTripIndexEntry } from "./tripIndex.js";
 import { linkRawForCapture, stemOf, type RawCandidate } from "./rawLink.js";
-import { speciesFolder, type Subfolder } from "../uploads/managedFolders.js";
+import { filingFolder, type Subfolder } from "../uploads/managedFolders.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { copyToNewFile } from "@lifer/core/lib/safeFs.js";
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
@@ -46,7 +46,8 @@ export interface CullHandling {
 export async function importTripFile(
   tripId: string,
   userId: string,
-  speciesId: string,
+  /** Null: a General photo (the user picked no species, with General on). */
+  speciesId: string | null,
   absolutePath: string,
   sourceFolder: string,
   relativePath: string,
@@ -61,7 +62,7 @@ export async function importTripFile(
     `SELECT id, scientific_name FROM species WHERE id = $1`,
     [speciesId],
   );
-  if (speciesRes.rows.length === 0) throw new Error("Unknown species");
+  if (speciesId && speciesRes.rows.length === 0) throw new Error("Unknown species");
   // An empty or non-photo file never reaches the native decoders, so it can't take the server down.
   if (!(await sniffPhotoFormat(absolutePath))) throw new Error("This file isn't a photo Lifer can read");
 
@@ -97,6 +98,7 @@ export async function importTripFile(
     captureId = await insertCapture(client, {
       userId,
       speciesId,
+      ...(!speciesId && { mode: "general" as const }),
       fingerprint: contentHash,
       exifFingerprint,
       exif,
@@ -109,11 +111,12 @@ export async function importTripFile(
       `INSERT INTO photos (id, capture_id, display_path, thumb_path, width, height) VALUES ($1,$2,$3,$4,$5,$6)`,
       [photoId, captureId, displayPath, thumbPath, width, height],
     );
-    await client.query(`UPDATE captures SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
+    await client.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photoId, captureId]);
 
     // A trip photo counts as collected like any upload, even though the file stays in place. A
     // hidden one doesn't until it's unhidden (captures/hidden.ts).
-    if (!hidden) await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
+    if (!hidden && speciesId)
+      await markCollected(client, userId, speciesId, photoId, exif.localTakenAt ?? exif.takenAt);
 
     await insertOriginal(client, {
       userId,
@@ -140,11 +143,12 @@ export async function importTripFile(
   }
 
   // This photo may just have become the species' cover: frame the card on the animal.
-  if (!hidden) ensureDefaultCardCropLater(userId, speciesId);
+  if (!hidden && speciesId) ensureDefaultCardCropLater(userId, speciesId);
   // Best effort, after commit: a lost index entry only costs a manual reassignment later.
-  recordTripIndexEntry(sourceFolder, relativePath, speciesRes.rows[0].scientific_name).catch((err: unknown) =>
-    log.warn({ relativePath, err: err instanceof Error ? err.message : err }, "Couldn't record the trip index entry"),
-  );
+  if (speciesId)
+    recordTripIndexEntry(sourceFolder, relativePath, speciesRes.rows[0].scientific_name).catch((err: unknown) =>
+      log.warn({ relativePath, err: err instanceof Error ? err.message : err }, "Couldn't record the trip index entry"),
+    );
   // Best effort too: an unlinked RAW is picked up by the next rescan.
   try {
     await linkRawForCapture(captureId, path.basename(absolutePath), exif.takenAt, sourceFolder, cull.managedRaw);
@@ -165,7 +169,8 @@ export async function importTripFile(
 export async function importInboxFile(
   tripId: string,
   userId: string,
-  speciesId: string,
+  /** Null: a General photo. */
+  speciesId: string | null,
   sourceAbsolutePath: string,
   destinationFolder: string,
   regionId: string | null,
@@ -178,16 +183,17 @@ export async function importInboxFile(
   if (decision === "skip") return { skipped: "rejected" };
 
   const speciesRes = await pool.query(`SELECT 1 FROM species WHERE id = $1`, [speciesId]);
-  if (speciesRes.rows.length === 0) throw new Error("Unknown species");
-  const settings = await getUserFileSettings(userId);
+  if (speciesId && speciesRes.rows.length === 0) throw new Error("Unknown species");
+  const subject = speciesId ? ({ mode: "wildlife", speciesId } as const) : ({ mode: "general" } as const);
+  const settings = await getUserFileSettings(userId, subject.mode);
   const tags = await readExifTags(sourceAbsolutePath);
   const exif = await extractExif(sourceAbsolutePath, tags);
   // A trip folder never gets a location layer. The camera's own year, as uploads file it, so the
   // folder doesn't depend on the server's zone.
   const folderFor = (subfolder: Subfolder) =>
-    speciesFolder(
+    filingFolder(
       userId,
-      speciesId,
+      subject,
       destinationFolder,
       {
         subfolder,
