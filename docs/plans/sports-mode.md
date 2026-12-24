@@ -356,7 +356,7 @@ beside MOD-2: the culling app depends on it and Vehicles reuses it. SPT-1 and th
 
 - **Model:** Opus. **Review:** Opus. **Size:** M.
 - **Files:** `packages/data-pipeline/migrations/<next free>_capture_tag_sources.sql` and its integration test;
-  `apps/api/src/captures/tagSources.ts` (new); `apps/api/src/uploads/routes.ts` (a `tags` field on `POST /uploads`);
+  `apps/api/src/captures/tagSources.ts` (new); `apps/api/src/imports/folderRoutes.ts` (per-file `tags`); `apps/api/src/uploads/routes.ts` (a `tags` field on `POST /uploads`);
   `apps/api/src/imports/tagsRoutes.ts` (new, `POST /api/imports/v1/tags`); `apps/api/src/captures/tags.ts` (user
   edits take ownership); `packages/shared/src/facetTags.ts` (the key list); `apps/api/src/integrations/openapi.ts`
   and its contract test.
@@ -376,6 +376,11 @@ NOT NULL DEFAULT now(), PRIMARY KEY (capture_id, source, tag))`, index on `(user
     of the upright photo, `x + w` and `y + h` at most 1. At most 200 tags per photo.
     `POST /api/imports/v1/tags` takes up to 500 `photos`, each `{ captureId }` or `{ path, takenAt? }`, matched as
     `/imports/v1/identify/confirm` matches, and never imports a photo. Scope `imports.write`.
+  - **Tags with a folder import.** A culling app hands files over through `POST /api/imports/v1/folders`, and
+    Lifer moves or copies them, so their original path no longer matches afterwards. That route also accepts an
+    optional per-file `tags` map (path relative to the imported folder to a tags list), applied with the same rules
+    as each file is filed, in the same step, so tags can never arrive before their photo. `/imports/v1/tags` stays
+    for later edits; the folder import's result lists each source file with its `captureId` or `not_in_lifer`.
   - **Source.** The generic source app id comes from the API key, never the body: `app:<plugin_id>` for a paired
     app's key (migration 162), `key:<api key id>` for a key made by hand. One app cannot write or replace another's
     tags.
@@ -398,7 +403,8 @@ NOT NULL DEFAULT now(), PRIMARY KEY (capture_id, source, tag))`, index on `(user
   tags and a user-typed copy of the same tag survive; empty list clears; user removal then re-send stays removed;
   a hand-made key cannot replace a paired app's tags; unknown facet, `|` in a value, a region past the edge and
   201 tags answer 400; a second account never sees or changes the first's rows; `POST /uploads` with `tags` gives
-  the same rows as the JSON route. OpenAPI contract test pins the new fields.
+  the same rows as the JSON route; a folder import with per-file `tags` tags each filed photo and lists its
+  `captureId`. OpenAPI contract test pins the new fields.
 
 #### SPT2-06 Face regions from files and Lightroom
 
@@ -407,11 +413,13 @@ NOT NULL DEFAULT now(), PRIMARY KEY (capture_id, source, tag))`, index on `(user
   `apps/api/src/captures/tagSources.ts`.
 - **What changes:** on import and on Lightroom sync, MWG face regions (`mwg-rs:Regions`, each `mwg-rs:Type` Face
   with `mwg-rs:Name`) on a Sports photo become confirmed `Player|<Name>` tags with their region, source `file` or
-  `lightroom`. MWG areas are centre-based, so convert to the top-left form above. Lightroom's catalogue copy gives
+  `lightroom`. MWG areas are centre-based, so convert to the top-left form above, scaled by the region's
+  `AppliedToDimensions` and corrected for EXIF orientation so the box lands on the upright photo. Lightroom's catalogue copy gives
   its People keywords and face boxes the same way (a short spike confirms the catalogue tables). A re-read replaces
   only that source's rows (same-source replace). No embedding is computed from them unless faces are opted in for
   that event. Other modes keep the names as plain tags, as today.
-- **Test:** fixtures written by Lightroom, digiKam and Photo Mechanic give the right names and boxes; a region with
+- **Test:** fixtures written by Lightroom, digiKam and Photo Mechanic give the right names and boxes, including a
+  rotated portrait photo (EXIF orientation 6 and 8) whose box must land on the face once upright; a region with
   no name adds nothing; re-import after a rename in the file replaces the old player tag and keeps the user's own.
 
 ### SPT-3: Faces (L)
