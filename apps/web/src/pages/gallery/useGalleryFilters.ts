@@ -152,6 +152,13 @@ export function useGalleryFilters(
   const [appearance, setAppearanceState] = useState<AppearanceFilter>(() =>
     seed ? seed.appearance : appearanceFromParams(searchParams),
   );
+  // The Library's folder panel: ?folder=, repeated, each a key from GET /gallery/folders.
+  const [folders, setFoldersState] = useState<readonly string[]>(() =>
+    seed ? (seed.folders ?? []) : searchParams.getAll("folder"),
+  );
+  // A timeline jump: ?startAt=YYYY-MM. Read from the URL each render, so Back returns to the month.
+  const startAtParam = seed ? null : searchParams.get("startAt");
+  const startAt = startAtParam && /^\d{4}-\d{2}$/.test(startAtParam) ? startAtParam : null;
   // From a point clicked on the map view: ?bbox=west,south,east,north.
   const [bbox, setBboxState] = useState<string | null>(() => (seed ? (seed.bbox ?? null) : searchParams.get("bbox")));
   // From the palette's "search this trip/album": ?tripId= or ?inAlbum= (albumId is the add-photos picker).
@@ -292,6 +299,19 @@ export function useGalleryFilters(
     setAppearanceState((prev) => ({ ...prev, [kind]: value }));
     writeParams({ [kind]: value });
   }
+  function setFolders(value: readonly string[]) {
+    setFoldersState(value);
+    writeParams({ folder: value });
+  }
+  // A new history entry, so Back returns to the month and its scroll.
+  function setStartAt(month: string | null) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (month) next.set("startAt", month);
+      else next.delete("startAt");
+      return next;
+    });
+  }
   // `alsoWrite`: other params changed in the same step (the map view closing as it opens an area).
   function setBbox(value: string | null, alsoWrite: Record<string, string | null> = {}) {
     setBboxState(value);
@@ -372,6 +392,8 @@ export function useGalleryFilters(
     places,
     appearance,
     bbox,
+    folders,
+    startAt,
     similarTo,
     scopeTripId,
     scopeAlbumId,
@@ -400,6 +422,7 @@ export function useGalleryFilters(
     setPlacesState([]);
     setAppearanceState(NO_APPEARANCE_FILTER);
     setBboxState(null);
+    setFoldersState([]);
     setMissingDateState(false);
     setMissingCoordinatesState(false);
     setShotActions(new Set());
@@ -426,6 +449,8 @@ export function useGalleryFilters(
       plumage: null,
       morph: null,
       bbox: null,
+      folder: null,
+      startAt: null,
       // A page's own filters kept in the URL (a trip's species), cleared in the same write.
       ...Object.fromEntries(alsoClear.map((name) => [name, null])),
     });
@@ -453,6 +478,7 @@ export function useGalleryFilters(
     setPlacesState(q.places);
     setAppearanceState(q.appearance);
     setBboxState(q.bbox ?? null);
+    setFoldersState(q.folders ?? []);
     setMissingDateState(q.missingDate);
     setMissingCoordinatesState(q.missingCoordinates);
     setShotActions(new Set(q.shotActions));
@@ -478,6 +504,7 @@ export function useGalleryFilters(
       place: q.places,
       ...q.appearance,
       bbox: q.bbox ?? null,
+      folder: q.folders ?? [],
     });
   }
 
@@ -506,6 +533,8 @@ export function useGalleryFilters(
     setPlaces,
     setAppearance,
     setBbox,
+    setFolders,
+    setStartAt,
     setSortBy,
     scopeTrip,
     scopeAlbum,

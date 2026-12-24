@@ -55,6 +55,10 @@ export interface GalleryQuery {
   bbox?: string | null;
   /** A photo whose near-identical group is shown on its own, every other filter set aside. */
   similarTo?: string | null;
+  /** Folder keys from GET /gallery/folders: photos with an original in one of them or below. */
+  folders?: readonly string[];
+  /** YYYY-MM: the newest-first listing starts at this month (a timeline jump). */
+  startAt?: string | null;
   scopeTripId: string | null;
   scopeAlbumId: string | null;
   sortBy: PhotoSort;

@@ -53,6 +53,9 @@ import { useToast } from "../hooks/useToast";
 import { errorMessage } from "../lib/errorMessage";
 import { cullInfo } from "../lib/cullInfo";
 import { usePhotoName } from "../lib/speciesName";
+import { useModes } from "../hooks/useModes";
+import LibraryFolders from "./gallery/LibraryFolders";
+import TimelineScrubber, { type TimelineMonth } from "./gallery/TimelineScrubber";
 import { useApiResource } from "../lib/resource";
 import { ignore } from "../lib/ignore";
 import Tip from "../components/Tip";
@@ -111,11 +114,23 @@ export default function GalleryPage() {
       .then((res) => setTagOptions(res.tags))
       .catch(ignore("Couldn't load tags"));
   }, []);
-  const groupBy = effectiveGalleryGroupBy(display.groupBy, !!soleRegionId(query.regionIds));
+  // The Library's extras (Day and Month, the timeline, the folder panel) come with any non-Wildlife mode.
+  const modes = useModes();
+  const library = modes.some((m) => m !== "wildlife");
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const groupBy = effectiveGalleryGroupBy(display.groupBy, !!soleRegionId(query.regionIds), library);
   // Every print, edit and export as its own card (View menu); a search and the Hidden filter list photos.
   const allVersions = display.allVersions && !query.searchQuery && !query.onlyHidden;
   const listing = useGalleryListing({ query, groupBy, lightboxIndex: sceneItems ? null : lightboxIndex, allVersions });
   const versionNotice = useVersionNotice();
+  // Photos per month under the same filters: the timeline's stops and the Month headers' counts.
+  const timelineOn = library && layout === "grid" && !targetAlbumId && !query.searchQuery && !similarTo;
+  const monthsPath = timelineOn ? `/gallery/months?${galleryParams(query)}` : null;
+  const months = useApiResource<{ months: TimelineMonth[] }>(monthsPath).data?.months;
+  const monthCounts = useMemo(
+    () => new Map((months ?? []).flatMap((m) => (m.month ? [[m.month, m.count] as const] : []))),
+    [months],
+  );
   const {
     items,
     loadError,
@@ -506,7 +521,7 @@ export default function GalleryPage() {
       ) : (
         <PageHeader
           topLevel
-          title={t("gallery.title")}
+          title={modes.includes("wildlife") ? t("gallery.title") : t("nav.library")}
           actions={
             items && (
               <GalleryToolbar
@@ -522,6 +537,8 @@ export default function GalleryPage() {
                 onExitSelectMode={edits.exitSelectMode}
                 onSaveSmartAlbum={() => setSavingSmartAlbum(true)}
                 onPinFilters={() => setPinDialog("pin")}
+                library={library}
+                onOpenFolders={() => setFoldersOpen(true)}
                 layout={layout}
                 onLayoutChange={(next) => {
                   if (next === "map") edits.exitSelectMode();
@@ -670,6 +687,7 @@ export default function GalleryPage() {
             bursts={foldBursts ? bursts : undefined}
             display={display}
             groupBy={groupBy}
+            monthCounts={monthCounts}
             namingStyles={facets.namingStyles}
             missingDate={query.missingDate}
             selectMode={selectMode}
@@ -702,6 +720,24 @@ export default function GalleryPage() {
           </div>
         )}
       </main>
+
+      {library && (
+        <LibraryFolders
+          open={foldersOpen}
+          onClose={() => setFoldersOpen(false)}
+          modes={modes}
+          checked={query.folders ?? []}
+          onChange={filters.setFolders}
+        />
+      )}
+      {timelineOn && !foldersOpen && query.sortBy === "newest" && months && (
+        <TimelineScrubber
+          months={months}
+          current={query.startAt ?? null}
+          onJump={filters.setStartAt}
+          onUndated={() => filters.setMissingDate(true)}
+        />
+      )}
 
       {lightboxIndex !== null && (
         <Lightbox

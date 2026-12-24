@@ -23,6 +23,7 @@ export default function GalleryGrid({
   items,
   display,
   groupBy,
+  monthCounts,
   namingStyles,
   missingDate,
   markUnplaced = false,
@@ -44,6 +45,8 @@ export default function GalleryGrid({
   items: GalleryItem[];
   display: GalleryDisplayPrefs;
   groupBy: GalleryGroupBy;
+  /** Each month's full photo count, for the Month headers. */
+  monthCounts?: ReadonlyMap<string, number>;
   namingStyles: string[];
   missingDate: boolean;
   /** Mark photos with no location: a region filter shows them where their species lives. */
@@ -69,7 +72,10 @@ export default function GalleryGrid({
   const { showCameraInfo, showLabels, showRatings } = display;
   const speciesName = usePhotoName();
   const shotLines = useMemo(() => new Map(items.map((it) => [it.photoId, itemShotData(it)])), [items]);
-  const groups = useMemo(() => groupGalleryItems(items, groupBy, namingStyles), [items, groupBy, namingStyles]);
+  const groups = useMemo(
+    () => groupGalleryItems(items, groupBy, namingStyles, monthCounts),
+    [items, groupBy, namingStyles, monthCounts],
+  );
   // Stable, so a selection or menu change only re-renders the tiles it touches.
   const dragProps = useMemo(
     () => ({ onDragSelectStart: onDragStart, onDragSelectEnter: onDragEnter }),

@@ -6,6 +6,8 @@ import type { PhotoSort } from "./photoListFilters";
 export const GROUP_LABEL_KEYS = {
   none: "collection.toolbar.groupNone",
   region: "gallery.toolbar.region",
+  day: "gallery.toolbar.groupDay",
+  month: "gallery.toolbar.groupMonth",
   broad: "collection.toolbar.groupBroad",
   group: "collection.toolbar.groupFamily",
   tier: "collection.toolbar.rarity",

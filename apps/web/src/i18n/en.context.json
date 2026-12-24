@@ -378,7 +378,9 @@
       "unrated": "Rating filter option: only photos with no star rating yet.",
       "searchingIn": "Filter heading above the removable \"In trip X\" / \"In album X\" chips: the search is limited to that trip or album.",
       "region": "Region filter heading, and the Group menu option that groups photos by the region they were taken in.",
-      "missingCoordinates": "Filter for photos with no coordinates (they may still have a country or province)."
+      "missingCoordinates": "Filter for photos with no coordinates (they may still have a country or province).",
+      "groupDay": "Group by option in the Gallery View menu: one heading per day taken.",
+      "groupMonth": "Group by option in the Gallery View menu: one heading per month taken."
     },
     "unknownRegion": "Group heading for photos with no region when the grid is grouped by region.",
     "shotType": {
@@ -488,6 +490,9 @@
       "movedMany": "{species} is a species name.",
       "trashed": "Toast after deleting. Trash is the app's bin for deleted items (its own page); one item reads without a number.",
       "markedNotWildlife": "Toast after Not wildlife in Correct the ID: the photos went to Trash and later imports leave their files out."
+    },
+    "group": {
+      "undated": "Heading over photos with no capture date when grouped by day or month."
     }
   },
   "guide": {
@@ -917,7 +922,8 @@
   "nav": {
     "appWith": "Hover tooltip on a sidebar app entry. {label} is the short sidebar label (what it does), {name} the app's own name. Keep the names as they are.",
     "map": "Sidebar and top-bar link to the Gallery's map layout, where photos show as pins by where they were taken.",
-    "inaturalist": "Sidebar and top-bar link to the iNaturalist page; shown only once an iNaturalist account is connected. Keep the product name."
+    "inaturalist": "Sidebar and top-bar link to the iNaturalist page; shown only once an iNaturalist account is connected. Keep the product name.",
+    "library": "Sidebar and top bar name of the photo page when Wildlife is off (it holds every mode)."
   },
   "offlinePacks": {
     "offline": "Shown on download screens only when the computer is offline or the download host can't be reached at all: installed regions still show and work, but nothing new can be downloaded.",
@@ -2344,5 +2350,31 @@
   },
   "folderTree": {
     "expand": "Screen reader label of the arrow that opens a folder or collection set. {name} is its name."
+  },
+  "library": {
+    "modes": {
+      "wildlife": "Name of the Wildlife mode, shown beside a folder holding photos of more than one mode.",
+      "vehicles": "Name of the Vehicles mode, shown beside a folder holding photos of more than one mode.",
+      "general": "Name of the General mode, shown beside a folder holding photos of more than one mode.",
+      "sports": "Name of the Sports mode, shown beside a folder holding photos of more than one mode."
+    },
+    "folders": {
+      "title": "Title of the side panel listing the real folders holding the photos; also the tree's accessible name.",
+      "description": "One line under the Folders panel title.",
+      "button": "Toolbar button that opens the Folders panel.",
+      "buttonCount": "Toolbar button when folders are chosen. {count} is how many.",
+      "clear": "Link in the Folders panel footer that unchecks every folder.",
+      "none": "Folders panel when no folder holds photos of the shown modes.",
+      "notConnected": "Small note beside a folder on a drive that is unplugged now; its photos still show.",
+      "loadFailed": "Error in the Folders panel when the folder list could not load.",
+      "chip": "Removable chip under the Gallery heading while a folder filter is on. {count} is the number of folders."
+    },
+    "timeline": {
+      "label": "Accessible name of the year and month strip at the right edge of the Library.",
+      "year": "Tooltip on a year in the timeline strip: the year and how many photos it holds.",
+      "month": "Tooltip on a month in the timeline strip: how many photos it holds.",
+      "undated": "Timeline strip button that shows photos with no capture date.",
+      "from": "Removable chip under the Gallery heading after jumping on the timeline. {month} is like March 2004."
+    }
   }
 }

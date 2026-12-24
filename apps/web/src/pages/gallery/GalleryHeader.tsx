@@ -5,6 +5,7 @@ import SelectModeToggle from "../../components/SelectModeToggle";
 import Button from "../../components/Button";
 import Menu, { MenuItem, MenuLink, MenuPanel } from "../../components/Menu";
 import SimilarGroupActions from "./SimilarGroupActions";
+import { formatWallClock } from "../../lib/format";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
 import { useVersionCounts } from "../../lib/photoVersions";
 import { PhotoViewMenu, type PhotoLayout } from "../../components/PhotoGridControls";
@@ -31,6 +32,8 @@ export function GalleryToolbar({
   onExitSelectMode,
   onSaveSmartAlbum,
   onPinFilters,
+  library = false,
+  onOpenFolders,
   layout = "grid",
   onLayoutChange,
 }: {
@@ -49,6 +52,9 @@ export function GalleryToolbar({
   onSaveSmartAlbum?: () => void;
   /** Pins the current filters as a one-click chip. */
   onPinFilters?: () => void;
+  /** A non-Wildlife mode is on: Day and Month grouping and the Folders panel. */
+  library?: boolean;
+  onOpenFolders?: () => void;
   /** The grid, or the map of where the photos were taken. */
   layout?: PhotoLayout;
   onLayoutChange?: (layout: PhotoLayout) => void;
@@ -105,6 +111,7 @@ export function GalleryToolbar({
             value: groupBy,
             options: [
               "none",
+              ...(library ? (["day", "month"] as const) : []),
               "region",
               "broad",
               "group",
@@ -134,6 +141,13 @@ export function GalleryToolbar({
           tagOptions={tagOptions}
           sections={GRID_PHOTO_FILTER_SECTIONS}
         />
+      )}
+      {library && onOpenFolders && !similar && !libraryEmpty && layout === "grid" && (
+        <Button variant="secondary" size="sm" onClick={onOpenFolders}>
+          {query.folders?.length
+            ? t("library.folders.buttonCount", { count: query.folders.length })
+            : t("library.folders.button")}
+        </Button>
       )}
       {!similar && !libraryEmpty && filters.activeFilterCount > 0 && (
         <Button variant="secondary" size="sm" onClick={filters.clearFilters}>
@@ -180,7 +194,7 @@ export function GallerySummary({
   searchParts?: SearchPart[];
   onRemoveSearchPart?: (part: SearchPart) => void;
   filters: Pick<GalleryFilters, "scopeTrip" | "scopeAlbum" | "clearScope"> &
-    Partial<Pick<GalleryFilters, "query" | "setBbox">>;
+    Partial<Pick<GalleryFilters, "query" | "setBbox" | "setFolders" | "setStartAt">>;
   /** A similar group with only the photo itself in it. */
   similarAlone?: boolean;
 }) {
@@ -188,6 +202,8 @@ export function GallerySummary({
   const { scopeTrip, scopeAlbum } = filters;
   const bbox = filters.query?.bbox;
   const similarTo = filters.query?.similarTo;
+  const folderCount = filters.query?.folders?.length ?? 0;
+  const startAt = filters.query?.startAt;
   return (
     <>
       {countText !== null && <p className="text-footnote text-muted">{countText}</p>}
@@ -204,7 +220,7 @@ export function GallerySummary({
       )}
       {similarTo && similarAlone && <p className="text-footnote text-muted">{t("gallery.similarNone")}</p>}
       {similarTo && <SimilarGroupActions captureId={similarTo} alone={similarAlone} />}
-      {(scopeTrip || scopeAlbum || bbox || similarTo) && (
+      {(scopeTrip || scopeAlbum || bbox || similarTo || folderCount > 0 || startAt) && (
         <div className="mt-1 flex flex-wrap gap-1.5">
           {similarTo && <ScopeChip label={t("gallery.scope.similar")} onRemove={() => filters.clearScope("similar")} />}
           {scopeTrip && (
@@ -217,6 +233,20 @@ export function GallerySummary({
             <ScopeChip
               label={t("gallery.scope.album", { name: scopeAlbum.name ?? "" }).trim()}
               onRemove={() => filters.clearScope("album")}
+            />
+          )}
+          {folderCount > 0 && filters.setFolders && (
+            <ScopeChip
+              label={t("library.folders.chip", { count: folderCount })}
+              onRemove={() => filters.setFolders!([])}
+            />
+          )}
+          {startAt && filters.setStartAt && (
+            <ScopeChip
+              label={t("library.timeline.from", {
+                month: formatWallClock(Date.parse(`${startAt}-01T00:00:00Z`), "monthYear"),
+              })}
+              onRemove={() => filters.setStartAt!(null)}
             />
           )}
           {bbox && filters.setBbox && (

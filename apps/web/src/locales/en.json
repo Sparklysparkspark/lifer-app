@@ -1056,7 +1056,9 @@
       "unrated": "Unrated",
       "clearAll": "Clear all filters",
       "findSimilar": "Find similar photos",
-      "missingCoordinates": "Needs placing"
+      "missingCoordinates": "Needs placing",
+      "groupDay": "Day",
+      "groupMonth": "Month"
     },
     "unknownRegion": "Unknown region",
     "shotType": {
@@ -1196,6 +1198,9 @@
       "markedNotWildlife": "{count, plural, one {Moved to Trash as not wildlife} other {Moved # to Trash as not wildlife}}",
       "regionFailed": "Couldn't set the region",
       "regionUndoFailed": "Couldn't put the old regions back"
+    },
+    "group": {
+      "undated": "No date"
     }
   },
   "mapRegion": {
@@ -2081,7 +2086,8 @@
     "showSidebar": "Show sidebar",
     "stats": "Stats",
     "trip": "Trip",
-    "trips": "Trips"
+    "trips": "Trips",
+    "library": "Library"
   },
   "offlinePacks": {
     "allTaxa": "All species",
@@ -6152,5 +6158,31 @@
     "expand": "Show what's in {name}",
     "more": "Show {count} more",
     "noMatch": "Nothing matches"
+  },
+  "library": {
+    "modes": {
+      "wildlife": "Wildlife",
+      "vehicles": "Vehicles",
+      "general": "General",
+      "sports": "Sports"
+    },
+    "folders": {
+      "title": "Folders",
+      "description": "Show photos from these folders and the ones inside them.",
+      "button": "Folders",
+      "buttonCount": "Folders ({count})",
+      "clear": "Clear",
+      "none": "No folders yet.",
+      "notConnected": "Not connected",
+      "loadFailed": "Couldn't load your folders",
+      "chip": "In {count, plural, one {# folder} other {# folders}}"
+    },
+    "timeline": {
+      "label": "Timeline",
+      "year": "{year}: {count, plural, one {# photo} other {# photos}}",
+      "month": "{count, plural, one {# photo} other {# photos}}",
+      "undated": "No date",
+      "from": "From {month}"
+    }
   }
 }

@@ -23,6 +23,8 @@ function listingParams(query: GalleryQuery, allVersions = false): URLSearchParam
   const params = galleryParams(query);
   if (query.sortBy !== "newest") params.set("sort", query.sortBy);
   if (allVersions) params.set("allVersions", "1");
+  // A jump only means something newest first, and a search is ranked instead.
+  if (query.startAt && query.sortBy === "newest" && !query.searchQuery) params.set("startAt", query.startAt);
   return params;
 }
 
@@ -87,6 +89,8 @@ export function useGalleryListing({
     scopeTripId,
     scopeAlbumId,
     similarTo,
+    folders,
+    startAt,
     sortBy,
   } = query;
   const [kept] = useState(() =>
@@ -326,6 +330,8 @@ export function useGalleryListing({
     scopeTripId,
     scopeAlbumId,
     similarTo,
+    folders,
+    startAt,
     sortBy,
     allVersions,
   ];
@@ -368,6 +374,8 @@ export function useGalleryListing({
       scopeTripId,
       scopeAlbumId,
       similarTo,
+      folders,
+      startAt,
       sortBy,
       allVersions,
     ],

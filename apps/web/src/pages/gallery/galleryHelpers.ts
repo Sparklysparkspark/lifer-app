@@ -3,7 +3,7 @@ import { mediaNoun } from "../../lib/mediaNoun";
 import { DEFAULT_RAW_FILES, rawFilterParams, type MediaFilter } from "../../lib/photoListFilters";
 import i18n from "../../i18n";
 import type { AppearanceFilter, GalleryItem, GalleryQuery, SearchInterpretation } from "./types";
-import { formatList } from "../../lib/format";
+import { formatList, formatNumber, formatWallClock } from "../../lib/format";
 import { groupInto } from "../../lib/groupInto";
 import { tierLabel } from "../../lib/speciesGroups";
 import { orderGroupKeys, speciesGroupKey, type SpeciesGroupBy } from "../../lib/speciesGrouping";
@@ -78,6 +78,7 @@ export function galleryParams(q: Omit<GalleryQuery, "sortBy">): URLSearchParams 
   for (const place of q.places) params.append("place", place);
   for (const kind of APPEARANCE_FIELDS) for (const v of q.appearance[kind]) params.append(kind, v);
   if (q.bbox) params.set("bbox", q.bbox);
+  for (const folder of q.folders ?? []) params.append("folder", folder);
   if (q.scopeTripId) params.set("tripId", q.scopeTripId);
   if (q.scopeAlbumId) params.set("albumId", q.scopeAlbumId);
   return params;
@@ -104,6 +105,7 @@ export function countActiveFilters(q: GalleryQuery): number {
     (q.places.length > 0 ? 1 : 0) +
     APPEARANCE_FIELDS.filter((kind) => q.appearance[kind].length > 0).length +
     (q.bbox ? 1 : 0) +
+    ((q.folders?.length ?? 0) > 0 ? 1 : 0) +
     (q.shotActions.size > 0 || q.shotFramings.size > 0 ? 1 : 0) +
     (q.tiers.length > 0 ? 1 : 0) +
     (q.scopeTripId ? 1 : 0) +
@@ -308,11 +310,41 @@ export function soleRegionId(regionIds: readonly string[]): string | null {
 }
 
 /** The Gallery's Group choices: by region, or the Collection's species groupings. */
-export type GalleryGroupBy = "none" | "region" | SpeciesGroupBy;
+export type GalleryGroupBy = "none" | "region" | "day" | "month" | SpeciesGroupBy;
 
 /** The group to show for `groupBy`: "Rarity here" needs a region filter, else it's plain Rarity. */
-export function effectiveGalleryGroupBy(groupBy: GalleryGroupBy, regionFilterActive: boolean): GalleryGroupBy {
+export function effectiveGalleryGroupBy(
+  groupBy: GalleryGroupBy,
+  regionFilterActive: boolean,
+  /** Day and Month are the Library's, offered with a non-Wildlife mode on. */
+  library = false,
+): GalleryGroupBy {
+  if ((groupBy === "day" || groupBy === "month") && !library) return "none";
   return groupBy === "localTier" && !regionFilterActive ? "tier" : groupBy;
+}
+
+const UNDATED_GROUP_KEY = "undated";
+
+/** Photos by the day or month on the camera's clock (the stored time read as is), in the order
+ *  they first appear, undated last. `counts` gives a month its full size, not just what's loaded. */
+function groupItemsByDate(items: GalleryItem[], groupBy: "day" | "month", counts?: ReadonlyMap<string, number>) {
+  const length = groupBy === "day" ? 10 : 7;
+  const buckets = new Map<string, Array<{ item: GalleryItem; i: number }>>();
+  items.forEach((item, i) => {
+    const key = item.takenAt?.slice(0, length) ?? UNDATED_GROUP_KEY;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key)!.push({ item, i });
+  });
+  const keys = [...buckets.keys()].sort((a, b) => (a === UNDATED_GROUP_KEY ? 1 : b === UNDATED_GROUP_KEY ? -1 : 0));
+  return keys.map((key) => {
+    const [y, m, d] = key.split("-").map(Number);
+    const name =
+      key === UNDATED_GROUP_KEY
+        ? i18n.t("gallery.group.undated")
+        : formatWallClock(Date.UTC(y, m - 1, d || 1), groupBy === "day" ? "long" : "monthYear");
+    const count = groupBy === "month" ? counts?.get(key) : undefined;
+    return { key, label: count === undefined ? name : `${name} (${formatNumber(count)})`, entries: buckets.get(key)! };
+  });
 }
 
 /** Each photo in exactly one group, ordered as the Collection orders them; photos keep their order
@@ -321,7 +353,9 @@ export function groupGalleryItems(
   items: GalleryItem[],
   groupBy: GalleryGroupBy,
   namingStyles?: string[],
+  monthCounts?: ReadonlyMap<string, number>,
 ): Array<{ key: string; label: string; entries: Array<{ item: GalleryItem; i: number }> }> | null {
+  if (groupBy === "day" || groupBy === "month") return groupItemsByDate(items, groupBy, monthCounts);
   if (groupBy === "region") return groupItemsByRegion(items);
   if (groupBy !== "broad" && groupBy !== "group" && groupBy !== "tier" && groupBy !== "localTier") return null;
   const byKey = new Map<string, { item: GalleryItem; i: number }[]>();

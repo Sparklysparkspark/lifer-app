@@ -38,11 +38,11 @@ it("shows Collection, Review and iNaturalist with Wildlife on", () => {
   expect(names).toMatch(/iNaturalist/);
 });
 
-it("hides Collection, Review and iNaturalist without Wildlife, keeping Gallery", () => {
+it("hides Collection, Review and iNaturalist without Wildlife, showing the Library", () => {
   modes = ["general"];
   const names = links().join("|");
   expect(names).not.toMatch(/Collection/);
   expect(names).not.toMatch(/Review/);
   expect(names).not.toMatch(/iNaturalist/);
-  expect(names).toMatch(/Gallery/);
+  expect(names).toMatch(/Library/);
 });

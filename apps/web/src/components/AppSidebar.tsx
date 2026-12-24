@@ -92,6 +92,7 @@ const INAT_ICON = "/branding/inaturalist.png";
 
 export const ICONS = {
   collection: "M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z",
+  library: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   gallery: "M4 6h16v12H4zM4 15l4-4 4 4 3-3 5 5M15 9.5h.01",
   albums: "M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7zM7 3v18M4 7h3M4 12h3M4 17h3M11 8.5h5v5h-5z",
   stats: "M5 20V10M12 20V4M19 20v-7",
@@ -356,8 +357,8 @@ export function AppSidebar() {
           {wildlife && <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />}
           <SidebarLink
             to="/gallery"
-            icon={ICONS.gallery}
-            label={t("nav.gallery")}
+            icon={wildlife ? ICONS.gallery : ICONS.library}
+            label={t(wildlife ? "nav.gallery" : "nav.library")}
             tour="gallery"
             isOn={pathname.startsWith("/gallery") && !onMap}
           />
@@ -426,8 +427,9 @@ function usePageTitle(): string {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const plugins = usePlugins();
+  const wildlife = useModes().includes("wildlife");
   const titles: Array<[string, string]> = [
-    ["/gallery", t("nav.gallery")],
+    ["/gallery", t(wildlife ? "nav.gallery" : "nav.library")],
     ["/albums", t("nav.albums")],
     ["/trips", t("nav.albums")],
     ["/stats", t("nav.stats")],

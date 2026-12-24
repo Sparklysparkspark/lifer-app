@@ -45,7 +45,7 @@ export default function AppNav() {
         <div className="shrink-0">
           <Link
             to="/"
-            aria-label={t(wildlife ? "nav.collection" : "nav.gallery")}
+            aria-label={t(wildlife ? "nav.collection" : "nav.library")}
             className="rounded-control transition-opacity hover:opacity-80"
           >
             <Logo variant="wordmark" className="h-7 w-auto" />
@@ -65,7 +65,7 @@ export default function AppNav() {
             data-tour="gallery"
             className={() => linkClass({ isActive: onGallery && !onMap })}
           >
-            {t("nav.gallery")}
+            {t(wildlife ? "nav.gallery" : "nav.library")}
           </NavLink>
           <NavLink
             to="/gallery?view=map"

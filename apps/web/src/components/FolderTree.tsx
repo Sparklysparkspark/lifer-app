@@ -19,6 +19,10 @@ export interface TreeNode {
   parent: string | null;
   name: string;
   count: number;
+  /** Small text after the name (a mode marker, "Not connected"). */
+  hint?: string;
+  /** Shown muted: its drive isn't connected now. It still filters. */
+  unavailable?: boolean;
 }
 
 interface Row {
@@ -154,7 +158,13 @@ export default function FolderTree({
                 className="min-w-0 flex-1"
                 description={trail || undefined}
               >
-                <span className="min-w-0 flex-1 break-words">{node.name}</span>
+                <span
+                  title={node.name}
+                  className={`min-w-0 flex-1 break-words ${node.unavailable ? "text-muted" : ""}`}
+                >
+                  {node.name}
+                  {node.hint && <span className="ml-2 text-footnote text-muted">{node.hint}</span>}
+                </span>
                 <span className="shrink-0 tabular-nums text-footnote text-muted">{formatNumber(node.count)}</span>
               </Checkbox>
             </li>
