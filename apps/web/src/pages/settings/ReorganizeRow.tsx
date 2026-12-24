@@ -6,7 +6,7 @@ import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
 import { useConfirm } from "../../hooks/useConfirm";
 import { useJobPoll } from "../../hooks/useJobPoll";
-import { api, apiPath } from "../../api/client";
+import { api } from "../../api/client";
 import { SettingRow } from "./shared";
 
 type ReorganizeStatus = JobStatus<{ moved: number; skipped: number; failed: number; waiting?: number; total: number }>;
