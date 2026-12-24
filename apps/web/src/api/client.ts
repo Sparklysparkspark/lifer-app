@@ -41,6 +41,9 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 // plain one, which may not outlive the page.
 const KEEPALIVE_BYTES = 64 * 1024;
 let keepaliveInFlight = 0;
+// A GET that never answers (a server stalled on a dead drive) fails instead of spinning forever.
+// Generous, since some answers are big; never on writes, which may legitimately run long.
+export const GET_TIMEOUT_MS = 60_000;
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   // Only claim JSON when there is a body: Fastify rejects an empty body with a JSON content-type.
@@ -51,6 +54,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isGet = (options.method ?? "GET") === "GET";
   const kept = isGet && !headers.has("If-None-Match") ? taggedAnswer(path) : null;
   if (kept) headers.set("If-None-Match", kept.etag);
+  const signal = options.signal ?? (isGet ? AbortSignal.timeout(GET_TIMEOUT_MS) : undefined);
   const bytes = options.keepalive && isJsonBody ? new TextEncoder().encode(options.body as string).length : 0;
   const keepalive = !!options.keepalive && keepaliveInFlight + bytes <= KEEPALIVE_BYTES;
   if (keepalive) keepaliveInFlight += bytes;
@@ -60,6 +64,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       // in WKWebView.
       credentials: "same-origin",
       ...options,
+      signal,
       keepalive,
       headers,
     });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerSize, forgetTaggedAnswers } from "./answers";
-import { api, setUnauthorizedHandler } from "./client";
+import { api, GET_TIMEOUT_MS, setUnauthorizedHandler } from "./client";
 
 function answer(status: number) {
   vi.stubGlobal(
@@ -33,6 +33,35 @@ describe("unauthorized handler", () => {
     answer(500);
     await expect(api.get("/collection")).rejects.toMatchObject({ status: 500 });
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("timeouts", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("gives up on a GET that never answers, but leaves writes and callers' own signals alone", async () => {
+    const timer = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timer.signal);
+    const fetch = vi.fn(
+      (_: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) =>
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+        ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const hung = api.get("/collection");
+    expect(timeout).toHaveBeenCalledWith(GET_TIMEOUT_MS);
+    timer.abort(new DOMException("timed out", "TimeoutError"));
+    await expect(hung).rejects.toMatchObject({ name: "TimeoutError" });
+    void api.post("/collection", {});
+    expect(fetch.mock.calls[1][1].signal).toBeUndefined();
+    const own = new AbortController().signal;
+    void api.get("/gallery", { signal: own });
+    expect(fetch.mock.calls[2][1].signal).toBe(own);
+    expect(timeout).toHaveBeenCalledOnce();
   });
 });
 
