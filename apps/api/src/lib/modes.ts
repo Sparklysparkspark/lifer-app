@@ -7,12 +7,13 @@ const byUser = new Map<string, Mode[]>();
 let installModes: Set<Mode> | null = null;
 
 export async function userModes(userId: string): Promise<Mode[]> {
-  let modes = byUser.get(userId);
-  if (!modes) {
-    const res = await pool.query<{ modes: Mode[] }>(`SELECT modes FROM users WHERE id = $1`, [userId]);
-    modes = res.rows[0]?.modes ?? INSTALL_DEFAULT_MODES;
-    byUser.set(userId, modes);
-  }
+  const cached = byUser.get(userId);
+  if (cached) return cached;
+  const res = await pool.query<{ modes: Mode[] }>(`SELECT modes FROM users WHERE id = $1`, [userId]);
+  const modes = res.rows[0]?.modes;
+  // An id with no account yet isn't cached, so the account's own modes count once it exists.
+  if (!modes) return [...INSTALL_DEFAULT_MODES];
+  byUser.set(userId, modes);
   return modes;
 }
 

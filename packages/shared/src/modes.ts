@@ -3,4 +3,4 @@ export const MODES = ["wildlife", "vehicles", "general", "sports"] as const;
 export type Mode = (typeof MODES)[number];
 
 // Lifer's build default; a build with other modes sets its own.
-export const INSTALL_DEFAULT_MODES: Mode[] = ["wildlife"];
+export const INSTALL_DEFAULT_MODES: readonly Mode[] = Object.freeze(["wildlife"] as const);

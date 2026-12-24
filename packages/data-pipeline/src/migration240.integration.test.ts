@@ -45,6 +45,8 @@ describe.skipIf(!url)("migration 240: every capture gets a mode, and Lifer sees 
   let db: pg.Pool;
   let output = "";
   let before: Array<Record<string, unknown>> = [];
+  // Each view's columns once every migration has run, before the rewind below re-creates them.
+  const migrated: Record<string, string[]> = {};
 
   const rows = async (view: string) =>
     (await db.query(`SELECT to_jsonb(c) - 'domain' AS row FROM ${view} c ORDER BY id`)).rows.map((r) => r.row);
@@ -69,6 +71,8 @@ describe.skipIf(!url)("migration 240: every capture gets a mode, and Lifer sees 
     const first = await migrate(name);
     expect(first.code, first.output).toBe(0);
     db = new pg.Pool({ connectionString: databaseUrl(name) }).on("error", droppedIdle);
+    for (const relation of ["captures_all", "captures", "library_captures"])
+      migrated[relation] = await columns(relation);
 
     // Back to just before 240 (and 241, which follows it): the schema migration 239 left.
     await db.query(`ALTER TABLE users DROP COLUMN modes`);
@@ -77,9 +81,7 @@ describe.skipIf(!url)("migration 240: every capture gets a mode, and Lifer sees 
     await db.query(`ALTER TABLE captures_all DROP CONSTRAINT captures_all_species_by_domain`);
     await db.query(`ALTER TABLE captures_all DROP COLUMN domain`);
     await db.query(`ALTER TABLE captures_all ALTER COLUMN species_id SET NOT NULL`);
-    await db.query(
-      `CREATE VIEW captures AS SELECT * FROM captures_all WHERE deleted_at IS NULL AND hidden_at IS NULL`,
-    );
+    await db.query(`CREATE VIEW captures AS SELECT * FROM captures_all WHERE deleted_at IS NULL AND hidden_at IS NULL`);
     await db.query(`DELETE FROM schema_migrations WHERE filename IN ($1, $2)`, [MIGRATION, LATER]);
 
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'mig240@test', 'x')`, [USER]);
@@ -138,10 +140,10 @@ describe.skipIf(!url)("migration 240: every capture gets a mode, and Lifer sees 
     await expect(insert("birds", null)).rejects.toThrow(/check constraint/);
   });
 
-  it("gives both views exactly the table's columns", async () => {
-    const table = await columns("captures_all");
+  it("gives both views exactly the table's columns after every migration", () => {
+    const table = migrated.captures_all;
     expect(table).toContain("domain");
-    expect(await columns("captures")).toEqual(table);
-    expect(await columns("library_captures")).toEqual(table);
+    expect(migrated.captures).toEqual(table);
+    expect(migrated.library_captures).toEqual(table);
   });
 });
