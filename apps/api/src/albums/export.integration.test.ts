@@ -191,6 +191,24 @@ describe.skipIf(!url)("album export", () => {
     expect(status).toMatchObject({ copied: 4, total: 4 });
   });
 
+  it("puts a photo with no species in an Other photos folder when exporting by species", async () => {
+    await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [OWNER]);
+    (await import("../lib/modes.js")).forgetModes();
+    const album = (
+      await db.query<{ id: string }>(`INSERT INTO albums (user_id, name) VALUES ($1, 'Mixed') RETURNING id`, [OWNER])
+    ).rows[0].id;
+    await addCapture(album, "w", [{ kind: "jpeg", file: path.join(srcDir, "IMG_2.jpg") }]);
+    const file = path.join(srcDir, "IMG_g.jpg");
+    writeFileSync(file, "a general photo");
+    const g = await addCapture(album, "g", [{ kind: "jpeg", file }]);
+    await db.query(`UPDATE captures_all SET domain = 'general', species_id = NULL WHERE id = $1`, [g]);
+    const dest = freshDest();
+    const status = await exportTo(options(dest, { structure: "bySpecies" }), album);
+    expect(status.error).toBeNull();
+    expect(readdirSync(dest).sort()).toEqual(["Export Bird", "Other photos"]);
+    expect(readdirSync(path.join(dest, "Other photos"))).toEqual(["IMG_g.jpg"]);
+  });
+
   it("copies a photo's sidecar without its RAW when only sidecars are asked for", async () => {
     const dest = freshDest();
     await exportTo(options(dest, { include: { raw: false, sidecars: true } }));

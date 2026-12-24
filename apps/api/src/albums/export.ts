@@ -198,10 +198,12 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
       }
       let dir = opts.destination;
       if (opts.structure === "bySpecies") {
-        let folder = folderBySpecies.get(item.species_id);
+        // A photo with no species (another mode's) goes in one shared folder.
+        const species = item.species_id as string | null;
+        let folder = species ? folderBySpecies.get(species) : "Other photos";
         if (folder === undefined) {
-          folder = await resolveSpeciesFolderName(userId, item.species_id);
-          folderBySpecies.set(item.species_id, folder);
+          folder = await resolveSpeciesFolderName(userId, species!);
+          folderBySpecies.set(species!, folder);
         }
         dir = path.join(opts.destination, folder);
       }
