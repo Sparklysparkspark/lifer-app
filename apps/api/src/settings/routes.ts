@@ -29,6 +29,7 @@ import { Flag, Nullable, replies, withSchemas } from "../lib/schema.js";
 import { assetRoutes } from "./assets.js";
 import { deleteLocalLibraryRoutes } from "./deleteLocalLibrary.js";
 import { storageMoveRoutes } from "./storageMove.js";
+import { layoutMatchRoutes } from "../library/layoutMatchRoutes.js";
 import {
   AnyJobStatus,
   DetectedFiling,
@@ -649,4 +650,5 @@ export async function settingsRoutes(fastify: FastifyInstance): Promise<void> {
   await app.register(storageMoveRoutes);
   await app.register(deleteLocalLibraryRoutes);
   await app.register(assetRoutes);
+  await app.register(layoutMatchRoutes);
 }
