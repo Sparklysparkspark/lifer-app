@@ -317,6 +317,27 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
     expect((await original())[0].ref).toBe(planned(held.ref));
   }, 60_000);
 
+  it("holds an import while the library folder doesn't answer, then files it once it does", async () => {
+    const { checkLibraryFolder, setLibraryProbe } = await import("@lifer/core/lib/libraryFolder.js");
+    setLibraryDriveCheck(null);
+    // The folder is there but never answers, as a hung network share.
+    setLibraryProbe((d) => (d === lib ? new Promise(() => {}) : Promise.resolve(null)));
+    try {
+      const res = await importFile(await jpeg("IMG_31.jpg"));
+      expect(res.statusCode).toBe(201);
+      const [held] = await original();
+      expect(held.ref.startsWith(hold + path.sep)).toBe(true);
+      expect(files(lib).filter((f) => f.endsWith(".jpg"))).toEqual([]);
+      await processFilingQueue();
+      expect((await original())[0].ref).toBe(held.ref);
+    } finally {
+      setLibraryProbe(null);
+    }
+    await checkLibraryFolder();
+    await processFilingQueue();
+    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+  }, 60_000);
+
   it("refuses an import while a library folder it has never seen is missing", async () => {
     const { writeLocalSettings } = await import("@lifer/core/localSettings.js");
     const { chmodSync } = await import("node:fs");

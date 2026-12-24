@@ -76,6 +76,17 @@ describe("checkLibraryFolder", () => {
     }
     expect(stat.mock.calls.filter(([p]) => p === hung)).toHaveLength(1);
   });
+
+  it("holds imports on the desktop while the library folder doesn't answer", async () => {
+    vi.useFakeTimers();
+    const hung = path.join(root, "NAS");
+    const { checkLibraryFolder, CHECK_TIMEOUT_MS, libraryUnplugged, setLibraryProbe } = await load(hung, true);
+    setLibraryProbe((dir) => (dir === hung ? new Promise(() => {}) : Promise.resolve(null)));
+    const pending = checkLibraryFolder();
+    await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS);
+    expect((await pending).importsHeldLocally).toBe(true);
+    expect(libraryUnplugged()).toBe(true);
+  });
 });
 
 describe("explainMissingLibraryFolder", () => {

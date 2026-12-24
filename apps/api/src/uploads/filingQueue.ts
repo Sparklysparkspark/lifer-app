@@ -14,6 +14,8 @@ import { Type } from "typebox";
 import { filingRuleFor, FILING_KINDS, type FilingKind } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { DATA_DIR, LEGACY_ORIGINALS_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { libraryUnreachable } from "@lifer/core/lib/libraryFolder.js";
+import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { DiskFullError } from "@lifer/core/lib/freeSpace.js";
 import { log } from "@lifer/core/lib/log.js";
 import { uniqueDestination } from "@lifer/core/lib/safeFs.js";
@@ -87,6 +89,8 @@ interface Target {
 /** Where a waiting row's files go now, or null while its drive or folder isn't there. */
 async function targetFor(row: QueueRow): Promise<Target | null> {
   if (row.folder) {
+    // Waits, without the blocking checks below, while the library folder isn't answering.
+    if (libraryUnreachable() && isWithinResolved(DATA_DIR, row.folder)) return null;
     // Queued while the drive was unplugged at startup, before its "Lifer Photos" folder could be seen.
     const base = row.folder === DATA_DIR && isReadableDir(LEGACY_ORIGINALS_DIR) ? LEGACY_ORIGINALS_DIR : row.folder;
     return isReadableDir(base) ? { volume: null, label: path.basename(base), base } : null;
@@ -546,7 +550,7 @@ export async function savingToLibrary(
   );
   const { n, error } = res.rows[0];
   if (n === 0) return { saving: 0, savingWaits: false, savingError: null };
-  const waits = !isReadableDir(ORIGINALS_DIR);
+  const waits = libraryUnreachable() || !isReadableDir(ORIGINALS_DIR);
   return { saving: n, savingWaits: waits, savingError: waits ? null : error };
 }
 

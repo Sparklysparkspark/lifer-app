@@ -38,10 +38,16 @@ async function probe(dir: string): Promise<FolderProblem | null> {
 export const CHECK_TIMEOUT_MS = 3_000;
 // One probe per folder at a time: a hung network drive would otherwise pile up stuck file system threads.
 const probing = new Map<string, Promise<FolderProblem | null>>();
+let probeFor = probe;
+/** Tests stand in a folder that doesn't answer. */
+export function setLibraryProbe(stand: typeof probe | null): void {
+  probeFor = stand ?? probe;
+  probing.clear();
+}
 function problemFor(dir: string): Promise<FolderProblem | null> {
   let p = probing.get(dir);
   if (!p) {
-    p = probe(dir).finally(() => probing.delete(dir));
+    p = probeFor(dir).finally(() => probing.delete(dir));
     probing.set(dir, p);
   }
   let timer: NodeJS.Timeout | undefined;
@@ -84,8 +90,11 @@ export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
   });
   const library = problems.find((p) => p.folder === "library");
   if (!library) noteLibrarySeen();
-  const importsHeldLocally = problems.length === 1 && library?.problem === "missing" && libraryUnplugged();
-  cached = { ok: problems.length === 0, importsHeldLocally, problems };
+  cached = { ok: problems.length === 0, importsHeldLocally: false, problems };
+  cached.importsHeldLocally =
+    problems.length === 1 &&
+    (library?.problem === "missing" || library?.problem === "unreachable") &&
+    libraryUnplugged();
   return cached;
 }
 
@@ -93,6 +102,10 @@ export async function checkLibraryFolder(): Promise<LibraryFolderStatus> {
  *  up) is unknown, so work goes ahead and the real file operation decides. */
 export const knownLibraryProblem = (status: LibraryFolderStatus) =>
   status.problems.find((p) => p.folder === "library" && p.problem !== "unreachable");
+
+/** The last check found the library folder not answering in time. */
+export const libraryUnreachable = () =>
+  cached.problems.some((p) => p.folder === "library" && p.problem === "unreachable");
 
 let noted: string | null = null;
 /** Desktop: remembers the library folder was here (in the settings on this computer). */
@@ -128,10 +141,13 @@ export function setMountParentCheck(check: ((dir: string) => boolean) | null): v
 
 /** Desktop: the library folder is missing but was here before, on a drive that's gone (its nearest
  *  folder left is where drives mount, or no part of its path is there: a missing drive letter).
- *  One deleted from this computer's own drive is just missing. */
+ *  One deleted from this computer's own drive is just missing. One that didn't answer the last
+ *  check counts too: unknown, so files wait on this computer rather than go into it. */
 export function libraryUnplugged(): boolean {
-  // A drive that isn't answering would block the main thread on the stats below; unknown isn't unplugged.
-  if (!librarySeenBefore() || cached.problems.some((p) => p.problem === "unreachable")) return false;
+  if (!SINGLE_USER_MODE) return false;
+  // Before the stats below, which would block the main thread on a drive that isn't answering.
+  if (libraryUnreachable()) return true;
+  if (!librarySeenBefore()) return false;
   let at = path.resolve(DATA_DIR);
   if (devOf(at) !== null) return false;
   for (;;) {

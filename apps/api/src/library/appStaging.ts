@@ -7,7 +7,7 @@ import path from "node:path";
 import { APP_DATA_DIR, ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { pool } from "@lifer/core/db.js";
 import { DiskFullError, ensureRoom } from "@lifer/core/lib/freeSpace.js";
-import { checkLibraryFolder } from "@lifer/core/lib/libraryFolder.js";
+import { checkLibraryFolder, libraryUnreachable } from "@lifer/core/lib/libraryFolder.js";
 import { log } from "@lifer/core/lib/log.js";
 import { isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
@@ -30,7 +30,7 @@ const inUse = new Set<string>();
  *  computer, or in the library when only that has room for `bytes`. Throws when neither has. */
 export async function stageFolderFor(source: string, userId: string, bytes: number): Promise<string> {
   const elsewhere = await isLibraryOnAnotherDrive();
-  const libraryHere = existsSync(ORIGINALS_DIR);
+  const libraryHere = !libraryUnreachable() && existsSync(ORIGINALS_DIR);
   let base = APP_IMPORTS_DIR;
   try {
     await ensureRoom(APP_DATA_DIR, bytes);

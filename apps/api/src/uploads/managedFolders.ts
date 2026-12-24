@@ -14,7 +14,12 @@ import { APP_DATA_DIR, DATA_DIR, ORIGINALS_DIR, SINGLE_USER_MODE } from "@lifer/
 import { formatBytes, freeSpace, ROOM_MARGIN } from "@lifer/core/lib/freeSpace.js";
 import { isWithin, isWithinResolved } from "@lifer/core/lib/pathContainment.js";
 import { moveToFolder } from "@lifer/core/lib/safeFs.js";
-import { libraryUnplugged, noteLibrarySeen } from "@lifer/core/lib/libraryFolder.js";
+import {
+  checkLibraryFolder,
+  libraryUnplugged,
+  libraryUnreachable,
+  noteLibrarySeen,
+} from "@lifer/core/lib/libraryFolder.js";
 import { reserveFor, volumeOf } from "../lib/importSpace.js";
 import { removeEmptyDirsUpward } from "../lib/fsCleanup.js";
 import { getUserFileSettings, type UserFileSettings } from "../lib/userFileSettings.js";
@@ -69,6 +74,9 @@ const deviceOf = (dir: string) =>
 // held for only when its drive is unplugged (libraryUnplugged); otherwise the import fails.
 const onAnotherDrive = async () => {
   if (!SINGLE_USER_MODE) return false;
+  // A library that doesn't answer in time waits like an unplugged one, before the uncapped stat below.
+  // Looked at afresh only while the last check was fine, so an outage costs one wait, not one per file.
+  if (libraryUnreachable() || ((await checkLibraryFolder()) && libraryUnreachable())) return true;
   const [library, appData] = await Promise.all([deviceOf(ORIGINALS_DIR), deviceOf(APP_DATA_DIR)]);
   if (appData === null) return false;
   if (library === null) return libraryUnplugged();
@@ -247,7 +255,7 @@ export async function filingTarget(
   // Short of room here, a library that's connected takes the file directly, if slowly.
   const here = await volumeOf(APP_DATA_DIR);
   const room = !here || here.free - (picked.bytes ?? 0) * ROOM_MARGIN >= reserveFor(here.total);
-  if (!room && existsSync(ORIGINALS_DIR)) return target;
+  if (!room && !libraryUnreachable() && existsSync(ORIGINALS_DIR)) return target;
   return {
     base: path.join(LOCAL_HOLD_DIR, kind),
     volume: null,
