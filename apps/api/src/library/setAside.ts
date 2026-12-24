@@ -377,6 +377,8 @@ const PENDING_GENERAL = `f.status IN ('not_wildlife', 'maybe_wildlife')
   AND EXISTS (SELECT 1 FROM set_aside_import_batches b WHERE b.id = f.import_batch_id AND b.mode = 'general')`;
 
 const generalJob = createJob<{ added: number }>("set-aside-general");
+// One run adds every user's pending photos; each user's own count, for their status.
+let addedByUser = new Map<string, number>();
 
 async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ added: number }> {
   const versions = await currentVersions();
@@ -384,6 +386,7 @@ async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ ad
     `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${PENDING_GENERAL}`,
   );
   ctx.update({ processed: 0, total: total.rows[0].n });
+  addedByUser = new Map();
   let added = 0;
   let processed = 0;
   let after = "00000000-0000-0000-0000-000000000000";
@@ -404,7 +407,10 @@ async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ ad
         log.warn({ err, file: row.path }, "[set-aside] Couldn't add a photo as General");
       }
       tried.push({ row, status });
-      if (status === "recovered") added++;
+      if (status === "recovered") {
+        added++;
+        addedByUser.set(row.user_id, (addedByUser.get(row.user_id) ?? 0) + 1);
+      }
       // Waiting for its drive (or another import): picked up on a later pass. Anything else stays
       // left out, listed as before, and isn't tried again on its own.
       else if (status !== "waiting" && status !== "busy")
@@ -1254,9 +1260,22 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get("/library/set-aside/add-as-general/status", { preValidation: requireAuth, schema: {} }, async () => ({
-    ...generalJob.status,
-  }));
+  // Only the asking user's photos: another user's progress and counts stay theirs.
+  app.get("/library/set-aside/add-as-general/status", { preValidation: requireAuth, schema: {} }, async (request) => {
+    const userId = request.user!.id;
+    const left = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM set_aside_files f WHERE f.user_id = $1 AND ${PENDING_GENERAL}`,
+      [userId],
+    );
+    const mine = left.rows[0].n > 0;
+    const s = generalJob.status;
+    return {
+      running: s.running && mine,
+      left: left.rows[0].n,
+      added: addedByUser.get(userId) ?? 0,
+      error: mine ? s.error : null,
+    };
+  });
 
   // The folders photos waiting for a species are in, for Review's folder view; and the ignored ones.
   app.get(

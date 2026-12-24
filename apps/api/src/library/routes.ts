@@ -96,8 +96,9 @@ interface ReimportExtra {
   jpegsNotWildlife: number;
   /** Probably no wildlife: left out too, listed apart so they can be imported. */
   jpegsMaybeWildlife: number;
-  /** Photos added as General (no wildlife, or Wildlife off): the summary offers Move to Wildlife. */
-  generalCaptureIds: string[];
+  /** Photos added as General (no wildlife, or Wildlife off): the summary offers Move to Wildlife,
+   *  with their ids from GET /library/reimport/general-ids (kept out of the polled status). */
+  generalCount: number;
   // Unrecognized and ambiguous files form one review list; both can be ignored so they stop
   // resurfacing.
   unmatched: UnmatchedFile[];
@@ -150,7 +151,7 @@ function freshExtra(): ReimportExtra {
     jpegsHidden: 0,
     jpegsNotWildlife: 0,
     jpegsMaybeWildlife: 0,
-    generalCaptureIds: [],
+    generalCount: 0,
     unmatched: [],
     rawsRecovered: 0,
     rawsAlreadyKnown: 0,
@@ -167,6 +168,8 @@ function freshExtra(): ReimportExtra {
 }
 
 const reimportJob = createJob<ReimportResult, ReimportExtra>("library-reimport", freshExtra());
+// The run's General photos, for Move to Wildlife on the whole batch.
+let generalCaptureIds: string[] = [];
 
 // The run's row in import_jobs (imports/importJobs.ts), listed with the other imports. Pause holds
 // new files back until Resume; the ones being read finish.
@@ -400,7 +403,10 @@ async function runReimportJob(
           job.jpegsRecovered++;
           if (outcome.hidden) job.jpegsHidden++;
           if (outcome.scientificName) recoveredScientificNames.add(outcome.scientificName);
-          if (outcome.mode === "general") job.generalCaptureIds.push(outcome.captureId);
+          if (outcome.mode === "general") {
+            job.generalCount++;
+            generalCaptureIds.push(outcome.captureId);
+          }
         } else if (outcome.status === "rejected") {
           job.jpegsRejected++;
         } else if (outcome.status === "already-known") {
@@ -581,6 +587,7 @@ function startScan(
     freshExtra(),
   );
   if (!started) return false;
+  generalCaptureIds = [];
   appImport = app;
   jobUserId = userId;
   track(userId, [walkDir].flat(), record);
@@ -1286,6 +1293,15 @@ export async function libraryRoutes(fastify: FastifyInstance): Promise<void> {
     // Someone else's scan: report only that one is running, none of its results.
     return { ...idleJobStatus<ReimportResult>(), ...freshExtra(), running: reimportJob.status.running };
   });
+
+  app.get(
+    "/library/reimport/general-ids",
+    {
+      preValidation: requireAuth,
+      schema: { response: replies(Type.Object({ captureIds: Type.Array(Uuid()) })) },
+    },
+    async (request) => ({ captureIds: isJobOwner(request.user!.id) ? generalCaptureIds : [] }),
+  );
 
   // Stops between files; in-flight files finish and queued ones are left untouched.
   app.post(

@@ -48,6 +48,8 @@ const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000002111";
 const TOKEN = "lifer_test_import_modes_2111";
 const SPECIES = "eeeeeeee-0000-4000-8000-0000000211a1";
+const OTHER = "eeeeeeee-0000-4000-8000-000000002112";
+const OTHER_TOKEN = "lifer_test_import_modes_2112";
 
 describe.skipIf(!url)("imports land in the right mode", () => {
   let app: FastifyInstance;
@@ -129,7 +131,7 @@ describe.skipIf(!url)("imports land in the right mode", () => {
     await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM originals WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
-    await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM users WHERE id = ANY($1)`, [[USER, OTHER]]);
     await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
   }
 
@@ -151,6 +153,11 @@ describe.skipIf(!url)("imports land in the right mode", () => {
     await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
       hashToken(TOKEN),
       USER,
+    ]);
+    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'import-modes-2@test', 'x')`, [OTHER]);
+    await db.query(`INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [
+      hashToken(OTHER_TOKEN),
+      OTHER,
     ]);
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
@@ -212,7 +219,11 @@ describe.skipIf(!url)("imports land in the right mode", () => {
     ]);
     // The summary lists the General photo for Move to Wildlife.
     const status = (await call("GET", "/api/library/reimport/status")).json();
-    expect(status.generalCaptureIds).toHaveLength(1);
+    expect(status.generalCount).toBe(1);
+    expect(status).not.toHaveProperty("generalCaptureIds");
+    const ids = (await call("GET", "/api/library/reimport/general-ids")).json();
+    const general = await db.query(`SELECT domain FROM captures_all WHERE id = ANY($1::uuid[])`, [ids.captureIds]);
+    expect(general.rows).toEqual([{ domain: "general" }]);
   });
 
   it("an in-place import moves nothing and puts each General photo in its folder's trip", async () => {
@@ -302,6 +313,14 @@ describe.skipIf(!url)("imports land in the right mode", () => {
       ["lake.jpg", "general"],
     ]);
     expect(await setAsideIn("Earlier")).toEqual([]);
+    expect((await call("GET", "/api/library/set-aside/add-as-general/status")).json()).toMatchObject({ added: 3 });
+    // Another user on the server sees none of it.
+    const theirs = await app.inject({
+      method: "GET",
+      url: "/api/library/set-aside/add-as-general/status",
+      cookies: { [cookieName]: OTHER_TOKEN },
+    });
+    expect(theirs.json()).toEqual({ running: false, left: 0, added: 0, error: null });
 
     // Undo: the photos go to the Trash, their files stay, and they're left out again as before.
     const undone = (await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`)).json();
