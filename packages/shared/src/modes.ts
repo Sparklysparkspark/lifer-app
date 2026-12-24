@@ -16,3 +16,21 @@ const BEAVER_DEFAULT_MODES: readonly Mode[] = Object.freeze(["general"] as const
 export function defaultModesFor(build: AppBuild): readonly Mode[] {
   return build === "beaver" ? BEAVER_DEFAULT_MODES : INSTALL_DEFAULT_MODES;
 }
+
+// API paths whose GETs take `?mode=<id>` (or `all`) to narrow what they show to one mode. Matched
+// whole segments at a time, so "/gallery" covers "/gallery/months" and not "/gallery-x".
+export const VIEW_MODE_PATHS = [
+  "/gallery",
+  "/albums",
+  "/trips",
+  "/stats",
+  "/trash",
+  "/captures",
+  "/places/suggested",
+  "/saved-spots",
+] as const;
+
+/** True when an API path (without `/api` or the query) takes the view's `?mode=`. */
+export function isViewModePath(path: string): boolean {
+  return VIEW_MODE_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+}

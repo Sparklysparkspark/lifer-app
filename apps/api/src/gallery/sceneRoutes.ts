@@ -9,6 +9,7 @@ import { galleryItemForDevice, sensitiveForKey, withoutSensitivePlace } from "..
 import { NOT_A_LINKED_VERSION } from "../captures/hidden.js";
 import { Uuid, replies, withSchemas } from "../lib/schema.js";
 import { capturesFor, viewModes } from "../lib/modes.js";
+import type { Mode } from "@lifer/shared";
 import { GalleryItem } from "./responses.js";
 import { GALLERY_ITEM_COLUMNS, GALLERY_ITEM_FRAME_JOINS, toGalleryItem, type GalleryRow } from "./routes.js";
 import { BURST_JOIN, SCENE_GAP_MS, groupBursts, sceneOf, type SceneFrame } from "./scenes.js";
@@ -109,8 +110,8 @@ async function sceneAround(userId: string, captureId: string, source: string) {
 
 /** For the given photos, the bursts of more than one frame they are in: the burst's first frame,
  *  its size, and which of the given photos it holds. */
-async function burstsAmong(userId: string, captureIds: string[]) {
-  const source = capturesFor(await viewModes(userId));
+async function burstsAmong(userId: string, modes: Mode[], captureIds: string[]) {
+  const source = capturesFor(modes);
   const res = await pool.query<{ id: string; t: number }>(
     `SELECT c.id, (extract(epoch FROM c.taken_at) * 1000)::float8 AS t
        FROM ${source} c JOIN photos p ON p.id = c.current_photo_id AND p.kind = 'image'
@@ -200,7 +201,7 @@ export async function sceneRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       const id = request.params.id;
-      const source = capturesFor(await viewModes(userId));
+      const source = capturesFor(await viewModes(request));
       const found = await sceneAround(userId, id, source);
       const bursts = found?.bursts ?? [[id]];
       const rows = await pool.query<GalleryRow>(
@@ -244,6 +245,8 @@ export async function sceneRoutes(fastify: FastifyInstance): Promise<void> {
         ),
       },
     },
-    async (request) => ({ bursts: await burstsAmong(request.user!.id, request.body.captureIds) }),
+    async (request) => ({
+      bursts: await burstsAmong(request.user!.id, await viewModes(request), request.body.captureIds),
+    }),
   );
 }

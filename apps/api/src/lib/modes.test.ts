@@ -1,3 +1,4 @@
+import type { FastifyReply, FastifyRequest } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Each user's modes, as users.modes holds them.
@@ -10,7 +11,8 @@ vi.mock("@lifer/core/db.js", () => ({ pool: { query: (sql: string) => query(sql)
 let build = "lifer";
 vi.mock("./appBuild.js", () => ({ appBuild: () => build }));
 
-const { capturesFor, forgetModes, importModeFor, installHasMode, userModes, viewModes } = await import("./modes.js");
+const { capturesFor, forgetModes, importModeFor, installHasMode, userModes, viewModeHook, viewModes } =
+  await import("./modes.js");
 
 describe("installHasMode", () => {
   beforeEach(() => {
@@ -83,9 +85,47 @@ describe("capturesFor", () => {
 describe("viewModes", () => {
   beforeEach(() => forgetModes());
 
+  const asRequest = (viewMode?: string) => ({ user: { id: "a" }, viewMode }) as unknown as FastifyRequest;
+
   it("is the account's modes", async () => {
     users = [["wildlife", "general"]];
-    expect(await viewModes("a")).toEqual(["wildlife", "general"]);
+    expect(await viewModes(asRequest())).toEqual(["wildlife", "general"]);
+  });
+
+  it("narrows to the view's mode, and refuses one that's off", async () => {
+    users = [["wildlife", "general"]];
+    expect(await viewModes(asRequest("general"))).toEqual(["general"]);
+    forgetModes();
+    users = [["wildlife"]];
+    await expect(viewModes(asRequest("general"))).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe("viewModeHook", () => {
+  const run = async (url: string, query: Record<string, unknown>) => {
+    const request = { url, query } as unknown as FastifyRequest;
+    let status: number | undefined;
+    const reply = { code: (c: number) => ((status = c), { send: () => undefined }) } as unknown as FastifyReply;
+    await viewModeHook(request, reply);
+    return { status, viewMode: request.viewMode, query };
+  };
+
+  it("takes the view's mode off the query on the view's paths only", async () => {
+    expect(await run("/api/gallery/months?mode=general", { mode: "general" })).toEqual({
+      status: undefined,
+      viewMode: "general",
+      query: {},
+    });
+    expect(await run("/api/gallery?mode=all", { mode: "all", limit: "5" })).toMatchObject({
+      viewMode: undefined,
+      query: { limit: "5" },
+    });
+    // A route outside the view keeps its own `mode`.
+    expect(await run("/api/settings/files?mode=general", { mode: "general" })).toMatchObject({
+      viewMode: undefined,
+      query: { mode: "general" },
+    });
+    expect((await run("/api/gallery?mode=cats", { mode: "cats" })).status).toBe(400);
   });
 });
 

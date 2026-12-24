@@ -1,6 +1,6 @@
 // Smart albums: an album whose photos are a saved Gallery filter set, matched live, instead of
 // hand-picked album_captures rows.
-import { upgradeRulesQuery } from "@lifer/shared";
+import { upgradeRulesQuery, type Mode } from "@lifer/shared";
 import Value from "typebox/value";
 import { Type, type Static } from "typebox";
 import {
@@ -86,11 +86,12 @@ export const ALBUM_MEMBER_COLUMNS = "c.id AS capture_id, p.id AS photo_id, o.kin
 export async function smartAlbumRows<T extends AlbumMember = GalleryRow>(
   rules: SmartAlbumRules,
   userId: string,
+  modes?: Mode[],
   seenAlbums: ReadonlySet<string> = new Set(),
   columns?: string,
 ): Promise<T[]> {
   const { q, ...filterQuery } = rules.query;
-  const filters = await galleryFiltersFor(filterQuery, userId, seenAlbums);
+  const filters = await galleryFiltersFor(filterQuery, userId, modes, seenAlbums);
   // Rules are checked on save, so this only guards a hand-edited row.
   if ("error" in filters) return [];
   const text = q?.trim() ?? "";

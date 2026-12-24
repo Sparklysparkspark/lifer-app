@@ -6,6 +6,7 @@ import { requireScope } from "../auth/session.js";
 import { replies, withSchemas } from "../lib/schema.js";
 import { classifyShotTypes } from "./shotKinds.js";
 import { statsSource } from "./overview.js";
+import { viewModes } from "../lib/modes.js";
 import { SHOT_ACTIONS, SHOT_FRAMINGS } from "@lifer/shared";
 import { parseShutterSeconds } from "./shutter.js";
 import { ArchiveHealth, GearSpeciesBreakdown, PhotographyDna, SpeciesPortfolio, YearComparison } from "./responses.js";
@@ -68,7 +69,7 @@ export async function statsInsightRoutes(fastify: FastifyInstance): Promise<void
     { preValidation: requireScope("stats.read"), schema: { response: replies(ArchiveHealth) } },
     async (request) => {
       const userId = request.user!.id;
-      const { src } = (await statsSource(userId))!;
+      const { src } = statsSource(await viewModes(request))!;
       const res = await pool.query<{
         total: number;
         missing_date: number;
@@ -189,7 +190,8 @@ export async function statsInsightRoutes(fastify: FastifyInstance): Promise<void
     { preValidation: requireScope("stats.read"), schema: { response: replies(PhotographyDna) } },
     async (request) => {
       const userId = request.user!.id;
-      const { src, wildlife } = (await statsSource(userId))!;
+      const modes = await viewModes(request);
+      const { src, wildlife } = statsSource(modes)!;
 
       // Taxa are Wildlife's, so they stay on its captures.
       const taxonRes = wildlife
@@ -221,7 +223,7 @@ export async function statsInsightRoutes(fastify: FastifyInstance): Promise<void
       const isos = exifRes.rows.map((r) => r.iso).filter((v): v is number => v != null);
 
       // Each axis' shares are of the photos it has a reading for (those with a vector).
-      const shotTypes = [...(await classifyShotTypes(userId)).values()];
+      const shotTypes = [...(await classifyShotTypes(userId, modes)).values()];
       const shares = <K extends string>(keys: readonly K[], of: (t: (typeof shotTypes)[number]) => K) =>
         keys.map((key) => {
           const count = shotTypes.filter((t) => of(t) === key).length;

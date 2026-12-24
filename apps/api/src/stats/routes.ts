@@ -4,6 +4,7 @@ import { pool } from "@lifer/core/db.js";
 import { requireScope } from "../auth/session.js";
 import { replies, withSchemas } from "../lib/schema.js";
 import { getObscurityPreferences } from "../species/obscurity.js";
+import { viewModes } from "../lib/modes.js";
 import { statsInsightRoutes } from "./insights.js";
 import { yearInReviewRoutes } from "./yearInReview.js";
 import {
@@ -56,7 +57,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     { ...filtered, schema: { ...filtered.schema, response: replies(StatsOverview) } },
     async (request, reply) => {
       const userId = request.user!.id;
-      const source = await statsSource(userId, request.query.filter);
+      const source = statsSource(await viewModes(request), request.query.filter);
       if (!source) return reply.code(400).send(refused);
       const { maxDepthM } = await getObscurityPreferences(userId);
       // One pooled client, so a page load doesn't take a pool slot per query.
@@ -88,7 +89,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     const userId = request.user!.id;
     const filter: PhotoFilter = request.query.filter ?? "all";
     const scope = scopeOf(request.query);
-    const source = await statsSource(userId, filter);
+    const source = statsSource(await viewModes(request), filter);
     if (!source) return reply.code(400).send(refused);
 
     const res = await pool.query<{
@@ -215,7 +216,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const { dim, bucket } = request.query;
-      const source = await statsSource(request.user!.id, request.query.filter);
+      const source = statsSource(await viewModes(request), request.query.filter);
       if (!source) return reply.code(400).send(refused);
       const scope = scopeOf(request.query);
       return { photoIds: await loadExifBucketPhotoIds(pool, request.user!.id, scope, dim, bucket, source.src) };
@@ -230,7 +231,7 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
       schema: { querystring: Type.Object(KeeperQuery), response: replies(StatsTimeline) },
     },
     async (request, reply) => {
-      const source = await statsSource(request.user!.id, request.query.filter);
+      const source = statsSource(await viewModes(request), request.query.filter);
       if (!source) return reply.code(400).send(refused);
       // Photos per taxon class: Wildlife's, so it stays on its own captures.
       return source.wildlife

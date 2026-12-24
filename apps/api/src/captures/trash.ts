@@ -17,7 +17,7 @@ import { canonicalPath, isWithinResolved } from "@lifer/core/lib/pathContainment
 import { resolveOriginalPaths } from "../storageVolumes/resolve.js";
 import { Flag, IdParams, Ok, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { TrashList } from "./responses.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes, viewModes } from "../lib/modes.js";
 import { handBackShownVersionsTx, showVersionTx } from "../uploads/versionGrouping.js";
 
 // Sets deleted_at, which hides the capture everywhere via the `captures` view. deleteRaw is
@@ -255,7 +255,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
       volume_id: string | null;
       volume_relative_path: string | null;
     }> = [];
-    const albumSrc = capturesFor(await viewModes(userId));
+    const albumSrc = capturesFor(await userModes(userId));
     const purgedIds = await withTransaction(async (client) => {
       // A purge runs for minutes: a photo restored since it was listed stays, files and all.
       const live = await client.query<{ id: string }>(
@@ -515,6 +515,8 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
   // No response schema: the trash page reads these rows as they are.
   app.get("/trash", { preValidation: requireAuth, schema: { response: replies(TrashList) } }, async (request) => {
     const userId = request.user!.id;
+    // Every mode's trash, on or off, unless a view narrows it to one.
+    const narrowed = request.viewMode && (await viewModes(request))[0];
     const res = await pool.query<{
       id: string;
       species_id: string | null;
@@ -541,13 +543,13 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
        LEFT JOIN LATERAL (
          SELECT * FROM originals lo WHERE lo.capture_id = c.id ORDER BY (lo.kind = 'jpeg') DESC LIMIT 1
        ) o ON true
-       WHERE c.user_id = $1 AND c.deleted_at IS NOT NULL
+       WHERE c.user_id = $1 AND c.deleted_at IS NOT NULL ${narrowed ? "AND c.domain = $2" : ""}
          -- A version trashed with its photo comes back with it, so it isn't a tile of its own.
          AND NOT EXISTS (
            SELECT 1 FROM capture_versions cv JOIN captures_all g ON g.id = cv.group_capture_id
            WHERE cv.capture_id = c.id AND cv.state = 'linked' AND g.deleted_at = c.deleted_at)
        ORDER BY c.deleted_at DESC`,
-      [userId],
+      narrowed ? [userId, narrowed] : [userId],
     );
     return {
       retentionDays: TRASH_RETENTION_DAYS,

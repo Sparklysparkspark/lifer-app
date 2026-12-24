@@ -1,3 +1,4 @@
+import type { Mode } from "@lifer/shared";
 import type { SessionUser } from "./auth/session.js";
 
 declare module "fastify" {
@@ -10,5 +11,7 @@ declare module "fastify" {
     /** The API key's id and scopes when a key made the request. */
     apiKeyId?: string;
     apiKeyScopes?: string[];
+    /** The one mode a `?mode=` view narrows to (lib/modes.ts viewModeHook); unset means every mode that's on. */
+    viewMode?: Mode;
   }
 }

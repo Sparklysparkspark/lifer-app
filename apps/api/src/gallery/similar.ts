@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { pool } from "@lifer/core/db.js";
 import { captureVectors, cosineSimilarity, CLIP_SPACE } from "@lifer/core/species/embeddings.js";
 import { MODES, type Mode } from "@lifer/shared";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes } from "../lib/modes.js";
 
 // What a run shares: the species, or for a photo without one (another mode's), its mode. Wildlife
 // alone reads species_id as is, so its index still serves one species' run.
@@ -114,7 +114,7 @@ async function dismissedPairs(userId: string, captureIds: string[]): Promise<Set
 /** "Keep all" and "Not similar": the photo's whole group stops being offered. Returns the group's
  *  photos, which is also what undoing needs. */
 export async function dismissSimilarGroup(userId: string, captureId: string): Promise<string[]> {
-  const ids = await similarGroupOf(userId, captureId);
+  const ids = await similarGroupOf(userId, await userModes(userId), captureId);
   await setDismissed(userId, ids, true);
   return ids;
 }
@@ -123,7 +123,7 @@ export async function dismissSimilarGroup(userId: string, captureId: string): Pr
 export async function setDismissed(userId: string, captureIds: string[], dismissed: boolean): Promise<void> {
   const ids = [...new Set(captureIds)].sort();
   if (ids.length < 2) return;
-  const source = capturesFor(await viewModes(userId));
+  const source = capturesFor(await userModes(userId));
   await pool.query(
     dismissed
       ? `INSERT INTO similar_dismissals (user_id, capture_a, capture_b)
@@ -136,7 +136,7 @@ export async function setDismissed(userId: string, captureIds: string[], dismiss
   // The kept answers, and any pass still running, were worked out without this change.
   runGroupsCache.delete(userId);
   dismissGeneration.set(userId, (dismissGeneration.get(userId) ?? 0) + 1);
-  inFlight.delete(userId);
+  for (const key of inFlight.keys()) if (key.startsWith(`${userId}|`)) inFlight.delete(key);
 }
 
 async function groupRuns(userId: string, runs: SimilarCandidate[][], keepOthers: boolean): Promise<string[][][]> {
@@ -168,9 +168,9 @@ async function groupRuns(userId: string, runs: SimilarCandidate[][], keepOthers:
   return out;
 }
 
-async function candidates(userId: string, speciesId?: string): Promise<SimilarCandidate[]> {
+async function candidates(userId: string, modes: Mode[], speciesId?: string): Promise<SimilarCandidate[]> {
   // The modes' visible photos: trashed and hidden ones are never offered for review.
-  const source = capturesFor(await viewModes(userId));
+  const source = capturesFor(modes);
   const subject = subjectOf(source);
   // One run's subject: a mode's photos have no species; a species is matched as its index stores it.
   const one = MODES.includes(speciesId as Mode)
@@ -187,37 +187,38 @@ async function candidates(userId: string, speciesId?: string): Promise<SimilarCa
   return res.rows.map((r) => ({ id: r.id, speciesId: r.species_id, takenAt: Number(r.t), computedAt: r.computed_at }));
 }
 
-// Two requests at once (a page and a reload) share one pass.
+// Two requests at once (a page and a reload) in one view share one pass.
 const inFlight = new Map<string, Promise<string[][]>>();
 
-/** Every group of near-identical photos, largest first, then newest first. */
-export function similarGroups(userId: string): Promise<string[][]> {
-  const running = inFlight.get(userId);
+/** Every group of near-identical photos in these modes, largest first, then newest first. */
+export function similarGroups(userId: string, modes: Mode[]): Promise<string[][]> {
+  const key = `${userId}|${modes.join(",")}`;
+  const running = inFlight.get(key);
   if (running) return running;
   const pass: Promise<string[][]> = (async () => {
-    const rows = await candidates(userId);
+    const rows = await candidates(userId, modes);
     const takenAt = new Map(rows.map((r) => [r.id, r.takenAt]));
     const groups = (await groupRuns(userId, candidateRuns(rows), false)).flat();
     return groups.sort((a, b) => b.length - a.length || takenAt.get(b[0])! - takenAt.get(a[0])!);
   })().finally(() => {
     // A dismissal may already have replaced this pass with a newer one.
-    if (inFlight.get(userId) === pass) inFlight.delete(userId);
+    if (inFlight.get(key) === pass) inFlight.delete(key);
   });
-  inFlight.set(userId, pass);
+  inFlight.set(key, pass);
   return pass;
 }
 
 /** The group a photo belongs to, in time order, or just the photo when it has no near-duplicates.
  *  Empty when the capture isn't this user's. */
-export async function similarGroupOf(userId: string, captureId: string): Promise<string[]> {
-  const source = capturesFor(await viewModes(userId));
+export async function similarGroupOf(userId: string, modes: Mode[], captureId: string): Promise<string[]> {
+  const source = capturesFor(modes);
   const res = await pool.query<{ species_id: string }>(
     `SELECT ${subjectOf(source)} AS species_id FROM ${source} c WHERE id = $1 AND user_id = $2`,
     [captureId, userId],
   );
   const speciesId = res.rows[0]?.species_id;
   if (!speciesId) return [];
-  const run = candidateRuns(await candidates(userId, speciesId)).find((r) => r.some((c) => c.id === captureId));
+  const run = candidateRuns(await candidates(userId, modes, speciesId)).find((r) => r.some((c) => c.id === captureId));
   if (!run) return [captureId];
   const [groups] = await groupRuns(userId, [run], true);
   return groups.find((g) => g.includes(captureId)) ?? [captureId];

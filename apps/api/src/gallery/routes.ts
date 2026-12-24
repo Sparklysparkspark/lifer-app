@@ -31,7 +31,7 @@ import {
   type SpeciesEntry,
 } from "./photoSearch.js";
 import type { GroupPredicate } from "./searchTaxonSynonyms.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes, viewModes } from "../lib/modes.js";
 import { folderFilterSql, galleryFolderRoutes } from "./folders.js";
 import {
   MODES,
@@ -99,7 +99,7 @@ export const GALLERY_ITEM_COLUMNS = `
   c.id AS capture_id, p.id AS photo_id, p.width, p.height, c.species_id, s.scientific_name, s.common_name, s.taxon_class,
   c.taken_at, c.created_at, c.camera_model, c.lens, c.focal_length_mm, c.aperture, c.shutter, c.iso, c.quality_rating,
   c.lat, c.lon, c.region_id, reg.name AS region_name, c.location_label, p.kind AS photo_kind, p.duration_seconds, c.tags,
-  c.cull_verdict, c.cull_label, c.hidden_at IS NOT NULL AS hidden, c.life_stage, c.sex, c.plumage, c.morph,
+  c.cull_verdict, c.cull_label, c.hidden_at IS NOT NULL AS hidden, c.domain, c.life_stage, c.sex, c.plumage, c.morph,
   (p.id = us.cover_photo_id) AS is_featured,
   EXISTS (SELECT 1 FROM originals ro WHERE ${RAW_OF_PHOTO("ro")}) AS has_raw_original,
   (SELECT io.status FROM capture_inaturalist_observations io WHERE io.capture_id = c.id AND io.photo_sent) AS inat_status,
@@ -443,14 +443,16 @@ export function parseGalleryFilters(q: GalleryFilterQuery): GalleryFilters | { e
 export async function galleryFiltersFor(
   q: GalleryFilterQuery,
   userId: string,
+  modes?: Mode[],
   seenAlbums: ReadonlySet<string> = new Set(),
 ): Promise<GalleryFilters | { error: string }> {
   const filters: GalleryFilters | { error: string } = parseGalleryFilters(q);
   if ("error" in filters) return filters;
-  filters.modes = await viewModes(userId);
+  // A route passes its view's modes; anything else reads every mode that's on.
+  filters.modes = modes ?? (await userModes(userId));
   await withShotTypeIds(filters, userId);
   if (filters.similarTo) {
-    filters.similarCaptureIds = await similarGroupOf(userId, filters.similarTo);
+    filters.similarCaptureIds = await similarGroupOf(userId, filters.modes, filters.similarTo);
     // The group is shown whole: a burst is often RAW-only frames the browsing presets leave out.
     Object.assign(filters, {
       includeRaw: true,
@@ -469,7 +471,7 @@ export async function galleryFiltersFor(
     const plain: string[] = [];
     let smart: string[] | undefined;
     for (const id of filters.albumIds) {
-      const ids = await smartAlbumCaptureIds(id, userId, seenAlbums);
+      const ids = await smartAlbumCaptureIds(id, userId, filters.modes, seenAlbums);
       if (ids) smart = [...(smart ?? []), ...ids];
       else plain.push(id);
     }
@@ -1137,7 +1139,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const q = request.query.q?.trim();
       // The same filters as /gallery, so a search never widens past what's already checked.
-      const filters = await galleryFiltersFor(request.query, userId);
+      const filters = await galleryFiltersFor(request.query, userId, await viewModes(request));
       if ("error" in filters) return reply.code(400).send({ error: filters.error });
       if (!q) return { items: [] };
       const outcome = await searchGallery(userId, q, filters, {
@@ -1182,7 +1184,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const filters = await galleryFiltersFor(request.query, userId);
+      const filters = await galleryFiltersFor(request.query, userId, await viewModes(request));
       if ("error" in filters) return reply.code(400).send({ error: filters.error });
       const sortName = request.query.sort && GALLERY_SORTS[request.query.sort] ? request.query.sort : "newest";
       const sortKeys = GALLERY_SORTS[sortName];
@@ -1305,7 +1307,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const filters = await galleryFiltersFor(request.query, userId);
+      const filters = await galleryFiltersFor(request.query, userId, await viewModes(request));
       if ("error" in filters) return reply.code(400).send({ error: filters.error });
       const params: unknown[] = [userId];
       const param = (v: unknown) => {
@@ -1381,7 +1383,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const filters = await galleryFiltersFor(request.query, userId);
+      const filters = await galleryFiltersFor(request.query, userId, await viewModes(request));
       if ("error" in filters) return reply.code(400).send({ error: filters.error });
       const params: unknown[] = [userId];
       const param = (v: unknown) => {
@@ -1414,7 +1416,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const userId = request.user!.id;
-      const source = capturesFor(await viewModes(userId));
+      const source = capturesFor(await viewModes(request));
       const res = await pool.query<{ video: boolean; audio: boolean }>(
         `SELECT EXISTS (
          SELECT 1 FROM photos p JOIN ${source} c ON c.id = p.capture_id
@@ -1447,7 +1449,8 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const limit = parseLimit(request.query.limit, 100, 200);
       const offset = Number(request.query.offset ?? 0);
-      const all = await similarGroups(userId);
+      const modes = await viewModes(request);
+      const all = await similarGroups(userId, modes);
       const page = all.slice(offset, offset + limit);
       const ids = page.flatMap((g) => [...g.slice(0, SIMILAR_PREVIEWS), g[g.length - 1]]);
       const res = await pool.query<{
@@ -1460,7 +1463,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
         scientific_name: string | null;
       }>(
         `SELECT c.id, c.current_photo_id AS photo_id, c.taken_at, c.taken_at_zoned, c.species_id, s.common_name, s.scientific_name
-           FROM ${capturesFor(await viewModes(userId))} c LEFT JOIN species s ON s.id = c.species_id
+           FROM ${capturesFor(modes)} c LEFT JOIN species s ON s.id = c.species_id
           WHERE c.user_id = $1 AND c.id = ANY($2::uuid[])`,
         [userId, ids],
       );
@@ -1598,7 +1601,7 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const res = await pool.query<{ id: string }>(
         `WITH RECURSIVE used AS (
-         SELECT DISTINCT region_id AS id FROM ${capturesFor(await viewModes(userId))} c WHERE user_id = $1 AND region_id IS NOT NULL
+         SELECT DISTINCT region_id AS id FROM ${capturesFor(await viewModes(request))} c WHERE user_id = $1 AND region_id IS NOT NULL
        ),
        ancestors AS (
          SELECT id FROM used
@@ -1650,6 +1653,7 @@ export interface GalleryRow {
   cull_verdict: "pick" | "reject" | null;
   cull_label: CullLabel | null;
   hidden: boolean | null;
+  domain: Mode;
   life_stage: LifeStage | null;
   sex: Sex | null;
   plumage: string | null;
@@ -1728,6 +1732,7 @@ export function toGalleryItem(row: GalleryRow, score: number | null) {
     cullVerdict: row.cull_verdict ?? null,
     cullLabel: row.cull_label ?? null,
     hidden: row.hidden ?? false,
+    domain: row.domain,
     isFeatured: row.is_featured,
     hasRawOriginal: row.has_raw_original,
     inatStatus: row.inat_status,

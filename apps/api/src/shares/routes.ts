@@ -134,7 +134,7 @@ const smartMembers = new Map<string, { at: number; photoIds: Set<string> }>();
 async function smartSharePhotoIds(albumId: string, ownerId: string): Promise<Set<string>> {
   const hit = smartMembers.get(albumId);
   if (hit && Date.now() - hit.at < SMART_MEMBERS_TTL_MS) return hit.photoIds;
-  const members = await albumItemRows(albumId, ownerId, undefined, ALBUM_MEMBER_COLUMNS);
+  const members = await albumItemRows(albumId, ownerId, undefined, undefined, ALBUM_MEMBER_COLUMNS);
   const photoIds = new Set(members.map((r) => r.photo_id));
   if (smartMembers.size > 100) smartMembers.delete(smartMembers.keys().next().value!);
   smartMembers.set(albumId, { at: Date.now(), photoIds });

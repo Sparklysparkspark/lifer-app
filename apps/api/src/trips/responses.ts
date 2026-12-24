@@ -1,6 +1,7 @@
 // Response schemas for the trip routes. They document the answer in the OpenAPI document and type
 // the web app's calls; fields not listed still pass through.
 import { Type } from "typebox";
+import { MODES } from "@lifer/shared";
 import { DateTime, NumberLike, Nullable, Open, Uuid, jobStatusFields } from "../lib/schema.js";
 import { CollectionItems } from "../collection/responses.js";
 import { CullMarks, Invertebrate, NotWildlife, SpeciesSuggestion } from "../uploads/responses.js";
@@ -74,6 +75,7 @@ export const TripPhotos = Open({
       width: Nullable(Type.Integer()),
       height: Nullable(Type.Integer()),
       captureId: Uuid(),
+      domain: Type.Enum([...MODES], { description: "The photo's mode" }),
       speciesId: Nullable(Uuid()),
       scientificName: Nullable(Type.String()),
       commonName: Nullable(Type.String()),

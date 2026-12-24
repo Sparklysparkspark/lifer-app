@@ -28,7 +28,8 @@ import {
 } from "./responses.js";
 import { albumSuggestions, dismissSuggestion, restoreSuggestion } from "./suggestions.js";
 import { photoSetSpeciesCards } from "../collection/photoSetSpecies.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes, viewModes } from "../lib/modes.js";
+import type { Mode } from "@lifer/shared";
 import { resolveQuadSlots } from "../lib/quadCover.js";
 import { applyDefaultCoverCrops } from "./defaultCoverCrops.js";
 import { preferEditedCovers } from "../lib/autoCovers.js";
@@ -64,13 +65,16 @@ const SMART_ALBUM_NO_REMOVE = "This is a smart album: its rules choose its photo
 export async function albumItemRows<T extends AlbumMember = GalleryRow>(
   albumId: string,
   userId: string,
+  modes?: Mode[],
   seen: ReadonlySet<string> = new Set(),
   columns = GALLERY_ITEM_COLUMNS,
 ): Promise<T[]> {
+  // A route passes its view's modes; anything else reads every mode that's on.
+  modes ??= await userModes(userId);
   const album = await assertOwnedAlbum(albumId, userId);
   if (album?.rules) {
     const [rows, excluded] = await Promise.all([
-      smartAlbumRows<T>(album.rules, userId, new Set([...seen, albumId]), columns),
+      smartAlbumRows<T>(album.rules, userId, modes, new Set([...seen, albumId]), columns),
       pool.query<{ capture_id: string }>(`SELECT capture_id FROM album_exclusions WHERE album_id = $1`, [albumId]),
     ]);
     const out = new Set(excluded.rows.map((r) => r.capture_id));
@@ -79,7 +83,7 @@ export async function albumItemRows<T extends AlbumMember = GalleryRow>(
   const res = await pool.query(
     `SELECT ${columns}
      FROM album_captures ac
-     JOIN ${capturesFor(await viewModes(userId))} c ON c.id = ac.capture_id
+     JOIN ${capturesFor(modes)} c ON c.id = ac.capture_id
      ${GALLERY_ITEM_FRAME_JOINS}
      WHERE ac.album_id = $1 AND c.user_id = $2
      ORDER BY ac.added_at DESC`,
@@ -88,8 +92,8 @@ export async function albumItemRows<T extends AlbumMember = GalleryRow>(
   return res.rows as T[];
 }
 
-export const albumMembers = (albumId: string, userId: string, seen?: ReadonlySet<string>) =>
-  albumItemRows<AlbumMember>(albumId, userId, seen, ALBUM_MEMBER_COLUMNS);
+export const albumMembers = (albumId: string, userId: string, modes?: Mode[], seen?: ReadonlySet<string>) =>
+  albumItemRows<AlbumMember>(albumId, userId, modes, seen, ALBUM_MEMBER_COLUMNS);
 
 /** Full rows for these captures, in the order given. captures_all, not the captures view: a smart
  *  album's rules can pick hidden photos, and the ids are already filtered. */
@@ -108,12 +112,13 @@ async function galleryRowsInOrder(captureIds: string[], userId: string): Promise
 export async function smartAlbumCaptureIds(
   albumId: string,
   userId: string,
+  modes: Mode[],
   seen: ReadonlySet<string>,
 ): Promise<string[] | undefined> {
   const album = await assertOwnedAlbum(albumId, userId);
   if (!album?.rules) return undefined;
   if (seen.has(albumId)) return [];
-  return (await albumMembers(albumId, userId, seen)).map((r) => r.capture_id);
+  return (await albumMembers(albumId, userId, modes, seen)).map((r) => r.capture_id);
 }
 
 /** A smart album's picked cover while its rules still match it, else null so it falls back to its
@@ -156,7 +161,8 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => {
-      const src = capturesFor(await viewModes(request.user!.id));
+      const modes = await viewModes(request);
+      const src = capturesFor(modes);
       const res = await pool.query(
         `SELECT a.id, a.name, a.description, a.cover_layout, a.cover_crop_x, a.cover_crop_y, a.cover_crop_size, a.created_at,
               a.quad_photo_ids, a.quad_crops, a.rules,
@@ -199,7 +205,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
         await Promise.all(
           res.rows
             .filter((r) => r.rules)
-            .map(async (r) => [r.id as string, await albumMembers(r.id, request.user!.id)] as const),
+            .map(async (r) => [r.id as string, await albumMembers(r.id, request.user!.id, modes)] as const),
         ),
       );
       return {
@@ -346,7 +352,8 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const src = capturesFor(await viewModes(userId));
+      const modes = await viewModes(request);
+      const src = capturesFor(modes);
       const albumRes = await pool.query(
         // NULL when the cover's capture is trashed: soft delete doesn't clear cover_photo_id.
         `SELECT a.id, a.name, a.description, a.cover_layout, a.cover_crop_x, a.cover_crop_y, a.cover_crop_size, a.created_at,
@@ -378,13 +385,13 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       let items: AlbumMember[];
       let rows: GalleryRow[];
       if (limit) {
-        items = await albumMembers(album.id, userId);
+        items = await albumMembers(album.id, userId, modes);
         rows = await galleryRowsInOrder(
           items.slice(0, limit).map((m) => m.capture_id),
           userId,
         );
       } else {
-        rows = await albumItemRows(album.id, userId);
+        rows = await albumItemRows(album.id, userId, modes);
         items = rows;
       }
 
@@ -449,7 +456,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       const checked = request.body.rules ? checkedRules(request.body.rules) : null;
       if (checked && "error" in checked) return reply.code(400).send({ error: checked.error });
       const rules = checked?.rules ?? null;
-      const src = capturesFor(await viewModes(userId));
+      const src = capturesFor(await viewModes(request));
       if (coverPhotoId !== undefined && coverPhotoId !== null) {
         const owned = await pool.query(
           `SELECT 1 FROM photos p JOIN ${src} c ON c.id = p.capture_id WHERE p.id = $1 AND c.user_id = $2`,
@@ -556,7 +563,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       if (!owned) return reply.code(404).send({ error: "Album not found" });
       if (owned.rules) return reply.code(409).send({ error: SMART_ALBUM_NO_ADD });
       const { captureIds, addedAt } = request.body;
-      const src = capturesFor(await viewModes(userId));
+      const src = capturesFor(await viewModes(request));
 
       // Only the user's own captures: the caller supplies capture IDs directly here.
       const inserted = await pool.query(
@@ -683,7 +690,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
       if (!(await assertOwnedAlbum(request.params.id, userId))) {
         return reply.code(404).send({ error: "Album not found" });
       }
-      const src = capturesFor(await viewModes(userId));
+      const src = capturesFor(await viewModes(request));
       const res = await pool.query<GalleryRow>(
         `SELECT ${GALLERY_ITEM_COLUMNS}
          FROM album_exclusions ae
@@ -792,7 +799,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
     async (request, reply) => {
       const userId = request.user!.id;
       // A cover whose photo is trashed isn't shown, so it counts as unset.
-      const src = capturesFor(await viewModes(userId));
+      const src = capturesFor(await viewModes(request));
       const albumRes = await pool.query<{ cover_photo_id: string | null }>(
         `SELECT p.id AS cover_photo_id FROM albums a
            LEFT JOIN photos p ON p.id = a.cover_photo_id AND EXISTS (SELECT 1 FROM ${src} c WHERE c.id = p.capture_id)
@@ -888,7 +895,7 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: "Album not found" });
       }
       // The album's own best photo of each species, in the album's order.
-      const items = await albumItemRows(request.params.id, userId);
+      const items = await albumItemRows(request.params.id, userId, await viewModes(request));
       const speciesIds = [...new Set(items.map((r) => r.species_id))];
       return { items: await photoSetSpeciesCards(userId, speciesIds, items) };
     },

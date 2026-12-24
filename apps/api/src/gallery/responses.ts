@@ -2,7 +2,7 @@
 // reuse. They document the answer in the OpenAPI document and type the web app's calls; fields not
 // listed still pass through.
 import { Type } from "typebox";
-import { CULL_LABELS, LIFE_STAGES, SEXES } from "@lifer/shared";
+import { CULL_LABELS, LIFE_STAGES, MODES, SEXES } from "@lifer/shared";
 import { DateTime, NumberLike, Nullable, Open, Uuid } from "../lib/schema.js";
 
 /** How the animal in a photo looks (migration 196); null when not set. */
@@ -50,6 +50,7 @@ export const GalleryItem = Open({
   cullVerdict: Nullable(Type.Enum(["pick", "reject"])),
   cullLabel: Nullable(Type.Enum([...CULL_LABELS])),
   hidden: Type.Boolean({ description: "Imported hidden because a culling app rejected it" }),
+  domain: Type.Enum([...MODES], { description: "The photo's mode" }),
   ...Appearance,
   isFeatured: Nullable(Type.Boolean({ description: "Its species' cover photo (null when the species has none)" })),
   hasRawOriginal: Type.Boolean(),

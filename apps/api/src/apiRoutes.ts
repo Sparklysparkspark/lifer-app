@@ -72,6 +72,7 @@ import { userdataRoutes } from "./userdata/routes.js";
 import { opendataRoutes } from "./opendata/routes.js";
 import { pluginRoutes } from "./plugins/routes.js";
 import { crashReportRoutes } from "./crashReports/routes.js";
+import { viewModeHook } from "./lib/modes.js";
 
 /** Fastify's rewriteUrl: /api/v1/... is the versioned name of /api/..., so one set of handlers
  *  answers both and hooks still see /api/... in request.url. */
@@ -80,6 +81,7 @@ export function apiVersionAlias(req: { url?: string }): string {
 }
 
 export async function apiRoutes(api: FastifyInstance): Promise<void> {
+  api.addHook("preValidation", viewModeHook);
   await api.register(authRoutes);
   await api.register(speciesRoutes);
   await api.register(matchingRoutes);

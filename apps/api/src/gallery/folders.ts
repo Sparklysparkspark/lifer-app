@@ -188,7 +188,7 @@ export async function galleryFolderRoutes(fastify: FastifyInstance): Promise<voi
     },
     async (request) => {
       const userId = request.user!.id;
-      const nodes = await folderTree(userId, await viewModes(userId));
+      const nodes = await folderTree(userId, await viewModes(request));
       const roots = new Set(nodes.flatMap((n) => DRIVE_KEY.exec(n.key)?.[1] ?? []));
       const drives = await driveStates([...roots]);
       return {

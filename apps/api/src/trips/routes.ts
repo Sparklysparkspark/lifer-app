@@ -189,7 +189,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
     { preValidation: requireScope("trips.read"), schema: { response: replies(TripList) } },
     async (request) => {
       const userId = request.user!.id;
-      const src = capturesFor(await viewModes(userId));
+      const src = capturesFor(await viewModes(request));
       const res = await pool.query(
         `SELECT
          t.id, t.name, t.source_folder, t.destination_folder, t.cover_layout, t.kind, ${DATE_COLUMNS},
@@ -446,7 +446,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
 
       if (captureId) {
-        const src = capturesFor(await viewModes(userId));
+        const src = capturesFor(await viewModes(request));
         const captureRes = await pool.query(`SELECT id FROM ${src} c WHERE id = $1 AND trip_id = $2 AND user_id = $3`, [
           captureId,
           request.params.id,
@@ -662,7 +662,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
 
       const res = await pool.query(
-        `SELECT p.id AS photo_id, p.width, p.height, c.id AS capture_id, c.species_id, s.scientific_name, s.common_name, c.taken_at, c.taken_at_zoned, c.created_at,
+        `SELECT p.id AS photo_id, p.width, p.height, c.id AS capture_id, c.domain, c.species_id, s.scientific_name, s.common_name, c.taken_at, c.taken_at_zoned, c.created_at,
               c.camera_model, c.lens, c.focal_length_mm, c.aperture, c.shutter, c.iso, c.quality_rating,
               EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = ${filesCaptureOf("c")} AND ro.kind = 'raw') AS has_raw,
               o.ref AS original_ref, o.kind AS original_kind, o.managed AS original_managed,
@@ -670,7 +670,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
               (SELECT io.inat_observation_id FROM capture_inaturalist_observations io WHERE io.capture_id = c.id AND io.photo_sent) AS inat_observation_id,
               -- For the species sorts, as the Gallery's.
               s.taxon_class, s.taxon_order, s.family, s.sort_order, ${GALLERY_TIER_SQL} AS tier
-       FROM ${capturesFor(await viewModes(userId))} c
+       FROM ${capturesFor(await viewModes(request))} c
        JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN species s ON s.id = c.species_id
        -- jpeg-preferred tiebreak (same as Gallery/species detail's own capture query) - a
@@ -693,6 +693,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
           width: row.width,
           height: row.height,
           captureId: row.capture_id,
+          domain: row.domain,
           speciesId: row.species_id,
           scientificName: row.scientific_name,
           commonName: row.common_name,

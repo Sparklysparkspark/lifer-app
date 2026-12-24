@@ -4,11 +4,11 @@
 // Shared by Stats' Photography DNA and the Gallery's ?action= / ?framing= filters, so a Stats
 // percentage and the photos it opens always agree.
 import { pool } from "@lifer/core/db.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes } from "../lib/modes.js";
 import { cosineSimilarity } from "@lifer/core/species/embeddings.js";
 import { embedTextVectors, isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
 import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
-import { SHOT_ACTIONS, SHOT_FRAMINGS, type ShotAction, type ShotFraming } from "@lifer/shared";
+import { SHOT_ACTIONS, SHOT_FRAMINGS, type Mode, type ShotAction, type ShotFraming } from "@lifer/shared";
 
 // At rest covers every ordinary calm pose, so a perched or swimming bird never falls into the
 // nearer of the other two.
@@ -99,11 +99,12 @@ const CACHE_MS = 5 * 60_000;
 const cache = new Map<string, { at: number; types: Promise<Map<string, ShotType>> }>();
 
 /** Each of the user's captures with a vector, mapped to its action and framing. */
-export function classifyShotTypes(userId: string): Promise<Map<string, ShotType>> {
-  const hit = cache.get(userId);
+export function classifyShotTypes(userId: string, modes: Mode[]): Promise<Map<string, ShotType>> {
+  const key = `${userId}|${modes.join(",")}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.types;
   const types = (async () => {
-    const src = capturesFor(await viewModes(userId));
+    const src = capturesFor(modes);
     const res = await pool.query<{ capture_id: string; embedding: number[] }>(
       `SELECT ce.capture_id, ce.embedding FROM capture_embeddings ce
          JOIN ${src} c ON c.id = ce.capture_id
@@ -117,8 +118,8 @@ export function classifyShotTypes(userId: string): Promise<Map<string, ShotType>
     for (const row of res.rows) result.set(row.capture_id, read(row.embedding));
     return result;
   })();
-  types.catch(() => cache.delete(userId));
-  cache.set(userId, { at: Date.now(), types });
+  types.catch(() => cache.delete(key));
+  cache.set(key, { at: Date.now(), types });
   return types;
 }
 
@@ -143,5 +144,6 @@ export async function captureIdsOfShotTypes(
   actions: readonly ShotAction[],
   framings: readonly ShotFraming[],
 ): Promise<string[]> {
-  return matchShotTypes(await classifyShotTypes(userId), actions, framings);
+  // Every mode that's on: a filter's ids only narrow a list that's already the view's.
+  return matchShotTypes(await classifyShotTypes(userId, await userModes(userId)), actions, framings);
 }

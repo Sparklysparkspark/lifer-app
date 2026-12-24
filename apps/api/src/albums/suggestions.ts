@@ -3,7 +3,7 @@
 // exactly like one built by hand.
 import { pool } from "@lifer/core/db.js";
 import { takenAtLocal } from "../captures/takenAtLocal.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes } from "../lib/modes.js";
 import { log } from "@lifer/core/lib/log.js";
 import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 import { libraryStamp } from "../gallery/routes.js";
@@ -114,7 +114,7 @@ const GROUP_LABELS = [
 
 /** Years with enough 4+ star photos, newest first. A cheap pre-filter; the rules make the count. */
 async function bestYears(userId: string): Promise<number[]> {
-  const src = capturesFor(await viewModes(userId));
+  const src = capturesFor(await userModes(userId));
   const res = await pool.query<{ year: number }>(
     `SELECT extract(year FROM ${takenAtLocal("c")})::int AS year FROM ${src} c
       WHERE user_id = $1 AND quality_rating >= 4 AND taken_at IS NOT NULL
@@ -126,7 +126,7 @@ async function bestYears(userId: string): Promise<number[]> {
 
 /** Trips with enough 4+ star photos, most recently photographed first. */
 async function highlightTrips(userId: string): Promise<Array<{ id: string; name: string }>> {
-  const src = capturesFor(await viewModes(userId));
+  const src = capturesFor(await userModes(userId));
   const res = await pool.query<{ id: string; name: string }>(
     `SELECT t.id, t.name FROM trips t JOIN ${src} c ON c.trip_id = t.id
       WHERE t.user_id = $1 AND c.quality_rating >= 4
@@ -174,7 +174,7 @@ async function topGroups(userId: string): Promise<string[]> {
 
 /** The countries with the most photos, when there's more than one (one would be the whole library). */
 async function topCountries(userId: string): Promise<Array<{ id: string; name: string }>> {
-  const src = capturesFor(await viewModes(userId));
+  const src = capturesFor(await userModes(userId));
   const res = await pool.query<{ id: string; name: string }>(
     `WITH RECURSIVE up AS (
        SELECT r.id AS start_id, r.id, COALESCE(r.home_country_id, r.parent_id) AS up_id, r.sovereignty_group, 0 AS depth
@@ -291,13 +291,13 @@ async function suggestionStamp(userId: string): Promise<string> {
 async function countAll(userId: string, stamp: string): Promise<Counted> {
   const [all, library] = await Promise.all([
     candidates(userId),
-    smartAlbumRows<AlbumMember>({ version: 2, query: BASE_QUERY }, userId, undefined, ALBUM_MEMBER_COLUMNS),
+    smartAlbumRows<AlbumMember>({ version: 2, query: BASE_QUERY }, userId, undefined, undefined, ALBUM_MEMBER_COLUMNS),
   ]);
   let failed = false;
   const rows = await Promise.all(
     all.map(async (c) => {
       try {
-        const rows = await smartAlbumRows<AlbumMember>(c.rules, userId, undefined, ALBUM_MEMBER_COLUMNS);
+        const rows = await smartAlbumRows<AlbumMember>(c.rules, userId, undefined, undefined, ALBUM_MEMBER_COLUMNS);
         return { ...c, photoCount: rows.length, previewPhotoIds: rows.slice(0, 4).map((r) => r.photo_id) };
       } catch (err) {
         // One candidate failing (a picture model not loaded yet) never hides the others.

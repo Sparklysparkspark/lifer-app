@@ -1,6 +1,7 @@
 // Which modes (packages/shared/src/modes.ts) are on, per account and for the install. Cached for
 // the process; whatever changes users.modes calls forgetModes().
-import { defaultModesFor, MODES, type Mode } from "@lifer/shared";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { defaultModesFor, isViewModePath, MODES, type Mode } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { appBuild } from "./appBuild.js";
 
@@ -49,10 +50,28 @@ export function capturesFor(modes: readonly Mode[]): string {
   return `(SELECT * FROM library_captures WHERE domain IN (${set.map((m) => `'${m}'`).join(", ")}))`;
 }
 
-/** The modes whose photos the account sees. A photo in a mode that's off stays out of sight and
- * comes back when the mode is on again. MOD-3 narrows this by the mode switcher. */
-export function viewModes(userId: string): Promise<Mode[]> {
-  return userModes(userId);
+/** preValidation, once for every API route: takes `?mode=` off the query on the view's paths
+ * (VIEW_MODE_PATHS), so no route's own query schema ever sees it. */
+export async function viewModeHook(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  const query = request.query as Record<string, unknown> | undefined;
+  if (!query || !("mode" in query)) return;
+  const path = request.url.split("?")[0].replace(/^\/api(?=\/)/, "");
+  if (!isViewModePath(path)) return;
+  const mode = query.mode;
+  delete query.mode;
+  if (mode === "all") return;
+  if (!MODES.includes(mode as Mode)) return reply.code(400).send({ error: "That isn't a mode" });
+  request.viewMode = mode as Mode;
+}
+
+/** The modes whose photos a request shows: every mode that's on, or the one its `?mode=` view
+ * names. A photo in a mode that's off stays out of sight and comes back when the mode is on again. */
+export async function viewModes(request: FastifyRequest): Promise<Mode[]> {
+  const modes = await userModes(request.user!.id);
+  const mode = request.viewMode;
+  if (!mode) return modes;
+  if (!modes.includes(mode)) throw Object.assign(new Error("That mode is off"), { statusCode: 400 });
+  return [mode];
 }
 
 /** What an import's wildlife pass concluded about a photo. `not-wildlife` is reimport's left-out

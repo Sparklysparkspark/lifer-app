@@ -5,7 +5,8 @@ import { isGhostSpecies, isLostSpecies, type CollectionRow } from "../collection
 import { WIDELY_LISTED_COLUMN_SQL } from "../species/obscurity.js";
 import { parseShutterSeconds, shutterSecondsSql } from "./shutter.js";
 import { takenAtLocal } from "../captures/takenAtLocal.js";
-import { capturesFor, viewModes } from "../lib/modes.js";
+import { capturesFor, userModes } from "../lib/modes.js";
+import type { Mode } from "@lifer/shared";
 
 type Db = Pick<PoolClient, "query">;
 
@@ -34,13 +35,9 @@ export function photoFilterFragment(filter: PhotoFilter): string {
   return "";
 }
 
-/** Where Stats reads photos from (every mode that's on), and whether Wildlife is on: species
+/** Where Stats reads photos from (the view's modes), and whether Wildlife is among them: species
  *  figures are Wildlife's. Null for "featured", species covers, without Wildlife. */
-export async function statsSource(
-  userId: string,
-  filter: PhotoFilter = "all",
-): Promise<{ src: string; wildlife: boolean } | null> {
-  const modes = await viewModes(userId);
+export function statsSource(modes: Mode[], filter: PhotoFilter = "all"): { src: string; wildlife: boolean } | null {
   const wildlife = modes.includes("wildlife");
   if (filter === "featured" && !wildlife) return null;
   return { src: capturesFor(modes), wildlife };
@@ -522,7 +519,7 @@ export async function loadStatsOverview(
   range: { from?: string; to?: string } = {},
   source?: { src: string; wildlife: boolean },
 ) {
-  const { src, wildlife } = source ?? (await statsSource(userId))!;
+  const { src, wildlife } = source ?? statsSource(await userModes(userId))!;
   const keepers = keeperFilter(includeRaw);
   // The per-month series stays whole, since it is a timeline itself.
   const scope = `${keepers} ${photoFilterFragment(filter)}${monthRangeFragment(range)}`;
