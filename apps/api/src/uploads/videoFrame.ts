@@ -49,7 +49,7 @@ export async function videoFrameRoutes(fastify: FastifyInstance): Promise<void> 
           `SELECT c.species_id, c.region_id, c.trip_id, c.location_label, c.lat, c.lon, c.taken_at,
                   o.ref, o.volume_id, o.volume_relative_path
              FROM photos p
-             JOIN library_captures c ON c.id = p.capture_id
+             JOIN captures c ON c.id = p.capture_id
              JOIN originals o ON o.capture_id = c.id AND o.kind = 'video'
             WHERE p.id = $1 AND c.user_id = $2 AND p.kind = 'video'`,
           [request.params.id, request.user!.id],

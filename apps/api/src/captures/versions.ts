@@ -267,7 +267,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       }
 
       const nearby = await pool.query<{ id: string }>(
-        `SELECT c.id FROM library_captures c, captures_all g
+        `SELECT c.id FROM captures c, captures_all g
          WHERE g.id = $1 AND c.user_id = $2 AND c.id <> g.id AND g.taken_at IS NOT NULL
            AND c.taken_at BETWEEN g.taken_at - make_interval(secs => $3) AND g.taken_at + make_interval(secs => $3)
          ORDER BY abs(extract(epoch FROM c.taken_at - g.taken_at)), c.id
@@ -324,7 +324,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       const q = request.query.q.trim();
       if (!q) return { items: [] };
       const byName = await pool.query<{ capture_id: string }>(
-        `SELECT o.capture_id FROM originals o JOIN library_captures c ON c.id = o.capture_id
+        `SELECT o.capture_id FROM originals o JOIN captures c ON c.id = o.capture_id
          WHERE o.user_id = $1 AND regexp_replace(o.ref, '^.*[/\\\\]', '') ILIKE $2 ESCAPE '\\'
          GROUP BY o.capture_id ORDER BY max(c.taken_at) DESC NULLS LAST LIMIT $3`,
         [userId, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, CANDIDATE_LIMIT],

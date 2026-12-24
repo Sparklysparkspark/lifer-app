@@ -183,7 +183,7 @@ export async function userdataWriteRoutes(fastify: FastifyInstance): Promise<voi
         cull_verdict: Flag;
         cull_label: string | null;
       }>(
-        `SELECT c.id, c.quality_rating, c.cull_verdict, c.cull_label FROM photos p JOIN library_captures c ON c.id = p.capture_id
+        `SELECT c.id, c.quality_rating, c.cull_verdict, c.cull_label FROM photos p JOIN captures c ON c.id = p.capture_id
          WHERE p.id = $1 AND c.user_id = $2`,
         [request.params.id, userId],
       );

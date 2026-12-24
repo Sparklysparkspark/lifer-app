@@ -309,7 +309,7 @@ export async function trashRoutes(fastify: FastifyInstance): Promise<void> {
         await client.query(
           `UPDATE albums a SET cover_photo_id = (
              SELECT c.current_photo_id FROM album_captures ac
-               JOIN library_captures c ON c.id = ac.capture_id
+               JOIN captures c ON c.id = ac.capture_id
                WHERE ac.album_id = a.id AND ac.capture_id <> ALL($3::uuid[]) AND c.current_photo_id IS NOT NULL
                ORDER BY c.quality_rating DESC NULLS LAST, c.taken_at DESC NULLS LAST LIMIT 1
            ), cover_crop_x = NULL, cover_crop_y = NULL, cover_crop_size = NULL

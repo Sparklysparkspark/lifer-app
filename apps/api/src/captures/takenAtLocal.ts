@@ -16,7 +16,7 @@ export const firstDaysSql = (
   user: string,
   species: string,
 ) => `SELECT e.species_id, min(${takenAtLocal("c")})::date AS first
-  FROM library_captures c
+  FROM captures c
   CROSS JOIN LATERAL (SELECT c.species_id UNION SELECT cs.species_id FROM capture_species cs WHERE cs.capture_id = c.id) e
   WHERE c.user_id = ${user} AND e.species_id = ANY(${species}::uuid[]) AND c.taken_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.id = c.current_photo_id AND p.kind = 'audio')

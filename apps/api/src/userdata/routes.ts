@@ -98,7 +98,7 @@ export async function userdataRoutes(fastify: FastifyInstance): Promise<void> {
                 CASE WHEN m.deleted_at IS NULL THEN
                   (SELECT max(c.taken_at) FROM captures c WHERE c.user_id = $1 AND ${SUBJECT})
                 END AS last_photographed,
-                (SELECT p.id FROM photos p JOIN library_captures c ON c.id = p.capture_id
+                (SELECT p.id FROM photos p JOIN captures c ON c.id = p.capture_id
                   WHERE p.id = m.cover_photo_id AND c.user_id = $1) AS own_cover
          FROM marks m
          ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
@@ -217,12 +217,12 @@ export async function userdataRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const res = await pool.query(
-        // The `library_captures` view: a cover whose photo is hidden, trashed or someone else's isn't handed out.
+        // The `captures` view: a cover whose photo is hidden, trashed or someone else's isn't handed out.
         `SELECT us.needs_better_photo, p.id AS photo_id, us.cover_chosen_photo_id = p.id AS chosen, c.id AS capture_id,
                 us.card_crop_x, us.card_crop_y, us.card_crop_size, c.quality_rating, c.cull_verdict, c.cull_label
          FROM user_species us
          LEFT JOIN photos p ON p.id = us.cover_photo_id
-         LEFT JOIN library_captures c ON c.id = p.capture_id AND c.user_id = us.user_id
+         LEFT JOIN captures c ON c.id = p.capture_id AND c.user_id = us.user_id
          WHERE us.user_id = $1 AND us.species_id = $2`,
         [request.user!.id, request.params.id],
       );

@@ -206,6 +206,20 @@ describe.skipIf(!url)("userdata.write endpoints (API key)", () => {
     );
   });
 
+  it("doesn't mark a photo outside Wildlife yet", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, domain, fingerprint) VALUES ($1, 'general', gen_random_uuid()::text) RETURNING id`,
+      [USER],
+    );
+    const p = await db.query<{ id: string }>(
+      `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nonexistent/g.webp', '/nonexistent/g.webp') RETURNING id`,
+      [c.rows[0].id],
+    );
+    expect((await call("PATCH", `/api/userdata/v1/photos/${p.rows[0].id}`, WRITE, { rating: 5 })).statusCode).toBe(404);
+    expect(await capture(c.rows[0].id)).toEqual({ quality_rating: null, cull_verdict: null, cull_label: null });
+    await db.query(`DELETE FROM captures_all WHERE id = $1`, [c.rows[0].id]);
+  });
+
   it("sets the featured photo and crop, and undo puts the old ones back", async () => {
     expect(
       (await call("PUT", `/api/userdata/v1/species/${SP}/featured`, WRITE, { photoId: otherPhoto })).statusCode,

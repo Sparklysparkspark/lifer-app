@@ -90,15 +90,17 @@ export async function unhideCapturesTx(
     species_id: string | null;
     current_photo_id: string | null;
     taken_at: string | null;
+    domain: string;
   }>(
     `UPDATE captures_all c SET hidden_at = NULL
      WHERE id = ANY($1::uuid[]) AND user_id = $2 AND hidden_at IS NOT NULL AND deleted_at IS NULL
        AND ${NOT_A_LINKED_VERSION}
-     RETURNING id, species_id, current_photo_id, ${takenAtLocal("c")} AS taken_at`,
+     RETURNING id, species_id, current_photo_id, ${takenAtLocal("c")} AS taken_at, domain`,
     [captureIds, userId],
   );
   for (const row of res.rows) {
-    // A photo outside Wildlife has no species to put back on the life list.
+    // Only a Wildlife photo puts species back on the life list.
+    if (row.domain !== "wildlife") continue;
     if (row.species_id) {
       await markCollected(client, userId, row.species_id, row.current_photo_id, row.taken_at);
       species.add(row.species_id);

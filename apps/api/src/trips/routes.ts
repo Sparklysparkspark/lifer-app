@@ -190,14 +190,14 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
          FROM captures c WHERE c.trip_id = t.id
        ) agg
        LEFT JOIN LATERAL (
-         SELECT cc.id, cc.current_photo_id FROM library_captures cc
+         SELECT cc.id, cc.current_photo_id FROM captures cc
          WHERE cc.trip_id = t.id AND cc.current_photo_id IS NOT NULL
          ORDER BY (cc.id = t.cover_capture_id) DESC, ${rawPreviewOf("cc")}, ${BEST_PHOTO_ORDER_CC}
          LIMIT 1
        ) cover_c ON true
        LEFT JOIN LATERAL (
          SELECT array_agg(sub.photo_id) AS photo_ids FROM (
-           SELECT cc.current_photo_id AS photo_id FROM library_captures cc
+           SELECT cc.current_photo_id AS photo_id FROM captures cc
            WHERE cc.trip_id = t.id AND cc.current_photo_id IS NOT NULL
            ORDER BY ${BEST_PHOTO_ORDER_CC}
            LIMIT 4
@@ -407,10 +407,11 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
 
       if (captureId) {
-        const captureRes = await pool.query(
-          `SELECT id FROM library_captures WHERE id = $1 AND trip_id = $2 AND user_id = $3`,
-          [captureId, request.params.id, userId],
-        );
+        const captureRes = await pool.query(`SELECT id FROM captures WHERE id = $1 AND trip_id = $2 AND user_id = $3`, [
+          captureId,
+          request.params.id,
+          userId,
+        ]);
         if (captureRes.rows.length === 0) return reply.code(400).send({ error: "That photo isn't part of this trip" });
       }
 
@@ -604,8 +605,8 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Every photo from the trip, in the same shape as /gallery items so the web can reuse its grid.
-  // Stays on `captures` (species columns) until MOD-2, while trip membership reads `library_captures`;
-  // move both together.
+  // Stays on `captures` (species columns) until MOD-2, with the trip's counts and covers; move them
+  // together. Trip membership already reads `library_captures`.
   app.get(
     "/trips/:id/photos",
     {

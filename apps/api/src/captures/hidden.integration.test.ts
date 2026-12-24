@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000801";
 const SPECIES = "eeeeeeee-0000-4000-8000-00000000080a";
+const TAGGED = "eeeeeeee-0000-4000-8000-00000000080b";
 const TOKEN = "lifer_test_hide_captures_801";
 
 describe.skipIf(!url)("hiding photos", () => {
@@ -43,7 +44,7 @@ describe.skipIf(!url)("hiding photos", () => {
     await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
-    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
+    await db.query(`DELETE FROM species WHERE id = ANY($1::uuid[])`, [[SPECIES, TAGGED]]);
   }
 
   beforeAll(async () => {
@@ -65,8 +66,8 @@ describe.skipIf(!url)("hiding photos", () => {
     ]);
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
-       VALUES ($1, 920801, 'Testus celatus', 'Hide Bird', 'aves')`,
-      [SPECIES],
+       VALUES ($1, 920801, 'Testus celatus', 'Hide Bird', 'aves'), ($2, 920802, 'Testus signatus', 'Tag Bird', 'aves')`,
+      [SPECIES, TAGGED],
     );
     for (const key of ["featured", "other"] as const) {
       const c = await db.query<{ id: string }>(
@@ -129,6 +130,18 @@ describe.skipIf(!url)("hiding photos", () => {
     expect(res.json()).toStrictEqual({ unhidden: 2 });
     expect((await speciesRow()).state).toBe("collected");
     expect((await call("/api/captures/hidden-count")).json()).toStrictEqual({ count: 0 });
+  });
+
+  it("leaves the life list alone when unhiding a photo outside Wildlife with a species tag", async () => {
+    const c = await db.query<{ id: string }>(
+      `INSERT INTO captures_all (user_id, domain, fingerprint, hidden_at, taken_at)
+       VALUES ($1, 'general', 'hide-captures-general', now(), '2026-05-05T12:00:00Z') RETURNING id`,
+      [USER],
+    );
+    await db.query(`INSERT INTO capture_species (capture_id, species_id) VALUES ($1, $2)`, [c.rows[0].id, TAGGED]);
+    expect((await call("/api/captures/unhide", { captureIds: [c.rows[0].id] })).json()).toStrictEqual({ unhidden: 1 });
+    const tagged = await db.query(`SELECT 1 FROM user_species WHERE user_id = $1 AND species_id = $2`, [USER, TAGGED]);
+    expect(tagged.rowCount).toBe(0);
   });
 
   it("rejects an empty list", async () => {

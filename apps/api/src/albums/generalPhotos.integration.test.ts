@@ -1,6 +1,6 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
-// A photo outside Wildlife (no species) takes part in the shared features: albums, tags,
-// versions, trips and the library records file.
+// A photo outside Wildlife (no species) takes part in the shared features: album and trip
+// membership, tags, versions and the library records file. Album counts and covers wait for MOD-2.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -108,18 +108,23 @@ describe.skipIf(!url)("photos outside Wildlife in shared features", () => {
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it("counts in an album and can be its cover", async () => {
+  it("joins an album, but its count and cover stay on Wildlife photos like its grid", async () => {
     const album = (await call("POST", "/api/albums", { name: "Mixed" })).json();
     expect(
       (await call("POST", `/api/albums/${album.id}/captures`, { captureIds: [general.captureId] })).statusCode,
     ).toBe(200);
+    const member = await db.query(`SELECT 1 FROM album_captures WHERE album_id = $1 AND capture_id = $2`, [
+      album.id,
+      general.captureId,
+    ]);
+    expect(member.rowCount).toBe(1);
     const listed = () =>
       call("GET", "/api/albums").then((r) => r.json().albums.find((a: { id: string }) => a.id === album.id));
-    expect(await listed()).toMatchObject({ captureCount: 1, coverPhotoId: general.photoId });
+    expect(await listed()).toMatchObject({ captureCount: 0, coverPhotoId: null });
 
     await call("POST", `/api/albums/${album.id}/captures`, { captureIds: [wild.captureId] });
-    expect((await call("PATCH", `/api/albums/${album.id}`, { coverPhotoId: general.photoId })).statusCode).toBe(200);
-    expect(await listed()).toMatchObject({ captureCount: 2, coverPhotoId: general.photoId });
+    expect(await listed()).toMatchObject({ captureCount: 1, coverPhotoId: wild.photoId });
+    expect((await call("PATCH", `/api/albums/${album.id}`, { coverPhotoId: general.photoId })).statusCode).toBe(400);
   });
 
   it("can be tagged", async () => {
