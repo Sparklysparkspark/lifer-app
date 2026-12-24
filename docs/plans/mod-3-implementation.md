@@ -26,24 +26,18 @@ for Lifer is Wildlife). A Lifer user sees no Modes page, no switcher, no new fir
 **Models.** Opus 5.5 builds and reviews schema, the build variant, the lock, sync, query narrowing, CI and
 releases. Sonnet 5.5 builds copy, docs and simple UI, with an Opus review wherever the UI decides what data loads.
 
-## Open decisions (each with a recommendation)
+## Owner decisions (settled 2026-12-24)
 
-Everything else is settled (names, colours for Beaver and Clutch, All view, sync approach, platforms). These four
-don't block any task: each has a slot the answer drops into.
-
-1. **General's accent colour.** Recommend a muted ochre, `#7a6331` (white text 5.7:1), link `#6b5629` on light
-   (6.1:1 on the canvas) and `#dcc48e` on dark (10.7:1). It sits apart from Lifer's sage, Preen's rust, Clutch's
-   slate blue and Beaver's graphite. Until chosen, General uses Beaver's graphite (MOD3-04 leaves the slot).
-2. **Sports' accent colour.** Recommend a muted plum, `#7a6494` in both themes like Lifer's sage (white text
-   5.2:1, 3.6:1 against the dark canvas), link `#5d4874` on light (6.9:1) and `#c9b6de` on dark. Same slot rule.
-3. **Beaver's mark and app icon art.** The brand direction (C: a mark in the family's flat drawing style, platform
-   symbols with labels for modes) predates the name. Recommend a flat beaver head drawn in the same hand as the
-   perched bird and the heron, on a graphite background shape so it is easy to tell from Lifer in the Dock and
-   taskbar. MOD3-05 ships a plain graphite placeholder through the full icon pipeline, so the art drops in as files.
-4. **Settings > Modes on the server.** The server is one image with Lifer's look. Recommend: the server shows
-   Settings > Modes and the switcher only once the account has a mode other than Wildlife (which arrives by sync
-   from a Beaver desktop), and from then on behaves like Beaver. A server account that only ever had Wildlife sees
-   Lifer exactly. A browser-only server user who wants General without a Beaver desktop is a later change.
+1. **General's accent colour:** teal `#2e6f6a`, in the gap between Lifer's sage and Clutch's slate blue and far from
+   Preen's rust (ochre was rejected as too close to Preen). MOD3-04 derives the light and dark link shades and
+   proves their contrast in its test.
+2. **Sports' accent colour:** plum `#7a6494`, link `#5d4874` on light and `#c9b6de` on dark.
+3. **Beaver's app icon:** a flat beaver head drawn in the same hand as Lifer's bird and Preen's heron, on a
+   graphite background shape. MOD3-05 ships a plain graphite placeholder through the full icon pipeline until the
+   art exists.
+4. **Settings > Modes on the server:** shown only once the account has a mode other than Wildlife (it arrives by
+   sync from a Beaver desktop); from then on the server behaves like Beaver. A Wildlife-only server account sees
+   Lifer exactly.
 
 ## Settled choices this plan builds in
 
@@ -179,7 +173,7 @@ the one before it is committed and its stabilise pass (types regenerated, main g
 - **What changes:**
   - `PUT /settings/modes` with `{ modes }`: at least one, each a mode the build has code for (`wildlife`, `general`
     now; MOD-6 and Sports add theirs). Sets `modes_changed_at = now()` and calls `forgetModes()`. Refused with 404 in
-    the Lifer build, except on a server account that already has a non-Wildlife mode (open decision 4).
+    the Lifer build, except on a server account that already has a non-Wildlife mode (owner decision 4).
   - The gated Wildlife block in `index.ts` moves into `startWildlifeWork()`, idempotent, called at startup exactly as
     today (same order, same `STARTUP_QUIET_MS` delay) and when a PUT turns Wildlife on for the first time in this
     process. The catalog seed's species part then loads as a background job (`createJob`), with progress the Modes
@@ -226,7 +220,7 @@ the one before it is committed and its stabilise pass (types regenerated, main g
 - **What changes:** Lifer's tokens untouched. `[data-app="beaver"]` sets the accent to graphite (`#5b5750` light,
   `#77726a` dark) and a matching link colour. `[data-app="beaver"][data-mode="wildlife"]` sets Lifer's sage,
   `[data-mode="vehicles"]` Clutch's slate blue and links. `general` and `sports` have commented, empty slots that
-  inherit graphite until open decisions 1 and 2 land; filling one is a three-line change. `data-mode` is set by the
+  inherit graphite by default; General's teal and Sports' plum fill their slots. `data-mode` is set by the
   switcher in MOD3-14; until then Beaver is graphite everywhere.
 - **UX rules:** T1, T2, C5, Y3.
 - **Test:** `contrast.test.ts` covers every new pair (accent and white text, accent against canvas and surface in
@@ -243,7 +237,7 @@ the one before it is committed and its stabilise pass (types regenerated, main g
   Wildlife (a bird), Vehicles (a car in profile), General (a photo), Sports (a ball). Shapes follow the SF Symbols
   names in the main plan's table, drawn as our own SVG, not copied glyphs. Collection's grid and Library's icon keep
   their meanings. The Beaver app icon set is a graphite placeholder run through `tauri icon`, so the owner's art
-  (open decision 3) replaces one source file and reruns one command.
+  (owner decision 3) replaces one source file and reruns one command.
 - **UX rules:** T6, Y2, X4.
 - **Test:** the icon test checks every `ICONS` entry is unique; a screenshot of the five symbols at 1x and 2x in
   both themes. `tauri icon` output covers macOS, Windows and Linux sizes.
@@ -368,7 +362,7 @@ the one before it is committed and its stabilise pass (types regenerated, main g
   other animals, by species", "Everything else, by date and folder"), and a `Switch`. The last mode on can't be
   switched off (its switch is disabled, A4). Turning Wildlife on shows the species catalog load's progress in its
   row; the window stays usable. Turning a mode off says "Its photos are kept" in a toast with Undo. Hidden in the
-  Lifer build, and on a server per open decision 4. Connect phone shows in Beaver only with Wildlife on.
+  Lifer build, and on a server per owner decision 4. Connect phone shows in Beaver only with Wildlife on.
 - **UX rules:** C1, L3, L5, F1, F2, F3, F4, F7, A1, A4, A6, W5, W6, W9.
 - **Test:** toggling each mode calls the PUT once and Undo restores; the Lifer build has no Modes group; HIG
   screenshots in both themes at 390 and 2560 px, with a 120-character translated mode line.
@@ -507,7 +501,7 @@ the one before it is committed and its stabilise pass (types regenerated, main g
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Bring my Lifer over (MOD-4)                   | `library-owner.json` and the family lock (MOD3-10); separate settings folders (MOD3-03)       |
 | Vehicles as Clutch (MOD-6)                    | Registry entry, symbol, Clutch's tokens already in (MOD3-04, -05, -14); `PUT` accepts it then |
-| Sports' pages                                 | Registry entry, accent slot (open decision 2), shortcut slot                                  |
+| Sports' pages                                 | Registry entry, accent slot (plum, owner decision 2), shortcut slot                           |
 | General and Sports colours                    | Empty `[data-mode]` slots and skipped contrast pairs (MOD3-04)                                |
 | The phone follows the desktop's modes (MOD-7) | `GET /sync/modes` already takes the companion scope (MOD3-09)                                 |
 | Publish per mode (MOD-5)                      | `viewModes` and `VIEW_MODE_PATHS` filter any new shown route                                  |
