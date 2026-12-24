@@ -10,6 +10,8 @@ vi.mock("../../api/client", async (importOriginal) => ({
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
 vi.mock("../../hooks/useReviewCount", () => ({ refreshReviewCount: vi.fn() }));
+let modes = ["wildlife"];
+vi.mock("../../hooks/useModes", () => ({ useModes: () => modes }));
 
 const { default: SetAsideRow, OPEN_LEFT_OUT } = await import("./SetAsideReview");
 const { ToastContext } = await import("../../hooks/useToast");
@@ -148,5 +150,37 @@ describe("Photos without wildlife", () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/import-anyway", { ids: ["h"] }));
     releaseAll();
     expect(await screen.findByRole("button", { name: "Import all 4,000" })).toBeTruthy();
+  });
+
+  it("adds one or the whole group as General photos with General on, and offers neither without it", async () => {
+    const leftOut = { notWildlife: 3, maybeWildlife: 0 };
+    const landscape = { ...file("9", "/trip/IMG_9.jpg"), status: "not_wildlife" as const };
+    get.mockImplementation(async (url: string) =>
+      url.startsWith("/library/set-aside/add-as-general/status")
+        ? { running: false, added: 1 }
+        : { total: 3, files: [landscape], leftOut },
+    );
+    post.mockResolvedValue({ batchId: "g1" });
+    const view = (
+      <MemoryRouter initialEntries={[{ pathname: "/settings/library", state: { [OPEN_LEFT_OUT]: "notWildlife" } }]}>
+        <ToastContext.Provider value={toast}>
+          <SetAsideRow reloadKey={1} />
+        </ToastContext.Provider>
+      </MemoryRouter>
+    );
+    const { unmount } = render(view);
+    await screen.findByRole("button", { name: "Import anyway" });
+    expect(screen.queryByRole("button", { name: /as General photos/ })).toBeNull();
+    unmount();
+
+    modes = ["wildlife", "general"];
+    render(view);
+    fireEvent.click(await screen.findByRole("button", { name: "Add as General photos" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/library/set-aside/add-as-general", { ids: ["9"] }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add all 3 as General photos" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/library/set-aside/add-as-general", { kind: "notWildlife" }),
+    );
+    modes = ["wildlife"];
   });
 });

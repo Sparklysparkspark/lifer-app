@@ -7,13 +7,14 @@ import type { CollectionItem } from "@lifer/shared";
 const get = vi.fn();
 const post = vi.fn();
 const put = vi.fn();
+const patch = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   api: {
     get: (...a: unknown[]) => get(...a),
     post: (...a: unknown[]) => post(...a),
     put: (...a: unknown[]) => put(...a),
-    patch: vi.fn(),
+    patch: (...a: unknown[]) => patch(...a),
     delete: vi.fn(),
   },
 }));
@@ -38,6 +39,7 @@ const trip = {
   description: null,
   sourceFolder: "/cards/marsh",
   destinationFolder: "/library/marsh",
+  kind: "trip",
   coverCaptureId: null,
   coverCropX: null,
   coverCropY: null,
@@ -76,7 +78,7 @@ function photo(captureId: string, commonName: string, originalKind = "jpeg", spe
 }
 
 // Answers by exact path or prefix; anything unlisted (job polls, volumes) never resolves.
-function serve({ empty = false, fail = false, kind = "jpeg", photos = 0 } = {}) {
+function serve({ empty = false, fail = false, kind = "jpeg", photos = 0, modes = ["wildlife"] } = {}) {
   const many = Array.from({ length: photos }, (_, i) => photo(`m${i}`, "Marsh Robin", kind));
   const answers: Array<[string, unknown]> = [
     [
@@ -86,7 +88,7 @@ function serve({ empty = false, fail = false, kind = "jpeg", photos = 0 } = {}) 
     ["/trips/t1/species", { items: empty ? [] : [species("a", "Marsh Robin"), species("b", "Ridge Jay", "mammalia")] }],
     ["/trips/t1/summary", { speciesCount: 0, liferCount: 0, rareCount: 0, endemicCount: 0 }],
     ["/trips/t1", trip],
-    ["/settings", { deploymentMode: "server", dataDir: "/library", libraryRoots: [] }],
+    ["/settings", { deploymentMode: "server", dataDir: "/library", libraryRoots: [], modes }],
   ];
   get.mockImplementation((path: string) => {
     if (fail && path === "/trips/t1") return Promise.reject(new Error("boom"));
@@ -367,5 +369,23 @@ describe("TripDetailPage with a photo that has no species", () => {
     expect(shown).toContain("Use as trip cover");
     expect(shown).not.toContain("View species");
     expect(shown.some((s) => s?.includes("photo on this trip"))).toBe(false);
+  });
+
+  it("makes a trip an event with General on, and sends nothing for the kind it already is", async () => {
+    patch.mockResolvedValue({});
+    serve({ modes: ["wildlife", "general"] });
+    renderAt("/trips/t1");
+    fireEvent.click(await screen.findByRole("button", { name: "Event" }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/trips/t1", { kind: "event" }));
+    // Already a trip: picking it again sends nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Trip" }));
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no Trip or Event choice for a Wildlife-only account", async () => {
+    renderAt("/trips/t1");
+    await screen.findByText("Marsh weekend");
+    await screen.findAllByText("Marsh Robin");
+    expect(screen.queryByRole("button", { name: "Event" })).toBeNull();
   });
 });

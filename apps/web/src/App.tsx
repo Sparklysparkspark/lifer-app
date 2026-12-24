@@ -4,8 +4,8 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react
 import { INSTALL_DEFAULT_MODES } from "@lifer/shared";
 import { useAuth } from "./hooks/useAuth";
 import { useModes } from "./hooks/useModes";
-import { useSettings } from "./hooks/useSettings";
 import { useLocaleSync } from "./hooks/useLocalePreference";
+import WildlifeOnly from "./components/WildlifeOnly";
 import LoginPage from "./pages/LoginPage";
 import StatusTray from "./components/StatusTray";
 import LibraryFolderBanner from "./components/LibraryFolderBanner";
@@ -114,14 +114,6 @@ function usePreloadPages() {
 // Where the app opens: the collection with Wildlife on, else the gallery.
 function Home() {
   return useModes().includes("wildlife") ? <CollectionPage /> : <Navigate to="/gallery" replace />;
-}
-
-// Species pages mean nothing without Wildlife: go Home at once, never showing the page.
-function WildlifeOnly({ children }: { children: React.ReactNode }) {
-  const { settings, error } = useSettings();
-  const wildlife = useModes().includes("wildlife");
-  if (!settings && !error) return null;
-  return wildlife ? children : <Navigate to="/" replace />;
 }
 
 // Shown only if a page's code takes a moment to arrive, so fast loads don't flash a spinner.
