@@ -11,7 +11,7 @@ on the `vehicles-mode` branch, not merged), the [vehicles market check](./vehicl
 
 The owner's direction, which this plan builds around:
 
-- **One master app with modes.** Wildlife, Vehicles and General, plus an **All** view across them. Swapping mode is
+- **One master app with modes.** Wildlife, Vehicles, Sports and General, plus an **All** view across them. Swapping mode is
   one click. Modes are opt-in. First run asks what you shoot, and only Wildlife ever asks for a region or packs.
 - **Its job is archive hygiene first, viewing second.** RAWs stay paired with their edits and exports. Versions
   are grouped, and originals are filed into a folder layout you set once per mode, across drives and a NAS, so you
@@ -117,12 +117,13 @@ A standalone Lifer is fine as long as it is the same library, not a second one.
 
 ### Modes and the All view
 
-- **Settings > Modes** lists Wildlife, Vehicles and General, each with one line of description and a switch. This
+- **Settings > Modes** lists Wildlife, Vehicles, Sports and General, each with one line of description and a switch. This
   is the "switch between collections" screen; no launcher is needed.
 - **The mode switcher** sits at the top of the sidebar once two or more modes are on: `All | Wildlife | Vehicles |
-General`, showing only the modes that are on. One mode on: no switcher at all.
+Sports | General`, showing only the modes that are on. One mode on: no switcher at all.
 - **Each mode has its own home and pages.** Wildlife: Collection, Taxa, Review, iNaturalist. Vehicles: the
-  group-by-any-axis page (VEH-1). General: Library (timeline and folders).
+  group-by-any-axis page (VEH-1). General: Library (timeline and folders). Sports: added 2026-12-23; its pages,
+  catalog and filing are a later decision. Like General, its photos carry no species.
 - **All** shows the core pages across every mode: Library, Search, Map, Albums, Trips, Stats (core parts), Trash.
   A trip with birds and cars is one trip. Each photo carries a small mode marker in All.
 - **Shortcuts:** the switcher uses the same keys in both apps where they overlap, under the shared keymap rule.
@@ -131,7 +132,7 @@ General`, showing only the modes that are on. One mode on: no switcher at all.
 
 ### First run
 
-1. "What do you photograph?" Tick any of Wildlife, Vehicles, General (everything else). Nothing is preselected.
+1. "What do you photograph?" Tick any of Wildlife, Vehicles, Sports, General (everything else). Nothing is preselected.
 2. Pick the library folder (default `Pictures/<app name>`), and optionally add existing folders or drives.
 3. Per mode, only what that mode needs:
    - **Wildlife:** today's regions and groups steps (`apps/web/src/pages/OnboardingPage.tsx:49`).
@@ -404,9 +405,10 @@ mirror of that server, bringing it over keeps the server link, so the mirror car
 - **The vehicles branch's answer, adopted for every mode.** `240_vehicles.sql:13-25` on the branch adds
   `captures_all.domain` (default `wildlife`) and a CHECK that only wildlife rows carry a species. It also makes the
   `captures` view wildlife-only and adds `library_captures` across all domains. Here the CHECK allows `wildlife`,
-  `vehicles` and `general`. Shared features move to `library_captures` one at a time, each with a test. Known
+  `vehicles`, `general` and `sports`. Shared features move to `library_captures` one at a time, each with a test. Known
   merge hazard: main's migration 236 rebuilds `captures` without the filter, so the merged migration must be
-  renumbered above main's latest (`238_ignored_library_folders.sql` today) and rebuild both views.
+  renumbered above main's latest (MOD-1's `241_user_modes.sql` today), and its domain column, CHECK and views are
+  already on main in `240_capture_domain.sql`.
 - **First run forces region and packs.** Collection sends a fresh desktop install to onboarding
   (`apps/web/src/pages/CollectionPage.tsx:124-129`, `:442-443`, rule at
   `apps/web/src/pages/collection/useFirstRunRegion.ts:7`), and so does a new account

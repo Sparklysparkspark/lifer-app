@@ -41,4 +41,5 @@ The gaps at 078, 079 and 083 are historical. Don't fill them: new migrations alw
 - **Keep each one small and focused.** One schema change per file is easiest to review.
 - **Think about big tables.** A migration runs while the user waits for Lifer to start. Rewriting every row of a large table, or building an index on one, can take minutes on a big library. Say so in the pull request.
 - **Only use extensions Lifer already needs:** `pgcrypto`, `pg_trgm` and `unaccent`. Lifer doesn't use PostGIS, and must run on plain Postgres 16 or newer, including the desktop app's embedded one.
+- **Adding a column to `captures_all` means recreating its two views.** `captures` (wildlife photos only) and `library_captures` (every mode) are `SELECT *` views, which keep the column list they were created with. Drop and recreate both in the same migration; `migration240.integration.test.ts` fails if their columns drift from the table's.
 - **The catalog is data, not schema.** Species, regions and checklists reach installs through the catalog seed and packs, not migrations. See [Data pipeline](./data-pipeline.md).

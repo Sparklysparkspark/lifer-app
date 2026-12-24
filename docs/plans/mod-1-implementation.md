@@ -20,9 +20,8 @@ UI wiring and docs, with the review split from the 1.0 plan (Opus reviews anythi
 
 - Commits: organised, themed commits on main, no branches or PRs, no AI attribution. Never `git add -A`, never
   stash; `git add -p` for any file another session may also touch.
-- Another helper is editing `apps/api/src/library/setAside.ts`, `library/reimport.ts`, `library/routes.ts`,
-  `integrations/lightroom/*`, the folder tree and the Review files, and owns migration 238 in place. No MOD-1 task
-  touches those files until that helper's work is committed (wave 4).
+- The other helper's set-aside, Lightroom, folder tree and Review work is committed (2026-12-23), so wave 4's files
+  are free.
 - Migrations and integration tests run with `DATABASE_URL` pointing at `lifer_test`, never `lifer`.
 - Any API server started outside vitest (screens harness, manual checks) runs with `HOME` set to a scratch folder.
 - No rebuild of the desktop dev app while any worker is editing `apps/web` or `apps/api`.
@@ -34,14 +33,14 @@ UI wiring and docs, with the review split from the 1.0 plan (Opus reviews anythi
 
 | Number | File                     | Task    |
 | ------ | ------------------------ | ------- |
-| 239    | `239_capture_domain.sql` | MOD1-01 |
-| 240    | `240_user_modes.sql`     | MOD1-02 |
+| 240    | `240_capture_domain.sql` | MOD1-01 |
+| 241    | `241_user_modes.sql`     | MOD1-02 |
 
-Main's latest is `238_ignored_library_folders.sql` (being edited in place by another helper; untouched here). 235
-and 237 were never used; leave the gaps. **The vehicles branch must renumber:** its `240_vehicles.sql` collides with
-MOD-1's 240 and duplicates 239's domain column and views. When VEH-1 is rebased (MOD-6), its migration becomes the
-next free number above 240 (241 or later, whatever main holds then), drops its own `captures_all.domain`, CHECK and
-view statements (239 already did them, with `general` allowed too), and replaces `users.vehicles_enabled` with
+Main's latest before MOD-1 is `239_collection_version_region_view_tables.sql`. 235 and 237 were never used; leave
+the gaps. **The vehicles branch must renumber:** its `240_vehicles.sql` collides with MOD-1's 240 and duplicates
+its domain column and views. When VEH-1 is rebased (MOD-6), its migration becomes the next free number above 241
+(242 or later, whatever main holds then), drops its own `captures_all.domain`, CHECK and view statements (240
+already did them, with `general` and `sports` allowed too), and replaces `users.vehicles_enabled` with
 `'vehicles' = ANY(users.modes)`. `npm run check:migrations` catches a duplicate number but not duplicated DDL, so the
 rebase must remove those statements by hand.
 
@@ -61,15 +60,16 @@ Tasks in one wave edit disjoint files and can run in parallel. A wave starts whe
 
 ## Wave 1: foundation
 
-### MOD1-01 Capture domain and the two views (migration 239)
+### MOD1-01 Capture domain and the two views (migration 240)
 
 - **Model:** Opus 5.5. **Review:** Opus 5.5. **Size:** S.
-- **Files:** `packages/data-pipeline/migrations/239_capture_domain.sql` (new);
-  `packages/shared/src/modes.ts` (new: `MODES = ["wildlife", "vehicles", "general"] as const` and `type Mode`),
-  exported from `packages/shared/src/index.ts`; `packages/data-pipeline/src/migration239.integration.test.ts` (new);
+- **Files:** `packages/data-pipeline/migrations/240_capture_domain.sql` (new);
+  `packages/shared/src/modes.ts` (new: `MODES = ["wildlife", "vehicles", "general", "sports"] as const` and
+  `type Mode`), exported from `packages/shared/src/index.ts`;
+  `packages/data-pipeline/src/migration240.integration.test.ts` (new);
   `docs/docs/contributing/data-model.md` and `database-migrations.md` (a short paragraph on the two views).
-- **What changes:** taken from the vehicles branch's `240_vehicles.sql:13-25`, with `general` added:
-  - `captures_all.domain text NOT NULL DEFAULT 'wildlife' CHECK (domain IN ('wildlife', 'vehicles', 'general'))`.
+- **What changes:** taken from the vehicles branch's `240_vehicles.sql:13-25`, with `general` and `sports` added:
+  - `captures_all.domain text NOT NULL DEFAULT 'wildlife' CHECK (domain IN ('wildlife', 'vehicles', 'general', 'sports'))`.
   - `ALTER COLUMN species_id DROP NOT NULL`, plus
     `CONSTRAINT captures_all_species_by_domain CHECK ((domain = 'wildlife') = (species_id IS NOT NULL))`. Add it
     `NOT VALID` and `VALIDATE` it in the same file, so the scan of existing rows takes no lock that blocks reads.
@@ -82,8 +82,8 @@ NULL AND hidden_at IS NULL`. Both after the `ALTER`s, since `SELECT *` views fre
     it (MOD-2 or MOD-6).
   - Nothing depends on the `captures` view today (checked on `lifer_test`: no dependent views, no functions), so
     the drop is safe.
-- **Test that proves no behaviour change:** the new integration test migrates to 238, inserts wildlife captures
-  (live, trashed, hidden), migrates to 239, and checks: `captures` returns exactly the rows it returned before;
+- **Test that proves no behaviour change:** the new integration test migrates to 239, inserts wildlife captures
+  (live, trashed, hidden), migrates to 240, and checks: `captures` returns exactly the rows it returned before;
   `library_captures` equals `captures`; every row has `domain = 'wildlife'`. Then the guard tests the main plan
   asks for, which stay forever: a `general` row with `species_id NULL` is in `library_captures` and not in
   `captures`; a `wildlife` row without a species and a `general` row with one are both rejected; both views have
@@ -91,18 +91,18 @@ NULL AND hidden_at IS NULL`. Both after the `ALTER`s, since `SELECT *` views fre
 - **Risks:** the CHECK scans `captures_all` once. On the largest real-shaped library (MOD1-14) this must stay under a
   few seconds; it runs at app start on the desktop's embedded Postgres.
 
-### MOD1-02 The modes setting (migration 240)
+### MOD1-02 The modes setting (migration 241)
 
 - **Model:** Opus 5.5. **Review:** Opus 5.5. **Size:** S.
-- **Files:** `packages/data-pipeline/migrations/240_user_modes.sql` (new); `apps/api/src/lib/modes.ts` (new);
+- **Files:** `packages/data-pipeline/migrations/241_user_modes.sql` (new); `apps/api/src/lib/modes.ts` (new);
   `apps/api/src/settings/routes.ts` (GET `/settings` at `:122-150` gains `modes`, plus its schema);
   `packages/shared/src/settings.ts` (`modes: Mode[]` on `SettingsResponse`); `apps/web/src/hooks/useModes.ts` (new);
   regenerated `apps/web/src/api/schema.gen.ts` and `openapi.gen.json` via `npm run gen:api-types`.
 - **What changes:**
-  - `users.modes text[] NOT NULL DEFAULT '{wildlife}' CHECK (modes <@ ARRAY['wildlife','vehicles','general']::text[]
+  - `users.modes text[] NOT NULL DEFAULT '{wildlife}' CHECK (modes <@ ARRAY['wildlife','vehicles','general','sports']::text[]
 AND cardinality(modes) >= 1)`. Existing accounts get Wildlife by the default, with no prompt; new accounts too.
-  - `lib/modes.ts`: `INSTALL_DEFAULT_MODES: Mode[] = ["wildlife"]` (Lifer's build default; MOD-3 sets it per build),
-    `userModes(userId)`, and `installHasMode(mode)`: true when any account has the mode on, or when no account
+  - `INSTALL_DEFAULT_MODES: Mode[] = ["wildlife"]` in `packages/shared/src/modes.ts`, shared by API and web
+    (Lifer's build default; MOD-3 sets it per build). `lib/modes.ts`: `userModes(userId)`, and `installHasMode(mode)`: true when any account has the mode on, or when no account
     exists yet and the install default has it (the catalog seed runs before the first account exists). Cached in
     memory; MOD-1 has no route that changes modes, so the cache never goes stale.
   - No PUT route and no Settings UI. Lifer's modes are locked to Wildlife; tests set the column directly. The Modes
@@ -385,10 +385,10 @@ Postgres and serves the production build.
 
 - Build a real-shaped `lifer_test`: the extreme seed (`e2e/support/extremeLibrary.ts`) for a large library with
   trash, hidden photos, versions, albums and trips, plus the bundled full catalog seed loaded through
-  `seedCatalogIfEmpty`, so the catalog tables have real sizes. Migrate it to 238 first.
+  `seedCatalogIfEmpty`, so the catalog tables have real sizes. Migrate it to 239 first.
 - Record before: `count(*)` and an `md5(string_agg(id::text, ',' ORDER BY id))` of `captures`; row counts of every
   user table; `EXPLAIN (ANALYZE, BUFFERS)` of the collection, gallery, stats overview and sync changes queries.
-- `DATABASE_URL=<lifer_test url> npm run migrate`, timed. 239's CHECK validation and 240 must finish in a few
+- `DATABASE_URL=<lifer_test url> npm run migrate`, timed. 240's CHECK validation and 241 must finish in a few
   seconds on this library.
 - Record after: the same hash for `captures` (must match), `library_captures` equal to `captures`, every user table
   count unchanged, and the four plans using the same indexes with timings within noise.
