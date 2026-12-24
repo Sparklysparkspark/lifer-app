@@ -702,6 +702,9 @@ Sizes: **S** is days, **M** is one to three weeks, **L** is a month or more of f
   with `applyPhotoMarks`, a species-less photo in the metadata template preview, and Review with Wildlife off (the
   set-aside folder list and the species-review empty state wording). Album membership, tags, trip membership, the
   library records file, shares and portfolio already take every mode.
+- Seen in MOD-1's General-only screenshots: Stats still has the "Tree of life" button, the Birds/Mammals/Other
+  series and "Best month: N lifers"; Explore, the archived, hidden and sensitive species pages, the Species, Regions
+  and Offline data settings and Year in review ("N new species") still open by direct address. Gate them on Wildlife.
 
 **MOD-3: The master app build (M).**
 
