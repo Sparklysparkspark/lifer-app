@@ -102,13 +102,7 @@ export default function RosterTagDialog({
       footer={<Button onClick={close}>{t("common.done")}</Button>}
     >
       <div ref={ref}>
-        <TagEditor
-          compact
-          tags={added.map((a) => a.tag)}
-          existingTags={options}
-          onChange={change}
-          {...roster}
-        />
+        <TagEditor compact tags={added.map((a) => a.tag)} existingTags={options} onChange={change} {...roster} />
       </div>
       <FormMessage error={error} className="mt-2" />
     </Modal>

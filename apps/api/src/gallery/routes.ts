@@ -1444,7 +1444,9 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireScope("gallery.read"),
       schema: {
-        response: replies(Type.Object({ hasVideo: Type.Boolean(), hasAudio: Type.Boolean(), hasPhotos: Type.Boolean() })),
+        response: replies(
+          Type.Object({ hasVideo: Type.Boolean(), hasAudio: Type.Boolean(), hasPhotos: Type.Boolean() }),
+        ),
       },
     },
     async (request) => {

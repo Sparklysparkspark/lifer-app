@@ -35,8 +35,7 @@ function galleryParams(detail: Detail, season: string, cursor: string | null) {
   const params = new URLSearchParams({ tag: facetTag("Player", detail.player.name), limit: String(PAGE) });
   if (cursor) params.set("cursor", cursor);
   if (season !== ALL)
-    for (const e of detail.events)
-      if ((e.seasonId ?? NONE) === season) params.append("tripId", e.tripId);
+    for (const e of detail.events) if ((e.seasonId ?? NONE) === season) params.append("tripId", e.tripId);
   return params;
 }
 
@@ -193,9 +192,7 @@ function PlayerDetail({ id }: { id: string }) {
           </div>
         }
       >
-        <p className="text-callout text-muted">
-          {t("sportsEvents.photoCount", { count: detail.photoCount })}
-        </p>
+        <p className="text-callout text-muted">{t("sportsEvents.photoCount", { count: detail.photoCount })}</p>
       </PageHeader>
 
       <main className="space-y-section p-page">
@@ -288,7 +285,8 @@ function PlayerDetail({ id }: { id: string }) {
             setRenaming(false);
             await run(
               async () => {},
-              async () => void (await api.patch(apiPath("/sports/players/{id}", { id: player.id }), { name: player.name })),
+              async () =>
+                void (await api.patch(apiPath("/sports/players/{id}", { id: player.id }), { name: player.name })),
               t("sportsTeams.player.renamed", { name }),
               t("sportsTeams.player.renameFailed"),
             );

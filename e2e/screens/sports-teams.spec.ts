@@ -144,7 +144,9 @@ test("tags a selection by =23= and by #23, the event's teams first, with Undo", 
   await field.press("ArrowDown");
   await field.press("Enter");
   await expect(dialog.getByText("Player|Lion 30")).toBeVisible();
-  await expect.poll(() => eventTags(context, event)).toEqual(["Number|23", "Number|30", "Player|Lion 30", "Team|Riverside Lions"]);
+  await expect
+    .poll(() => eventTags(context, event))
+    .toEqual(["Number|23", "Number|30", "Player|Lion 30", "Team|Riverside Lions"]);
 
   // A code only one first-team player wears expands to all three tags.
   await field.fill("=299=");
@@ -191,7 +193,10 @@ for (const theme of THEMES) {
       await shot("roster");
 
       await page.getByRole("button", { name: "Import roster" }).first().click();
-      await page.getByRole("dialog").getByRole("textbox").fill("23 Jo Lindqvist\n77 New Player\n123456789 Too Long Number\n");
+      await page
+        .getByRole("dialog")
+        .getByRole("textbox")
+        .fill("23 Jo Lindqvist\n77 New Player\n123456789 Too Long Number\n");
       await page.getByRole("button", { name: "Preview" }).click();
       await expect(page.getByRole("button", { name: /^Use / })).toBeVisible();
       await page.waitForTimeout(300);

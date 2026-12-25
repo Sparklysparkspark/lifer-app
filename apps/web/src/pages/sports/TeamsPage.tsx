@@ -271,9 +271,7 @@ function TeamDetail({ team, reload }: { team: Team | null; reload: () => Promise
   const seasonId = picked ?? seasonList[0]?.id ?? "";
   const season = seasonList.find((s) => s.id === seasonId) ?? null;
   const roster = useApiRoute(
-    team && seasons.data
-      ? apiPath("/sports/teams/{id}/roster", { id: team.id }, seasonId ? { seasonId } : {})
-      : null,
+    team && seasons.data ? apiPath("/sports/teams/{id}/roster", { id: team.id }, seasonId ? { seasonId } : {}) : null,
   );
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<"team" | "import" | SeasonDialog | RosterLine>(null);
@@ -548,7 +546,8 @@ function TeamDetail({ team, reload }: { team: Team | null; reload: () => Promise
             await api.patch(apiPath("/sports/seasons/{id}", { id: season.id }), { name });
             await run(
               async () => {},
-              async () => void (await api.patch(apiPath("/sports/seasons/{id}", { id: season.id }), { name: season.name })),
+              async () =>
+                void (await api.patch(apiPath("/sports/seasons/{id}", { id: season.id }), { name: season.name })),
               t("sportsTeams.season.renamed", { name }),
               t("sportsTeams.season.failed"),
             );

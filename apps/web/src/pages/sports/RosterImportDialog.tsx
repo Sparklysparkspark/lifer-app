@@ -69,7 +69,9 @@ export default function RosterImportDialog({
     setError(null);
     try {
       setFile({ text, format });
-      setPreview(await api.post(apiPath("/sports/teams/{id}/roster/preview", { id: team.id }), body(text, format, which)));
+      setPreview(
+        await api.post(apiPath("/sports/teams/{id}/roster/preview", { id: team.id }), body(text, format, which)),
+      );
       setNames(new Map());
     } catch (err) {
       setError(errorMessage(err, t("sportsTeams.import.failed")));
