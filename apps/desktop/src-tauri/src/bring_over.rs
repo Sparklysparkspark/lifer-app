@@ -1099,6 +1099,9 @@ fn switch(job: &Job, sw: &Switch) -> Result<(), String> {
         if let Some(own) = &sw.own {
             carry_choices(job, own)?;
         }
+        if sw.me.identifier == LIFER_ID {
+            wildlife_only(job)?;
+        }
         let at = now();
         let backups = crate::handover::backups_dir(&job.target);
         // Lifer taking its library back is a Move back; any other switch is a bring-over.
@@ -1262,6 +1265,30 @@ fn write_settings(job: &Job, state: &State, sw: &Switch) -> Result<(), String> {
         (sw.autostart)();
     }
     Ok(())
+}
+
+// Lifer is Wildlife only: photos in other modes come back with the library, unseen (Settings >
+// Library counts them), until Beaver opens it again and adds its own modes back.
+fn wildlife_only(job: &Job) -> Result<(), String> {
+    // No server to open it with (a build that can't check a copy either): nothing to change.
+    if job.install.is_none()
+        || !job
+            .stage()
+            .join("app-data/postgres-data/PG_VERSION")
+            .exists()
+    {
+        return Ok(());
+    }
+    with_stage(job, |servers| {
+        let sql = "UPDATE users SET modes = '{wildlife}' WHERE modes <> '{wildlife}'";
+        servers
+            .psql(servers.new_port, DB_NAME, sql)
+            .map(|_| ())
+            .map_err(|e| {
+                eprintln!("[bring_over] modes: {e}");
+                "Couldn't open the copy of your library's database. Try again.".to_string()
+            })
+    })
 }
 
 // Users' modes become the stage's plus this app's (stamped when that adds one), and each mode
@@ -2874,6 +2901,32 @@ mod tests {
         let mut out = BTreeMap::new();
         walk(root, root, &mut out);
         out
+    }
+
+    #[test]
+    #[ignore = "set LIFER_BRING_OVER_PG to a PostgreSQL install folder"]
+    fn a_library_moving_back_into_lifer_shows_wildlife_only_there() {
+        let dir = scratch("wildonly");
+        let mut job = job_in(&dir, 0);
+        lifer_fixture(&job);
+        job.pg_major = pg_upgrade::data_major(&job.source_data()).unwrap();
+        run(&job, &|_: &str| Ok(())).expect("the copy");
+        query(
+            &job,
+            &job.stage(),
+            "UPDATE users SET modes = '{wildlife,general}'",
+        );
+        wildlife_only(&job).unwrap();
+        let modes = query(
+            &job,
+            &job.stage(),
+            "SELECT array_to_string(modes, ',') FROM users",
+        );
+        assert_eq!(modes, "wildlife");
+        // The photos in other modes stay.
+        let general = "SELECT count(*) FROM captures_all WHERE domain = 'general'";
+        assert_eq!(query(&job, &job.stage(), general), "1");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
