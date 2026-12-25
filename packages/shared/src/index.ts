@@ -55,3 +55,4 @@ export * from "./smartTags/vocab.js";
 export * from "./breeds.js";
 export * from "./facetTags.js";
 export * from "./vehicles.js";
+export * from "./sports.js";

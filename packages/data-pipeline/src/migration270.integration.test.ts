@@ -1,5 +1,5 @@
 // Runs only with TEST_DATABASE_URL pointing at a disposable server: it creates and drops its own
-// database there (named lifer_migrate248_test_*), and runs `npm run migrate`'s script against it.
+// database there (named lifer_migrate270_test_*), and runs `npm run migrate`'s script against it.
 // Migration 270 adds who put a tag on a photo. Photos stay exactly as before, and a change to a
 // photo's source rows (even a suggestion only) moves the photo's updated_at, so it syncs.
 import { execFile } from "node:child_process";
