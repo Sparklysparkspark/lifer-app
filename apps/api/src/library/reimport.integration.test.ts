@@ -11,6 +11,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTiffPhotometric } from "@lifer/core/uploads/testImages.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000130";
@@ -22,7 +23,7 @@ const hasHeicEncoder =
     ? existsSync("/usr/bin/sips")
     : existsSync("/usr/bin/heif-enc") || existsSync("/opt/homebrew/bin/heif-enc");
 
-describe.skipIf(!url)("library reimport of TIFF, RAW and HEIC", () => {
+describe.skipIf(!url || !wildlifeOn)("library reimport of TIFF, RAW and HEIC", () => {
   let db: pg.Pool;
   let dataDir: string;
   let exiftool: ExifTool;

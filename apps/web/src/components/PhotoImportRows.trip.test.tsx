@@ -2,10 +2,11 @@
 // A batch going into no trip: a group that looks like part of a trip is asked about, never added.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
 import { resetAccountCaches } from "../lib/resource";
 import PhotoImportRows from "./PhotoImportRows";
+import { describeWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -92,7 +93,7 @@ const SETTLED = { timeout: 5000 };
 
 const imported = () => post.mock.calls.filter((c) => c[0] === "/uploads").map((c) => (c[1] as FormData).get("tripId"));
 
-describe("PhotoImportRows, trip suggestion", { timeout: 20_000 }, () => {
+describeWildlife("PhotoImportRows, trip suggestion", { timeout: 20_000 }, () => {
   it("asks about the trip the photos fit, and Add to trip imports them into it", async () => {
     pick();
     expect(

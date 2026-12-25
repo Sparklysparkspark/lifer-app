@@ -11,6 +11,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { ExifTool } from "exiftool-vendored";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000001931";
@@ -208,7 +209,7 @@ describe.skipIf(!url)("version folders", () => {
     expect((await call("GET", "/api/captures/version-summary?since=nonsense")).statusCode).toBe(400);
   });
 
-  it("lists every version as its own item only when asked", async () => {
+  itWildlife("lists every version as its own item only when asked", async () => {
     const plain = (await call("GET", "/api/gallery")).json();
     expect(plain.items.map((i: { captureId: string }) => i.captureId)).not.toContain(ids.heronBw);
     const all = (await call("GET", "/api/gallery?allVersions=1")).json();

@@ -3,13 +3,14 @@
 // was imported kept when the drive fills, and Continue checks again and imports the rest.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
 import { ConfirmContext } from "../hooks/useConfirm";
 import type { ImportSpace } from "../lib/importSpace";
 import { resetAccountCaches } from "../lib/resource";
 import PhotoImportRows from "./PhotoImportRows";
+import { describeWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -92,7 +93,7 @@ async function addAndPick(names: string[], props: { tripId?: string } = {}) {
 
 const uploadCalls = () => post.mock.calls.filter((c) => c[0] === "/uploads").length;
 
-describe("PhotoImportRows on a nearly full disk", () => {
+describeWildlife("PhotoImportRows on a nearly full disk", () => {
   it("asks about the batch when files are added and says so calmly when space is tight", async () => {
     space = { tier: "tight", free: 20 * GB, toFree: 0 };
     await addAndPick(["a.jpg", "b.jpg"]);
@@ -147,7 +148,7 @@ describe("PhotoImportRows on a nearly full disk", () => {
   });
 });
 
-describe("PhotoImportRows with the library folder's drive unplugged", () => {
+describeWildlife("PhotoImportRows with the library folder's drive unplugged", () => {
   it("doesn't start: nothing is sent and the page says to connect it", async () => {
     await addAndPick(["a.jpg"]);
     get.mockImplementation((path: string) =>
@@ -177,7 +178,7 @@ describe("PhotoImportRows with the library folder's drive unplugged", () => {
   });
 });
 
-describe("PhotoImportRows with a library folder slow to answer", () => {
+describeWildlife("PhotoImportRows with a library folder slow to answer", () => {
   it("imports anyway: a timed-out check is unknown, not missing", async () => {
     await addAndPick(["a.jpg"]);
     get.mockImplementation((path: string) =>
@@ -195,7 +196,7 @@ describe("PhotoImportRows with a library folder slow to answer", () => {
   });
 });
 
-describe("PhotoImportRows with a known library drive unplugged", () => {
+describeWildlife("PhotoImportRows with a known library drive unplugged", () => {
   it("imports anyway: the photos wait on this computer", async () => {
     await addAndPick(["a.jpg"]);
     get.mockImplementation((path: string) =>

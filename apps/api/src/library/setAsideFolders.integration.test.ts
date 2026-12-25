@@ -9,6 +9,7 @@ import cookie from "@fastify/cookie";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000238";
@@ -100,58 +101,72 @@ describe.skipIf(!url)("ignored folders", () => {
     rmSync(dataDir, { recursive: true, force: true });
   });
 
-  it("lists the folders photos wait in, with their counts", async () => {
-    await walk();
-    expect((await call("GET", "/api/library/set-aside/folders")).json()).toEqual({
-      folders: [
-        { path: at("Misc"), count: 1 },
-        { path: at("Misc copy"), count: 1 },
-        { path: at("Misc", "Sub"), count: 1 },
-      ].sort((a, b) => (a.path < b.path ? -1 : 1)),
-      ignored: [],
-    });
-  }, 60_000);
+  itWildlife(
+    "lists the folders photos wait in, with their counts",
+    async () => {
+      await walk();
+      expect((await call("GET", "/api/library/set-aside/folders")).json()).toEqual({
+        folders: [
+          { path: at("Misc"), count: 1 },
+          { path: at("Misc copy"), count: 1 },
+          { path: at("Misc", "Sub"), count: 1 },
+        ].sort((a, b) => (a.path < b.path ? -1 : 1)),
+        ignored: [],
+      });
+    },
+    60_000,
+  );
 
-  it("ignores a folder with its subfolders, and later scans and retries skip them", async () => {
-    const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
-    expect(res.json()).toEqual({ ignored: 2 });
-    expect(await waiting()).toEqual([at("Misc copy", "c.jpg")]);
-    const list = (await call("GET", "/api/library/set-aside")).json();
-    expect(list.ignored).toBe(2);
-    // Listed with the folder, not one by one.
-    expect((await call("GET", "/api/library/set-aside?kind=ignored")).json().total).toBe(0);
-    expect((await call("GET", "/api/library/set-aside/folders")).json().ignored).toEqual([
-      { path: at("Misc"), count: 2 },
-    ]);
+  itWildlife(
+    "ignores a folder with its subfolders, and later scans and retries skip them",
+    async () => {
+      const res = await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
+      expect(res.json()).toEqual({ ignored: 2 });
+      expect(await waiting()).toEqual([at("Misc copy", "c.jpg")]);
+      const list = (await call("GET", "/api/library/set-aside")).json();
+      expect(list.ignored).toBe(2);
+      // Listed with the folder, not one by one.
+      expect((await call("GET", "/api/library/set-aside?kind=ignored")).json().total).toBe(0);
+      expect((await call("GET", "/api/library/set-aside/folders")).json().ignored).toEqual([
+        { path: at("Misc"), count: 2 },
+      ]);
 
-    // A photo added to a subfolder later is never set aside, nor even read: the walk skips the folder.
-    await photo(at("Misc", "Sub", "new.jpg"));
-    const { ignoredFolderTest, listManagedFiles } = await import("./reimport.js");
-    const ignored = await ignoredFolderTest(USER, null);
-    expect((await listManagedFiles(at(), undefined, null, ignored)).jpegs).toEqual([at("Misc copy", "c.jpg")]);
-    expect((await listManagedFiles(at("Misc", "Sub"), undefined, null, ignored)).jpegs).toEqual([]);
-    await walk();
-    expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(0);
-    expect(await setAside.setAsideCount(USER)).toBe(1);
+      // A photo added to a subfolder later is never set aside, nor even read: the walk skips the folder.
+      await photo(at("Misc", "Sub", "new.jpg"));
+      const { ignoredFolderTest, listManagedFiles } = await import("./reimport.js");
+      const ignored = await ignoredFolderTest(USER, null);
+      expect((await listManagedFiles(at(), undefined, null, ignored)).jpegs).toEqual([at("Misc copy", "c.jpg")]);
+      expect((await listManagedFiles(at("Misc", "Sub"), undefined, null, ignored)).jpegs).toEqual([]);
+      await walk();
+      expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(0);
+      expect(await setAside.setAsideCount(USER)).toBe(1);
 
-    // A matcher change doesn't try them again.
-    await db.query(`UPDATE set_aside_files SET matcher_version = matcher_version - 1 WHERE user_id = $1`, [USER]);
-    await setAside.retrySetAside();
-    const stale = await db.query<{ path: string }>(
-      `SELECT path FROM set_aside_files f WHERE user_id = $1 AND matcher_version < (SELECT max(matcher_version) FROM set_aside_files WHERE user_id = $1) ORDER BY path`,
-      [USER],
-    );
-    expect(stale.rows.map((r) => r.path)).toEqual([at("Misc", "Sub", "b.jpg"), at("Misc", "a.jpg")].sort());
-  }, 60_000);
+      // A matcher change doesn't try them again.
+      await db.query(`UPDATE set_aside_files SET matcher_version = matcher_version - 1 WHERE user_id = $1`, [USER]);
+      await setAside.retrySetAside();
+      const stale = await db.query<{ path: string }>(
+        `SELECT path FROM set_aside_files f WHERE user_id = $1 AND matcher_version < (SELECT max(matcher_version) FROM set_aside_files WHERE user_id = $1) ORDER BY path`,
+        [USER],
+      );
+      expect(stale.rows.map((r) => r.path)).toEqual([at("Misc", "Sub", "b.jpg"), at("Misc", "a.jpg")].sort());
+    },
+    60_000,
+  );
 
-  it("brings a folder back with Stop ignoring, and scans find its new photos again", async () => {
-    expect((await call("POST", "/api/library/set-aside/folders/unignore", { paths: [at("Misc")] })).statusCode).toBe(
-      200,
-    );
-    expect(await waiting()).toEqual([at("Misc", "Sub", "b.jpg"), at("Misc", "a.jpg"), at("Misc copy", "c.jpg")].sort());
-    await walk();
-    expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(1);
-  }, 60_000);
+  itWildlife(
+    "brings a folder back with Stop ignoring, and scans find its new photos again",
+    async () => {
+      expect((await call("POST", "/api/library/set-aside/folders/unignore", { paths: [at("Misc")] })).statusCode).toBe(
+        200,
+      );
+      expect(await waiting()).toEqual(
+        [at("Misc", "Sub", "b.jpg"), at("Misc", "a.jpg"), at("Misc copy", "c.jpg")].sort(),
+      );
+      await walk();
+      expect(await rowFor(at("Misc", "Sub", "new.jpg"))).toBe(1);
+    },
+    60_000,
+  );
 
   it("matches a drive mounted under another name by its drive-relative path", async () => {
     await db.query(
@@ -172,18 +187,22 @@ describe.skipIf(!url)("ignored folders", () => {
     expect((await waiting()).filter((p) => p.startsWith("/Volumes"))).toEqual([]);
   });
 
-  it("imports a photo as the species picked even once its folder is ignored: a pick wins", async () => {
-    await db.query(
-      `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
+  itWildlife(
+    "imports a photo as the species picked even once its folder is ignored: a pick wins",
+    async () => {
+      await db.query(
+        `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
        VALUES ($1, 923801, 'Testus ignoratus', 'Ignored Folder Finch', 'aves')`,
-      [SPECIES],
-    );
-    const list = (await call("GET", "/api/library/set-aside")).json();
-    const a = list.files.find((f: { path: string }) => f.path === at("Misc", "a.jpg"));
-    await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
-    const res = await call("POST", "/api/library/set-aside/import", { ids: [a.id], speciesId: SPECIES });
-    expect(res.json()).toEqual({ imported: 1, gone: 0 });
-  }, 60_000);
+        [SPECIES],
+      );
+      const list = (await call("GET", "/api/library/set-aside")).json();
+      const a = list.files.find((f: { path: string }) => f.path === at("Misc", "a.jpg"));
+      await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at("Misc")] });
+      const res = await call("POST", "/api/library/set-aside/import", { ids: [a.id], speciesId: SPECIES });
+      expect(res.json()).toEqual({ imported: 1, gone: 0 });
+    },
+    60_000,
+  );
 
   it("skips a drive folder on a path scan once that drive is mounted under another name", async () => {
     // A root volume stands in for a drive that's connected now, at a new mount path.
@@ -204,19 +223,23 @@ describe.skipIf(!url)("ignored folders", () => {
     expect(ignored(path.join(mount, "Fish"))).toBe(false);
   });
 
-  it("reads a folder the user chose even inside an ignored folder, still skipping ignored ones in it", async () => {
-    await photo(at("Misc", "chosen.jpg"));
-    await photo(at("Misc", "Sub", "deep.jpg"));
-    await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at(), at("Misc", "Sub")] });
-    expect((await call("POST", "/api/library/reimport", { path: at("Misc") })).statusCode).toBe(200);
-    while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
-    expect(await rowFor(at("Misc", "chosen.jpg"))).toBe(1);
-    expect(await rowFor(at("Misc", "Sub", "deep.jpg"))).toBe(0);
-    // Review lists it; the chosen folder's sibling stays ignored in the parent's place.
-    const shown = await waiting();
-    expect(shown).toContain(at("Misc", "chosen.jpg"));
-    expect(shown).not.toContain(at("Misc copy", "c.jpg"));
-  }, 60_000);
+  itWildlife(
+    "reads a folder the user chose even inside an ignored folder, still skipping ignored ones in it",
+    async () => {
+      await photo(at("Misc", "chosen.jpg"));
+      await photo(at("Misc", "Sub", "deep.jpg"));
+      await call("POST", "/api/library/set-aside/folders/ignore", { paths: [at(), at("Misc", "Sub")] });
+      expect((await call("POST", "/api/library/reimport", { path: at("Misc") })).statusCode).toBe(200);
+      while (routes.folderImportProgress(USER).running) await new Promise((r) => setTimeout(r, 50));
+      expect(await rowFor(at("Misc", "chosen.jpg"))).toBe(1);
+      expect(await rowFor(at("Misc", "Sub", "deep.jpg"))).toBe(0);
+      // Review lists it; the chosen folder's sibling stays ignored in the parent's place.
+      const shown = await waiting();
+      expect(shown).toContain(at("Misc", "chosen.jpg"));
+      expect(shown).not.toContain(at("Misc copy", "c.jpg"));
+    },
+    60_000,
+  );
 
   it("refuses to ignore the library or a folder holding it, but not one inside it", async () => {
     for (const p of [dataDir, path.join(dataDir, "library")]) {

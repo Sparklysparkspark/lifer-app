@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000002961";
@@ -115,7 +116,7 @@ describe.skipIf(!url)("linking any photo as a version", () => {
     await db.end();
   });
 
-  it("lists photos within two minutes, and searches every other one", async () => {
+  itWildlife("lists photos within two minutes, and searches every other one", async () => {
     const group = (await call("GET", `/api/captures/${ids.print}/versions`)).json();
     expect(group.nearby).toEqual([]);
 

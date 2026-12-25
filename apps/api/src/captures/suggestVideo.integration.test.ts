@@ -13,6 +13,7 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { tusUpload } from "@lifer/core/uploads/testImages.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 // The model isn't what's tested here: only that frames were read from the uploaded file.
 const frameCounts: number[] = [];
@@ -42,7 +43,7 @@ async function form(fields: Record<string, string>) {
   };
 }
 
-describe.skipIf(!url)("video species suggestions by uploadId", () => {
+describe.skipIf(!url || !wildlifeOn)("video species suggestions by uploadId", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

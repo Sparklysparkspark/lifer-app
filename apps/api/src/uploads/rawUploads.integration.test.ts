@@ -12,6 +12,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTiffPhotometric } from "@lifer/core/uploads/testImages.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000109";
@@ -47,7 +48,7 @@ async function multipartBody(
   };
 }
 
-describe.skipIf(!url)("RAW uploads", () => {
+describe.skipIf(!url || !wildlifeOn)("RAW uploads", () => {
   let app: FastifyInstance;
   let tinyApp: FastifyInstance;
   let db: pg.Pool;

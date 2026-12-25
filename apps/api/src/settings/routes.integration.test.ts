@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlifeAlone } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000731";
@@ -182,50 +183,53 @@ describe.skipIf(!url)("settings routes", () => {
     expect((await call("GET", "/api/settings")).json().filingRules).toEqual({ edit: rule(["group", "species"]) });
   });
 
-  it("saves a mode's rules apart from Wildlife's, with branches and named levels, and refuses taxon levels there", async () => {
-    const branches = [{ when: "event", levels: ["fixed:Events", "name:{event} {year}"] }];
-    const general = { edit: rule(["name:{year}"], { branches }) };
-    // Off: refused.
-    expect((await call("PUT", "/api/settings/filing-rules", { ...general, mode: "general" })).statusCode).toBe(400);
-    const { forgetModes } = await import("../lib/modes.js");
-    await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [USER]);
-    forgetModes();
-    try {
-      // Before any are saved, General shows its first preset.
-      expect((await call("GET", "/api/settings")).json().modeFilingRules.general.edit.layout).toEqual([
-        "fixed:General",
-        "name:{year}",
-        "name:{date} {trip or place}",
-      ]);
-      const res = await call("PUT", "/api/settings/filing-rules", { ...general, mode: "general" });
-      expect([res.statusCode, res.json()]).toEqual([200, { filingRules: general }]);
-      const after = (await call("GET", "/api/settings")).json();
-      expect(after.modeFilingRules).toEqual({ general });
-      expect(after.filingRules).toEqual({ edit: rule(["group", "species"]) });
-      const taxon = await call("PUT", "/api/settings/filing-rules", {
-        edit: rule(["year", "species"]),
-        mode: "general",
-      });
-      expect([taxon.statusCode, taxon.json().error]).toEqual([400, "Unknown folder level"]);
-      const example = await call(
-        "GET",
-        `/api/settings/folder-layout/example?mode=general&layout=name:{year}&subfolder=false&branches=${encodeURIComponent(
-          JSON.stringify(branches),
-        )}`,
-      );
-      expect(example.json()).toEqual({
-        path: path.join("2026", "IMG_4411.jpg"),
-        sample: true,
-        branches: [
-          { when: "event", path: path.join("Events", "Christmas 2026", "IMG_4411.jpg") },
-          { when: "other", path: path.join("2026", "IMG_4411.jpg") },
-        ],
-      });
-    } finally {
-      await db.query(`UPDATE users SET modes = '{wildlife}', mode_filing_rules = '{}' WHERE id = $1`, [USER]);
+  itWildlifeAlone(
+    "saves a mode's rules apart from Wildlife's, with branches and named levels, and refuses taxon levels there",
+    async () => {
+      const branches = [{ when: "event", levels: ["fixed:Events", "name:{event} {year}"] }];
+      const general = { edit: rule(["name:{year}"], { branches }) };
+      // Off: refused.
+      expect((await call("PUT", "/api/settings/filing-rules", { ...general, mode: "general" })).statusCode).toBe(400);
+      const { forgetModes } = await import("../lib/modes.js");
+      await db.query(`UPDATE users SET modes = '{wildlife,general}' WHERE id = $1`, [USER]);
       forgetModes();
-    }
-  });
+      try {
+        // Before any are saved, General shows its first preset.
+        expect((await call("GET", "/api/settings")).json().modeFilingRules.general.edit.layout).toEqual([
+          "fixed:General",
+          "name:{year}",
+          "name:{date} {trip or place}",
+        ]);
+        const res = await call("PUT", "/api/settings/filing-rules", { ...general, mode: "general" });
+        expect([res.statusCode, res.json()]).toEqual([200, { filingRules: general }]);
+        const after = (await call("GET", "/api/settings")).json();
+        expect(after.modeFilingRules).toEqual({ general });
+        expect(after.filingRules).toEqual({ edit: rule(["group", "species"]) });
+        const taxon = await call("PUT", "/api/settings/filing-rules", {
+          edit: rule(["year", "species"]),
+          mode: "general",
+        });
+        expect([taxon.statusCode, taxon.json().error]).toEqual([400, "Unknown folder level"]);
+        const example = await call(
+          "GET",
+          `/api/settings/folder-layout/example?mode=general&layout=name:{year}&subfolder=false&branches=${encodeURIComponent(
+            JSON.stringify(branches),
+          )}`,
+        );
+        expect(example.json()).toEqual({
+          path: path.join("2026", "IMG_4411.jpg"),
+          sample: true,
+          branches: [
+            { when: "event", path: path.join("Events", "Christmas 2026", "IMG_4411.jpg") },
+            { when: "other", path: path.join("2026", "IMG_4411.jpg") },
+          ],
+        });
+      } finally {
+        await db.query(`UPDATE users SET modes = '{wildlife}', mode_filing_rules = '{}' WHERE id = $1`, [USER]);
+        forgetModes();
+      }
+    },
+  );
 
   it.each([
     ["no levels", { edit: rule([]) }, /^Invalid body: edit\.layout must /],
@@ -341,7 +345,7 @@ describe.skipIf(!url)("settings routes", () => {
     expect((await userRow()).locale).toBeNull();
   });
 
-  it("answers an existing account with Wildlife as its only mode, beside the other settings", async () => {
+  itWildlifeAlone("answers an existing account with Wildlife as its only mode, beside the other settings", async () => {
     const res = await call("GET", "/api/settings");
     expect(res.statusCode).toBe(200);
     expect(Object.keys(res.json()).sort()).toEqual(

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { itWildlife } from "../i18n/testModes";
 
 let settingsValue: { modes: string[] } | null = null;
 const useStatsData = vi.fn();
@@ -101,7 +102,7 @@ describe("StatsPage", () => {
     expect(rawSwitch().getAttribute("aria-checked")).toBe("false");
   });
 
-  it("shows the species panels with Wildlife on and hides them without it", () => {
+  itWildlife("shows the species panels with Wildlife on and hides them without it", () => {
     renderPage();
     expect(screen.getByText("species panel")).toBeTruthy();
     expect(screen.getByText("species intelligence")).toBeTruthy();
@@ -113,7 +114,7 @@ describe("StatsPage", () => {
     expect(screen.queryByText("species intelligence")).toBeNull();
   });
 
-  it("offers no species links or featured filter without Wildlife", () => {
+  itWildlife("offers no species links or featured filter without Wildlife", () => {
     renderPage();
     expect(screen.getByRole("link", { name: "Tree of life" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Year in review" })).toBeTruthy();

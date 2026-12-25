@@ -5,6 +5,7 @@ import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pakeConfirm, pakeHello, parsePairingPayload } from "@lifer/shared";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000901";
@@ -259,23 +260,26 @@ describe.skipIf(!url)("companion pairing and devices", () => {
     const session = (path: string) => app.inject({ method: "GET", url: path, cookies: as(SESSION) });
     type Item = { captureId: string; lat: unknown; lon: unknown; originalRef: unknown; rawRef: unknown };
 
-    it("keeps file paths out of the gallery and its search, and the places of a sensitive species", async () => {
-      const own = ((await session("/api/gallery")).json().items as Item[]).find((i) => i.captureId === captureEn)!;
-      expect(own.originalRef).toBe("/srv/secret/original.jpg");
-      for (const path of ["/api/gallery", "/api/gallery/search?q=Companion"]) {
-        const items = ((await get(path, token)).json().items as Item[]).filter((i) =>
-          [captureOk, captureEn].includes(i.captureId),
-        );
-        if (path === "/api/gallery") expect(items.length).toBe(2);
-        for (const i of items) {
-          expect(i.originalRef, path).toBeNull();
-          expect(i.rawRef, path).toBeNull();
+    itWildlife(
+      "keeps file paths out of the gallery and its search, and the places of a sensitive species",
+      async () => {
+        const own = ((await session("/api/gallery")).json().items as Item[]).find((i) => i.captureId === captureEn)!;
+        expect(own.originalRef).toBe("/srv/secret/original.jpg");
+        for (const path of ["/api/gallery", "/api/gallery/search?q=Companion"]) {
+          const items = ((await get(path, token)).json().items as Item[]).filter((i) =>
+            [captureOk, captureEn].includes(i.captureId),
+          );
+          if (path === "/api/gallery") expect(items.length).toBe(2);
+          for (const i of items) {
+            expect(i.originalRef, path).toBeNull();
+            expect(i.rawRef, path).toBeNull();
+          }
+          const byId = new Map(items.map((i) => [i.captureId, i]));
+          if (byId.has(captureOk)) expect(Number(byId.get(captureOk)!.lat)).toBe(10.5);
+          if (byId.has(captureEn)) expect(byId.get(captureEn)).toMatchObject({ lat: null, lon: null });
         }
-        const byId = new Map(items.map((i) => [i.captureId, i]));
-        if (byId.has(captureOk)) expect(Number(byId.get(captureOk)!.lat)).toBe(10.5);
-        if (byId.has(captureEn)) expect(byId.get(captureEn)).toMatchObject({ lat: null, lon: null });
-      }
-    });
+      },
+    );
 
     it("drops a sensitive species' place from the change feed and keeps the others'", async () => {
       const items = (

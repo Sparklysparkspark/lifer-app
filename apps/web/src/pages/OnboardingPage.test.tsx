@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegionSummary } from "@lifer/shared";
+import { itWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -171,7 +172,7 @@ describe("OnboardingPage", () => {
     );
   });
 
-  it("lets the user in once the first pack is set up, with the rest still going", async () => {
+  itWildlife("lets the user in once the first pack is set up, with the rest still going", async () => {
     const lanes = (setUp: number) => {
       const lane = { currentItem: null, processed: 0, total: 2, downloadedBytes: null, totalBytes: null };
       return {

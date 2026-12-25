@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "eeeeeeee-0000-4000-8000-000000000611";
@@ -264,7 +265,7 @@ describe.skipIf(!url)("share output for a regionally sensitive species", () => {
     }
   });
 
-  it("names the place only where eBird doesn't list it, and never sends coordinates", async () => {
+  itWildlife("names the place only where eBird doesn't list it, and never sends coordinates", async () => {
     const res = await app.inject({ method: "GET", url: `/api/share/${shareToken}` });
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toMatch(/51\.1|"lat"|"lon"/);

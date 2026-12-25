@@ -4,6 +4,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { itWildlifeAlone, wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000871";
@@ -26,7 +27,7 @@ interface Place {
   inRegion: boolean;
 }
 
-describe.skipIf(!url)("place names", () => {
+describe.skipIf(!url || !wildlifeOn)("place names", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let country: string;
@@ -157,7 +158,7 @@ describe.skipIf(!url)("place names", () => {
     expect((await list("?limit=1")).map((p) => p.name)).toEqual(["Pigeon Lake"]);
   });
 
-  it("renames a name on every live photo, leaving other users and the trash alone", async () => {
+  itWildlifeAlone("renames a name on every live photo, leaving other users and the trash alone", async () => {
     const res = await post("/places/rename", { from: " Pigeon Lake ", to: "Pigeon Lake Park" });
     expect(res.json()).toEqual({ updated: 3, movingFiles: false });
     expect((await list()).map((p) => [p.name, p.count])).toContainEqual(["Pigeon Lake Park", 3]);
@@ -165,7 +166,7 @@ describe.skipIf(!url)("place names", () => {
     expect(await labelsOf(USER, true)).toEqual(["Pigeon Lake", "Trashed Only"]);
   });
 
-  it("merges into a name already in use", async () => {
+  itWildlifeAlone("merges into a name already in use", async () => {
     expect((await post("/places/rename", { from: "Lakeview", to: "Pigeon Lake" })).json()).toEqual({
       updated: 1,
       movingFiles: false,
@@ -176,7 +177,7 @@ describe.skipIf(!url)("place names", () => {
     ]);
   });
 
-  it("removes a name, keeping the photos' regions", async () => {
+  itWildlifeAlone("removes a name, keeping the photos' regions", async () => {
     expect((await post("/places/remove", { name: "Pigeon Lake" })).json()).toEqual({ updated: 3, movingFiles: false });
     const rows = await db.query<{ region_id: string | null }>(
       `SELECT region_id FROM captures WHERE user_id = $1 AND location_label IS NULL`,
@@ -186,7 +187,7 @@ describe.skipIf(!url)("place names", () => {
     expect(await labelsOf(OTHER)).toEqual(["Pigeon Lake"]);
   });
 
-  it("renames and removes the name on hidden photos too, though the list leaves them out", async () => {
+  itWildlifeAlone("renames and removes the name on hidden photos too, though the list leaves them out", async () => {
     const hiddenLabel = async () =>
       (
         await db.query<{ location_label: string | null }>(

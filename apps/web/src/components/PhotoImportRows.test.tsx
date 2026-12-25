@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
 import { resetAccountCaches } from "../lib/resource";
 import PhotoImportRows from "./PhotoImportRows";
+import { describeWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -101,7 +102,7 @@ beforeEach(() => {
   });
 });
 
-describe("PhotoImportRows", () => {
+describeWildlife("PhotoImportRows", () => {
   it("confirming a photo renders only the lines that changed, not the whole list", async () => {
     const { container } = render(
       <MemoryRouter>

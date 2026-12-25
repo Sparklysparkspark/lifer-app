@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 vi.hoisted(() => {
   if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -112,7 +113,7 @@ describe.skipIf(!url)("phone albums and reference photos", () => {
     ).toEqual([MANUAL, SMART].sort());
   });
 
-  it("lists a smart album's photos for the phone, minus its exclusions, and every album's cover", async () => {
+  itWildlife("lists a smart album's photos for the phone, minus its exclusions, and every album's cover", async () => {
     const photo = (await db.query(`SELECT current_photo_id AS id FROM captures_all WHERE id = $1`, [CAPTURE])).rows[0]
       .id;
     const covers = (c: Record<string, string | null>) =>

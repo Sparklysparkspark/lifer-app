@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "cccccccc-0000-4000-8000-000000000107";
@@ -249,7 +250,7 @@ describe.skipIf(!url)("integration endpoints (API key)", () => {
     ]);
   });
 
-  it("never gives an API key a sensitive species' coordinates or place name", async () => {
+  itWildlife("never gives an API key a sensitive species' coordinates or place name", async () => {
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class)
        VALUES ($1, 910703, 'Strix nebulosa', 'Great Grey Owl', 'aves') ON CONFLICT (id) DO NOTHING`,

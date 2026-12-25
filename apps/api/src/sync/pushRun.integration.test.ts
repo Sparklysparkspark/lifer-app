@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 vi.hoisted(() => {
   process.env.APP_DATA_DIR = `${process.env.TMPDIR ?? "/tmp"}/lifer-push-run-${process.pid}`;
@@ -18,7 +19,7 @@ const SERVER_SPECIES = "eeeeeeee-0000-4000-8000-00000000086b";
 const GENERAL = "eeeeeeee-0000-4000-8000-000000000862";
 const GENERAL_ON_SERVER = "eeeeeeee-0000-4000-8000-000000000863";
 
-describe.skipIf(!url)("push job", () => {
+describe.skipIf(!url || !wildlifeOn)("push job", () => {
   let db: pg.Pool;
   let server: Server;
   const dir = process.env.APP_DATA_DIR!;

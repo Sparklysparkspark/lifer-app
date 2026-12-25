@@ -12,6 +12,7 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000507";
@@ -43,7 +44,7 @@ async function form(fields: Record<string, string>, name: string, shade: number)
   return { payload: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get("content-type")! };
 }
 
-describe.skipIf(!url)("imports on a nearly full drive", () => {
+describe.skipIf(!url || !wildlifeOn)("imports on a nearly full drive", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

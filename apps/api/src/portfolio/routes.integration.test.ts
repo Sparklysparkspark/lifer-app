@@ -8,13 +8,14 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "eeeeeeee-0000-4000-8000-000000000b01";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000b0a";
 const TOKEN = "lifer_test_portfolio_owner_b01";
 
-describe.skipIf(!url)("portfolio", () => {
+describe.skipIf(!url || !wildlifeOn)("portfolio", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

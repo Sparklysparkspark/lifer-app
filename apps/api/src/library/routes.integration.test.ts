@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000821";
@@ -76,7 +77,7 @@ describe.skipIf(!url)("library routes input", () => {
     expect((await call("GET", "/api/library/reimport/status")).json()).toMatchObject({ running: false });
   });
 
-  it("keeps setup's kept folders in the database until the species lists are in", async () => {
+  itWildlife("keeps setup's kept folders in the database until the species lists are in", async () => {
     const { runningJobNames } = await import("../lib/job.js");
     // Species lists still downloading: nothing starts, so no reimport runs here.
     runningJobNames.add("pack-download");

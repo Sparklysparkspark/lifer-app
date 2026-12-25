@@ -10,6 +10,7 @@ import { ExifTool, type WriteTags } from "exiftool-vendored";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000214";
@@ -22,7 +23,7 @@ const SPECIES = [ALPHA, BETA, GAMMA, DELTA];
 const SQUIRREL = "Setaside Test Squirrel";
 const FINCH = "Setaside Twin Finch";
 
-describe.skipIf(!url)("set-aside photos", () => {
+describe.skipIf(!url || !wildlifeOn)("set-aside photos", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

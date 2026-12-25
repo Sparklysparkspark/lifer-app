@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAccountCaches } from "../lib/resource";
+import { itWildlifeAlone } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -162,7 +163,7 @@ describe("GalleryPage", () => {
     expect(get.mock.calls.some((c) => (c[0] as string).startsWith("/gallery?"))).toBe(false);
   });
 
-  it("groups photos by the chosen Group, offering Rarity here only with a region filter", async () => {
+  itWildlifeAlone("groups photos by the chosen Group, offering Rarity here only with a region filter", async () => {
     localStorage.clear();
     routeGets({
       "/gallery": () => ({

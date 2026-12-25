@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "5a5a5a5a-0000-4000-8000-000000000001";
@@ -18,7 +19,7 @@ const TOKEN = "lifer_test_smart_albums_owner_5a1";
 const OTHER_TOKEN = "lifer_test_smart_albums_other_5a2";
 const RULES = { version: 2, query: { taxa: "aves", onlyTopRated: "1" } };
 
-describe.skipIf(!url)("smart albums", () => {
+describe.skipIf(!url || !wildlifeOn)("smart albums", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

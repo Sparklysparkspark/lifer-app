@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "5a6b6b6b-0000-4000-8000-000000000001";
@@ -31,7 +32,7 @@ interface Suggestion {
   previewPhotoIds: string[];
 }
 
-describe.skipIf(!url)("album suggestions", () => {
+describe.skipIf(!url || !wildlifeOn)("album suggestions", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

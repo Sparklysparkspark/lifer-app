@@ -12,6 +12,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { ExifTool } from "exiftool-vendored";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000002301";
@@ -28,7 +29,7 @@ const pressAt = (time: string): Tags => ({
 // An export that dropped the sub-second and the body serial.
 const looseAt = (time: string): Tags => ({ DateTimeOriginal: `2026:11:20 ${time}`, Model: "Canon EOS R5" });
 
-describe.skipIf(!url)("a RAW and its JPG from one import", () => {
+describe.skipIf(!url || !wildlifeOn)("a RAW and its JPG from one import", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dir: string;

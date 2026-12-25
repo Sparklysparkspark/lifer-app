@@ -4,6 +4,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "ffffffff-0000-4000-8000-000000000611";
@@ -57,7 +58,7 @@ vi.mock("@lifer/core/species/embeddings.js", async (importOriginal) => {
   };
 });
 
-describe.skipIf(!url)("search frames job and search", () => {
+describe.skipIf(!url || !wildlifeOn)("search frames job and search", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   const ids: Record<string, string> = {};

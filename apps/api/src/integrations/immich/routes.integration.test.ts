@@ -11,6 +11,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fixture from "./__fixtures__/immich-api.json" with { type: "json" };
+import { wildlifeOn } from "../../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000861";
@@ -43,7 +44,7 @@ const jpeg = (r: number, g: number, b: number) =>
     .jpeg()
     .toBuffer();
 
-describe.skipIf(!url)("immich routes", () => {
+describe.skipIf(!url || !wildlifeOn)("immich routes", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

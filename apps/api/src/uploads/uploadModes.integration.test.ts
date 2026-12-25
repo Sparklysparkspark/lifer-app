@@ -16,6 +16,7 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000136";
@@ -47,7 +48,7 @@ async function form(
   };
 }
 
-describe.skipIf(!url)("upload modes and filing", () => {
+describe.skipIf(!url || !wildlifeOn)("upload modes and filing", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

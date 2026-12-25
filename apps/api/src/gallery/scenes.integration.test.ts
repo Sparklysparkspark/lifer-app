@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EMBEDDING_MODEL_VERSION } from "@lifer/core/config.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "ffffffff-0000-4000-8000-000000000e71";
@@ -27,7 +28,7 @@ interface Scene {
   truncated: boolean;
 }
 
-describe.skipIf(!url)("bursts and scenes", () => {
+describe.skipIf(!url || !wildlifeOn)("bursts and scenes", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   const ids: Record<string, string> = {};

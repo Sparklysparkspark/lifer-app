@@ -20,6 +20,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { ExifTool } from "exiftool-vendored";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 vi.mock("../collection/defaultCardCrop.js", () => ({ ensureDefaultCardCropLater: () => {} }));
 // A test can hold a file move mid-way, as a filing pass would be when Undo comes in.
@@ -480,113 +481,121 @@ describe.skipIf(!url)("Move to another mode", () => {
     expect(k.tree).toEqual(["Lifer Tags|Birthday"]);
   });
 
-  it("takes only the species keywords out of a real JPEG moving to General, and Undo puts them back", async () => {
-    const owl = await capture(USER, OWL, "2026-05-02");
-    await db.query(`UPDATE captures_all SET tags = '{Backyard}' WHERE id = $1`, [owl.captureId]);
-    await db.query(
-      `INSERT INTO user_species (user_id, species_id, state, first_collected, cover_photo_id)
+  itWildlife(
+    "takes only the species keywords out of a real JPEG moving to General, and Undo puts them back",
+    async () => {
+      const owl = await capture(USER, OWL, "2026-05-02");
+      await db.query(`UPDATE captures_all SET tags = '{Backyard}' WHERE id = $1`, [owl.captureId]);
+      await db.query(
+        `INSERT INTO user_species (user_id, species_id, state, first_collected, cover_photo_id)
        VALUES ($1, $2, 'collected', '2026-05-02', $3)`,
-      [USER, OWL, owl.photoId],
-    );
-    const original = await realJpeg(owl.captureId, "IMG_21.jpg");
-    const wildRef = await refOf(original);
-    const { syncCaptureXmpSidecars } = await import("../uploads/xmpSidecarSync.js");
-    await syncCaptureXmpSidecars(USER, owl.captureId);
-    const before = await keywordsIn(wildRef);
-    expect(before.flat).toEqual(["Backyard", "Lifer:Cover", "Moving Owl", "Strix movens", "Sunset"]);
-    expect(before.tree.some((h) => h.startsWith("Species|"))).toBe(true);
+        [USER, OWL, owl.photoId],
+      );
+      const original = await realJpeg(owl.captureId, "IMG_21.jpg");
+      const wildRef = await refOf(original);
+      const { syncCaptureXmpSidecars } = await import("../uploads/xmpSidecarSync.js");
+      await syncCaptureXmpSidecars(USER, owl.captureId);
+      const before = await keywordsIn(wildRef);
+      expect(before.flat).toEqual(["Backyard", "Lifer:Cover", "Moving Owl", "Strix movens", "Sunset"]);
+      expect(before.tree.some((h) => h.startsWith("Species|"))).toBe(true);
 
-    const { undoToken } = (
-      await call(USER, "POST", "/api/captures/move-mode", { captureIds: [owl.captureId], mode: "general" })
-    ).json();
-    await filesFollow(1);
-    const generalRef = await refOf(original);
-    expect(generalRef).not.toBe(wildRef);
-    const moved = await keywordsIn(generalRef);
-    expect(moved.flat).toEqual(["Backyard", "Sunset"]);
-    expect(moved.iptc).toEqual(["Backyard", "Sunset"]);
-    expect(moved.tree).toEqual(["Lifer Tags|Backyard"]);
-    // The species title Lifer wrote leaves with the species.
-    expect(before.title).toEqual(["Moving Owl"]);
-    expect(moved.title).toEqual([]);
-    expect(moved.objectName).toEqual([]);
+      const { undoToken } = (
+        await call(USER, "POST", "/api/captures/move-mode", { captureIds: [owl.captureId], mode: "general" })
+      ).json();
+      await filesFollow(1);
+      const generalRef = await refOf(original);
+      expect(generalRef).not.toBe(wildRef);
+      const moved = await keywordsIn(generalRef);
+      expect(moved.flat).toEqual(["Backyard", "Sunset"]);
+      expect(moved.iptc).toEqual(["Backyard", "Sunset"]);
+      expect(moved.tree).toEqual(["Lifer Tags|Backyard"]);
+      // The species title Lifer wrote leaves with the species.
+      expect(before.title).toEqual(["Moving Owl"]);
+      expect(moved.title).toEqual([]);
+      expect(moved.objectName).toEqual([]);
 
-    await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken });
-    await filesFollow(1);
-    expect(await refOf(original)).toBe(wildRef);
-    expect(await keywordsIn(wildRef)).toEqual(before);
-  });
+      await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken });
+      await filesFollow(1);
+      expect(await refOf(original)).toBe(wildRef);
+      expect(await keywordsIn(wildRef)).toEqual(before);
+    },
+  );
 
-  it("moves more than 5,000 photos in the background, and Undo puts every one back", async () => {
-    const n = 5001;
-    const ids = (
-      await db.query<{ id: string }>(
-        `INSERT INTO captures_all (user_id, species_id, fingerprint, taken_at)
+  itWildlife(
+    "moves more than 5,000 photos in the background, and Undo puts every one back",
+    async () => {
+      const n = 5001;
+      const ids = (
+        await db.query<{ id: string }>(
+          `INSERT INTO captures_all (user_id, species_id, fingerprint, taken_at)
          SELECT $1, $2, gen_random_uuid()::text, TIMESTAMPTZ '2026-06-01 12:00Z' + i * INTERVAL '1 minute'
            FROM generate_series(0, $3::int - 1) AS i RETURNING id`,
-        [USER, OWL, n],
-      )
-    ).rows.map((r) => r.id);
-    await db.query(
-      `INSERT INTO photos (capture_id, display_path, thumb_path)
+          [USER, OWL, n],
+        )
+      ).rows.map((r) => r.id);
+      await db.query(
+        `INSERT INTO photos (capture_id, display_path, thumb_path)
        SELECT id, '/nowhere/d.webp', '/nowhere/t.webp' FROM unnest($1::uuid[]) AS id`,
-      [ids],
-    );
-    await db.query(
-      `UPDATE captures_all c SET current_photo_id = p.id FROM photos p WHERE p.capture_id = c.id AND c.user_id = $1`,
-      [USER],
-    );
-    const cover = (await db.query<{ id: string }>(`SELECT id FROM photos WHERE capture_id = $1`, [ids[0]])).rows[0].id;
-    await db.query(
-      `INSERT INTO user_species (user_id, species_id, state, first_collected, cover_photo_id)
+        [ids],
+      );
+      await db.query(
+        `UPDATE captures_all c SET current_photo_id = p.id FROM photos p WHERE p.capture_id = c.id AND c.user_id = $1`,
+        [USER],
+      );
+      const cover = (await db.query<{ id: string }>(`SELECT id FROM photos WHERE capture_id = $1`, [ids[0]])).rows[0]
+        .id;
+      await db.query(
+        `INSERT INTO user_species (user_id, species_id, state, first_collected, cover_photo_id)
        VALUES ($1, $2, 'collected', '2026-06-01', $3)`,
-      [USER, OWL, cover],
-    );
-    const listBefore = await lifeList();
-    const one = await file(ids[0]!, "IMG_30.jpg");
-    const wildRef = await refOf(one);
-    const count = async (domain: string) =>
-      Number(
-        (
-          await db.query<{ n: string }>(`SELECT count(*) AS n FROM captures_all WHERE user_id = $1 AND domain = $2`, [
-            USER,
-            domain,
-          ])
-        ).rows[0].n,
+        [USER, OWL, cover],
       );
-    const done = async () => {
-      let s: { running: boolean; result: { moved: number; undoToken: string | null } | null; error: unknown };
-      await vi.waitFor(
-        async () => {
-          s = (await call(USER, "GET", "/api/captures/move-mode/status")).json();
-          expect(s.running).toBe(false);
-        },
-        { timeout: 60_000, interval: 200 },
-      );
-      return s!;
-    };
+      const listBefore = await lifeList();
+      const one = await file(ids[0]!, "IMG_30.jpg");
+      const wildRef = await refOf(one);
+      const count = async (domain: string) =>
+        Number(
+          (
+            await db.query<{ n: string }>(`SELECT count(*) AS n FROM captures_all WHERE user_id = $1 AND domain = $2`, [
+              USER,
+              domain,
+            ])
+          ).rows[0].n,
+        );
+      const done = async () => {
+        let s: { running: boolean; result: { moved: number; undoToken: string | null } | null; error: unknown };
+        await vi.waitFor(
+          async () => {
+            s = (await call(USER, "GET", "/api/captures/move-mode/status")).json();
+            expect(s.running).toBe(false);
+          },
+          { timeout: 60_000, interval: 200 },
+        );
+        return s!;
+      };
 
-    const res = await call(USER, "POST", "/api/captures/move-mode", { captureIds: ids, mode: "general" });
-    expect(res.json()).toEqual({ moved: 0, undoToken: null, background: true });
-    // Another account on the server sees no one's run.
-    expect((await call(WILD, "GET", "/api/captures/move-mode/status")).json()).toMatchObject({
-      running: false,
-      result: null,
-    });
-    const status = await done();
-    expect(status.error).toBeNull();
-    expect(status.result?.moved).toBe(n);
-    expect(await count("general")).toBe(n);
-    expect((await lifeList())[OWL]).toMatchObject({ state: null, cover: null });
-    await filesFollow(1);
-    expect(await refOf(one)).not.toBe(wildRef);
+      const res = await call(USER, "POST", "/api/captures/move-mode", { captureIds: ids, mode: "general" });
+      expect(res.json()).toEqual({ moved: 0, undoToken: null, background: true });
+      // Another account on the server sees no one's run.
+      expect((await call(WILD, "GET", "/api/captures/move-mode/status")).json()).toMatchObject({
+        running: false,
+        result: null,
+      });
+      const status = await done();
+      expect(status.error).toBeNull();
+      expect(status.result?.moved).toBe(n);
+      expect(await count("general")).toBe(n);
+      expect((await lifeList())[OWL]).toMatchObject({ state: null, cover: null });
+      await filesFollow(1);
+      expect(await refOf(one)).not.toBe(wildRef);
 
-    const undo = await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken: status.result!.undoToken });
-    expect(undo.json()).toEqual({ restored: n });
-    expect(await count("wildlife")).toBe(n);
-    expect(await lifeList()).toEqual(listBefore);
-    await filesFollow(1);
-    expect(await refOf(one)).toBe(wildRef);
-    expect(readFileSync(wildRef, "utf8")).toBe("bytes IMG_30.jpg");
-  }, 120_000);
+      const undo = await call(USER, "POST", "/api/captures/move-mode/undo", { undoToken: status.result!.undoToken });
+      expect(undo.json()).toEqual({ restored: n });
+      expect(await count("wildlife")).toBe(n);
+      expect(await lifeList()).toEqual(listBefore);
+      await filesFollow(1);
+      expect(await refOf(one)).toBe(wildRef);
+      expect(readFileSync(wildRef, "utf8")).toBe("bytes IMG_30.jpg");
+    },
+    120_000,
+  );
 });

@@ -13,6 +13,7 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000160";
@@ -21,7 +22,7 @@ const SESSION = "lifer_test_migrate_to_server_session_160";
 // Stands in for a reverse proxy with a small body limit.
 const PROXY_LIMIT = 300 * 1024;
 
-describe.skipIf(!url)("migrating to a server over resumable uploads", () => {
+describe.skipIf(!url || !wildlifeOn)("migrating to a server over resumable uploads", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, vi } from "vitest";
 import { AuthContext, type AuthContextValue } from "./useAuth";
+import { itWildlifeAlone } from "../i18n/testModes";
 
 let answer: (value: unknown) => void = () => {};
 const get = vi.fn(() => new Promise((resolve) => (answer = resolve)));
@@ -18,7 +19,7 @@ describe("useModes", () => {
     get.mockClear();
   });
 
-  it("is Wildlife before settings load, then the account's modes", async () => {
+  itWildlifeAlone("is Wildlife before settings load, then the account's modes", async () => {
     const { result } = renderHook(() => useModes());
     expect(result.current).toEqual(["wildlife"]);
     answer({ modes: ["general", "sports"], libraryRoots: [] });
@@ -26,7 +27,7 @@ describe("useModes", () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it("asks for nothing while signed out, then loads once someone signs in", async () => {
+  itWildlifeAlone("asks for nothing while signed out, then loads once someone signs in", async () => {
     let auth = { user: null } as unknown as AuthContextValue;
     const wrapper = ({ children }: { children: ReactNode }) =>
       createElement(AuthContext.Provider, { value: auth }, children);

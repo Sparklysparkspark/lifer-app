@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "abab0196-0000-4000-8000-000000000001";
@@ -196,7 +197,7 @@ describe.skipIf(!url)("photo appearance", () => {
     expect(await row(ids[0])).toEqual({ life_stage: "juvenile", sex: "male", plumage: "breeding", morph: "Platinum" });
   });
 
-  it("shows in the Gallery and the photo feed", async () => {
+  itWildlife("shows in the Gallery and the photo feed", async () => {
     const gallery = (await call("GET", "/api/gallery?limit=50")).json() as {
       items: Array<{ captureId: string; lifeStage: string | null; morph: string | null }>;
     };

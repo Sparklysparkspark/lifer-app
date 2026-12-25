@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 // Photos with vectors but no text model yet: the shot types can't be read, which isn't an error.
 vi.mock("@lifer/core/species/textEmbedding.js", async (importOriginal) => ({
@@ -29,7 +30,7 @@ const CAPTURES: Array<[string, number | null, number | null, string | null, numb
   [SPECIES_B, 650, 5.6, null, null, null, "2024-07-07T12:00:00"],
 ];
 
-describe.skipIf(!url)("GET /stats", () => {
+describe.skipIf(!url || !wildlifeOn)("GET /stats", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let cookieName: string;

@@ -12,6 +12,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { ExifTool } from "exiftool-vendored";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000002201";
@@ -27,7 +28,7 @@ const PRESS: Tags = {
   Model: "Canon EOS R5",
 };
 
-describe.skipIf(!url)("edited versions of a RAW", () => {
+describe.skipIf(!url || !wildlifeOn)("edited versions of a RAW", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dir: string;

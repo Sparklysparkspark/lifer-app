@@ -10,6 +10,7 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000831";
@@ -17,7 +18,7 @@ const PLUGIN = "com.example.imports-scope";
 const PRIMARY = "eeeeeeee-0000-4000-8000-0000000008a1";
 const EXTRA = "eeeeeeee-0000-4000-8000-0000000008a2";
 
-describe.skipIf(!url)("imports.write on uploads", () => {
+describe.skipIf(!url || !wildlifeOn)("imports.write on uploads", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let key: string;

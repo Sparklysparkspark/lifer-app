@@ -13,6 +13,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { ExifTool } from "exiftool-vendored";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000741";
@@ -20,7 +21,7 @@ const SPECIES = "dddddddd-0000-4000-8000-000000000742";
 const HIDDEN_SPECIES = "dddddddd-0000-4000-8000-000000000743";
 const TOKEN = "lifer_test_cull_upload_token_741";
 
-describe.skipIf(!url)("culling marks on upload", () => {
+describe.skipIf(!url || !wildlifeOn)("culling marks on upload", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

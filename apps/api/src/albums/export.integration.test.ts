@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "eeeeeeee-0000-4000-8000-000000000701";
@@ -147,7 +148,7 @@ describe.skipIf(!url)("album export", () => {
     if (exportRoot) rmSync(exportRoot, { recursive: true, force: true });
   });
 
-  it("copies each photo's main file into one folder and leaves the originals alone", async () => {
+  itWildlife("copies each photo's main file into one folder and leaves the originals alone", async () => {
     const dest = freshDest();
     const status = await exportTo(options(dest));
     expect(status.error).toBeNull();
@@ -158,7 +159,7 @@ describe.skipIf(!url)("album export", () => {
     expect(readdirSync(srcDir)).toContain("IMG_1.jpg");
   });
 
-  it("skips files already exported to the same folder, so a rerun continues", async () => {
+  itWildlife("skips files already exported to the same folder, so a rerun continues", async () => {
     const dest = freshDest();
     await exportTo(options(dest));
     const status = await exportTo(options(dest));
@@ -166,7 +167,7 @@ describe.skipIf(!url)("album export", () => {
     expect(readdirSync(dest).sort()).toEqual(["IMG_1.jpg", "IMG_2.jpg"]);
   });
 
-  it("gives a different file of the same name a numeric suffix instead of overwriting it", async () => {
+  itWildlife("gives a different file of the same name a numeric suffix instead of overwriting it", async () => {
     const dest = freshDest();
     writeFileSync(path.join(dest, "IMG_1.jpg"), "someone else's photo");
     const status = await exportTo(options(dest));
@@ -177,7 +178,7 @@ describe.skipIf(!url)("album export", () => {
     expect(await exportTo(options(dest))).toMatchObject({ copied: 0, skipped: 2 });
   });
 
-  it("adds RAW files and .xmp sidecars when asked, in a folder per species", async () => {
+  itWildlife("adds RAW files and .xmp sidecars when asked, in a folder per species", async () => {
     const dest = freshDest();
     const status = await exportTo(options(dest, { include: { raw: true, sidecars: true }, structure: "bySpecies" }));
     expect(status.error).toBeNull();

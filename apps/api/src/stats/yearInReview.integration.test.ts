@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "eeeeeeee-0000-4000-8000-000000000a01";
@@ -144,7 +145,7 @@ describe.skipIf(!url)("GET /api/stats/year-in-review", () => {
     expect(r.bestPhotos).toHaveLength(1);
   });
 
-  it("matches Stats' new lifers for the same year", async () => {
+  itWildlife("matches Stats' new lifers for the same year", async () => {
     const { loadStatsOverview } = await import("./overview.js");
     const client = await db.connect();
     try {

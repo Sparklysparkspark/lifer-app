@@ -21,6 +21,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTiffPhotometric, tusPatch, tusUpload } from "@lifer/core/uploads/testImages.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000120";
@@ -60,7 +61,7 @@ async function form(
   };
 }
 
-describe.skipIf(!url)("large files and new formats", () => {
+describe.skipIf(!url || !wildlifeOn)("large files and new formats", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

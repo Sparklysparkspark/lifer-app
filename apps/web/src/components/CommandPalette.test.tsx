@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAccountCaches } from "../lib/resource";
 import CommandPalette from "./CommandPalette";
 import BackToCollectionLink from "./BackToCollectionLink";
+import { itWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -70,7 +71,7 @@ beforeEach(() => {
 });
 
 describe("CommandPalette", () => {
-  it("searches species and photos as the user types, then opens the chosen species", async () => {
+  itWildlife("searches species and photos as the user types, then opens the chosen species", async () => {
     const onClose = renderPalette();
 
     fireEvent.change(screen.getByRole("combobox", { name: "Search Lifer" }), { target: { value: "heron" } });
@@ -86,7 +87,7 @@ describe("CommandPalette", () => {
     expect(await screen.findByText("Species page sp-1")).toBeTruthy();
   });
 
-  it("opens the highlighted result with the keyboard", async () => {
+  itWildlife("opens the highlighted result with the keyboard", async () => {
     renderPalette();
     const input = screen.getByRole("combobox", { name: "Search Lifer" });
 
@@ -114,7 +115,7 @@ describe("CommandPalette", () => {
     expect(screen.queryByRole("option", { name: "Offline data" })).toBeNull();
   });
 
-  it("lets the species it opens go back to the page the palette was opened on", async () => {
+  itWildlife("lets the species it opens go back to the page the palette was opened on", async () => {
     function GalleryAt() {
       const { search } = useLocation();
       return <p>Gallery {search}</p>;

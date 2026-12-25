@@ -12,6 +12,7 @@ export default defineConfig({
       { extends: true, test: { name: "unit", exclude: [...configDefaults.exclude, "**/*.timing.test.ts"] } },
       { extends: true, test: { name: "timing", include: ["src/**/*.timing.test.ts"], fileParallelism: false } },
     ],
+    globalSetup: ["./vitest.globalSetup.ts"],
     fileParallelism: !process.env.TEST_DATABASE_URL,
     // Tests only ever reach the scratch database. Without TEST_DATABASE_URL, any query (even from
     // code a unit test didn't expect to touch the database) fails fast instead of falling back to

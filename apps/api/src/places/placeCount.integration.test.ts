@@ -3,6 +3,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000d01";
@@ -14,7 +15,7 @@ vi.mock("../auth/session.js", () => {
   return { requireAuth: asUser, requireScope: () => asUser };
 });
 
-describe.skipIf(!url)("a named place's photos", () => {
+describe.skipIf(!url || !wildlifeOn)("a named place's photos", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let species: string;

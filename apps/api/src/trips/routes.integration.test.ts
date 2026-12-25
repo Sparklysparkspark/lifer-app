@@ -20,6 +20,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { setTiffPhotometric } from "@lifer/core/uploads/testImages.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const OWNER = "eeeeeeee-0000-4000-8000-000000000641";
@@ -208,7 +209,7 @@ describe.skipIf(!url)("trip route validation", () => {
   });
 
   // Remembered state (docs/docs/contributing/remembered-state.md): a trip whose folder is gone.
-  it("still opens a trip whose folder is gone, and a scan marks its photos missing, not deleted", async () => {
+  itWildlife("still opens a trip whose folder is gone, and a scan marks its photos missing, not deleted", async () => {
     const folder = path.join(dataDir, "Unplugged");
     mkdirSync(folder);
     const id = (await call("POST", "/api/trips", { name: "Unplugged", sourceFolder: folder })).json().id;

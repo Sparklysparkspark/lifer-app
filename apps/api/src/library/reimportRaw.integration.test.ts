@@ -11,6 +11,7 @@ import cookie from "@fastify/cookie";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000881";
@@ -21,7 +22,7 @@ const TOKEN = "lifer_test_reimport_raw_token_881";
 const HAWK = { id: "eeeeeeee-0000-4000-8000-000000000883", name: "Rawfolder Testing Hawk" };
 const KINGFISHER = { id: "eeeeeeee-0000-4000-8000-000000000884", name: "Rawfolder Testing Kingfisher" };
 
-describe.skipIf(!url)("folder import of RAWs with and without an edited copy", () => {
+describe.skipIf(!url || !wildlifeOn)("folder import of RAWs with and without an edited copy", () => {
   let db: pg.Pool;
   let dir: string;
   let speciesDir: string;

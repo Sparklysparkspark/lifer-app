@@ -4,6 +4,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "ffffffff-0000-4000-8000-000000000611";
@@ -38,7 +39,7 @@ const square = (x0: number, y0: number, x1: number, y1: number) => ({
   },
 });
 
-describe.skipIf(!url)("GET /gallery/map", () => {
+describe.skipIf(!url || !wildlifeOn)("GET /gallery/map", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
 

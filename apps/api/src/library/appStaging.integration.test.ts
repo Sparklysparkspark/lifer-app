@@ -18,6 +18,7 @@ import { ExifTool, type WriteTags } from "exiftool-vendored";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000232";
@@ -69,7 +70,7 @@ vi.mock("@lifer/core/lib/freeSpace.js", async (importOriginal) => {
   };
 });
 
-describe.skipIf(!url)("app import staging", () => {
+describe.skipIf(!url || !wildlifeOn)("app import staging", () => {
   let db: pg.Pool;
   let dataDir: string;
   let library: string;

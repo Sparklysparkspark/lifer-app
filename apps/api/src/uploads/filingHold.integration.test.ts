@@ -13,6 +13,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTiffPhotometric } from "@lifer/core/uploads/testImages.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000871";
@@ -45,7 +46,7 @@ async function upload(name: string, jpeg: Buffer, raw: Buffer) {
   };
 }
 
-describe.skipIf(!url)("importing while a rule's drive is unplugged", () => {
+describe.skipIf(!url || !wildlifeOn)("importing while a rule's drive is unplugged", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dir: string;

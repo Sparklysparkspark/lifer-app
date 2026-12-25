@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectionItem, RegionSummary } from "@lifer/shared";
+import { itWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -141,7 +142,7 @@ function openView() {
 }
 
 describe("CollectionPage", () => {
-  it("starts onboarding on the desktop app's first run, with no pack downloaded", async () => {
+  itWildlife("starts onboarding on the desktop app's first run, with no pack downloaded", async () => {
     serve("desktop");
     renderAt("/collection");
     await waitFor(() => expect(screen.getByTestId("location-path").textContent).toBe("/onboarding"));

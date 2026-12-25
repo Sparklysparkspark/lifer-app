@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000a01";
@@ -194,7 +195,7 @@ describe.skipIf(!url)("automatic covers prefer an edit over a RAW's preview", ()
     await expect.poll(async () => (await speciesRow(SPECIES_B)).cover_photo_id, { timeout: 5000 }).toBe(edit.photo);
   });
 
-  it("gives an album an edit as its automatic cover, and keeps one the user picked", async () => {
+  itWildlife("gives an album an edit as its automatic cover, and keeps one the user picked", async () => {
     const created = await call("POST", "/api/albums", { name: "Herons" });
     const albumId = created.json().id as string;
     await call("POST", `/api/albums/${albumId}/captures`, { captureIds: [rawBest.capture, editEarly.capture] });
@@ -221,7 +222,7 @@ describe.skipIf(!url)("automatic covers prefer an edit over a RAW's preview", ()
     expect((await album()).cover_photo_id).toBe(rawBest.photo);
   });
 
-  it("shows an edit as a smart album's and a trip's automatic cover", async () => {
+  itWildlife("shows an edit as a smart album's and a trip's automatic cover", async () => {
     const smart = await call("POST", "/api/albums", {
       name: "Auto Cover Birds",
       rules: { version: 2, query: { tripId: [tripId] } },

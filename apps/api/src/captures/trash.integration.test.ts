@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000201";
@@ -18,7 +19,7 @@ const SPECIES_B = "eeeeeeee-0000-4000-8000-00000000000b";
 const SPECIES_C = "eeeeeeee-0000-4000-8000-00000000000c";
 const TOKEN = "lifer_test_trash_session_201";
 
-describe.skipIf(!url)("captures trash and reassign", () => {
+describe.skipIf(!url || !wildlifeOn)("captures trash and reassign", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

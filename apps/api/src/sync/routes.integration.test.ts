@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { itWildlifeAlone } from "../testSupport/testModes.js";
 
 vi.hoisted(() => {
   if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -182,25 +183,28 @@ describe.skipIf(!url)("sync key routes", () => {
     expect(await feed()).toMatchObject({ items: [], purged: [{ ref: CAPTURE }] });
   });
 
-  it("keeps the newest choice of modes; one never made, or of no mode it knows, changes nothing", async () => {
-    const modes = (method: "GET" | "PUT", payload?: object, key = SYNC_KEY) =>
-      app.inject({ method, url: "/api/sync/modes", headers: { "x-api-key": key }, payload });
-    expect((await modes("GET")).json()).toEqual({ modes: ["wildlife"], changedAt: null });
-    expect((await modes("PUT", { modes: ["general"], changedAt: null })).json()).toEqual({
-      modes: ["wildlife"],
-      changedAt: null,
-    });
-    const chosen = { modes: ["general", "vehicles"], changedAt: "2026-12-01T10:00:00.123456Z" };
-    expect((await modes("PUT", { ...chosen, modes: ["general", "vehicles", "boats"] })).json()).toEqual(chosen);
-    expect((await modes("PUT", { modes: ["general"], changedAt: "2026-11-30T10:00:00Z" })).json()).toEqual(chosen);
-    expect((await modes("PUT", { modes: ["boats"], changedAt: "2026-12-02T10:00:00Z" })).json()).toEqual(chosen);
-    expect((await modes("PUT", chosen)).json()).toEqual(chosen);
-    expect((await modes("PUT", chosen, OTHER_KEY)).statusCode).toBe(401);
-    expect((await modes("GET")).json()).toEqual(chosen);
-    await db.query(`UPDATE users SET modes = '{wildlife}', modes_changed_at = NULL WHERE id = $1`, [USER]);
-    const { forgetModes } = await import("../lib/modes.js");
-    forgetModes();
-  });
+  itWildlifeAlone(
+    "keeps the newest choice of modes; one never made, or of no mode it knows, changes nothing",
+    async () => {
+      const modes = (method: "GET" | "PUT", payload?: object, key = SYNC_KEY) =>
+        app.inject({ method, url: "/api/sync/modes", headers: { "x-api-key": key }, payload });
+      expect((await modes("GET")).json()).toEqual({ modes: ["wildlife"], changedAt: null });
+      expect((await modes("PUT", { modes: ["general"], changedAt: null })).json()).toEqual({
+        modes: ["wildlife"],
+        changedAt: null,
+      });
+      const chosen = { modes: ["general", "vehicles"], changedAt: "2026-12-01T10:00:00.123456Z" };
+      expect((await modes("PUT", { ...chosen, modes: ["general", "vehicles", "boats"] })).json()).toEqual(chosen);
+      expect((await modes("PUT", { modes: ["general"], changedAt: "2026-11-30T10:00:00Z" })).json()).toEqual(chosen);
+      expect((await modes("PUT", { modes: ["boats"], changedAt: "2026-12-02T10:00:00Z" })).json()).toEqual(chosen);
+      expect((await modes("PUT", chosen)).json()).toEqual(chosen);
+      expect((await modes("PUT", chosen, OTHER_KEY)).statusCode).toBe(401);
+      expect((await modes("GET")).json()).toEqual(chosen);
+      await db.query(`UPDATE users SET modes = '{wildlife}', modes_changed_at = NULL WHERE id = $1`, [USER]);
+      const { forgetModes } = await import("../lib/modes.js");
+      forgetModes();
+    },
+  );
 
   it("tells a sync key whose it is, and nothing to other keys", async () => {
     const res = await app.inject({ method: "GET", url: "/api/sync/link/user", headers: { "x-api-key": SYNC_KEY } });

@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 // The detector finds the animal here in every photo, so default crops are predictable.
 vi.mock("../species/detectAndCrop.js", async (importOriginal) => ({
@@ -23,7 +24,7 @@ const TOKEN = "lifer_test_album_routes_owner_601";
 const OTHER = "eeeeeeee-0000-4000-8000-000000000602";
 const invalid = (pattern: RegExp) => ({ error: expect.stringMatching(pattern), code: "invalid_request" });
 
-describe.skipIf(!url)("album routes input validation", () => {
+describe.skipIf(!url || !wildlifeOn)("album routes input validation", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

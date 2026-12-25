@@ -12,6 +12,7 @@ import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setTiffPhotometric } from "@lifer/core/uploads/testImages.js";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000841";
@@ -27,7 +28,7 @@ const XMP = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <dc:subject><rdf:Bag><rdf:li>Testus importensis</rdf:li></rdf:Bag></dc:subject>
 </rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
 
-describe.skipIf(!url)("imports API for connected apps", () => {
+describe.skipIf(!url || !wildlifeOn)("imports API for connected apps", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

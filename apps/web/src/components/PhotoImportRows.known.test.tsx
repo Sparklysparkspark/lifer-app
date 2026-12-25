@@ -2,12 +2,13 @@
 // Importing a folder again: known files never become rows, and what the user leaves out is remembered.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../hooks/useToast";
 import { ConfirmContext } from "../hooks/useConfirm";
 import { quickHash } from "../lib/knownFiles";
 import { resetAccountCaches } from "../lib/resource";
 import PhotoImportRows from "./PhotoImportRows";
+import { describeWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -193,7 +194,7 @@ function desktopFolder(extra: (path: string, body: unknown) => Promise<unknown> 
   return { folder, staged, fetched };
 }
 
-describe("PhotoImportRows, picking a folder again", () => {
+describeWildlife("PhotoImportRows, picking a folder again", () => {
   it("skips known files before upload, with one summary line and Import anyway", async () => {
     const files = ["old1.jpg", "old2.jpg", "new.jpg"].map(jpeg);
     knownPrints = new Set([await quickHash(files[0]), await quickHash(files[1])]);

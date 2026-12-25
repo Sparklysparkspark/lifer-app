@@ -12,6 +12,7 @@ import multipart from "@fastify/multipart";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "dddddddd-0000-4000-8000-000000000181";
@@ -19,7 +20,7 @@ const SPECIES = "dddddddd-0000-4000-8000-000000000182";
 const TOKEN = "lifer_test_video_frame_181";
 let cookieName = "";
 
-describe.skipIf(!url)("save a video frame as a photo", () => {
+describe.skipIf(!url || !wildlifeOn)("save a video frame as a photo", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;

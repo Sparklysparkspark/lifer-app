@@ -5,6 +5,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeOn } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "ffffffff-0000-4000-8000-000000000941";
@@ -21,7 +22,7 @@ vi.mock("../auth/session.js", () => {
 
 type Kind = "raw" | "jpeg" | "video";
 
-describe.skipIf(!url)("the editing backlog", () => {
+describe.skipIf(!url || !wildlifeOn)("the editing backlog", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   const ids: Record<string, string> = {};

@@ -10,6 +10,7 @@ import { ExifTool, type WriteTags } from "exiftool-vendored";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { wildlifeAlone } from "../testSupport/testModes.js";
 
 // No models in tests: the photo's red channel stands in for what the check would see.
 const checks = vi.hoisted(() => ({ count: 0 }));
@@ -38,7 +39,7 @@ const USER = "eeeeeeee-0000-4000-8000-000000000216";
 const TOKEN = "lifer_test_not_wildlife_216";
 const SPECIES = "eeeeeeee-0000-4000-8000-0000000216a1";
 
-describe.skipIf(!url)("photos without wildlife", () => {
+describe.skipIf(!url || !wildlifeAlone)("photos without wildlife", () => {
   let app: FastifyInstance;
   let db: pg.Pool;
   let dataDir: string;
