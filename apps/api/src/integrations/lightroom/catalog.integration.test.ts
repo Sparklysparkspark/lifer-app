@@ -145,6 +145,8 @@ describe.skipIf(!url)("readCatalog", () => {
     process.env.DATABASE_URL = url;
     process.env.SINGLE_USER_MODE = "1";
     dir = mkdtempSync(path.join(tmpdir(), "lifer-lrcat-test-"));
+    // Its own undo files, apart from any other test run's.
+    process.env.APP_DATA_DIR = dir;
     db = new pg.Pool({ connectionString: url });
     ({ readCatalog, readCatalogTree, saveMovedFolder, fitMovedFolder } = await import("./catalog.js"));
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);

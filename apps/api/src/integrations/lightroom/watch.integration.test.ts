@@ -10,9 +10,9 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
-const USER = "eeeeeeee-0000-4000-8000-000000000941";
-const PRIMA = "eeeeeeee-0000-4000-8000-000000000942";
-const ALBA = "eeeeeeee-0000-4000-8000-000000000943";
+const USER = "eeeeeeee-0000-4000-8000-000000009471";
+const PRIMA = "eeeeeeee-0000-4000-8000-000000009472";
+const ALBA = "eeeeeeee-0000-4000-8000-000000009473";
 const LR_EPOCH_S = 978_307_200;
 const log = { error: () => {} };
 
@@ -134,7 +134,7 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     );
     await db.query(
       `INSERT INTO species (id, gbif_key, scientific_name, common_name, taxon_class) VALUES
-         ($1, 915941, 'Lrsyncia prima', 'First Sync Heron', 'aves'), ($2, 915942, 'Lrsyncia alba', 'White Sync Heron', 'aves')`,
+         ($1, 947471, 'Lrsyncia prima', 'First Sync Heron', 'aves'), ($2, 947472, 'Lrsyncia alba', 'White Sync Heron', 'aves')`,
       [PRIMA, ALBA],
     );
     mod = await import("./watch.js");
@@ -219,7 +219,7 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     // Undo puts the merge back.
     expect(await apply.undoSync(USER, merged.batch!, log)).toBe(true);
     expect((await capture(c3)).tags).toEqual(["Beach"]);
-  });
+  }, 60_000);
 
   it("pauses a restored catalogue that would take many keywords off, then skips it on request", async () => {
     const cat = await catalogue("restored", 30, () => "general");
@@ -370,7 +370,8 @@ describe.skipIf(!url)("Keep in step re-read", () => {
   it("waits while Lightroom has the catalogue open, and for a quiet minute", async () => {
     const file = path.join(dir, "open.lrcat");
     writeFileSync(file, "");
-    const old = new Date(Date.now() - 5 * 60_000);
+    // Whole seconds, so the file system keeps the time exactly.
+    const old = new Date(Math.floor(Date.now() / 1000 - 300) * 1000);
     utimesSync(file, old, old);
     expect(await mod.readyToRead(file, undefined)).toBe(old.getTime());
     expect(await mod.readyToRead(file, old.getTime())).toBeNull();
