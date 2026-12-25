@@ -148,7 +148,7 @@ describe("CollectionPage", () => {
     await waitFor(() => expect(screen.getByTestId("location-path").textContent).toBe("/onboarding"));
   });
 
-  it("stays on the collection while a download is putting its first pack in, without the welcome", async () => {
+  itWildlife("stays on the collection while a download is putting its first pack in, without the welcome", async () => {
     serve("desktop", true);
     renderAt("/collection");
     await waitFor(() => expect(get).toHaveBeenCalledWith("/offline-packs/download/status"));
@@ -157,7 +157,7 @@ describe("CollectionPage", () => {
     expect(screen.getByTestId("location-path").textContent).toBe("/collection");
   });
 
-  it("offers a pack on a server's first visit instead", async () => {
+  itWildlife("offers a pack on a server's first visit instead", async () => {
     renderAt("/collection");
     expect(await screen.findByText("Welcome to Lifer")).toBeTruthy();
     expect(screen.getByTestId("location-path").textContent).toBe("/collection");

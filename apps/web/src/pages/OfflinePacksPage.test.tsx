@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RegionSummary } from "@lifer/shared";
+import { itWildlife } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -138,7 +139,7 @@ describe("OfflinePacksPage", () => {
     );
   });
 
-  it("adds the selection to a running download's queue", async () => {
+  itWildlife("adds the selection to a running download's queue", async () => {
     const lane = { currentItem: null, processed: 0, total: 2, downloadedBytes: null, totalBytes: null };
     serve({
       running: true,
