@@ -288,15 +288,34 @@ describe("BringOverGroup", () => {
     );
   });
 
-  it("renders nothing in the Lifer build or a browser", async () => {
+  it("renders nothing in a Lifer with no backups, or a browser", async () => {
     delete (window as { __LIFER_APP__?: unknown }).__LIFER_APP__;
     const { container } = render(<BringOverGroup />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("library_backups", undefined));
     delete (window as { __TAURI__?: unknown }).__TAURI__;
     Object.assign(window, { __LIFER_APP__: "beaver" });
     const browser = render(<BringOverGroup />);
     await new Promise((r) => setTimeout(r, 0));
     expect(container.innerHTML).toBe("");
     expect(browser.container.innerHTML).toBe("");
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists and removes the copies a move back left in Lifer, and nothing else", async () => {
+    delete (window as { __LIFER_APP__?: unknown }).__LIFER_APP__;
+    replies = {
+      library_backups: [
+        { id: "2026-12-25 Lifer before move back", label: "x", bytes: 6e9, createdAt: 0 },
+        { id: "other", label: "x", bytes: 6e9, createdAt: 0 },
+      ],
+    };
+    confirm.mockResolvedValueOnce(true);
+    show();
+    expect(await screen.findByRole("heading", { name: "Library backups" })).toBeTruthy();
+    expect(screen.getByText(/^Lifer before moving back, /)).toBeTruthy();
+    expect(screen.getByText("Your Beaver library before it came over")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Move back|Bring it over/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("library_backup_remove", { id: "other" }));
   });
 });

@@ -18,8 +18,10 @@ import {
   type BringOverStatus,
   type LibraryBackup,
 } from "../../lib/bringOver";
+import { appBuild } from "../../lib/appBuild";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatBytes, formatDate } from "../../lib/format";
+import { tauriInvoke } from "../../lib/tauri";
 import MergeReview from "./MergeReview";
 import { SettingLinkRow, SettingRow, SettingsGroup } from "./shared";
 
@@ -48,7 +50,64 @@ const FILTER_PAST = 8;
 /** Beaver on the desktop: bring Lifer's library over (merging Beaver's own photos in), follow it,
  *  review or undo the merge, move it back, and the backups the moves left. Renders nothing anywhere else. */
 export default function BringOverGroup() {
-  return bringOverAvailable() ? <BringOver /> : null;
+  if (bringOverAvailable()) return <BringOver />;
+  // Lifer, once a library moved back from Beaver: the copies set aside, so they can be removed.
+  return tauriInvoke() ? <SetAsideCopies /> : null;
+}
+
+function SetAsideCopies() {
+  const { t } = useTranslation();
+  const [backups, setBackups] = useState<LibraryBackup[]>([]);
+  useEffect(() => {
+    bringOver
+      .backups()
+      .then(setBackups)
+      .catch(() => {});
+  }, []);
+  if (!backups.length) return null;
+  return (
+    <SettingsGroup title={t("settings.library.bringOver.backupsTitle")}>
+      <BackupRows backups={backups} onChange={setBackups} />
+    </SettingsGroup>
+  );
+}
+
+/** One row per set-aside copy, each removed only after a confirm, since it can't be undone. */
+function BackupRows({ backups, onChange }: { backups: LibraryBackup[]; onChange: (b: LibraryBackup[]) => void }) {
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const toast = useToast();
+
+  async function remove(backup: LibraryBackup) {
+    const name = backupLabel(t, backup);
+    const ok = await confirm({
+      title: t("settings.library.bringOver.removeTitle"),
+      message: t("settings.library.bringOver.removeMessage", { name }),
+      confirmLabel: t("settings.library.bringOver.remove"),
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await bringOver.removeBackup(backup.id);
+      toast.success(t("settings.library.bringOver.removed", { name }));
+    } catch (err) {
+      toast.error(errorMessage(err, t("settings.library.bringOver.removeFailed")));
+    }
+    onChange(await bringOver.backups().catch(() => backups));
+  }
+
+  return backups.map((b) => (
+    <SettingRow
+      key={b.id}
+      label={backupLabel(t, b)}
+      description={formatBytes(b.bytes)}
+      control={
+        <Button size="sm" variant="secondary" onClick={() => void remove(b)}>
+          {t("settings.library.bringOver.remove")}
+        </Button>
+      }
+    />
+  ));
 }
 
 const fetchAll = () =>
@@ -65,7 +124,6 @@ const fetchAll = () =>
 function BringOver() {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  const toast = useToast();
   const navigate = useNavigate();
   const [found, setFound] = useState<BringOverFound | null>(null);
   const [status, setStatus] = useState<BringOverStatus | null>(null);
@@ -131,24 +189,6 @@ function BringOver() {
     } finally {
       setBusy(null);
     }
-  }
-
-  async function remove(backup: LibraryBackup) {
-    const name = backupLabel(t, backup);
-    const ok = await confirm({
-      title: t("settings.library.bringOver.removeTitle"),
-      message: t("settings.library.bringOver.removeMessage", { name }),
-      confirmLabel: t("settings.library.bringOver.remove"),
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await bringOver.removeBackup(backup.id);
-      toast.success(t("settings.library.bringOver.removed", { name }));
-    } catch (err) {
-      toast.error(errorMessage(err, t("settings.library.bringOver.removeFailed")));
-    }
-    setBackups(await bringOver.backups().catch(() => backups));
   }
 
   async function undo(added: number) {
@@ -402,18 +442,7 @@ function BringOver() {
         </div>
       )}
 
-      {backups.map((b) => (
-        <SettingRow
-          key={b.id}
-          label={backupLabel(t, b)}
-          description={formatBytes(b.bytes)}
-          control={
-            <Button size="sm" variant="secondary" onClick={() => void remove(b)}>
-              {t("settings.library.bringOver.remove")}
-            </Button>
-          }
-        />
-      ))}
+      <BackupRows backups={backups} onChange={setBackups} />
     </SettingsGroup>
   );
 }
@@ -469,7 +498,8 @@ function blockedText(t: TFunction, found: BringOverFound): string {
 const BACKUP_NAME = /^(\d{4})-(\d{2})-(\d{2}) (.+) before (bring-over|move back)(?: \(\d+\))?$/;
 
 function backupLabel(t: TFunction, backup: LibraryBackup): string {
-  if (backup.id === "other") return t("settings.library.bringOver.backup.other");
+  if (backup.id === "other")
+    return t("settings.library.bringOver.backup.other", { app: appBuild() === "beaver" ? "Lifer" : "Beaver" });
   const m = BACKUP_NAME.exec(backup.id);
   if (!m) return backup.label;
   const date = formatDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));

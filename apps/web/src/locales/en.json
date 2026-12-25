@@ -3595,6 +3595,7 @@
         "insideAppData": "Your library folder is inside Lifer's app folder",
         "insideAppDataAction": "Move it to a folder of your own in Storage",
         "remove": "Remove",
+        "backupsTitle": "Library backups",
         "removeTitle": "Remove this backup?",
         "removeMessage": "{name} is deleted for good. Your photos aren't touched.",
         "removed": "Removed {name}",
@@ -3628,7 +3629,7 @@
         "undoneNote": "Your {appName} photos are kept in the backup below.",
         "mergeDone": "Merge finished: {count, plural, one {# photo merged in} other {# photos merged in}}",
         "backup": {
-          "other": "Your Lifer library before it came over",
+          "other": "Your {app} library before it came over",
           "beforeBringOver": "{app} before the bring-over, {date}",
           "beforeMoveBack": "{app} before moving back, {date}"
         },
