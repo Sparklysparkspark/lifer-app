@@ -108,7 +108,8 @@ export const COPIED: Record<string, CopiedTable> = {
   lightroom_keyword_links: {},
   lightroom_in_both_batches: {},
   lightroom_in_both_choices: {},
-  publish_destinations: {},
+  // It now covers this whole library (and this library's Immich account): checked again before it sends.
+  publish_destinations: { set: { confirmed_at: null } },
   publish_ledger: {},
   portfolios: {},
   shared_links: {},

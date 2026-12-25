@@ -424,6 +424,19 @@ describe.skipIf(!url)("library merge", () => {
     await expect(runMerge(options())).rejects.toThrow("undone");
   });
 
+  it("a publish destination from the other library waits for its check before sending anything here", async () => {
+    await seedHere();
+    await seedThere();
+    await there.query(
+      `INSERT INTO publish_destinations (user_id, kind, name, config, confirmed_at)
+       VALUES ($1, 'folder', 'Everything', '{"path": "/Volumes/Archive A/Published"}', now())`,
+      [T.user],
+    );
+    await runMerge(options());
+    const dest = (await here.query(`SELECT confirmed_at FROM publish_destinations WHERE name = 'Everything'`)).rows;
+    expect(dest).toEqual([{ confirmed_at: null }]);
+  });
+
   it("undo keeps what the person built on the merge since", async () => {
     await seedHere();
     await seedThere();
