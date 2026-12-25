@@ -169,7 +169,7 @@ describe.skipIf(!url)("Sports facts and tag sources between two desktops and a s
     await admin.connect();
     for (const db of Object.values(NAMES)) await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);
     await admin.end();
-  });
+  }, 60_000);
 
   it("an event with teams and a roster across seasons made on the laptop reaches the desktop", async () => {
     const { laptop, desktop } = installs;
