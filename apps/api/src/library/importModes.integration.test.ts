@@ -33,6 +33,12 @@ vi.mock("../species/wildlifeCheck.js", async (importOriginal) => ({
     return { notWildlife: null, invertebrate: null, animalEvidence: true };
   },
 }));
+// No vehicle is read from these pictures: a photo is a vehicle only when the user adds it as one.
+vi.mock("../vehicles/picture.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readVehicleKind: async () => null,
+  suggestFromPicture: async () => null,
+}));
 vi.mock("../species/matchByKeywords.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../species/matchByKeywords.js")>();
   return {
@@ -371,4 +377,82 @@ describe.skipIf(!url)("imports land in the right mode", () => {
     await call("POST", `/api/library/set-aside/import-anyway/${batchId}/undo`);
     expect(await setAsideIn("Unsure")).toEqual([{ name: "owl.jpg", status: "unrecognized" }]);
   });
+
+  it("adds left-out photos, an Immich one too, as Vehicles only with Vehicles on, and resumes a Vehicles batch as Vehicles", async () => {
+    await setModes(["wildlife"]);
+    for (const [name, red] of [
+      ["kart.jpg", 21],
+      ["bike.jpg", 22],
+      ["truck.jpg", 23],
+    ] as const)
+      await photo("Paddock", name, red);
+    await photo("Pits", "van.jpg", 24);
+    await photo("Pits", "bus.jpg", 26);
+    await walk("Paddock");
+    await walk("Pits");
+    // An Immich photo left out as not wildlife; the fake server answers only for this test.
+    const { saveLink } = await import("../integrations/immich/sync.js");
+    await saveLink(USER, { serverUrl: "http://192.168.1.51:2283", apiKey: "immich-key", serverVersion: "1.130.0" });
+    const hangar = await sharp({ create: { width: 52, height: 30, channels: 3, background: { r: 25, g: 90, b: 60 } } })
+      .jpeg()
+      .toBuffer();
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL) => {
+      const u = new URL(String(input));
+      if (u.pathname.endsWith("/original")) return new Response(new Uint8Array(hangar));
+      return Response.json({ major: 1, minor: 130, patch: 0 });
+    });
+    const immich = await db.query<{ id: string }>(
+      `INSERT INTO set_aside_files (user_id, path, root, content_hash, status, organize, foreign_folder, cull_option,
+         matcher_version, immich_asset_id)
+       VALUES ($1, 'Immich/hangar.jpg', $2, 'immich-hangar', 'not_wildlife', false, true, 'skip', 1, 'immich-hangar-1')
+       RETURNING id`,
+      [USER, `immich:${USER}`],
+    );
+    const paddock = await db.query<{ id: string }>(`SELECT id FROM set_aside_files WHERE path LIKE $1`, [
+      `${path.join(dataDir, "Paddock")}/%`,
+    ]);
+    const ids = [...paddock.rows.map((r) => r.id), immich.rows[0].id];
+    const vehicles = async () =>
+      (
+        await db.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM captures_all WHERE user_id = $1 AND domain = 'vehicles' AND deleted_at IS NULL`,
+          [USER],
+        )
+      ).rows[0].n;
+
+    try {
+      // Off: no Vehicles to add to.
+      const off = await call("POST", "/api/library/set-aside/add-as-general", { ids, mode: "vehicles" });
+      expect(off.statusCode).toBe(400);
+      await setModes(["wildlife", "general", "vehicles"]);
+
+      const { queued } = (
+        await call("POST", "/api/library/set-aside/add-as-general", { ids, mode: "vehicles" })
+      ).json();
+      expect(queued).toBe(4);
+      while ((await call("GET", "/api/library/set-aside/add-as-general/status")).json().running)
+        await new Promise((r) => setTimeout(r, 50));
+      expect((await capturesIn("Paddock")).map((c) => c.domain)).toEqual(["vehicles", "vehicles", "vehicles"]);
+      expect(await vehicles()).toBe(4);
+      expect(await db.query(`SELECT 1 FROM set_aside_files WHERE id = ANY($1)`, [ids])).toMatchObject({ rowCount: 0 });
+
+      // A restart mid-job: the Vehicles batch is still recorded, and its photos resume as Vehicles.
+      const pending = await db.query<{ id: string }>(
+        `INSERT INTO set_aside_import_batches (user_id, mode) VALUES ($1, 'vehicles') RETURNING id`,
+        [USER],
+      );
+      await db.query(`UPDATE set_aside_files SET import_batch_id = $2 WHERE user_id = $1 AND path LIKE $3`, [
+        USER,
+        pending.rows[0].id,
+        `${path.join(dataDir, "Pits")}/%`,
+      ]);
+      setAside.startSetAsideRetries();
+      for (let i = 0; i < 200 && (await capturesIn("Pits")).length < 2; i++)
+        await new Promise((r) => setTimeout(r, 50));
+      expect((await capturesIn("Pits")).map((c) => c.domain)).toEqual(["vehicles", "vehicles"]);
+    } finally {
+      vi.stubGlobal("fetch", realFetch);
+    }
+  }, 60_000);
 });

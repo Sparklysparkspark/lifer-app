@@ -16,7 +16,7 @@ import { refreshReviewCount } from "../../hooks/useReviewCount";
 import { errorMessage } from "../../lib/errorMessage";
 import { ignore } from "../../lib/ignore";
 import { useModes } from "../../hooks/useModes";
-import { fileNameOf, useAddAsGeneral } from "../review/setAside";
+import { ADD_COPY, ADD_MODES, fileNameOf, useAddAsGeneral } from "../review/setAside";
 import { SettingRow } from "./shared";
 
 /** Location state that opens the photos left out as not wildlife at this group (an import summary's link). */
@@ -135,7 +135,8 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
   const [loadingMore, setLoadingMore] = useState(false);
   const q = query.trim();
   const currentQ = useLatest(q);
-  const generalOn = useModes().includes("general");
+  const modes = useModes();
+  const addModes = ADD_MODES.filter((m) => modes.includes(m));
 
   const fetchPage = useCallback(
     (forQ: string, offset: number) =>
@@ -248,19 +249,22 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
               : t("settings.reimport.leftOut.importAll", { count: list.total })}
           </Button>
         )}
-        {generalOn && list && list.total > 0 && (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={busy !== null || general.adding}
-            loading={general.adding}
-            onClick={() => void general.add(filtered ? { ids: files.map((f) => f.id) } : { kind })}
-          >
-            {filtered
-              ? t("settings.reimport.leftOut.addGeneralShown", { count: files.length })
-              : t("settings.reimport.leftOut.addGeneralAll", { count: list.total })}
-          </Button>
-        )}
+        {list &&
+          list.total > 0 &&
+          addModes.map((mode) => (
+            <Button
+              key={mode}
+              size="sm"
+              variant="secondary"
+              disabled={busy !== null || general.adding}
+              loading={general.addingTo === mode}
+              onClick={() => void general.add(filtered ? { ids: files.map((f) => f.id) } : { kind }, mode)}
+            >
+              {filtered
+                ? t(ADD_COPY[mode].shown, { count: files.length })
+                : t(ADD_COPY[mode].all, { count: list.total })}
+            </Button>
+          ))}
       </div>
       {list && list.total === 0 && <p className="text-footnote text-muted">{t("settings.reimport.leftOut.none")}</p>}
       <ul
@@ -303,16 +307,17 @@ function LeftOutList({ kind, onChanged }: { kind: LeftOutKind; onChanged: () => 
             >
               {t("settings.reimport.leftOut.importAnyway")}
             </Button>
-            {generalOn && (
+            {addModes.map((mode) => (
               <Button
+                key={mode}
                 size="sm"
                 variant="link"
                 disabled={busy !== null || general.adding}
-                onClick={() => void general.add({ ids: [f.id] })}
+                onClick={() => void general.add({ ids: [f.id] }, mode)}
               >
-                {t("settings.reimport.leftOut.addGeneral")}
+                {t(ADD_COPY[mode].one)}
               </Button>
-            )}
+            ))}
           </li>
         ))}
       </ul>

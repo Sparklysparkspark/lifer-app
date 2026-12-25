@@ -18,6 +18,8 @@ import {
   optionsOf,
   previewUrl,
   useWhySetAside,
+  ADD_COPY,
+  type AddMode,
   type SetAsideFile,
   type SetAsideOption,
 } from "./setAside";
@@ -32,7 +34,7 @@ export default function SetAsideItem({
   onNotSure,
   onIgnore,
   onIgnoreFolder,
-  onAddGeneral,
+  onAddToMode,
   position,
   total,
 }: {
@@ -47,8 +49,8 @@ export default function SetAsideItem({
   onIgnore: () => void;
   /** Ignores the photo's whole folder and its subfolders. */
   onIgnoreFolder: () => void;
-  /** Only with General on. */
-  onAddGeneral?: () => void;
+  /** One button per mode that's on (General, Vehicles). */
+  onAddToMode?: { modes: AddMode[]; add: (mode: AddMode) => void };
   position: number;
   total: number;
 }) {
@@ -130,11 +132,11 @@ export default function SetAsideItem({
           <Button variant="ghost" onClick={onNotSure}>
             {t("review.notSure")}
           </Button>
-          {onAddGeneral && (
-            <Button variant="ghost" onClick={onAddGeneral}>
-              {t("settings.reimport.leftOut.addGeneral")}
+          {onAddToMode?.modes.map((mode) => (
+            <Button key={mode} variant="ghost" onClick={() => onAddToMode.add(mode)}>
+              {t(ADD_COPY[mode].one)}
             </Button>
-          )}
+          ))}
           <Button variant="ghost" onClick={onIgnore}>
             {count > 1 ? t("settings.reimport.setAside.ignoreAll", { count }) : t("settings.reimport.review.ignore")}
           </Button>

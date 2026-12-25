@@ -113,15 +113,36 @@ export function useIgnoreFolders(onChanged: () => void) {
 const POLL_MS = 1000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** "Add as General photos" for photos left out as not wildlife: queues them, follows the background
- *  job, then a toast offers Undo (the import-anyway undo, by batch). */
+/** The modes a left-out photo can be added to, and their copy. */
+export type AddMode = "general" | "vehicles";
+export const ADD_MODES: AddMode[] = ["general", "vehicles"];
+export const ADD_COPY = {
+  general: {
+    one: "settings.reimport.leftOut.addGeneral",
+    all: "settings.reimport.leftOut.addGeneralAll",
+    shown: "settings.reimport.leftOut.addGeneralShown",
+    added: "settings.reimport.leftOut.addedGeneral",
+    failed: "settings.reimport.leftOut.addGeneralFailed",
+  },
+  vehicles: {
+    one: "settings.reimport.leftOut.addVehicles",
+    all: "settings.reimport.leftOut.addVehiclesAll",
+    shown: "settings.reimport.leftOut.addVehiclesShown",
+    added: "settings.reimport.leftOut.addedVehicles",
+    failed: "settings.reimport.leftOut.addVehiclesFailed",
+  },
+} as const;
+
+/** "Add as General photos" (or Vehicle photos) for photos left out as not wildlife: queues them,
+ *  follows the background job, then a toast offers Undo (the import-anyway undo, by batch). */
 export function useAddAsGeneral(onChanged: () => void) {
   const { t } = useTranslation();
   const toast = useToast();
-  const [adding, setAdding] = useState(false);
+  const [addingTo, setAddingTo] = useState<AddMode | null>(null);
   const add = useCallback(
-    async (body: { ids: string[] } | { kind: "notWildlife" | "maybeWildlife" }) => {
-      setAdding(true);
+    async (body: { ids: string[] } | { kind: "notWildlife" | "maybeWildlife" }, mode: AddMode = "general") => {
+      setAddingTo(mode);
+      const copy = ADD_COPY[mode];
       const batchIds: string[] = [];
       try {
         // The server takes 500 ids a call.
@@ -132,7 +153,10 @@ export function useAddAsGeneral(onChanged: () => void) {
               }))
             : [body];
         for (const part of parts) {
-          const res = await api.post("/library/set-aside/add-as-general", part);
+          const res = await api.post(
+            "/library/set-aside/add-as-general",
+            mode === "general" ? part : { ...part, mode },
+          );
           if (res.batchId) batchIds.push(res.batchId);
         }
         let status = await api.get("/library/set-aside/add-as-general/status");
@@ -151,19 +175,19 @@ export function useAddAsGeneral(onChanged: () => void) {
           refreshReviewCount();
           onChanged();
         };
-        toast.show(t("settings.reimport.leftOut.addedGeneral", { count: status.added }), {
+        toast.show(t(copy.added, { count: status.added }), {
           tone: "success",
           ...(batchIds.length > 0 && { actions: [{ label: t("common.undo"), onClick: () => void undo() }] }),
         });
       } catch (err) {
-        toast.error(errorMessage(err, t("settings.reimport.leftOut.addGeneralFailed")));
+        toast.error(errorMessage(err, t(copy.failed)));
       } finally {
         refreshReviewCount();
         onChanged();
-        setAdding(false);
+        setAddingTo(null);
       }
     },
     [onChanged, t, toast],
   );
-  return { add, adding };
+  return { add, adding: addingTo !== null, addingTo };
 }

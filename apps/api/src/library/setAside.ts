@@ -372,19 +372,20 @@ export async function retrySetAside(): Promise<{ imported: number } | null> {
   return retryJob.status.result;
 }
 
-// Photos the user is adding as General: they keep their left-out status until imported, so the
-// list still shows them, and carry a General batch, so a restart resumes them.
-const PENDING_GENERAL = `f.status IN ('not_wildlife', 'maybe_wildlife')
-  AND EXISTS (SELECT 1 FROM set_aside_import_batches b WHERE b.id = f.import_batch_id AND b.mode = 'general')`;
+// Photos the user is adding as General or Vehicles: they keep their left-out status until imported,
+// so the list still shows them, and carry their batch's mode, so a restart resumes each as its own.
+const PENDING_MODE = `f.status IN ('not_wildlife', 'maybe_wildlife')
+  AND EXISTS (SELECT 1 FROM set_aside_import_batches b WHERE b.id = f.import_batch_id AND b.mode IS NOT NULL)`;
+type AddMode = "general" | "vehicles";
 
 const generalJob = createJob<{ added: number }>("set-aside-general");
 // One run adds every user's pending photos; each user's own count, for their status.
 let addedByUser = new Map<string, number>();
 
-async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ added: number }> {
+async function runAddToMode(ctx: JobContext<{ added: number }>): Promise<{ added: number }> {
   const versions = await currentVersions();
   const total = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${PENDING_GENERAL}`,
+    `SELECT count(*)::int AS n FROM set_aside_files f WHERE ${PENDING_MODE}`,
   );
   ctx.update({ processed: 0, total: total.rows[0].n });
   addedByUser = new Map();
@@ -393,8 +394,9 @@ async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ ad
   let after = "00000000-0000-0000-0000-000000000000";
   const tried: Tried[] = [];
   for (;;) {
-    const rows = await pool.query<Row>(
-      `SELECT ${ROW_COLUMNS} FROM set_aside_files f WHERE ${PENDING_GENERAL} AND f.id > $1 ORDER BY f.id LIMIT ${BATCH}`,
+    const rows = await pool.query<Row & { mode: AddMode }>(
+      `SELECT ${ROW_COLUMNS}, (SELECT b.mode FROM set_aside_import_batches b WHERE b.id = f.import_batch_id) AS mode
+         FROM set_aside_files f WHERE ${PENDING_MODE} AND f.id > $1 ORDER BY f.id LIMIT ${BATCH}`,
       [after],
     );
     if (rows.rows.length === 0) break;
@@ -403,9 +405,9 @@ async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ ad
       after = row.id;
       let status: Awaited<ReturnType<typeof tryAgain>> | "failed" = "failed";
       try {
-        status = await tryAgain(row, versions, null, "general");
+        status = await tryAgain(row, versions, null, row.mode);
       } catch (err) {
-        log.warn({ err, file: row.path }, "[set-aside] Couldn't add a photo as General");
+        log.warn({ err, file: row.path, mode: row.mode }, "[set-aside] Couldn't add a photo to a mode");
       }
       tried.push({ row, status });
       if (status === "recovered") {
@@ -424,12 +426,13 @@ async function runAddAsGeneral(ctx: JobContext<{ added: number }>): Promise<{ ad
   return { added };
 }
 
-/** "Add as General photos": set-aside photos by id (Review's too), or a whole left-out group. One
- *  background job, resumed after a restart; undone, as one batch, by undoImportAnyway. */
+/** "Add as General photos" (or Vehicle photos): set-aside photos by id (Review's too), or a whole
+ *  left-out group. One background job, resumed after a restart; undone, as one batch, by undoImportAnyway. */
 export async function addAsGeneral(
   userId: string,
   ids: string[] | null,
   kind: "notWildlife" | "maybeWildlife" | null,
+  mode: AddMode = "general",
 ): Promise<{ queued: number; batchId: string | null }> {
   const result = await withTransaction(async (client) => {
     await client.query(
@@ -437,8 +440,8 @@ export async function addAsGeneral(
       [userId],
     );
     const batch = await client.query<{ id: string }>(
-      `INSERT INTO set_aside_import_batches (user_id, mode) VALUES ($1, 'general') RETURNING id`,
-      [userId],
+      `INSERT INTO set_aside_import_batches (user_id, mode) VALUES ($1, $2) RETURNING id`,
+      [userId, mode],
     );
     const batchId = batch.rows[0].id;
     const res = await client.query(
@@ -450,7 +453,7 @@ export async function addAsGeneral(
        kept AS (
          INSERT INTO set_aside_import_batch_files (batch_id, set_aside_id, snapshot)
          SELECT $4, id, to_jsonb(picked) FROM picked)
-       -- A Review photo the person called General is no longer retried as wildlife; Undo restores its status.
+       -- A Review photo the person filed in a mode is no longer retried as wildlife; Undo restores its status.
        UPDATE set_aside_files f SET import_batch_id = $4,
               status = CASE WHEN f.status IN ('ambiguous', 'unrecognized') THEN 'not_wildlife' ELSE f.status END
          FROM picked WHERE f.id = picked.id`,
@@ -466,7 +469,7 @@ export async function addAsGeneral(
     if (queued === 0) await client.query(`DELETE FROM set_aside_import_batches WHERE id = $1`, [batchId]);
     return { queued, batchId: queued > 0 ? batchId : null };
   });
-  if (result.queued) generalJob.start(runAddAsGeneral);
+  if (result.queued) generalJob.start(runAddToMode);
   return result;
 }
 
@@ -475,12 +478,12 @@ async function tick(): Promise<void> {
   if (undoing > 0 || retryJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
   if (!generalJob.status.running) {
     const pending = await pool.query<Row>(
-      `SELECT DISTINCT ON (root, volume_id) ${ROW_COLUMNS} FROM set_aside_files f WHERE ${PENDING_GENERAL}`,
+      `SELECT DISTINCT ON (root, volume_id) ${ROW_COLUMNS} FROM set_aside_files f WHERE ${PENDING_MODE}`,
     );
     for (const row of pending.rows)
       if ((await locate(row)) !== null) {
         if (undoing > 0) return;
-        generalJob.start(runAddAsGeneral);
+        generalJob.start(runAddToMode);
         break;
       }
   }
@@ -1243,8 +1246,8 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // "Add as General photos" on photos left out as not wildlife: some by id, or a whole group. Undo
-  // is the import-anyway undo with the batch id.
+  // "Add as General photos" (or Vehicle photos) on photos left out as not wildlife: some by id, or a
+  // whole group. Undo is the import-anyway undo with the batch id.
   app.post(
     "/library/set-aside/add-as-general",
     {
@@ -1254,23 +1257,26 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
           {
             ids: Type.Optional(Type.Array(Uuid(), { minItems: 1, maxItems: 500 })),
             kind: Type.Optional(Type.Union([Type.Literal("notWildlife"), Type.Literal("maybeWildlife")])),
+            mode: Type.Optional(
+              Type.Union([Type.Literal("general"), Type.Literal("vehicles")], { description: "Default general" }),
+            ),
           },
           { additionalProperties: false },
         ),
         response: replies(
           Type.Object({
-            queued: Type.Integer({ description: "Photos being added as General" }),
+            queued: Type.Integer({ description: "Photos being added to the mode" }),
             batchId: Nullable(Uuid({ description: "Undoes this: POST .../import-anyway/:batchId/undo" })),
           }),
         ),
       },
     },
     async (request, reply) => {
-      const { ids, kind } = request.body;
+      const { ids, kind, mode = "general" } = request.body;
       if (!ids && !kind) return reply.code(400).send({ error: "Pick photos or a group" });
-      if (!(await userModes(request.user!.id)).includes("general"))
-        return reply.code(400).send({ error: "Turn on General first" });
-      return addAsGeneral(request.user!.id, ids ?? null, kind ?? null);
+      if (!(await userModes(request.user!.id)).includes(mode))
+        return reply.code(400).send({ error: mode === "general" ? "Turn on General first" : "Turn on Vehicles first" });
+      return addAsGeneral(request.user!.id, ids ?? null, kind ?? null, mode);
     },
   );
 
@@ -1293,7 +1299,7 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
     async (request) => {
       const userId = request.user!.id;
       const left = await pool.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM set_aside_files f WHERE f.user_id = $1 AND ${PENDING_GENERAL}`,
+        `SELECT count(*)::int AS n FROM set_aside_files f WHERE f.user_id = $1 AND ${PENDING_MODE}`,
         [userId],
       );
       const mine = left.rows[0].n > 0;

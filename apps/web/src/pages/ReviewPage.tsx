@@ -31,6 +31,8 @@ import {
   previewUrl,
   sameGroup,
   useAddAsGeneral,
+  ADD_MODES,
+  type AddMode,
   useIgnoreFolders,
   type SetAsideFile,
   type SetAsideOption,
@@ -429,14 +431,15 @@ export default function ReviewPage() {
   const { add: addAsGeneral } = useAddAsGeneral(
     useCallback(() => void flushPending().then(loadFiles), [flushPending, loadFiles]),
   );
-  // shortcut: a group adds only its loaded photos; send `like` once the server takes it for General.
-  const addGeneral = useCallback(
-    (some: SetAsideFile[]) => {
+  // shortcut: a group adds only its loaded photos; send `like` once the server takes it for a mode.
+  const addToMode = useCallback(
+    (some: SetAsideFile[], mode: AddMode) => {
       markFiles(some)(true);
-      void addAsGeneral({ ids: some.map((f) => f.id) });
+      void addAsGeneral({ ids: some.map((f) => f.id) }, mode);
     },
     [markFiles, addAsGeneral],
   );
+  const addModes = ADD_MODES.filter((m) => modes.includes(m));
 
   // The loaded sightings are done but more wait on the server: send what's pending, then fetch them.
   const more = !!queue && queue.encounterCount > queue.encounters.length;
@@ -738,7 +741,7 @@ export default function ReviewPage() {
             onNotSure={notSure}
             onIgnore={() => ignoreFiles(actOn, like)}
             onIgnoreFolder={() => void ignoreFolders([folderOf(currentFile.path)])}
-            onAddGeneral={modes.includes("general") ? () => addGeneral(actOn) : undefined}
+            onAddToMode={addModes.length > 0 ? { modes: addModes, add: (mode) => addToMode(actOn, mode) } : undefined}
             position={waitingFiles.indexOf(currentFile) + 1}
             total={filesLeft}
           />

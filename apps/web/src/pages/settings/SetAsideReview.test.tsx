@@ -183,4 +183,34 @@ describe("Photos without wildlife", () => {
     );
     modes = ["wildlife"];
   });
+
+  it("offers Vehicles beside General for each mode that's on, and sends its mode", async () => {
+    const leftOut = { notWildlife: 1, maybeWildlife: 0 };
+    const kart = { ...file("7", "/Archive A/Trackday/IMG_7.jpg"), status: "not_wildlife" as const };
+    get.mockImplementation(async (url: string) =>
+      url.startsWith("/library/set-aside/add-as-general/status")
+        ? { running: false, added: 1 }
+        : { total: 1, files: [kart], leftOut },
+    );
+    post.mockResolvedValue({ batchId: "v1" });
+    modes = ["wildlife", "general", "vehicles"];
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/settings/library", state: { [OPEN_LEFT_OUT]: "notWildlife" } }]}>
+        <ToastContext.Provider value={toast}>
+          <SetAsideRow reloadKey={1} />
+        </ToastContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("button", { name: "Add 1 as a General photo" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Add 1 as a Vehicle photo" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/library/set-aside/add-as-general", { kind: "notWildlife", mode: "vehicles" }),
+    );
+    await waitFor(() => expect(toast.show).toHaveBeenCalledWith("1 photo added as Vehicle photos", expect.anything()));
+    fireEvent.click(await screen.findByRole("button", { name: "Add as Vehicle photos" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/library/set-aside/add-as-general", { ids: ["7"], mode: "vehicles" }),
+    );
+    modes = ["wildlife"];
+  });
 });
