@@ -54757,7 +54757,11 @@
                   },
                   "number": { "anyOf": [{ "type": "string", "pattern": "^[0-9A-Za-z-]{1,8}$" }, { "type": "null" }] },
                   "position": { "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }] },
-                  "seasonId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] }
+                  "seasonId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                  "samePlayer": {
+                    "type": "boolean",
+                    "description": "Use the player of this name even when they're only on other teams"
+                  }
                 },
                 "additionalProperties": false
               }

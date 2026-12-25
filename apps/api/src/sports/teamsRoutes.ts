@@ -351,6 +351,9 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
             number: Type.Optional(Nullable(Type.String({ pattern: "^[0-9A-Za-z-]{1,8}$" }))),
             position: Type.Optional(Nullable(Type.String({ maxLength: 500 }))),
             seasonId: Type.Optional(Nullable(Uuid())),
+            samePlayer: Type.Optional(
+              Type.Boolean({ description: "Use the player of this name even when they're only on other teams" }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -359,19 +362,31 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const { seasonId, number, position } = request.body;
+      const { seasonId, number, position, samePlayer } = request.body;
       const n = cleanName(request.body.name);
       if ("error" in n) return reply.code(400).send(n);
-      const line = await withTransaction(async (db) =>
-        (await ownsTeam(db, userId, request.params.id, seasonId))
-          ? putRosterLine(db, userId, request.params.id, {
-              name: n.name,
-              number,
-              position: position?.trim() || null,
-              seasonId,
-            })
-          : null,
-      );
+      const line = await withTransaction(async (db) => {
+        if (!(await ownsTeam(db, userId, request.params.id, seasonId))) return null;
+        // Same rule as an import: a name only another team's player has may be someone else.
+        const clash = samePlayer
+          ? undefined
+          : (
+              await rosterClashes(db, userId, request.params.id, seasonId ?? null, [
+                { line: 1, name: n.name, number: number ?? "", team: "", season: "" },
+              ])
+            ).find((c) => c.code === "name_taken");
+        if (clash) return { clash };
+        return putRosterLine(db, userId, request.params.id, {
+          name: n.name,
+          number,
+          position: position?.trim() || null,
+          seasonId,
+        });
+      });
+      if (line && "clash" in line) {
+        const clash = { ...taken, suggestion: line.clash.suggestion ?? null };
+        return reply.code(409).send(clash);
+      }
       return line ?? reply.code(404).send({ error: "Team not found" });
     },
   );

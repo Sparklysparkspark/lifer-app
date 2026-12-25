@@ -7028,7 +7028,10 @@
       "added": "Added {name}",
       "saved": "Saved {name}",
       "removed": "Took {name} off the roster",
-      "failed": "Couldn't change the roster"
+      "failed": "Couldn't change the roster",
+      "nameTaken": "A player on another team is called {name}.",
+      "samePlayer": "Same person",
+      "otherPlayer": "Different person"
     },
     "import": {
       "button": "Import roster",

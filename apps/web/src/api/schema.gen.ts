@@ -54997,6 +54997,8 @@ export interface paths {
             number?: string | null;
             position?: string | null;
             seasonId?: string | null;
+            /** @description Use the player of this name even when they're only on other teams */
+            samePlayer?: boolean;
           };
         };
       };

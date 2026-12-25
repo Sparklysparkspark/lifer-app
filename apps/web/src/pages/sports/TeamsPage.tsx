@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SPORTS } from "@lifer/shared";
-import { api, apiPath, type ApiBody, type ApiResponse } from "../../api/client";
+import { ApiError, api, apiPath, type ApiBody, type ApiResponse } from "../../api/client";
 import Button from "../../components/Button";
 import EmptyState from "../../components/EmptyState";
 import FormMessage from "../../components/FormMessage";
@@ -294,18 +294,27 @@ function TeamDetail({ team, reload }: { team: Team | null; reload: () => Promise
       />
     );
 
-  const put = (l: { name: string; number: string | null; position: string | null }) =>
-    api.post(apiPath("/sports/teams/{id}/roster", { id: team.id }), { ...l, seasonId: seasonId || null });
+  // Undo and edits put back a player already placed, so they never ask which player is meant.
+  const put = (l: { name: string; number: string | null; position: string | null }, samePlayer = true) =>
+    api.post(apiPath("/sports/teams/{id}/roster", { id: team.id }), { ...l, seasonId: seasonId || null, samePlayer });
   const takeOff = (lineId: string) => api.delete(apiPath("/sports/roster/{id}", { id: lineId }));
 
-  const addLine = (l: { name: string; number: string | null; position: string | null }) => {
+  const addLine = async (l: NewPlace, samePlayer: boolean): Promise<AddResult> => {
     const before = lines.find((x) => x.name.toLowerCase() === l.name.toLowerCase());
-    let made: RosterLine | null = null;
+    let made: RosterLine;
+    try {
+      made = await put(l, samePlayer);
+    } catch (err) {
+      // Only another team's player has this name: the row asks whether it's them.
+      if (err instanceof ApiError && err.code === "name_taken") return { suggestion: err.suggestion ?? null };
+      toast.error(errorMessage(err, t("sportsTeams.roster.failed")));
+      return false;
+    }
     return run(
-      async () => void (made = await put(l)),
+      async () => {},
       async () => {
         if (before) await put(before);
-        else if (made) await takeOff(made.id);
+        else await takeOff(made.id);
       },
       t("sportsTeams.roster.added", { name: l.name }),
       t("sportsTeams.roster.failed"),
@@ -573,74 +582,106 @@ function TeamDetail({ team, reload }: { team: Team | null; reload: () => Promise
   );
 }
 
+type NewPlace = { name: string; number: string | null; position: string | null };
+/** Added, failed, or a name only another team's player has, with a distinct one to offer. */
+type AddResult = boolean | { suggestion: string | null };
+
 /** One line to add a player: number, name and position; Enter adds. */
-function AddPlayerRow({
-  onAdd,
-}: {
-  onAdd: (l: { name: string; number: string | null; position: string | null }) => Promise<boolean>;
-}) {
+function AddPlayerRow({ onAdd }: { onAdd: (l: NewPlace, samePlayer: boolean) => Promise<AddResult> }) {
   const { t } = useTranslation();
   const [number, setNumber] = useState("");
   const [name, setName] = useState("");
   const [position, setPosition] = useState("");
   const [saving, setSaving] = useState(false);
+  const [clash, setClash] = useState<{ name: string; suggestion: string | null } | null>(null);
   const numberOk = !number.trim() || /^[0-9A-Za-z-]{1,8}$/.test(number.trim());
   const valid = name.trim() !== "" && numberOk;
+  const add = (samePlayer: boolean) => {
+    if (!valid) return;
+    setSaving(true);
+    const l = { name: name.trim(), number: number.trim() || null, position: position.trim() || null };
+    void onAdd(l, samePlayer).then((out) => {
+      setSaving(false);
+      setClash(typeof out === "object" ? { name: l.name, ...out } : null);
+      if (out === true) {
+        setNumber("");
+        setName("");
+        setPosition("");
+      }
+    });
+  };
   return (
-    <form
-      aria-label={t("sportsTeams.roster.add")}
-      className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!valid) return;
-        setSaving(true);
-        void onAdd({ name: name.trim(), number: number.trim() || null, position: position.trim() || null }).then(
-          (ok) => {
-            setSaving(false);
-            if (ok) {
-              setNumber("");
-              setName("");
-              setPosition("");
-            }
-          },
-        );
-      }}
-    >
-      <div className="w-24">
-        <TextField
-          size="sm"
-          value={number}
-          maxLength={8}
-          aria-invalid={!numberOk}
-          placeholder={t("sportsTeams.roster.number")}
-          aria-label={t("sportsTeams.roster.number")}
-          onChange={(e) => setNumber(e.target.value)}
-        />
-      </div>
-      <div className="min-w-40 flex-1">
-        <TextField
-          size="sm"
-          value={name}
-          maxLength={200}
-          placeholder={t("sportsTeams.roster.namePlaceholder")}
-          aria-label={t("sportsTeams.name")}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-      <div className="w-36">
-        <TextField
-          size="sm"
-          value={position}
-          maxLength={200}
-          placeholder={t("sportsTeams.roster.position")}
-          aria-label={t("sportsTeams.roster.position")}
-          onChange={(e) => setPosition(e.target.value)}
-        />
-      </div>
-      <Button type="submit" size="sm" disabled={!valid} loading={saving}>
-        {t("sportsTeams.roster.add")}
-      </Button>
-    </form>
+    <div className="space-y-2">
+      <form
+        aria-label={t("sportsTeams.roster.add")}
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add(false);
+        }}
+      >
+        <div className="w-24">
+          <TextField
+            size="sm"
+            value={number}
+            maxLength={8}
+            aria-invalid={!numberOk}
+            placeholder={t("sportsTeams.roster.number")}
+            aria-label={t("sportsTeams.roster.number")}
+            onChange={(e) => setNumber(e.target.value)}
+          />
+        </div>
+        <div className="min-w-40 flex-1">
+          <TextField
+            size="sm"
+            value={name}
+            maxLength={200}
+            placeholder={t("sportsTeams.roster.namePlaceholder")}
+            aria-label={t("sportsTeams.name")}
+            onChange={(e) => {
+              setName(e.target.value);
+              setClash(null);
+            }}
+          />
+        </div>
+        <div className="w-36">
+          <TextField
+            size="sm"
+            value={position}
+            maxLength={200}
+            placeholder={t("sportsTeams.roster.position")}
+            aria-label={t("sportsTeams.roster.position")}
+            onChange={(e) => setPosition(e.target.value)}
+          />
+        </div>
+        <Button type="submit" size="sm" disabled={!valid} loading={saving}>
+          {t("sportsTeams.roster.add")}
+        </Button>
+      </form>
+      {clash && (
+        <div role="status" className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 break-words text-footnote text-muted">
+            {t("sportsTeams.roster.nameTaken", { name: clash.name })}
+          </p>
+          <Button variant="secondary" size="sm" disabled={saving} onClick={() => add(true)}>
+            {t("sportsTeams.roster.samePlayer")}
+          </Button>
+          {clash.suggestion && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={saving}
+              onClick={() => {
+                setName(clash.suggestion!);
+                setClash(null);
+              }}
+            >
+              {t("sportsTeams.roster.otherPlayer")}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

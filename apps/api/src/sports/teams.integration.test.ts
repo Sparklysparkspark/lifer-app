@@ -283,6 +283,22 @@ describe.skipIf(!url)("sports teams, players and rosters", () => {
     expect(clash.statusCode).toBe(409);
     expect(clash.json()).toMatchObject({ code: "name_taken", suggestion: "Alex Smith (Bay Owls)" });
 
+    // Adding by name on another team's roster asks first; samePlayer links the existing player.
+    const asked = await call("POST", `/sports/teams/${owls.id}/roster`, { name: "Alex Smith", number: "7", seasonId });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json()).toMatchObject({ code: "name_taken", suggestion: "Alex Smith (Bay Owls)" });
+    const moved = await call("POST", `/sports/teams/${owls.id}/roster`, {
+      name: "Alex Smith",
+      number: "7",
+      seasonId,
+      samePlayer: true,
+    });
+    expect(moved.json().playerId).toBe(alex.playerId);
+    // Once on this team, the name adds without asking.
+    const again = await call("POST", `/sports/teams/${owls.id}/roster`, { name: "Alex Smith", number: "8", seasonId });
+    expect(again.json().playerId).toBe(alex.playerId);
+    await call("DELETE", `/sports/roster/${moved.json().id}`);
+
     const preview = () =>
       call("POST", `/sports/teams/${owls.id}/roster/preview`, {
         format: "lines",
