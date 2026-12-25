@@ -6541,5 +6541,45 @@
       "undated": "No date",
       "from": "From {month}"
     }
+  },
+  "sportsEvents": {
+    "loadFailed": "Couldn't load events",
+    "empty": {
+      "title": "No events yet",
+      "description": "Import photos from a game or match and Lifer files them into an event."
+    },
+    "noSeason": "No season",
+    "shown": "Showing {shown} of {total} events",
+    "showMore": "Show more events",
+    "photoCount": "{count, plural, one {# photo} other {# photos}}",
+    "deleted": "Deleted {name}",
+    "deleteFailed": "Couldn't delete that event",
+    "merged": "Merged {name} into this event",
+    "mergeFailed": "Couldn't merge those events",
+    "split": "{count, plural, one {Moved # photo into a new event} other {Moved # photos into a new event}}",
+    "splitFailed": "Couldn't split this event",
+    "splitAction": "Split into new event",
+    "saved": "Saved event details",
+    "saveFailed": "Couldn't save the event",
+    "undoFailed": "Couldn't undo that",
+    "filterBy": "Filter photos by team or player",
+    "noneWithTag": "No photos with that team or player",
+    "noPhotos": "This event has no photos",
+    "edit": {
+      "title": "Event details",
+      "button": "Edit",
+      "name": "Name",
+      "date": "Date",
+      "venue": "Venue",
+      "score": "Score",
+      "season": "Season"
+    },
+    "merge": {
+      "menu": "Merge with another event",
+      "title": "Merge with another event",
+      "description": "Pick an event from the same sport within a day of {name}. Its photos move here.",
+      "none": "No other events nearby",
+      "failed": "Couldn't look for events"
+    }
   }
 }

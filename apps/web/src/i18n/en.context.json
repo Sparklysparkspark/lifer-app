@@ -2534,5 +2534,45 @@
       "undated": "Timeline strip button that shows photos with no capture date.",
       "from": "Removable chip under the Gallery heading after jumping on the timeline. {month} is like March 2004."
     }
+  },
+  "sportsEvents": {
+    "loadFailed": "Heading of the Events and Event pages when loading fails.",
+    "empty": {
+      "title": "Heading of the Events page when no events exist.",
+      "description": "One line under the empty Events heading."
+    },
+    "noSeason": "Heading of the events not in any season, and the empty choice in the season picker.",
+    "shown": "Under the Events list: how many of the events are loaded so far.",
+    "showMore": "Button under the Events list that loads the next events.",
+    "photoCount": "Footer of an event card and merge row: number of photos.",
+    "deleted": "Toast after an event is deleted, with Undo. {name} is the event's name.",
+    "deleteFailed": "Error toast when deleting an event fails.",
+    "merged": "Toast after another event was merged into this one, with Undo. {name} is the merged event's name.",
+    "mergeFailed": "Error toast when merging events fails.",
+    "split": "Toast after selected photos moved into a new event, with Undo. {count} is how many.",
+    "splitFailed": "Error toast when splitting an event fails.",
+    "splitAction": "Selection bar button on an event: move the selected photos into a new event.",
+    "saved": "Toast after the event details are saved, with Undo.",
+    "saveFailed": "Error toast when saving event details fails.",
+    "undoFailed": "Error toast when an Undo on an event page fails.",
+    "filterBy": "Accessible name of the row of team and player buttons that filter an event's photos.",
+    "noneWithTag": "Empty state when the chosen team or player has no photos in this event.",
+    "noPhotos": "Empty state when an event holds no photos.",
+    "edit": {
+      "title": "Title of the side panel for editing an event.",
+      "button": "Button on an event page that opens the details panel.",
+      "name": "Field label: the event's name.",
+      "date": "Field label: the event's day.",
+      "venue": "Field label: where the event was played.",
+      "score": "Field label: the final score, free text.",
+      "season": "Field label: which season the event belongs to."
+    },
+    "merge": {
+      "menu": "Menu item on an event page: merge another event into this one.",
+      "title": "Title of the merge dialog.",
+      "description": "One line under the merge dialog title. {name} is this event's name.",
+      "none": "Merge dialog when no other event is within a day.",
+      "failed": "Merge dialog when looking up nearby events fails."
+    }
   }
 }
