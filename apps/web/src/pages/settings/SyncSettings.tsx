@@ -192,6 +192,7 @@ export default function SyncSettings({ onServer }: { onServer: boolean }) {
         description={describeWaiting(status.waiting.albums + status.waiting.trips)}
       >
         <p className="text-footnote text-muted">{describeLibraryPush(status)}</p>
+        {!!status.heldForSports && <p className="text-footnote text-muted">{t("settings.sync.heldForSports")}</p>}
       </SettingRow>
       {status.serverChanged && (
         <SettingRow

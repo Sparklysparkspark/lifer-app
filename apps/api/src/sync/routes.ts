@@ -43,12 +43,25 @@ import {
   PushReplySchema,
 } from "./pushServer.js";
 import { coverClipsLater } from "../collection/coverClip.js";
-import { heldForModes, pushJob, startPush, waitingCounts } from "./push.js";
+import { heldForModes, heldForSports, pushJob, startPush, waitingCounts } from "./push.js";
 import {
   AlbumPageSchema,
   applyPushedLibrary,
   DeletedRowSchema,
+  EventTeamPageSchema,
+  EventTeamRefSchema,
   FIRST_LIBRARY_CURSOR,
+  PlayerPageSchema,
+  PushedEventTeamSchema,
+  PushedPlayerSchema,
+  PushedRosterSchema,
+  PushedSeasonSchema,
+  PushedSportsEventSchema,
+  PushedTeamSchema,
+  RosterPageSchema,
+  SeasonPageSchema,
+  SportsEventPageSchema,
+  TeamPageSchema,
   KeptPageSchema,
   HiddenTermPageSchema,
   SmartTagTermId,
@@ -81,6 +94,9 @@ const SyncStatus = Open({
     albums: Type.Integer({ description: "Albums with their photos, and deletions" }),
     trips: Type.Integer({ description: "Trips and deletions" }),
   }),
+  heldForSports: Type.Integer({
+    description: "Sports changes (events, teams, players, rosters) waiting for the server to be updated to take them",
+  }),
   heldForModes: Type.Integer({
     description: "Photos outside Wildlife the last push held back: the server must be updated to take them",
   }),
@@ -104,6 +120,12 @@ const PushBody = Type.Object(
     albums: Type.Optional(Type.Array(PushedAlbumSchema, { maxItems: 500 })),
     trips: Type.Optional(Type.Array(PushedTripSchema, { maxItems: 500 })),
     savedSpots: Type.Optional(Type.Array(PushedSpotSchema, { maxItems: 500 })),
+    seasons: Type.Optional(Type.Array(PushedSeasonSchema, { maxItems: 500 })),
+    teams: Type.Optional(Type.Array(PushedTeamSchema, { maxItems: 500 })),
+    players: Type.Optional(Type.Array(PushedPlayerSchema, { maxItems: 500 })),
+    sportsEvents: Type.Optional(Type.Array(PushedSportsEventSchema, { maxItems: 500 })),
+    roster: Type.Optional(Type.Array(PushedRosterSchema, { maxItems: 500 })),
+    eventTeams: Type.Optional(Type.Array(PushedEventTeamSchema, { maxItems: 5000 })),
     albumCaptures: Type.Optional(Type.Array(PushedMemberSchema, { maxItems: 5000 })),
     albumExclusions: Type.Optional(Type.Array(PushedMemberSchema, { maxItems: 5000 })),
     /** Photos whose old species the user kept after a split, by the server's capture id. */
@@ -131,6 +153,12 @@ const PushBody = Type.Object(
           albums: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
           trips: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
           savedSpots: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
+          seasons: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
+          teams: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
+          players: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
+          sportsEvents: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
+          roster: Type.Optional(Type.Array(DeletedRowSchema, { maxItems: 1000 })),
+          eventTeams: Type.Optional(Type.Array(EventTeamRefSchema, { maxItems: 5000 })),
           albumCaptures: Type.Optional(Type.Array(PushedMemberSchema, { maxItems: 5000 })),
           albumExclusions: Type.Optional(Type.Array(PushedMemberSchema, { maxItems: 5000 })),
           speciesSplitKept: Type.Optional(Type.Array(Uuid(), { maxItems: 5000 })),
@@ -208,6 +236,12 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       | typeof SpotPageSchema
       | typeof KeptPageSchema
       | typeof HiddenTermPageSchema
+      | typeof SeasonPageSchema
+      | typeof TeamPageSchema
+      | typeof PlayerPageSchema
+      | typeof SportsEventPageSchema
+      | typeof RosterPageSchema
+      | typeof EventTeamPageSchema
     ),
   ][] = [
     ["/sync/albums", "albums", AlbumPageSchema],
@@ -217,16 +251,20 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     ["/sync/album-exclusions", "albumExclusions", MemberPageSchema],
     ["/sync/species-split-kept", "speciesSplitKept", KeptPageSchema],
     ["/sync/smart-tag-hidden", "smartTagHidden", HiddenTermPageSchema],
+    ["/sync/seasons", "seasons", SeasonPageSchema],
+    ["/sync/teams", "teams", TeamPageSchema],
+    ["/sync/players", "players", PlayerPageSchema],
+    ["/sync/sports-events", "sportsEvents", SportsEventPageSchema],
+    ["/sync/roster", "roster", RosterPageSchema],
+    ["/sync/event-teams", "eventTeams", EventTeamPageSchema],
   ];
+  const PHONE_LIBRARY: EntityName[] = ["albums", "trips", "savedSpots", "albumCaptures", "albumExclusions"];
   for (const [url, name, page] of libraryFeeds) {
     app.get(
       url,
       {
-        // Phones don't keep split choices or smart tag settings, so those feeds are for linked desktops only.
-        preValidation:
-          name === "speciesSplitKept" || name === "smartTagHidden"
-            ? requireScope("sync")
-            : requireScope("sync", ["companion"]),
+        // Phones keep albums, trips and spots only; the rest is for linked desktops.
+        preValidation: PHONE_LIBRARY.includes(name) ? requireScope("sync", ["companion"]) : requireScope("sync"),
         schema: {
           querystring: Type.Object(
             {
@@ -343,6 +381,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       serverChanged: (await pendingServer(pool)) !== null,
       signInNeeded: signInNeeded(link),
       heldForModes,
+      heldForSports,
       derivative: ((await getInstallSetting<string>(pool, DERIVATIVE_KEY)) as MirrorDerivative | null) ?? "thumb",
       packs: packSyncJob.status,
       mirror: mirrorJob.status,

@@ -15,8 +15,9 @@ import { appBuild } from "./appBuild.js";
 
 /** 2: albums, trips and their membership sync beside captures and species marks.
  *  3: captures carry their mode (domain), and a photo outside Wildlife has no species.
- *  4: the account's modes sync (GET and PUT /sync/modes), and an upload in a mode that's off is kept hidden. */
-export const SYNC_PROTOCOL = 4;
+ *  4: the account's modes sync (GET and PUT /sync/modes), and an upload in a mode that's off is kept hidden.
+ *  5: Sports rows (seasons, teams, players, events, rosters, event teams) sync, and captures carry tagSources. */
+export const SYNC_PROTOCOL = 5;
 
 let cachedInstanceId: string | null = null;
 

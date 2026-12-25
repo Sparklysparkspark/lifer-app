@@ -3928,6 +3928,7 @@
       "conflicts": "{count, plural, one {# also changed on the server since this computer last synced, so the server's version was kept.} other {# also changed on the server since this computer last synced, so the server's versions were kept.}}",
       "libraryNeverSent": "Nothing sent yet.",
       "libraryLastSent": "Last sent {date}: {count, plural, one {# album, trip or album photo} other {# albums, trips and album photos}}.",
+      "heldForSports": "Sports changes wait here until the server is updated.",
       "notCopied": "Not copied yet.",
       "lastCopied": "Last copied {date}: {photos, plural, one {# photo} other {# photos}}, {marks, plural, one {# species mark} other {# species marks}}, {library, plural, one {# album or trip change} other {# album and trip changes}}.",
       "reason": {

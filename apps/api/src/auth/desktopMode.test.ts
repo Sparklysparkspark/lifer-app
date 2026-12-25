@@ -314,7 +314,7 @@ describe("GET /health", () => {
       ok: true,
       launchId: "launch-id-1",
       instanceId: "inst-1",
-      syncProtocol: 4,
+      syncProtocol: 5,
       version: "dev",
       app: "lifer",
     });

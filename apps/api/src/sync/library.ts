@@ -92,6 +92,41 @@ export const SPOT_FIELDS: Field[] = [
   field("origin", "origin", "text", { write: "COALESCE({}::text, 'map')" }),
 ];
 
+// Sports (migration 271, protocol 5). Each refers to rows sent before it: seasons, teams and
+// players, then events (on their trip), then roster places.
+const DAY = { read: "::text" };
+const ISO = { read: isoStamp("{}") };
+export const SEASON_FIELDS: Field[] = [
+  field("sport", "sport", "text"),
+  field("name", "name", "text"),
+  field("starts_on", "startsOn", "date", DAY),
+  field("ends_on", "endsOn", "date", DAY),
+];
+export const TEAM_FIELDS: Field[] = [
+  field("sport", "sport", "text"),
+  field("name", "name", "text"),
+  field("short_name", "shortName", "text"),
+];
+export const PLAYER_FIELDS: Field[] = [field("name", "name", "text")];
+export const SPORTS_EVENT_FIELDS: Field[] = [
+  field("sport", "sport", "text"),
+  // A season gone here leaves the event without one, as deleting it would.
+  field("season_id", "seasonId", "uuid", { write: "(SELECT id FROM seasons WHERE id = {}::uuid AND user_id = $1)" }),
+  field("starts_at", "startsAt", "timestamptz", ISO),
+  field("ends_at", "endsAt", "timestamptz", ISO),
+  field("venue", "venue", "text"),
+  field("lat", "lat", "numeric", NUM),
+  field("lon", "lon", "numeric", NUM),
+  field("score", "score", "text"),
+];
+export const ROSTER_FIELDS: Field[] = [
+  field("team_id", "teamId", "uuid"),
+  field("player_id", "playerId", "uuid"),
+  field("season_id", "seasonId", "uuid"),
+  field("number", "number", "text"),
+  field("position", "position", "text"),
+];
+
 const albumProps = {
   id: Uuid(),
   name: Type.String({ minLength: 1 }),
@@ -147,6 +182,56 @@ const spotProps = {
   origin: Type.Optional(Type.Union(["map", "photo", "inaturalist"].map((v) => Type.Literal(v)))),
 };
 export const SpotChangeSchema = Type.Object({ ...spotProps, updatedAt: Stamp });
+const Name = Type.String({ minLength: 1, maxLength: 500 });
+const seasonProps = {
+  id: Uuid(),
+  sport: Name,
+  name: Name,
+  startsOn: Nullable(Type.String({ format: "date" })),
+  endsOn: Nullable(Type.String({ format: "date" })),
+};
+const teamProps = { id: Uuid(), sport: Name, name: Name, shortName: Nullable(Name) };
+const playerProps = { id: Uuid(), name: Name };
+/** `id` is the event's trip. */
+const sportsEventProps = {
+  id: Uuid(),
+  sport: Name,
+  seasonId: Nullable(Uuid()),
+  startsAt: Nullable(Stamp),
+  endsAt: Nullable(Stamp),
+  venue: Nullable(Name),
+  lat: Nullable(Type.Number({ minimum: -90, maximum: 90 })),
+  lon: Nullable(Type.Number({ minimum: -180, maximum: 180 })),
+  score: Nullable(Name),
+};
+const rosterProps = {
+  id: Uuid(),
+  teamId: Uuid(),
+  playerId: Uuid(),
+  seasonId: Nullable(Uuid()),
+  number: Nullable(Name),
+  position: Nullable(Name),
+};
+export const SeasonChangeSchema = Type.Object({ ...seasonProps, updatedAt: Stamp });
+export const TeamChangeSchema = Type.Object({ ...teamProps, updatedAt: Stamp });
+export const PlayerChangeSchema = Type.Object({ ...playerProps, updatedAt: Stamp });
+export const SportsEventChangeSchema = Type.Object({ ...sportsEventProps, updatedAt: Stamp });
+export const RosterChangeSchema = Type.Object({ ...rosterProps, updatedAt: Stamp });
+const Base = { baseUpdatedAt: Nullable(Stamp) };
+export const PushedSeasonSchema = Type.Object({ ...seasonProps, ...Base });
+export const PushedTeamSchema = Type.Object({ ...teamProps, ...Base });
+export const PushedPlayerSchema = Type.Object({ ...playerProps, ...Base });
+export const PushedSportsEventSchema = Type.Object({ ...sportsEventProps, ...Base });
+export const PushedRosterSchema = Type.Object({ ...rosterProps, ...Base });
+/** A team at an event: a link like album membership, with the side it played. */
+export const PushedEventTeamSchema = Type.Object({
+  tripId: Uuid(),
+  teamId: Uuid(),
+  side: Nullable(Type.Union([Type.Literal("home"), Type.Literal("away")])),
+});
+export type PushedEventTeam = Static<typeof PushedEventTeamSchema>;
+export const EventTeamSchema = Type.Object({ ...PushedEventTeamSchema.properties, updatedAt: Stamp });
+export const EventTeamRefSchema = Type.Object({ tripId: Uuid(), teamId: Uuid() });
 export const MemberSchema = Type.Object({ albumId: Uuid(), captureId: Uuid(), updatedAt: Stamp });
 /** A photo whose old species the user kept after a split (species_split_kept). */
 export const KeptSchema = Type.Object({ captureId: Uuid(), updatedAt: Stamp });
@@ -189,12 +274,30 @@ export const MemberPageSchema = pageSchema(MemberSchema);
 export const SpotPageSchema = pageSchema(SpotChangeSchema);
 export const KeptPageSchema = pageSchema(KeptSchema);
 export const HiddenTermPageSchema = pageSchema(HiddenTermSchema);
+export const SeasonPageSchema = pageSchema(SeasonChangeSchema);
+export const TeamPageSchema = pageSchema(TeamChangeSchema);
+export const PlayerPageSchema = pageSchema(PlayerChangeSchema);
+export const SportsEventPageSchema = pageSchema(SportsEventChangeSchema);
+export const RosterPageSchema = pageSchema(RosterChangeSchema);
+export const EventTeamPageSchema = pageSchema(EventTeamSchema);
 
 type Row = Record<string, unknown>;
 
 interface Entity {
   kind:
-    "album" | "trip" | "album_capture" | "album_exclusion" | "saved_spot" | "species_split_kept" | "smart_tag_hidden";
+    | "album"
+    | "trip"
+    | "album_capture"
+    | "album_exclusion"
+    | "saved_spot"
+    | "species_split_kept"
+    | "smart_tag_hidden"
+    | "season"
+    | "team"
+    | "player"
+    | "sports_event"
+    | "roster"
+    | "event_team";
   /** FROM clause with the row as x. */
   from: string;
   user: string;
@@ -204,13 +307,28 @@ interface Entity {
   map: (r: Row) => unknown;
 }
 
+// A read with {} wraps the column; without, it follows it.
 export const fieldColumns = (fields: Field[]) =>
-  fields.map((f) => `x.${f.column}${f.read ?? ""} AS ${f.column}`).join(", ");
+  fields
+    .map(
+      (f) =>
+        `${f.read?.includes("{}") ? f.read.replaceAll("{}", `x.${f.column}`) : `x.${f.column}${f.read ?? ""}`} AS ${f.column}`,
+    )
+    .join(", ");
 export const fieldValues = (fields: Field[], r: Row) =>
   Object.fromEntries(fields.map((f) => [f.prop, r[f.column] ?? null]));
 
 // A phone knows captures by the id /sync/changes gives it (this install's own), so its membership
 // feeds name captures that way; a linked desktop names them by the server's id (remote_id).
+const rowEntity = (kind: Entity["kind"], table: string, fields: Field[], id = "id"): Entity => ({
+  kind,
+  from: `${table} x`,
+  user: "x.user_id",
+  key: `x.${id}::text`,
+  columns: `x.${id} AS id, ${fieldColumns(fields)}`,
+  map: (r) => ({ id: r.id, ...fieldValues(fields, r), updatedAt: r.updated_at }),
+});
+
 const memberEntity = (kind: "album_capture" | "album_exclusion", table: string, own = false): Entity => ({
   kind,
   from: `${table} x JOIN albums a ON a.id = x.album_id JOIN captures_all c ON c.id = x.capture_id`,
@@ -256,6 +374,19 @@ export const ENTITIES = {
     key: "COALESCE(c.remote_id, c.id)::text",
     columns: "COALESCE(c.remote_id, c.id) AS capture_id",
     map: (r) => ({ captureId: r.capture_id, updatedAt: r.updated_at }),
+  },
+  seasons: rowEntity("season", "seasons", SEASON_FIELDS),
+  teams: rowEntity("team", "teams", TEAM_FIELDS),
+  players: rowEntity("player", "players", PLAYER_FIELDS),
+  sportsEvents: rowEntity("sports_event", "sports_events", SPORTS_EVENT_FIELDS, "trip_id"),
+  roster: rowEntity("roster", "roster", ROSTER_FIELDS),
+  eventTeams: {
+    kind: "event_team",
+    from: "event_teams x",
+    user: "x.user_id",
+    key: "x.trip_id || ':' || x.team_id",
+    columns: "x.trip_id, x.team_id, x.side",
+    map: (r) => ({ tripId: r.trip_id, teamId: r.team_id, side: r.side, updatedAt: r.updated_at }),
   },
   smartTagHidden: {
     kind: "smart_tag_hidden",
@@ -325,8 +456,68 @@ export async function listLibraryChanges(
   };
 }
 
-/** The server's albums, trips or saved spots by id, as the feed sends them. */
-export async function rowsById(db: Db, userId: string, name: "albums" | "trips" | "savedSpots", ids: string[]) {
+/** A table synced as rows with a version, like trips. */
+export interface RowTable {
+  table: string;
+  /** The key column; a change's `id` is its value. */
+  id: string;
+  fields: Field[];
+  /** Whether the rows this one names are here; one that isn't waits on the sender, or is skipped. */
+  ready?: (db: Db, userId: string, item: Record<string, unknown>) => Promise<boolean>;
+  /** Another row here that is this one by its natural key: the receiver's copy wins. */
+  twin?: (db: Db, userId: string, item: Record<string, unknown>) => Promise<string | null>;
+  /** Names are unique per user (a season's within its sport): a clash gets " (2)". */
+  uniqueName?: boolean;
+}
+
+const one = async (db: Db, sql: string, params: unknown[]) => (await db.query(sql, params)).rows[0];
+
+export const ROW_TABLES = {
+  albums: { table: "albums", id: "id", fields: ALBUM_FIELDS },
+  trips: { table: "trips", id: "id", fields: TRIP_FIELDS },
+  savedSpots: { table: "saved_spots", id: "id", fields: SPOT_FIELDS, uniqueName: true },
+  seasons: { table: "seasons", id: "id", fields: SEASON_FIELDS, uniqueName: true },
+  teams: { table: "teams", id: "id", fields: TEAM_FIELDS },
+  players: { table: "players", id: "id", fields: PLAYER_FIELDS },
+  sportsEvents: {
+    table: "sports_events",
+    id: "trip_id",
+    fields: SPORTS_EVENT_FIELDS,
+    ready: async (db, userId, e) =>
+      !!(await one(db, `SELECT 1 FROM trips WHERE id = $1 AND user_id = $2 AND kind = 'event'`, [e.id, userId])),
+  },
+  roster: {
+    table: "roster",
+    id: "id",
+    fields: ROSTER_FIELDS,
+    ready: async (db, userId, r) =>
+      (
+        await one(
+          db,
+          `SELECT EXISTS (SELECT 1 FROM teams WHERE id = $2 AND user_id = $1)
+             AND EXISTS (SELECT 1 FROM players WHERE id = $3 AND user_id = $1)
+             AND ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM seasons WHERE id = $4 AND user_id = $1)) AS ok`,
+          [userId, r.teamId, r.playerId, r.seasonId ?? null],
+        )
+      ).ok,
+    // One place per player, team and season.
+    twin: async (db, userId, r) =>
+      (
+        await one(
+          db,
+          `SELECT id FROM roster WHERE user_id = $1 AND team_id = $2 AND player_id = $3
+             AND season_id IS NOT DISTINCT FROM $4::uuid AND id <> $5`,
+          [userId, r.teamId, r.playerId, r.seasonId ?? null, r.id],
+        )
+      )?.id ?? null,
+  },
+} satisfies Record<string, RowTable>;
+export type RowsName = keyof typeof ROW_TABLES;
+/** Sports rows, in the order they go: each refers only to rows before it (and events to trips). */
+export const SPORTS_ROWS = ["seasons", "teams", "players", "sportsEvents", "roster"] as const;
+
+/** The server's rows of one table by id, as the feed sends them. */
+export async function rowsById(db: Db, userId: string, name: RowsName, ids: string[]) {
   const e: Entity = ENTITIES[name];
   if (ids.length === 0) return new Map<string, unknown>();
   const res = await db.query(
@@ -343,8 +534,20 @@ export const RowOutcomeSchema = Type.Union([
   Type.Object({
     id: Uuid(),
     status: Type.Literal("conflict"),
-    /** The receiver's copy, which the sender takes; null when the receiver deleted it. */
-    current: Nullable(Type.Union([AlbumChangeSchema, TripChangeSchema, SpotChangeSchema])),
+    /** The receiver's copy, which the sender takes; null when the receiver deleted it. A roster
+     *  place the receiver already has under another id comes back as that one. */
+    current: Nullable(
+      Type.Union([
+        AlbumChangeSchema,
+        TripChangeSchema,
+        SpotChangeSchema,
+        SeasonChangeSchema,
+        TeamChangeSchema,
+        PlayerChangeSchema,
+        SportsEventChangeSchema,
+        RosterChangeSchema,
+      ]),
+    ),
   }),
 ]);
 export type RowOutcome = Static<typeof RowOutcomeSchema>;
@@ -353,9 +556,15 @@ export const LibraryReplySchema = Type.Object({
   albums: Type.Array(RowOutcomeSchema),
   trips: Type.Array(RowOutcomeSchema),
   savedSpots: Type.Array(RowOutcomeSchema),
+  // Optional: a server before protocol 5 answers without them.
+  seasons: Type.Optional(Type.Array(RowOutcomeSchema)),
+  teams: Type.Optional(Type.Array(RowOutcomeSchema)),
+  players: Type.Optional(Type.Array(RowOutcomeSchema)),
+  sportsEvents: Type.Optional(Type.Array(RowOutcomeSchema)),
+  roster: Type.Optional(Type.Array(RowOutcomeSchema)),
   /** Membership rows written, and ones skipped because the album or capture isn't here yet. */
   members: Type.Object({ applied: Type.Integer(), skipped: Type.Integer() }),
-  deleted: Type.Integer({ description: "Albums, trips, saved spots and membership rows removed" }),
+  deleted: Type.Integer({ description: "Albums, trips, saved spots, Sports rows and membership rows removed" }),
 });
 export type LibraryReply = Static<typeof LibraryReplySchema>;
 
@@ -368,46 +577,64 @@ export const fieldParams = (fields: Field[], item: object) =>
     return f.type === "jsonb" && v !== null ? JSON.stringify(v) : v;
   });
 
-/** A spot whose name another spot here already uses (case-insensitive) gets " (2)", " (3)" and so
- *  on (`from` skips the bare name); the sender picks the new name up from the feed. */
-export async function freeSpotName(db: Db, userId: string, id: string, wanted: string, from = 1): Promise<string> {
+/** A saved spot or season whose name another here already uses (case-insensitive; a season's
+ *  within its sport) gets " (2)", " (3)" and so on (`from` skips the bare name); the sender picks
+ *  the new name up from the feed. */
+export async function freeName(
+  db: Db,
+  table: "saved_spots" | "seasons",
+  userId: string,
+  item: { id: string; name: string; sport?: unknown },
+  from = 1,
+): Promise<string> {
+  const sport = table === "seasons" ? "AND sport = $4" : "";
   for (let n = from; ; n++) {
-    const name = n === 1 ? wanted : `${wanted.slice(0, 490)} (${n})`;
+    const name = n === 1 ? item.name : `${item.name.slice(0, 490)} (${n})`;
     const taken = await db.query(
-      "SELECT 1 FROM saved_spots WHERE user_id = $1 AND lower(name) = lower($2) AND id <> $3::uuid",
-      [userId, name, id],
+      `SELECT 1 FROM ${table} WHERE user_id = $1 AND lower(name) = lower($2) AND id <> $3::uuid ${sport}`,
+      [userId, name, item.id, ...(sport ? [item.sport] : [])],
     );
     if (taken.rowCount === 0) return name;
   }
 }
 
-/** Writes albums or trips the sender pushed: a new one is inserted, an existing one only if it is
- *  unchanged since the sender's base. */
+type PushedRow = { id: string; baseUpdatedAt: string | null } & Record<string, unknown>;
+
+/** Writes rows the sender pushed: a new one is inserted, an existing one only if it is unchanged
+ *  since the sender's base. One naming a row not here yet gets no answer and stays due there. */
 export async function applyPushedRows(
   db: Db,
   userId: string,
-  name: "albums" | "trips" | "savedSpots",
-  items: (PushedAlbum | PushedTrip | PushedSpot)[],
+  name: RowsName,
+  items: PushedRow[],
 ): Promise<RowOutcome[]> {
-  const fields = { albums: ALBUM_FIELDS, trips: TRIP_FIELDS, savedSpots: SPOT_FIELDS }[name];
-  const table = name === "savedSpots" ? "saved_spots" : name;
+  const spec: RowTable = ROW_TABLES[name];
+  const { table, id: key, fields } = spec;
   const outcomes: RowOutcome[] = [];
-  const conflicted: string[] = [];
+  // Each conflict, with the ref of the receiver's copy to send back.
+  const conflicts = new Map<RowOutcome, string>();
   // $1 user, $2 id, $3 base; the fields follow.
   const params = fields.map((f, i) => fieldParam(f, i + 4));
   const sets = fields.map((f, i) => `${f.column} = ${params[i]}`).join(", ");
   for (const pushed of items) {
-    const item =
-      name === "savedSpots"
-        ? { ...pushed, name: await freeSpotName(db, userId, pushed.id, (pushed as PushedSpot).name) }
-        : pushed;
+    if (spec.ready && !(await spec.ready(db, userId, pushed))) continue;
+    const twin = spec.twin ? await spec.twin(db, userId, pushed) : null;
+    if (twin) {
+      const o: RowOutcome = { id: pushed.id, status: "conflict", current: null };
+      outcomes.push(o);
+      conflicts.set(o, twin);
+      continue;
+    }
+    const item = spec.uniqueName
+      ? { ...pushed, name: await freeName(db, table as "saved_spots" | "seasons", userId, pushed as never) }
+      : pushed;
     const values = fieldParams(fields, item);
     const res = await db.query<{ updated_at: string }>(
-      `INSERT INTO ${table} (user_id, id, ${fields.map((f) => f.column).join(", ")})
+      `INSERT INTO ${table} (user_id, ${key}, ${fields.map((f) => f.column).join(", ")})
        SELECT $1::uuid, $2::uuid, ${params.join(", ")}
        -- A base with no row means the receiver deleted it: a conflict, not a new row.
-       WHERE $3::timestamptz IS NULL OR EXISTS (SELECT 1 FROM ${table} WHERE id = $2::uuid)
-       ON CONFLICT (id) DO UPDATE SET ${sets}
+       WHERE $3::timestamptz IS NULL OR EXISTS (SELECT 1 FROM ${table} WHERE ${key} = $2::uuid)
+       ON CONFLICT (${key}) DO UPDATE SET ${sets}
          WHERE ${table}.user_id = $1 AND $3::timestamptz IS NOT NULL AND ${table}.updated_at <= $3::timestamptz
        RETURNING ${isoStamp("updated_at")} AS updated_at`,
       [userId, item.id, item.baseUpdatedAt, ...values],
@@ -415,15 +642,13 @@ export async function applyPushedRows(
     const updatedAt = res.rows[0]?.updated_at;
     if (updatedAt) outcomes.push({ id: item.id, status: "updated", updatedAt });
     else {
-      conflicted.push(item.id);
-      outcomes.push({ id: item.id, status: "conflict", current: null });
+      const o: RowOutcome = { id: item.id, status: "conflict", current: null };
+      outcomes.push(o);
+      conflicts.set(o, item.id);
     }
   }
-  const current = await rowsById(db, userId, name, conflicted);
-  for (const o of outcomes) {
-    if (o.status === "conflict")
-      o.current = (current.get(o.id) as AlbumChange | TripChange | SpotChange | undefined) ?? null;
-  }
+  const current = await rowsById(db, userId, name, [...conflicts.values()]);
+  for (const [o, ref] of conflicts) if (o.status === "conflict") o.current = (current.get(ref) as never) ?? null;
   return outcomes;
 }
 
@@ -442,6 +667,29 @@ export async function applyPushedMembers(
      JOIN captures_all c ON c.id = v.capture_id AND c.user_id = $1
      ON CONFLICT DO NOTHING`,
     [userId, rows.map((r) => r.albumId), rows.map((r) => r.captureId)],
+  );
+  const written = res.rowCount ?? 0;
+  return { applied: written, skipped: rows.length - written };
+}
+
+/** Writes a team's place at an event whose event and team are here; the side as sent. With
+ *  `pushed`, the desktop taking the server's copy, an edit here not pushed yet stays. */
+export async function applyEventTeams(
+  db: Db,
+  userId: string,
+  rows: PushedEventTeam[],
+  pushed = false,
+): Promise<{ applied: number; skipped: number }> {
+  if (rows.length === 0) return { applied: 0, skipped: 0 };
+  const res = await db.query(
+    `INSERT INTO event_teams (trip_id, team_id, user_id, side${pushed ? ", pushed_at" : ""})
+     SELECT DISTINCT ON (e.trip_id, t.id) e.trip_id, t.id, $1, v.side${pushed ? ", now()" : ""}
+     FROM unnest($2::uuid[], $3::uuid[], $4::text[]) AS v(trip_id, team_id, side)
+     JOIN sports_events e ON e.trip_id = v.trip_id AND e.user_id = $1
+     JOIN teams t ON t.id = v.team_id AND t.user_id = $1
+     ON CONFLICT (trip_id, team_id) DO UPDATE SET side = EXCLUDED.side
+       ${pushed ? ", pushed_at = now() WHERE event_teams.pushed_at IS NOT NULL AND event_teams.updated_at <= event_teams.pushed_at" : ""}`,
+    [userId, rows.map((r) => r.tripId), rows.map((r) => r.teamId), rows.map((r) => r.side)],
   );
   const written = res.rowCount ?? 0;
   return { applied: written, skipped: rows.length - written };
@@ -469,19 +717,22 @@ export async function applyPushedHidden(db: Db, userId: string, termIds: string[
   return res.rowCount ?? 0;
 }
 
-/** Deletes what the sender deleted: an album or trip only if unchanged since its base. */
+type DeletedRow = { id: string; baseUpdatedAt: string | null };
+
+/** What a push may delete: versioned rows by id and base, links by their pair. */
+export type PushedLibraryDeletions = Partial<Record<RowsName, DeletedRow[]>> & {
+  albumCaptures?: PushedMember[];
+  albumExclusions?: PushedMember[];
+  speciesSplitKept?: string[];
+  smartTagHidden?: string[];
+  eventTeams?: { tripId: string; teamId: string }[];
+};
+
+/** Deletes what the sender deleted: a versioned row only if unchanged since its base. */
 export async function applyPushedLibraryDeletions(
   db: Db,
   userId: string,
-  deleted: {
-    albums?: { id: string; baseUpdatedAt: string | null }[];
-    trips?: { id: string; baseUpdatedAt: string | null }[];
-    savedSpots?: { id: string; baseUpdatedAt: string | null }[];
-    albumCaptures?: PushedMember[];
-    albumExclusions?: PushedMember[];
-    speciesSplitKept?: string[];
-    smartTagHidden?: string[];
-  },
+  deleted: PushedLibraryDeletions,
 ): Promise<number> {
   let n = 0;
   if (deleted.smartTagHidden?.length) {
@@ -499,16 +750,21 @@ export async function applyPushedLibraryDeletions(
     );
     n += res.rowCount ?? 0;
   }
-  for (const [key, table] of [
-    ["albums", "albums"],
-    ["trips", "trips"],
-    ["savedSpots", "saved_spots"],
-  ] as const) {
-    const rows = deleted[key] ?? [];
+  if (deleted.eventTeams?.length) {
+    const res = await db.query(
+      `DELETE FROM event_teams m USING unnest($2::uuid[], $3::uuid[]) AS d(trip_id, team_id)
+       WHERE m.user_id = $1 AND m.trip_id = d.trip_id AND m.team_id = d.team_id`,
+      [userId, deleted.eventTeams.map((r) => r.tripId), deleted.eventTeams.map((r) => r.teamId)],
+    );
+    n += res.rowCount ?? 0;
+  }
+  for (const name of Object.keys(ROW_TABLES) as RowsName[]) {
+    const rows = deleted[name] ?? [];
     if (rows.length === 0) continue;
+    const { table, id } = ROW_TABLES[name];
     const res = await db.query(
       `DELETE FROM ${table} t USING unnest($2::uuid[], $3::timestamptz[]) AS d(id, base)
-       WHERE t.user_id = $1 AND t.id = d.id AND (d.base IS NULL OR t.updated_at <= d.base)`,
+       WHERE t.user_id = $1 AND t.${id} = d.id AND (d.base IS NULL OR t.updated_at <= d.base)`,
       [userId, rows.map((r) => r.id), rows.map((r) => r.baseUpdatedAt)],
     );
     n += res.rowCount ?? 0;
@@ -533,23 +789,24 @@ export async function applyPushedLibraryDeletions(
 export async function applyPushedLibrary(
   db: Db,
   userId: string,
-  body: {
-    albums?: PushedAlbum[];
-    trips?: PushedTrip[];
-    savedSpots?: PushedSpot[];
+  body: Partial<Record<RowsName, PushedRow[]>> & {
     albumCaptures?: PushedMember[];
     albumExclusions?: PushedMember[];
     speciesSplitKept?: string[];
     smartTagHidden?: string[];
+    eventTeams?: PushedEventTeam[];
   },
-  deleted: Parameters<typeof applyPushedLibraryDeletions>[2],
+  deleted: PushedLibraryDeletions,
 ): Promise<LibraryReply> {
   const removed = await applyPushedLibraryDeletions(db, userId, deleted);
   const albums = await applyPushedRows(db, userId, "albums", body.albums ?? []);
   const trips = await applyPushedRows(db, userId, "trips", body.trips ?? []);
   const savedSpots = await applyPushedRows(db, userId, "savedSpots", body.savedSpots ?? []);
+  const sports: Partial<Record<RowsName, RowOutcome[]>> = {};
+  for (const name of SPORTS_ROWS) if (body[name]) sports[name] = await applyPushedRows(db, userId, name, body[name]);
   const a = await applyPushedMembers(db, userId, "album_captures", body.albumCaptures ?? []);
   const b = await applyPushedMembers(db, userId, "album_exclusions", body.albumExclusions ?? []);
+  const e = await applyEventTeams(db, userId, body.eventTeams ?? []);
   const kept = body.speciesSplitKept ?? [];
   const k = await applyPushedKept(db, userId, kept);
   // A term already hidden here counts as applied: the set is the same either way.
@@ -559,9 +816,10 @@ export async function applyPushedLibrary(
     albums,
     trips,
     savedSpots,
+    ...sports,
     members: {
-      applied: a.applied + b.applied + k + hidden.length,
-      skipped: a.skipped + b.skipped + kept.length - k,
+      applied: a.applied + b.applied + e.applied + k + hidden.length,
+      skipped: a.skipped + b.skipped + e.skipped + kept.length - k,
     },
     deleted: removed,
   };

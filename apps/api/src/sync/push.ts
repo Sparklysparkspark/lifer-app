@@ -27,6 +27,7 @@ import {
   captureFromRow,
   asSyncApply,
   isoStamp,
+  SPORTS_PROTOCOL,
   upsertUserSpecies,
   USER_SPECIES_COLUMNS,
   userSpeciesFromRow,
@@ -39,11 +40,13 @@ import {
   pushLibraryMembers,
   pushLibraryRows,
   waitingLibrary,
+  waitingSports,
   type LibraryBody,
 } from "./libraryMirror.js";
 import { PushReplySchema, type PushedCapture, type PushedDeletions, type PushOutcome } from "./pushServer.js";
 import { assertStillLinked, linkedServer, serverFetch, serverRefused, type LinkedServer } from "./serverLink.js";
 import { coverClipsLater } from "../collection/coverClip.js";
+import { getInstallSetting, setInstallSetting } from "../lib/installSettings.js";
 
 const BATCH = 100;
 const TOMBSTONE_BATCH = 1000;
@@ -252,6 +255,24 @@ export const pushJob = createJob<PushResult>("sync-push");
 
 /** Photos outside Wildlife the last push held back from a server too old to take modes. */
 export let heldForModes = 0;
+/** Sports changes the last push held back from a server too old to take them. */
+export let heldForSports = 0;
+
+// The protocol of the server the last push went to.
+const PUSHED_PROTOCOL_KEY = "sync_pushed_protocol";
+
+/** Once a server moves up to protocol 5, photos whose tag sources an older one ignored send them again. */
+async function resendTagSources(userId: string, protocol: number): Promise<void> {
+  const before = await getInstallSetting<number>(pool, PUSHED_PROTOCOL_KEY);
+  if (before !== null && before < SPORTS_PROTOCOL && protocol >= SPORTS_PROTOCOL)
+    await pool.query(
+      `UPDATE captures_all c SET pushed_at = c.updated_at - interval '1 microsecond'
+       WHERE c.user_id = $1 AND c.pushed_at IS NOT NULL AND c.updated_at <= c.pushed_at
+         AND EXISTS (SELECT 1 FROM capture_tag_sources ts WHERE ts.capture_id = c.id)`,
+      [userId],
+    );
+  if (before !== protocol) await setInstallSetting(pool, PUSHED_PROTOCOL_KEY, protocol);
+}
 
 /** Records the server's answer for one capture. A conflict takes the server's copy here now:
  *  the mirror's cursor may already be past it. */
@@ -309,8 +330,12 @@ async function run(ctx: JobContext<PushResult>): Promise<PushResult> {
   // Albums and trips before the captures that refer to them, their deletions with the rest.
   ctx.update({ phase: "albums" });
   assertStillLinked(server);
-  totals.deleted += await pushLibraryDeletions(userId, sendLibrary);
-  const rows = await pushLibraryRows(userId, sendLibrary);
+  const protocol = server.syncProtocol ?? 2;
+  const sports = protocol >= SPORTS_PROTOCOL;
+  await resendTagSources(userId, protocol);
+  totals.deleted += await pushLibraryDeletions(userId, sendLibrary, sports);
+  const rows = await pushLibraryRows(userId, sendLibrary, sports);
+  heldForSports = sports ? 0 : await waitingSports(userId);
   totals.library += rows.pushed;
   totals.conflicts += rows.conflicts;
 

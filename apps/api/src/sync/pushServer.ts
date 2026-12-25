@@ -24,6 +24,7 @@ import {
   capturesById,
   deleteUserSpecies,
   upsertUserSpeciesDetailed,
+  writeTagSources,
   type CaptureChange,
   type PushedUserSpecies,
   type UserSpeciesRow,
@@ -190,6 +191,7 @@ export async function applyPushedCaptures(
       conflict(item, serverId);
       continue;
     }
+    await writeTagSources(db, userId, serverId, item);
     outcomes.push({ id: item.id, status: "updated", updatedAt, ...(serverId !== item.id && { serverId }) });
   }
   const current = await capturesById(db, userId, conflicted);

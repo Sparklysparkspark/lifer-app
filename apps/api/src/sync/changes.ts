@@ -70,6 +70,19 @@ export const captureFields = {
   // Whether takenAt is a true instant, and its zone's offset in minutes (migration 227).
   takenAtZoned: Type.Optional(Nullable(Type.Boolean())),
   takenAtOffsetMinutes: Type.Optional(Nullable(Type.Integer({ minimum: -1440, maximum: 1440 }))),
+  /** Who put each tag on the photo (migration 270), as a set that replaces the receiver's. Left out
+   *  by a sender before protocol 5: the receiver keeps its own. */
+  tagSources: Type.Optional(
+    Type.Array(
+      Type.Object({
+        tag: Type.String({ minLength: 1, maxLength: 2000 }),
+        source: Type.String({ minLength: 1, maxLength: 500 }),
+        state: Type.Union([Type.Literal("confirmed"), Type.Literal("suggested"), Type.Literal("rejected")]),
+        region: Nullable(Type.Array(Type.Number(), { minItems: 4, maxItems: 4 })),
+      }),
+      { maxItems: 5000 },
+    ),
+  ),
 };
 
 export const CaptureChangeSchema = Type.Object({
@@ -124,6 +137,8 @@ export const CAPTURE_COLUMNS = `c.deleted_at, c.hidden_at, s.scientific_name, c.
   c.quality_rating, c.tags, c.location_label, c.location_source, c.location_accuracy_m, c.region_id, c.cull_verdict, c.cull_label, c.trip_id,
   c.life_stage, c.sex, c.plumage, c.morph, c.smart_tags_accepted, c.smart_tags_rejected,
   c.taken_at_zoned, c.taken_at_offset_minutes,
+  (SELECT json_agg(json_build_object('tag', ts.tag, 'source', ts.source, 'state', ts.state, 'region', ts.region)
+     ORDER BY ts.source, ts.tag) FROM capture_tag_sources ts WHERE ts.capture_id = c.id) AS tag_sources,
   p.id AS photo_id, p.width, p.height, p.kind AS photo_kind, p.duration_seconds,
   CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id IN (c.id, ${filesCaptureOf("c")}) AND ro.kind = 'raw')
     THEN CASE WHEN EXISTS (SELECT 1 FROM originals ro WHERE ro.capture_id = ${filesCaptureOf("c")} AND ro.kind <> 'raw') THEN 'with' ELSE 'only' END
@@ -168,6 +183,7 @@ export function captureFromRow(r: QueryResultRow): CaptureChange {
     smartTagsRejected: r.smart_tags_rejected ?? [],
     takenAtZoned: r.taken_at_zoned ?? null,
     takenAtOffsetMinutes: r.taken_at_offset_minutes ?? null,
+    tagSources: r.tag_sources ?? [],
     photo: r.photo_id
       ? {
           id: r.photo_id,
@@ -238,6 +254,9 @@ export async function commitHorizon(db: Db): Promise<string> {
 /** A peer below this protocol can't take a photo without a species: its feed skips them. */
 export const DOMAIN_PROTOCOL = 3;
 
+/** A peer below this protocol has no Sports tables or tag sources in sync: Beaver holds them back. */
+export const SPORTS_PROTOCOL = 5;
+
 /** Whether a peer on `protocol` can take this capture. */
 export const peerTakes = (c: Pick<CaptureChange, "domain">, protocol: number) =>
   protocol >= DOMAIN_PROTOCOL || (c.domain ?? "wildlife") === "wildlife";
@@ -278,7 +297,11 @@ export async function listChanges(
   const purged: ChangesPage["purged"] = [];
   for (const r of res.rows) {
     if (r.purged) purged.push({ id: r.id, deletedAt: r.updated_at });
-    else if (peerTakes(r, protocol)) items.push(captureFromRow(r));
+    else if (peerTakes(r, protocol)) {
+      const item = captureFromRow(r);
+      if (protocol < SPORTS_PROTOCOL) delete item.tagSources;
+      items.push(item);
+    }
   }
   const end = res.rows.at(-1);
   const last = end ? { since: end.updated_at as string, after: end.id as string } : null;
@@ -482,6 +505,35 @@ export async function deleteUserSpecies(
     [userId, names],
   );
   return res.rowCount ?? 0;
+}
+
+/** Writes a capture's tag sources as the other side sent them, replacing the set here. A sender
+ *  before protocol 5 sends none: the set stays, except that a confirmed tag it took off the photo
+ *  is rejected, as the user's own edit would. */
+export async function writeTagSources(
+  db: Db,
+  userId: string,
+  captureId: string,
+  item: Pick<CaptureChange, "tags" | "tagSources">,
+): Promise<void> {
+  if (item.tagSources === undefined) {
+    await db.query(
+      `UPDATE capture_tag_sources SET state = 'rejected', updated_at = now()
+       WHERE capture_id = $1 AND state = 'confirmed' AND NOT tag = ANY($2::text[])`,
+      [captureId, item.tags],
+    );
+    return;
+  }
+  await db.query(`DELETE FROM capture_tag_sources WHERE capture_id = $1`, [captureId]);
+  if (item.tagSources.length === 0) return;
+  await db.query(
+    `INSERT INTO capture_tag_sources (capture_id, user_id, tag, source, state, region)
+     SELECT $1, $2, t.tag, t.source, t.state,
+       CASE WHEN jsonb_typeof(t.region) = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(t.region)::real) END
+     FROM jsonb_to_recordset($3::jsonb) AS t(tag text, source text, state text, region jsonb)
+     ON CONFLICT (capture_id, source, tag) DO NOTHING`,
+    [captureId, userId, JSON.stringify(item.tagSources)],
+  );
 }
 
 /** Marks this transaction's writes as sync applying the other side's changes, so its deletes

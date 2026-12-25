@@ -14,6 +14,8 @@ export interface SyncStatus {
   waiting: { photos: number; albums: number; trips: number };
   /** The link points at a server this install hasn't synced with: waiting for the user's answer. */
   serverChanged: boolean;
+  /** Sports changes held back from a server too old to take them. */
+  heldForSports?: number;
   /** The server turned this app's key away: the user signs in to it again. */
   signInNeeded?: boolean;
   derivative: "thumb" | "medium";

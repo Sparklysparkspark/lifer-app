@@ -33,6 +33,7 @@ import {
   FIRST_CURSOR,
   upsertUserSpecies,
   UserSpeciesListSchema,
+  writeTagSources,
   type CaptureChange,
   type ChangeCursor,
   type UserSpeciesRow,
@@ -242,6 +243,7 @@ export async function applyChanges(
       kept++;
       continue;
     }
+    await writeTagSources(db, userId, localId, item);
     // A locally imported capture has its own derivatives; only mirrored ones take the server's.
     if (!local && item.photo) {
       const { thumb = null, medium = null } = files.get(item.photo.id) ?? {};
