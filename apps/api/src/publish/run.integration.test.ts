@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // The publish engine against a fake destination: each due moment goes once, changes go again,
 // nothing that shouldn't leave does, and a stopped run never claims a send it didn't make.
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,7 +64,7 @@ describe.skipIf(!url)("publish engine", () => {
 
   async function addMoment(
     name: string,
-    opts: { kind?: "jpeg" | "raw"; species?: string; lat?: number; version?: boolean } = {},
+    opts: { kind?: "jpeg" | "raw" | "video"; species?: string; lat?: number; version?: boolean } = {},
   ): Promise<string> {
     const id = (
       await db.query<{ id: string }>(
@@ -73,7 +73,7 @@ describe.skipIf(!url)("publish engine", () => {
         [OWNER, opts.species ?? SPECIES[0], `publish-${name}`, opts.lat ?? null],
       )
     ).rows[0].id;
-    const src = path.join(dataDir, "library", `${name}.${opts.kind === "raw" ? "CR3" : "jpg"}`);
+    const src = path.join(dataDir, "library", `${name}.${{ raw: "CR3", video: "mp4", jpeg: "jpg" }[opts.kind ?? "jpeg"]}`);
     copyFileSync(path.join(FIXTURES, files[nextFile++ % files.length]), src);
     await db.query(
       `INSERT INTO originals (capture_id, user_id, kind, ref_type, ref, managed, content_hash, file_size)
@@ -144,6 +144,7 @@ describe.skipIf(!url)("publish engine", () => {
     await addMoment("plain", { lat: 49.25 });
     await addMoment("tagged");
     await addMoment("rawOnly", { kind: "raw" });
+    await addMoment("clip", { kind: "video" });
     const fromImmich = await addMoment("fromImmich");
     await db.query(
       `INSERT INTO immich_assets (user_id, immich_asset_id, capture_id, immich_updated_at, checksum, outcome)
@@ -214,6 +215,31 @@ describe.skipIf(!url)("publish engine", () => {
     }
   });
 
+  it("a sensitive species' copy in a format that takes a sidecar has no location in the sidecar either", async () => {
+    const { momentMetadata, renderMoment } = await import("./render.js");
+    const { stripPlans } = await import("../albums/export.js");
+    const { DEFAULT_FILE_WRITE } = await import("../uploads/sidecarNames.js");
+    // A 1x1 GIF: Lifer keeps a GIF's metadata in a sidecar.
+    const src = path.join(dataDir, "library", "sensitive.gif");
+    writeFileSync(src, Buffer.from("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=", "base64"));
+    const strip = (
+      await stripPlans(OWNER, [{ capture_id: ids.sensitive, species_id: SENSITIVE, region_id: null }])
+    ).get(ids.sensitive)!;
+    expect(strip).toBeDefined();
+    const meta = await momentMetadata(OWNER, ids.sensitive, DEFAULT_FILE_WRITE, strip);
+    expect(meta.data?.lat).toBeCloseTo(49.25);
+    const r = await renderMoment(src, meta, DEFAULT_FILE_WRITE);
+    try {
+      const dir = path.dirname(r.file);
+      const sidecars = readdirSync(dir).filter((f) => f.endsWith(".xmp"));
+      expect(sidecars.length).toBeGreaterThan(0);
+      for (const f of [r.file, ...sidecars.map((x) => path.join(dir, x))])
+        expect((await exif.read(f)).GPSLatitude ?? null).toBeNull();
+    } finally {
+      await r.dispose();
+    }
+  });
+
   it("changing a species or a tag resends only that moment", async () => {
     const before = fake.sent.length;
     await db.query(`UPDATE captures_all SET species_id = $2 WHERE id = $1`, [ids.plain, SPECIES[1]]);
@@ -269,8 +295,9 @@ describe.skipIf(!url)("publish engine", () => {
     expect((await ledger()).filter((r) => added.includes(r.capture_id)).map((r) => r.capture_id)).toEqual(sent);
   });
 
-  it("never sends a RAW-only moment or a photo that came from Immich", () => {
+  it("never sends a RAW-only moment, a video or a photo that came from Immich", () => {
     expect(fake.sent).not.toContain(ids.rawOnly);
+    expect(fake.sent).not.toContain(ids.clip);
     expect(fake.sent).not.toContain(ids.fromImmich);
   });
 

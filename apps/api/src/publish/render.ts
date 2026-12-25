@@ -4,7 +4,7 @@
 // same bytes, so a SHA-1 found at the destination means "already there".
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { XmpSidecarData } from "../uploads/exif.js";
 import { stripPreciseLocation, writeCaptureMetadata } from "../uploads/exif.js";
@@ -69,7 +69,11 @@ export async function renderMoment(
     await copyFile(source, file);
     // Embedded in the copy even when the library keeps sidecars: the copy travels alone.
     if (meta.data) await writeCaptureMetadata(file, meta.data, { ...settings, insideFiles: true });
-    if (meta.strip) await stripPreciseLocation(file, meta.strip);
+    if (meta.strip) {
+      // A format that can't hold metadata got a sidecar instead, which carries the location too.
+      const sidecars = (await readdir(dir)).filter((f) => f.toLowerCase().endsWith(".xmp"));
+      for (const f of [file, ...sidecars.map((s) => path.join(dir, s))]) await stripPreciseLocation(f, meta.strip);
+    }
     return { file, sha1: await fileSha1(file), dispose };
   } catch (err) {
     await dispose();

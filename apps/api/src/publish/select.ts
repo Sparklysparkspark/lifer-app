@@ -98,11 +98,12 @@ export async function selectDue(
           AND (l.capture_id IS NULL OR c.updated_at > l.checked_at
                OR ($8 AND EXISTS (SELECT 1 FROM album_captures ac
                                    WHERE ac.capture_id = c.id AND ac.added_at > l.checked_at)))
-          AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id)
+          -- Photos only: a video or a sound recording is never published.
+          AND EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = c.id AND o.kind IN ('jpeg', 'raw'))
           -- A photo that came from Immich is never published, so nothing echoes back into it.
           AND NOT EXISTS (SELECT 1 FROM immich_assets ia WHERE ia.capture_id = c.id)
           AND (NOT $9 OR EXISTS (SELECT 1 FROM originals o WHERE o.capture_id = ${filesCaptureOf("c")}
-                                  AND o.ref_type = 'path' AND o.kind <> 'raw'))
+                                  AND o.ref_type = 'path' AND o.kind = 'jpeg'))
      ), page AS (SELECT id FROM due ORDER BY id LIMIT $10)
      SELECT c.id, c.species_id, c.region_id, c.taken_at,
             ARRAY(SELECT a.name FROM album_captures ac JOIN albums a ON a.id = ac.album_id
@@ -112,11 +113,11 @@ export async function selectDue(
             l.albums AS l_albums, l.sidecars AS l_sidecars
        FROM page JOIN captures_all c ON c.id = page.id
        LEFT JOIN publish_ledger l ON l.destination_id = $1 AND l.capture_id = c.id
-       -- The shown file, as album export picks it: the JPEG, else another non-RAW file.
+       -- The shown file, as album export picks it: the edit ('jpeg' covers HEIC, TIFF and the like).
        LEFT JOIN LATERAL (
          SELECT o.id, o.ref, o.volume_id, o.volume_relative_path, o.content_hash FROM originals o
-          WHERE o.capture_id = ${filesCaptureOf("c")} AND o.ref_type = 'path' AND o.kind <> 'raw'
-          ORDER BY (o.kind = 'jpeg') DESC, o.kind LIMIT 1) f ON true
+          WHERE o.capture_id = ${filesCaptureOf("c")} AND o.ref_type = 'path' AND o.kind = 'jpeg'
+          ORDER BY o.id LIMIT 1) f ON true
       ORDER BY c.id`,
     [
       dest.id,

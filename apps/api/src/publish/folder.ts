@@ -10,6 +10,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { filingFolderForCapture, filingTarget, tripFolderSql } from "../uploads/managedFolders.js";
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { moveToSystemTrash } from "../lib/originalsWrite.js";
+import { appName } from "../lib/appBuild.js";
 import { copyWithoutOverwrite } from "../albums/export.js";
 import type { PublishAdapter, PublishDestination } from "./destination.js";
 import { fileSha1 } from "./render.js";
@@ -106,7 +107,7 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
       try {
         await access(root, constants.W_OK);
       } catch {
-        return { ok: false, reason: "Lifer can't write to the folder. Check its permissions." };
+        return { ok: false, reason: `${appName()} can't write to the folder. Check its permissions.` };
       }
       return { ok: true };
     },
