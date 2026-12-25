@@ -2,6 +2,7 @@ import type { FilingRules } from "./folderLayout.js";
 import type { LibraryRoot } from "./storageVolume.js";
 import type { LoadProgress } from "./job.js";
 import type { Mode } from "./modes.js";
+import type { VehicleKind, VehiclePreset } from "./vehicles.js";
 
 // GET /settings: the signed-in account's preferences plus a few per-install facts. The web app
 // checks the route's generated response type against this one, so the two can't drift apart.
@@ -44,4 +45,7 @@ export interface SettingsResponse {
   modesChosen: boolean;
   // Filing rules for the modes that have their own; Wildlife's are `filingRules`.
   modeFilingRules?: Partial<Record<Mode, FilingRules>>;
+  // Vehicles mode: the kinds shown and the preset behind the default grouping.
+  vehicleKinds?: VehicleKind[];
+  vehiclePreset?: VehiclePreset;
 }

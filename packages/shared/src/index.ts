@@ -52,3 +52,4 @@ export * from "./folderPaths.js";
 export * from "./listPhrase.js";
 export * from "./smartTags/vocab.js";
 export * from "./breeds.js";
+export * from "./vehicles.js";
