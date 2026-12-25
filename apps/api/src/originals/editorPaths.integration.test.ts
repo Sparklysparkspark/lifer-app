@@ -12,6 +12,7 @@ const LOCAL_EMAIL = "local@lifer.app";
 const LAUNCH_TOKEN = "editor-paths-test-launch-token";
 const HEADERS = { "x-lifer-launch-token": LAUNCH_TOKEN };
 const DRIVE = "Editor test drive";
+const SPECIES = "abcdabcd-0000-4000-8000-000000005ec1";
 
 describe.skipIf(!url)("editor paths", () => {
   let app: FastifyInstance;
@@ -25,8 +26,8 @@ describe.skipIf(!url)("editor paths", () => {
     const file = path.join(dir, name);
     if (!volumeId) writeFileSync(file, "jpeg");
     const c = await db.query<{ id: string }>(
-      `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, (SELECT id FROM species LIMIT 1), $2) RETURNING id`,
-      [userId, `editor-paths-${name}`],
+      `INSERT INTO captures (user_id, species_id, fingerprint) VALUES ($1, $3, $2) RETURNING id`,
+      [userId, `editor-paths-${name}`, SPECIES],
     );
     const p = await db.query<{ id: string }>(
       `INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, '/nowhere/d.webp', '/nowhere/t.webp') RETURNING id`,
@@ -51,6 +52,12 @@ describe.skipIf(!url)("editor paths", () => {
     process.env.LIFER_LAUNCH_TOKEN = LAUNCH_TOKEN;
     process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
     db = new pg.Pool({ connectionString: url });
+    // Its own species: a fresh database has none.
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, taxon_class) VALUES ($1, 915940, 'Fixturia communis', 'aves')
+       ON CONFLICT DO NOTHING`,
+      [SPECIES],
+    );
     const { originalsRoutes } = await import("./routes.js");
     app = Fastify();
     await app.register(originalsRoutes, { prefix: "/api" });

@@ -14,6 +14,7 @@ vi.mock("../auth/session.js", () => {
   };
   return { requireAuth: asUser, requireScope: () => asUser };
 });
+const SPECIES = "abcdabcd-0000-4000-8000-000000005ec1";
 
 describe.skipIf(!url || !wildlifeOn)("a named place's photos", () => {
   let app: FastifyInstance;
@@ -44,7 +45,13 @@ describe.skipIf(!url || !wildlifeOn)("a named place's photos", () => {
     const { galleryRoutes } = await import("../gallery/routes.js");
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
     await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'count@test', 'x')`, [USER]);
-    species = (await db.query<{ id: string }>(`SELECT id FROM species LIMIT 1`)).rows[0].id;
+    // Its own species: a fresh database has none.
+    await db.query(
+      `INSERT INTO species (id, gbif_key, scientific_name, taxon_class) VALUES ($1, 915940, 'Fixturia communis', 'aves')
+       ON CONFLICT DO NOTHING`,
+      [SPECIES],
+    );
+    species = SPECIES;
     app = Fastify();
     await app.register(savedSpotRoutes, { prefix: "/api" });
     await app.register(galleryRoutes, { prefix: "/api" });
