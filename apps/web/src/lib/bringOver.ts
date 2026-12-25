@@ -23,7 +23,8 @@ export interface BringOverStatus {
   bytesDone: number;
   bytesTotal: number;
   error: string | null;
-  summary: { broughtOverAt?: number } | null;
+  // Once done; a merge adds its own counts, which GET /library/merge keeps current.
+  summary: { broughtOverAt?: number; added?: number } | null;
 }
 
 export interface LibraryBackup {
@@ -53,6 +54,8 @@ export const bringOver = {
   status: () => call<BringOverStatus>("bring_over_status"),
   cancel: () => call<void>("bring_over_cancel"),
   open: () => call<void>("bring_over_open"),
+  // Blocked until the other app finishes an update or move: opens it, and this app quits.
+  openOther: () => call<void>("bring_over_open_other"),
   moveBack: () => call<void>("handover_move_back"),
   backups: () => call<LibraryBackup[]>("library_backups"),
   removeBackup: (id: string) => call<void>("library_backup_remove", { id }),

@@ -10,8 +10,9 @@ import Button from "./Button";
 export interface PhaseConfig {
   label: string;
   // Which counter drives the text and bar. "auto" uses bytes when the job reports them, else
-  // processed/total, else an indeterminate bar.
-  progress?: "auto" | "bytes" | "count" | "none";
+  // processed/total, else an indeterminate bar. "bar" fills the bar from processed/total with no
+  // count in the text, for steps that mean nothing to the person.
+  progress?: "auto" | "bytes" | "count" | "bar" | "none";
   // Noun for the count, e.g. "tables" gives "(4 of 11 tables)".
   countNoun?: string;
   // Append currentItem after the label, e.g. "Applying species".
@@ -59,6 +60,7 @@ function describe(status: JobProgressStatus, phases: PhaseLabels | undefined, fa
     amount = `(${of}${config.countNoun ? ` ${config.countNoun}` : ""})`;
     if (status.total! > 0) fraction = status.processed! / status.total!;
   }
+  if (mode === "bar" && hasCount && status.total! > 0) fraction = status.processed! / status.total!;
   const text = amount ? `${head} ${amount}` : head;
   return { head, amount, text, fraction: fraction == null ? null : Math.max(0, Math.min(1, fraction)) };
 }

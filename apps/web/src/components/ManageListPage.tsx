@@ -174,10 +174,13 @@ export function ManageList({
   rows,
   label,
   sectionMenu,
+  more,
 }: {
   rows: ManageRow[];
   label: string;
   sectionMenu?: (section: string) => ManageMenuItem[];
+  /** The server holds more rows than `rows`: called to fetch the next page as the list nears its end. */
+  more?: () => void;
 }) {
   const { t } = useTranslation();
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -287,9 +290,17 @@ export function ManageList({
           </ul>
         </section>
       ))}
-      {rows.length > shown && (
-        <Button variant="secondary" size="sm" onClick={() => setShown((n) => n + PAGE_SIZE)}>
-          {t("manageList.showMore", { count: Math.min(PAGE_SIZE, rows.length - shown) })}
+      {(rows.length > shown || more) && (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setShown((n) => n + PAGE_SIZE);
+            // A page ahead, so the next press shows rows at once.
+            if (more && rows.length < shown + 2 * PAGE_SIZE) more();
+          }}
+        >
+          {t("manageList.showMore", { count: more ? PAGE_SIZE : Math.min(PAGE_SIZE, rows.length - shown) })}
         </Button>
       )}
     </div>
