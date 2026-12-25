@@ -8,7 +8,8 @@ import SimilarGroupActions from "./SimilarGroupActions";
 import { formatWallClock } from "../../lib/format";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
 import { useVersionCounts } from "../../lib/photoVersions";
-import { useModes } from "../../hooks/useModes";
+import { useViewMode } from "../../hooks/useViewMode";
+import { VIEWS } from "../../modes/registry";
 import { PhotoViewMenu, type PhotoLayout } from "../../components/PhotoGridControls";
 import PhotoFiltersMenu, { ScopeChip } from "../../components/PhotoFiltersMenu";
 import { GRID_PHOTO_FILTER_SECTIONS, PHOTO_SORTS } from "../../lib/photoGridSections";
@@ -63,8 +64,7 @@ export function GalleryToolbar({
   const { t } = useTranslation();
   const { query } = filters;
   const more = useDropdownMenu<true>();
-  // The heron example only fits while Wildlife is on.
-  const wildlife = useModes().includes("wildlife");
+  const { view } = useViewMode();
   const similar = !!query.similarTo;
   const regionFilterActive = !!soleRegionId(query.regionIds);
   // Saving needs something to save: a search or a filter off its default.
@@ -85,7 +85,7 @@ export function GalleryToolbar({
         <SearchInput
           value={filters.searchInput}
           onChange={filters.setSearchInput}
-          placeholder={t(wildlife ? "gallery.toolbar.searchPlaceholder" : "gallery.toolbar.searchPlaceholderGeneral")}
+          placeholder={t(VIEWS[view]?.searchExample ?? "gallery.toolbar.searchPlaceholderGeneral")}
           className="w-full sm:w-96"
           aria-label={t("gallery.toolbar.searchLabel")}
         />

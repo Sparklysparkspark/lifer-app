@@ -28,7 +28,7 @@ vi.stubGlobal(
 
 const { GalleryToolbar } = await import("./GalleryHeader");
 
-function renderToolbar(activeFilterCount: number) {
+function renderToolbar(activeFilterCount: number, path = "/gallery") {
   const filters = {
     query: { similarTo: null, regionIds: [], shotActions: new Set(), shotFramings: new Set(), searchQuery: "" },
     activeFilterCount,
@@ -37,7 +37,7 @@ function renderToolbar(activeFilterCount: number) {
     clearFilters: vi.fn(),
   } as unknown as GalleryFilters;
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <GalleryToolbar
         filters={filters}
         facets={{ libraryEmpty: false } as GalleryFacets}
@@ -71,6 +71,22 @@ describe("GalleryToolbar", () => {
     expect(screen.getByLabelText("Search your photos by what's in them").getAttribute("placeholder")).toBe(
       "Search, e.g. “sunset over a lake”",
     );
+    modes = ["wildlife"];
+  });
+
+  it("fits the search example to Beaver's view: a vehicle in Vehicles, a neutral one in All", () => {
+    const placeholder = () => screen.getByLabelText("Search your photos by what's in them").getAttribute("placeholder");
+    (window as { __LIFER_APP__?: string }).__LIFER_APP__ = "beaver";
+    modes = ["wildlife", "vehicles", "general"];
+    renderToolbar(0, "/vehicles");
+    expect(placeholder()).toBe("Search, e.g. “red sports car”");
+    cleanup();
+    renderToolbar(0, "/gallery");
+    expect(placeholder()).toBe("Search, e.g. “sunset over a lake”");
+    cleanup();
+    renderToolbar(0, "/species/x");
+    expect(placeholder()).toContain("heron");
+    delete (window as { __LIFER_APP__?: string }).__LIFER_APP__;
     modes = ["wildlife"];
   });
 

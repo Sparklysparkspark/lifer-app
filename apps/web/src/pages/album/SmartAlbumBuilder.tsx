@@ -7,7 +7,8 @@ import FormMessage from "../../components/FormMessage";
 import Modal from "../../components/Modal";
 import SearchInput from "../../components/SearchInput";
 import { useToast } from "../../hooks/useToast";
-import { useModes } from "../../hooks/useModes";
+import { useViewMode } from "../../hooks/useViewMode";
+import { VIEWS } from "../../modes/registry";
 import { ignore } from "../../lib/ignore";
 import { useApiResource } from "../../lib/resource";
 import ProgressiveImg from "../../components/ProgressiveImg";
@@ -260,7 +261,7 @@ function RuleFields({ seed, onChange }: { seed: SmartAlbumRules; onChange: (rule
   const filters = useGalleryFilters(params, setSearchParams, seedQuery);
   const facets = useGalleryFacets();
   const tagOptions = useApiResource<{ tags: string[] }>("/captures/tags").data?.tags ?? [];
-  const wildlife = useModes().includes("wildlife");
+  const { view } = useViewMode();
   const rulesJson = JSON.stringify(rulesFromQuery(filters.query));
   useEffect(() => onChange(JSON.parse(rulesJson) as SmartAlbumRules), [rulesJson, onChange]);
 
@@ -269,7 +270,7 @@ function RuleFields({ seed, onChange }: { seed: SmartAlbumRules; onChange: (rule
       <SearchInput
         value={filters.searchInput}
         onChange={filters.setSearchInput}
-        placeholder={t(wildlife ? "gallery.toolbar.searchPlaceholder" : "gallery.toolbar.searchPlaceholderGeneral")}
+        placeholder={t(VIEWS[view]?.searchExample ?? "gallery.toolbar.searchPlaceholderGeneral")}
         aria-label={t("gallery.toolbar.searchLabel")}
         size="md"
       />

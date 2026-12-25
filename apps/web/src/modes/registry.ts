@@ -27,6 +27,8 @@ export interface ViewEntry {
   items: readonly NavItem[];
   /** Path prefixes of the pages that belong to it: opening one switches to it. */
   owns: readonly string[];
+  /** The i18n key of the photo search's placeholder, with an example that fits the view. */
+  searchExample: string;
 }
 
 // One entry per view with pages in this build; a new mode adds its entry here. The accent comes
@@ -38,6 +40,7 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/gallery",
     items: ["library", "map", "albums", "stats", "review"],
     owns: [],
+    searchExample: "gallery.toolbar.searchPlaceholderGeneral",
   },
   wildlife: {
     symbol: "wildlife",
@@ -45,6 +48,7 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/",
     items: ["collection", "gallery", "map", "albums", "stats", "review", "inaturalist"],
     owns: ["/species", "/region", "/inaturalist", "/explore", "/year-in-review"],
+    searchExample: "gallery.toolbar.searchPlaceholder",
   },
   vehicles: {
     symbol: "vehicles",
@@ -52,6 +56,7 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/vehicles",
     items: ["vehicles", "library", "map", "albums", "stats"],
     owns: ["/vehicles"],
+    searchExample: "gallery.toolbar.searchPlaceholderVehicles",
   },
   general: {
     symbol: "general",
@@ -59,6 +64,7 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/gallery",
     items: ["library", "map", "albums", "stats"],
     owns: [],
+    searchExample: "gallery.toolbar.searchPlaceholderGeneral",
   },
   sports: {
     symbol: "sports",
@@ -66,6 +72,7 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/sports",
     items: ["events", "teams", "library", "map", "albums", "stats", "review"],
     owns: ["/sports"],
+    searchExample: "gallery.toolbar.searchPlaceholderSports",
   },
 };
 
