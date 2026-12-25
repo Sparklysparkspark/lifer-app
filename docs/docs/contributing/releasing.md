@@ -32,6 +32,7 @@ When a `v*` tag is pushed, `release.yml`:
 2. Extracts the version's section from `CHANGELOG.md` into the release notes.
 3. Builds the desktop installers:
    - macOS: `Lifer-macos-arm64.zip` (Apple Silicon) and `Lifer-macos-x64.zip` (Intel), both built on an Apple Silicon runner, the Intel one cross-compiled (see [Desktop app](./desktop-app.md#intel-macs)). Each ships FFmpeg built from source by `build-ffmpeg-macos.sh` in place of ffmpeg-static's nonfree binary (see [Desktop app](./desktop-app.md#building-an-installer)), and PostgreSQL built from source by `build-postgres-macos.sh` (see [The bundled PostgreSQL](./desktop-app.md#bundled-postgres)). With the Developer ID settings (see [below](#macos-developer-id)) both are signed with Lifer's Developer ID, notarized by Apple and stapled, so they open after macOS's usual downloaded-app confirmation. Without them, they're signed with Lifer's own self-signed identity and users confirm the first launch once (see the [code signing policy](../code-signing.md)). The Linux packages ship FFmpeg built by `build-ffmpeg-linux.sh`, from the cache CI's test job saves on `main`. The FFmpeg and PostgreSQL builds are each cached until their script changes, but a tag can only reuse a cache saved on the default branch, so after changing either script, run the Desktop build workflow on `main` once for each architecture to save them.
+   - Beaver builds beside Lifer on every platform, with the same certificates, its own installers and its own `latest-beaver.json` (see [Lifer and Beaver builds](./builds.md)). Lifer's files and `latest.json` are untouched by it.
    - Windows (x64): an NSIS `.exe` installer, signed through SignPath once that's set up (see [below](#windows-code-signing))
    - Linux (x64): a `.deb` and an AppImage
 4. Publishes the release with every platform that built (`scripts/publish-release.sh`): it merges each platform's partial update manifest into the signed `latest.json` the desktop app's updater reads, and writes a `SHA256SUMS` file for every download. A platform that failed is left out (its users keep the previous version until a later release), so one broken or stuck build doesn't hold the others back.
@@ -106,6 +107,16 @@ Notarizing switches on when `APPLE_DEVELOPER_ID_P12_BASE64` is set; if anything 
 ## Prereleases
 
 A tag with a hyphen, like `v1.0.0-rc.1`, is a prerelease. It gets its exact version tags only, never `release` or `latest`, and the GitHub release isn't marked as latest. So servers on the default `release` tag and desktop apps checking for updates don't get it. Testers opt in by setting `LIFER_VERSION=1.0.0-rc.1`.
+
+## Dry run
+
+A tag like `v1.2.3-dryrun.1`, where `1.2.3` matches `package.json`, rehearses a release: it builds and attaches everything, feeds included, to a draft that's never published, and pushes no Docker image. Afterwards delete the draft and the tag:
+
+```bash
+gh release delete v1.2.3-dryrun.1 --cleanup-tag --yes
+```
+
+Never rerun a failed dry run (or release) with `--failed`; delete the draft and tag and push a new `-dryrun.N`.
 
 ## Data releases
 

@@ -5,7 +5,7 @@ on the `vehicles-mode` branch, not merged), the [vehicles market check](./vehicl
 [speed review](./speed-review-2026-12.md), [desktop and server sync](./desktop-server-sync.md) and the
 [plugin host plan](./plugin-host-and-integration-api.md).
 
-"The master app" below is a placeholder name; choosing the real one is open decision 1.
+"The master app" below is Beaver (open decision 1, settled).
 
 ## Summary and recommendation
 
@@ -716,7 +716,7 @@ Owner decisions, settled:
   series and "Best month: N lifers"; Explore, the archived, hidden and sensitive species pages, the Species, Regions
   and Offline data settings and Year in review ("N new species") still open by direct address. Gate them on Wildlife.
 
-**MOD-3: The master app build (M).**
+**MOD-3: The master app build (M). Done** ([plan](./mod-3-implementation.md)).
 
 - The config overlay and Cargo feature, its update feed and its default library folder.
 - The Modes page, the mode switcher and All view, and the "What do you photograph?" first run.
@@ -776,7 +776,7 @@ hygiene, General, modes and bring-over.
 
 ## Open decisions (each with a recommendation)
 
-1. **The master app's name.** Recommend a neutral name without "wildlife", chosen before MOD-3, with Lifer kept
+1. **The master app's name. Settled: Beaver.** Recommended a neutral name without "wildlife", chosen before MOD-3, with Lifer kept
    as "Lifer Wildlife Archive". "Lifer" is birding slang, so it won't speak to car or general photographers.
 2. **Build a separate launcher?** Recommend no. The Modes page and switcher do the job.
 3. **Lifer and the master app: two builds of one codebase, or two codebases?** Recommend two builds, same version,
