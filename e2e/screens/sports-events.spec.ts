@@ -109,6 +109,19 @@ test("the list pages by 100 and long names do not overflow", async ({ browser })
   await context.close();
 });
 
+test("Stats in the Sports view keeps long event names inside a phone window", async ({ browser }) => {
+  const context = await signedIn(browser, "light", SIZES[0]);
+  await context.addInitScript(() => {
+    (window as { __LIFER_APP__?: string }).__LIFER_APP__ = "beaver";
+    localStorage.setItem("lifer:viewMode", "sports");
+  });
+  const page = await context.newPage();
+  await page.goto("/stats");
+  await expect(page.getByRole("link", { name: new RegExp(`^${LONG.slice(0, 40)}`) }).first()).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  await context.close();
+});
+
 test("empty and offline", async ({ browser }) => {
   const context = await signedIn(browser, "light");
   const page = await context.newPage();

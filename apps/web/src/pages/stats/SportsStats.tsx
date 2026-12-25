@@ -26,7 +26,8 @@ export default function SportsStats({ includeRaw, range }: { includeRaw: boolean
   if (!data) return null;
   const multiSport = new Set(data.seasons.map((s) => s.sport)).size > 1;
   return (
-    <div className="grid gap-section lg:grid-cols-3">
+    // grid-cols-1 lets a column shrink below its longest name, so names truncate on a phone.
+    <div className="grid grid-cols-1 gap-section lg:grid-cols-3">
       <RankedList
         title={t("stats.sports.events")}
         find={t("photoFilters.sports.findEvent")}
