@@ -1,5 +1,6 @@
 // What a Lightroom catalogue would change in Lifer, as the preview shows it and as the apply job
 // writes it. Pure: nothing here touches the database, so both read the same plan.
+import type { MappedPhoto } from "./keywordMap.js";
 import type { AlbumChange, ChangeSet, InBoth, InBothKind, LightroomFlag, PhotoChange } from "./types.js";
 
 export const GROUPS = ["ratings", "flags", "keywords", "locations", "albums", "smartAlbums"] as const;
@@ -245,4 +246,120 @@ export function planEdits(cs: ChangeSet, groups: ReadonlySet<Group>, lightroomWi
 
 export function plannedAlbums(cs: ChangeSet, groups: ReadonlySet<Group>): AlbumChange[] {
   return cs.albums.filter((a) => (a.rules ? groups.has("smartAlbums") : groups.has("albums")));
+}
+
+/** One photo as the automatic re-read sees it: Lightroom's mapped keywords beside Lifer's values. */
+export interface SyncPhoto {
+  captureId: string;
+  /** When Lightroom last touched the photo, ms; null when the catalogue doesn't say. */
+  touchedMs: number | null;
+  /** captures_all.updated_at, ms. */
+  updatedMs: number;
+  mapped: MappedPhoto;
+  current: {
+    tags: string[];
+    speciesId: string | null;
+    confirmed: boolean;
+    wildlife: boolean;
+    tripId: string | null;
+    /** The photo's trip is an event, which sync may change; a trip of kind `trip` stays. */
+    tripIsEvent: boolean;
+  };
+  /** Values sync carried here before (the ledger's last word on each was add). */
+  synced: { tags: string[]; event: string | null };
+  /** Tags (lowercased) and event ids whose keyword was renamed, merged or deleted in Lightroom. That
+   *  change has no time, so taking them off goes to Lightroom whatever the photo's times say. */
+  gone?: string[];
+}
+
+export interface SyncOp {
+  captureId: string;
+  field: "tag" | "species" | "event";
+  op: "add" | "remove";
+  /** A tag, a species id, or an event id; `newEvent` names an event the apply makes. */
+  value: string | null;
+  newEvent?: string;
+  keywordUuid: string | null;
+}
+
+export interface SyncPlan {
+  ops: SyncOp[];
+  /** Photos with two event keywords: Lifer keeps the newest. */
+  twoEvents: { captureId: string; kept: string; dropped: string[] }[];
+  /** Removals per kind, beside the assignments of that kind the photos hold now, for the guard. */
+  removals: { tag: number; event: number };
+  held: { tag: number; event: number };
+}
+
+// A restored backup or a scope change shows up as a wave of removals; past these it waits to be asked.
+export const MASS_REMOVALS = 500;
+const ROOT_SHARE = 0.2;
+// A fifth of a handful is one keyword, not an accident.
+const ROOT_SHARE_FLOOR = 25;
+
+export function isMassChange(plan: SyncPlan): boolean {
+  const total = plan.removals.tag + plan.removals.event;
+  const share = (k: "tag" | "event") =>
+    plan.removals[k] >= ROOT_SHARE_FLOOR && plan.removals[k] > plan.held[k] * ROOT_SHARE;
+  return total > MASS_REMOVALS || share("tag") || share("event");
+}
+
+/** The changes a re-read makes in Lifer. Newest wins per photo (Lightroom's touch time against
+ *  Lifer's updated_at, a tie or no time to Lightroom); a confirmed species beats a keyword; removals
+ *  mirror only linked values (`linked`) and values sync carried. */
+export function planSync(
+  photos: SyncPhoto[],
+  linked: { tags: ReadonlySet<string>; events: ReadonlySet<string> },
+): SyncPlan {
+  const plan: SyncPlan = { ops: [], twoEvents: [], removals: { tag: 0, event: 0 }, held: { tag: 0, event: 0 } };
+  for (const p of photos) {
+    const { current: cur, mapped, captureId } = p;
+    const liferNewer = p.touchedMs !== null && p.updatedMs > p.touchedMs;
+    const gone = new Set(p.gone);
+    const op = (o: Omit<SyncOp, "captureId">) => plan.ops.push({ captureId, ...o });
+    plan.held.tag += cur.tags.length;
+    if (cur.tripIsEvent) plan.held.event++;
+
+    const has = new Set(cur.tags.map((t) => t.toLowerCase()));
+    const want = new Set(mapped.tags.map((t) => t.tag.toLowerCase()));
+    const carried = new Set(p.synced.tags.map((t) => t.toLowerCase()));
+    for (const t of mapped.tags)
+      if (!has.has(t.tag.toLowerCase()) && !(carried.has(t.tag.toLowerCase()) && liferNewer))
+        op({ field: "tag", op: "add", value: t.tag, keywordUuid: t.uuid });
+    for (const t of cur.tags) {
+      const k = t.toLowerCase();
+      if (!want.has(k) && (!liferNewer || gone.has(k)) && (carried.has(k) || linked.tags.has(k) || gone.has(k))) {
+        op({ field: "tag", op: "remove", value: t, keywordUuid: null });
+        plan.removals.tag++;
+      }
+    }
+
+    const sp = mapped.species;
+    if (sp && cur.wildlife && !cur.confirmed) {
+      if (cur.speciesId) op({ field: "species", op: "remove", value: cur.speciesId, keywordUuid: null });
+      op({ field: "species", op: "add", value: sp.speciesId, keywordUuid: sp.uuid });
+    }
+
+    // A photo in a trip keeps it: trips aren't mapped.
+    if (cur.tripId && !cur.tripIsEvent) continue;
+    const ev = mapped.events[mapped.events.length - 1];
+    if (mapped.events.length > 1)
+      plan.twoEvents.push({ captureId, kept: ev.name, dropped: mapped.events.slice(0, -1).map((e) => e.name) });
+    const had = cur.tripIsEvent ? cur.tripId : null;
+    const lightroomWins = !liferNewer || (had !== null && gone.has(had));
+    if (ev && (ev.eventId === null || ev.eventId !== had) && (!had || lightroomWins)) {
+      if (had) op({ field: "event", op: "remove", value: had, keywordUuid: null });
+      op({
+        field: "event",
+        op: "add",
+        value: ev.eventId,
+        keywordUuid: ev.uuid,
+        ...(ev.eventId === null && { newEvent: ev.name }),
+      });
+    } else if (!ev && had && lightroomWins && (p.synced.event === had || linked.events.has(had) || gone.has(had))) {
+      op({ field: "event", op: "remove", value: had, keywordUuid: null });
+      plan.removals.event++;
+    }
+  }
+  return plan;
 }

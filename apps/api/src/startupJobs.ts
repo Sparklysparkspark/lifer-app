@@ -23,7 +23,7 @@ import { startWatchedFolders } from "./library/watchedFolders.js";
 import { startFilingQueue } from "./uploads/filingQueue.js";
 import { pumpInPlace, resumeLibraryJobs, startLibraryRescan } from "./library/routes.js";
 import { queueRawCatchUp } from "./library/rawCatchUp.js";
-import { applyAfterImport } from "./integrations/lightroom/routes.js";
+import { applyAfterImport, startLightroomSync } from "./integrations/lightroom/routes.js";
 import { resumeFolderJobs } from "./imports/importJobs.js";
 import { startAppImportTidy } from "./library/appStaging.js";
 import { startImmichSync } from "./integrations/immich/sync.js";
@@ -42,6 +42,8 @@ export async function startBackgroundJobs(log: FastifyBaseLogger): Promise<void>
   // Logs when the library folder goes missing under a running server.
   watchLibraryFolder();
   if (SINGLE_USER_MODE) startWatchedFolders();
+  // Keep in step with Lightroom: a catalogue is read again once Lightroom has finished with it.
+  if (SINGLE_USER_MODE) startLightroomSync();
   // Files waiting for a drive move onto it once it is connected.
   startFilingQueue();
   // Imports cut short by a quit carry on (paused ones stay paused), then setup's kept folders still to

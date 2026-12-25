@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPreview, planEdits, plannedAlbums, type Group } from "./plan.js";
+import { buildPreview, isMassChange, planEdits, plannedAlbums, planSync, type Group, type SyncPhoto } from "./plan.js";
 import type { ChangeSet, PhotoChange } from "./types.js";
 
 const photo = (over: Partial<PhotoChange>): PhotoChange => ({
@@ -121,5 +121,119 @@ describe("plannedAlbums", () => {
     expect(buildPreview(cs).groups.find((g) => g.group === "albums")).toMatchObject({ total: 2, willChange: 1 });
     cs.albums[2].toAdd = 1;
     expect(buildPreview(cs).groups.find((g) => g.group === "albums")).toMatchObject({ total: 2, willChange: 2 });
+  });
+});
+
+describe("planSync", () => {
+  const sp = (over: Partial<SyncPhoto> = {}, cur: Partial<SyncPhoto["current"]> = {}): SyncPhoto => ({
+    captureId: "c1",
+    touchedMs: 2000,
+    updatedMs: 1000,
+    mapped: { species: null, events: [], tags: [] },
+    synced: { tags: [], event: null },
+    ...over,
+    current: {
+      tags: [],
+      speciesId: null,
+      confirmed: true,
+      wildlife: true,
+      tripId: null,
+      tripIsEvent: false,
+      ...cur,
+    },
+  });
+  const none = { tags: new Set<string>(), events: new Set<string>() };
+  const tag = (t: string) => ({ uuid: `kw-${t}`, tag: t });
+
+  it("adds new keywords and removes only linked or carried ones, Lightroom newer", () => {
+    const plan = planSync(
+      [
+        sp(
+          { mapped: { species: null, events: [], tags: [tag("New"), tag("kept")] } },
+          { tags: ["Kept", "Linked", "Mine"] },
+        ),
+      ],
+      { tags: new Set(["linked"]), events: new Set() },
+    );
+    expect(plan.ops).toEqual([
+      { captureId: "c1", field: "tag", op: "add", value: "New", keywordUuid: "kw-New" },
+      { captureId: "c1", field: "tag", op: "remove", value: "Linked", keywordUuid: null },
+    ]);
+    expect(plan.removals.tag).toBe(1);
+  });
+
+  it("lets Lifer's newer edit stand: no removal, no re-adding what Lifer took off", () => {
+    const plan = planSync(
+      [
+        sp(
+          {
+            touchedMs: 1000,
+            updatedMs: 2000,
+            mapped: { species: null, events: [], tags: [tag("Gone")] },
+            synced: { tags: ["Gone", "Linked"], event: null },
+          },
+          { tags: ["Linked"] },
+        ),
+      ],
+      { tags: new Set(["linked"]), events: new Set() },
+    );
+    expect(plan.ops).toEqual([]);
+  });
+
+  it("a tie goes to Lightroom", () => {
+    const plan = planSync([sp({ touchedMs: 1000, updatedMs: 1000 }, { tags: ["Linked"] })], {
+      tags: new Set(["linked"]),
+      events: new Set(),
+    });
+    expect(plan.ops).toEqual([{ captureId: "c1", field: "tag", op: "remove", value: "Linked", keywordUuid: null }]);
+  });
+
+  it("a confirmed species beats a keyword; a keyword beats a suggestion", () => {
+    const mapped = { species: { uuid: "kw-sp", speciesId: "sp-b" }, events: [], tags: [] };
+    expect(planSync([sp({ mapped }, { speciesId: "sp-a" })], none).ops).toEqual([]);
+    expect(planSync([sp({ mapped }, { speciesId: "sp-a", confirmed: false })], none).ops).toEqual([
+      { captureId: "c1", field: "species", op: "remove", value: "sp-a", keywordUuid: null },
+      { captureId: "c1", field: "species", op: "add", value: "sp-b", keywordUuid: "kw-sp" },
+    ]);
+    expect(planSync([sp({ mapped }, { confirmed: false, wildlife: false })], none).ops).toEqual([]);
+  });
+
+  it("keeps the newest of two events and names the photo; a trip stays", () => {
+    const events = [
+      { uuid: "e1", eventId: "ev-1", name: "Fair" },
+      { uuid: "e2", eventId: null, name: "Dance" },
+    ];
+    const plan = planSync(
+      [sp({ mapped: { species: null, events, tags: [] } }, { tripId: "ev-0", tripIsEvent: true })],
+      none,
+    );
+    expect(plan.ops).toEqual([
+      { captureId: "c1", field: "event", op: "remove", value: "ev-0", keywordUuid: null },
+      { captureId: "c1", field: "event", op: "add", value: null, keywordUuid: "e2", newEvent: "Dance" },
+    ]);
+    expect(plan.twoEvents).toEqual([{ captureId: "c1", kept: "Dance", dropped: ["Fair"] }]);
+    expect(planSync([sp({ mapped: { species: null, events, tags: [] } }, { tripId: "trip-1" })], none).ops).toEqual([]);
+  });
+
+  it("takes a linked event off a photo whose keyword went", () => {
+    const plan = planSync([sp({}, { tripId: "ev-1", tripIsEvent: true })], {
+      tags: new Set(),
+      events: new Set(["ev-1"]),
+    });
+    expect(plan.ops).toEqual([{ captureId: "c1", field: "event", op: "remove", value: "ev-1", keywordUuid: null }]);
+    expect(planSync([sp({}, { tripId: "ev-1", tripIsEvent: true })], none).ops).toEqual([]);
+  });
+
+  it("pauses past 500 removals, or a fifth of a root's past a handful", () => {
+    const plan = (removed: number, held: number) => ({
+      ops: [],
+      twoEvents: [],
+      removals: { tag: removed, event: 0 },
+      held: { tag: held, event: 0 },
+    });
+    expect(isMassChange(plan(501, 100_000))).toBe(true);
+    expect(isMassChange(plan(30, 100))).toBe(true);
+    expect(isMassChange(plan(10, 20))).toBe(false);
+    expect(isMassChange(plan(30, 1000))).toBe(false);
   });
 });

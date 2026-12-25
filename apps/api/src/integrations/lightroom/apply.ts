@@ -1,17 +1,22 @@
 // Writes a Lightroom plan into Lifer and keeps what it replaced, so a catalogue's imports since its
 // last undo can be undone together. The undo record is a file next to the library's app data, not a table: it
 // only serves the one "Undo import" button.
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PoolClient } from "pg";
-import { APP_DATA_DIR } from "@lifer/core/config.js";
-import { pool } from "@lifer/core/db.js";
+import { APP_DATA_DIR, ORIGINALS_DIR } from "@lifer/core/config.js";
+import { pool, withTransaction } from "@lifer/core/db.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { syncAlbumIndexForCaptures } from "../../albums/albumIndex.js";
 import { syncCaptureXmpSidecarsLogged } from "../../uploads/xmpSidecarSync.js";
+import { sanitizeForFilesystem } from "../../uploads/speciesFolderName.js";
+import { confirmIdentifications } from "../../captures/identification.js";
+import { reassignCaptureSpecies } from "../../captures/routes.js";
+import { MAX_NAME_LENGTH } from "../../lib/defaultName.js";
 import type { JobContext } from "../../lib/job.js";
 import { saveMadeAlbums } from "./catalog.js";
-import { planEdits, plannedAlbums, type CaptureEdit, type Group } from "./plan.js";
+import { planEdits, plannedAlbums, type CaptureEdit, type Group, type SyncPlan } from "./plan.js";
 import type { MappedRules } from "./smartRules.js";
 import type { ChangeSet, LightroomFlag } from "./types.js";
 
@@ -364,5 +369,270 @@ export async function undoImport(userId: string, file: string): Promise<boolean>
   const all = await readUndoFile(userId);
   delete all.catalogs[file.toLowerCase()];
   await writeFile(UNDO_FILE, JSON.stringify(all));
+  return true;
+}
+
+/** A keyword whose meaning a re-read learned or saw renamed. */
+export interface KeywordLink {
+  keywordUuid: string;
+  kind: "species" | "event" | "tag";
+  entityId: string | null;
+  tag: string | null;
+  nameSeen: string;
+}
+
+export interface SyncWrite {
+  plan: SyncPlan;
+  links: KeywordLink[];
+  /** Links whose keyword is on no photo in scope any more. */
+  dropLinks: string[];
+  photoLinks: { captureId: string; imageUuid: string; path: string }[];
+  readThrough: number | null;
+}
+
+// An event the re-read makes is filed like one started in Trips; nothing is moved into it.
+const eventFolder = (name: string) => path.join(ORIGINALS_DIR, "Trips", sanitizeForFilesystem(name) || "Event");
+
+/** Writes a re-read's plan in one transaction, every change a ledger row of the batch it answers,
+ *  and moves the catalogue's read on to `readThrough`. A new species moves its photo's files, so
+ *  those follow one photo at a time once the rest is in. The batch id, or null when nothing changed. */
+export async function applySync(
+  userId: string,
+  catalogUuid: string,
+  { plan, links, dropLinks, photoLinks, readThrough }: SyncWrite,
+  log: { error: (obj: object, msg: string) => void },
+): Promise<string | null> {
+  const batch = randomUUID();
+  const ledger: { captureId: string; keywordUuid: string | null; field: string; op: string; value: string | null }[] =
+    [];
+  const reassign: { captureId: string; from: string | null; to: string }[] = [];
+  await withTransaction(async (db) => {
+    // One event per new name, spanning its photos' days.
+    const fresh = new Map<string, { name: string; ids: string[] }>();
+    for (const o of plan.ops)
+      if (o.newEvent) {
+        const key = o.newEvent.toLowerCase();
+        const e = fresh.get(key) ?? { name: o.newEvent, ids: [] };
+        e.ids.push(o.captureId);
+        fresh.set(key, e);
+      }
+    const madeEvents = new Map<string, string>();
+    for (const [key, e] of fresh) {
+      const name = Array.from(e.name).slice(0, MAX_NAME_LENGTH).join("");
+      const res = await db.query<{ id: string }>(
+        `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind, start_date, end_date)
+         SELECT $1, $2, $3, $3, 'event', min(taken_at)::date, max(taken_at)::date
+           FROM captures_all WHERE user_id = $1 AND id = ANY($4::uuid[])
+         RETURNING id`,
+        [userId, name, eventFolder(name), e.ids],
+      );
+      madeEvents.set(key, res.rows[0].id);
+      ledger.push({ captureId: e.ids[0], keywordUuid: null, field: "event_created", op: "add", value: res.rows[0].id });
+    }
+    const ops = plan.ops.map((o) => (o.newEvent ? { ...o, value: madeEvents.get(o.newEvent.toLowerCase())! } : o));
+
+    const tags = new Map<string, { id: string; add: string[]; rm: string[] }>();
+    const events = new Map<string, { id: string; trip: string | null; from: string | null }>();
+    const confirm: string[] = [];
+    const species = new Map<string, { from: string | null; to: string | null }>();
+    for (const o of ops) {
+      if (o.field === "tag") {
+        const t = tags.get(o.captureId) ?? { id: o.captureId, add: [], rm: [] };
+        (o.op === "add" ? t.add : t.rm).push(o.value!);
+        tags.set(o.captureId, t);
+      } else if (o.field === "event") {
+        const e = events.get(o.captureId) ?? { id: o.captureId, trip: null, from: null };
+        if (o.op === "add") e.trip = o.value;
+        else e.from = o.value;
+        events.set(o.captureId, e);
+      } else {
+        const s = species.get(o.captureId) ?? { from: null, to: null };
+        if (o.op === "add") s.to = o.value;
+        else s.from = o.value;
+        species.set(o.captureId, s);
+        continue; // written once its photo has it
+      }
+      ledger.push({ captureId: o.captureId, keywordUuid: o.keywordUuid, field: o.field, op: o.op, value: o.value });
+    }
+    for (const [captureId, s] of species)
+      if (s.to && s.to === s.from) confirm.push(captureId);
+      else if (s.to) reassign.push({ captureId, from: s.from, to: s.to });
+    for (const part of chunks([...tags.values()]))
+      await db.query(
+        `UPDATE captures_all c SET tags =
+           ARRAY(SELECT t FROM unnest(c.tags) t
+                  WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(v.rm) r WHERE lower(r) = lower(t)))
+           || ARRAY(SELECT a FROM jsonb_array_elements_text(v.add) a
+                     WHERE NOT EXISTS (SELECT 1 FROM unnest(c.tags) x WHERE lower(x) = lower(a)))
+         FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, add jsonb, rm jsonb)
+         WHERE c.id = v.id AND c.user_id = $2`,
+        [JSON.stringify(part), userId],
+      );
+    // Only a photo with no trip, or in the event sync is replacing, changes.
+    for (const part of chunks([...events.values()]))
+      await db.query(
+        `UPDATE captures_all c SET trip_id = v.trip
+         FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, trip uuid, "from" uuid)
+         WHERE c.id = v.id AND c.user_id = $2 AND c.trip_id IS NOT DISTINCT FROM v."from"`,
+        [JSON.stringify(part), userId],
+      );
+    if (confirm.length > 0) {
+      await confirmIdentifications(db, userId, confirm);
+      for (const captureId of confirm) {
+        const s = species.get(captureId)!;
+        ledger.push({ captureId, keywordUuid: null, field: "species", op: "remove", value: s.from });
+        ledger.push({ captureId, keywordUuid: null, field: "species", op: "add", value: s.to });
+      }
+    }
+    for (const t of plan.twoEvents)
+      ledger.push({
+        captureId: t.captureId,
+        keywordUuid: null,
+        field: "two_events",
+        op: "set",
+        value: JSON.stringify({ kept: t.kept, dropped: t.dropped }),
+      });
+    await writeLedger(db, userId, catalogUuid, batch, ledger);
+    for (const part of chunks(links)) {
+      // An event keyword renamed in Lightroom renames its event, unless Lifer renamed it since.
+      await db.query(
+        `UPDATE trips t SET name = left(v."nameSeen", ${MAX_NAME_LENGTH})
+         FROM jsonb_to_recordset($3::jsonb) AS v("keywordUuid" text, kind text, "nameSeen" text)
+         JOIN lightroom_keyword_links l ON l.user_id = $1 AND l.catalog_uuid = $2 AND l.keyword_uuid = v."keywordUuid"
+         WHERE v.kind = 'event' AND l.kind = 'event' AND t.id = l.entity_id AND t.user_id = $1
+           AND t.name = l.name_seen AND l.name_seen <> v."nameSeen"`,
+        [userId, catalogUuid, JSON.stringify(part)],
+      );
+      await db.query(
+        `INSERT INTO lightroom_keyword_links (user_id, catalog_uuid, keyword_uuid, kind, entity_id, tag, name_seen)
+         SELECT $1, $2, v."keywordUuid", v.kind, COALESCE(v."entityId", e.id), v.tag, v."nameSeen"
+         FROM jsonb_to_recordset($3::jsonb) AS v("keywordUuid" text, kind text, "entityId" uuid, tag text, "nameSeen" text)
+         -- An event this batch made, by its name.
+         LEFT JOIN trips e ON v.kind = 'event' AND v."entityId" IS NULL AND e.id = ANY($4::uuid[]) AND lower(e.name) = lower(v."nameSeen")
+         WHERE v.kind <> 'event' OR COALESCE(v."entityId", e.id) IS NOT NULL
+         ON CONFLICT (user_id, catalog_uuid, keyword_uuid) DO UPDATE
+           SET kind = EXCLUDED.kind, entity_id = EXCLUDED.entity_id, tag = EXCLUDED.tag,
+               name_seen = EXCLUDED.name_seen, updated_at = now()`,
+        [userId, catalogUuid, JSON.stringify(part), [...madeEvents.values()]],
+      );
+    }
+    await db.query(
+      `DELETE FROM lightroom_keyword_links WHERE user_id = $1 AND catalog_uuid = $2 AND keyword_uuid = ANY($3::text[])`,
+      [userId, catalogUuid, dropLinks],
+    );
+    await linkPhotos(db, userId, catalogUuid, photoLinks);
+    await db.query(
+      `UPDATE lightroom_catalogs SET read_through = GREATEST(read_through, $3), paused = NULL, updated_at = now()
+       WHERE user_id = $1 AND catalog_uuid = $2`,
+      [userId, catalogUuid, readThrough],
+    );
+  });
+  for (const r of reassign) {
+    const done = await reassignCaptureSpecies(userId, r.captureId, r.to, log).catch((err: unknown) => {
+      log.error({ err }, "[lightroom] couldn't take a species from a keyword");
+      return { ok: false };
+    });
+    if (done.ok)
+      await writeLedger(pool, userId, catalogUuid, batch, [
+        { captureId: r.captureId, keywordUuid: null, field: "species", op: "remove", value: r.from },
+        { captureId: r.captureId, keywordUuid: null, field: "species", op: "add", value: r.to },
+      ]);
+  }
+  const wrote = await pool.query(`SELECT 1 FROM lightroom_sync_ledger WHERE batch = $1 LIMIT 1`, [batch]);
+  return wrote.rowCount ? batch : null;
+}
+
+async function writeLedger(
+  db: PoolClient | typeof pool,
+  userId: string,
+  catalogUuid: string,
+  batch: string,
+  rows: { captureId: string; keywordUuid: string | null; field: string; op: string; value: string | null }[],
+) {
+  for (const part of chunks(rows))
+    await db.query(
+      `INSERT INTO lightroom_sync_ledger (user_id, catalog_uuid, batch, capture_id, keyword_uuid, field, op, value, source)
+       SELECT $1, $2, $3, v."captureId", v."keywordUuid", v.field, v.op, v.value, 'lightroom'
+       FROM jsonb_to_recordset($4::jsonb) AS v("captureId" uuid, "keywordUuid" text, field text, op text, value text)`,
+      [userId, catalogUuid, batch, JSON.stringify(part)],
+    );
+}
+
+/** Undoes one re-read batch where Lifer still has what it wrote; later edits stay. */
+export async function undoSync(
+  userId: string,
+  batch: string,
+  log: { error: (obj: object, msg: string) => void },
+): Promise<boolean> {
+  const res = await pool.query<{ capture_id: string; field: string; op: string; value: string | null }>(
+    `SELECT capture_id, field, op, value FROM lightroom_sync_ledger
+     WHERE user_id = $1 AND batch = $2 AND source = 'lightroom' ORDER BY id`,
+    [userId, batch],
+  );
+  if (res.rows.length === 0) return false;
+  const rows = res.rows;
+  const per = (field: string, op: string, id: string) =>
+    rows.find((r) => r.capture_id === id && r.field === field && r.op === op)?.value ?? null;
+  const ids = (field: string) => [...new Set(rows.filter((r) => r.field === field).map((r) => r.capture_id))];
+  const back: { captureId: string; to: string }[] = [];
+  await withTransaction(async (db) => {
+    const tags = ids("tag").map((id) => ({
+      id,
+      // Undoing an add removes; undoing a remove adds back.
+      add: rows.filter((r) => r.capture_id === id && r.field === "tag" && r.op === "remove").map((r) => r.value),
+      rm: rows.filter((r) => r.capture_id === id && r.field === "tag" && r.op === "add").map((r) => r.value),
+    }));
+    for (const part of chunks(tags))
+      await db.query(
+        `UPDATE captures_all c SET tags =
+           ARRAY(SELECT t FROM unnest(c.tags) t
+                  WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(v.rm) r WHERE lower(r) = lower(t)))
+           || ARRAY(SELECT a FROM jsonb_array_elements_text(v.add) a
+                     WHERE NOT EXISTS (SELECT 1 FROM unnest(c.tags) x WHERE lower(x) = lower(a)))
+         FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, add jsonb, rm jsonb)
+         WHERE c.id = v.id AND c.user_id = $2`,
+        [JSON.stringify(part), userId],
+      );
+    const events = ids("event").map((id) => ({ id, trip: per("event", "remove", id), to: per("event", "add", id) }));
+    for (const part of chunks(events))
+      await db.query(
+        `UPDATE captures_all c SET trip_id = v.trip
+         FROM jsonb_to_recordset($1::jsonb) AS v(id uuid, trip uuid, "to" uuid)
+         WHERE c.id = v.id AND c.user_id = $2 AND c.trip_id IS NOT DISTINCT FROM v."to"`,
+        [JSON.stringify(part), userId],
+      );
+    // A species taken from a keyword goes back to being the suggestion it was.
+    for (const id of ids("species")) {
+      const from = per("species", "remove", id);
+      const to = per("species", "add", id);
+      if (from && from !== to) back.push({ captureId: id, to: from });
+      else
+        await db.query(
+          `UPDATE captures_all SET identification_state = 'suggested' WHERE id = $1 AND user_id = $2 AND species_id = $3`,
+          [id, userId, to],
+        );
+    }
+    await db.query(
+      `DELETE FROM trips t WHERE t.user_id = $1 AND t.id = ANY($2::uuid[])
+         AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.trip_id = t.id)`,
+      [userId, rows.filter((r) => r.field === "event_created").map((r) => r.value)],
+    );
+    await db.query(`DELETE FROM lightroom_sync_ledger WHERE user_id = $1 AND batch = $2`, [userId, batch]);
+  });
+  for (const b of back) {
+    const to = per("species", "add", b.captureId);
+    const now = await pool.query(`SELECT 1 FROM captures_all WHERE id = $1 AND user_id = $2 AND species_id = $3`, [
+      b.captureId,
+      userId,
+      to,
+    ]);
+    if (!now.rowCount) continue;
+    const done = await reassignCaptureSpecies(userId, b.captureId, b.to, log);
+    if (done.ok)
+      await pool.query(`UPDATE captures_all SET identification_state = 'suggested' WHERE id = $1 AND user_id = $2`, [
+        b.captureId,
+        userId,
+      ]);
+  }
   return true;
 }

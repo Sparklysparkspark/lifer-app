@@ -82,9 +82,16 @@ function openCatalog(file: string): DatabaseSync {
   throw new NotACatalogError();
 }
 
+// Lightroom writes a lock file beside the catalogue while it has it open, and a journal mid-write.
+export const catalogBusy = async (file: string) =>
+  (await exists(`${file}-lock`)) || (await exists(`${file}-journal`)) || (await exists(`${file}.lock`));
+
+// Remembered per catalogue, so a re-import covers the same photos.
+export const scopeKey = (userId: string, file: string) => `lightroom_scope:${userId}:${file.toLowerCase()}`;
+export const savedScope = (userId: string, file: string) => getInstallSetting<Scope>(pool, scopeKey(userId, file));
+
 async function openReadOnly(file: string): Promise<{ db: DatabaseSync; cleanup: () => Promise<void> }> {
-  // Lightroom writes a lock file beside the catalogue while it has it open, and a journal mid-write.
-  const busy = (await exists(`${file}-lock`)) || (await exists(`${file}-journal`)) || (await exists(`${file}.lock`));
+  const busy = await catalogBusy(file);
   if (!busy) return { db: openCatalog(file), cleanup: async () => {} };
   const dir = await mkdtemp(path.join(os.tmpdir(), "lifer-lrcat-"));
   const cleanup = () => rm(dir, { recursive: true, force: true });

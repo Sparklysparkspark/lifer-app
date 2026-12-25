@@ -13,7 +13,7 @@ import { requireAuth } from "../../auth/session.js";
 import { desktopOnly } from "../../settings/requireDesktopMode.js";
 import { createJob } from "../../lib/job.js";
 import { Nullable, Ok, Open, Uuid, replies, withSchemas } from "../../lib/schema.js";
-import { applyChangeSet, undoImport, undoSummary, type ApplyResult } from "./apply.js";
+import { applyChangeSet, undoImport, undoSummary, undoSync, type ApplyResult } from "./apply.js";
 import { actOnInBoth, checkCopies, IN_BOTH_ACTIONS, undoInBoth, type InBothResult } from "./inBoth.js";
 import { getInstallSetting, setInstallSetting } from "../../lib/installSettings.js";
 import { inPlacePending, queueInPlace } from "../../library/routes.js";
@@ -28,11 +28,15 @@ import {
   readCatalog,
   readCatalogTree,
   relocate,
+  savedScope,
   saveMovedFolder,
+  scopeKey,
   within,
 } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
+import type { Roots } from "./keywordMap.js";
+import { LR_EPOCH_S, settlePaused, startLightroomWatch, syncJob, syncSummary } from "./watch.js";
 import type { ChangeSet, Scope } from "./types.js";
 
 type Read = { path: string; preview: Preview & { offlineFolders: string[] } };
@@ -79,9 +83,37 @@ const Tree = Type.Object({
   scope: Nullable(ScopeSchema),
 });
 
-// Remembered per catalogue, so a re-import covers the same photos.
-const scopeKey = (userId: string, file: string) => `lightroom_scope:${userId}:${file.toLowerCase()}`;
-const savedScope = (userId: string, file: string) => getInstallSetting<Scope>(pool, scopeKey(userId, file));
+const RootName = Type.String({ minLength: 1, maxLength: 500 });
+const SyncRoots = Type.Object(
+  { species: RootName, event: RootName, team: RootName, player: RootName, place: RootName },
+  { additionalProperties: false, description: 'The keyword each kind lives under; "A > B" points at a nested one' },
+);
+const SyncSummary = Type.Object({
+  error: Nullable(Type.String({ description: "Why the last read failed" })),
+  paused: Nullable(
+    Type.Object({ at: Type.String(), photos: Type.Integer(), adds: Type.Integer(), removals: Type.Integer() }),
+  ),
+  batches: Type.Array(
+    Type.Object({
+      batch: Uuid(),
+      at: Type.String(),
+      photos: Type.Integer(),
+      tagsAdded: Type.Integer(),
+      tagsRemoved: Type.Integer(),
+      species: Type.Integer(),
+      events: Type.Integer(),
+      newEvents: Type.Array(Type.Object({ id: Uuid(), name: Type.String() })),
+      twoEvents: Type.Array(
+        Type.Object({
+          captureId: Uuid(),
+          kept: Type.String(),
+          dropped: Type.Array(Type.String()),
+        }),
+      ),
+    }),
+  ),
+});
+
 // The catalogue last opened, so Review and Settings can change its folders without choosing it again.
 const catalogKey = (userId: string) => `lightroom_catalog:${userId}`;
 
@@ -152,6 +184,11 @@ export function applyAfterImport(): Promise<void> {
     }
   })();
   return following;
+}
+
+/** Keep in step's once-a-minute look; it waits while a catalogue import or fix is running. */
+export function startLightroomSync(): void {
+  startLightroomWatch(() => readJob.status.running || applyJob.status.running || inBothJob.status.running);
 }
 
 const isFolder = (p: string) =>
@@ -355,6 +392,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       if (inBothJob.status.running) return reply.code(409).send({ error: "Wait for the fix to finish" });
       if (readJob.status.running) return reply.code(409).send({ error: "Wait for the catalogue to finish" });
+      if (syncJob.status.running) return reply.code(409).send({ error: "Wait for Keep in step to finish" });
       const groups = new Set<Group>(request.body.groups);
       const started = applyJob.start(async (ctx) => {
         // Read afresh: Lifer's tags, ratings and flags may have changed since the preview.
@@ -553,6 +591,150 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       if (!(await undoImport(request.user!.id, assertAllowedPath(request.body.path))))
         return reply.code(404).send({ error: "Nothing to undo" });
       log.info("Undid the last Lightroom import");
+      return { ok: true };
+    },
+  );
+  app.get(
+    "/lightroom/sync",
+    {
+      ...guard,
+      schema: {
+        description: "Each catalogue read so far and its Keep in step settings",
+        response: replies(
+          Type.Object({
+            catalogs: Type.Array(
+              Type.Object({
+                catalogUuid: Type.String(),
+                path: Type.String(),
+                roots: SyncRoots,
+                ignored: Type.Array(Type.String()),
+                keepInStep: Type.Boolean(),
+                readThrough: Nullable(Type.String({ description: "The newest Lightroom change read so far" })),
+                paused: Type.Boolean({ description: "A read that would remove many keywords waits to be applied" }),
+              }),
+            ),
+            running: Type.Boolean(),
+          }),
+        ),
+      },
+    },
+    async (request) => {
+      const res = await pool.query<{
+        catalog_uuid: string;
+        path: string;
+        roots: Roots;
+        ignored: string[];
+        keep_in_step: boolean;
+        read_through: number | null;
+        paused: boolean;
+      }>(
+        `SELECT catalog_uuid, path, roots, ignored, keep_in_step, read_through, paused IS NOT NULL AS paused
+         FROM lightroom_catalogs WHERE user_id = $1 ORDER BY updated_at DESC`,
+        [request.user!.id],
+      );
+      return {
+        catalogs: res.rows.map((r) => ({
+          catalogUuid: r.catalog_uuid,
+          path: r.path,
+          roots: r.roots,
+          ignored: r.ignored,
+          keepInStep: r.keep_in_step,
+          readThrough: r.read_through === null ? null : new Date((r.read_through + LR_EPOCH_S) * 1000).toISOString(),
+          paused: r.paused,
+        })),
+        running: syncJob.status.running,
+      };
+    },
+  );
+
+  app.put(
+    "/lightroom/sync",
+    {
+      ...guard,
+      schema: {
+        body: Type.Object(
+          {
+            catalogUuid: Type.String({ minLength: 1, maxLength: 200 }),
+            keepInStep: Type.Optional(Type.Boolean()),
+            roots: Type.Optional(SyncRoots),
+            ignored: Type.Optional(
+              Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+                maxItems: 50_000,
+                description: "Lightroom keyword ids never read",
+              }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const { catalogUuid, keepInStep, roots, ignored } = request.body;
+      const res = await pool.query(
+        `UPDATE lightroom_catalogs SET keep_in_step = COALESCE($3, keep_in_step), roots = COALESCE($4, roots),
+                ignored = COALESCE($5, ignored), updated_at = now()
+         WHERE user_id = $1 AND catalog_uuid = $2`,
+        [request.user!.id, catalogUuid, keepInStep ?? null, roots ? JSON.stringify(roots) : null, ignored ?? null],
+      );
+      if (!res.rowCount) return reply.code(404).send({ error: "Read that catalogue first" });
+      return { ok: true };
+    },
+  );
+
+  app.get(
+    "/lightroom/sync/summary",
+    {
+      ...guard,
+      schema: {
+        description: "What Keep in step changed lately, newest first, and a read waiting to be applied",
+        querystring: Type.Object({ catalog: Type.String({ minLength: 1, maxLength: 200 }) }),
+        response: replies(SyncSummary),
+      },
+    },
+    async (request) => syncSummary(request.user!.id, request.query.catalog),
+  );
+
+  app.post(
+    "/lightroom/sync/undo",
+    {
+      ...guard,
+      schema: { body: Type.Object({ batch: Uuid() }, { additionalProperties: false }), response: replies(Ok) },
+    },
+    async (request, reply) => {
+      if (syncJob.status.running) return reply.code(409).send({ error: "Wait for Keep in step to finish" });
+      if (!(await undoSync(request.user!.id, request.body.batch, request.log)))
+        return reply.code(404).send({ error: "Nothing to undo" });
+      return { ok: true };
+    },
+  );
+
+  app.post(
+    "/lightroom/sync/paused",
+    {
+      ...guard,
+      schema: {
+        description: "Applies a paused read, or skips it so its removals aren't asked again",
+        body: Type.Object(
+          { catalogUuid: Type.String({ minLength: 1, maxLength: 200 }), apply: Type.Boolean() },
+          { additionalProperties: false },
+        ),
+        response: replies(Ok),
+      },
+    },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { catalogUuid, apply } = request.body;
+      const waiting = await pool.query(
+        `SELECT 1 FROM lightroom_catalogs WHERE user_id = $1 AND catalog_uuid = $2 AND paused IS NOT NULL`,
+        [userId, catalogUuid],
+      );
+      if (!waiting.rowCount) return reply.code(404).send({ error: "Nothing is waiting" });
+      const started = syncJob.start(async () => {
+        const batch = await settlePaused(userId, catalogUuid, apply);
+        return { batch: batch || null, paused: false, photos: 0 };
+      });
+      if (!started) return reply.code(409).send({ error: "Wait for Keep in step to finish" });
       return { ok: true };
     },
   );
