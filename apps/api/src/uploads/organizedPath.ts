@@ -7,6 +7,7 @@ import {
   otherTaxaGroupLabel,
   renderFolderName,
   type FolderLevel,
+  type PhotoFacts,
   type FolderNaming,
   type NamedLevel,
   type TaxonClass,
@@ -53,6 +54,8 @@ export function originalsFolder(
     tripKind?: TripKind | null;
     /** The camera model, for "name:" levels' {camera}. */
     camera?: string | null;
+    /** A Vehicles photo's facts, for "name:" levels' vehicle tokens. */
+    vehicle?: PhotoFacts["vehicle"];
     /** The region's country and province names (regions/photoPlace.ts). */
     country?: string | null;
     province?: string | null;
@@ -111,6 +114,7 @@ export function originalsFolder(
     country: opts.country ?? null,
     province: opts.province ?? null,
     camera: opts.camera ?? null,
+    vehicle: opts.vehicle,
   };
   // Stored "date:" and "dateLabel:" levels keep their own rendering below, never their patternOf
   // form, so existing paths stay put.

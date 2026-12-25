@@ -28,6 +28,7 @@ import {
   planReorganize,
   reorganizeKind,
   rootOf,
+  subjectOf,
   tripFolderSql,
   type FileRoot,
   type FilingSubject,
@@ -217,11 +218,9 @@ export async function runReorganize(
     // One on a drive that isn't connected, or held for one, is left alone, as is a Wildlife file
     // with no species to file it under.
     const subject: FilingSubject | null =
-      original.domain !== "wildlife"
-        ? { mode: original.domain }
-        : original.species_id && original.scientific_name
-          ? { mode: "wildlife", speciesId: original.species_id }
-          : null;
+      original.domain !== "wildlife" || original.scientific_name
+        ? subjectOf(original.domain, original.species_id, original.capture_id)
+        : null;
     const settings = await settingsFor(original.domain);
     const found = subject ? await locateManagedOriginal(userId, original, tripFolders, settings) : null;
     if (!found || !existsSync(found.path) || isHeld(found.path)) {

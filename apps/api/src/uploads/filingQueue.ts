@@ -150,8 +150,10 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
     trip_destination: string | null;
     domain: Mode | null;
     camera_model: string | null;
+    capture_id: string | null;
   }>(
     `SELECT o.ref, o.managed, o.kind, o.volume_id, o.volume_relative_path, COALESCE(c.species_id, o.species_id) AS species_id,
+            o.capture_id,
             c.taken_at, c.location_label, c.region_id, c.trip_id, ${tripFolderSql("t", "c.domain")} AS trip_destination,
             c.domain, c.camera_model
        FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id LEFT JOIN trips t ON t.id = c.trip_id
@@ -170,7 +172,7 @@ async function transferOne(row: QueueRow, target: Target): Promise<void> {
   const from = resolved.path;
   if (!existsSync(from)) throw new Error(`The file isn't where ${appName()} saved it`);
   const mode = o.domain ?? "wildlife";
-  const subject = subjectOf(mode, o.species_id);
+  const subject = subjectOf(mode, o.species_id, o.capture_id);
   if (!subject) throw new Error("The file has no species to file it under");
   // The file itself is on that drive now: no copy is owed there.
   if (row.action === "copy" && row.volume_id === o.volume_id) {

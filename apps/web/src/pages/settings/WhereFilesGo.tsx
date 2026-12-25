@@ -595,6 +595,7 @@ function ModeLayout({
                 {when && <h4 className="text-callout font-semibold text-ink">{t(SECTION_LABEL[when])}</h4>}
                 <PatternLevelEditor
                   id={`pattern-${mode}-${when ?? "all"}`}
+                  mode={mode}
                   levels={levels}
                   disabled={disabled}
                   onChange={(next) => setLevels(when, next)}

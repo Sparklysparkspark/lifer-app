@@ -7,6 +7,8 @@ import {
   isLayoutLevel,
   levelsAllowedFor,
   parseFolderNaming,
+  tokensAllowedFor,
+  tokensIn,
   type FilingRule,
   type FilingRules,
   type Mode,
@@ -22,9 +24,13 @@ export interface UserFileSettings {
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
 const BRANCHES = ["event", "trip", "other"] as const;
 
-/** A level the mode's rules may hold: taxon levels are Wildlife's alone. */
+/** A level the mode's rules may hold: taxon levels are Wildlife's alone, vehicle tokens Vehicles'. */
 export function levelAllowed(level: string, mode: Mode): boolean {
-  return isLayoutLevel(level) && (!isFolderLevel(level) || levelsAllowedFor(mode).includes(level));
+  if (!isLayoutLevel(level)) return false;
+  if (isFolderLevel(level)) return levelsAllowedFor(mode).includes(level);
+  if (!level.startsWith("name:")) return true;
+  const allowed = new Set<string>(tokensAllowedFor(mode));
+  return tokensIn(level.slice(5)).every((t) => allowed.has(t.replace(/\?$/, "")));
 }
 
 const levelsOf = (v: unknown, mode: Mode) =>

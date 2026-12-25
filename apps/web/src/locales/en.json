@@ -6254,6 +6254,18 @@
         "eventsAndTrips": {
           "name": "Events and trips",
           "description": "Events and trips get their own folders. The rest go by year and month."
+        },
+        "makeAndModel": {
+          "name": "By make and model",
+          "description": "One folder per kind, then make, then model."
+        },
+        "identity": {
+          "name": "By registration",
+          "description": "One folder per registration, fleet number or vessel name."
+        },
+        "eventAndCar": {
+          "name": "Events and car numbers",
+          "description": "Each event gets a folder per car number. The rest go by year and date."
         }
       },
       "tokens": {
@@ -6269,7 +6281,14 @@
         "place": "Place",
         "country": "Country",
         "province": "Province or state",
-        "camera": "Camera"
+        "camera": "Camera",
+        "kind": "Kind (Aircraft)",
+        "make": "Make or maker",
+        "model": "Model",
+        "registration": "Registration",
+        "fleetNumber": "Fleet number",
+        "carNumber": "Car number",
+        "vesselName": "Vessel name"
       }
     },
     "match": {

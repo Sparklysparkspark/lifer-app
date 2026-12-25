@@ -1,4 +1,6 @@
 import type { FilingRule } from "./folderLayout.js";
+import type { Mode } from "./modes.js";
+import type { VehicleKind } from "./vehicles.js";
 import { trimChars } from "./trimChars.js";
 
 // "name:<pattern>" folder levels: a folder name built from tokens and the user's own words,
@@ -30,9 +32,13 @@ export interface PhotoFacts {
   country?: string | null;
   province?: string | null;
   camera?: string | null;
+  /** A Vehicles photo's confirmed catalog entry (outermost make or maker, deepest model) and its
+   *  facet tags by key ("Registration", "Car"). */
+  vehicle?: { kind: VehicleKind | null; make: string | null; model: string | null; facets: Record<string, string> };
 }
 
 const DATE_TOKENS = ["year", "month", "month name", "month short", "day", "date"] as const;
+const VEHICLE_TOKENS = ["kind", "make", "model", "registration", "fleet number", "car number", "vessel name"] as const;
 export const PATTERN_TOKENS = [
   ...DATE_TOKENS,
   "trip",
@@ -42,12 +48,47 @@ export const PATTERN_TOKENS = [
   "country",
   "province",
   "camera",
+  ...VEHICLE_TOKENS,
 ] as const;
 export type PatternToken = (typeof PATTERN_TOKENS)[number];
 const KNOWN_TOKENS = new Set<string>(PATTERN_TOKENS);
 const DATE_SET = new Set<string>(DATE_TOKENS);
 // Values compared for repeats: a date never drops another date ("2026-03-03" keeps its "03"s).
-const FREE_TEXT = new Set(["trip", "event", "trip or place", "place", "country", "province"]);
+const FREE_TEXT = new Set([
+  "trip",
+  "event",
+  "trip or place",
+  "place",
+  "country",
+  "province",
+  "make",
+  "model",
+  "vessel name",
+]);
+
+/** The tokens a mode's folder names may use: the vehicle ones are Vehicles' alone. */
+export function tokensAllowedFor(mode: Mode): readonly PatternToken[] {
+  const vehicle = new Set<string>(VEHICLE_TOKENS);
+  return mode === "vehicles" ? PATTERN_TOKENS : PATTERN_TOKENS.filter((t) => !vehicle.has(t));
+}
+
+/** The token names `pattern` uses, "?" kept ("{year?}" is "year?"). */
+export const tokensIn = (pattern: string): string[] => parse(pattern).filter((_, i) => i % 2 === 1);
+
+// A kind's folder name: the car kind covers every road vehicle.
+const KIND_FOLDER: Record<VehicleKind, string> = {
+  car: "Road vehicles",
+  aircraft: "Aircraft",
+  boat: "Boats",
+  train: "Trains",
+};
+// The facet key each token reads (vehicles.ts).
+const FACET_TOKEN: Record<string, string> = {
+  registration: "Registration",
+  "fleet number": "Fleet number",
+  "car number": "Car",
+  "vessel name": "Vessel name",
+};
 
 /** An undated photo's date tokens, so undated photos get one folder of their own. A date token
  *  ending in "?", such as "{year?}", is empty instead, as today's date levels are. */
@@ -85,8 +126,14 @@ function tokenValue(token: string, f: PhotoFacts): string | null {
       return f.province ?? null;
     case "camera":
       return f.camera ?? null;
+    case "kind":
+      return f.vehicle?.kind ? KIND_FOLDER[f.vehicle.kind] : null;
+    case "make":
+      return f.vehicle?.make ?? null;
+    case "model":
+      return f.vehicle?.model ?? null;
     default:
-      return null;
+      return f.vehicle?.facets[FACET_TOKEN[token]] ?? null;
   }
 }
 

@@ -152,6 +152,7 @@ const generalRule = (layout: string[], branches?: FilingRule["branches"]): Filin
   edit: { ...DEFAULT_FILING_RULES.edit, layout, ...(branches ? { branches } : {}) },
 });
 const byYearOther = ["fixed:By year", "name:{year} Miscellaneous", "name:{month short} {year}"];
+const vehiclesByDate = ["fixed:Vehicles", "name:{year}", "name:{date} {trip or place}"];
 
 /** Ready-made rules per mode, the first used until the user picks. Wildlife's are
  *  FOLDER_LAYOUT_PRESETS. */
@@ -165,6 +166,21 @@ export const MODE_FILING_PRESETS: Partial<Record<Mode, { id: string; rules: Fili
         { when: "event", levels: ["fixed:Events", "name:{event} {year}"] },
         { when: "trip", levels: ["fixed:Trips", "name:{trip} {year}"] },
         { when: "other", levels: byYearOther },
+      ]),
+    },
+  ],
+  vehicles: [
+    { id: "yearAndDate", rules: generalRule(vehiclesByDate) },
+    { id: "makeAndModel", rules: generalRule(["fixed:Vehicles", "name:{kind}", "name:{make}", "name:{model}"]) },
+    {
+      id: "identity",
+      rules: generalRule(["fixed:Vehicles", "name:{kind}", "name:{registration}{fleet number}{vessel name}"]),
+    },
+    {
+      id: "eventAndCar",
+      rules: generalRule(vehiclesByDate, [
+        { when: "event", levels: ["fixed:Vehicles", "name:{year}", "name:{event} {year}", "name:Car {car number}"] },
+        { when: "other", levels: vehiclesByDate },
       ]),
     },
   ],

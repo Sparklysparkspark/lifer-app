@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   MODE_FILING_PRESETS,
-  PATTERN_TOKENS,
   isLayoutLevel,
   patternOf,
+  tokensAllowedFor,
+  tokensIn,
   type Mode,
   type PatternToken,
 } from "@lifer/shared";
@@ -32,6 +33,9 @@ const PRESET_NAME: Record<string, [string, string]> = {
   yearAndDate: ["filing.pattern.presets.yearAndDate.name", "filing.pattern.presets.yearAndDate.description"],
   date: ["filing.pattern.presets.date.name", "filing.pattern.presets.date.description"],
   eventsAndTrips: ["filing.pattern.presets.eventsAndTrips.name", "filing.pattern.presets.eventsAndTrips.description"],
+  makeAndModel: ["filing.pattern.presets.makeAndModel.name", "filing.pattern.presets.makeAndModel.description"],
+  identity: ["filing.pattern.presets.identity.name", "filing.pattern.presets.identity.description"],
+  eventAndCar: ["filing.pattern.presets.eventAndCar.name", "filing.pattern.presets.eventAndCar.description"],
 };
 
 /** The preview lines for a rule: one example path per branch, from the server. */
@@ -142,6 +146,13 @@ const TOKEN_LABEL: Record<PatternToken, string> = {
   country: "filing.pattern.tokens.country",
   province: "filing.pattern.tokens.province",
   camera: "filing.pattern.tokens.camera",
+  kind: "filing.pattern.tokens.kind",
+  make: "filing.pattern.tokens.make",
+  model: "filing.pattern.tokens.model",
+  registration: "filing.pattern.tokens.registration",
+  "fleet number": "filing.pattern.tokens.fleetNumber",
+  "car number": "filing.pattern.tokens.carNumber",
+  "vessel name": "filing.pattern.tokens.vesselName",
 };
 
 /** One folder level per row, outermost first: the words as written plus details (year, trip...)
@@ -149,11 +160,13 @@ const TOKEN_LABEL: Record<PatternToken, string> = {
  *  write stay as read-only rows that can be moved or removed. */
 export default function PatternLevelEditor({
   id,
+  mode,
   levels,
   disabled,
   onChange,
 }: {
   id: string;
+  mode: Mode;
   levels: string[];
   disabled?: boolean;
   onChange: (levels: string[]) => void;
@@ -175,6 +188,7 @@ export default function PatternLevelEditor({
             ) : (
               <LevelField
                 label={t("filing.pattern.levelLabel", { n: i + 1 })}
+                mode={mode}
                 pattern={patternOf(level)!}
                 disabled={disabled}
                 onCommit={(p) => set(i, `name:${p}`)}
@@ -226,20 +240,25 @@ export default function PatternLevelEditor({
 /** A level's words and details; saved when left or on Enter, and only when Lifer can file by it. */
 function LevelField({
   label,
+  mode,
   pattern,
   disabled,
   onCommit,
 }: {
   label: string;
+  mode: Mode;
   pattern: string;
   disabled?: boolean;
   onCommit: (pattern: string) => void;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState(pattern);
-  const valid = isLayoutLevel(`name:${text}`);
+  const tokens = tokensAllowedFor(mode);
+  const fits = (p: string) =>
+    isLayoutLevel(`name:${p}`) && tokensIn(p).every((tk) => tokens.includes(tk.replace(/\?$/, "") as PatternToken));
+  const valid = fits(text);
   function commit(next: string) {
-    if (next !== pattern && isLayoutLevel(`name:${next}`)) onCommit(next);
+    if (next !== pattern && fits(next)) onCommit(next);
   }
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -266,7 +285,7 @@ function LevelField({
         }}
       >
         <option value="">{t("filing.pattern.addDetail")}</option>
-        {PATTERN_TOKENS.map((token) => (
+        {tokens.map((token) => (
           <option key={token} value={token}>
             {t(TOKEN_LABEL[token])}
           </option>

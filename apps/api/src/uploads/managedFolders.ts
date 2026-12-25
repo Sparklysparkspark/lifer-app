@@ -44,6 +44,7 @@ import {
 import { originalsFolder } from "./organizedPath.js";
 import { queueTransfers } from "./filingQueue.js";
 import { photoPlaceForRegion } from "../regions/photoPlace.js";
+import { vehicleFacts } from "../vehicles/facts.js";
 import { resolveSpeciesFolderName, sanitizeForFilesystem } from "./speciesFolderName.js";
 
 export type Subfolder = "RAW" | "Adjusted" | "Video" | "Audio";
@@ -454,8 +455,10 @@ export const ruleIsDated = (rule: FilingRule) =>
   [...rule.layout, ...(rule.branches ?? []).flatMap((b) => b.levels)].some(isDateLevel);
 const isPlaceLevel = (l: string) => PLACE_FOLDER_LEVELS.has(l as FolderLevel);
 
-/** What a file is filed by: a Wildlife photo's species, or another mode's own facts. */
-export type FilingSubject = { mode: "wildlife"; speciesId: string } | { mode: Exclude<Mode, "wildlife"> };
+/** What a file is filed by: a Wildlife photo's species, or another mode's own facts. A Vehicles
+ *  photo's capture gives its make, model and facet levels. */
+export type FilingSubject =
+  { mode: "wildlife"; speciesId: string } | { mode: Exclude<Mode, "wildlife">; captureId?: string };
 
 export interface FilingFacts {
   subfolder: Subfolder;
@@ -475,6 +478,7 @@ export interface FilingFacts {
 
 const usesToken = (layout: readonly string[], token: RegExp) =>
   layout.some((l) => l.startsWith("name:") && token.test(l));
+const VEHICLE_TOKEN = /\{(kind|make|model|registration|fleet number|car number|vessel name)\}/;
 
 /** The folder a new or refiled original goes in under `base` (filingTarget's, or the file's own
  *  root), following its kind's filing rule in the subject's mode. Every caller files through here,
@@ -523,6 +527,11 @@ export async function filingFolder(
     subject.mode === "wildlife"
       ? await speciesFolderParts(userId, subject.speciesId, s.namingStyles)
       : { speciesFolderName: "", taxonClass: null };
+  // Only Vehicles reads its catalog, and only for a layout that names it.
+  const vehicle =
+    subject.mode === "vehicles" && subject.captureId && usesToken(layout, VEHICLE_TOKEN)
+      ? (await vehicleFacts([subject.captureId])).get(subject.captureId)
+      : undefined;
   return originalsFolder(base, {
     ...taxa,
     layout,
@@ -531,6 +540,7 @@ export async function filingFolder(
     tripName,
     tripKind: trip?.kind ?? null,
     camera: o.camera ?? null,
+    vehicle,
     locationLabel: allowLocation ? (o.locationLabel ?? null) : null,
     country: place?.country ?? null,
     province: place?.state ?? null,
@@ -706,8 +716,14 @@ export async function moveManagedOriginalToSpeciesFolder(
 }
 
 /** The subject a capture of `domain` is filed by; null for a Wildlife one with no species. */
-export const subjectOf = (domain: Mode, speciesId: string | null): FilingSubject | null =>
-  domain !== "wildlife" ? { mode: domain } : speciesId ? { mode: "wildlife", speciesId } : null;
+export const subjectOf = (domain: Mode, speciesId: string | null, captureId?: string | null): FilingSubject | null =>
+  domain === "vehicles" && captureId
+    ? { mode: domain, captureId }
+    : domain !== "wildlife"
+      ? { mode: domain }
+      : speciesId
+        ? { mode: "wildlife", speciesId }
+        : null;
 
 /** After a fact its layout uses changed (its mode, its trip's kind or name): every managed
  *  original of the capture and its linked versions is filed again under its own root by its
@@ -780,7 +796,7 @@ export async function filingFolderForCapture(captureId: string, kind: FilingKind
       [captureId],
     )
   ).rows[0];
-  const subject = c && subjectOf(c.domain, c.species_id);
+  const subject = c && subjectOf(c.domain, c.species_id, captureId);
   if (!c || !subject) return null;
   const settings = await getUserFileSettings(c.user_id, c.domain);
   const target = await filingTarget(c.user_id, kind, { tripBaseDir: c.trip_destination }, settings);
@@ -811,7 +827,7 @@ export async function folderLayoutExample(
   kind: FilingKind = "edit",
   mode: Mode = "wildlife",
 ): Promise<{ path: string; sample: boolean; branches?: { when: BranchKind; path: string }[] }> {
-  if (mode !== "wildlife") return modeLayoutExample(rule, kind);
+  if (mode !== "wildlife") return modeLayoutExample(rule, kind, mode);
   const current = await getUserFileSettings(userId);
   // The saved rule's folder naming, so the example shows names the way they'll be written.
   const naming = filingRuleFor(current.rules, kind).naming;
@@ -888,11 +904,19 @@ const SAMPLE_TRIPS: Record<BranchKind, { name: string; kind: TripKind } | null> 
   other: null,
 };
 
+const SAMPLE_VEHICLE = {
+  kind: "aircraft" as const,
+  make: "Airbus",
+  model: "A320neo",
+  facets: { Registration: "G-EUPT", Car: "46" },
+};
+
 /** Outside Wildlife: one sample path per branch (a photo at an event, on a trip, and any other),
  *  `path` being the "other" one. */
 function modeLayoutExample(
   rule: Pick<FilingRule, "layout" | "topFolder" | "subfolder" | "branches">,
   kind: FilingKind,
+  mode: Mode,
 ): { path: string; sample: boolean; branches: { when: BranchKind; path: string }[] } {
   const subfolder = rule.subfolder ? subfolderFor(kind) : null;
   const file = { raw: "IMG_4411.CR3", video: "MVI_4411.MP4", audio: "ZOOM0411.WAV" }[kind as string] ?? "IMG_4411.jpg";
@@ -911,6 +935,7 @@ function modeLayoutExample(
       province: "Nairobi",
       locationLabel: "Nairobi",
       camera: "Canon EOS R5",
+      vehicle: mode === "vehicles" ? SAMPLE_VEHICLE : undefined,
       takenAt: null,
       takenAtWallClock: "2026-03-14T08:30:00",
       subfolder,
