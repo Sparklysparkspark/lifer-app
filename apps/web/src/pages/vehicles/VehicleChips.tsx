@@ -8,7 +8,7 @@ import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
 import { matches, shortcutLabel } from "../../lib/keymap";
 import { useApiRoute } from "../../lib/resource";
-import { CONFIRM, REJECT, acceptable, detailChips, facetLabel, isSure, type Link } from "./axes";
+import { CONFIRM, REJECT, acceptable, confirmVehicle, detailChips, facetLabel, isSure, type Link } from "./axes";
 import IdentifyVehicleDialog from "./IdentifyVehicleDialog";
 
 // Past this many the row folds, so a photo with hundreds of details keeps the photo in view.
@@ -84,26 +84,30 @@ export default function VehicleChips({
     onChanged?.();
   };
 
-  // One call per entry; `undo` puts each back as it was.
-  async function setSubjects(links: Link[], action: "confirm" | "reject" | "reset") {
-    for (const link of links)
-      await api.post("/vehicles/photos/subject", { captureIds: [captureId], subjectId: link.subjectId, action });
-  }
-
-  async function change(links: Link[], action: "confirm" | "reject") {
-    if (links.length === 0 || busy) return;
+  // Confirming one takes back any other confirmed vehicle; Undo puts every one back as it was.
+  async function change(link: Link, action: "confirm" | "reject") {
+    if (busy) return;
     setBusy(true);
     try {
-      await setSubjects(links, action);
+      const subject = { captureIds: [captureId], subjectId: link.subjectId };
+      const undo =
+        action === CONFIRM
+          ? await confirmVehicle(subject.captureIds, subject.subjectId)
+          : await api.post("/vehicles/photos/subject", { ...subject, action }).then(
+              () => () =>
+                api.post("/vehicles/photos/subject", {
+                  ...subject,
+                  action: link.state === "confirmed" ? "restore" : "reset",
+                }),
+            );
       refresh();
-      const names = links.map((l) => l.name).join(", ");
-      toast.show(t(action === "confirm" ? "vehicles.chips.confirmed" : "vehicles.chips.rejected", { name: names }), {
+      toast.show(t(action === CONFIRM ? "vehicles.chips.confirmed" : "vehicles.chips.rejected", { name: link.name }), {
         tone: "success",
         actions: [
           {
             label: t("common.undo"),
             onClick: () =>
-              void Promise.all(links.map((l) => setSubjects([l], l.state === "confirmed" ? "confirm" : "reset")))
+              void undo()
                 .then(refresh)
                 .catch((err) => toast.error(errorMessage(err, t("vehicles.chips.failed")))),
           },
@@ -132,8 +136,8 @@ export default function VehicleChips({
 
   useImperativeHandle(keys, () => ({
     acceptAll: () => {
-      const sure = acceptable(subjects);
-      if (sure.length > 0) void change(sure, CONFIRM);
+      const [sure] = acceptable(subjects);
+      if (sure) void change(sure, CONFIRM);
       else if (subjects.some((s) => s.state === "suggested")) toast.info(t("vehicles.chips.noneSure"));
     },
     identify: () => setIdentifying(true),
@@ -188,7 +192,7 @@ export default function VehicleChips({
                 aria-label={t("vehicles.chips.confirm", { name: link.name })}
                 tooltip={isSure(link) ? { shortcut: shortcutLabel("reviewConfirm") } : undefined}
                 disabled={busy}
-                onClick={() => void change([link], CONFIRM)}
+                onClick={() => void change(link, CONFIRM)}
               >
                 ✓
               </IconButton>
@@ -198,7 +202,7 @@ export default function VehicleChips({
               className={CHIP_BUTTON}
               aria-label={t("vehicles.chips.reject", { name: link.name })}
               disabled={busy}
-              onClick={() => void change([link], REJECT)}
+              onClick={() => void change(link, REJECT)}
             >
               ×
             </IconButton>

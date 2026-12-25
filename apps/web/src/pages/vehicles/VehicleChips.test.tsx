@@ -53,12 +53,13 @@ describe("vehicle chip order", () => {
 });
 
 describe("Accept all", () => {
-  it("takes sure suggestions and leaves a confirmed chip and a picture guess as they are", () => {
+  it("takes the first sure suggestion and leaves a confirmed chip and a picture guess as they are", () => {
     const confirmed = link("Airbus", { state: "confirmed" });
     const keyword = link("Airbus A320neo");
     const guess = link("Boeing 737", { source: "picture", confidence: 0.35 });
     const sureGuess = link("Boeing 787", { source: "picture", confidence: 0.9 });
-    expect(acceptable([confirmed, keyword, guess, sureGuess])).toEqual([keyword, sureGuess]);
+    expect(acceptable([confirmed, keyword, guess, sureGuess])).toEqual([keyword]);
+    expect(acceptable([confirmed, guess, sureGuess])).toEqual([sureGuess]);
   });
 });
 
@@ -89,7 +90,12 @@ describe("VehicleChips", () => {
     expect(name.className).not.toContain("truncate");
   });
 
-  it("confirms the sure suggestions with the accept key and offers Undo", async () => {
+  it("confirms the sure suggestion with the accept key and offers Undo that restores the vehicle it replaced", async () => {
+    post.mockResolvedValueOnce({
+      updated: 1,
+      confirmed: ["c1"],
+      replaced: [{ subjectId: "id-Old", captureIds: ["c1"] }],
+    });
     const keys = show([link("Airbus A320neo"), link("Boeing 737", { source: "picture", confidence: 0.35 })]);
     await screen.findByText("Airbus A320neo");
     await act(async () => keys.current!.acceptAll());
@@ -102,11 +108,10 @@ describe("VehicleChips", () => {
     const [message, options] = toast.show.mock.calls[0];
     expect(message).toBe("Confirmed Airbus A320neo");
     await act(async () => options.actions[0].onClick());
-    expect(post).toHaveBeenLastCalledWith("/vehicles/photos/subject", {
-      captureIds: ["c1"],
-      subjectId: "id-Airbus A320neo",
-      action: "reset",
-    });
+    expect(post.mock.calls.slice(1).map(([, body]) => body)).toEqual([
+      { captureIds: ["c1"], subjectId: "id-Airbus A320neo", action: "reset" },
+      { captureIds: ["c1"], subjectId: "id-Old", action: "restore" },
+    ]);
   });
 
   it("folds a row of hundreds of details", async () => {

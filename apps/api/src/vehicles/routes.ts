@@ -327,8 +327,9 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // Confirm, reject or take back what photos show. Confirming writes its make and model as
-  // keywords; taking it back removes them. Files follow in the background, however many photos.
+  // Confirm, reject or take back what photos show. Confirming one vehicle takes back any other
+  // confirmed on the same photo. Confirming writes its make and model as keywords; taking it back
+  // removes them. Files follow in the background, however many photos.
   app.post(
     "/vehicles/photos/subject",
     {
@@ -338,13 +339,26 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
           {
             captureIds: Type.Array(Uuid(), { minItems: 1, maxItems: MOVE_MAX }),
             subjectId: Uuid(),
-            action: Type.Enum(["confirm", "reject", "reset"], {
-              description: "reset is Undo: a suggestion again, or gone if the user added it",
+            action: Type.Enum(["confirm", "reject", "reset", "restore"], {
+              description:
+                "reset is Undo: a suggestion again, or gone if the user added it. restore is Undo of a take-back: confirm, keeping the others",
             }),
           },
           { additionalProperties: false },
         ),
-        response: replies(Open({ updated: Type.Integer() })),
+        response: replies(
+          Open({
+            updated: Type.Integer(),
+            confirmed: Type.Optional(
+              Type.Array(Uuid(), { description: "Photos it wasn't confirmed on before: reset these to undo" }),
+            ),
+            replaced: Type.Optional(
+              Type.Array(Type.Object({ subjectId: Uuid(), captureIds: Type.Array(Uuid()) }), {
+                description: "Vehicles a confirm took back: restore these to undo",
+              }),
+            ),
+          }),
+        ),
       },
     },
     async (request, reply) => {
@@ -364,6 +378,24 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
           [captureIds, userId, subjectId],
         )
       ).rows.map((r) => r.capture_id);
+      // One vehicle per photo: a confirm takes back the others, as reset would.
+      const taken =
+        action === "confirm"
+          ? (
+              await pool.query<{ capture_id: string; subject_id: string }>(
+                `WITH gone AS (DELETE FROM capture_vehicle_subjects
+                                WHERE capture_id IN (${mine}) AND subject_id <> $3 AND state = 'confirmed' AND source = 'user'
+                                RETURNING capture_id, subject_id),
+                      back AS (UPDATE capture_vehicle_subjects SET state = 'suggested', updated_at = now()
+                                WHERE capture_id IN (${mine}) AND subject_id <> $3 AND state = 'confirmed' AND source <> 'user'
+                                RETURNING capture_id, subject_id)
+                 SELECT * FROM gone UNION ALL SELECT * FROM back`,
+                [captureIds, userId, subjectId],
+              )
+            ).rows
+          : [];
+      const replaced = new Map<string, string[]>();
+      for (const r of taken) replaced.set(r.subject_id, [...(replaced.get(r.subject_id) ?? []), r.capture_id]);
       const res =
         action === "reset"
           ? await pool.query<{ capture_id: string }>(
@@ -379,12 +411,22 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
                SELECT id, $3, $4, 'user' FROM (${mine}) c
                ON CONFLICT (capture_id, subject_id) DO UPDATE SET state = EXCLUDED.state, updated_at = now()
                RETURNING capture_id`,
-              [captureIds, userId, subjectId, action === "confirm" ? "confirmed" : "rejected"],
+              [captureIds, userId, subjectId, action === "reject" ? "rejected" : "confirmed"],
             );
-      const changed = action === "confirm" ? res.rows.map((r) => r.capture_id) : wasConfirmed;
-      const retagged = await writeSubjectTags(userId, changed, subjectId);
-      void followVehicleFiles(userId, retagged, changed);
-      return { updated: res.rows.length };
+      const confirming = action === "confirm" || action === "restore";
+      const changed = confirming ? res.rows.map((r) => r.capture_id) : wasConfirmed;
+      const retagged = new Set<string>();
+      for (const [old, ids] of replaced) for (const id of await writeSubjectTags(userId, ids, old)) retagged.add(id);
+      for (const id of await writeSubjectTags(userId, changed, subjectId)) retagged.add(id);
+      void followVehicleFiles(userId, [...retagged], [...new Set([...changed, ...taken.map((r) => r.capture_id)])]);
+      const before = new Set(wasConfirmed);
+      return {
+        updated: res.rows.length,
+        ...(confirming && { confirmed: changed.filter((id) => !before.has(id)) }),
+        ...(action === "confirm" && {
+          replaced: [...replaced].map(([id, ids]) => ({ subjectId: id, captureIds: ids })),
+        }),
+      };
     },
   );
 }

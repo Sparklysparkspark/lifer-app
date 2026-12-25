@@ -1,5 +1,5 @@
 import { LEGACY_FACETS, type VehicleKind } from "@lifer/shared";
-import type { ApiResponse } from "../../api/client";
+import { api, type ApiResponse } from "../../api/client";
 import i18n from "../../i18n";
 
 export type VehiclePhoto = ApiResponse<"/vehicles/photos">["items"][number];
@@ -84,8 +84,10 @@ export function splitFacet(tag: string): { facet: string; value: string } | null
 export const SURE = 0.6;
 export const isSure = (link: Link) => link.source !== "picture" || (link.confidence ?? 0) >= SURE;
 
-/** The suggestions one key accepts: sure ones only. A confirmed chip stays as it is. */
-export const acceptable = (subjects: readonly Link[]) => subjects.filter((s) => s.state === "suggested" && isSure(s));
+/** The suggestion one key accepts: the first sure one (the list comes surest first), as a photo
+ *  holds one vehicle. A confirmed chip stays as it is. */
+export const acceptable = (subjects: readonly Link[]) =>
+  subjects.filter((s) => s.state === "suggested" && isSure(s)).slice(0, 1);
 
 /** Facet chips in the kind's order; Make and Model are left to the vehicle chip when it shows. */
 export function detailChips(tags: readonly string[], kind: VehicleKind | null, hasSubject: boolean) {
@@ -94,4 +96,19 @@ export function detailChips(tags: readonly string[], kind: VehicleKind | null, h
     return f && !(hasSubject && (f.facet === "Make" || f.facet === "Model")) ? [{ tag, ...f }] : [];
   });
   return sortFacets(facets, kind);
+}
+
+/** Confirms a vehicle on photos, which takes back any other confirmed there. Returns its Undo. */
+export async function confirmVehicle(captureIds: string[], subjectId: string): Promise<() => Promise<void>> {
+  const res = await api.post("/vehicles/photos/subject", { captureIds, subjectId, action: CONFIRM });
+  return async () => {
+    if (res.confirmed?.length)
+      await api.post("/vehicles/photos/subject", { captureIds: res.confirmed, subjectId, action: "reset" });
+    for (const r of res.replaced ?? [])
+      await api.post("/vehicles/photos/subject", {
+        captureIds: r.captureIds,
+        subjectId: r.subjectId,
+        action: "restore",
+      });
+  };
 }

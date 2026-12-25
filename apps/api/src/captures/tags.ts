@@ -87,14 +87,17 @@ export async function renameTagTx(db: Db, userId: string, from: string, to: stri
   return renamed;
 }
 
-/** Takes a tag off every photo that has it, hidden too; an app's re-send doesn't bring it back.
+/** Takes a tag off every photo that has it (or only `captureIds`), hidden too; an app's re-send doesn't bring it back.
  *  Returns the photos it changed. */
-export async function deleteTagTx(db: Db, userId: string, tag: string): Promise<string[]> {
+export async function deleteTagTx(db: Db, userId: string, tag: string, captureIds?: string[]): Promise<string[]> {
+  // Off a few photos only, the tag lives on elsewhere, so its Lightroom link stays.
   const res = await db.query<{ id: string }>(
-    `WITH links AS (DELETE FROM lightroom_keyword_links WHERE user_id = $2 AND kind = 'tag' AND tag = $1)
+    `WITH links AS (DELETE FROM lightroom_keyword_links
+                     WHERE $3::uuid[] IS NULL AND user_id = $2 AND kind = 'tag' AND tag = $1)
      UPDATE captures_all SET tags = array_remove(tags, $1)
-      WHERE user_id = $2 AND $1 = ANY(tags) AND deleted_at IS NULL RETURNING id`,
-    [tag, userId],
+      WHERE user_id = $2 AND $1 = ANY(tags) AND deleted_at IS NULL AND ($3::uuid[] IS NULL OR id = ANY($3))
+      RETURNING id`,
+    [tag, userId, captureIds ?? null],
   );
   const removed = res.rows.map((r) => r.id);
   await db.query(
@@ -176,7 +179,13 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
           { captureIds: Type.Array(Uuid(), { minItems: 1 }), tags: Tags },
           { additionalProperties: false },
         ),
-        response: replies(Updated),
+        response: replies(
+          Type.Object({
+            ok: Type.Boolean(),
+            updated: Type.Optional(Type.Integer()),
+            added: Type.Optional(Type.Array(Uuid(), { description: "Photos that lacked a tag" })),
+          }),
+        ),
       },
     },
     async (request) => {
@@ -185,12 +194,19 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const tags = [...new Set(rawTags.map((t) => t.trim()).filter(Boolean))];
       if (tags.length === 0) return { ok: true };
 
+      // The photos that lacked a tag, which Undo takes it off again.
+      const added = (
+        await pool.query<{ id: string }>(
+          `SELECT id FROM library_captures WHERE id = ANY($1) AND user_id = $2 AND NOT tags @> $3::text[]`,
+          [captureIds, userId, tags],
+        )
+      ).rows.map((r) => r.id);
       const ids = await addTagsTx(pool, userId, captureIds, tags);
       // Sidecar sync can be slow for a large selection; tags are already saved, so sync in the
       // background, only for rows this user owns.
       syncFilesInBackground(userId, ids, request.log);
       await linkSubjectsFromTags(userId, ids);
-      return { ok: true, updated: ids.length };
+      return { ok: true, updated: ids.length, added };
     },
   );
 
@@ -240,13 +256,17 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
     },
   );
 
-  // Deletes a tag everywhere it's used, hidden photos included, like a rename.
+  // Deletes a tag everywhere it's used, hidden photos included, like a rename; or, with
+  // `captureIds`, only from those photos (Undo of a bulk add).
   app.delete(
     "/captures/tags",
     {
       preValidation: requireAuth,
       schema: {
-        body: Type.Object({ tag: Type.String() }, { additionalProperties: false }),
+        body: Type.Object(
+          { tag: Type.String(), captureIds: Type.Optional(Type.Array(Uuid(), { minItems: 1, maxItems: 10_000 })) },
+          { additionalProperties: false },
+        ),
         response: replies(Updated),
       },
     },
@@ -255,7 +275,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const tag = request.body.tag.trim();
       if (!tag) return reply.code(400).send({ error: "tag is required" });
 
-      const removed = await withTransaction((client) => deleteTagTx(client, userId, tag));
+      const removed = await withTransaction((client) => deleteTagTx(client, userId, tag, request.body.captureIds));
       syncFilesInBackground(userId, removed, request.log);
       return { ok: true, updated: removed.length };
     },

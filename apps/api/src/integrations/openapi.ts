@@ -997,7 +997,7 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     post: {
       summary: "Confirm, reject or undo a vehicle on photos",
       description:
-        "Confirming writes its make and model as keywords; `reset` takes it back to a suggestion, or removes one the user added. 404 for an unknown vehicle.",
+        "Confirming writes its make and model as keywords and takes back any other vehicle confirmed on those photos (listed in `replaced`); `reset` takes it back to a suggestion, or removes one the user added; `restore` confirms without taking others back, to undo. 404 for an unknown vehicle.",
     },
   },
   "/sports/teams": { post: { summary: "Add a team", description: "409 with `name_taken` for a name already used." } },

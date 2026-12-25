@@ -311,7 +311,7 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
 
     expect(
       (await post("/vehicles/photos/subject", { captureIds: [a, b], subjectId: f40, action: "confirm" })).json(),
-    ).toEqual({ updated: 2 });
+    ).toEqual({ updated: 2, confirmed: [a, b], replaced: [] });
     // Confirming hides the other suggestion; Undo brings it back.
     expect(await states(a)).toEqual([
       [f40, "confirmed"],
@@ -331,7 +331,79 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
     const bird = await capture(SP);
     expect(
       (await post("/vehicles/photos/subject", { captureIds: [bird], subjectId: f40, action: "confirm" })).json(),
-    ).toEqual({ updated: 0 });
+    ).toMatchObject({ updated: 0 });
+  });
+
+  it("confirming another vehicle takes back the earlier one, and Undo puts both back", async () => {
+    const a = await capture(null);
+    const b = await capture(null);
+    const f40 = await subjectId("F40");
+    const roma = await subjectId("Roma");
+    const a320neo = await subjectId("A320neo");
+    // a: the picture's Roma was confirmed; b: the user had named it an F40.
+    await db.query(
+      `INSERT INTO capture_vehicle_subjects (capture_id, subject_id, state, source, confidence)
+       VALUES ($1, $2, 'confirmed', 'picture', 0.7), ($3, $4, 'confirmed', 'user', NULL)`,
+      [a, roma, b, f40],
+    );
+    const states = async (id: string) =>
+      (
+        await db.query(
+          `SELECT subject_id, state, source FROM capture_vehicle_subjects WHERE capture_id = $1 ORDER BY subject_id`,
+          [id],
+        )
+      ).rows.map((r) => [r.subject_id, r.state, r.source].join(" "));
+    const beforeA = await states(a);
+    const beforeB = await states(b);
+
+    const res = (
+      await post("/vehicles/photos/subject", { captureIds: [a, b], subjectId: a320neo, action: "confirm" })
+    ).json();
+    expect(res.confirmed.sort()).toEqual([a, b].sort());
+    expect(res.replaced).toEqual(
+      expect.arrayContaining([
+        { subjectId: roma, captureIds: [a] },
+        { subjectId: f40, captureIds: [b] },
+      ]),
+    );
+    expect(await states(a)).toEqual([`${a320neo} confirmed user`, `${roma} suggested picture`].sort());
+    expect(await states(b)).toEqual([`${a320neo} confirmed user`]);
+    expect((await tagsOf(a)).sort()).toEqual(["Make|Airbus", "Model|Airbus A320neo"]);
+
+    // Undo, as the web does it: reset the new one, restore each taken back.
+    await post("/vehicles/photos/subject", { captureIds: res.confirmed, subjectId: a320neo, action: "reset" });
+    for (const r of res.replaced)
+      await post("/vehicles/photos/subject", { captureIds: r.captureIds, subjectId: r.subjectId, action: "restore" });
+    expect(await states(a)).toEqual(beforeA);
+    expect(await states(b)).toEqual(beforeB);
+    expect(await tagsOf(b)).toEqual(["Make|Ferrari", "Model|Ferrari F40"]);
+
+    // Confirming what's already confirmed takes nothing back and has nothing to undo.
+    expect(
+      (await post("/vehicles/photos/subject", { captureIds: [b], subjectId: f40, action: "confirm" })).json(),
+    ).toEqual({ updated: 1, confirmed: [], replaced: [] });
+  });
+
+  it("adds a detail to many photos and Undo takes it off only those that lacked it", async () => {
+    const had = await capture(null, undefined, ["Event|Harbour Regatta"]);
+    const lacked = await capture(null);
+    const elsewhere = await capture(null, undefined, ["Event|Harbour Regatta"]);
+    const added = (
+      await app.inject({
+        method: "PATCH",
+        url: "/api/captures/tags",
+        payload: { captureIds: [had, lacked], tags: ["Event|Harbour Regatta"] },
+      })
+    ).json().added;
+    expect(added).toEqual([lacked]);
+    await app.inject({
+      method: "DELETE",
+      url: "/api/captures/tags",
+      payload: { tag: "Event|Harbour Regatta", captureIds: added },
+    });
+    expect(await tagsOf(lacked)).toEqual([]);
+    expect(await tagsOf(had)).toEqual(["Event|Harbour Regatta"]);
+    expect(await tagsOf(elsewhere)).toEqual(["Event|Harbour Regatta"]);
   });
 
   it("writes a confirmed make and model as keywords, into the files too, and takes them out again", async () => {
@@ -390,7 +462,7 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
       subjectId: await subjectId("A320neo"),
       action: "confirm",
     });
-    expect(res.json()).toEqual({ updated: 6000 });
+    expect(res.json()).toMatchObject({ updated: 6000 });
     expect(vi.mocked(refileCapture).mock.calls.length).toBeLessThan(6000);
     await vi.waitFor(() => expect(refileCapture).toHaveBeenCalledTimes(6000), { timeout: 60_000 });
 

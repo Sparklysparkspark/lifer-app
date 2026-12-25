@@ -12,10 +12,12 @@ import { useSettings } from "../../hooks/useSettings";
 import { useApiRoute } from "../../lib/resource";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
-import { detailOrder, facetLabel, kindLabel } from "./axes";
+import { confirmVehicle, detailOrder, facetLabel, kindLabel } from "./axes";
 
 type Entry = ApiResponse<"/vehicles/catalog">["entries"][number];
 type Scope = "photo" | "burst" | "event";
+// The busy key while an Undo runs.
+const UNDO = "undo";
 
 // Levels a new entry can go under: a make, a maker or a family. Vessel types stay one level.
 const TAKES_CHILDREN = new Set(["make", "manufacturer", "family"]);
@@ -47,7 +49,7 @@ export default function IdentifyVehicleDialog({
   const [scope, setScope] = useState<Scope>("burst");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; undo: () => Promise<unknown> } | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => setQ(query.trim()), 200);
     return () => clearTimeout(timer);
@@ -72,7 +74,7 @@ export default function IdentifyVehicleDialog({
         : captureIds;
   const waiting = ids.length === 0;
 
-  async function run(key: string, work: () => Promise<string>) {
+  async function run(key: string, work: () => Promise<{ text: string; undo: () => Promise<unknown> } | null>) {
     setBusy(key);
     setError(null);
     try {
@@ -85,11 +87,12 @@ export default function IdentifyVehicleDialog({
     }
   }
 
+  const named = (name: string, undo: () => Promise<unknown>) => ({
+    text: t("vehicles.identify.named", { name, count: ids.length, shown: formatNumber(ids.length) }),
+    undo,
+  });
   const confirm = (entry: { id: string; name: string }) =>
-    run(entry.id, async () => {
-      await api.post("/vehicles/photos/subject", { captureIds: ids, subjectId: entry.id, action: "confirm" });
-      return t("vehicles.identify.named", { name: entry.name, count: ids.length, shown: formatNumber(ids.length) });
-    });
+    run(entry.id, async () => named(entry.name, await confirmVehicle(ids, entry.id)));
 
   const addEntry = () =>
     run("new", async () => {
@@ -98,24 +101,31 @@ export default function IdentifyVehicleDialog({
         name: query.trim(),
         ...(under && { parentId: under.id }),
       });
-      await api.post("/vehicles/photos/subject", { captureIds: ids, subjectId: entry.id, action: "confirm" });
+      const undo = await confirmVehicle(ids, entry.id);
       setUnder(null);
       setQuery("");
-      return t("vehicles.identify.named", { name: entry.name, count: ids.length, shown: formatNumber(ids.length) });
+      return named(entry.name, undo);
     });
 
   const valueProblem = facetValue.trim() ? facetValueProblem(facetValue) : null;
   const addFacet = () =>
     run("facet", async () => {
       const value = facetValue.trim();
-      await api.patch("/captures/tags", { captureIds: ids, tags: [`${facet}|${value}`] });
+      const tag = `${facet}|${value}`;
+      const { added } = await api.patch("/captures/tags", { captureIds: ids, tags: [tag] });
       setFacetValue("");
-      return t("vehicles.identify.tagged", {
-        facet: facetLabel(facet),
-        value,
-        count: ids.length,
-        shown: formatNumber(ids.length),
-      });
+      return {
+        text: t("vehicles.identify.tagged", {
+          facet: facetLabel(facet),
+          value,
+          count: ids.length,
+          shown: formatNumber(ids.length),
+        }),
+        // Only the photos that lacked it lose it again.
+        undo: async () => {
+          if (added?.length) await api.delete("/captures/tags", { tag, captureIds: added });
+        },
+      };
     });
 
   return (
@@ -283,7 +293,28 @@ export default function IdentifyVehicleDialog({
           </form>
           {valueProblem && <FormMessage error={t("vehicles.identify.noBar")} />}
         </section>
-        {(error || done) && <FormMessage error={error} success={error ? null : done} />}
+        {error ? (
+          <FormMessage error={error} />
+        ) : (
+          done && (
+            <div className="flex flex-wrap items-center gap-x-2">
+              <FormMessage className="min-w-0 flex-1" success={done.text} />
+              <Button
+                variant="link"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() =>
+                  void run(UNDO, async () => {
+                    await done.undo();
+                    return null;
+                  })
+                }
+              >
+                {t("common.undo")}
+              </Button>
+            </div>
+          )
+        )}
       </div>
     </Modal>
   );
