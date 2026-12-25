@@ -7,6 +7,7 @@ import { api, type ApiResponse } from "../../api/client";
 import Button from "../../components/Button";
 import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
+import { usePublishShownInPage } from "../../components/PublishTray";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
@@ -24,6 +25,7 @@ export default function PublishSettings() {
   const [error, setError] = useState<string | null>(null);
   // The id of the destination whose panel is open, or NEW.
   const [open, setOpen] = useState<string | null>(null);
+  usePublishShownInPage();
 
   const load = useCallback(() => {
     api

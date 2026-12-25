@@ -10,7 +10,7 @@ import TextField from "../../components/TextField";
 import { errorMessage } from "../../lib/errorMessage";
 import { SettingRow } from "./shared";
 
-export default function ImmichLinkForm({ onLinked }: { onLinked: () => void }) {
+export default function ImmichLinkForm({ onLinked, description }: { onLinked: () => void; description?: string }) {
   const { t } = useTranslation();
   const [serverUrl, setServerUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -33,7 +33,7 @@ export default function ImmichLinkForm({ onLinked }: { onLinked: () => void }) {
   return (
     <SettingRow
       label={t("settings.immich.server")}
-      description={t("settings.immich.linkDescription")}
+      description={description ?? t("settings.immich.linkDescription")}
       control={
         <Button size="sm" onClick={() => void link()} loading={busy} disabled={!serverUrl.trim() || !apiKey.trim()}>
           {t("settings.immich.link")}

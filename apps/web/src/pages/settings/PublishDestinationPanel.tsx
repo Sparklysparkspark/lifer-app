@@ -28,7 +28,7 @@ import { useConfirm } from "../../hooks/useConfirm";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { useModes } from "../../hooks/useModes";
 import { errorMessage } from "../../lib/errorMessage";
-import { formatNumber } from "../../lib/format";
+import { formatBytes, formatNumber } from "../../lib/format";
 import { pickFolderNative } from "../../lib/pickFolderNative";
 import { isMac } from "../../lib/platform";
 import ImmichLinkForm from "./ImmichLinkForm";
@@ -129,15 +129,18 @@ export default function PublishDestinationPanel({ open, dest, onClose, onSaved, 
   const [error, setError] = useState<string | null>(null);
   // What the last preview counted; any change to the rules makes it stale.
   const [checked, setChecked] = useState<PublishStatus["counts"] | null>(null);
+  // Null while unknown: a status call that fails says nothing about the link.
   const [immichLinked, setImmichLinked] = useState<boolean | null>(null);
+  const [immichError, setImmichError] = useState<string | null>(null);
+  const [immichTry, setImmichTry] = useState(0);
 
   useEffect(() => {
     if (existing || kind !== "immich") return;
     api
       .get("/immich/status")
       .then((s) => setImmichLinked(s.linked))
-      .catch(() => setImmichLinked(false));
-  }, [existing, kind]);
+      .catch((err) => setImmichError(errorMessage(err, t("settings.publish.panel.immichStatusFailed"))));
+  }, [existing, kind, immichTry, t]);
 
   // Saves run one at a time so the server ends on the last change made.
   const saving = useRef<Promise<unknown>>(Promise.resolve());
@@ -210,15 +213,25 @@ export default function PublishDestinationPanel({ open, dest, onClose, onSaved, 
 
   async function remove() {
     if (!dest) return;
+    const free = { current: false };
+    const kept = dest.keptBytes ?? 0;
     const ok = await confirm({
       title: t("settings.publish.panel.removeTitle", { name: dest.name }),
-      message: t("settings.publish.panel.removeMessage"),
+      message:
+        kept > 0 ? (
+          <div className="space-y-3">
+            <p>{t("settings.publish.panel.removeMessage")}</p>
+            <FreeCopiesOption size={formatBytes(kept)} onChange={(on) => (free.current = on)} />
+          </div>
+        ) : (
+          t("settings.publish.panel.removeMessage")
+        ),
       confirmLabel: t("settings.publish.panel.removeConfirm"),
       danger: true,
     });
     if (!ok) return;
     try {
-      await api.delete(`/publish/destinations/${dest.id}`);
+      await api.delete(`/publish/destinations/${dest.id}${free.current ? "?freeCopies=1" : ""}`);
       onRemoved();
     } catch (err) {
       setError(errorMessage(err, t("settings.publish.panel.saveFailed")));
@@ -344,12 +357,32 @@ export default function PublishDestinationPanel({ open, dest, onClose, onSaved, 
 
         {kind === "immich" && (
           <Section title={t("settings.publish.kind.immich")}>
-            {!existing && immichLinked === false ? (
+            {!existing && immichError ? (
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <FormMessage error={immichError} />
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="shrink-0"
+                  onClick={() => {
+                    setImmichError(null);
+                    setImmichTry((n) => n + 1);
+                  }}
+                >
+                  {t("settings.publish.panel.retry")}
+                </Button>
+              </div>
+            ) : !existing && immichLinked === false ? (
               <>
                 <p className="text-muted">{t("settings.publish.panel.immichLink")}</p>
-                <ImmichLinkForm onLinked={() => setImmichLinked(true)} />
+                <ImmichLinkForm
+                  onLinked={() => setImmichLinked(true)}
+                  description={t("settings.publish.panel.immichWrites")}
+                />
               </>
-            ) : (
+            ) : !existing && immichLinked === null ? null : (
               <ToggleRow
                 label={t("settings.publish.panel.immichAlbums")}
                 description={t("settings.publish.panel.immichAlbumsLine")}
@@ -426,6 +459,12 @@ export default function PublishDestinationPanel({ open, dest, onClose, onSaved, 
 
         {existing && (
           <>
+            {dest.kind === "applePhotos" && (dest.keptBytes ?? 0) > 0 && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-ink">{t("settings.publish.panel.keptCopies")}</span>
+                <span className="text-muted tabular-nums">{formatBytes(dest.keptBytes!)}</span>
+              </div>
+            )}
             <ToggleRow
               label={t("settings.publish.panel.pause")}
               description={t("settings.publish.panel.pauseLine")}
@@ -443,6 +482,24 @@ export default function PublishDestinationPanel({ open, dest, onClose, onSaved, 
         <FormMessage error={error} />
       </div>
     </SidePanel>
+  );
+}
+
+// Off unless ticked: Photos may still use the kept copies.
+function FreeCopiesOption({ size, onChange }: { size: string; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(false);
+  return (
+    <Checkbox
+      checked={on}
+      onChange={(v) => {
+        setOn(v);
+        onChange(v);
+      }}
+      description={t("settings.publish.panel.freeCopiesLine")}
+    >
+      {t("settings.publish.panel.freeCopies", { size })}
+    </Checkbox>
   );
 }
 

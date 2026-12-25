@@ -15,6 +15,7 @@ import ImportMatchingTray from "./ImportMatchingTray";
 import ImportJobsTray from "./ImportJobsTray";
 import ApplePhotosTray from "./ApplePhotosTray";
 import EbirdImportTray from "./EbirdImportTray";
+import PublishTray from "./PublishTray";
 
 // The sidebar's slot for the trays, while a sidebar is on screen (AppSidebar renders it).
 let dock: HTMLElement | null = null;
@@ -49,6 +50,7 @@ export default function StatusTray() {
       <EbirdImportTray />
       <ImportMatchingTray />
       <ApplePhotosTray />
+      <PublishTray />
       <UploadQueueBanner />
     </>
   );

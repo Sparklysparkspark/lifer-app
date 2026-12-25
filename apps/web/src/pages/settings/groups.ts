@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import i18n from "../../i18n";
 import type { DeploymentMode } from "../../hooks/useDeploymentMode";
 import type { Mode } from "@lifer/shared";
-import { appBuild } from "../../lib/appBuild";
+import { appBuild, publishVisible } from "../../lib/appBuild";
 import AccountSettings from "./AccountSettings";
 import GeneralSettings from "./GeneralSettings";
 import IntegrationsSettings from "./IntegrationsSettings";
@@ -109,8 +109,7 @@ export const GROUPS: SettingsGroup[] = [
     get label() {
       return i18n.t("settings.groups.publish");
     },
-    // Same rule as Modes, and the Publish routes 404 where it is false. Never in Lifer with Wildlife only.
-    visible: ({ mode, modes }) => appBuild() === "beaver" || (mode === "server" && modes.some((m) => m !== "wildlife")),
+    visible: ({ mode, modes }) => publishVisible(mode, modes),
     Component: PublishSettings,
   },
   {

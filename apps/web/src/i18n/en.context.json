@@ -1325,6 +1325,7 @@
       "kindLabel": "Label above the choice of destination type.",
       "publishNow": "Button on a destination's row that sends new and changed edits now.",
       "loadFailed": "Error when the destination list can't be loaded.",
+      "trayLabel": "Activity tray heading while a Publish run sends photos. {name} is the destination's name, chosen by the user.",
       "status": {
         "notSent": "Status line of a destination that has never been previewed.",
         "paused": "Status line of a paused destination.",
@@ -1352,6 +1353,9 @@
         "layoutFlat": "Settings > Publish destination panel text; see the English wording.",
         "immichLink": "Settings > Publish destination panel text; see the English wording.",
         "immichAlbums": "Settings > Publish destination panel text; see the English wording.",
+        "immichWrites": "Settings > Publish, above the Immich link form: what the app writes to Immich and the Immich API key permissions it needs. Keep the permission names (asset.upload and so on) exactly as they are; they are Immich's own.",
+        "immichStatusFailed": "Settings > Publish, adding an Immich destination: the app couldn't find out whether Immich is linked (not the same as not linked).",
+        "retry": "Button beside immichStatusFailed that asks again.",
         "immichAlbumsLine": "Settings > Publish destination panel text; see the English wording.",
         "send": "Settings > Publish destination panel text; see the English wording.",
         "modes": "Settings > Publish destination panel text; see the English wording.",
@@ -1378,6 +1382,9 @@
         "removeTitle": "Settings > Publish destination panel text; see the English wording.",
         "removeMessage": "Settings > Publish destination panel text; see the English wording.",
         "removeConfirm": "Settings > Publish destination panel text; see the English wording.",
+        "freeCopies": "Checkbox in the Remove destination confirm, Apple Photos only: also delete the copies of photos the app keeps for Photos in its data folder. {size} is a formatted size like 1.2 GB. Off by default.",
+        "freeCopiesLine": "Under freeCopies: Photos may still reference those files, so deleting them can leave Photos without them.",
+        "keptCopies": "Settings > Publish, Apple Photos destination panel: label for the space the copies kept for Photos take on disk.",
         "saveFailed": "Settings > Publish destination panel text; see the English wording.",
         "addFailed": "Settings > Publish destination panel text; see the English wording."
       },

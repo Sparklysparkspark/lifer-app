@@ -14,7 +14,8 @@
         "upload.failed",
         "upload.banner.waiting",
         "import.rows.uploadFailed",
-        "settings.sync.lastSent"
+        "settings.sync.lastSent",
+        "settings.publish.panel.immichWrites"
       ]
     },
     {

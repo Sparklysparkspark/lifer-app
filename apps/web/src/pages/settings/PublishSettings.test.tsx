@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const get = vi.fn();
 const post = vi.fn();
 const patch = vi.fn();
+const del = vi.fn();
 vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
   api: {
     get: (...a: unknown[]) => get(...a),
     post: (...a: unknown[]) => post(...a),
     patch: (...a: unknown[]) => patch(...a),
+    delete: (...a: unknown[]) => del(...a),
   },
 }));
 vi.mock("../../hooks/useModes", () => ({ useModes: () => ["wildlife", "general"] }));
@@ -47,9 +49,10 @@ const folder = {
 const idle = { running: false, dryRun: false, counts, phase: null };
 let destinations: unknown[];
 
-function show() {
+type Confirm = Parameters<typeof ConfirmContext.Provider>[0]["value"];
+function show(confirm: Confirm = async () => true) {
   render(
-    <ConfirmContext.Provider value={async () => true}>
+    <ConfirmContext.Provider value={confirm}>
       <PublishSettings />
     </ConfirmContext.Provider>,
   );
@@ -130,5 +133,47 @@ describe("Settings > Publish", () => {
     expect(await screen.findByText("2,140 sent, 3 waiting for the server")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish now" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/publish/destinations/d1/run", {}));
+  });
+
+  it("an Immich link it couldn't check is unknown, not unlinked", async () => {
+    let fail = true;
+    get.mockImplementation(async (url: string) => {
+      if (url === "/publish/destinations") return { destinations };
+      if (url === "/immich/status") {
+        if (fail) throw new TypeError("Failed to fetch");
+        return { linked: false };
+      }
+      return { albums: [] };
+    });
+    show();
+    fireEvent.click(await screen.findByRole("button", { name: "Add destination" }));
+    fireEvent.click(screen.getByRole("button", { name: "Immich" }));
+    // Offline: the shared offline words, with a way to ask again.
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByText("Link your Immich server first.")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Link your Immich server first.")).toBeTruthy();
+    expect(screen.getByText(/adds photos and albums to Immich/)).toBeTruthy();
+  });
+
+  it("removing Apple Photos keeps its copies unless asked to delete them", async () => {
+    const photos = { ...folder, id: "p1", kind: "applePhotos", name: "Photos", config: {}, keptBytes: 5_000_000 };
+    for (const tick of [false, true]) {
+      destinations = [photos];
+      show(async (opts) => {
+        // Out of the click's act scope, so the message renders now.
+        await new Promise((r) => setTimeout(r, 0));
+        render(<>{opts.message}</>);
+        if (tick) fireEvent.click(screen.getByRole("checkbox", { name: /Also delete the copies/ }));
+        return true;
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Photos" }));
+      expect(screen.getByText("Copies kept for Photos")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Remove destination" }));
+      await waitFor(() => expect(del).toHaveBeenCalledWith(`/publish/destinations/p1${tick ? "?freeCopies=1" : ""}`));
+      cleanup();
+      del.mockClear();
+    }
   });
 });
