@@ -2370,7 +2370,7 @@
     "backFailed": "Couldn't go back to setup",
     "skip": "Skip",
     "vehicles": {
-      "title": "What do you photograph?",
+      "title": "Your vehicles",
       "description": "This sets what imports look for and how the Vehicles page groups photos at first. You can change it any time in Settings."
     },
     "continue": "Continue",
