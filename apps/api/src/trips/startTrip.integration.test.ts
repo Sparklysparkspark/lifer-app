@@ -9,6 +9,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { itWithoutSports } from "../testSupport/testModes.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000991";
@@ -111,40 +112,47 @@ describe.skipIf(!url)("starting a trip", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("starts a trip in the library's Trips folder, or in a folder on another root Lifer may use", async () => {
-    const own = await start({ name: "Costa Rica 2026", startDate: "2026-05-03" });
-    expect(own.folder).toBe(path.join(lib, "Trips", "Costa Rica 2026"));
-    expect(existsSync(own.folder)).toBe(true);
+  itWithoutSports(
+    "starts a trip in the library's Trips folder, or in a folder on another root Lifer may use",
+    async () => {
+      const own = await start({ name: "Costa Rica 2026", startDate: "2026-05-03" });
+      expect(own.folder).toBe(path.join(lib, "Trips", "Costa Rica 2026"));
+      expect(existsSync(own.folder)).toBe(true);
 
-    const onNas = await start({
-      name: "Peru",
-      startDate: "2026-07-01",
-      endDate: "2026-07-14",
-      folder: path.join(nas, "Peru"),
-    });
-    expect(onNas.folder).toBe(path.join(nas, "Peru"));
-    expect(existsSync(onNas.folder)).toBe(true);
+      const onNas = await start({
+        name: "Peru",
+        startDate: "2026-07-01",
+        endDate: "2026-07-14",
+        folder: path.join(nas, "Peru"),
+      });
+      expect(onNas.folder).toBe(path.join(nas, "Peru"));
+      expect(existsSync(onNas.folder)).toBe(true);
 
-    const outside = await call("POST", "/trips/start", {
-      name: "X",
-      startDate: "2026-01-01",
-      folder: path.join(dir, "elsewhere", "X"),
-    });
-    expect(outside.statusCode).toBe(403);
-    const backwards = await call("POST", "/trips/start", { name: "Y", startDate: "2026-05-03", endDate: "2026-05-01" });
-    expect([backwards.statusCode, backwards.json().error]).toEqual([
-      400,
-      "The end date can't be before the start date",
-    ]);
+      const outside = await call("POST", "/trips/start", {
+        name: "X",
+        startDate: "2026-01-01",
+        folder: path.join(dir, "elsewhere", "X"),
+      });
+      expect(outside.statusCode).toBe(403);
+      const backwards = await call("POST", "/trips/start", {
+        name: "Y",
+        startDate: "2026-05-03",
+        endDate: "2026-05-01",
+      });
+      expect([backwards.statusCode, backwards.json().error]).toEqual([
+        400,
+        "The end date can't be before the start date",
+      ]);
 
-    const listed = (await call("GET", "/trips")).json().trips;
-    expect(listed.find((t: { id: string }) => t.id === onNas.id)).toMatchObject({
-      startDate: "2026-07-01",
-      endDate: "2026-07-14",
-      regionId: null,
-      activeOverride: null,
-    });
-  });
+      const listed = (await call("GET", "/trips")).json().trips;
+      expect(listed.find((t: { id: string }) => t.id === onNas.id)).toMatchObject({
+        startDate: "2026-07-01",
+        endDate: "2026-07-14",
+        regionId: null,
+        activeOverride: null,
+      });
+    },
+  );
 
   it("ends a trip or marks it inactive", async () => {
     const { id } = await start({ name: "Alberta", startDate: "2026-05-03" });
@@ -250,82 +258,85 @@ describe.skipIf(!url)("starting a trip", () => {
     expect(both[0].trips.map((t) => t.name).sort()).toEqual(["Osa", "Peru"]);
   });
 
-  it("files a new event's General photos by the Events and trips layout, and refiles them when its kind changes", async () => {
-    const { MODE_FILING_PRESETS } = await import("@lifer/shared");
-    const { filingFolderForCapture } = await import("../uploads/managedFolders.js");
-    const rules = MODE_FILING_PRESETS.general!.find((p) => p.id === "eventsAndTrips")!.rules;
-    const followsLayout = async (id: string) =>
-      (await db.query<{ f: boolean }>(`SELECT follows_layout AS f FROM trips WHERE id = $1`, [id])).rows[0].f;
-    const generalPhoto = async (tripId: string, file: string) => {
-      mkdirSync(path.dirname(file), { recursive: true });
-      await sharp({ create: { width: 8, height: 8, channels: 3, background: "#975" } })
-        .jpeg()
-        .toFile(file);
-      const c = await db.query<{ id: string }>(
-        `INSERT INTO captures_all (user_id, domain, fingerprint, taken_at, trip_id)
+  itWithoutSports(
+    "files a new event's General photos by the Events and trips layout, and refiles them when its kind changes",
+    async () => {
+      const { MODE_FILING_PRESETS } = await import("@lifer/shared");
+      const { filingFolderForCapture } = await import("../uploads/managedFolders.js");
+      const rules = MODE_FILING_PRESETS.general!.find((p) => p.id === "eventsAndTrips")!.rules;
+      const followsLayout = async (id: string) =>
+        (await db.query<{ f: boolean }>(`SELECT follows_layout AS f FROM trips WHERE id = $1`, [id])).rows[0].f;
+      const generalPhoto = async (tripId: string, file: string) => {
+        mkdirSync(path.dirname(file), { recursive: true });
+        await sharp({ create: { width: 8, height: 8, channels: 3, background: "#975" } })
+          .jpeg()
+          .toFile(file);
+        const c = await db.query<{ id: string }>(
+          `INSERT INTO captures_all (user_id, domain, fingerprint, taken_at, trip_id)
          VALUES ($1, 'general', $2, '2026-06-06T12:00:00Z', $3) RETURNING id`,
-        [USER, `st-g-${n++}`, tripId],
-      );
-      await db.query(
-        `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size, user_id)
+          [USER, `st-g-${n++}`, tripId],
+        );
+        await db.query(
+          `INSERT INTO originals (capture_id, kind, ref_type, ref, managed, content_hash, file_size, user_id)
          VALUES ($1, 'jpeg', 'path', $2, true, $3, 1, $4)`,
-        [c.rows[0].id, file, `st-g-hash-${n}`, USER],
-      );
-      return c.rows[0].id;
-    };
+          [c.rows[0].id, file, `st-g-hash-${n}`, USER],
+        );
+        return c.rows[0].id;
+      };
 
-    // General's default layout has no branches: the trip keeps its own folder, as for Wildlife.
-    expect(await followsLayout((await start({ name: "Plain Trip", startDate: "2026-06-01" })).id)).toBe(false);
+      // General's default layout has no branches: the trip keeps its own folder, as for Wildlife.
+      expect(await followsLayout((await start({ name: "Plain Trip", startDate: "2026-06-01" })).id)).toBe(false);
 
-    await db.query(`UPDATE users SET mode_filing_rules = jsonb_build_object('general', $2::jsonb) WHERE id = $1`, [
-      USER,
-      JSON.stringify(rules),
-    ]);
-    try {
-      const fair = await start({ name: "Harbour Fair", startDate: "2026-06-06", kind: "event" });
-      expect(await followsLayout(fair.id)).toBe(true);
-      const events = path.join(lib, "Events", "Harbour Fair 2026", "Adjusted");
-      const trips = path.join(lib, "Trips", "Harbour Fair 2026", "Adjusted");
-      const g = await generalPhoto(fair.id, path.join(events, "g.jpg"));
-      expect(await filingFolderForCapture(g, "edit")).toBe(events);
-      // A Wildlife photo of the same event still files into the trip's own folder.
-      const w = await photo(path.join(speciesFolder(lib), "w.jpg"), "2026-06-06T12:00:00Z");
-      await db.query(`UPDATE captures_all SET trip_id = $2 WHERE id = $1`, [w, fair.id]);
-      expect(await filingFolderForCapture(w, "edit")).toBe(speciesFolder(fair.folder));
+      await db.query(`UPDATE users SET mode_filing_rules = jsonb_build_object('general', $2::jsonb) WHERE id = $1`, [
+        USER,
+        JSON.stringify(rules),
+      ]);
+      try {
+        const fair = await start({ name: "Harbour Fair", startDate: "2026-06-06", kind: "event" });
+        expect(await followsLayout(fair.id)).toBe(true);
+        const events = path.join(lib, "Events", "Harbour Fair 2026", "Adjusted");
+        const trips = path.join(lib, "Trips", "Harbour Fair 2026", "Adjusted");
+        const g = await generalPhoto(fair.id, path.join(events, "g.jpg"));
+        expect(await filingFolderForCapture(g, "edit")).toBe(events);
+        // A Wildlife photo of the same event still files into the trip's own folder.
+        const w = await photo(path.join(speciesFolder(lib), "w.jpg"), "2026-06-06T12:00:00Z");
+        await db.query(`UPDATE captures_all SET trip_id = $2 WHERE id = $1`, [w, fair.id]);
+        expect(await filingFolderForCapture(w, "edit")).toBe(speciesFolder(fair.folder));
 
-      expect((await call("PATCH", `/trips/${fair.id}`, { kind: "trip" })).statusCode).toBe(200);
-      expect(await refOf(g)).toBe(path.join(trips, "g.jpg"));
-      expect(existsSync(path.join(trips, "g.jpg"))).toBe(true);
-      // Undo sets the kind back, and the file follows.
-      expect((await call("PATCH", `/trips/${fair.id}`, { kind: "event" })).statusCode).toBe(200);
-      expect(await refOf(g)).toBe(path.join(events, "g.jpg"));
-      expect(existsSync(path.join(events, "g.jpg"))).toBe(true);
+        expect((await call("PATCH", `/trips/${fair.id}`, { kind: "trip" })).statusCode).toBe(200);
+        expect(await refOf(g)).toBe(path.join(trips, "g.jpg"));
+        expect(existsSync(path.join(trips, "g.jpg"))).toBe(true);
+        // Undo sets the kind back, and the file follows.
+        expect((await call("PATCH", `/trips/${fair.id}`, { kind: "event" })).statusCode).toBe(200);
+        expect(await refOf(g)).toBe(path.join(events, "g.jpg"));
+        expect(existsSync(path.join(events, "g.jpg"))).toBe(true);
 
-      // A folder the user picked still wins.
-      const picked = await start({
-        name: "Picked",
-        startDate: "2026-06-06",
-        kind: "event",
-        folder: path.join(nas, "Picked"),
-      });
-      expect(await followsLayout(picked.id)).toBe(false);
-      expect(
-        await filingFolderForCapture(await generalPhoto(picked.id, path.join(nas, "Picked", "p.jpg")), "edit"),
-      ).toBe(path.join(nas, "Picked", "Adjusted"));
+        // A folder the user picked still wins.
+        const picked = await start({
+          name: "Picked",
+          startDate: "2026-06-06",
+          kind: "event",
+          folder: path.join(nas, "Picked"),
+        });
+        expect(await followsLayout(picked.id)).toBe(false);
+        expect(
+          await filingFolderForCapture(await generalPhoto(picked.id, path.join(nas, "Picked", "p.jpg")), "edit"),
+        ).toBe(path.join(nas, "Picked", "Adjusted"));
 
-      // A trip matched to the user's own folder keeps it.
-      const own = path.join(nas, "My Photos", "Lake Days");
-      const matched = await db.query<{ id: string }>(
-        `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind, external_folder)
+        // A trip matched to the user's own folder keeps it.
+        const own = path.join(nas, "My Photos", "Lake Days");
+        const matched = await db.query<{ id: string }>(
+          `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind, external_folder)
          VALUES ($1, 'Lake Days', $2, $2, 'trip', true) RETURNING id`,
-        [USER, own],
-      );
-      const m = await generalPhoto(matched.rows[0].id, path.join(own, "m.jpg"));
-      expect(await filingFolderForCapture(m, "edit")).toBe(path.join(own, "Adjusted"));
-    } finally {
-      await db.query(`UPDATE users SET mode_filing_rules = '{}' WHERE id = $1`, [USER]);
-    }
-  });
+          [USER, own],
+        );
+        const m = await generalPhoto(matched.rows[0].id, path.join(own, "m.jpg"));
+        expect(await filingFolderForCapture(m, "edit")).toBe(path.join(own, "Adjusted"));
+      } finally {
+        await db.query(`UPDATE users SET mode_filing_rules = '{}' WHERE id = $1`, [USER]);
+      }
+    },
+  );
 
   it("makes no empty folder for an event that follows the layout, until a Wildlife photo is filed into it", async () => {
     const { MODE_FILING_PRESETS } = await import("@lifer/shared");

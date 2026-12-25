@@ -15,3 +15,6 @@ export const itWildlifeAlone: ReturnType<typeof it.skipIf> = it.skipIf(!wildlife
 /** For tests that only hold with Wildlife on: skipped, by name, in a set without it. */
 export const describeWildlife: ReturnType<typeof describe.skipIf> = describe.skipIf(!wildlifeOn);
 export const itWildlife: ReturnType<typeof it.skipIf> = it.skipIf(!wildlifeOn);
+
+/** For tests of a layout Sports would change (its default files by event): skipped, by name, with Sports on. */
+export const itWithoutSports: ReturnType<typeof it.skipIf> = it.skipIf(testModes.includes("sports"));
