@@ -701,6 +701,13 @@ mod tests {
             access("GET", "/api/sync/changes?cursor=abc&limit=50"),
             Some(Access::Key)
         );
+        assert_eq!(
+            access("GET", "/api/sync/changes?protocol=4&outsideWildlife=true"),
+            Some(Access::Key)
+        );
+        assert_eq!(access("GET", "/api/sync/modes"), Some(Access::Key));
+        // The phone follows the desktop's modes, never sets them.
+        assert!(allow("PUT", "/api/sync/modes").is_none());
         assert!(allow("POST", "/api/companion/v1/pair/other").is_none());
         assert!(allow("GET", "/api/companion/v1/pair/start").is_none());
         assert!(allow("GET", "/api/companion/v1/regions/abc-123/bundle").is_some());

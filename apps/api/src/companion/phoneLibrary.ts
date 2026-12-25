@@ -11,6 +11,7 @@ import { downloadAndCacheImage } from "@lifer/core/species/lazyEnrich.js";
 import { requireScope } from "../auth/session.js";
 import { albumMembers, autoCover } from "../albums/routes.js";
 import { AUTO_COVER_ORDER } from "../lib/bestPhotoOrder.js";
+import { capturesFor, userModes } from "../lib/modes.js";
 import { Nullable, Open, Uuid, replies, withSchemas } from "../lib/schema.js";
 import { queueReferenceDownload, sendReferenceFile } from "../species/referencePhotos.js";
 import { storedInatWeekly } from "../species/inatDistribution.js";
@@ -92,6 +93,7 @@ export async function phoneLibraryRoutes(fastify: FastifyInstance): Promise<void
     },
     async (request) => {
       const userId = request.user!.id;
+      const src = capturesFor(await userModes(userId));
       // Mirrors GET /albums without its clean-up writes: a pick whose capture is trashed, or that a
       // smart album's rules no longer match, gives way to the automatic cover.
       const rows = (
@@ -106,10 +108,10 @@ export async function phoneLibraryRoutes(fastify: FastifyInstance): Promise<void
                   fallback.photo_id AS fallback
              FROM albums a
              LEFT JOIN LATERAL (
-               SELECT p.id, c.id AS capture_id FROM photos p JOIN captures c ON c.id = p.capture_id WHERE p.id = a.cover_photo_id
+               SELECT p.id, c.id AS capture_id FROM photos p JOIN ${src} c ON c.id = p.capture_id WHERE p.id = a.cover_photo_id
              ) cover_p ON true
              LEFT JOIN LATERAL (
-               SELECT c.current_photo_id AS photo_id FROM album_captures ac JOIN captures c ON c.id = ac.capture_id
+               SELECT c.current_photo_id AS photo_id FROM album_captures ac JOIN ${src} c ON c.id = ac.capture_id
                 WHERE ac.album_id = a.id AND c.current_photo_id IS NOT NULL
                 ORDER BY ${AUTO_COVER_ORDER} LIMIT 1
              ) fallback ON true

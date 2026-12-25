@@ -25,6 +25,8 @@ const SMART = "eeeeeeee-0000-4000-8000-000000000976";
 const REGION = "eeeeeeee-0000-4000-8000-000000000977";
 const BUSY = "eeeeeeee-0000-4000-8000-000000000978";
 const DEVICE = "lifer_test_device_971";
+const GENERAL = "eeeeeeee-0000-4000-8000-000000000979";
+const GENERAL_ALBUM = "eeeeeeee-0000-4000-8000-00000000097c";
 
 describe.skipIf(!url)("phone albums and reference photos", () => {
   let app: FastifyInstance;
@@ -180,6 +182,39 @@ describe.skipIf(!url)("phone albums and reference photos", () => {
       regionName: null,
     });
     expect((await get("/companion/v1/species/Zzlib_none/about")).statusCode).toBe(404);
+  });
+
+  it("gives a General album its cover, and a General photo to the phone's protocol 4 feed", async () => {
+    const { forgetModes } = await import("../lib/modes.js");
+    const before = (await db.query(`SELECT modes FROM users WHERE id = $1`, [USER])).rows[0].modes;
+    await db.query(
+      `INSERT INTO captures_all (id, user_id, domain, fingerprint, taken_at, lat, lon) VALUES ($1, $2, 'general', 'lib-general', now(), 51.5, -0.1)`,
+      [GENERAL, USER],
+    );
+    const photo = (
+      await db.query(`INSERT INTO photos (capture_id, display_path, thumb_path) VALUES ($1, 'g', 'g') RETURNING id`, [
+        GENERAL,
+      ])
+    ).rows[0].id;
+    await db.query(`UPDATE captures_all SET current_photo_id = $1 WHERE id = $2`, [photo, GENERAL]);
+    await db.query(`INSERT INTO albums (id, user_id, name) VALUES ($1, $2, 'Around town')`, [GENERAL_ALBUM, USER]);
+    await db.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2)`, [GENERAL_ALBUM, GENERAL]);
+    try {
+      await db.query(`UPDATE users SET modes = '{general}' WHERE id = $1`, [USER]);
+      forgetModes();
+      expect((await get("/companion/v1/albums/smart")).json().covers).toContainEqual({
+        id: GENERAL_ALBUM,
+        coverPhotoId: photo,
+      });
+      expect((await get("/sync/modes")).json()).toMatchObject({ modes: ["general"] });
+      const feed = (await get("/sync/changes?protocol=4")).json().items;
+      expect(feed).toContainEqual(expect.objectContaining({ id: GENERAL, domain: "general", lat: 51.5, lon: -0.1 }));
+    } finally {
+      await db.query(`UPDATE users SET modes = $1 WHERE id = $2`, [before, USER]);
+      forgetModes();
+      await db.query(`DELETE FROM albums WHERE id = $1`, [GENERAL_ALBUM]);
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [GENERAL]);
+    }
   });
 
   it("refuses requests with no key", async () => {
