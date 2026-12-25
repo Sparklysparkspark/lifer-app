@@ -68,7 +68,9 @@ You need Docker. Each run starts a throwaway Postgres container (`lifer-e2e-post
 
 A run is offline. The database gets a small fixture catalog (`e2e/support/fixtureCatalog.ts`) instead of the downloaded one, and a local mirror (`e2e/support/mirror.ts`) serves the region packs onboarding downloads. Any other request the server makes to the internet is refused and logged in `test-results/e2e-server.log`, along with the server's own log.
 
-The tests share one server and one database, so they run one at a time, in order. `first-run.spec.ts` creates the account and saves the signed-in session, which the other specs reuse. CI splits them into three groups on separate machines, `npm run test:e2e:main`, `test:e2e:extreme` and `test:e2e:sparse-empty`, which also run one group locally; a new Playwright project goes in one of them. Every test fails on an uncaught page error, a `console.error` or an error toast (`e2e/support/test.ts`).
+The tests share one server and one database, so they run one at a time, in order. `first-run.spec.ts` creates the account and saves the signed-in session, which the other specs reuse. CI splits them into four groups on separate machines, `npm run test:e2e:main`, `test:e2e:extreme`, `test:e2e:sparse-empty` and `test:e2e:beaver`, which also run one group locally; a new Playwright project goes in one of them. The Beaver group (`e2e/playwright.beaver.config.ts`) serves the build as Beaver and runs its first-run specs, each on a fresh server.
+
+The web and API suites also run with test accounts on other mode sets: set `LIFER_TEST_MODES` (`wildlife` by default, or `wildlife,general`, or `general`). A test that only holds with Wildlife on uses `describeWildlife`, `itWildlife` or `wildlifeOn` (`testModes` in each app), so a set that lacks it skips the test by name. Every test fails on an uncaught page error, a `console.error` or an error toast (`e2e/support/test.ts`).
 
 CI runs them on every pull request. When they fail there, the run's Artifacts include the HTML report, with a trace of the retried test.
 

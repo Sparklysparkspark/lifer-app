@@ -118,6 +118,57 @@ jobs:
             packages/data-pipeline/coverage/
           retention-days: 14
 
+  test-modes:
+    # The web and API suites again with test accounts on other mode sets (the job above is
+    # Wildlife alone, Lifer's setup). The data-pipeline integration tests carry the `captures`
+    # view guard, so a broken view fails here too. Tests that only hold with Wildlife on skip by
+    # name (testModes.ts in each app).
+    name: Tests with modes ${{ matrix.modes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        modes: ["wildlife,general", general]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        # Pinned by digest like docker-compose.yml.
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_USER: lifer
+          POSTGRES_PASSWORD: lifer
+          POSTGRES_DB: lifer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://lifer:lifer@localhost:5432/lifer
+      TEST_DATABASE_URL: postgres://lifer:lifer@localhost:5432/lifer
+      LIFER_TEST_MODES: ${{ matrix.modes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: node scripts/npm-ci-retry.mjs
+      - uses: ./.github/actions/linux-ffmpeg
+        with:
+          replace-npm: "true"
+      - run: npm test -w web
+      - name: Apply migrations
+        run: npm run migrate
+      - name: API tests
+        run: npx vitest run --project unit
+        working-directory: apps/api
+      - name: Migration and view guards
+        run: npx vitest run integration
+        working-directory: packages/data-pipeline
+
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -153,8 +204,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # package.json's test:e2e:<group> scripts; together they run every Playwright project.
-        group: [main, extreme, sparse-empty]
+        # package.json's test:e2e:<group> scripts; together they run every Playwright project (beaver:
+        # Beaver's first run, its own config).
+        group: [main, extreme, sparse-empty, beaver]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A database just for this job: the tests wipe it (its name must contain "e2e").
