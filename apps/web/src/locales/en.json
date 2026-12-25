@@ -3264,6 +3264,7 @@
       },
       "kindLabel": "Where to",
       "publishNow": "Publish now",
+      "trayLabel": "Publishing to {name}",
       "loadFailed": "Couldn't load your destinations",
       "status": {
         "notSent": "Not sent yet. Check what will be sent first.",
@@ -3272,7 +3273,6 @@
         "waiting": "{count} waiting for the server",
         "failed": "{count} couldn't be sent",
         "reason": "Last run stopped: {reason}"
-      "trayLabel": "Publishing to {name}",
       },
       "phase": {
         "checking": "Checking what's there",
