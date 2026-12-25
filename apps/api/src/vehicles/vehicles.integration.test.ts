@@ -486,6 +486,8 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
     const took = performance.now() - started;
     expect(res.total).toBe(60_000);
     expect(res.groups).toHaveLength(300);
+    // Numbers in number order.
+    expect(res.groups.slice(9, 12).map((g: { label: string }) => g.label)).toEqual(["9", "10", "11"]);
     expect(took).toBeLessThan(2000);
     await db.query(`DELETE FROM captures_all WHERE user_id = $1 AND domain = 'vehicles'`, [USER]);
   }, 120_000);

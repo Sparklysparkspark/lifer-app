@@ -937,7 +937,8 @@
     "appWith": "Hover tooltip on a sidebar app entry. {label} is the short sidebar label (what it does), {name} the app's own name. Keep the names as they are.",
     "map": "Sidebar and top-bar link to the Gallery's map layout, where photos show as pins by where they were taken.",
     "inaturalist": "Sidebar and top-bar link to the iNaturalist page; shown only once an iNaturalist account is connected. Keep the product name.",
-    "library": "Sidebar and top bar name of the photo page when Wildlife is off (it holds every mode)."
+    "library": "Sidebar and top bar name of the photo page when Wildlife is off (it holds every mode).",
+    "vehicles": "Sidebar and top-bar link to the Vehicles page, shown in the Vehicles view."
   },
   "offlinePacks": {
     "offline": "Shown on download screens only when the computer is offline or the download host can't be reached at all: installed regions still show and work, but nothing new can be downloaded.",
@@ -2615,6 +2616,43 @@
       "aircraft": "Kind of vehicle: planes and helicopters.",
       "boat": "Kind of vehicle: boats and ships.",
       "train": "Kind of vehicle: locomotives, trams and metros."
+    },
+    "all": "First row of the Vehicles page's group list: every vehicle photo, with its count.",
+    "search": "Placeholder and accessible name of the Vehicles page's search field: makes, models, events, details or what the picture shows.",
+    "groupBy": "Label of the menu choosing what the Vehicles page's group list sorts photos by (kind, make, model, event...).",
+    "thenBy": "Label of the menu choosing the headings the photos are split under within the chosen group.",
+    "filterGroups": "Placeholder of the filter over a long group list. {axis} is what the groups are, such as Make or Car number.",
+    "noGroups": "Under the group filter when no group name contains what was typed.",
+    "noAxisData": "In the group list when no vehicle photo has a value on the chosen grouping yet. {axis} is its name, such as Car number.",
+    "groupsLabel": "Accessible name of the Vehicles page's group list. {axis} is what the groups are, such as Make.",
+    "loadFailed": "Error when the Vehicles page's photos or groups couldn't be loaded, with Retry.",
+    "loading": "Accessible label while the Vehicles page loads.",
+    "noMatch": "Empty result for a search on the Vehicles page. {q} is what was typed.",
+    "clearSearch": "Button under an empty search result that empties the search field.",
+    "noPhotos": "A chosen group that has no photos left (all moved or deleted).",
+    "unnamed": "Alt text of a vehicle photo that has no vehicle named yet.",
+    "shown": "Under a long list of vehicle photos, above the button that loads more. {shown} and {total} are formatted numbers.",
+    "more": "Button that loads the next page of vehicle photos. {shown} is #, formatted.",
+    "findFailed": "Error when the scan for vehicle photos already in the library couldn't start.",
+    "axis": {
+      "kind": "Grouping choice: by kind of vehicle (road vehicles, aircraft, boats, trains).",
+      "make": "Grouping choice: by make or maker (Porsche, Airbus).",
+      "model": "Grouping choice: by model (Porsche 911, Airbus A320).",
+      "variant": "Grouping choice: by variant of a model (A320neo).",
+      "year": "Grouping choice: by the year the photo was taken.",
+      "trip": "Grouping choice: by the trip or event the photo is in."
+    },
+    "groups": {
+      "none": "The group of photos with no value on the chosen grouping. {axis} is its name, such as Make: \"No Make\"."
+    },
+    "select": {
+      "none": "Selection bar text on the Vehicles page while nothing is selected.",
+      "identify": "Selection bar button that opens Identify for the selected vehicle photos: name the vehicle and add details."
+    },
+    "empty": {
+      "title": "Vehicles page with no vehicle photos yet.",
+      "description": "Under the empty Vehicles page's title. Its button looks through General photos already in the library for vehicles.",
+      "find": "Button on the empty Vehicles page: starts a background scan of the library for vehicle photos and opens Review, where results show."
     }
   },
   "sportsEvents": {

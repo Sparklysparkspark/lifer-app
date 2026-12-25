@@ -2,11 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A build that has the Vehicles page.
-vi.mock("@lifer/shared", async (importOriginal) => {
-  const shared = await importOriginal<typeof import("@lifer/shared")>();
-  return { ...shared, BUILT_MODES: [...shared.BUILT_MODES, "vehicles"] };
-});
 const put = vi.fn();
 vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),

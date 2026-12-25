@@ -79,6 +79,11 @@ export default function AppNav() {
               {t("nav.collection")}
             </NavLink>
           )}
+          {show.vehicles && (
+            <NavLink to="/vehicles" state={from} className={linkClass}>
+              {t("nav.vehicles")}
+            </NavLink>
+          )}
           {show.events && (
             <NavLink to="/sports" end state={from} className={linkClass}>
               {t("nav.events")}

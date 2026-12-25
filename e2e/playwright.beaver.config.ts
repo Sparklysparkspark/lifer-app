@@ -30,6 +30,7 @@ export default defineConfig({
   projects: [
     { name: "beaver-general", testMatch: "general.spec.ts" },
     { name: "beaver-wildlife", testMatch: "wildlife.spec.ts" },
+    { name: "beaver-vehicles", testMatch: "vehicles.spec.ts" },
   ],
   webServer: {
     command: "npx tsx support/startServer.ts",

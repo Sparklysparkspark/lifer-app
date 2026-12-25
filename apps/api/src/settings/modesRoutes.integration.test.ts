@@ -101,12 +101,17 @@ describe.skipIf(!url)("PUT /settings/modes", () => {
   it.each([
     ["an empty list", { modes: [] }],
     ["an unknown mode", { modes: ["birds"] }],
-    ["a mode with no pages yet", { modes: ["vehicles"] }],
+    ["a mode with no pages yet", { modes: ["sports"] }],
     ["a repeated mode", { modes: ["general", "general"] }],
     ["no list", {}],
   ])("refuses %s and changes nothing", async (_, body) => {
     expect((await put(body)).statusCode).toBe(400);
     expect(await row()).toEqual({ modes: ["wildlife"], modes_changed_at: null });
+  });
+
+  it("turns Vehicles on now that it has its page", async () => {
+    expect((await put({ modes: ["vehicles", "general"] })).statusCode).toBe(200);
+    expect((await row()).modes).toEqual(["vehicles", "general"]);
   });
 
   it("answers 404 in Lifer for a Wildlife-only account, and works once a server account has another mode", async () => {

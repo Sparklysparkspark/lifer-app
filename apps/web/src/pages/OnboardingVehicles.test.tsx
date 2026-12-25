@@ -3,10 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@lifer/shared", async (importOriginal) => {
-  const shared = await importOriginal<typeof import("@lifer/shared")>();
-  return { ...shared, BUILT_MODES: [...shared.BUILT_MODES, "vehicles"] };
-});
 const get = vi.fn();
 const put = vi.fn();
 vi.mock("../api/client", async (importOriginal) => ({

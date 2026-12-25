@@ -399,6 +399,7 @@ export function AppSidebar() {
           {show.collection && (
             <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />
           )}
+          {show.vehicles && <SidebarLink to="/vehicles" icon={ICONS.vehicles} label={t("nav.vehicles")} />}
           {show.events && <SidebarLink to="/sports" end icon={ICONS.sports} label={t("nav.events")} />}
           {show.teams && <SidebarLink to="/sports/teams" icon={ICONS.team} label={t("nav.teams")} />}
           <SidebarLink
@@ -486,6 +487,7 @@ function usePageTitle(): string {
     ...SETTINGS_PAGES.map((p): [string, string] => [p, t("nav.settings")]),
     ["/inaturalist", t("nav.inaturalist")],
     ["/species", t("nav.collection")],
+    ["/vehicles", t("nav.vehicles")],
     ["/sports/teams", t("nav.teams")],
     ["/sports", t("nav.events")],
   ];

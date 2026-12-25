@@ -97,7 +97,10 @@ export function groupRows(rows: readonly VehicleRow[], axis: Axis, byId: Readonl
   }
   return [...groups.values()].sort(
     (a, b) =>
-      Number(a.value === NONE) - Number(b.value === NONE) || b.count - a.count || a.label.localeCompare(b.label),
+      Number(a.value === NONE) - Number(b.value === NONE) ||
+      b.count - a.count ||
+      // Car 2 before Car 10.
+      a.label.localeCompare(b.label, undefined, { numeric: true }),
   );
 }
 

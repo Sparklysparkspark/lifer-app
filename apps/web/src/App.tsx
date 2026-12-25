@@ -61,6 +61,7 @@ const SettingsPage = preloadablePage(() => import("./pages/SettingsPage"));
 const CollectionsPage = preloadablePage(() => import("./pages/CollectionsPage"));
 const TripDetailPage = lazy(() => import("./pages/TripDetailPage"));
 const EventsPage = lazy(() => import("./pages/sports/EventsPage"));
+const VehiclesPage = lazy(() => import("./pages/VehiclesPage"));
 const EventPage = lazy(() => import("./pages/sports/EventPage"));
 const AlbumDetailPage = preloadablePage(() => import("./pages/AlbumDetailPage"));
 const SharePage = lazy(() => import("./pages/SharePage"));
@@ -341,6 +342,7 @@ export default function App() {
                 <Route path="/offline-packs" element={<MovedTo to={SPECIES_DOWNLOADS_PATH} />} />
                 <Route path="/trips" element={<MovedTo to="/albums?view=trips" />} />
                 <Route path="/trips/:id" element={<TripDetailPage />} />
+                <Route path="/vehicles" element={<VehiclesPage />} />
                 <Route path="/sports" element={<EventsPage />} />
                 <Route path="/sports/events/:id" element={<EventPage />} />
                 <Route path="/albums" element={<CollectionsPage />} />

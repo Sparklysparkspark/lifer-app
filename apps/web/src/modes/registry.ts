@@ -5,7 +5,17 @@ export type View = "all" | Mode;
 
 /** The main pages a view's sidebar and top bar list. */
 export type NavItem =
-  "collection" | "events" | "teams" | "gallery" | "library" | "map" | "albums" | "stats" | "review" | "inaturalist";
+  | "collection"
+  | "vehicles"
+  | "events"
+  | "teams"
+  | "gallery"
+  | "library"
+  | "map"
+  | "albums"
+  | "stats"
+  | "review"
+  | "inaturalist";
 
 export interface ViewEntry {
   /** Its symbol in the sidebar's icon set (AppSidebar's ICONS). */
@@ -35,6 +45,13 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/",
     items: ["collection", "gallery", "map", "albums", "stats", "review", "inaturalist"],
     owns: ["/species", "/region", "/inaturalist", "/explore", "/year-in-review"],
+  },
+  vehicles: {
+    symbol: "vehicles",
+    label: "library.modes.vehicles",
+    home: "/vehicles",
+    items: ["vehicles", "library", "map", "albums", "stats"],
+    owns: ["/vehicles"],
   },
   general: {
     symbol: "general",

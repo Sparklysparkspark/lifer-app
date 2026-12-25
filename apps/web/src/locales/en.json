@@ -2120,6 +2120,7 @@
     "appWith": "{label} with {name}",
     "back": "Back",
     "collection": "Collection",
+    "vehicles": "Vehicles",
     "events": "Events",
     "gallery": "Gallery",
     "hideSidebar": "Hide sidebar",
@@ -3452,7 +3453,7 @@
     "library": {
       "pages": {
         "archived": "Archived species",
-      "otherModes": "{count, plural, one {# photo} other {# photos}} in other modes are kept. Open them in Beaver.",
+        "otherModes": "{count, plural, one {# photo} other {# photos}} in other modes are kept. Open them in Beaver.",
         "hidden": "Hidden species",
         "trash": "Trash",
         "tags": "Tags",
@@ -6676,6 +6677,43 @@
       "aircraft": "Aircraft",
       "boat": "Boats",
       "train": "Trains"
+    },
+    "all": "All vehicles",
+    "search": "Search vehicles",
+    "groupBy": "Group by",
+    "thenBy": "Then by",
+    "filterGroups": "Filter {axis}",
+    "noGroups": "No groups match",
+    "noAxisData": "No photo has a {axis} yet",
+    "groupsLabel": "Groups by {axis}",
+    "loadFailed": "Couldn't load vehicle photos",
+    "loading": "Loading vehicles",
+    "noMatch": "No vehicle photos match “{q}”",
+    "clearSearch": "Clear search",
+    "noPhotos": "No photos here",
+    "unnamed": "Vehicle photo",
+    "shown": "{count, plural, one {Showing {shown} of {total} photo} other {Showing {shown} of {total} photos}}",
+    "more": "{count, plural, one {Show # more photo} other {Show {shown} more photos}}",
+    "findFailed": "Couldn't start looking for vehicle photos",
+    "axis": {
+      "kind": "Kind",
+      "make": "Make",
+      "model": "Model",
+      "variant": "Variant",
+      "year": "Year",
+      "trip": "Trip"
+    },
+    "groups": {
+      "none": "No {axis}"
+    },
+    "select": {
+      "none": "Select photos to identify or move them",
+      "identify": "Identify…"
+    },
+    "empty": {
+      "title": "No vehicle photos yet",
+      "description": "Vehicle photos you import show here. Photos already in your library can be found too.",
+      "find": "Find vehicle photos"
     }
   },
   "sportsEvents": {

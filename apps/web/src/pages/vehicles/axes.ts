@@ -1,4 +1,4 @@
-import { LEGACY_FACETS, type VehicleKind } from "@lifer/shared";
+import { LEGACY_FACETS, type VehicleKind, type VehiclePreset } from "@lifer/shared";
 import { api, type ApiResponse } from "../../api/client";
 import i18n from "../../i18n";
 
@@ -96,6 +96,56 @@ export function detailChips(tags: readonly string[], kind: VehicleKind | null, h
     return f && !(hasSubject && (f.facet === "Make" || f.facet === "Model")) ? [{ tag, ...f }] : [];
   });
   return sortFacets(facets, kind);
+}
+
+// The Vehicles page's axes: catalog levels, year, trip, and every tag facet ("facet:Event").
+export type Axis = "kind" | "make" | "model" | "variant" | "year" | "trip" | `facet:${string}`;
+
+const BUILT_IN_AXES: Axis[] = ["kind", "make", "model", "variant", "year", "trip"];
+
+// Each shooter preset's starting grouping; the page's own choice overrides it.
+export const PRESET_AXES: Record<VehiclePreset, [Axis, Axis]> = {
+  spotter: ["kind", "make"],
+  motorsport: ["facet:Event", "facet:Car"],
+  carShow: ["facet:Event", "make"],
+  planeSpotter: ["make", "model"],
+  shipSpotter: ["make", "facet:Vessel name"],
+  trainSpotter: ["model", "facet:Fleet number"],
+  video: ["year", "trip"],
+};
+
+export function isAxis(value: unknown): value is Axis {
+  return (
+    typeof value === "string" &&
+    ((BUILT_IN_AXES as string[]).includes(value) || (value.startsWith("facet:") && value.length > 6))
+  );
+}
+
+export function axisLabel(axis: Axis): string {
+  if (axis.startsWith("facet:")) return facetLabel(axis.slice(6));
+  return {
+    kind: i18n.t("vehicles.axis.kind"),
+    make: i18n.t("vehicles.axis.make"),
+    model: i18n.t("vehicles.axis.model"),
+    variant: i18n.t("vehicles.axis.variant"),
+    year: i18n.t("vehicles.axis.year"),
+    trip: i18n.t("vehicles.axis.trip"),
+  }[axis as Exclude<Axis, `facet:${string}`>];
+}
+
+// The API's group key for photos with nothing on the axis.
+export const NONE = "none";
+
+/** A group's name: kinds translated, the empty group named for its axis. */
+export function groupLabel(axis: Axis, value: string, label: string): string {
+  if (value === NONE) return i18n.t("vehicles.groups.none", { axis: axisLabel(axis) });
+  if (axis === "kind" && value in DETAIL_ORDER) return kindLabel(value as VehicleKind);
+  return label;
+}
+
+/** The axes to offer: the built-in ones, the facets the photos have, and those in use now. */
+export function axisOptions(facetsInUse: readonly string[], current: readonly Axis[]): Axis[] {
+  return [...new Set<Axis>([...BUILT_IN_AXES, ...facetsInUse.map((f): Axis => `facet:${f}`), ...current])];
 }
 
 /** Confirms a vehicle on photos, which takes back any other confirmed there. Returns its Undo. */
