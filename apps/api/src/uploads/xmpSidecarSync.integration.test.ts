@@ -1,5 +1,5 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
-// A Lightroom photo in scope gets no in-file or sidecar write; a photo outside every scope still does.
+// A Lightroom photo kept in step gets no in-file or sidecar write; any other photo still does.
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import pg from "pg";
@@ -61,10 +61,10 @@ describe.skipIf(!url)("file writes and Lightroom scopes", () => {
       );
       photos[name] = { id, file };
     }
-    await db.query(`INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path) VALUES ($1, $2, '/x.lrcat')`, [
-      USER,
-      CATALOG,
-    ]);
+    await db.query(
+      `INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path, keep_in_step) VALUES ($1, $2, '/x.lrcat', true)`,
+      [USER, CATALOG],
+    );
     await db.query(
       `INSERT INTO lightroom_photos (user_id, catalog_uuid, capture_id, image_uuid, path) VALUES ($1, $2, $3, 'img-1', $4)`,
       [USER, CATALOG, photos.inScope.id, photos.inScope.file],
@@ -92,5 +92,12 @@ describe.skipIf(!url)("file writes and Lightroom scopes", () => {
     const outside = await fileFields(photos.outside.file);
     expect(outside.subject).toContain("heron");
     expect(outside.rating).toBe(4);
+  });
+
+  it("writes into a Lightroom photo's file when its catalogue isn't kept in step", async () => {
+    const { syncCaptureXmpSidecars } = await import("./xmpSidecarSync.js");
+    await db.query(`UPDATE lightroom_catalogs SET keep_in_step = false WHERE user_id = $1`, [USER]);
+    await syncCaptureXmpSidecars(USER, photos.inScope.id);
+    expect((await fileFields(photos.inScope.file)).subject).toContain("heron");
   });
 });

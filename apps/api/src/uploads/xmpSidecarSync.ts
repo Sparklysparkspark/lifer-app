@@ -127,8 +127,10 @@ export async function captureWriteData(
           SELECT cv.capture_id FROM capture_versions cv WHERE cv.group_capture_id = $1 AND cv.state = 'linked'
             AND NOT EXISTS (SELECT 1 FROM originals vo WHERE vo.capture_id = cv.capture_id AND vo.kind <> 'raw')))
         AND (managed = true OR $2::boolean)
-        -- A Lightroom photo in scope gets its changes through the plugin, never into its files.
-        AND NOT EXISTS (SELECT 1 FROM lightroom_photos lp WHERE lp.capture_id IN ($1, originals.capture_id))`,
+        -- A Lightroom photo kept in step gets its changes through the plugin, never into its files.
+        AND NOT EXISTS (SELECT 1 FROM lightroom_photos lp
+          JOIN lightroom_catalogs lc USING (user_id, catalog_uuid)
+          WHERE lp.capture_id IN ($1, originals.capture_id) AND lc.keep_in_step)`,
     [captureId, opts.linked === true],
   );
   // Where each file is now (a drive can come back under another letter or name); a file on a drive
