@@ -51,6 +51,8 @@ export interface MergeState {
   after: unknown[] | null;
   /** Apps paired only to the source, to connect again here. */
   reconnect: string[];
+  /** Modes and filing rules the merge added to the person here, once added; Undo takes them back. */
+  modes?: { user: string; added: string[]; rules: string[] };
   finishedAt: string | null;
   undoneAt: string | null;
 }
@@ -108,21 +110,6 @@ export async function runMerge(
   const users = (await source.query<{ id: string }>(`SELECT id FROM users`)).rows;
   if (users.length !== 1) throw new MergeRefused("Only a library with one person in it can be merged.");
   const sourceUser = users[0].id;
-  // The source's modes join these, and its filing rule for a mode this library has none for.
-  const choices = await one<{ modes: string[]; rules: unknown }>(
-    source,
-    `SELECT modes, mode_filing_rules AS rules FROM users WHERE id = $1`,
-    [sourceUser],
-  );
-  await target.query(
-    `UPDATE users u SET modes = u.modes || n.added,
-       modes_changed_at = CASE WHEN cardinality(n.added) > 0 THEN now() ELSE u.modes_changed_at END,
-       mode_filing_rules = $3::jsonb || u.mode_filing_rules
-     FROM (SELECT ARRAY(SELECT m FROM unnest($2::text[]) m WHERE m <> ALL(modes)) AS added FROM users WHERE id = $1) n
-     WHERE u.id = $1`,
-    [targetUser, choices?.modes ?? [], choices?.rules ?? {}],
-  );
-
   const schema = await readSchema(target);
   const unplanned = unplannedTables([...schema.keys()]);
   if (unplanned.length > 0) {
@@ -166,6 +153,7 @@ export async function runMerge(
     }
   };
   try {
+    if (!state.modes) await inTx(() => addModes(source, client, sourceUser, targetUser, state));
     let matched = new Map<string, string>();
     for (const [i, table] of order.entries()) {
       ctx.throwIfCancelled();
@@ -213,6 +201,29 @@ export async function runMerge(
     client.release();
   }
   return (await mergeSummary(target))!;
+}
+
+// The source's modes join these, and its filing rule for a mode this library has none for.
+async function addModes(
+  source: Pick<Pool, "query">,
+  target: PoolClient,
+  sourceUser: string,
+  targetUser: string,
+  state: MergeState,
+): Promise<void> {
+  const q1 = `SELECT modes, mode_filing_rules AS rules FROM users WHERE id = $1`;
+  const theirs = await one<{ modes: string[]; rules: Record<string, unknown> }>(source, q1, [sourceUser]);
+  const ours = await one<{ modes: string[]; rules: Record<string, unknown> }>(target, q1, [targetUser]);
+  const added = (theirs?.modes ?? []).filter((m) => !ours?.modes.includes(m));
+  const rules = Object.keys(theirs?.rules ?? {}).filter((k) => !(k in (ours?.rules ?? {})));
+  await target.query(
+    `UPDATE users SET modes = modes || $2::text[],
+       modes_changed_at = CASE WHEN cardinality($2::text[]) > 0 THEN now() ELSE modes_changed_at END,
+       mode_filing_rules = $3::jsonb || mode_filing_rules
+     WHERE id = $1`,
+    [targetUser, added, theirs?.rules ?? {}],
+  );
+  state.modes = { user: targetUser, added, rules };
 }
 
 async function settleAll(
@@ -515,6 +526,16 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
         );
         removed += res.rowCount ?? 0;
       }
+      // A mode the merge added goes again unless the person chose modes since or has photos in it.
+      if (state.modes?.added.length)
+        await client.query(
+          `WITH gone AS (SELECT ARRAY(SELECT m FROM unnest($2::text[]) m
+                           WHERE NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.user_id = $1 AND c.domain = m)) AS m)
+           UPDATE users u SET modes = ARRAY(SELECT x FROM unnest(u.modes) x WHERE x <> ALL(gone.m)),
+             mode_filing_rules = u.mode_filing_rules - ARRAY(SELECT r FROM unnest($3::text[]) r WHERE r = ANY(gone.m))
+           FROM gone WHERE u.id = $1 AND u.modes_changed_at <= $4::timestamptz`,
+          [state.modes.user, state.modes.added, state.modes.rules, state.finishedAt],
+        );
       state.undoneAt = new Date().toISOString();
       await setInstallSetting(client, STATE_KEY, state);
       return { restored, removed, keptChanged };
@@ -558,9 +579,7 @@ const DecisionSchema = Type.Object({
 export function localDatabaseUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return (
-      /^postgres(ql)?:$/.test(u.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) && !u.search
-    );
+    return /^postgres(ql)?:$/.test(u.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) && !u.search;
   } catch {
     return false;
   }

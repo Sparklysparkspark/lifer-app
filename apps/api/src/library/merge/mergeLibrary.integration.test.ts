@@ -424,6 +424,19 @@ describe.skipIf(!url)("library merge", () => {
     await expect(runMerge(options())).rejects.toThrow("undone");
   });
 
+  it("undo takes back the modes it added, and a refused merge adds none", async () => {
+    await seedHere();
+    const person = `SELECT modes, mode_filing_rules FROM users WHERE id = '${H.user}'`;
+    const before = (await here.query(person)).rows[0];
+    await seedThere();
+    await runMerge(options());
+    expect((await here.query(person)).rows[0].modes).toContain("general");
+    await undoMerge(here);
+    expect((await here.query(person)).rows[0]).toEqual(before);
+    await expect(runMerge(options())).rejects.toThrow("undone");
+    expect((await here.query(person)).rows[0]).toEqual(before);
+  });
+
   it("refuses to merge a library into itself", async () => {
     await seedHere();
     await seedThere();
