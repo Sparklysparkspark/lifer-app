@@ -3,7 +3,7 @@
 // (rejected) win; a facet tag with no row at all (read from a file) is adopted by the app that sends it.
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
-import { FACET_KEYS, facetTag, facetValueProblem } from "@lifer/shared";
+import { FACET_KEYS, facetTag, facetValueProblem, type FacetKey } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { linkSubjectsFromTags } from "../vehicles/subjectTags.js";
@@ -20,9 +20,12 @@ const Fraction = Type.Number({ minimum: 0, maximum: 1 });
 
 export const SourceTag = Type.Object(
   {
-    facet: Type.Union(
-      FACET_KEYS.map((k) => Type.Literal(k)),
-      { description: "Event, Team, Player, Number, Car, Make, Model or Class" },
+    // Unsafe keeps the schema and types it as FacetKey; a union over a mapped array types as never.
+    facet: Type.Unsafe<FacetKey>(
+      Type.Union(
+        FACET_KEYS.map((k) => Type.Literal(k)),
+        { description: "Event, Team, Player, Number, Car, Make, Model or Class" },
+      ),
     ),
     value: Type.String({
       minLength: 1,

@@ -44,6 +44,8 @@ export interface VehicleChipKeys {
   identify: () => void;
 }
 
+const APP_SOURCE: Link["source"] = "app";
+
 function SourceIcon({ source }: { source: Link["source"] }) {
   const path = {
     folder: "M2 4.5h4l1.5 1.5H14v6.5H2z",
@@ -81,7 +83,7 @@ function OfferedChip({
       <Tooltip content={{ label: from }}>
         {(tip) => (
           <span {...tip} role="img" aria-label={from} className={DIM}>
-            <SourceIcon source="app" />
+            <SourceIcon source={APP_SOURCE} />
           </span>
         )}
       </Tooltip>

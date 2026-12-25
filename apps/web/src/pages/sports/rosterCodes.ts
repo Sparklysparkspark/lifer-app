@@ -83,7 +83,10 @@ export function expandTyped(entries: RosterEntry[], typed: string): string[] | n
 
 /** A file's format from its name and first line: CSV with its header, tabs for a code file, else lines. */
 export function rosterFormat(fileName: string, text: string): "lines" | "photomechanic" | "csv" {
-  const head = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0]!.toLowerCase();
+  const head = text
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/, 1)[0]!
+    .toLowerCase();
   if (/\.csv$/i.test(fileName) || head.startsWith("number,")) return "csv";
   return head.includes("\t") ? "photomechanic" : "lines";
 }
