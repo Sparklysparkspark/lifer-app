@@ -20,13 +20,19 @@ const NO_NAMING_STYLES: string[] = [];
 // What the whole library holds, so the filters only offer choices that can match something.
 export function useGalleryFacets() {
   // Only offer the media filter when the library has a video or recording at all.
+  const { view } = useViewMode();
   const [hasOtherMediaInLibrary, setHasOtherMediaInLibrary] = useState(false);
+  // Null until known, so nothing flashes the empty state; empty means no photos in the view.
+  const [hasPhotos, setHasPhotos] = useState<boolean | null>(null);
   useEffect(() => {
     api
-      .get<{ hasVideo: boolean; hasAudio: boolean }>("/gallery/has-video")
-      .then((res) => setHasOtherMediaInLibrary(res.hasVideo || res.hasAudio))
+      .get<{ hasVideo: boolean; hasAudio: boolean; hasPhotos: boolean }>("/gallery/has-video")
+      .then((res) => {
+        setHasOtherMediaInLibrary(res.hasVideo || res.hasAudio);
+        setHasPhotos(res.hasPhotos);
+      })
       .catch(ignore("Couldn't check for videos"));
-  }, []);
+  }, [view]);
   // Photos imported hidden (a culling app rejected them), so the "Hidden" filter only shows when
   // there are some. Re-read after an unhide.
   const [hiddenCount, setHiddenCount] = useState(0);
@@ -37,8 +43,7 @@ export function useGalleryFacets() {
       .then((res) => setHiddenCount(res.count))
       .catch(ignore("Couldn't load gallery filters"));
   }, [hiddenCountVersion]);
-  // Taxa the library actually has, so the taxon filter never offers an empty choice. An empty set
-  // also means the library has no photos at all.
+  // Taxa the library actually has, so the taxon filter never offers an empty choice.
   const [availableTaxa, setAvailableTaxa] = useState<Set<string> | null>(null);
   useEffect(() => {
     api
@@ -66,7 +71,6 @@ export function useGalleryFacets() {
     api.get<AppearanceFacets>("/gallery/appearance").then(setAppearance).catch(ignore("Couldn't load gallery filters"));
   }, []);
   // Only asked for where Sports photos can show: the Sports view, or All with Sports on.
-  const { view } = useViewMode();
   const modes = useModes();
   const sportsShown = view === "sports" || (view === "all" && modes.includes("sports"));
   const [sportsOf, setSportsOf] = useState<{ view: string; facets: SportsFacets } | null>(null);
@@ -89,11 +93,7 @@ export function useGalleryFacets() {
     regionsWithPhotos,
     appearance,
     sports,
-    // Taxa are Wildlife's only, so Sports photos in events or with tags count too.
-    libraryEmpty:
-      availableTaxa !== null &&
-      availableTaxa.size === 0 &&
-      !(sports && (sports.event.length > 0 || sports.facet.length > 0)),
+    libraryEmpty: hasPhotos === false,
   };
 }
 

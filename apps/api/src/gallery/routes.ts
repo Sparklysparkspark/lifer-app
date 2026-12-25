@@ -1437,18 +1437,23 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
 
   await app.register(galleryFolderRoutes);
 
-  // Whether the user has any video, so the "Video" filter only shows when useful.
+  // Whether the user has any video, so the "Video" filter only shows when useful. hasPhotos says
+  // whether the view holds any photo at all, so the Gallery knows when it is empty.
   app.get(
     "/gallery/has-video",
     {
       preValidation: requireScope("gallery.read"),
-      schema: { response: replies(Type.Object({ hasVideo: Type.Boolean(), hasAudio: Type.Boolean() })) },
+      schema: {
+        response: replies(Type.Object({ hasVideo: Type.Boolean(), hasAudio: Type.Boolean(), hasPhotos: Type.Boolean() })),
+      },
     },
     async (request) => {
       const userId = request.user!.id;
       const source = capturesFor(await viewModes(request));
-      const res = await pool.query<{ video: boolean; audio: boolean }>(
+      const res = await pool.query<{ video: boolean; audio: boolean; any: boolean }>(
         `SELECT EXISTS (
+         SELECT 1 FROM photos p JOIN ${source} c ON c.id = p.capture_id WHERE c.user_id = $1
+       ) AS any, EXISTS (
          SELECT 1 FROM photos p JOIN ${source} c ON c.id = p.capture_id
          WHERE c.user_id = $1 AND p.kind = 'video'
        ) AS video, EXISTS (
@@ -1457,7 +1462,11 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
        ) AS audio`,
         [userId],
       );
-      return { hasVideo: res.rows[0]?.video ?? false, hasAudio: res.rows[0]?.audio ?? false };
+      return {
+        hasVideo: res.rows[0]?.video ?? false,
+        hasAudio: res.rows[0]?.audio ?? false,
+        hasPhotos: res.rows[0]?.any ?? false,
+      };
     },
   );
 

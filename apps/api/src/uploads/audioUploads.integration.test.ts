@@ -197,7 +197,7 @@ describe.skipIf(!url || !wildlifeOn)("sound recordings", () => {
   });
 
   it("lists recordings as their own media type in the gallery", async () => {
-    expect((await get("/gallery/has-video")).json()).toEqual({ hasVideo: false, hasAudio: true });
+    expect((await get("/gallery/has-video")).json()).toMatchObject({ hasVideo: false, hasAudio: true });
     const kinds = async (q: string) => [
       ...new Set((await get(`/gallery?${q}`)).json().items.map((i: { kind: string }) => i.kind)),
     ];

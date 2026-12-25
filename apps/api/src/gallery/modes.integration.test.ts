@@ -163,6 +163,14 @@ describe.skipIf(!url)("Gallery with more than one mode", () => {
     expect(wild.body.items.map((i: { captureId: string }) => i.captureId).sort()).toEqual([ids.w1, ids.w2].sort());
   });
 
+  it("says whether the view holds any photo", async () => {
+    expect((await get("/gallery/has-video")).body.hasPhotos).toBe(true);
+    await setModes("{vehicles}");
+    expect((await get("/gallery/has-video")).body.hasPhotos).toBe(false);
+    await setModes("{general}");
+    expect((await get("/gallery/has-video")).body.hasPhotos).toBe(true);
+  });
+
   it("reads exactly the captures view for Wildlife alone", async () => {
     const { galleryCapturesSource } = await import("./routes.js");
     expect(galleryCapturesSource({ onlyHidden: false, modes: ["wildlife"] })).toBe("captures");
