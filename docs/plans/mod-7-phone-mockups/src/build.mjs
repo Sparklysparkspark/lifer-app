@@ -13,10 +13,12 @@ const ICON = {
   chev: '<path d="M9 5l7 7-7 7"/>',
   back: '<path d="M15 4l-8 8 8 8"/>',
   backA: '<path d="M20 12H5M11 6l-6 6 6 6"/>',
-  person: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9.5" r="3.2"/><path d="M5.8 18.6c1.6-2.3 3.7-3.4 6.2-3.4s4.6 1.1 6.2 3.4"/>',
+  person:
+    '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9.5" r="3.2"/><path d="M5.8 18.6c1.6-2.3 3.7-3.4 6.2-3.4s4.6 1.1 6.2 3.4"/>',
   more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
-  library: '<rect x="6.5" y="6.5" width="14" height="12" rx="2.5" transform="rotate(-6 13 12)"/><rect x="3.5" y="8" width="14" height="12" rx="2.5"/>',
+  library:
+    '<rect x="6.5" y="6.5" width="14" height="12" rx="2.5" transform="rotate(-6 13 12)"/><rect x="3.5" y="8" width="14" height="12" rx="2.5"/>',
   album: '<rect x="4" y="7" width="16" height="13" rx="2.5"/><path d="M6.5 4h11"/>',
   identify: '<circle cx="9" cy="14" r="4.5"/><circle cx="17" cy="14" r="4.5"/><path d="M9 9.5V5h6v4.5"/>',
   pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
@@ -142,7 +144,9 @@ const ios = (dark) => ({
 
 const andTabs = (names, active) =>
   `<nav class="navbar" style="grid-template-columns:repeat(${names.length},1fr)">${names
-    .map((k) => `<a class="${k === active ? "on" : ""}"><span class="pill">${icon(TABS[k], 24, 2, "icon")}</span>${k}</a>`)
+    .map(
+      (k) => `<a class="${k === active ? "on" : ""}"><span class="pill">${icon(TABS[k], 24, 2, "icon")}</span>${k}</a>`,
+    )
     .join("")}</nav>`;
 const andPage = (title, dark, body, cap) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title><link rel="stylesheet" href="m3.css"></head><body><div class="frame"><main class="phone ${dark ? "dark" : ""}">${body}</main><p class="caption">${cap}</p></div></body></html>`;

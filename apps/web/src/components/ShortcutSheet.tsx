@@ -131,7 +131,10 @@ export default function ShortcutSheet() {
   }, []);
 
   const actions = (Object.keys(KEYMAP) as (keyof typeof actionNames)[]).filter(
-    (a) => KEYMAP[a].scope !== "widget" && KEYMAP[a].chords.length > 0 && (isTauri() || !KEYMAP[a].desktopOnly) &&
+    (a) =>
+      KEYMAP[a].scope !== "widget" &&
+      KEYMAP[a].chords.length > 0 &&
+      (isTauri() || !KEYMAP[a].desktopOnly) &&
       (appBuild() === "beaver" || !KEYMAP[a].beaverOnly),
   );
   return (

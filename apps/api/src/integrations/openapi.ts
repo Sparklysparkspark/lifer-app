@@ -889,7 +889,7 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     post: {
       summary: "Trips a batch of photos about to be imported may belong to",
       description:
-        "Body: `{ groups }`, one entry per day's photos: `key`, their capture `times`, their GPS `points` and the `regionIds` they fall in. Returns the trips each group clearly fits, by date and place; nothing is changed. With `mode: \"sports\"`, `photos` (each `key`, `takenAt`, optional `lat` and `lon`) and an optional `clockOffsetMinutes`, the answer also has `events`, the Sports events photos fit by time and venue, and `newEvents`, the rest split at long gaps or a move of over 2 km, with sport, venue and teams from the last event at that place.",
+        'Body: `{ groups }`, one entry per day\'s photos: `key`, their capture `times`, their GPS `points` and the `regionIds` they fall in. Returns the trips each group clearly fits, by date and place; nothing is changed. With `mode: "sports"`, `photos` (each `key`, `takenAt`, optional `lat` and `lon`) and an optional `clockOffsetMinutes`, the answer also has `events`, the Sports events photos fit by time and venue, and `newEvents`, the rest split at long gaps or a move of over 2 km, with sport, venue and teams from the last event at that place.',
     },
   },
   "/trips/{id}/scan-preview": {
