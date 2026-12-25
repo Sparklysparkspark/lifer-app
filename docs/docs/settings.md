@@ -12,17 +12,18 @@ Click **Settings** in the top bar. Each tab has its own address, like `/settings
 
 Some tabs only show up in certain setups:
 
-| Tab                                       | Desktop app (own library) | Desktop app (connected to a server) | Server in a browser |
-| ----------------------------------------- | ------------------------- | ----------------------------------- | ------------------- |
-| [General](#general)                       | Yes                       | Yes                                 | Yes                 |
-| [Account](#account)                       | No                        | Yes                                 | Yes                 |
-| [Species and import](#species-and-import) | Yes                       | Yes                                 | Yes                 |
-| [Library](#library)                       | Yes                       | Yes                                 | Yes                 |
-| [Metadata](#metadata)                     | Yes                       | Yes                                 | Yes                 |
-| [Storage](#storage)                       | Yes                       | Yes                                 | Yes                 |
-| [Server](#server)                         | Yes                       | Yes                                 | Yes                 |
-| [Integrations](#integrations)             | Yes                       | Yes                                 | Yes                 |
-| [Offline data](#offline-data)             | Yes                       | Yes                                 | Yes                 |
+| Tab                                       | Desktop app (own library) | Desktop app (connected to a server) | Server in a browser        |
+| ----------------------------------------- | ------------------------- | ----------------------------------- | -------------------------- |
+| [General](#general)                       | Yes                       | Yes                                 | Yes                        |
+| [Account](#account)                       | No                        | Yes                                 | Yes                        |
+| [Species and import](#species-and-import) | Yes                       | Yes                                 | Yes                        |
+| [Library](#library)                       | Yes                       | Yes                                 | Yes                        |
+| [Metadata](#metadata)                     | Yes                       | Yes                                 | Yes                        |
+| [Storage](#storage)                       | Yes                       | Yes                                 | Yes                        |
+| [Server](#server)                         | Yes                       | Yes                                 | Yes                        |
+| [Integrations](#integrations)             | Yes                       | Yes                                 | Yes                        |
+| [Publish](#publish)                       | Beaver only               | Beaver only                         | Beaver, or another mode on |
+| [Offline data](#offline-data)             | Yes                       | Yes                                 | Yes                        |
 
 The desktop app's own library has no login, so it has no Account tab. In a web browser, the Server tab only lists [linked devices](#linked-devices).
 
@@ -320,6 +321,12 @@ The app stays set to your server: next time it opens, it connects to the server 
 - **Immich server** (server only): **Link** with your Immich address and an Immich API key, choose **Albums to bring in**, and Lifer brings in their photos. The originals stay in Immich. **Add species tags in Immich** tags each photo you confirm, like `Lifer/Bald Eagle`. It syncs every hour and right after you change the albums. See [Immich](./guides/immich.md).
 - **Assistants:** **Connect an assistant** sets up Claude Desktop (see [MCP](./api/mcp.md)). **API keys** makes keys for your own scripts (see [API keys](#api-keys)).
 - **Connected apps:** apps that work with your library, and **Suggested apps**. See [Connected apps](./guides/connected-apps.md).
+
+## Publish {#publish}
+
+In Beaver, and on a server whose account has a mode other than Wildlife. Lifer with Wildlife only has no Publish tab.
+
+Lists your destinations (a folder, Immich or Apple Photos), each with its last run and **Publish now**. **Add destination** opens a panel with **Name**, **Where to**, the destination's own choices, and **What to send** (modes, albums, rating). **Hide sensitive locations** is on by default. **Remove replaced files** (folder) and **Archive replaced edits** (Immich) are off by default. **Pause** stops sending. A new destination sends nothing until you click **Check what will be sent** and then **Publish**. See [Publish](./guides/publish.md).
 
 ## Species downloads {#regions}
 

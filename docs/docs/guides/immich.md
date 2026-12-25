@@ -1,6 +1,6 @@
 ---
 title: Immich
-description: Bring photos from your Immich albums into a Lifer server, or let Immich show the photos Lifer keeps.
+description: Bring photos from your Immich albums into a Lifer server, let Immich show the photos Lifer keeps, or publish finished edits to Immich from Beaver.
 ---
 
 # Immich
@@ -29,3 +29,11 @@ Click **Unlink** to stop. Photos already brought in stay in Lifer.
 ## Show Lifer's photos in Immich {#external-library}
 
 If Lifer holds your photos (the desktop app, or a server you import into), Immich can show them without any link. In Immich, add the folder where Lifer stores your photos as an [external library](https://immich.app/docs/features/libraries). Lifer writes each photo's species into the file as keywords, so Immich can find them. See [Keyword matching from photo tags](./importing.md#keyword-matching).
+
+## Publish finished edits to Immich {#publish}
+
+In Beaver, [Publish](./publish.md) sends your finished edits to Immich, from the desktop app or a server. Link Immich when you add the destination. The desktop app can link an Immich on the same computer.
+
+Publish adds photos and, if you turn it on, albums named as in your library. It reads Immich only to find photos already there, so nothing is sent twice. It changes nothing else, and archives an older copy only if you turn on **Archive replaced edits**. The API key needs `asset.upload`, `asset.update`, `asset.delete`, `album.read`, `album.create`, `albumAsset.create` and `user.read`.
+
+On the desktop, linking Immich is only for Publish: bringing in photos from Immich albums stays on servers.
