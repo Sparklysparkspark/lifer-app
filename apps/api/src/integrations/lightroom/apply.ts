@@ -495,13 +495,36 @@ export async function applySync(
     await writeLedger(db, userId, catalogUuid, batch, ledger);
     for (const part of chunks(links)) {
       // An event keyword renamed in Lightroom renames its event, unless Lifer renamed it since.
-      await db.query(
+      const renamed = await db.query<{ id: string; from: string; to: string; capture: string | null }>(
         `UPDATE trips t SET name = left(v."nameSeen", ${MAX_NAME_LENGTH})
          FROM jsonb_to_recordset($3::jsonb) AS v("keywordUuid" text, kind text, "nameSeen" text)
          JOIN lightroom_keyword_links l ON l.user_id = $1 AND l.catalog_uuid = $2 AND l.keyword_uuid = v."keywordUuid"
          WHERE v.kind = 'event' AND l.kind = 'event' AND t.id = l.entity_id AND t.user_id = $1
-           AND t.name = l.name_seen AND l.name_seen <> v."nameSeen"`,
+           AND t.name = l.name_seen AND l.name_seen <> v."nameSeen"
+         RETURNING t.id, l.name_seen AS from, t.name AS to,
+           (SELECT c.id FROM captures_all c WHERE c.trip_id = t.id LIMIT 1) AS capture`,
         [userId, catalogUuid, JSON.stringify(part)],
+      );
+      // Ledger rows hang off a photo; the event's own, else one this read touched.
+      const anyPhoto = photoLinks[0]?.captureId;
+      await writeLedger(
+        db,
+        userId,
+        catalogUuid,
+        batch,
+        renamed.rows.flatMap((r) =>
+          r.capture || anyPhoto
+            ? [
+                {
+                  captureId: (r.capture ?? anyPhoto)!,
+                  keywordUuid: null,
+                  field: "event_renamed",
+                  op: "set",
+                  value: JSON.stringify({ id: r.id, from: r.from, to: r.to }),
+                },
+              ]
+            : [],
+        ),
       );
       await db.query(
         `INSERT INTO lightroom_keyword_links (user_id, catalog_uuid, keyword_uuid, kind, entity_id, tag, name_seen)
@@ -612,6 +635,16 @@ export async function undoSync(
           [id, userId, to],
         );
     }
+    // A renamed event takes its old name back, unless Lifer renamed it since.
+    const renames = rows
+      .filter((r) => r.field === "event_renamed")
+      .map((r) => JSON.parse(r.value!) as { id: string; from: string; to: string });
+    await db.query(
+      `UPDATE trips t SET name = v."from"
+       FROM jsonb_to_recordset($2::jsonb) AS v(id uuid, "from" text, "to" text)
+       WHERE t.id = v.id AND t.user_id = $1 AND t.name = v."to"`,
+      [userId, JSON.stringify(renames)],
+    );
     await db.query(
       `DELETE FROM trips t WHERE t.user_id = $1 AND t.id = ANY($2::uuid[])
          AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.trip_id = t.id)`,

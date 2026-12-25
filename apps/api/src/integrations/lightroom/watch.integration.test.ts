@@ -240,6 +240,23 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     expect((await capture(cat.ids[0])).event).toBe("Garden Show");
   });
 
+  it("renames an event with its keyword, and undo puts the old name back", async () => {
+    const cat = await catalogue("rename", 1, () => "general");
+    edit(
+      cat.file,
+      `INSERT INTO AgLibraryKeyword VALUES (1, 'KW-1', 'Events', NULL), (2, 'KW-2', 'Autumn Market', 1);
+       INSERT INTO AgLibraryKeywordImage (image, tag) VALUES (1, 2);`,
+    );
+    await resync(USER, cat.uuid, log);
+    edit(cat.file, `UPDATE AgLibraryKeyword SET name = 'Harvest Market' WHERE id_local = 2;`);
+    const renamed = await resync(USER, cat.uuid, log);
+    expect(renamed.batch).not.toBeNull();
+    expect((await capture(cat.ids[0])).event).toBe("Harvest Market");
+
+    expect(await apply.undoSync(USER, renamed.batch!, log)).toBe(true);
+    expect((await capture(cat.ids[0])).event).toBe("Autumn Market");
+  });
+
   it("waits while Lightroom has the catalogue open, and for a quiet minute", async () => {
     const file = path.join(dir, "open.lrcat");
     writeFileSync(file, "");
