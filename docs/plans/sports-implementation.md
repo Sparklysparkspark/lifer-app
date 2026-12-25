@@ -337,6 +337,71 @@ side NULL CHECK (side IN ('home','away')), PRIMARY KEY (trip_id, team_id))`.
   names; the script reads only that folder. Go or no-go is recorded here before SPT3-02 starts.
 - **Test:** the numbers, and a written go or no-go with the threshold to start from.
 
+#### SPT3-01 findings (2026-12-24)
+
+**Verdict: licences GO, speed GO (macOS only). Accuracy pending the owner's frames; SPT3-02 waits for it.**
+
+Licences, checked at the source:
+
+- YuNet: `opencv/opencv_zoo` `models/face_detection_yunet/LICENSE` is MIT (Copyright 2020 Shiqi Yu); the README says
+  every file in that folder is MIT. Upstream trained on WIDER FACE; the weights' licence is MIT, the dataset terms were
+  not reviewed (same posture as AuraFace's training data).
+- AuraFace: Hugging Face `fal/AuraFace-v1`, card `license: apache-2.0`, `LICENSE.md` is Apache 2.0, card says trained
+  on "commercially and publicly available data" for commercial use. The same repo also holds InsightFace files
+  (`scrfd_10g_bnkps.onnx`, `1k3d68.onnx`, `2d106det.onnx`, `genderage.onnx`): never mirror those.
+
+Files to mirror (both SHA-256 match upstream's LFS pointers):
+
+| File                                 | Bytes       | SHA-256                                                            |
+| ------------------------------------ | ----------- | ------------------------------------------------------------------ |
+| `face_detection_yunet_2023mar.onnx`  | 232,589     | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` |
+| `glintr100.onnx` (AuraFace v1, fp32) | 260,694,151 | `a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60` |
+
+Model shapes for SPT3-02: YuNet input `input` 1 x 3 x 640 x 640 fixed, BGR 0 to 255 unnormalised; outputs
+`cls_`, `obj_`, `bbox_`, `kps_` at strides 8, 16, 32; score `sqrt(cls * obj)`, box centre `(col + dx) * s`, size
+`exp(dw) * s`, landmarks `(col + kx) * s`, then NMS at IoU 0.3. AuraFace input `data` N x 3 x 112 x 112, RGB,
+`(x - 127.5) / 127.5` (no Sub or Mul at the graph's start), output 512 floats, L2-normalise. Own Umeyama
+alignment onto the ArcFace template recovered a known similarity to 7e-14 px.
+
+Speed and memory on an M4 Mac, `onnxruntime-node` 1.30.0, public-domain portraits (4 images, 6 faces). The machine
+was under heavy shared load (load average about 75), so the CPU figures are an upper bound:
+
+| AuraFace | Provider | YuNet ms / image | AuraFace ms / face | Peak RSS | Cosine vs fp32 CPU (min) |
+| -------- | -------- | ---------------- | ------------------ | -------- | ------------------------ |
+| fp32     | CPU      | 8 to 53          | 189 to 473         | 580 MB   | 1                        |
+| fp32     | Core ML  | 5                | 15                 | 1,050 MB | 1.00000                  |
+| fp32     | WebGPU   | 14               | 31                 | 535 MB   | 1.00000                  |
+| fp16     | CPU      | 8 to 44          | 188 to 514         | 600 MB   | 0.99998                  |
+| fp16     | Core ML  | 7                | 5                  | 350 MB   | 0.99997                  |
+| fp16     | WebGPU   | 11               | 26                 | 430 MB   | 0.99959                  |
+
+- fp16 export (`onnxconverter_common`, io kept fp32) is 130,399,718 bytes, half the size, with no measurable loss.
+  Recommend mirroring the fp32 file for the CPU and an fp16 copy as the GPU file, like the CLIP models do. Every
+  GPU result clears `accelerationSelect.ts`'s 0.999 agreement bar.
+- Even on a loaded CPU, a 30-face game costs seconds per photo at worst, fine for a background job.
+- Detection: 6 of 7 faces found at score 0.8 (the fourth astronaut in a group shot scored under it). Same person
+  across 8 years: cosine 0.64; different people: 0.11.
+- **Risk for SPT3-02:** the 2023mar file only takes 640 x 640, so a whole frame is shrunk to 640 and "40 px on the
+  preview" means about 375 px in a 6,000 px original. Wide game shots will lose most faces. Either tile the preview
+  (640 tiles with overlap) or use the same folder's MIT `face_detection_yunet_2026may.onnx` (dynamic size; not
+  downloaded or checked here). Owner's call before SPT3-02.
+- Not run: Windows and Linux CI runners (needs a pushed workflow), and DirectML and CUDA.
+
+Accuracy check, the owner's part (about 30 minutes):
+
+1. Copy about 200 frames (JPEGs or previews) from 3 or 4 games into a new folder, `~/face-spike`. Aim for 15 to 25
+   players, at least 3 frames each, mixed close, mid and side views.
+2. In that folder make `labels.csv` with a `file,name` header and one row per frame naming the player whose face is
+   the largest in it. Initials are fine.
+3. Ask Claude to "run the SPT3-01 accuracy check on ~/face-spike". It downloads the two files above to its
+   scratchpad (checksums checked), runs the spike script with `LABELS=~/face-spike/labels.csv` (reads only that
+   folder, writes nothing, stores no crops), records the numbers here and deletes the models. Delete the folder
+   afterwards.
+
+Go for SPT3-02 if leave-one-out top-1 is at least 0.90 and some cosine threshold wrongly matches at most 1% of
+different-player pairs while finding at least 70% of same-player pairs; that threshold (expected 0.4 to 0.5) is
+SPT3-03's starting point.
+
 ---
 
 ## Wave 2: every Sports API, filing, file regions and sync
