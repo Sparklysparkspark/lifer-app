@@ -4,6 +4,7 @@ import Button from "../../components/Button";
 import { ReadMyFolders } from "../../components/FilingSummary";
 import { chooseFolder } from "../../lib/filingRules";
 import { api } from "../../api/client";
+import { appBuild } from "../../lib/appBuild";
 import { useServerInfo } from "../../hooks/useDeploymentMode";
 import LibraryReimportSection from "./LibraryReimportSection";
 import BringInWorkGroup from "./BringInWorkGroup";
@@ -49,16 +50,19 @@ function LibraryLocationRow() {
 }
 
 // Photos from modes this app doesn't show are kept; says where they are. Nothing for a Wildlife-only library.
+// Lifer only: Beaver opens every mode itself, so pointing at Beaver there makes no sense.
 export function OtherModesRow() {
   const { t } = useTranslation();
   const [count, setCount] = useState(0);
+  const lifer = appBuild() === "lifer";
   useEffect(() => {
+    if (!lifer) return;
     api
       .get("/settings/library-state")
       .then((s) => setCount(s.otherModes))
       .catch(() => setCount(0));
-  }, []);
-  if (count <= 0) return null;
+  }, [lifer]);
+  if (!lifer || count <= 0) return null;
   return <SettingRow label={t("settings.library.otherModes", { count })} />;
 }
 

@@ -8,6 +8,12 @@ vi.mock("../../api/client", async (importOriginal) => ({
   api: { get: (...a: unknown[]) => get(...a) },
 }));
 
+const build = vi.fn(() => "lifer");
+vi.mock("../../lib/appBuild", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/appBuild")>()),
+  appBuild: () => build(),
+}));
+
 const { OtherModesRow } = await import("./LibrarySettings");
 
 afterEach(() => {
@@ -27,5 +33,12 @@ describe("Settings > Library > other modes line", () => {
     get.mockResolvedValue({ photos: 5, albums: 0, trips: 0, otherModes: 312 });
     render(<OtherModesRow />);
     expect(await screen.findByText("312 photos in other modes are kept. Open them in Beaver.")).toBeTruthy();
+  });
+
+  it("stays out of Beaver, which opens every mode", () => {
+    build.mockReturnValue("beaver");
+    const { container } = render(<OtherModesRow />);
+    expect(get).not.toHaveBeenCalled();
+    expect(container.innerHTML).toBe("");
   });
 });
