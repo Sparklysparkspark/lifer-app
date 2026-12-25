@@ -6657,6 +6657,40 @@
       "user": "Added by you: {name}",
       "app": "From another app: {name}"
     },
+    "entries": {
+      "menu": "Entry list",
+      "title": "Entry list",
+      "count": "{count, plural, one {# entry} other {{shown} entries}}",
+      "empty": "No entry list yet. With one, typing =46= in Identify adds the car number, driver, team and class.",
+      "prompt": "Choose an entry list",
+      "promptReplace": "Choose a new entry list",
+      "hint": "A CSV with number, name, team, car and class columns, or a code replacement file",
+      "paste": "Or paste it",
+      "pastePlaceholder": "46\tSam Lee",
+      "preview": "Preview",
+      "back": "Back",
+      "replaces": "{count, plural, one {Replaces the list of # entry.} other {Replaces the list of {shown} entries.}}",
+      "adds": "Becomes this event's entry list.",
+      "save": "{count, plural, one {Save # entry} other {Save {shown} entries}}",
+      "saved": "{count, plural, one {Entry list saved with # entry} other {Entry list saved with {shown} entries}}",
+      "skipped": "{count, plural, one {# line left out} other {{shown} lines left out}}",
+      "lineProblem": "Line {line}: {problem}",
+      "exportCsv": "Export CSV",
+      "exportCodes": "Export code file",
+      "clear": "Clear list",
+      "cleared": "Entry list cleared",
+      "failed": "Couldn't save the entry list",
+      "problem": {
+        "tooLarge": "The file is too large for an entry list.",
+        "badFile": "That file can't be read as an entry list.",
+        "badLine": "this line can't be read",
+        "missingNumber": "no number",
+        "badNumber": "the number has characters other than letters, digits and -",
+        "missingName": "no driver",
+        "badValue": "a value has | or is over 200 characters",
+        "duplicateNumber": "the number is already on the list"
+      }
+    },
     "identify": {
       "title": "{count, plural, one {Identify # photo} other {Identify {shown} photos}}",
       "titleOne": "Identify vehicle",
@@ -6681,6 +6715,10 @@
       "noBar": "A detail can't contain | or control characters",
       "named": "{count, plural, one {{name} on # photo} other {{name} on {shown} photos}}",
       "tagged": "{count, plural, one {{facet} {value} added to # photo} other {{facet} {value} added to {shown} photos}}",
+      "entry": "{count, plural, one {{tags} added to # photo.} other {{tags} added to {shown} photos.}}",
+      "entrySkipped": "{count, plural, one {# with another car number left alone.} other {{shown} with another car number left alone.}}",
+      "codeHint": "Type =46= to add car 46 with its driver, team and class from the event's entry list.",
+      "confirmOffer": "Confirm {name}",
       "failed": "Couldn't save"
     },
     "facet": {

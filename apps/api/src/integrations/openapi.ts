@@ -1007,6 +1007,27 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Confirming writes its make and model as keywords and takes back any other vehicle confirmed on those photos (listed in `replaced`); `reset` takes it back to a suggestion, or removes one the user added; `restore` confirms without taking others back, to undo. 404 for an unknown vehicle.",
     },
   },
+  "/vehicles/events/{id}/entries/preview": {
+    post: {
+      summary: "Preview an entry list file",
+      description:
+        "Reads a CSV (`number,name,team,car,class`), a code replacement file or `number name` lines, and answers its entries and each line's problem. Nothing is saved. 404 unless the event is yours.",
+    },
+  },
+  "/vehicles/events/{id}/entries": {
+    put: {
+      summary: "Replace an event's entry list",
+      description:
+        "Answers the list before, which sent back undoes the change. 400 with `duplicate_number` or `bad_value`.",
+    },
+  },
+  "/vehicles/photos/entry": {
+    post: {
+      summary: "Tag a car number on photos",
+      description:
+        "Adds `Car|<number>` and, from each photo's event entry list, its driver, team and class. Across several photos, those with another car number are left alone (`skipped`). `added` lists each tag with the photos that lacked it, to undo; `subject` is the catalog entry the list's car names, to offer.",
+    },
+  },
   "/sports/teams": { post: { summary: "Add a team", description: "409 with `name_taken` for a name already used." } },
   "/sports/teams/{id}": {
     patch: { summary: "Change a team", description: "A new name renames the Team tag on every photo with it." },

@@ -34,6 +34,13 @@ const ANY_ORDER = [
 /** The details a photo of `kind` offers, in chip order; every one while the kind isn't known. */
 export const detailOrder = (kind: VehicleKind | null | undefined): string[] => (kind ? DETAIL_ORDER[kind] : ANY_ORDER);
 
+/** A typed `=46=` (in any detail) or a bare `46` in the Car field: the car number, else null. */
+export function typedCarNumber(value: string, facet: string): string | null {
+  const v = value.trim();
+  const m = /^=([0-9A-Za-z-]{1,12})=$/.exec(v) ?? (facet === "Car" ? /^([0-9A-Za-z-]{1,12})$/.exec(v) : null);
+  return m ? m[1]! : null;
+}
+
 /** Facets in chip order for the kind: its own details first, then any other A to Z. */
 export function sortFacets<T extends { facet: string }>(facets: T[], kind: VehicleKind | null | undefined): T[] {
   const order = detailOrder(kind);

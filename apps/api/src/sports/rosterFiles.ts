@@ -6,6 +6,9 @@ export interface RosterRow {
   name: string;
   team: string;
   season: string;
+  /** Entry lists' CSV columns (vehicles/entryLists.ts); a roster leaves them out. */
+  car?: string;
+  class?: string;
   /** 1-based line in the file, on a parsed row. */
   line?: number;
 }
@@ -37,7 +40,9 @@ export const MAX_ROSTER_BYTES = 1_000_000;
 export const MAX_ROSTER_LINES = 5000;
 export const MAX_ROSTER_LINE_CHARS = 500;
 const NUMBER_RE = /^[0-9A-Za-z-]{1,8}$/;
-const CSV_HEADER = ["number", "name", "team", "season"];
+const CSV_HEADER = ["number", "name", "team", "season"] as const;
+// Read when the header has them; only entry lists write them.
+const OPTIONAL_COLUMNS = ["car", "class"] as const;
 
 const refuse = (code: RosterProblemCode): RosterParse => ({
   rows: [],
@@ -133,6 +138,7 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
     let name: string;
     let team = "";
     let season = "";
+    const extra: Pick<RosterRow, "car" | "class"> = {};
     if (format === "csv") {
       const f = splitCsv(raw);
       if (!f) {
@@ -146,7 +152,7 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
           halted = true;
           return;
         }
-        cols = Object.fromEntries(CSV_HEADER.map((h) => [h, head.indexOf(h)]));
+        cols = Object.fromEntries([...CSV_HEADER, ...OPTIONAL_COLUMNS].map((h) => [h, head.indexOf(h)]));
         return;
       }
       const at = (h: string) => (cols![h]! >= 0 ? unguard(clean(f[cols![h]!] ?? "")) : "");
@@ -154,6 +160,7 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
       name = at("name");
       team = at("team");
       season = at("season");
+      for (const c of OPTIONAL_COLUMNS) if (cols[c]! >= 0) extra[c] = at(c);
     } else if (format === "photomechanic") {
       const tab = raw.indexOf("\t");
       number = clean(tab === -1 ? raw : raw.slice(0, tab));
@@ -172,7 +179,7 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
     const key = `${team}\u0000${season}\u0000${number}`;
     if (seen.has(key)) return void problems.push({ line, code: "duplicate_number" });
     seen.add(key);
-    rows.push({ number, name, team, season, line });
+    rows.push({ number, name, team, season, ...extra, line });
   });
 
   if (halted) return { rows: [], problems, teams: [] };
@@ -189,10 +196,15 @@ const csvField = (raw: string) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function formatRoster(rows: RosterRow[], format: RosterFormat): string {
+/** `columns` names the CSV's columns from RosterRow's fields; a roster's are number,name,team,season. */
+export function formatRoster(
+  rows: RosterRow[],
+  format: RosterFormat,
+  columns: readonly Exclude<keyof RosterRow, "line">[] = CSV_HEADER,
+): string {
   const out =
     format === "csv"
-      ? [CSV_HEADER.join(","), ...rows.map((r) => [r.number, r.name, r.team, r.season].map(csvField).join(","))]
+      ? [columns.join(","), ...rows.map((r) => columns.map((c) => csvField(r[c] ?? "")).join(","))]
       : rows.map((r) => `${clean(r.number)}${format === "photomechanic" ? "\t" : " "}${clean(r.name)}`);
   return out.length ? out.join("\n") + "\n" : "";
 }

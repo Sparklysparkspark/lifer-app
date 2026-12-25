@@ -65,6 +65,7 @@ import Tip from "../components/Tip";
 import TripSuggestions from "./trip/TripSuggestions";
 import TripChecklists from "./trip/TripChecklists";
 import TripFilesDialog, { type TripFilesMode } from "./trip/TripFilesDialog";
+import EntryListDialog from "./vehicles/EntryListDialog";
 import { TRIP_FILES_MOVED } from "../components/TripFileMoveTray";
 import { MOVED_PHOTOS_CHANGED, MOVED_PHOTOS_LOOK_STARTED } from "../hooks/useMovedPhotos";
 import { api, apiPath } from "../api/client";
@@ -164,6 +165,7 @@ function TripDetail() {
   const jobs = useTripScanImport({ id, load, suggestEnabled });
   const toast = useToast();
   const [filesDialog, setFilesDialog] = useState<TripFilesMode | null>(null);
+  const [entryList, setEntryList] = useState(false);
   const [addingSelection, setAddingSelection] = useState(false);
   // Opening a trip quietly looks for its photos if any have gone missing (the server checks).
   useEffect(() => {
@@ -495,6 +497,12 @@ function TripDetail() {
                 <MenuItem onSelect={() => setFilesDialog("relink")}>{t("trips.detail.relinkFiles")}</MenuItem>
                 <MenuItem onSelect={() => void lookForMoved()}>{t("movedPhotos.tripMenu")}</MenuItem>
                 <MenuItem onSelect={() => setFilesDialog("wildlife")}>{t("trips.detail.setWildlifeFolder")}</MenuItem>
+                {trip.kind === "event" && modes.includes("vehicles") && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem onSelect={() => setEntryList(true)}>{t("vehicles.entries.menu")}</MenuItem>
+                  </>
+                )}
                 <MenuSeparator />
                 <MenuItem danger onSelect={() => void deleteTrip()}>
                   {t("trips.detail.delete")}
@@ -526,6 +534,7 @@ function TripDetail() {
       </PageHeader>
       <Tip id="trip-dates" when={!trip.startDate} className="mx-page mt-3" />
 
+      {entryList && <EntryListDialog event={trip} onClose={() => setEntryList(false)} />}
       {filesDialog && id && (
         <TripFilesDialog
           tripId={id}

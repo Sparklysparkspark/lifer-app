@@ -12,7 +12,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { useApiRoute } from "../../lib/resource";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
-import { confirmVehicle, detailOrder, facetLabel, kindLabel } from "./axes";
+import { confirmVehicle, detailOrder, facetLabel, kindLabel, typedCarNumber } from "./axes";
 
 type Entry = ApiResponse<"/vehicles/catalog">["entries"][number];
 type Scope = "photo" | "burst" | "event";
@@ -49,7 +49,12 @@ export default function IdentifyVehicleDialog({
   const [scope, setScope] = useState<Scope>("burst");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ text: string; undo: () => Promise<unknown> } | null>(null);
+  const [done, setDone] = useState<{
+    text: string;
+    undo: () => Promise<unknown>;
+    // A typed number's entry names this catalog entry: offered, not confirmed.
+    offer?: { id: string; name: string };
+  } | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => setQ(query.trim()), 200);
     return () => clearTimeout(timer);
@@ -74,7 +79,7 @@ export default function IdentifyVehicleDialog({
         : captureIds;
   const waiting = ids.length === 0;
 
-  async function run(key: string, work: () => Promise<{ text: string; undo: () => Promise<unknown> } | null>) {
+  async function run(key: string, work: () => Promise<typeof done>) {
     setBusy(key);
     setError(null);
     try {
@@ -107,7 +112,35 @@ export default function IdentifyVehicleDialog({
       return named(entry.name, undo);
     });
 
+  // Takes each tag off only the photos that lacked it.
+  const untag = async (added: { tag: string; captureIds: string[] }[]) => {
+    for (const a of added) if (a.captureIds.length) await api.delete("/captures/tags", a);
+  };
+
+  // =46= (or 46 in the Car field): the car number, with its driver, team and class from the event's
+  // entry list. Across a burst or event, frames that have another car number keep theirs.
+  const addCarNumber = (number: string) =>
+    run("facet", async () => {
+      const res = await api.post("/vehicles/photos/entry", { captureIds: ids, number });
+      setFacetValue("");
+      const text = t("vehicles.identify.entry", {
+        tags: res.added.length
+          ? [...new Set(res.added.map((a) => a.tag.slice(a.tag.indexOf("|") + 1)))].join(", ")
+          : number,
+        count: res.tagged.length,
+        shown: formatNumber(res.tagged.length),
+      });
+      return {
+        text: res.skipped
+          ? `${text} ${t("vehicles.identify.entrySkipped", { count: res.skipped, shown: formatNumber(res.skipped) })}`
+          : text,
+        undo: () => untag(res.added),
+        ...(res.subject && { offer: res.subject }),
+      };
+    });
+
   const valueProblem = facetValue.trim() ? facetValueProblem(facetValue) : null;
+  const typed = typedCarNumber(facetValue, facet);
   const addFacet = () =>
     run("facet", async () => {
       const value = facetValue.trim();
@@ -262,7 +295,8 @@ export default function IdentifyVehicleDialog({
             className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (facetValue.trim() && !valueProblem) void addFacet();
+              if (typed) void addCarNumber(typed);
+              else if (facetValue.trim() && !valueProblem) void addFacet();
             }}
           >
             <Select label={t("vehicles.identify.facet")} value={facet} onChange={(e) => setFacet(e.target.value)}>
@@ -286,12 +320,13 @@ export default function IdentifyVehicleDialog({
               variant="secondary"
               size="sm"
               loading={busy === "facet"}
-              disabled={busy !== null || waiting || !facetValue.trim() || !!valueProblem}
+              disabled={busy !== null || waiting || !facetValue.trim() || (!!valueProblem && !typed)}
             >
               {t("vehicles.identify.addFacet")}
             </Button>
           </form>
-          {valueProblem && <FormMessage error={t("vehicles.identify.noBar")} />}
+          {valueProblem && !typed && <FormMessage error={t("vehicles.identify.noBar")} />}
+          <p className="text-footnote text-muted">{t("vehicles.identify.codeHint")}</p>
         </section>
         {error ? (
           <FormMessage error={error} />
@@ -299,6 +334,20 @@ export default function IdentifyVehicleDialog({
           done && (
             <div className="flex flex-wrap items-center gap-x-2">
               <FormMessage className="min-w-0 flex-1" success={done.text} />
+              {done.offer && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-auto! min-h-8 max-w-full py-1 text-left"
+                  loading={busy === done.offer.id}
+                  disabled={busy !== null}
+                  onClick={() => void confirm(done.offer!)}
+                >
+                  <span className="min-w-0 wrap-anywhere">
+                    {t("vehicles.identify.confirmOffer", { name: done.offer.name })}
+                  </span>
+                </Button>
+              )}
               <Button
                 variant="link"
                 size="sm"

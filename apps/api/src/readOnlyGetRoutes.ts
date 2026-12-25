@@ -10,6 +10,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/vehicles/photos",
   "/api/vehicles/catalog",
   "/api/vehicles/find",
+  "/api/vehicles/events/:id/entries",
+  "/api/vehicles/events/:id/entries/export",
   "/api/sports/teams",
   "/api/sports/players",
   "/api/sports/players/:id",
