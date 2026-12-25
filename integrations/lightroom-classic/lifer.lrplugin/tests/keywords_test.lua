@@ -164,6 +164,15 @@ eq(LiferApi.appNameFrom({ app = "other" }, true, "Lifer"), "Lifer", "an unknown 
 eq(LiferApi.menuTitle("Identify.lua"), "Identify species with Lifer", "menu title from Info.lua")
 eq(LiferApi.menuTitle("Connect.lua"), "Connect to Lifer", "connect title")
 
+-- The repo's Info.lua is Lifer's stamp: today's exact name and titles.
+local Info = require("Info")
+eq(Info.LrPluginName, "Lifer", "plugin name")
+local titles = {}
+for i, item in ipairs(Info.LrLibraryMenuItems) do titles[i] = item.title end
+eq(table.concat(titles, "|"),
+  "Identify species with Lifer...|Tag selection with a Lifer species...|Send selection to Lifer...|Connect to Lifer...",
+  "Lifer's menu titles")
+
 -- Instance check: only two known, different ids are a change.
 eq(LiferApi.instanceState("a", "a"), "same", "same library")
 eq(LiferApi.instanceState("a", "b"), "changed", "another library")

@@ -70,13 +70,21 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
               --notes-file "$RUNNER_TEMP/notes.md" --generate-notes $PRERELEASE
           fi
-      # The free Lightroom Classic plugin: a folder Lightroom loads, zipped as is.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # The free Lightroom Classic plugin: a folder Lightroom loads. Lifer's is the repo copy as is;
+      # Beaver's is the same folder stamped with Beaver's name and titles.
       - name: Attach the Lightroom Classic plugin
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           (cd integrations/lightroom-classic && zip -r "$RUNNER_TEMP/Lifer-Lightroom-Classic-plugin.zip" lifer.lrplugin -x 'lifer.lrplugin/tests/*')
-          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/Lifer-Lightroom-Classic-plugin.zip" --clobber
+          mkdir "$RUNNER_TEMP/beaver"
+          cp -R integrations/lightroom-classic/lifer.lrplugin "$RUNNER_TEMP/beaver/"
+          node --experimental-strip-types apps/api/scripts/stamp-lightroom-plugin.mjs "$RUNNER_TEMP/beaver/lifer.lrplugin" beaver
+          (cd "$RUNNER_TEMP/beaver" && zip -r "$RUNNER_TEMP/Beaver-Lightroom-Classic-plugin.zip" lifer.lrplugin -x 'lifer.lrplugin/tests/*')
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/Lifer-Lightroom-Classic-plugin.zip" "$RUNNER_TEMP/Beaver-Lightroom-Classic-plugin.zip" --clobber
 
   # The embedded database's upgrade from the previous PostgreSQL major, end to end, on Apple
   # Silicon. Every install's only database goes through it, so a release waits for it.

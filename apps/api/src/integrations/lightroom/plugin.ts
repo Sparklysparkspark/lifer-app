@@ -1,11 +1,13 @@
-// Installs the bundled Lifer plugin into Lightroom Classic's Modules folder, which Lightroom loads
-// plug-ins from at startup. Mac and Windows only: Lightroom Classic has no Linux version.
+// Installs the bundled plugin into Lightroom Classic's Modules folder, which Lightroom loads
+// plug-ins from at startup, stamped with this build's name. Mac and Windows only: Lightroom Classic
+// has no Linux version.
 import { existsSync } from "node:fs";
-import { access, constants, cp, mkdir, readFile, rm } from "node:fs/promises";
+import { access, constants, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { WEB_DIST_DIR } from "@lifer/core/config.js";
-import { appName } from "../../lib/appBuild.js";
+import { appBuild, appName } from "../../lib/appBuild.js";
+import { stampPlugin, stampedName } from "./stamp.js";
 
 const PLUGIN = "lifer.lrplugin";
 
@@ -61,7 +63,10 @@ export async function pluginState(): Promise<PluginState> {
   const folder = path.join(support, "Modules");
   const have = await versionAt(path.join(folder, PLUGIN));
   const ours = await versionAt(source);
-  const installed = have === null ? "none" : ours !== null && have < ours ? "older" : "current";
+  // A copy stamped for the other build is out of date too, so Settings offers Update.
+  const otherBuild =
+    have !== null && stampedName(await readFile(path.join(folder, PLUGIN, "Info.lua"), "utf8")) !== appName();
+  const installed = have === null ? "none" : (ours !== null && have < ours) || otherBuild ? "older" : "current";
   return { available: true, installed, folder };
 }
 
@@ -79,6 +84,12 @@ export async function installPlugin(): Promise<void> {
     await access(state.folder, constants.W_OK);
     await rm(dest, { recursive: true, force: true });
     await cp(source, dest, { recursive: true, filter: (s) => path.basename(s) !== "tests" });
+    // Only the copy is stamped, never the bundled source.
+    const info = path.join(dest, "Info.lua");
+    const name = path.join(dest, "AppName.lua");
+    const stamped = stampPlugin(await readFile(info, "utf8"), await readFile(name, "utf8"), appBuild());
+    await writeFile(info, stamped.info);
+    await writeFile(name, stamped.appName);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "EACCES" || code === "EPERM" || code === "EROFS")

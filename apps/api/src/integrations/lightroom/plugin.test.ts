@@ -1,8 +1,38 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installPlugin, pluginState } from "./plugin.js";
+import { stampPlugin, stampedName } from "./stamp.js";
+
+const source = path.resolve(import.meta.dirname, "../../../../../integrations/lightroom-classic/lifer.lrplugin");
+const repoInfo = readFileSync(path.join(source, "Info.lua"), "utf8");
+const repoName = readFileSync(path.join(source, "AppName.lua"), "utf8");
+const versionOf = (info: string) =>
+  /VERSION\s*=\s*\{\s*major\s*=\s*(\d+),\s*minor\s*=\s*(\d+),\s*revision\s*=\s*(\d+)/.exec(info)?.slice(1);
+
+describe("stampPlugin", () => {
+  it("leaves the repo's Lifer copy byte for byte", () => {
+    expect(stampPlugin(repoInfo, repoName, "lifer")).toEqual({ info: repoInfo, appName: repoName });
+  });
+
+  it("stamps Beaver's name and generic titles, idempotently, keeping VERSION readable", () => {
+    const beaver = stampPlugin(repoInfo, repoName, "beaver");
+    expect(beaver.info).toMatch(/^local APP = "Beaver"$/m);
+    expect(beaver.info).toMatch(/^local SPECIES_ONLY = false$/m);
+    expect(beaver.appName).toBe('return "Beaver"\n');
+    expect(stampPlugin(beaver.info, beaver.appName, "beaver")).toEqual(beaver);
+    expect(versionOf(beaver.info)).toEqual(versionOf(repoInfo));
+    expect(stampedName(beaver.info)).toBe("Beaver");
+    expect(stampPlugin(beaver.info, beaver.appName, "lifer")).toEqual({ info: repoInfo, appName: repoName });
+  });
+
+  it("refuses a plugin without stamp lines, and reads an unstamped copy as Lifer's", () => {
+    const old = "return { VERSION = { major = 1, minor = 0, revision = 0 } }";
+    expect(() => stampPlugin(old, repoName, "beaver")).toThrow();
+    expect(stampedName(old)).toBe("Lifer");
+  });
+});
 
 describe.skipIf(process.platform !== "darwin" && process.platform !== "win32")("Lightroom plugin install", () => {
   let support: string;
@@ -38,6 +68,26 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "win32")("
     expect(readFileSync(path.join(installed(), "Info.lua"), "utf8")).toMatch(/LrPluginName/);
     expect(existsSync(path.join(installed(), "Old.lua"))).toBe(false);
     expect((await pluginState()).installed).toBe("current");
+  });
+
+  it("stamps the installed copy for the build, never the source", async () => {
+    vi.resetModules();
+    vi.stubEnv("LIFER_APP_BUILD", "beaver");
+    try {
+      const beaver = await import("./plugin.js");
+      expect((await pluginState()).installed).toBe("none");
+      await installPlugin();
+      // A Lifer-stamped copy is out of date to Beaver, current to Lifer.
+      expect((await pluginState()).installed).toBe("current");
+      expect((await beaver.pluginState()).installed).toBe("older");
+      await beaver.installPlugin();
+      expect(readFileSync(path.join(installed(), "AppName.lua"), "utf8")).toBe('return "Beaver"\n');
+      expect((await beaver.pluginState()).installed).toBe("current");
+      expect((await pluginState()).installed).toBe("older");
+      expect(readFileSync(path.join(source, "Info.lua"), "utf8")).toBe(repoInfo);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(

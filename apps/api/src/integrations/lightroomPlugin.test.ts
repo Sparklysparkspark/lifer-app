@@ -36,14 +36,15 @@ describe("Lightroom Classic plugin", () => {
   });
 
   // Copy names whichever app answers (LiferApi.appName), so Beaver's plugin never says Lifer.
-  // Allowed: the stamped name, Info.lua's titles, and the status keyword root, which is keyword data.
+  // Allowed: the stamped name (AppName.lua, Info.lua's APP line) and the status keyword root,
+  // which is keyword data.
   it("never hard-codes the app's name in a Lua string", () => {
     const found = lua
-      .filter(({ file }) => file !== "AppName.lua" && file !== "Info.lua")
+      .filter(({ file }) => file !== "AppName.lua")
       .flatMap(({ file, text }) =>
         text
           .split("\n")
-          .filter((line) => !line.includes("STATUS_ROOT ="))
+          .filter((line) => !line.includes("STATUS_ROOT =") && !/^local APP = /.test(line))
           .map((line) => line.replace(/--.*$/, ""))
           .flatMap((line) => [...line.matchAll(/"[^"]*"|'[^']*'/g)].map((m) => m[0]))
           .filter((str) => /\bLifer\b/.test(str))
