@@ -6747,7 +6747,7 @@
     "loadFailed": "Couldn't load events",
     "empty": {
       "title": "No events yet",
-      "description": "Import photos from a game or match and Lifer files them into an event."
+      "description": "Import photos from a game or match and {appName} files them into an event."
     },
     "noSeason": "No season",
     "shown": "Showing {shown} of {total} events",

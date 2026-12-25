@@ -3,8 +3,9 @@ import en from "../locales/en.json";
 import i18n from "./index";
 
 // Keys where "Lifer" is not the product name: the birding word, a keyword written to files, a folder
-// name and Lightroom menu items that exist under that name.
-const ALLOWED = /^(.*\.lifers|.*\.newLifers|.*\.liferOriginals|.*\.writeTagsDescription|.*\.(installed|done))$/;
+// name, Lightroom menu items that exist under that name, and Beaver naming the Lifer app it brings over.
+const ALLOWED =
+  /^(.*\.lifers|.*\.newLifers|.*\.liferOriginals|.*\.writeTagsDescription|.*\.(installed|done)|onboarding\.modes\.(broughtOver|lifer|bringOver|bringingOver)|settings\.library\.bringOver\..*)$/;
 
 function strings(node: object, path = ""): [string, string][] {
   return Object.entries(node).flatMap(([k, v]) =>
