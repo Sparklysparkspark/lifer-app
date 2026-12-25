@@ -5,6 +5,7 @@ import { editMark, getMark } from "../store/marks";
 import { applyAlbums, libraryPhotos } from "../store/library";
 import { listAlbums, listCollection } from "../store/browse";
 import { deleteMeta, getMeta } from "../store/meta";
+import { getPhotoModes, setPhotoModes } from "../store/photoModes";
 import { listRegions, saveRegion } from "../store/regions";
 import { getRegionTree } from "./regionTree";
 import { backoffMs, resolveConflict, runSync, type HubMark, type SyncApi } from "./engine";
@@ -560,5 +561,137 @@ describe("conflict rule and backoff", () => {
   it("backoffMs doubles to a cap", () => {
     expect(backoffMs(1)).toBe(10_000);
     expect(backoffMs(30)).toBe(15 * 60_000);
+  });
+});
+
+describe("photo modes", () => {
+  const general = (n: number) => ({ ...capture(n), scientificName: null, domain: "general" });
+  type Row = ReturnType<typeof capture> | ReturnType<typeof general>;
+  /** fakeHub plus the account's modes and a feed that holds back photos outside Wildlife below protocol 3. */
+  function modesHub(rows: Row[], modes: string[] | number) {
+    const base = fakeHub();
+    const calls: string[] = [];
+    const api: SyncApi = {
+      ...base.api,
+      async get<T>(path: string): Promise<T> {
+        calls.push(path);
+        const url = new URL(`http://x${path}`);
+        if (url.pathname === "/sync/modes") {
+          if (typeof modes === "number") throw new HubError(modes);
+          return { modes, changedAt: null } as T;
+        }
+        if (url.pathname !== "/sync/changes") return base.api.get<T>(path);
+        const from = Number(url.searchParams.get("after")?.slice(-12) ?? -1);
+        const page = rows.filter((c) => Number(c.id.slice(-12)) > from).slice(0, 500);
+        const outside = (c: Row) => "domain" in c;
+        const items = page.filter((c) =>
+          url.searchParams.get("outsideWildlife") === "true"
+            ? outside(c)
+            : Number(url.searchParams.get("protocol") ?? 2) >= 3 || !outside(c),
+        );
+        const last = page.at(-1);
+        const cur = last ? { since: last.updatedAt, after: last.id } : null;
+        return { items, purged: [], last: cur, next: page.length === 500 ? cur : null } as T;
+      },
+    };
+    return { api, calls, changes: () => calls.filter((c) => c.startsWith("/sync/changes")) };
+  }
+  const count = async (db: Awaited<ReturnType<typeof migratedDb>>, from: string) =>
+    Number((await db.get<{ n: number }>(`SELECT count(*) AS n FROM ${from}`))?.n);
+
+  it("a hub that doesn't know modes gets the requests it got before", async () => {
+    const db = await migratedDb();
+    const hub = modesHub([capture(1), capture(2)], 404);
+    await runSync(deps(db, hub.api));
+    await runSync(deps(db, hub.api));
+    expect(hub.changes()).toEqual([
+      "/sync/changes?limit=500",
+      `/sync/changes?since=${encodeURIComponent(capture(2).updatedAt)}&after=${capture(2).id}&limit=500`,
+    ]);
+    expect(await getMeta(db, "cursor.captures")).toEqual({ since: capture(2).updatedAt, after: capture(2).id });
+    expect(await getPhotoModes(db)).toEqual(["wildlife"]);
+  });
+
+  it("a Wildlife-only account costs one empty catch-up page, once", async () => {
+    const db = await migratedDb();
+    await runSync(deps(db, modesHub([capture(1)], 404).api));
+    const hub = modesHub([capture(1)], ["wildlife"]);
+    await runSync(deps(db, hub.api));
+    await runSync(deps(db, hub.api));
+    const after = `since=${encodeURIComponent(capture(1).updatedAt)}&after=${capture(1).id}&limit=500`;
+    expect(hub.changes()).toEqual([
+      "/sync/changes?limit=500&protocol=4&outsideWildlife=true",
+      `/sync/changes?${after}&protocol=4`,
+      `/sync/changes?${after}&protocol=4`,
+    ]);
+    expect(await count(db, "captures_all")).toBe(1);
+  });
+
+  it("catches up on the photos outside Wildlife an older feed held back", async () => {
+    const db = await migratedDb();
+    const rows: Row[] = Array.from({ length: 310 }, (_, i) => (i % 31 ? general(i) : capture(i)));
+    await runSync(deps(db, modesHub(rows, 404).api));
+    expect(await count(db, "captures_all")).toBe(10);
+
+    const hub = modesHub(rows, ["wildlife", "general"]);
+    await runSync(deps(db, hub.api));
+    expect(await count(db, "captures_all")).toBe(310);
+    expect(await count(db, "captures")).toBe(10);
+    expect(await count(db, "library_captures")).toBe(310);
+    expect(await count(db, "species")).toBe(1);
+    expect(await getPhotoModes(db)).toEqual(["general", "wildlife"]);
+    expect(await getMeta(db, "cursor.captures")).toMatchObject({ protocol: 4 });
+
+    const before = hub.changes().length;
+    await runSync(deps(db, hub.api));
+    expect(
+      hub
+        .changes()
+        .slice(before)
+        .some((c) => c.includes("outsideWildlife")),
+    ).toBe(false);
+  });
+
+  it("finishes a catch-up cut off part way on the next run", async () => {
+    const db = await migratedDb();
+    const rows: Row[] = [capture(0), ...Array.from({ length: 700 }, (_, i) => general(i + 1))];
+    await runSync(deps(db, modesHub(rows, 404).api));
+    const hub = modesHub(rows, ["wildlife", "general"]);
+    let pages = 0;
+    const flaky: SyncApi = {
+      ...hub.api,
+      get: async (path) => {
+        if (path.includes("outsideWildlife") && ++pages >= 2) throw new HubUnreachable();
+        return hub.api.get(path);
+      },
+    };
+    await runSync(deps(db, flaky));
+    expect(await count(db, "captures_all")).toBe(500);
+    expect(await getMeta(db, "cursor.captures")).not.toHaveProperty("protocol");
+    await runSync(deps(db, hub.api));
+    expect(await count(db, "captures_all")).toBe(701);
+    expect(await getMeta(db, "cursor.captures")).toMatchObject({ protocol: 4 });
+  });
+
+  it("a stale-photo sweep drops a photo outside Wildlife the hub no longer has", async () => {
+    const db = await migratedDb();
+    await runSync(deps(db, modesHub([capture(1), general(2)], ["wildlife", "general"]).api));
+    expect(await count(db, "captures_all")).toBe(2);
+    await deleteMeta(db, "cursor.captures");
+    await runSync(deps(db, modesHub([capture(1)], ["wildlife", "general"]).api));
+    expect(await count(db, "captures_all")).toBe(1);
+  });
+
+  it("keeps the modes it has when the hub can't be reached, and 403 from an older desktop means Wildlife", async () => {
+    const db = await migratedDb();
+    await setPhotoModes(db, ["general"]);
+    await runSync(deps(db, fakeHub({ offline: true }).api));
+    expect(await getPhotoModes(db)).toEqual(["general"]);
+    const hub = modesHub([], 403);
+    expect(await runSync(deps(db, hub.api))).toMatchObject({ reached: true, unauthorized: false });
+    expect(await getPhotoModes(db)).toEqual(["wildlife"]);
+    await setPhotoModes(db, ["general"]);
+    await runSync(deps(db, modesHub([], 500).api));
+    expect(await getPhotoModes(db)).toEqual(["general"]);
   });
 });

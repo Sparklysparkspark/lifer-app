@@ -19,6 +19,10 @@ export const TOTAL = 60000;
 const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const EMPTY = '{"items":[],"purged":[],"last":null,"next":null}';
 
+/** The account's modes the pretend hub answers with; with another mode on, every 10th photo is in it. */
+export let fakeModes: string[] = ["wildlife"];
+export const setFakeModes = (modes: string[]) => void (fakeModes = modes);
+
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 let vectors: string[] | null = null;
 function vectorText(i: number): string {
@@ -47,12 +51,21 @@ function answer(path: string): string {
   switch (route) {
     case "/sync/preferences":
       return '{"nameDisplay":null,"namingStyles":[],"sensitive":{"enabled":false,"added":[],"removed":[],"iucnStatuses":[]},"geoprivacy":{"spotDefault":"exact"},"regions":[]}';
+    case "/sync/modes":
+      return JSON.stringify({ modes: fakeModes, changedAt: null });
     case "/sync/changes": {
       const items: string[] = [];
-      for (let i = offset; i < end; i++)
+      const other = fakeModes.find((m) => m !== "wildlife");
+      const protocol = Number(q.get("protocol") ?? 2);
+      for (let i = offset; i < end; i++) {
+        // As the hub's listChanges: a reader below 3 skips photos outside Wildlife, catch-up lists only those.
+        const outside = !!other && i % 10 === 0;
+        if (outside ? protocol < 3 : q.get("outsideWildlife") === "true") continue;
+        const species = outside ? `null,"domain":"${other}"` : `"Genus${i % 3000} species${i % 3000}"`;
         items.push(
-          `{"id":"b${i}","deletedAt":null,"hiddenAt":null,"scientificName":"Genus${i % 3000} species${i % 3000}","takenAt":"20${18 + (i % 8)}-0${1 + (i % 9)}-1${i % 9}T07:00:00Z","tags":["bird"],"qualityRating":${i % 5},"locationLabel":"Place ${i % 50}","regionId":null,"photo":{"id":"bp${i}","width":800,"height":600,"kind":"image"}}`,
+          `{"id":"b${i}","deletedAt":null,"hiddenAt":null,"scientificName":${species},"takenAt":"20${18 + (i % 8)}-0${1 + (i % 9)}-1${i % 9}T07:00:00Z","tags":["bird"],"qualityRating":${i % 5},"locationLabel":"Place ${i % 50}","regionId":null,"photo":{"id":"bp${i}","width":800,"height":600,"kind":"image"}}`,
         );
+      }
       return `{"items":[${items.join(",")}],"purged":[],"last":${cursor(end)},"next":${end >= TOTAL ? "null" : cursor(end)}}`;
     }
     case "/sync/albums":

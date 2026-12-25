@@ -14,6 +14,7 @@ import {
   type TripChange,
 } from "../store/library";
 import { applyHubMark, getMark, isBlank, type Mark } from "../store/marks";
+import { setPhotoModes } from "../store/photoModes";
 import { HubError, HubUnreachable } from "./hubApi";
 import { mirrorRegions } from "./regionMirror";
 import { getRegionTree, pullRegionTree } from "./regionTree";
@@ -207,18 +208,24 @@ interface Page<T> {
   next: { since: string; after: string } | null;
 }
 
+/** A feed's place, and the sync protocol it was read at (missing: 2). */
+type Cursor = { since: string; after: string; protocol?: number };
+
 async function pullFeed<T>(
   d: SyncDeps,
   key: string,
   path: string,
   apply: (items: T[], purged: string[]) => Promise<void>,
+  protocol?: number,
+  extra = "",
 ): Promise<number> {
-  let cursor = await getMeta<{ since: string; after: string }>(d.db, `cursor.${key}`);
+  let cursor = await getMeta<Cursor>(d.db, `cursor.${key}`);
   let count = 0;
+  const suffix = `${protocol ? `&protocol=${protocol}` : ""}${extra}`;
   for (;;) {
     const q = cursor
-      ? `?since=${encodeURIComponent(cursor.since)}${cursor.after ? `&after=${encodeURIComponent(cursor.after)}` : ""}&limit=500`
-      : "?limit=500";
+      ? `?since=${encodeURIComponent(cursor.since)}${cursor.after ? `&after=${encodeURIComponent(cursor.after)}` : ""}&limit=500${suffix}`
+      : `?limit=500${suffix}`;
     const page = await withRetry(() => d.api.get<Page<T>>(`${path}${q}`), d.sleep);
     await settled();
     // Short transactions, so a screen's own queries never wait behind a long write. Every apply is an
@@ -229,7 +236,7 @@ async function pullFeed<T>(
       200,
       (b) => d.db.tx(() => apply([], b)),
     );
-    if (page.last) await setMeta(d.db, `cursor.${key}`, page.last);
+    if (page.last) await setMeta(d.db, `cursor.${key}`, protocol ? { ...page.last, protocol } : page.last);
     count += page.items.length;
     if (key === "captures") d.onProgress?.(count);
     if (!page.next) return count;
@@ -350,6 +357,26 @@ async function fillNames(d: SyncDeps, maxPages = 6): Promise<void> {
   }
 }
 
+/**
+ * The account's modes from the hub, kept for what the phone shows. A hub that answers speaks protocol 4,
+ * returned so the photo feed sends every mode's photos; one too old to know modes means Wildlife.
+ */
+async function pullPhotoModes(d: SyncDeps): Promise<number | undefined> {
+  try {
+    const res = await withRetry(() => d.api.get<{ modes?: unknown }>("/sync/modes"), d.sleep);
+    if (Array.isArray(res?.modes) && res.modes.every((m) => typeof m === "string")) {
+      await setPhotoModes(d.db, res.modes);
+      return 4;
+    }
+  } catch (e) {
+    // 403: a desktop listener too old to forward it. Any other error keeps what's stored.
+    if (!(e instanceof HubError) || e.status === 401) throw e;
+    if (e.status !== 404 && e.status !== 403) return undefined;
+  }
+  await setPhotoModes(d.db, ["wildlife"]);
+  return undefined;
+}
+
 /** One full pass: send queued edits, then fetch everything that changed. Never throws for an unreachable hub. */
 export async function runSync(d: SyncDeps): Promise<SyncResult> {
   const result: SyncResult = { reached: false, pushed: 0, replaced: 0, pulled: 0, unauthorized: false };
@@ -363,6 +390,7 @@ export async function runSync(d: SyncDeps): Promise<SyncResult> {
       if (!(e instanceof HubError) || e.status === 401 || e.status === 403) throw e;
     });
     await mirrorRegions(d, prefs, await getRegionTree(d.db));
+    const protocol = await pullPhotoModes(d);
     // A pass from the start is a full copy of the hub's library: whatever it didn't send is gone there
     // (a hub can lose photos without telling the phone), so it goes here too. The pass is kept on disk,
     // so one cut off part way is finished by a later run.
@@ -371,17 +399,26 @@ export async function runSync(d: SyncDeps): Promise<SyncResult> {
       await setMeta(d.db, "sweep.captures", true);
     }
     const full = !!(await getMeta(d.db, "sweep.captures"));
-    result.pulled = await pullFeed<CaptureChange>(d, "captures", "/sync/changes", async (i, p) => {
+    const applyCaptures = async (i: CaptureChange[], p: string[]) => {
       if (full && i.length)
         await d.db.run(
           `INSERT OR IGNORE INTO capture_sweep (id) VALUES ${i.map(() => "(?)").join(",")}`,
           i.map((c) => c.id),
         );
       return applyCaptureChanges(d.db, i, p);
-    });
+    };
+    // Once, when a cursor earned below protocol 3 meets a hub at 4: the photos outside Wildlife the
+    // older feed held back. Its own cursor lets a run cut off part way carry on next time.
+    const held = await getMeta<Cursor>(d.db, "cursor.captures");
+    if (protocol && held && (held.protocol ?? 2) < 3) {
+      result.pulled += await pullFeed(d, "catchup", "/sync/changes", applyCaptures, protocol, "&outsideWildlife=true");
+      await setMeta(d.db, "cursor.captures", { ...held, protocol });
+      await deleteMeta(d.db, "cursor.catchup");
+    }
+    result.pulled += await pullFeed<CaptureChange>(d, "captures", "/sync/changes", applyCaptures, protocol);
     if (full) {
       const stale = (
-        await d.db.all<{ id: string }>("SELECT id FROM captures WHERE id NOT IN (SELECT id FROM capture_sweep)")
+        await d.db.all<{ id: string }>("SELECT id FROM captures_all WHERE id NOT IN (SELECT id FROM capture_sweep)")
       ).map((r) => r.id);
       await inBatches(stale, 200, (b) => d.db.tx(() => applyCaptureChanges(d.db, [], b)));
       await d.db.run("DELETE FROM capture_sweep");

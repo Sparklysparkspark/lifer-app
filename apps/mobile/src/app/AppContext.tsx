@@ -25,6 +25,7 @@ import { pendingCount } from "../sync/engine";
 import type { Db } from "../store/db";
 import { adoptHub } from "../store/hub";
 import { getMeta } from "../store/meta";
+import { setPhotoModes } from "../store/photoModes";
 import { NO_SENSITIVE, isSensitive, type SensitivePrefs } from "../store/privacy";
 import {
   loadMode,
@@ -305,6 +306,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
       isSensitive: (name, byDefault) => isSensitive(name, byDefault, prefs),
       async chooseStandalone() {
         await saveMode(db, "standalone");
+        await setPhotoModes(db, ["wildlife"]);
         setMode("standalone");
       },
       async connected(p) {
@@ -326,6 +328,7 @@ export function AppProvider({ boot, children }: { boot: Boot; children: ReactNod
         await stopSyncing();
         await boot.forgetHub();
         await saveMode(db, "standalone");
+        await setPhotoModes(db, ["wildlife"]);
         setPaired(null);
         setMode("standalone");
         setSync((s) => ({ ...s, reachable: true, keyRefused: false, failed: false }));
