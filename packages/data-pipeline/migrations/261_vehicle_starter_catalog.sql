@@ -132,7 +132,7 @@ SELECT 'boat', 'type', name, syn FROM (VALUES
 INSERT INTO vehicle_subjects (kind, level, name, synonyms)
 SELECT 'train', 'type', name, syn FROM (VALUES
   ('Steam locomotive', '{}'::text[]), ('Diesel locomotive', '{}'), ('Electric locomotive', '{}'),
-  ('Multiple unit', '{DMU,EMU}'), ('High-speed train', '{}'), ('Freight train', '{}'), ('Tram', '{Streetcar}'),
+  ('Multiple unit', '{DMU}'), ('High-speed train', '{}'), ('Freight train', '{}'), ('Tram', '{Streetcar}'),
   ('Metro', '{Subway,Underground}'), ('Monorail', '{}'), ('Funicular', '{}')
 ) v(name, syn);
 
