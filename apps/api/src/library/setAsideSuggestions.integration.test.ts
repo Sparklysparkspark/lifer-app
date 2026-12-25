@@ -7,7 +7,8 @@ import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
 import sharp from "sharp";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, vi } from "vitest";
+import { itWildlife } from "../testSupport/testModes.js";
 
 const SP = vi.hoisted(() => "eeeeeeee-0000-4000-8000-0000000003a1");
 const fake = vi.hoisted(() => ({ ready: true, regions: [] as Array<string | null> }));
@@ -100,7 +101,8 @@ describe.skipIf(!url)("set-aside suggestions", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("ranks a photo without GPS for the place Review sends", async () => {
+  // Species guesses are Wildlife's: without it the answer is empty by design.
+  itWildlife("ranks a photo without GPS for the place Review sends", async () => {
     const file = path.join(dir, "bird.jpg");
     await sharp({ create: { width: 48, height: 32, channels: 3, background: { r: 10, g: 90, b: 60 } } })
       .jpeg()
@@ -119,7 +121,7 @@ describe.skipIf(!url)("set-aside suggestions", () => {
     }
   });
 
-  it("says why when there are no guesses", async () => {
+  itWildlife("says why when there are no guesses", async () => {
     const junk = path.join(dir, "junk.jpg");
     writeFileSync(junk, "not a photo");
     expect((await suggest(await rowFor(junk))).json()).toEqual({ suggestions: [], code: "unreadable" });
