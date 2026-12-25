@@ -147,8 +147,9 @@
 }
 
 /* Beaver (the all-modes app) is graphite; each mode then takes its own accent once the switcher sets
-   data-mode. Lifer never sets data-app, so its tokens above are untouched. The dark rules carry an
-   extra class so they beat the light mode rules. */
+   data-mode; an element inside with its own data-mode (a mode's symbol) takes that mode's. Lifer never
+   sets data-app, so its tokens above are untouched. The dark rules carry an extra class so they beat
+   the light mode rules. */
 [data-app="beaver"] {
   --color-accent: #5b5750;
   --color-link: #4a4640;
@@ -157,35 +158,43 @@
   --color-accent: #77726a;
   --color-link: #c4bfb6;
 }
+[data-app="beaver"] [data-mode="wildlife"],
 [data-app="beaver"][data-mode="wildlife"] {
   --color-accent: #68745e;
   --color-link: #4e5a45;
 }
+.dark[data-app="beaver"] [data-mode="wildlife"],
 .dark[data-app="beaver"][data-mode="wildlife"] {
   --color-accent: #68745e;
   --color-link: #b3c0a5;
 }
+[data-app="beaver"] [data-mode="vehicles"],
 [data-app="beaver"][data-mode="vehicles"] {
   --color-accent: #4a6a8a;
   --color-link: #3d5873;
 }
 /* Dark accents for vehicles and general are a step lighter so they keep 3:1 on the dark canvas. */
+.dark[data-app="beaver"] [data-mode="vehicles"],
 .dark[data-app="beaver"][data-mode="vehicles"] {
   --color-accent: #4e6d8c;
   --color-link: #a9bfd6;
 }
+[data-app="beaver"] [data-mode="general"],
 [data-app="beaver"][data-mode="general"] {
   --color-accent: #2e6f6a;
   --color-link: #245853;
 }
+.dark[data-app="beaver"] [data-mode="general"],
 .dark[data-app="beaver"][data-mode="general"] {
   --color-accent: #3b7873;
   --color-link: #9fd0ca;
 }
+[data-app="beaver"] [data-mode="sports"],
 [data-app="beaver"][data-mode="sports"] {
   --color-accent: #7a6494;
   --color-link: #5d4874;
 }
+.dark[data-app="beaver"] [data-mode="sports"],
 .dark[data-app="beaver"][data-mode="sports"] {
   --color-accent: #7a6494;
   --color-link: #c9b6de;

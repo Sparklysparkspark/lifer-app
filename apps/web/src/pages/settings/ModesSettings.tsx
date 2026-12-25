@@ -90,7 +90,9 @@ export default function ModesSettings() {
             key={mode}
             label={
               <span className="flex items-center gap-2">
+                {/* Each mode's symbol in its own accent (theme.css), whatever the view. */}
                 <svg
+                  data-mode={mode}
                   aria-hidden="true"
                   viewBox="0 0 24 24"
                   className="h-[18px] w-[18px] shrink-0 text-accent"
