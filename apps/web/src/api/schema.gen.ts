@@ -25524,6 +25524,7 @@ export interface paths {
                 /** Format: uuid */
                 captureId: string;
                 path: string;
+                prior: number | null;
               }[];
               deletedCollection: string;
               /** @description The collection set the picked albums' collections live in */
@@ -25596,7 +25597,7 @@ export interface paths {
     put?: never;
     /**
      * Tell Lifer what the plugin added, rejected and filed in Lightroom (desktop app)
-     * @description Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written; `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.
+     * @description Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written, with its pick status before a rejection as `prior` (a restore puts it back); `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.
      */
     post: {
       parameters: {
@@ -25621,6 +25622,8 @@ export interface paths {
               /** Format: uuid */
               captureId: string;
               trashed: boolean;
+              /** @description Its pick status before it was rejected */
+              prior?: number;
             }[];
             albums?: {
               /** Format: uuid */

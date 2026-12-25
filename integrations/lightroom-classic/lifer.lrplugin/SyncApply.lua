@@ -190,6 +190,13 @@ function SyncApply.bestCollection(dir, ids, counts)
   return best
 end
 
+-- The pick status a restored photo gets back, or nil to leave it: only while it is still rejected,
+-- and never when the rejection was the person's own.
+function SyncApply.restorePick(current, prior)
+  if current ~= -1 or prior == -1 then return nil end
+  return prior or 0
+end
+
 -- Whether any list of a library answer has work in it.
 function SyncApply.libraryWork(page)
   for _, key in ipairs({ "added", "trashed", "restored", "albumAdds", "albumRemoves" }) do
@@ -256,16 +263,19 @@ function SyncApply.library(catalog, catalogPath, app)
         local deleted = catalog:createCollection(page.deletedCollection, nil, true)
         for _, d in ipairs(page.trashed or {}) do
           local photo = catalog:findPhotoByPath(d.path)
+          local prior
           if photo then
-            photo:setRawMetadata("pickStatus", -1)
+            prior = photo:getRawMetadata("pickStatus") or 0
+            if prior ~= -1 then photo:setRawMetadata("pickStatus", -1) end
             deleted:addPhotos({ photo })
           end
-          done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = true }
+          done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = true, prior = prior }
         end
         for _, d in ipairs(page.restored or {}) do
           local photo = catalog:findPhotoByPath(d.path)
           if photo then
-            if photo:getRawMetadata("pickStatus") == -1 then photo:setRawMetadata("pickStatus", 0) end
+            local pick = SyncApply.restorePick(photo:getRawMetadata("pickStatus"), d.prior)
+            if pick then photo:setRawMetadata("pickStatus", pick) end
             deleted:removePhotos({ photo })
           end
           done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = false }

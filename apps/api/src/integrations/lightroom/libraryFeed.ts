@@ -10,7 +10,7 @@ import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireScope } from "../../auth/session.js";
 import { appName } from "../../lib/appBuild.js";
-import { Ok, Uuid, replies, withSchemas } from "../../lib/schema.js";
+import { Nullable, Ok, Uuid, replies, withSchemas } from "../../lib/schema.js";
 import { resolveOriginalPaths } from "../../storageVolumes/resolve.js";
 import { pathKey, savedScope, within } from "./catalog.js";
 
@@ -94,8 +94,8 @@ export async function newPhotos(userId: string, cat: Catalog, limit = LIBRARY_PA
 export async function trashChanges(userId: string, cat: Catalog, limit = LIBRARY_PAGE) {
   if (!cat.adds_since) return { trashed: [], restored: [] };
   const rows = (
-    await pool.query<{ id: string; path: string; trashed: boolean }>(
-      `SELECT c.id, lp.path, c.deleted_at IS NOT NULL AS trashed
+    await pool.query<{ id: string; path: string; trashed: boolean; prior: string | null }>(
+      `SELECT c.id, lp.path, c.deleted_at IS NOT NULL AS trashed, ${LAST("trash_prior")} AS prior
        FROM lightroom_photos lp JOIN captures_all c ON c.id = lp.capture_id
        WHERE lp.user_id = $1 AND lp.catalog_uuid = $2
          AND (CASE WHEN c.deleted_at IS NOT NULL THEN c.deleted_at > $4 AND ${LAST("trash")} IS DISTINCT FROM '1'
@@ -106,7 +106,9 @@ export async function trashChanges(userId: string, cat: Catalog, limit = LIBRARY
   ).rows;
   return {
     trashed: rows.filter((r) => r.trashed).map((r) => ({ captureId: r.id, path: r.path })),
-    restored: rows.filter((r) => !r.trashed).map((r) => ({ captureId: r.id, path: r.path })),
+    restored: rows
+      .filter((r) => !r.trashed)
+      .map((r) => ({ captureId: r.id, path: r.path, prior: r.prior === null ? null : Number(r.prior) })),
   };
 }
 
@@ -153,7 +155,16 @@ const Library = Type.Object({
     }),
   ),
   trashed: Type.Array(Photo, { description: "Moved to the app's Trash: reject it and add it to `deletedCollection`" }),
-  restored: Type.Array(Photo, { description: "Back out of the Trash: undo that" }),
+  restored: Type.Array(
+    Type.Object({
+      captureId: Uuid(),
+      path: Type.String(),
+      prior: Nullable(
+        Type.Integer({ description: "The pick status before it was rejected; put back only while still rejected" }),
+      ),
+    }),
+    { description: "Back out of the Trash: undo that" },
+  ),
   deletedCollection: Type.String(),
   albumSet: Type.String({ description: "The collection set the picked albums' collections live in" }),
   albumAdds: Type.Array(AlbumPhoto),
@@ -182,9 +193,19 @@ const AppliedBody = Type.Object(
       }),
     ),
     trash: Type.Optional(
-      Type.Array(Type.Object({ captureId: Uuid(), trashed: Type.Boolean() }, { additionalProperties: false }), {
-        maxItems: LIBRARY_PAGE * 2,
-      }),
+      Type.Array(
+        Type.Object(
+          {
+            captureId: Uuid(),
+            trashed: Type.Boolean(),
+            prior: Type.Optional(
+              Type.Integer({ minimum: -1, maximum: 1, description: "Its pick status before it was rejected" }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+        { maxItems: LIBRARY_PAGE * 2 },
+      ),
     ),
     albums: Type.Optional(
       Type.Array(
@@ -252,6 +273,12 @@ export async function lightroomLibraryRoutes(fastify: FastifyInstance): Promise<
       const ledger = [
         ...skipped.map((id) => ({ captureId: id, field: "add", op: "set", value: "skipped" })),
         ...trash.map((t) => ({ captureId: t.captureId, field: "trash", op: "set", value: t.trashed ? "1" : "0" })),
+        // A restore puts back the person's own pick or rejection, not a blank flag.
+        ...trash.flatMap((t) =>
+          t.trashed && t.prior !== undefined
+            ? [{ captureId: t.captureId, field: "trash_prior", op: "set", value: String(t.prior) }]
+            : [],
+        ),
         ...albums.map((a) => ({ captureId: a.captureId, field: "album", op: a.op, value: a.albumId })),
       ];
       await withTransaction(async (db) => {

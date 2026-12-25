@@ -27,7 +27,7 @@ type Library = {
   keepInStep: boolean;
   added: { captureId: string; path: string; collections: number[] }[];
   trashed: { captureId: string; path: string }[];
-  restored: { captureId: string; path: string }[];
+  restored: { captureId: string; path: string; prior: number | null }[];
   deletedCollection: string;
   albumSet: string;
   albumAdds: { captureId: string; albumId: string; name: string }[];
@@ -187,14 +187,15 @@ describe.skipIf(!url)("Lightroom library feed", () => {
   it("rejects a trashed photo once, and puts it back on restore", async () => {
     await db.query(`UPDATE captures_all SET deleted_at = now() WHERE id = $1`, [ids.linked]);
     expect((await get()).body.trashed).toEqual([{ captureId: ids.linked, path: `${ROOT}/Animals/Ducks/IMG_4.jpg` }]);
-    await applied({ trash: [{ captureId: ids.linked, trashed: true }] });
+    // It was picked in Lightroom before, so a restore puts the pick back.
+    await applied({ trash: [{ captureId: ids.linked, trashed: true, prior: 1 }] });
     expect((await get()).body.trashed).toEqual([]);
 
     await db.query(`UPDATE captures_all SET deleted_at = NULL WHERE id = $1`, [ids.linked]);
     const { body } = await get();
     expect([body.trashed, body.restored]).toEqual([
       [],
-      [{ captureId: ids.linked, path: `${ROOT}/Animals/Ducks/IMG_4.jpg` }],
+      [{ captureId: ids.linked, path: `${ROOT}/Animals/Ducks/IMG_4.jpg`, prior: 1 }],
     ]);
     await applied({ trash: [{ captureId: ids.linked, trashed: false }] });
     expect((await get()).body.restored).toEqual([]);

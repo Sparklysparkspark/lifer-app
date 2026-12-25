@@ -25431,10 +25431,19 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["captureId", "path"],
+                        "required": ["captureId", "path", "prior"],
                         "properties": {
                           "captureId": { "type": "string", "format": "uuid" },
-                          "path": { "type": "string" }
+                          "path": { "type": "string" },
+                          "prior": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "description": "The pick status before it was rejected; put back only while still rejected"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
                         }
                       },
                       "description": "Back out of the Trash: undo that"
@@ -25494,7 +25503,7 @@
     "/lightroom/v1/library/applied": {
       "post": {
         "summary": "Tell Lifer what the plugin added, rejected and filed in Lightroom (desktop app)",
-        "description": "Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written; `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.",
+        "description": "Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written, with its pick status before a rejection as `prior` (a restore puts it back); `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.",
         "tags": ["userdata"],
         "security": [{ "apiKey": [] }],
         "x-required-scope": "userdata.write",
@@ -25535,7 +25544,13 @@
                       "required": ["captureId", "trashed"],
                       "properties": {
                         "captureId": { "type": "string", "format": "uuid" },
-                        "trashed": { "type": "boolean" }
+                        "trashed": { "type": "boolean" },
+                        "prior": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 1,
+                          "description": "Its pick status before it was rejected"
+                        }
                       },
                       "additionalProperties": false
                     },
