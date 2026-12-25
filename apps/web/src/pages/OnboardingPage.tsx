@@ -41,6 +41,7 @@ import { startSetupImport } from "../lib/setupImport";
 import { chooseFolder } from "../lib/filingRules";
 import WhereFilesGo from "./settings/WhereFilesGo";
 import { appBuild } from "../lib/appBuild";
+import { bringOver, bringOverAvailable } from "../lib/bringOver";
 import FilingStep from "./onboarding/FilingStep";
 import ModesStep from "./onboarding/ModesStep";
 import VehiclesStep from "./onboarding/VehiclesStep";
@@ -813,13 +814,25 @@ function BeaverFirstRun() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resume, setResume] = useState(false);
+  // A library brought over from Lifer is already set up: only other modes are asked about.
+  const [broughtOver, setBroughtOver] = useState<boolean | null>(bringOverAvailable() ? null : false);
+  useEffect(() => {
+    if (!bringOverAvailable()) return;
+    bringOver
+      .status()
+      .then((s) => setBroughtOver(s.phase === "done"))
+      .catch(() => setBroughtOver(false));
+  }, []);
 
   // Decided once from the account: someone who already answered carries on from there.
-  if (stage === null && settings) {
+  if (stage === null && settings && broughtOver !== null) {
     if (settings.modesChosen) {
       setPicked(new Set(settings.modes));
       setStep(settings.modes.includes("wildlife") ? "setup" : "photos");
-    } else setStep("modes");
+    } else {
+      if (broughtOver) setPicked(new Set(settings.modes));
+      setStep("modes");
+    }
   }
   if (!stage) return <Spinner />;
 
@@ -828,7 +841,7 @@ function BeaverFirstRun() {
   // Vehicles asks one more question, right after the modes.
   const vehicles = picked.has("vehicles");
   const extra = vehicles ? 1 : 0;
-  const total = (wildlife ? 5 : 3) + extra;
+  const total = (broughtOver ? 1 : wildlife ? 5 : 3) + extra;
   const afterModes = vehicles ? "vehicles" : wildlife ? "setup" : "photos";
 
   async function saveModes() {
@@ -838,7 +851,8 @@ function BeaverFirstRun() {
       const res = await api.put("/settings/modes", { modes });
       setLocal({ modes: res.modes, modesChosen: true });
       setResume(false);
-      setStep(afterModes);
+      if (broughtOver && !vehicles) navigate("/", { replace: true });
+      else setStep(afterModes);
     } catch (err) {
       setError(errorMessage(err, t("onboarding.modes.saveFailed")));
     } finally {
@@ -883,7 +897,9 @@ function BeaverFirstRun() {
           ) : (
             <Logo variant="wordmark" className="h-7 w-auto" />
           )}
-          <span className="text-callout text-muted">{t("onboarding.stepOf", { step: number, total })}</span>
+          {total > 1 && (
+            <span className="text-callout text-muted">{t("onboarding.stepOf", { step: number, total })}</span>
+          )}
         </div>
         {stage === "modes" && (
           <ModesStep
@@ -892,9 +908,14 @@ function BeaverFirstRun() {
             onContinue={() => void saveModes()}
             saving={saving}
             error={error}
+            broughtOver={broughtOver === true}
           />
         )}
-        {stage === "vehicles" && <VehiclesStep onDone={() => setStep(wildlife ? "setup" : "photos")} />}
+        {stage === "vehicles" && (
+          <VehiclesStep
+            onDone={() => (broughtOver ? navigate("/", { replace: true }) : setStep(wildlife ? "setup" : "photos"))}
+          />
+        )}
         {stage === "photos" && (
           <section className="mt-8 space-y-section" aria-labelledby="onboarding-title">
             <h1 id="onboarding-title" className="text-large-title font-bold text-ink">

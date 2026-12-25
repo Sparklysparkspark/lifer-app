@@ -418,9 +418,11 @@ fn set_live(phase: &'static str, done: u64, total: u64) {
 
 fn status(job: &Job) -> Status {
     if RUNNING.load(Ordering::SeqCst) {
-        if let Some(live) = crate::api::lock(&LIVE).clone() {
-            return live;
-        }
+        // Started but nothing reported yet: never the last run's state (a stale Failed).
+        return crate::api::lock(&LIVE).clone().unwrap_or(Status {
+            phase: "checking",
+            ..Default::default()
+        });
     }
     match job.read_state() {
         Some(State {

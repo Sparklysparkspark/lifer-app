@@ -2423,6 +2423,10 @@
     "modes": {
       "title": "What do you photograph?",
       "description": "Pick everything that applies. You can change this any time in Settings.",
+      "broughtOver": "Your Lifer library is here. Add anything else you photograph.",
+      "lifer": "Lifer's library is on this computer.",
+      "bringOver": "Bring your Lifer library over",
+      "bringingOver": "Bringing your Lifer library over in the background. It opens here when it's ready.",
       "wildlife": "Birds and other animals, by species",
       "general": "Everything else, by date and folder",
       "vehicles": "Cars, aircraft, boats and trains, by make and model",

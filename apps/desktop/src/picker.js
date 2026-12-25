@@ -16,6 +16,7 @@ if (BEAVER) {
   document.querySelector("#step-welcome img").src = "app-icon-beaver.png";
 }
 const localButton = document.getElementById("use-local");
+const bringOverButton = document.getElementById("bring-over");
 const statusEl = document.getElementById("status");
 const errorEl = document.getElementById("error");
 const serverErrorEl = document.getElementById("server-error");
@@ -40,7 +41,11 @@ document.getElementById("welcome-continue").addEventListener("click", () => show
 const startupError = new URLSearchParams(location.hash.slice(1)).get("error");
 if (location.hash === "#choose" || startupError) showStep("choose");
 for (const back of document.querySelectorAll("[data-back]")) {
-  back.addEventListener("click", () => showStep(back.dataset.back));
+  back.addEventListener("click", () => {
+    // Back during a bring-over stops it and removes its copy.
+    if (bringing) stopBringOver(true);
+    showStep(back.dataset.back);
+  });
 }
 const httpWarningEl = document.getElementById("http-warning");
 
@@ -72,12 +77,14 @@ function setBusy(message) {
   statusEl.textContent = message;
   statusEl.hidden = false;
   localButton.disabled = true;
+  bringOverButton.disabled = true;
   document.getElementById("show-server-form").disabled = true;
 }
 function clearBusy() {
   statusEl.hidden = true;
   document.getElementById("setup-progress").hidden = true;
   localButton.disabled = false;
+  bringOverButton.disabled = bringOverBlocked;
   document.getElementById("show-server-form").disabled = false;
 }
 
@@ -100,6 +107,70 @@ localButton.addEventListener("click", async () => {
   if (result && result.error) showLibraryError(result.error);
 });
 if (startupError) showLibraryError(startupError);
+
+// Beaver: Lifer's library on this computer comes first. The job runs in the app (bring_over.rs);
+// its progress arrives through __liferSetupProgress, and the switch opens the library here.
+const BLOCKED = {
+  updating: "Open Lifer once to finish its update, then open Beaver again.",
+  moving: "Open Lifer once to finish moving its library, then open Beaver again.",
+  newer: "This library needs a newer Beaver. Update Beaver first.",
+  "older-database": "Update Lifer and open it once, then open Beaver again.",
+  "no-room": "There isn't enough free space to copy it. Free some up, then open Beaver again.",
+};
+let bringOverBlocked = false;
+let bringing = false;
+let bringPoll = null;
+const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+function stopBringOver(cancel) {
+  bringing = false;
+  clearInterval(bringPoll);
+  if (cancel) invoke("bring_over_cancel").catch(() => {});
+  for (const back of document.querySelectorAll("#step-choose [data-back]")) back.hidden = false;
+  clearBusy();
+}
+if (BEAVER) {
+  invoke("bring_over_find")
+    .then((found) => {
+      if (!found) return;
+      document.getElementById("bring-over-title").textContent = "Bring my Lifer library over";
+      document.getElementById("bring-over-folder").textContent = found.libraryFolder || "";
+      document.getElementById("bring-over-folder").hidden = !found.libraryFolder;
+      bringOverBlocked = !!found.blocked;
+      document.getElementById("bring-over-note").textContent = found.blocked
+        ? BLOCKED[found.blocked] || BLOCKED["no-room"]
+        : "Your photos stay where they are.";
+      bringOverButton.disabled = bringOverBlocked || localButton.disabled;
+      bringOverButton.hidden = false;
+    })
+    .catch(() => {});
+}
+bringOverButton.addEventListener("click", async () => {
+  setBusy("Copying your Lifer library…");
+  bringing = true;
+  try {
+    await invoke("bring_over_start");
+  } catch (err) {
+    stopBringOver(false);
+    showError(typeof err === "string" ? err : "Couldn't bring your Lifer library over. Try again.");
+    return;
+  }
+  bringPoll = setInterval(async () => {
+    let status;
+    try {
+      status = await invoke("bring_over_status");
+    } catch {
+      return;
+    }
+    if (!bringing) return;
+    // Back stays until the switch starts; from there it only goes forward.
+    if (status.phase === "switching" || status.phase === "done")
+      for (const back of document.querySelectorAll("#step-choose [data-back]")) back.hidden = true;
+    if (status.phase === "failed") {
+      stopBringOver(false);
+      showError(status.error || "Couldn't bring your Lifer library over. Try again.");
+    }
+  }, 1000);
+});
 document.getElementById("show-server-form").addEventListener("click", () => {
   showStep("server");
   serverUrlInput.focus();

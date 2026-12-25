@@ -107,4 +107,25 @@ describe("Beaver first run", () => {
     await screen.findByRole("heading", { name: i18n.t("onboarding.regions.title") });
     expect(put).toHaveBeenCalledWith("/settings/modes", { modes: ["wildlife"] });
   });
+
+  it("after a bring-over from Lifer, opens with Wildlife ticked and goes straight to the library", async () => {
+    const invoke = vi.fn(async (cmd: string) => (cmd === "bring_over_status" ? { phase: "done" } : null));
+    Object.assign(window, { __TAURI__: { core: { invoke } } });
+    get.mockImplementation((path: string) =>
+      path === "/settings" ? Promise.resolve({ ...settings, modes: ["wildlife"] }) : Promise.resolve({}),
+    );
+    try {
+      renderPage();
+      await screen.findByText(i18n.t("onboarding.modes.broughtOver"));
+      const wildlife = screen.getByRole<HTMLInputElement>("checkbox", {
+        name: new RegExp(i18n.t("library.modes.wildlife")),
+      });
+      expect(wildlife.checked).toBe(true);
+      fireEvent.click(await button(i18n.t("onboarding.continue")));
+      await waitFor(() => expect(put).toHaveBeenCalledWith("/settings/modes", { modes: ["wildlife"] }));
+      expect(screen.queryByRole("heading", { name: i18n.t("onboarding.regions.title") })).toBeNull();
+    } finally {
+      delete (window as { __TAURI__?: unknown }).__TAURI__;
+    }
+  });
 });

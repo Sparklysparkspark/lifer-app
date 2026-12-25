@@ -142,6 +142,9 @@
         font-size: 14px;
         color: var(--muted);
       }
+      button.option .folder {
+        overflow-wrap: anywhere;
+      }
       button.option em {
         display: inline-block;
         margin-top: 8px;
@@ -288,6 +291,13 @@
         </div>
         <h1>Where should Lifer run?</h1>
         <p class="lead">You can change this later from the Lifer menu.</p>
+
+        <!-- Beaver only, when Lifer's library is on this computer (picker.js fills it in). -->
+        <button class="option" id="bring-over" hidden>
+          <strong id="bring-over-title"></strong>
+          <span class="folder" id="bring-over-folder"></span>
+          <span id="bring-over-note"></span>
+        </button>
 
         <button class="option" id="use-local">
           <strong id="local-title">On this Mac</strong>
