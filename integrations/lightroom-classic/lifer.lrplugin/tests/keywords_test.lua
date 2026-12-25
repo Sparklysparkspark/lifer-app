@@ -327,4 +327,123 @@ eq(SyncApply.restorePick(-1, 1), 1, "the pick comes back")
 eq(SyncApply.restorePick(-1, nil), 0, "unknown before: unflagged")
 eq(SyncApply.restorePick(-1, -1), nil, "their own rejection stays")
 eq(SyncApply.restorePick(1, 0), nil, "changed in Lightroom since: left alone")
+-- A catalogue that keeps the SDK's rules: writes only inside withWriteAccessDo, and a photo or
+-- collection made there isn't usable until that gate returns. findPhotoByPath matches case unless told not to.
+local function fakeCatalog(files)
+  local cat = { photos = {}, collections = {}, sets = {}, pending = {}, inGate = false, nextId = 1 }
+  local function usable(o) assert(not cat.pending[o], "used before its gate returned") end
+  local function newPhoto(path)
+    local photo = { path = path, pick = 0, uuid = "uuid-" .. path }
+    function photo:getRawMetadata(key)
+      usable(self)
+      return ({ path = self.path, uuid = self.uuid, pickStatus = self.pick })[key]
+    end
+    function photo:setRawMetadata(key, value) assert(cat.inGate); usable(self); if key == "pickStatus" then self.pick = value end end
+    cat.photos[#cat.photos + 1] = photo
+    return photo
+  end
+  for _, f in ipairs(files) do newPhoto(f) end
+  local function newCollection(name, parent)
+    local c = { name = name, parent = parent, members = {}, localIdentifier = cat.nextId }
+    cat.nextId = cat.nextId + 1
+    function c:addPhotos(list) assert(cat.inGate); usable(self); for _, p in ipairs(list) do usable(p); self.members[p] = true end end
+    function c:removePhotos(list) assert(cat.inGate); usable(self); for _, p in ipairs(list) do self.members[p] = nil end end
+    function c:getName() return self.name end
+    function c:setName(n) assert(cat.inGate); usable(self); self.name = n end
+    function c:type() return "LrCollection" end
+    function c:isSmartCollection() return false end
+    function c:getPhotos() local out = {}; for p in pairs(self.members) do out[#out + 1] = p end; return out end
+    return c
+  end
+  function cat:getFolders() return { { getPath = function() return "/Vol/Pics" end } } end
+  function cat:getChildCollections() return {} end
+  function cat:getChildCollectionSets() return {} end
+  function cat:findPhotoByPath(path, caseSensitive)
+    for _, p in ipairs(self.photos) do
+      if p.path == path or (caseSensitive == false and p.path:lower() == path:lower()) then
+        if not self.pending[p] then return p end
+      end
+    end
+  end
+  function cat:addPhoto(path)
+    assert(self.inGate)
+    for _, p in ipairs(self.photos) do assert(p.path:lower() ~= path:lower(), "already in the catalogue") end
+    local p = newPhoto(path)
+    self.pending[p] = true
+    return p
+  end
+  function cat:createCollectionSet(name, parent, prior)
+    assert(self.inGate)
+    for _, s in ipairs(self.sets) do if s.name == name then return s end end
+    local s = { name = name }
+    self.sets[#self.sets + 1] = s
+    return s
+  end
+  function cat:createCollection(name, parent, prior)
+    assert(self.inGate)
+    for _, c in ipairs(self.collections) do if c.name == name and c.parent == parent then return c end end
+    local c = newCollection(name, parent)
+    self.collections[#self.collections + 1] = c
+    self.pending[c] = true
+    return c
+  end
+  function cat:getCollectionByLocalIdentifier(id)
+    for _, c in ipairs(self.collections) do if c.localIdentifier == id and not self.pending[c] then return c end end
+  end
+  function cat:batchGetRawMetadata(photos, keys)
+    local out = {}
+    for _, p in ipairs(photos) do out[p] = { path = p.path } end
+    return out
+  end
+  function cat:withWriteAccessDo(_, fn)
+    self.inGate = true
+    local ok, err = pcall(fn)
+    self.inGate = false
+    self.pending = {}
+    assert(ok, err)
+    return "executed"
+  end
+  return cat
+end
+
+-- Runs one library round against `pages` (each GET answer in turn); returns the posts sent back.
+local function libraryRound(cat, pages)
+  local posts, i = {}, 0
+  package.loaded.LiferApi = {
+    call = function(method, _, body)
+      if method == "POST" then posts[#posts + 1] = body; return { ok = true } end
+      i = i + 1
+      return pages[i] or { keepInStep = true }
+    end,
+  }
+  _G.import = function(name) assert(name == "LrTasks"); return { pcall = pcall } end
+  local total, err = SyncApply.library(cat, "/Vol/Cat.lrcat", "App")
+  assert(total, err)
+  return posts, total
+end
+
+do
+  local cat = fakeCatalog({ "/Vol/Pics/Ducks/IMG_1.JPG", "/Vol/Pics/Ducks/IMG_2.jpg" })
+  local posts, total = libraryRound(cat, { {
+    keepInStep = true, deletedCollection = "Deleted in App", albumSet = "App",
+    added = {
+      { captureId = "a", path = "/Vol/Pics/Ducks/img_1.jpg", collections = {} },
+      { captureId = "b", path = "/Vol/Pics/Ducks/IMG_3.jpg", collections = {} },
+    },
+    trashed = { { captureId = "t", path = "/Vol/Pics/Ducks/IMG_2.jpg" } },
+    restored = {},
+    albumAdds = { { captureId = "b", path = "/Vol/Pics/Ducks/IMG_3.jpg", albumId = "al", name = "Ducks" } },
+    albumRemoves = {},
+  } })
+  eq(total, 2, "both photos reported")
+  eq(#cat.photos, 3, "the one already there, in another case, isn't added again")
+  eq(posts[1].added[1].path, "/Vol/Pics/Ducks/IMG_1.JPG", "the catalogue's own path is reported")
+  eq(cat.photos[2].pick, -1, "trashed photo rejected")
+  local deleted, ducks
+  for _, c in ipairs(cat.collections) do
+    if c.name == "Deleted in App" then deleted = c elseif c.name == "Ducks" then ducks = c end
+  end
+  eq(deleted.members[cat.photos[2]], true, "into Deleted in, made the same round")
+  eq(ducks.members[cat.photos[3]], true, "a new photo into a new album collection, the same round")
+end
 print("ok")

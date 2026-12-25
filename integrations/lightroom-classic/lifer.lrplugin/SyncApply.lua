@@ -249,64 +249,79 @@ function SyncApply.library(catalog, catalogPath, app)
       end
     end
 
-    local done = { added = {}, trash = {}, albums = {} }
-    local result = catalog:withWriteAccessDo("Sync with " .. app, function()
-      for _, a in ipairs(adds) do
-        local ok, photo = pcall(function() return catalog:findPhotoByPath(a.path) or catalog:addPhoto(a.path) end)
-        if ok and photo then
-          local id = SyncApply.bestCollection(SyncApply.dirOf(a.path), a.collections or {}, counts)
-          if id and byId[id] then byId[id]:addPhotos({ photo }) end
-          done.added[#done.added + 1] = a
-        end
-      end
-      if #(page.trashed or {}) + #(page.restored or {}) > 0 then
-        local deleted = catalog:createCollection(page.deletedCollection, nil, true)
-        for _, d in ipairs(page.trashed or {}) do
-          local photo = catalog:findPhotoByPath(d.path)
-          local prior
-          if photo then
-            prior = photo:getRawMetadata("pickStatus") or 0
-            if prior ~= -1 then photo:setRawMetadata("pickStatus", -1) end
-            deleted:addPhotos({ photo })
-          end
-          done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = true, prior = prior }
-        end
-        for _, d in ipairs(page.restored or {}) do
-          local photo = catalog:findPhotoByPath(d.path)
-          if photo then
-            local pick = SyncApply.restorePick(photo:getRawMetadata("pickStatus"), d.prior)
-            if pick then photo:setRawMetadata("pickStatus", pick) end
-            deleted:removePhotos({ photo })
-          end
-          done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = false }
-        end
-      end
+    local LrTasks = import "LrTasks"
+    -- Case-blind, so a file the catalogue holds under another case isn't added twice.
+    local function find(file) return catalog:findPhotoByPath(file, false) end
+    -- canReturnPrior hands back the collections made in the first gate when the second asks again.
+    local function collections()
+      local deleted = #(page.trashed or {}) + #(page.restored or {}) > 0
+        and catalog:createCollection(page.deletedCollection, nil, true) or nil
+      local albums = {}
       if #(page.albumAdds or {}) + #(page.albumRemoves or {}) > 0 then
         -- shortcut: collections are found by the album's name, so a renamed album starts a new one; keep its id in the collection if that bites.
         local set = catalog:createCollectionSet(page.albumSet, nil, true)
-        local made = {}
-        local function collectionOf(name)
-          made[name] = made[name] or catalog:createCollection(name, set, true)
-          return made[name]
+        for _, list in ipairs({ page.albumAdds or {}, page.albumRemoves or {} }) do
+          for _, m in ipairs(list) do albums[m.name] = albums[m.name] or catalog:createCollection(m.name, set, true) end
         end
-        for _, op in ipairs({ { "albumAdds", "add", "addPhotos" }, { "albumRemoves", "remove", "removePhotos" } }) do
-          for _, m in ipairs(page[op[1]] or {}) do
-            local photo = catalog:findPhotoByPath(m.path)
-            if photo then
-              local c = collectionOf(m.name)
-              c[op[3]](c, { photo })
-            end
-            done.albums[#done.albums + 1] = { captureId = m.captureId, albumId = m.albumId, op = op[2] }
+      end
+      return deleted, albums
+    end
+
+    -- The SDK makes a new photo or collection usable only once its gate returns: add and make first, then file.
+    local result = catalog:withWriteAccessDo("Sync with " .. app, function()
+      for _, a in ipairs(adds) do
+        if not find(a.path) then LrTasks.pcall(catalog.addPhoto, catalog, a.path) end
+      end
+      collections()
+    end, { timeout = 30 })
+    if result == "aborted" then return total end
+
+    local done = { added = {}, trash = {}, albums = {} }
+    result = catalog:withWriteAccessDo("Sync with " .. app, function()
+      local deleted, albums = collections()
+      for _, a in ipairs(adds) do
+        local photo = find(a.path)
+        if photo then
+          local id = SyncApply.bestCollection(SyncApply.dirOf(a.path), a.collections or {}, counts)
+          if id and byId[id] then byId[id]:addPhotos({ photo }) end
+          done.added[#done.added + 1] = { a = a, photo = photo }
+        end
+      end
+      for _, d in ipairs(page.trashed or {}) do
+        local photo = find(d.path)
+        local prior
+        if photo then
+          prior = photo:getRawMetadata("pickStatus") or 0
+          if prior ~= -1 then photo:setRawMetadata("pickStatus", -1) end
+          deleted:addPhotos({ photo })
+        end
+        done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = true, prior = prior }
+      end
+      for _, d in ipairs(page.restored or {}) do
+        local photo = find(d.path)
+        if photo then
+          local pick = SyncApply.restorePick(photo:getRawMetadata("pickStatus"), d.prior)
+          if pick then photo:setRawMetadata("pickStatus", pick) end
+          deleted:removePhotos({ photo })
+        end
+        done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = false }
+      end
+      for _, op in ipairs({ { "albumAdds", "add", "addPhotos" }, { "albumRemoves", "remove", "removePhotos" } }) do
+        for _, m in ipairs(page[op[1]] or {}) do
+          local photo = find(m.path)
+          if photo then
+            local c = albums[m.name]
+            c[op[3]](c, { photo })
           end
+          done.albums[#done.albums + 1] = { captureId = m.captureId, albumId = m.albumId, op = op[2] }
         end
       end
     end, { timeout = 30 })
     if result == "aborted" then return total end
 
     local added = {}
-    for _, a in ipairs(done.added) do
-      local photo = catalog:findPhotoByPath(a.path)
-      if photo then added[#added + 1] = { captureId = a.captureId, path = a.path, imageUuid = photo:getRawMetadata("uuid") } end
+    for _, d in ipairs(done.added) do
+      added[#added + 1] = { captureId = d.a.captureId, path = d.photo:getRawMetadata("path") or d.a.path, imageUuid = d.photo:getRawMetadata("uuid") }
     end
     local told, tellErr = LiferApi.call("POST", "/api/lightroom/v1/library/applied",
       { catalog = catalogPath, added = added, skipped = skipped, trash = done.trash, albums = done.albums }, true)
