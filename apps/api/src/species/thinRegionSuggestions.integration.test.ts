@@ -27,9 +27,9 @@ describe.skipIf(!url)("suggestions in a place whose checklist lacks a group", ()
     db = new pg.Pool({ connectionString: url });
     const { EMBEDDING_MODEL_VERSION } = await import("@lifer/core/config.js");
     const species: [string, number, string, string, string][] = [
-      [BIRD, 910901, "Testus avis", "Thin Test Motmot", "aves"],
-      [OTHER_BIRD, 910902, "Testus alter", "Thin Test Toucan", "aves"],
-      [FISH, 910903, "Testus piscis", "Thin Test Octopus", "cephalopoda"],
+      [BIRD, 910941, "Testus avis", "Thin Test Motmot", "aves"],
+      [OTHER_BIRD, 910942, "Testus alter", "Thin Test Toucan", "aves"],
+      [FISH, 910943, "Testus piscis", "Thin Test Octopus", "cephalopoda"],
     ];
     for (const [id, key, sci, common, cls] of species) {
       await db.query(
