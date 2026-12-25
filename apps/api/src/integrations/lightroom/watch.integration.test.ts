@@ -244,6 +244,37 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     expect((await resync(USER, cat.uuid, log)).batch).toBeNull();
   });
 
+  it("trims old ledger rows to the last word on each value, so a later removal still reaches Lightroom", async () => {
+    const cat = await catalogue("prune", 1, () => "general");
+    const [c] = cat.ids;
+    const row = (field: string, op: string, value: string, days: number) =>
+      db.query(
+        `INSERT INTO lightroom_sync_ledger (user_id, catalog_uuid, batch, capture_id, field, op, value, source, at)
+         VALUES ($1, $2, gen_random_uuid(), $3, $4, $5, $6, 'lifer', now() - make_interval(days => $7))`,
+        [USER, cat.uuid, c, field, op, value, days],
+      );
+    await row("tag", "add", "Kept", 90);
+    await row("tag", "add", "Gone", 90);
+    await row("tag", "remove", "gone", 60);
+    await row("rating", "set", "2", 90);
+    await row("rating", "set", "4", 60);
+    await row("event_keyword", "remove", "Old Fair", 60);
+    await row("tag", "add", "Fresh", 1);
+    await row("tag", "remove", "fresh", 0);
+    await mod.pruneLedger(USER);
+    const left = await db.query(
+      `SELECT field, op, value FROM lightroom_sync_ledger WHERE capture_id = $1 ORDER BY id`,
+      [c],
+    );
+    expect(left.rows).toEqual([
+      { field: "tag", op: "add", value: "Kept" },
+      { field: "rating", op: "set", value: "4" },
+      { field: "event_keyword", op: "remove", value: "Old Fair" },
+      { field: "tag", op: "add", value: "Fresh" },
+      { field: "tag", op: "remove", value: "fresh" },
+    ]);
+  });
+
   it("waits to be asked before merging two events, and names them", async () => {
     const cat = await catalogue("merge", 2, () => "general");
     edit(

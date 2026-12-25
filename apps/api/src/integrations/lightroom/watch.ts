@@ -62,6 +62,24 @@ interface CatalogRow {
 
 type Log = { error: (obj: object, msg: string) => void };
 
+/** Trims the ledger past Undo's 30 days to the rows drop-tracking still reads: the last word on each
+ *  value of each photo (a mark's last value sent), less a tag, species or place's last removal. So it
+ *  holds about one row per value the photos carry now, however long sync runs. */
+export async function pruneLedger(userId: string): Promise<void> {
+  await pool.query(
+    `DELETE FROM lightroom_sync_ledger l
+     WHERE l.user_id = $1 AND l.at < now() - make_interval(days => $2)
+       AND (EXISTS (SELECT 1 FROM lightroom_sync_ledger n
+              WHERE n.user_id = l.user_id AND n.catalog_uuid = l.catalog_uuid AND n.capture_id = l.capture_id
+                AND n.field = l.field AND n.id > l.id
+                AND CASE WHEN l.op = 'set' THEN n.op = 'set'
+                         ELSE n.op <> 'set' AND lower(n.value) IS NOT DISTINCT FROM lower(l.value) END)
+            -- Nothing older is left for these to outweigh; an event keyword's removal still is.
+            OR (l.op = 'remove' AND l.field IN ('tag', 'species', 'place')))`,
+    [userId, LEDGER_DAYS],
+  );
+}
+
 /** Reads one catalogue again and writes what changed since the last read. A mass removal or an
  *  event merge is kept in `paused` instead, for the person to apply or skip. */
 export async function resync(userId: string, catalogUuid: string, log: Log = rootLog): Promise<SyncResult> {
@@ -75,10 +93,7 @@ export async function resync(userId: string, catalogUuid: string, log: Log = roo
   const cs = await readCatalog(row.path, userId, await savedScope(userId, row.path));
   // Another catalogue saved over this one's path isn't this one.
   if (cs.catalogUuid !== catalogUuid) throw new Error("That catalogue has been replaced by another one");
-  await pool.query(`DELETE FROM lightroom_sync_ledger WHERE user_id = $1 AND at < now() - make_interval(days => $2)`, [
-    userId,
-    LEDGER_DAYS,
-  ]);
+  await pruneLedger(userId);
 
   const toSeconds = (iso: string | null) => (iso ? Date.parse(iso) / 1000 - LR_EPOCH_S : null);
   const inLifer = cs.photos.flatMap((p) => {
