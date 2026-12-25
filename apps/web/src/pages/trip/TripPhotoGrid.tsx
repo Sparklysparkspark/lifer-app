@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import PhotoGrid, { type PhotoGridMenu, type PhotoGridSelection } from "../../components/PhotoGrid";
 import { usePhotoEdits } from "../../hooks/usePhotoEdits";
 import PhotoMenu from "../../components/PhotoMenu";
+import { useModeMarkers } from "../../hooks/useModeMarkers";
 import PhotoTileCaption from "../../components/PhotoTileCaption";
 import AddToAlbumModal from "../../components/AddToAlbumModal";
 import type { PhotoCaptionPrefs } from "../../hooks/usePhotoCaptionPrefs";
@@ -46,6 +47,7 @@ export default function TripPhotoGrid({
   onReload: () => void;
 }) {
   const speciesName = usePhotoName();
+  const markers = useModeMarkers();
   const { t } = useTranslation();
   const location = useLocation();
   const [addingCaptureId, setAddingCaptureId] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export default function TripPhotoGrid({
         items={photos}
         groups={groups}
         idFor={tripPhotoId}
-        tileFor={(photo) => ({ ...photo, alt: speciesName(photo) })}
+        tileFor={(photo) => ({ ...photo, alt: speciesName(photo), modeMark: markers ? photo.domain : undefined })}
         columnWidth={thumbSizePx}
         select={select}
         menu={menu}

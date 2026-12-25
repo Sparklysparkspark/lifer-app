@@ -13,6 +13,7 @@ import {
 } from "../lib/packDownloadStore";
 import type { JobPoll } from "./useJobPoll";
 import { useAuth } from "./useAuth";
+import { useModes } from "./useModes";
 import { useLatest } from "./useLatest";
 
 export type { PackDownloadStatus } from "../lib/packDownloadStore";
@@ -24,7 +25,9 @@ export interface PackDownloadOptions {
 
 function usePackDownloadState(onFinish?: (status: PackDownloadStatus) => void) {
   const { user } = useAuth();
-  useEffect(() => setPackDownloadAuthed(!!user), [user]);
+  // Species packs are Wildlife only: a library without it has nothing to poll.
+  const wildlife = useModes().includes("wildlife");
+  useEffect(() => setPackDownloadAuthed(!!user && wildlife), [user, wildlife]);
 
   const onFinishRef = useLatest(onFinish);
   useEffect(() => onPackDownloadFinish((s) => onFinishRef.current?.(s)), [onFinishRef]);

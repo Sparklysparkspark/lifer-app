@@ -1,3 +1,4 @@
+import type { Mode } from "@lifer/shared";
 import { memo, useCallback, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import MasonryGrid from "./MasonryGrid";
 import PhotoTile from "./PhotoTile";
@@ -19,6 +20,8 @@ export interface PhotoGridTileData {
   versionLabel?: string;
   /** Frames in the photo's burst, when more than one. */
   burstCount?: number;
+  /** Marks the tile with its mode (All only). */
+  modeMark?: Mode;
 }
 
 /** useSelectMode's shape; a page without range or drag select passes just a toggle. */
@@ -262,6 +265,7 @@ const GridTile = memo(function GridTile({
       versionCount={versionCount}
       versionLabel={hideVersionLabel ? undefined : tile.versionLabel}
       burstCount={tile.burstCount}
+      mode={tile.modeMark}
       onOpen={() => onOpen(index)}
       selectMode={selectMode}
       selected={selected}

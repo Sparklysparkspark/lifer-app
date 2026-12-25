@@ -1,7 +1,9 @@
+import type { Mode } from "@lifer/shared";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { modeName } from "../lib/modeName";
 import PhotoPlaceholder from "./PhotoPlaceholder";
 import StarRating from "./StarRating";
 import CaptureEditModal from "./CaptureEditModal";
@@ -123,6 +125,8 @@ export interface LightboxSlide {
     files?: string[];
     /** What a culling app marked it at import (lib/cullInfo.ts). */
     cull?: string | null;
+    /** The photo's mode, named in the info line; set only in All. */
+    mode?: Mode | null;
   } | null;
   tags?: string[] | null;
   onTagsChange?: (tags: string[]) => void;
@@ -694,6 +698,7 @@ export default function Lightbox({
     takenLabel ||
     (slide.info?.files?.length ?? 0) > 0 ||
     !!slide.info?.cull ||
+    !!slide.info?.mode ||
     slide.onTagsChange ||
     slide.onRate ||
     !!slide.onAppearanceChange ||
@@ -1078,9 +1083,11 @@ export default function Lightbox({
                 )}
               </div>
             )}
-            {(cameraLine || slide.info?.cull) && (
+            {(cameraLine || slide.info?.cull || slide.info?.mode) && (
               <p className="mt-0.5 text-footnote text-white/50">
-                {[cameraLine, slide.info?.cull].filter(Boolean).join(" · ")}
+                {[slide.info?.mode && modeName(t, slide.info.mode), cameraLine, slide.info?.cull]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             )}
             {files.length > 0 && (

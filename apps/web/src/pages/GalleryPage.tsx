@@ -54,6 +54,7 @@ import { errorMessage } from "../lib/errorMessage";
 import { cullInfo } from "../lib/cullInfo";
 import { usePhotoName } from "../lib/speciesName";
 import { useModes } from "../hooks/useModes";
+import { useModeMarkers } from "../hooks/useModeMarkers";
 import LibraryFolders from "./gallery/LibraryFolders";
 import TimelineScrubber, { type TimelineMonth } from "./gallery/TimelineScrubber";
 import { useApiResource } from "../lib/resource";
@@ -116,6 +117,7 @@ export default function GalleryPage() {
   }, []);
   // The Library's extras (Day and Month, the timeline, the folder panel) come with any non-Wildlife mode.
   const modes = useModes();
+  const markers = useModeMarkers();
   const library = modes.some((m) => m !== "wildlife");
   const [foldersOpen, setFoldersOpen] = useState(false);
   const groupBy = effectiveGalleryGroupBy(display.groupBy, !!soleRegionId(query.regionIds), library);
@@ -421,6 +423,7 @@ export default function GalleryPage() {
             durationSeconds: i.durationSeconds,
             files: photoFilePaths(i.originalRef, i.rawRef),
             cull: cullInfo(i.cullVerdict, i.cullLabel),
+            mode: markers ? i.domain : null,
           },
         };
       }),
@@ -433,6 +436,7 @@ export default function GalleryPage() {
       editsRef,
       hiddenView,
       speciesName,
+      markers,
       applyCoordinates,
       applyAppearance,
       similarTo,

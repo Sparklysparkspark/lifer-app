@@ -16,6 +16,7 @@ import { addMapCredits } from "./map/MapCredits";
 import type { Point } from "geojson";
 import { api, apiPath, type ApiResponse } from "../api/client";
 import { useTheme } from "../hooks/useTheme";
+import { useViewMode } from "../hooks/useViewMode";
 import { useMapAvailable } from "../hooks/useMapAvailable";
 import { useLatest } from "../hooks/useLatest";
 import { usePersistedState } from "../hooks/usePersistedState";
@@ -152,7 +153,9 @@ const LONG_PRESS_MS = 500;
 const groupColours = () => TAXA_GROUPS.flatMap((g) => [g, token(`--color-taxa-${g}`)]);
 
 // A cluster takes the colour of the group with the most photos in it.
-function clusterColour(): never {
+function clusterColour(taxa: boolean): never {
+  // Taxa colours mean species groups, so All and the other modes use the neutral accent.
+  if (!taxa) return token("--color-accent") as never;
   const colours = Object.fromEntries(TAXA_GROUPS.map((g) => [g, token(`--color-taxa-${g}`)]));
   const [last, ...rest] = [...TAXA_GROUPS].reverse();
   const expr: unknown[] = ["case"];
@@ -189,7 +192,10 @@ const RING_LABEL = ["case", ["has", "point_count"], countLabel("total"), countLa
 
 /** The photo map's sources and layers, bottom to top. Countries aren't shaded by count (the list
  *  and the hover carry counts); the ones with photos get a firmer outline. */
-function addPhotoLayers(map: MapLibreMap, { dark, plain }: { dark: boolean; plain: boolean }): void {
+function addPhotoLayers(
+  map: MapLibreMap,
+  { dark, plain, taxa }: { dark: boolean; plain: boolean; taxa: boolean },
+): void {
   const ink = token("--color-ink");
   const accent = token("--color-accent");
   const surface = token("--color-surface");
@@ -344,7 +350,7 @@ function addPhotoLayers(map: MapLibreMap, { dark, plain }: { dark: boolean; plai
     source: PHOTOS,
     filter: ["all", isCluster, [">", ["get", "placed"], 0]],
     paint: {
-      "circle-color": clusterColour(),
+      "circle-color": clusterColour(taxa),
       "circle-opacity": 0.9,
       "circle-stroke-color": ["case", [">", ["get", "regionOnly"], 0], ink, surface] as never,
       "circle-stroke-width": ["case", [">", ["get", "regionOnly"], 0], 2.5, 2] as never,
@@ -384,7 +390,7 @@ function addPhotoLayers(map: MapLibreMap, { dark, plain }: { dark: boolean; plai
     source: PHOTOS,
     filter: ["all", ["!", isCluster], ["!=", ["get", "ring"], true]],
     paint: {
-      "circle-color": ["match", ["get", "group"], ...groupColours(), accent] as never,
+      "circle-color": taxa ? (["match", ["get", "group"], ...groupColours(), accent] as never) : accent,
       "circle-stroke-color": surface,
       // Several photos at one point read as a cluster, with its size and count, never a lone dot.
       "circle-stroke-width": ["case", [">", ["get", "count"], 1], 2, 1.5] as never,
@@ -617,6 +623,7 @@ export default function PhotoMap({
   const countries = countryBoundariesResource.use().data;
   const mapAvailable = useMapAvailable();
   const { theme } = useTheme();
+  const taxa = useViewMode().view === "wildlife";
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   // The same map as state, for the region camera.
@@ -898,7 +905,7 @@ export default function PhotoMap({
       }
     });
     map.on("load", () => {
-      addPhotoLayers(map, { dark: theme === "dark", plain: !mapAvailable });
+      addPhotoLayers(map, { dark: theme === "dark", plain: !mapAvailable, taxa });
       const KIND: Record<string, PickKind> = {
         [SPOT_MARKERS]: "spot",
         [CLUSTERS]: "cluster",
@@ -1270,6 +1277,7 @@ export default function PhotoMap({
   }, [
     mapAvailable,
     theme,
+    taxa,
     dataRef,
     countryCountsRef,
     pinningRef,

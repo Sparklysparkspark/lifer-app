@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import EmptyState from "../../components/EmptyState";
 import PhotoGrid, { type PhotoGridMenu } from "../../components/PhotoGrid";
+import { useModeMarkers } from "../../hooks/useModeMarkers";
 import PhotoTileCaption from "../../components/PhotoTileCaption";
 import TextField from "../../components/TextField";
 import Button from "../../components/Button";
@@ -71,6 +72,7 @@ export default function GalleryGrid({
   const { t } = useTranslation();
   const { showCameraInfo, showLabels, showRatings } = display;
   const speciesName = usePhotoName();
+  const markers = useModeMarkers();
   const shotLines = useMemo(() => new Map(items.map((it) => [it.photoId, itemShotData(it)])), [items]);
   const groups = useMemo(
     () => groupGalleryItems(items, groupBy, namingStyles, monthCounts),
@@ -87,8 +89,9 @@ export default function GalleryGrid({
       alt: speciesName(item),
       versionLabel: item.version ? versionName(t, item.version) : undefined,
       burstCount: bursts?.get(item.captureId)?.count,
+      modeMark: markers ? item.domain : undefined,
     }),
-    [speciesName, t, bursts],
+    [speciesName, t, bursts, markers],
   );
   const renderLabel = useCallback(
     (item: GalleryItem) => (

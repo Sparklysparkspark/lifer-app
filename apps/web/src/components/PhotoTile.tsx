@@ -6,7 +6,9 @@ import { CompactGridContext } from "./compactGrid";
 import ProgressiveImg from "./ProgressiveImg";
 import PhotoPlaceholder from "./PhotoPlaceholder";
 import Menu from "./Menu";
+import ModeMark from "./ModeMark";
 import { isMac } from "../lib/platform";
+import type { Mode } from "@lifer/shared";
 
 // Photo-grid tile: image, select checkbox, hover "..." menu trigger and optional caption. The page
 // owns which menu is open; pass `null` as menuContent for closed tiles. Memoized: pass stable callbacks.
@@ -37,6 +39,7 @@ function PhotoTile({
   onOpenContextMenu,
   contextMenuAnchor,
   actions,
+  mode,
 }: {
   /** Null shows a placeholder, for an item whose file is gone. */
   photoId: string | null;
@@ -83,6 +86,8 @@ function PhotoTile({
   contextMenuAnchor?: { x: number; y: number } | null;
   /** Overlay pills in the top-right corner (IconButton `tone="overlay"`), as on MediaCard. */
   actions?: ReactNode;
+  /** The photo's mode, to mark it; set only where photos of several modes are mixed (All). */
+  mode?: Mode;
 }) {
   const { t } = useTranslation();
   const [videoHovering, setVideoHovering] = useState(false);
@@ -108,7 +113,7 @@ function PhotoTile({
       data-testid="photo-tile"
       data-context-menu
       data-selected={(selectMode && selected) || undefined}
-      className="group relative w-full min-w-0"
+      className={`group relative w-full min-w-0 ${mode ? "@container" : ""}`}
     >
       {/* raw-control: the whole photo is the button (open, select, drag-select, right-click). */}
       <button
@@ -181,6 +186,7 @@ function PhotoTile({
             className={imgClassName}
           />
         )}
+        {mode && !selectMode && <ModeMark mode={mode} />}
         {selectMode && selected && <SelectedRing radiusPx={cornerRadiusPx} />}
         {(versionLabel || (versionCount != null && versionCount > 1)) && (
           <VersionStackBadge
