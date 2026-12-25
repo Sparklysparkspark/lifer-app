@@ -20,7 +20,18 @@ import {
 import { requireAuth, requireScope } from "../auth/session.js";
 import { refileCaptures } from "../uploads/reorganizeOriginals.js";
 import { movingTripId } from "./moveFiles.js";
-import { tripSpan, tripsToOffer, type Point, type TripFacts } from "./tripFit.js";
+import { MODES } from "@lifer/shared";
+import { EVENT_DATE, EVENT_TEAMS } from "../sports/events.js";
+import { MAX_SHIFT_MINUTES } from "../captures/takenAtShift.js";
+import {
+  EVENT_NEAR_KM,
+  distanceKm,
+  suggestEvents,
+  tripSpan,
+  tripsToOffer,
+  type Point,
+  type TripFacts,
+} from "./tripFit.js";
 
 const tripNotFound = notFoundOnInvalidId("Trip not found");
 const CaptureIds = Type.Object(
@@ -219,7 +230,8 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
   );
 
   // Before an import with no trip: for each day's photos, the trips they clearly belong to
-  // (tripFit.ts), so the Import page can ask. Nothing is changed.
+  // (tripFit.ts), so the Import page can ask. With mode sports, also the Sports events its photos
+  // fit and the new events the rest split into. Nothing is changed.
   app.post(
     "/trips/import-suggestions",
     {
@@ -248,6 +260,28 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
               ),
               { maxItems: 2000 },
             ),
+            mode: Type.Optional(Type.Enum([...MODES])),
+            photos: Type.Optional(
+              Type.Array(
+                Type.Object(
+                  {
+                    key: Type.String({ minLength: 1, maxLength: 512 }),
+                    takenAt: DateTime(),
+                    lat: Type.Optional(Type.Number({ minimum: -90, maximum: 90 })),
+                    lon: Type.Optional(Type.Number({ minimum: -180, maximum: 180 })),
+                  },
+                  { additionalProperties: false },
+                ),
+                { maxItems: 10000, description: "With mode sports: the photos with no event yet, one by one" },
+              ),
+            ),
+            clockOffsetMinutes: Type.Optional(
+              Type.Integer({
+                minimum: -MAX_SHIFT_MINUTES,
+                maximum: MAX_SHIFT_MINUTES,
+                description: "The camera clock fix, added to the photos' times before they're grouped",
+              }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -260,6 +294,30 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
                   description: "One or two trips; none means no clear fit",
                 }),
               }),
+            ),
+            events: Type.Optional(
+              Type.Array(Open({ id: Uuid(), name: Type.String(), photoKeys: Type.Array(Type.String()) }), {
+                description: "With mode sports: existing events photos clearly fit",
+              }),
+            ),
+            newEvents: Type.Optional(
+              Type.Array(
+                Open({
+                  from: DateTime(),
+                  to: DateTime(),
+                  count: Type.Integer(),
+                  photoKeys: Type.Array(Type.String()),
+                  venue: Nullable(Type.String({ description: "From the last event within 2 km" })),
+                  lat: Nullable(Type.Number()),
+                  lon: Nullable(Type.Number()),
+                  sport: Nullable(Type.String()),
+                  teams: Type.Array(Open({ teamId: Uuid(), side: Nullable(Type.String()), name: Type.String() })),
+                }),
+                {
+                  description:
+                    "With mode sports: the other photos split into events, oldest first; times have the clock fix",
+                },
+              ),
             ),
           }),
         ),
@@ -277,12 +335,20 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
           first: Date | null;
           last: Date | null;
           region_ids: string[];
+          sports: boolean;
+          starts_at: Date | null;
+          ends_at: Date | null;
+          venue_lat: number | null;
+          venue_lon: number | null;
         }>(
           `SELECT t.id, t.name, t.start_date::text, t.end_date::text, min(c.taken_at) AS first, max(c.taken_at) AS last,
-                  array_remove(array_agg(DISTINCT c.region_id) || t.region_id, NULL)::text[] AS region_ids
-             FROM trips t LEFT JOIN library_captures c ON c.trip_id = t.id
+                  array_remove(array_agg(DISTINCT c.region_id) || t.region_id, NULL)::text[] AS region_ids,
+                  se.trip_id IS NOT NULL AS sports, se.starts_at, se.ends_at,
+                  se.lat::float8 AS venue_lat, se.lon::float8 AS venue_lon
+             FROM trips t LEFT JOIN sports_events se ON se.trip_id = t.id
+             LEFT JOIN library_captures c ON c.trip_id = t.id
             WHERE t.user_id = $1
-            GROUP BY t.id`,
+            GROUP BY t.id, se.trip_id`,
           [userId],
         ),
         // Photos within a kilometre or so are one point.
@@ -312,9 +378,13 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
         lastTaken: t.last,
         regionIds: t.region_ids,
         points: points.get(t.id) ?? [],
+        kind: t.sports ? "event" : "trip",
+        startsAt: t.starts_at,
+        endsAt: t.ends_at,
+        venue: t.venue_lat != null && t.venue_lon != null ? { lat: t.venue_lat, lon: t.venue_lon } : null,
       }));
       const now = new Date();
-      return {
+      const answer = {
         groups: groups.flatMap((g) => {
           const offer = tripsToOffer(
             {
@@ -341,6 +411,57 @@ export async function tripMembershipRoutes(fastify: FastifyInstance): Promise<vo
                   }),
                 },
               ];
+        }),
+      };
+      if (request.body.mode !== "sports") return answer;
+
+      const photos = (request.body.photos ?? []).map((p) => ({
+        key: p.key,
+        at: new Date(p.takenAt),
+        point: p.lat != null && p.lon != null ? { lat: p.lat, lon: p.lon } : null,
+      }));
+      const { matched, fresh } = suggestEvents(photos, trips, now, (request.body.clockOffsetMinutes ?? 0) * 60_000);
+      const byId = new Map(trips.map((t) => [t.id, t]));
+      // Newest first, so a new event takes its guesses from the last one at that venue.
+      const past = fresh.some((g) => g.some((p) => p.point))
+        ? (
+            await pool.query<{
+              trip_id: string;
+              sport: string;
+              venue: string | null;
+              teams: Array<{ teamId: string; side: string | null; name: string }>;
+            }>(
+              `SELECT se.trip_id, se.sport, se.venue, ${EVENT_TEAMS} AS teams
+                 FROM sports_events se JOIN trips t ON t.id = se.trip_id
+                WHERE se.user_id = $1
+                ORDER BY ${EVENT_DATE} DESC NULLS LAST, se.starts_at DESC NULLS LAST, se.trip_id`,
+              [userId],
+            )
+          ).rows
+        : [];
+      return {
+        ...answer,
+        events: [...matched].map(([id, ps]) => ({ id, name: byId.get(id)!.name, photoKeys: ps.map((p) => p.key) })),
+        newEvents: fresh.map((ps) => {
+          const located = ps.flatMap((p) => (p.point ? [p.point] : []));
+          const here = located[Math.floor(located.length / 2)] ?? null;
+          const last = here
+            ? past.find((e) => {
+                const t = byId.get(e.trip_id)!;
+                return [...(t.venue ? [t.venue] : []), ...t.points].some((q) => distanceKm(here, q) <= EVENT_NEAR_KM);
+              })
+            : undefined;
+          return {
+            from: ps[0]!.at.toISOString(),
+            to: ps.at(-1)!.at.toISOString(),
+            count: ps.length,
+            photoKeys: ps.map((p) => p.key),
+            venue: last?.venue ?? null,
+            lat: here?.lat ?? null,
+            lon: here?.lon ?? null,
+            sport: last?.sport ?? null,
+            teams: last?.teams ?? [],
+          };
         }),
       };
     },

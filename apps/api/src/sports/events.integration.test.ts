@@ -172,6 +172,80 @@ describe.skipIf(!url)("sports events and seasons", () => {
     expect((await db.query(`SELECT count(*)::int AS n FROM captures_all WHERE id = ANY($1)`, [ids])).rows[0].n).toBe(3);
   });
 
+  it("offers import photos to the event they fit and splits the rest into new events, guessing from the venue", async () => {
+    await db.query(
+      `INSERT INTO trips (user_id, name, source_folder, destination_folder, start_date, end_date)
+       VALUES ($1, 'Spring break', '/nowhere', '/nowhere', '2026-03-10', '2026-03-20')`,
+      [USER],
+    );
+    const lions = (
+      await db.query<{ id: string }>(
+        `INSERT INTO teams (user_id, sport, name) VALUES ($1, 'soccer', 'Riverside Lions') RETURNING id`,
+        [USER],
+      )
+    ).rows[0].id;
+    const park = { lat: 40.0, lon: -75.0 };
+    const game = await json<{ tripId: string }>("POST", "/sports/events", {
+      name: "Lions v Tigers",
+      date: "2026-03-14",
+      sport: "soccer",
+      startsAt: "2026-03-14T10:00:00Z",
+      endsAt: "2026-03-14T12:00:00Z",
+      venue: "Riverside Park",
+      ...park,
+      teams: [{ teamId: lions, side: "home" }],
+    });
+    const shot = (start: string, n: number, prefix: string) =>
+      Array.from({ length: n }, (_, i) => ({
+        key: `${prefix}${i}`,
+        takenAt: new Date(new Date(start).getTime() + i * 60_000).toISOString(),
+        ...park,
+      }));
+    const photos = [...shot("2026-03-14T10:05:00Z", 20, "a"), ...shot("2026-03-14T15:00:00Z", 30, "b")];
+    const groups = [{ key: "day", times: photos.map((p) => p.takenAt), points: photos.map(() => park), regionIds: [] }];
+
+    // Wildlife and General answers are the trips answer as it always was.
+    const plain = (await call("POST", "/trips/import-suggestions", { groups })).body;
+    expect(JSON.parse(plain)).toEqual({
+      groups: [{ key: "day", trips: [expect.objectContaining({ name: "Spring break" })] }],
+    });
+    for (const mode of ["wildlife", "general"])
+      expect((await call("POST", "/trips/import-suggestions", { groups, mode, photos })).body).toBe(plain);
+    expect((await call("POST", "/trips/import-suggestions", { groups, mode: "boats" })).statusCode).toBe(400);
+
+    const sports = await json<{
+      groups: unknown[];
+      events: Array<{ id: string; name: string; photoKeys: string[] }>;
+      newEvents: Array<Record<string, unknown>>;
+    }>("POST", "/trips/import-suggestions", { groups, mode: "sports", photos });
+    expect(sports.groups).toEqual(JSON.parse(plain).groups);
+    expect(sports.events).toEqual([
+      { id: game.tripId, name: "Lions v Tigers", photoKeys: photos.slice(0, 20).map((p) => p.key) },
+    ]);
+    expect(sports.newEvents).toEqual([
+      {
+        from: "2026-03-14T15:00:00.000Z",
+        to: "2026-03-14T15:29:00.000Z",
+        count: 30,
+        photoKeys: photos.slice(20).map((p) => p.key),
+        venue: "Riverside Park",
+        ...park,
+        sport: "soccer",
+        teams: [{ teamId: lions, side: "home", name: "Riverside Lions" }],
+      },
+    ]);
+
+    // A camera two hours slow: with the fix, its photos fit the game.
+    const slow = shot("2026-03-14T08:30:00Z", 15, "c");
+    const fixed = await json<{ events: Array<{ photoKeys: string[] }>; newEvents: unknown[] }>(
+      "POST",
+      "/trips/import-suggestions",
+      { groups: [], mode: "sports", photos: slow, clockOffsetMinutes: 120 },
+    );
+    expect(fixed.events[0].photoKeys).toHaveLength(15);
+    expect(fixed.newEvents).toEqual([]);
+  });
+
   it("gives Sports details to an existing event trip, but not to a plain trip", async () => {
     const trip = async (kind: string) =>
       (

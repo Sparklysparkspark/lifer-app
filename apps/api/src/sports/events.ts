@@ -35,14 +35,17 @@ const SPORTS_PHOTOS = capturesFor(["sports"]);
 // The day an event is on: its own start, else its trip's.
 export const EVENT_DATE = `COALESCE((se.starts_at AT TIME ZONE 'UTC')::date, t.start_date)`;
 
+/** The teams of event `se`, home first, as JSON. */
+export const EVENT_TEAMS = `COALESCE((SELECT json_agg(json_build_object('teamId', et.team_id, 'side', et.side, 'name', tm.name)
+                                      ORDER BY CASE et.side WHEN 'home' THEN 0 WHEN 'away' THEN 1 ELSE 2 END, tm.name)
+                        FROM event_teams et JOIN teams tm ON tm.id = et.team_id WHERE et.trip_id = se.trip_id),
+                     '[]')`;
+
 /** One query for a page of events or one event; `where` filters `se`, `t` with `$1` the user id. */
 export function eventsQuery(where: string, tail = ""): string {
   return `SELECT se.trip_id, t.name, ${EVENT_DATE}::text AS date, se.sport, se.season_id,
             se.starts_at, se.ends_at, se.venue, se.lat::float8 AS lat, se.lon::float8 AS lon, se.score,
-            COALESCE((SELECT json_agg(json_build_object('teamId', et.team_id, 'side', et.side, 'name', tm.name)
-                                      ORDER BY CASE et.side WHEN 'home' THEN 0 WHEN 'away' THEN 1 ELSE 2 END, tm.name)
-                        FROM event_teams et JOIN teams tm ON tm.id = et.team_id WHERE et.trip_id = se.trip_id),
-                     '[]') AS teams,
+            ${EVENT_TEAMS} AS teams,
             agg.photo_count, agg.first_taken, agg.last_taken, cover.current_photo_id AS cover_photo_id,
             count(*) OVER () AS total
        FROM sports_events se
