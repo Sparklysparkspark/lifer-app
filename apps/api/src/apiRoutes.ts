@@ -75,6 +75,7 @@ import { userdataRoutes } from "./userdata/routes.js";
 import { opendataRoutes } from "./opendata/routes.js";
 import { pluginRoutes } from "./plugins/routes.js";
 import { crashReportRoutes } from "./crashReports/routes.js";
+import { sportsTeamRoutes } from "./sports/teamsRoutes.js";
 import { viewModeHook } from "./lib/modes.js";
 
 /** Fastify's rewriteUrl: /api/v1/... is the versioned name of /api/..., so one set of handlers
@@ -112,6 +113,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(importJobsRoutes);
   await api.register(settingsRoutes);
   await api.register(vehicleRoutes);
+  await api.register(sportsTeamRoutes);
   await api.register(sportsRoutes);
   await api.register(modesRoutes);
   await api.register(metadataSettingsRoutes);

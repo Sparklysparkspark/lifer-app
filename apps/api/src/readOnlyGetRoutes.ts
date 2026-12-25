@@ -9,6 +9,10 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/vehicles/groups",
   "/api/vehicles/photos",
   "/api/vehicles/catalog",
+  "/api/sports/teams",
+  "/api/sports/players",
+  "/api/sports/teams/:id/roster",
+  "/api/sports/teams/:id/roster/export",
   "/api/sports/seasons",
   "/api/sports/events",
   "/api/sports/events/:id",
@@ -341,6 +345,8 @@ export const GET_ROUTES_THAT_WRITE: Readonly<Record<string, string>> = {
   "/api/species/reference-gallery-photo/:photoId/display": "Caches the downloaded gallery photo's local path.",
   "/api/species/reference-gallery-photo/:photoId/thumb": "Caches the downloaded gallery photo's local path.",
   "/api/regions/:id/sea-zones": "Caches the region's computed list of nearby sea zones.",
+  "/api/sports/players":
+    "Adds a player for each Player| tag that has none yet, so the list shows every player the photos name; the names shown are the same either way.",
   "/api/storage-volumes": "Notes when each drive was last seen connected, and its current mount path.",
   "/api/storage-volumes/library-locations":
     "Remembers which network share each library folder comes from, so it can be reconnected.",
