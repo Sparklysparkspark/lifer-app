@@ -161,4 +161,27 @@ describe.skipIf(!url)("modes and vocabulary endpoints (API key)", () => {
     expect((await get("/api/userdata/v1/vocabulary?kind=album")).statusCode).toBe(400);
     expect((await get("/api/userdata/v1/vocabulary?kind=tag", NARROW)).statusCode).toBe(401);
   });
+
+  it("gives a player tag the number from the latest season's roster, so #23 finds them", async () => {
+    const add = async (user: string, season: string, starts: string, number: string) => {
+      const ids = (
+        await db.query<{ team: string; player: string; season: string }>(
+          `WITH t AS (INSERT INTO teams (user_id, sport, name) VALUES ($1, 'Football', 'Lions') RETURNING id),
+                p AS (INSERT INTO players (user_id, name) VALUES ($1, 'sam lee') RETURNING id),
+                s AS (INSERT INTO seasons (user_id, sport, name, starts_on) VALUES ($1, 'Football', $2, $3) RETURNING id)
+           SELECT t.id AS team, p.id AS player, s.id AS season FROM t, p, s`,
+          [user, season, starts],
+        )
+      ).rows[0];
+      await db.query(
+        `INSERT INTO roster (user_id, team_id, player_id, season_id, number) VALUES ($1, $2, $3, $4, $5)`,
+        [user, ids.team, ids.player, ids.season, number],
+      );
+    };
+    await add(USER, "2023", "2023-03-01", "7");
+    await add(USER, "2024", "2024-03-01", "23");
+    await add(OTHER, "2025", "2025-03-01", "99");
+    expect(await all("tag")).toContainEqual({ facet: "Player", value: "Sam Lee", number: "23" });
+    expect(await all("tag")).toContainEqual({ facet: "Team", value: "Lions" });
+  });
 });

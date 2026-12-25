@@ -20,6 +20,9 @@ const Event = Type.Object({
 const Tag = Type.Object({
   facet: Nullable(Type.String({ description: "`Team` for the tag `Team|Lions`; null for a plain tag" })),
   value: Type.String(),
+  number: Type.Optional(
+    Type.String({ description: "A `Player` tag's shirt number, from the latest season's roster that has one" }),
+  ),
 });
 const VocabularyPage = Type.Object({
   items: Type.Array(Type.Union([Event, Tag])),
@@ -103,6 +106,24 @@ export async function vocabularyRoutes(fastify: FastifyInstance): Promise<void> 
         const bar = tag.indexOf("|");
         return bar > 0 ? { facet: tag.slice(0, bar), value: tag.slice(bar + 1) } : { facet: null, value: tag };
       });
+      const players = items.flatMap((t) => (t.facet === "Player" ? [t.value.toLowerCase()] : []));
+      if (players.length) {
+        const numbers = new Map(
+          (
+            await pool.query<{ name: string; number: string }>(
+              `SELECT DISTINCT ON (lower(p.name)) lower(p.name) AS name, r.number
+               FROM players p JOIN roster r ON r.player_id = p.id LEFT JOIN seasons s ON s.id = r.season_id
+               WHERE p.user_id = $1 AND r.number IS NOT NULL AND lower(p.name) = ANY($2::text[])
+               ORDER BY lower(p.name), s.starts_on DESC NULLS LAST, r.updated_at DESC`,
+              [userId, players],
+            )
+          ).rows.map((r) => [r.name, r.number]),
+        );
+        for (const t of items as { facet: string | null; value: string; number?: string }[]) {
+          const number = t.facet === "Player" ? numbers.get(t.value.toLowerCase()) : undefined;
+          if (number) t.number = number;
+        }
+      }
       return {
         items,
         nextCursor: res.rows.length > limit ? encodeCursor([rows[rows.length - 1].tag]) : null,

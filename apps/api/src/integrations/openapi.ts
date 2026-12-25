@@ -114,7 +114,7 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     get: {
       summary: "Your events and photo tags, for tagging in other apps",
       description:
-        "`kind=event` lists your events as `{ id, name, year }`, by name. `kind=tag` lists the distinct tags on your photos as `{ facet, value }`, by tag: a facet tag such as `Team|Lions` comes as facet `Team` and value `Lions`, a plain tag with facet null. Only photos in modes that are on count; an event whose photos are all in a mode that's off is left out. Page with `cursor` until `nextCursor` is null.",
+        "`kind=event` lists your events as `{ id, name, year }`, by name. `kind=tag` lists the distinct tags on your photos as `{ facet, value }`, by tag: a facet tag such as `Team|Lions` comes as facet `Team` and value `Lions`, a plain tag with facet null. A `Player` tag also has `number`, the shirt number on the latest season's roster that gives one. Only photos in modes that are on count; an event whose photos are all in a mode that's off is left out. Page with `cursor` until `nextCursor` is null.",
     },
   },
   "/userdata/v1/species/{id}/similar-photos": {
