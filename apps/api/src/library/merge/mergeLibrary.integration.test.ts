@@ -402,6 +402,34 @@ describe.skipIf(!url)("library merge", () => {
     });
   });
 
+  it("keeps this library's own iNaturalist account and Immich link, and lists the other's to connect again", async () => {
+    await seedHere();
+    await seedThere();
+    const immich = `INSERT INTO immich_links (user_id, server_url, api_key, server_version) VALUES ($1, $2, 'key', '1.0')`;
+    await here.query(immich, [H.user, "http://immich-here.local"]);
+    await there.query(immich, [T.user, "http://immich-there.local"]);
+    await here.query(
+      `INSERT INTO user_inaturalist_accounts (user_id, access_token, inat_user_id, inat_username) VALUES ($1, 'tok-here', '9', 'here')`,
+      [H.user],
+    );
+    await runMerge(options());
+    await runMerge(options());
+    expect((await here.query(`SELECT server_url FROM immich_links`)).rows).toEqual([
+      { server_url: "http://immich-here.local" },
+    ]);
+    expect((await here.query(`SELECT inat_username FROM user_inaturalist_accounts`)).rows).toEqual([
+      { inat_username: "here" },
+    ]);
+    const left = await here.query(
+      `SELECT table_name, detail->>'app' AS app FROM library_merge_log WHERE detail ? 'app' ORDER BY 1`,
+    );
+    expect(left.rows).toEqual([
+      { table_name: "immich_links", app: "Immich" },
+      { table_name: "user_inaturalist_accounts", app: "iNaturalist" },
+    ]);
+    expect((await mergeSummary(here))?.reconnect).toEqual(["Lightroom Classic", "Immich", "iNaturalist"]);
+  });
+
   it("undoes a merge: changed rows back as they were, added rows gone", async () => {
     await seedHere();
     const before = await counts(here);

@@ -17,6 +17,9 @@ export interface CopiedTable {
   /** Left out (and recorded) for a row of this table already here: work queued on the other
    *  library's copy, never done to this library's. */
   newOnly?: string;
+  /** One per person: when this library has its own, the other's is left out and this app is
+   *  listed to connect again. */
+  onePerPerson?: string;
 }
 
 export const COPIED: Record<string, CopiedTable> = {
@@ -52,7 +55,7 @@ export const COPIED: Record<string, CopiedTable> = {
   user_species: {},
   user_archived_species: {},
   user_tier_overrides: {},
-  user_inaturalist_accounts: {},
+  user_inaturalist_accounts: { onePerPerson: "iNaturalist" },
   region_species_hidden: {},
   region_species_user_added: {},
   sea_zone_species_user_added: {},
@@ -103,7 +106,7 @@ export const COPIED: Record<string, CopiedTable> = {
   ebird_checklists: {},
   inaturalist_remote_observations: {},
   inaturalist_photo_embeddings: {},
-  immich_links: {},
+  immich_links: { onePerPerson: "Immich" },
   immich_assets: {},
   apple_photos_keywords: {},
   lightroom_catalogs: {},

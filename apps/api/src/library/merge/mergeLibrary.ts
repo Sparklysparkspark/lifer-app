@@ -63,7 +63,7 @@ export interface MergeSummary {
   alreadyThere: number;
   keptBoth: { kind: "album" | "trip"; name: string }[];
   reconnect: string[];
-  /** Rows that couldn't come over (they pointed at something the source lacked). */
+  /** Rows that couldn't come over (they pointed at something the source lacked, or this library has its own). */
   dropped: number;
   /** Rows left out because a secret in them couldn't be read (an iNaturalist link to make again). */
   secretsDropped: number;
@@ -285,7 +285,11 @@ async function copyTable(
     }
     await recordLeftOut(copy, meta, unreadable);
     await recordLeftOut(copy, meta, queuedOnOld, "dropped", { reason: "queued on a copy already here" });
-    await insertRows(copy, meta, plan, await matchExisting(copy, meta, plan, carried), deferred);
+    const ours = plan.onePerPerson ? await ownRows(copy, meta, carried) : new Set<string>();
+    const theirs = carried.filter((r) => ours.has(String(r.user_id)));
+    await recordLeftOut(copy, meta, theirs, "dropped", { reason: "this library has its own", app: plan.onePerPerson! });
+    const rest = carried.filter((r) => !ours.has(String(r.user_id)));
+    await insertRows(copy, meta, plan, await matchExisting(copy, meta, plan, rest), deferred);
   };
   const self = selfRef(meta);
   if (self) {
@@ -326,6 +330,18 @@ async function copyTable(
     });
     if (page.length < BATCH || !after) break;
   }
+}
+
+// The people here who have their own row of a one-per-person table (not one this merge added).
+async function ownRows(copy: CopyContext, meta: TableMeta, rows: Row[]): Promise<Set<string>> {
+  if (rows.length === 0) return new Set();
+  const res = await copy.target.query<{ u: string }>(
+    `SELECT t.user_id AS u FROM ${q(meta.name)} t WHERE t.user_id = ANY($1::uuid[])
+       AND NOT EXISTS (SELECT 1 FROM library_merge_log l WHERE l.merge_id = $2 AND l.table_name = $3
+                       AND l.action = 'added' AND l.row_key = ${keyJson(meta.pk, "t")})`,
+    [rows.map((r) => r.user_id), copy.mergeId, meta.name],
+  );
+  return new Set(res.rows.map((r) => r.u));
 }
 
 // Rows of the table that copied tables point at, plus a person's own entries (custom species).
@@ -447,11 +463,21 @@ export async function mergeSummary(db: Pick<Pool, "query">): Promise<MergeSummar
     [state.mergeId],
   );
   const secretsDropped = n(null, "secret-dropped");
+  const leftOut = await db.query<{ app: string }>(
+    `SELECT DISTINCT detail->>'app' AS app FROM library_merge_log
+     WHERE merge_id = $1 AND action = 'dropped' AND detail ? 'app' ORDER BY 1`,
+    [state.mergeId],
+  );
+  const reconnect = [
+    ...state.reconnect,
+    ...leftOut.rows.map((r) => r.app),
+    ...(secretsDropped > 0 ? ["iNaturalist"] : []),
+  ];
   return {
     added: n("captures_all", "added"),
     alreadyThere: n("captures_all", "matched"),
     keptBoth: kept.rows.map((r) => ({ kind: r.table_name === "albums" ? "album" : "trip", name: r.name })),
-    reconnect: secretsDropped > 0 ? [...state.reconnect, "iNaturalist"] : state.reconnect,
+    reconnect: [...new Set(reconnect)],
     dropped: n(null, "dropped"),
     secretsDropped,
     finishedAt: state.finishedAt,
