@@ -104,7 +104,8 @@ for (const theme of THEMES) {
   for (const size of SIZES) {
     test(`${theme} ${size.width}`, async ({ browser }) => {
       const { context, page } = await openImport(browser, theme, size);
-      const shot = (name: string) => page.screenshot({ path: path.join(OUT, `${name}-${theme}-${size.width}.png`), fullPage: true });
+      const shot = (name: string) =>
+        page.screenshot({ path: path.join(OUT, `${name}-${theme}-${size.width}.png`), fullPage: true });
       await expect(cards(page)).toHaveCount(3, { timeout: 60_000 });
       await page.waitForTimeout(500);
       await shot("cards");
@@ -129,7 +130,16 @@ for (const theme of THEMES) {
           ],
         }));
         await route.fulfill({
-          json: { groups: [], events: [], newEvents: long.map((e, i) => ({ ...e, from: "", to: "", count: 1, i })) },
+          json: {
+            groups: [],
+            // 40 existing events over 5,000 photos' keys, with long names.
+            events: Array.from({ length: 40 }, (_, e) => ({
+              id: `00000000-0000-4000-8000-${String(e).padStart(12, "0")}`,
+              name: `Riverside Lions Under 12 Girls Gold Division Spring League Final ${e}`.repeat(e % 5 === 0 ? 3 : 1),
+              photoKeys: Array.from({ length: 125 }, (_, k) => `fake-${e}-${k}`),
+            })),
+            newEvents: long.map((e, i) => ({ ...e, from: "", to: "", count: 1, i })),
+          },
         });
       });
       await page.reload();

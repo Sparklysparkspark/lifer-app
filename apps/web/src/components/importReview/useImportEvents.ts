@@ -5,7 +5,7 @@ import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatDateSpan } from "../../lib/format";
 import { ignore } from "../../lib/ignore";
-import { draftEvents, type EventDraft, type FoundEvent } from "./importEvents";
+import { draftEvents, smallHours, type EventDraft, type FoundEvent } from "./importEvents";
 
 type CreateBody = ApiBody<"/sports/events", "post">;
 export interface ImportPhoto {
@@ -17,6 +17,13 @@ export interface Accepted {
   tripId: string;
   name: string;
   keys: string[];
+  /** An event that was already there: Remove only takes the photos back out. */
+  existing?: boolean;
+}
+export interface EventMatch {
+  id: string;
+  name: string;
+  photoKeys: string[];
 }
 export interface DraftEdit {
   name?: string;
@@ -38,6 +45,9 @@ export function useImportEvents({
   const { t } = useTranslation();
   const toast = useToast();
   const [found, setFound] = useState<FoundEvent[]>([]);
+  const [matches, setMatches] = useState<EventMatch[]>([]);
+  const [answered, setAnswered] = useState("");
+  const [offsetHours, setOffsetHours] = useState(0);
   const [cuts, setCuts] = useState<ReadonlySet<string>>(new Set());
   const [joins, setJoins] = useState<ReadonlySet<string>>(new Set());
   const [edits, setEdits] = useState<Record<string, DraftEdit>>({});
@@ -54,23 +64,28 @@ export function useImportEvents({
         .post("/trips/import-suggestions", {
           groups: [],
           mode: "sports",
+          ...(offsetHours ? { clockOffsetMinutes: offsetHours * 60 } : {}),
           photos: photos.map((p) => ({
             key: p.key,
             takenAt: p.takenAt,
             ...(p.gps ? { lat: p.gps.lat, lon: p.gps.lon } : {}),
           })),
         })
-        .then((res) => setFound(res.newEvents ?? []))
+        .then((res) => {
+          setFound(res.newEvents ?? []);
+          setMatches(res.events ?? []);
+          setAnswered(`${queryKey}|${offsetHours}`);
+        })
         .catch(ignore("Couldn't group the photos into events"));
     }, 600);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the serialised photos are the dependency
-  }, [queryKey]);
+  }, [queryKey, offsetHours]);
 
   const drafts = useMemo(
-    () => draftEvents(photos, found, cuts, joins).filter((d) => !dismissed.has(d.key)),
+    () => draftEvents(photos, found, cuts, joins, offsetHours * 60).filter((d) => !dismissed.has(d.key)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `found` follows the photos
-    [found, cuts, joins, dismissed],
+    [found, cuts, joins, dismissed, offsetHours],
   );
 
   const withUndo = (message: string, undo: () => void) =>
@@ -111,6 +126,7 @@ export function useImportEvents({
     async (a: Accepted) => {
       stage(a.keys, { tripId: null });
       setAccepted((prev) => prev.filter((x) => x.tripId !== a.tripId));
+      if (a.existing) return;
       await api.delete(apiPath("/sports/events/{id}", { id: a.tripId })).catch(ignore("Couldn't remove the new event"));
     },
     [stage],
@@ -154,10 +170,46 @@ export function useImportEvents({
     [edits, remove, stage, t, toast],
   );
 
+  const join = useCallback(
+    (m: EventMatch) => {
+      const done = { tripId: m.id, name: m.name, keys: m.photoKeys, existing: true };
+      stage(m.photoKeys, { tripId: m.id });
+      setAccepted((prev) => [...prev, done]);
+      toast.show(t("import.events.joined", { count: m.photoKeys.length, name: m.name }), {
+        actions: [{ label: t("common.undo"), onClick: () => void remove(done) }],
+      });
+    },
+    [remove, stage, t, toast],
+  );
+
   const edit = useCallback(
     (key: string, change: DraftEdit) => setEdits((prev) => ({ ...prev, [key]: { ...prev[key], ...change } })),
     [],
   );
 
-  return { drafts, accepted, edits, busy, accept, remove, merge, split, dismiss, edit };
+  // Offered until taken; a joined event drops out at once, before the photos are asked about again.
+  const fits = useMemo(() => matches.filter((m) => !accepted.some((a) => a.tripId === m.id)), [matches, accepted]);
+  // Nothing fit, or most photos sit in the small hours: the camera clock may be wrong.
+  const timesLookOff =
+    offsetHours !== 0 ||
+    (answered === `${queryKey}|${offsetHours}` && drafts.length === 0 && fits.length === 0) ||
+    smallHours(photos);
+
+  return {
+    drafts,
+    fits,
+    accepted,
+    edits,
+    busy,
+    offsetHours,
+    setOffsetHours,
+    timesLookOff: timesLookOff && photos.length > 0,
+    accept,
+    remove,
+    join,
+    merge,
+    split,
+    dismiss,
+    edit,
+  };
 }

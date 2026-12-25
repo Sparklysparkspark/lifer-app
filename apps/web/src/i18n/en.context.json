@@ -667,7 +667,11 @@
       "mergeNext": "Button on the new-event card: joins this proposed event with the one after it.",
       "splitAt": "Button on the new-event card: starts a new event at the photo the user ticked in the list.",
       "dismissed": "Toast after Not now on a proposed event; it has an Undo.",
-      "added": "Shown once the user chose Create event, before importing. {name} is the new event's name."
+      "added": "Shown once the user chose Create event, before importing. {name} is the new event's name.",
+      "fits": "Line on the Sports Import page under an existing event the photos fit, like \"12 photos fit\".",
+      "addTo": "Button that puts those photos into the existing event shown above it.",
+      "addToNamed": "Spoken name of that button. {name} is the event's name.",
+      "joined": "Toast after Add to an existing event; it has an Undo."
     },
     "tripFit": {
       "one": "Asked above a group of import photos taken during an existing trip. {dates} is the trip's date range, like \"May 3 – 10, 2026\".",

@@ -1686,7 +1686,11 @@
       "accepted": "{count, plural, one {This photo goes into a new event.} other {These photos go into a new event.}}",
       "acceptFailed": "Couldn't create the event",
       "added": "{count, plural, one {This photo goes into {name}.} other {These {formatted} photos go into {name}.}}",
-      "remove": "Remove from event"
+      "remove": "Remove from event",
+      "fits": "{count, plural, one {# photo fits} other {{formatted} photos fit}}",
+      "addTo": "Add to event",
+      "addToNamed": "Add to event: {name}",
+      "joined": "{count, plural, one {This photo goes into {name}.} other {These photos go into {name}.}}"
     },
     "tripFit": {
       "one": "{count, plural, one {This photo looks like part of {name} ({dates}). Add it to that trip?} other {These {formatted} photos look like part of {name} ({dates}). Add them to that trip?}}",

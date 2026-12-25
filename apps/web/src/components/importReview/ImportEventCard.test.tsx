@@ -66,3 +66,55 @@ it("splits at a selected photo, and Undo puts it back", async () => {
   (toast.show as ReturnType<typeof vi.fn>).mock.calls[0][1].actions[0].onClick();
   await waitFor(() => expect(screen.getAllByText(/New event:/)).toHaveLength(1));
 });
+
+it("offers an existing event as Add to, one click with Undo, and sends the clock fix", async () => {
+  post.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === "/trips/import-suggestions"
+        ? { groups: [], events: [{ id: "ev-9", name: "Cup final", photoKeys: ["a", "b"] }], newEvents: [] }
+        : {},
+    ),
+  );
+  wrap();
+  fireEvent.click(await screen.findByRole("button", { name: "Add to event: Cup final" }));
+  expect(stage).toHaveBeenCalledWith(["a", "b"], { tripId: "ev-9" });
+  expect(del).not.toHaveBeenCalled();
+  (toast.show as ReturnType<typeof vi.fn>).mock.calls[0][1].actions[0].onClick();
+  expect(stage).toHaveBeenLastCalledWith(["a", "b"], { tripId: null });
+  expect(del).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("combobox", { name: "Camera clock" }), { target: { value: "2" } });
+  await waitFor(() => expect(post.mock.calls.at(-1)![1]).toMatchObject({ clockOffsetMinutes: 120 }));
+});
+
+it("holds up with 5,000 photos across 40 events", async () => {
+  const many = Array.from({ length: 5000 }, (_, i) => ({
+    key: `p${i}`,
+    takenAt: new Date(Date.UTC(2026, 0, 1 + Math.floor(i / 125), 12, i % 125)).toISOString(),
+  }));
+  post.mockImplementation(() =>
+    Promise.resolve({
+      groups: [],
+      events: Array.from({ length: 40 }, (_, e) => ({
+        id: `e${e}`,
+        name: `Event ${e}`,
+        photoKeys: many.slice(e * 125, e * 125 + 125).map((p) => p.key),
+      })),
+      newEvents: [],
+    }),
+  );
+  function Big() {
+    const events = useImportEvents({ photos: many, enabled: true, stage });
+    return <ImportEventCard events={events} selected={selected} />;
+  }
+  const t0 = performance.now();
+  render(
+    <ToastContext.Provider value={toast}>
+      <Big />
+    </ToastContext.Provider>,
+  );
+  await screen.findByRole("button", { name: "Add to event: Event 0" });
+  expect(screen.getAllByRole("button", { name: /^Add to event/ })).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Show 37 more events" }));
+  expect(screen.getAllByRole("button", { name: /^Add to event/ })).toHaveLength(40);
+  expect(performance.now() - t0).toBeLessThan(5000);
+});

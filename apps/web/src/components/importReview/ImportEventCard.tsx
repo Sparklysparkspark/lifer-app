@@ -10,6 +10,8 @@ import type { EventDraft } from "./importEvents";
 import type { useImportEvents } from "./useImportEvents";
 
 const SHOWN = 3;
+// Whole hours, as on a trip's checklists: time zones and daylight saving are what put a clock out.
+const OFFSET_HOURS = Array.from({ length: 25 }, (_, i) => i - 12);
 
 // New events the batch's photos split into, each offered, never made without Accept.
 export default function ImportEventCard({
@@ -22,9 +24,11 @@ export default function ImportEventCard({
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
-  const { drafts, accepted } = events;
-  if (drafts.length === 0 && accepted.length === 0) return null;
+  const [allFits, setAllFits] = useState(false);
+  const { drafts, accepted, fits } = events;
+  if (drafts.length === 0 && accepted.length === 0 && fits.length === 0 && !events.timesLookOff) return null;
   const shown = all ? drafts : drafts.slice(0, SHOWN);
+  const shownFits = allFits ? fits : fits.slice(0, SHOWN);
   return (
     <section aria-label={t("import.events.label")} className="mb-4 flex flex-col gap-2" data-event-card>
       {accepted.map((a) => (
@@ -37,6 +41,36 @@ export default function ImportEventCard({
           </Button>
         </p>
       ))}
+      {shownFits.map((m) => (
+        <Panel key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2" data-event-fit>
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="break-words text-callout font-semibold text-ink">{m.name}</p>
+            <p className="text-footnote text-muted">
+              {t("import.events.fits", { count: m.photoKeys.length, formatted: formatNumber(m.photoKeys.length) })}
+            </p>
+          </div>
+          <Button
+            variant="primary"
+            size="sm"
+            aria-label={t("import.events.addToNamed", { name: m.name })}
+            onClick={() => events.join(m)}
+          >
+            {t("import.events.addTo")}
+          </Button>
+        </Panel>
+      ))}
+      {fits.length > SHOWN && (
+        <div>
+          <Button variant="link" size="sm" onClick={() => setAllFits(!allFits)}>
+            {allFits
+              ? t("import.events.fewer")
+              : t("import.events.more", {
+                  count: fits.length - SHOWN,
+                  formatted: formatNumber(fits.length - SHOWN),
+                })}
+          </Button>
+        </div>
+      )}
       {shown.map((d) => (
         <Draft key={d.key} d={d} next={drafts[drafts.indexOf(d) + 1]} events={events} selected={selected} />
       ))}
@@ -51,6 +85,23 @@ export default function ImportEventCard({
                 })}
           </Button>
         </div>
+      )}
+      {events.timesLookOff && (
+        <Select
+          label={t("trips.checklists.clock")}
+          value={events.offsetHours}
+          onChange={(e) => events.setOffsetHours(Number(e.target.value))}
+        >
+          {OFFSET_HOURS.map((h) => (
+            <option key={h} value={h}>
+              {h === 0
+                ? t("trips.checklists.clockLocal")
+                : h > 0
+                  ? t("trips.checklists.clockBehind", { hours: h })
+                  : t("trips.checklists.clockAhead", { hours: -h })}
+            </option>
+          ))}
+        </Select>
       )}
     </section>
   );

@@ -27,7 +27,15 @@ export function draftEvents(
   found: FoundEvent[],
   cuts: ReadonlySet<string>,
   joins: ReadonlySet<string>,
+  shiftMinutes = 0,
 ): EventDraft[] {
+  // The camera clock fix, so a draft's dates are the true ones.
+  if (shiftMinutes) {
+    photos = photos.map((p) => ({
+      ...p,
+      takenAt: new Date(Date.parse(p.takenAt) + shiftMinutes * 60_000).toISOString(),
+    }));
+  }
   const owner = new Map<string, FoundEvent>();
   for (const e of found) for (const k of e.photoKeys) owner.set(k, e);
   const order = photos.filter((p) => owner.has(p.key)).sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt));
@@ -55,4 +63,10 @@ export function draftEvents(
 
 function pick(e: FoundEvent) {
   return { venue: e.venue, lat: e.lat, lon: e.lon, sport: e.sport, teams: e.teams };
+}
+
+/** More than half the photos were taken between midnight and 6 am by the camera's clock. */
+export function smallHours(photos: Array<{ takenAt: string }>): boolean {
+  const night = photos.filter((p) => Number(p.takenAt.slice(11, 13)) < 6).length;
+  return night * 2 > photos.length;
 }
