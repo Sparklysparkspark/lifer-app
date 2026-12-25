@@ -286,12 +286,16 @@ export interface SyncPlan {
   ops: SyncOp[];
   /** Photos with two event keywords: Lifer keeps the newest. */
   twoEvents: { captureId: string; kept: string; dropped: string[] }[];
+  /** Events whose keyword went while their photos gained another event keyword (a Lightroom merge):
+   *  the event's id and the name its photos would move to. */
+  merges: { from: string; into: string }[];
   /** Removals per kind, beside the assignments of that kind the photos hold now, for the guard. */
   removals: { tag: number; event: number };
   held: { tag: number; event: number };
 }
 
 // A restored backup or a scope change shows up as a wave of removals; past these it waits to be asked.
+// Merging events is a grouping choice, so it always waits for the person.
 export const MASS_REMOVALS = 500;
 const ROOT_SHARE = 0.2;
 // A fifth of a handful is one keyword, not an accident.
@@ -301,7 +305,7 @@ export function isMassChange(plan: SyncPlan): boolean {
   const total = plan.removals.tag + plan.removals.event;
   const share = (k: "tag" | "event") =>
     plan.removals[k] >= ROOT_SHARE_FLOOR && plan.removals[k] > plan.held[k] * ROOT_SHARE;
-  return total > MASS_REMOVALS || share("tag") || share("event");
+  return plan.merges.length > 0 || total > MASS_REMOVALS || share("tag") || share("event");
 }
 
 /** The changes a re-read makes in Lifer. Newest wins per photo (Lightroom's touch time against
@@ -311,7 +315,13 @@ export function planSync(
   photos: SyncPhoto[],
   linked: { tags: ReadonlySet<string>; events: ReadonlySet<string> },
 ): SyncPlan {
-  const plan: SyncPlan = { ops: [], twoEvents: [], removals: { tag: 0, event: 0 }, held: { tag: 0, event: 0 } };
+  const plan: SyncPlan = {
+    ops: [],
+    twoEvents: [],
+    merges: [],
+    removals: { tag: 0, event: 0 },
+    held: { tag: 0, event: 0 },
+  };
   for (const p of photos) {
     const { current: cur, mapped, captureId } = p;
     const liferNewer = p.touchedMs !== null && p.updatedMs > p.touchedMs;
@@ -349,6 +359,8 @@ export function planSync(
     const lightroomWins = !liferNewer || (had !== null && gone.has(had));
     if (ev && (ev.eventId === null || ev.eventId !== had) && (!had || lightroomWins)) {
       if (had) op({ field: "event", op: "remove", value: had, keywordUuid: null });
+      if (had && gone.has(had) && !plan.merges.some((m) => m.from === had && m.into === ev.name))
+        plan.merges.push({ from: had, into: ev.name });
       op({
         field: "event",
         op: "add",

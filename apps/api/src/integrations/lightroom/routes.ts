@@ -91,7 +91,15 @@ const SyncRoots = Type.Object(
 const SyncSummary = Type.Object({
   error: Nullable(Type.String({ description: "Why the last read failed" })),
   paused: Nullable(
-    Type.Object({ at: Type.String(), photos: Type.Integer(), adds: Type.Integer(), removals: Type.Integer() }),
+    Type.Object({
+      at: Type.String(),
+      photos: Type.Integer(),
+      adds: Type.Integer(),
+      removals: Type.Integer(),
+      merges: Type.Array(Type.Object({ from: Type.String(), into: Type.String() }), {
+        description: "Events a Lightroom keyword merge would fold into another, waiting to be confirmed",
+      }),
+    }),
   ),
   batches: Type.Array(
     Type.Object({
@@ -610,7 +618,9 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
                 ignored: Type.Array(Type.String()),
                 keepInStep: Type.Boolean(),
                 readThrough: Nullable(Type.String({ description: "The newest Lightroom change read so far" })),
-                paused: Type.Boolean({ description: "A read that would remove many keywords waits to be applied" }),
+                paused: Type.Boolean({
+                  description: "A read that would remove many keywords or merge events waits to be applied",
+                }),
               }),
             ),
             running: Type.Boolean(),

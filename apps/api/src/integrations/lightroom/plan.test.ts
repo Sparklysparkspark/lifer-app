@@ -228,6 +228,7 @@ describe("planSync", () => {
     const plan = (removed: number, held: number) => ({
       ops: [],
       twoEvents: [],
+      merges: [],
       removals: { tag: removed, event: 0 },
       held: { tag: held, event: 0 },
     });
@@ -235,5 +236,15 @@ describe("planSync", () => {
     expect(isMassChange(plan(30, 100))).toBe(true);
     expect(isMassChange(plan(10, 20))).toBe(false);
     expect(isMassChange(plan(30, 1000))).toBe(false);
+    expect(isMassChange({ ...plan(0, 10), merges: [{ from: "ev-1", into: "Fair" }] })).toBe(true);
+  });
+
+  it("names an event whose keyword went into another event as a merge", () => {
+    const mapped = { species: null, events: [{ uuid: "e2", eventId: "ev-2", name: "Fair" }], tags: [] };
+    const merged = (gone: string[]) =>
+      planSync([sp({ mapped, gone }, { tripId: "ev-1", tripIsEvent: true })], none).merges;
+    expect(merged(["ev-1"])).toEqual([{ from: "ev-1", into: "Fair" }]);
+    // A photo moved by hand between two events that both still have keywords is no merge.
+    expect(merged([])).toEqual([]);
   });
 });

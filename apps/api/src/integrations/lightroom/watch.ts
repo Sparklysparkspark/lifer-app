@@ -62,8 +62,8 @@ interface CatalogRow {
 
 type Log = { error: (obj: object, msg: string) => void };
 
-/** Reads one catalogue again and writes what changed since the last read. A mass removal is kept
- *  in `paused` instead, for the person to apply or skip. */
+/** Reads one catalogue again and writes what changed since the last read. A mass removal or an
+ *  event merge is kept in `paused` instead, for the person to apply or skip. */
 export async function resync(userId: string, catalogUuid: string, log: Log = rootLog): Promise<SyncResult> {
   const row = (
     await pool.query<CatalogRow>(
@@ -327,6 +327,15 @@ export async function syncSummary(userId: string, catalogUuid: string) {
     )
   ).rows[0]?.paused;
   const ops = paused?.plan.ops ?? [];
+  const merges = paused?.plan.merges ?? [];
+  const names = new Map(
+    (
+      await pool.query<{ id: string; name: string }>(
+        `SELECT id, name FROM trips WHERE user_id = $1 AND id = ANY($2::uuid[])`,
+        [userId, merges.map((m) => m.from)],
+      )
+    ).rows.map((t) => [t.id, t.name]),
+  );
   return {
     error: syncJob.status.error ?? null,
     paused: paused
@@ -335,6 +344,8 @@ export async function syncSummary(userId: string, catalogUuid: string) {
           photos: new Set(ops.map((o) => o.captureId)).size,
           adds: ops.filter((o) => o.op === "add").length,
           removals: paused.plan.removals.tag + paused.plan.removals.event,
+          // An event deleted since drops out.
+          merges: merges.flatMap((m) => (names.has(m.from) ? [{ from: names.get(m.from)!, into: m.into }] : [])),
         }
       : null,
     batches: batches.rows.map((b) => {

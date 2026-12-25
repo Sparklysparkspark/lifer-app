@@ -215,6 +215,31 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     expect((await resync(USER, cat.uuid, log)).batch).toBeNull();
   });
 
+  it("waits to be asked before merging two events, and names them", async () => {
+    const cat = await catalogue("merge", 2, () => "general");
+    edit(
+      cat.file,
+      `INSERT INTO AgLibraryKeyword VALUES (1, 'KW-1', 'Events', NULL), (2, 'KW-2', 'Spring Show', 1), (3, 'KW-3', 'Garden Show', 1);
+       INSERT INTO AgLibraryKeywordImage (image, tag) VALUES (1, 2), (2, 3);`,
+    );
+    await resync(USER, cat.uuid, log);
+    expect((await capture(cat.ids[0])).event).toBe("Spring Show");
+
+    // Merge Spring Show into Garden Show, as Lightroom does.
+    edit(
+      cat.file,
+      `UPDATE AgLibraryKeywordImage SET tag = 3 WHERE tag = 2; DELETE FROM AgLibraryKeyword WHERE id_local = 2;`,
+    );
+    expect(await resync(USER, cat.uuid, log)).toMatchObject({ batch: null, paused: true });
+    expect((await capture(cat.ids[0])).event).toBe("Spring Show");
+    expect((await mod.syncSummary(USER, cat.uuid)).paused?.merges).toEqual([
+      { from: "Spring Show", into: "Garden Show" },
+    ]);
+
+    expect(await mod.settlePaused(USER, cat.uuid, true)).not.toBeNull();
+    expect((await capture(cat.ids[0])).event).toBe("Garden Show");
+  });
+
   it("waits while Lightroom has the catalogue open, and for a quiet minute", async () => {
     const file = path.join(dir, "open.lrcat");
     writeFileSync(file, "");
