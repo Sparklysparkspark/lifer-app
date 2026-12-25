@@ -21,6 +21,7 @@ import { createJob, type JobContext } from "../lib/job.js";
 import { TUS_INITIAL_CHUNK_SIZE } from "../lib/tusClient.js";
 import { sendCaptureToServer } from "../settings/uploadToServer.js";
 import { resolveOriginalPath } from "../storageVolumes/resolve.js";
+import { noteOnServer } from "../library/merge/mergeCaptures.js";
 import { parseRemoteJson } from "../offlinePacks/schemas.js";
 import {
   CAPTURE_COLUMNS,
@@ -166,6 +167,7 @@ async function uploadCapture(
   // A RAW on its own is matched on its preview by the server; vectors from the RAW bytes wouldn't apply.
   const vectors = paths.jpeg ? await clientVectorsForFile(paths.jpeg) : null;
   let captureId: string | null = null;
+  let hadIt = false;
   const ok = await sendCaptureToServer(
     server.baseUrl,
     authHeaders,
@@ -175,10 +177,13 @@ async function uploadCapture(
       chunkState: { size: TUS_INITIAL_CHUNK_SIZE },
       clientVectors: vectors,
       onImported: (body) => {
-        captureId = (body as { captureId?: string }).captureId ?? null;
+        const b = body as { captureId?: string; duplicate?: boolean; linkedExisting?: boolean };
+        captureId = b.captureId ?? null;
+        hadIt = !!(b.duplicate || b.linkedExisting);
       },
     },
   );
+  if (ok && captureId && hadIt) await noteOnServer(pool, c.localId);
   return ok ? captureId : null;
 }
 

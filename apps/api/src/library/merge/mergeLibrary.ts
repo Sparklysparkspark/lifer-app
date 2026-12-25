@@ -54,6 +54,8 @@ export interface MergeState {
   reconnect: string[];
   /** Modes and filing rules the merge added to the person here, once added; Undo takes them back. */
   modes?: { user: string; added: string[]; rules: string[] };
+  /** The server the source library was linked to, if any. */
+  sourceServer?: string | null;
   finishedAt: string | null;
   undoneAt: string | null;
 }
@@ -128,6 +130,7 @@ export async function runMerge(
   }
   if (state.undoneAt) throw new MergeRefused("This merge was undone. Bring the library over again to merge it.");
   state.reconnect = await reconnectList(source, target);
+  state.sourceServer = await linkedServer(source);
 
   const client = await target.connect();
   const copy: CopyContext = {
@@ -437,6 +440,14 @@ async function recordKeptBoth(db: PoolClient, mergeId: string): Promise<void> {
   }
 }
 
+const linkedServer = async (db: Pick<Pool, "query">) =>
+  (await one<{ id: string }>(db, `SELECT value #>> '{}' AS id FROM install_settings WHERE key = 'sync_instance'`))
+    ?.id ?? null;
+
+// Rows whose sync key is shared rather than an id the merge brought (a species name, a term, a
+// photo here): the server may have had one before the merge, so Undo never sends their deletion.
+const SHARED_KEY = new Set(["user_species", "smart_tag_hidden_terms", "species_split_kept"]);
+
 // Apps paired only to the source: their keys stay behind, so they connect again here.
 async function reconnectList(source: Pick<Pool, "query">, target: Pick<Pool, "query">): Promise<string[]> {
   const ours = new Set((await target.query<{ h: string }>(`SELECT key_hash AS h FROM api_keys`)).rows.map((r) => r.h));
@@ -486,7 +497,10 @@ export async function mergeSummary(db: Pick<Pool, "query">): Promise<MergeSummar
 }
 
 /** Reverses a finished merge: rows changed go back to how they were, rows added are removed.
- *  A row changed again since the merge finished stays as it is now, and is counted. */
+ *  A row changed again since the merge finished stays as it is now, and is counted. On a library
+ *  linked to a server, rows put back keep their sync bookkeeping and are stamped now, so the next
+ *  push sends them over the merged versions; a removed row this library sent since the merge is
+ *  deleted there too, unless the server may have had it before (then it stays there). */
 export async function undoMerge(db: Pool): Promise<{ restored: number; removed: number; keptChanged: number }> {
   return withTransaction(
     async (client) => {
@@ -498,13 +512,18 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
         schema,
         Object.keys(COPIED).filter((t) => schema.has(t)),
       );
-      // No tombstones: undo is this library's own; a linked server keeps what it was sent.
+      // Deletions are recorded only for the rows chosen below.
       await asSyncApply(client);
+      const sameServer = !!state.sourceServer && state.sourceServer === (await linkedServer(client));
       let restored = 0;
       let keptChanged = 0;
       for (const table of ["captures_all", "user_species"]) {
         const meta = schema.get(table)!;
-        const cols = meta.columns.map((c) => q(c.name));
+        // The server's version stays the base, and updated_at is stamped now (the trigger).
+        const cols = meta.columns
+          .map((c) => c.name)
+          .filter((c) => !["pushed_at", "remote_id", "remote_updated_at", "updated_at"].includes(c))
+          .map(q);
         const logged = await client.query<{ n: number }>(
           `SELECT count(*)::int AS n FROM library_merge_log WHERE merge_id = $1 AND table_name = $2 AND action = 'updated'`,
           [state.mergeId, table],
@@ -525,7 +544,7 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
       // staying) points at, and a staying row's own rows that point at nothing else going (a kept
       // photo's versions, a kept album's photos here). A row's derived data never holds it.
       await client.query(
-        `CREATE TEMP TABLE merge_undo ON COMMIT DROP AS SELECT DISTINCT table_name AS t, row_key AS k, false AS kept
+        `CREATE TEMP TABLE merge_undo ON COMMIT DROP AS SELECT DISTINCT table_name AS t, row_key AS k, false AS kept, false AS sent
          FROM library_merge_log WHERE merge_id = $1 AND action = 'added'`,
         [state.mergeId],
       );
@@ -543,9 +562,9 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
       const holds = (child: TableMeta, fk: Fk) =>
         fk.onDelete !== "c" ||
         child.fks.some((o) => o.refTable !== fk.refTable && o.refTable in COPIED && !COPIED[o.refTable].referencedOnly);
-      const mark = (table: string, cond: string, args: unknown[] = []) =>
+      const mark = (table: string, cond: string, args: unknown[] = [], flag = "kept") =>
         client.query(
-          `UPDATE merge_undo u SET kept = true FROM ${q(table)} x
+          `UPDATE merge_undo u SET ${flag} = true FROM ${q(table)} x
            WHERE u.t = ${lit(table)} AND NOT u.kept AND u.k = ${keyJson(keyCols(schema.get(table)!), "x")} AND (${cond})`,
           args,
         );
@@ -581,6 +600,22 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
           if (conds.length > 0 && ((await mark(table, conds.join(" OR "))).rowCount ?? 0) > 0) changed = true;
         }
       }
+      // Sent since the merge (it wrote pushed_at empty). A photo only when an upload of it made a
+      // new one there; any other row only when the source wasn't on this server, so its id is new there.
+      for (const table of tables) {
+        const meta = schema.get(table)!;
+        if (SHARED_KEY.has(table) || !meta.columns.some((c) => c.name === "pushed_at")) continue;
+        if (table === "captures_all")
+          await mark(
+            table,
+            `x.pushed_at IS NOT NULL AND x.remote_id IS DISTINCT FROM x.id AND x.remote_id IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM library_merge_log l WHERE l.table_name = 'captures_all' AND l.action = 'added'
+                             AND l.row_key = u.k AND l.detail ? 'onServer')`,
+            [],
+            "sent",
+          );
+        else if (!sameServer) await mark(table, `x.pushed_at IS NOT NULL`, [], "sent");
+      }
       // Children before parents, again until nothing more goes, so a row another going row still
       // points at (no cascade) goes on a later pass.
       let removed = 0;
@@ -602,14 +637,19 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
                   })`,
               ),
           );
-          const res = await client.query(
-            `DELETE FROM ${q(table)} t USING merge_undo u
-             WHERE u.t = ${lit(table)} AND NOT u.kept AND u.k = ${keyJson(keyCols(meta), "t")}${blocked.join("")}`,
-          );
-          pass += res.rowCount ?? 0;
+          for (const sent of [false, true]) {
+            // The delete triggers record a deletion to send unless lifer.sync_apply is on.
+            await client.query(`SELECT set_config('lifer.sync_apply', $1, true)`, [sent ? "off" : "on"]);
+            const res = await client.query(
+              `DELETE FROM ${q(table)} t USING merge_undo u
+               WHERE u.t = ${lit(table)} AND NOT u.kept AND u.sent = ${sent} AND u.k = ${keyJson(keyCols(meta), "t")}${blocked.join("")}`,
+            );
+            pass += res.rowCount ?? 0;
+          }
         }
         removed += pass;
       }
+      await asSyncApply(client);
       // A mode the merge added goes again unless the person chose modes since or has photos in it.
       if (state.modes?.added.length)
         await client.query(

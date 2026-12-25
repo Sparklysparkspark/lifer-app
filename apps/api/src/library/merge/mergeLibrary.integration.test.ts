@@ -9,6 +9,7 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SECRET_CONTEXT, SecretBox } from "../../lib/secretBox.js";
 import { copyOrder, readSchema } from "./copyTables.js";
+import { noteOnServer } from "./mergeCaptures.js";
 import { COPIED, SKIPPED, unplannedTables } from "./mergePlan.js";
 import { localDatabaseUrl, mergeSummary, runMerge, undoMerge, type MergeOptions } from "./mergeLibrary.js";
 
@@ -451,6 +452,41 @@ describe.skipIf(!url)("library merge", () => {
         .rows[0],
     ).toEqual(dupBefore);
     await expect(runMerge(options())).rejects.toThrow("undone");
+  });
+
+  it("undo on a library linked to a server sticks there, and never deletes what the server had before", async () => {
+    const run = async (sameServer: boolean) => {
+      await seedHere();
+      await seedThere();
+      await here.query(`INSERT INTO install_settings (key, value) VALUES ('sync_instance', '"nas"')`);
+      if (sameServer) await there.query(`INSERT INTO install_settings (key, value) VALUES ('sync_instance', '"nas"')`);
+      await runMerge(options());
+      // The next push: the photo in both with the merged version, then the photos and album it added:
+      // one uploaded as new, one the server already had (a duplicate), one it knew by id; one never sent.
+      const pushed = `UPDATE captures_all SET pushed_at = updated_at, remote_id = $2, remote_updated_at = '2026-07-01Z' WHERE id = $1`;
+      await here.query(pushed, [H.c1, null]);
+      await here.query(pushed, [T.plain, id(901)]);
+      await here.query(pushed, [T.onShared, id(902)]);
+      await noteOnServer(here, T.onShared);
+      await here.query(pushed, [T.onOnly, null]);
+      await here.query(`UPDATE albums SET pushed_at = updated_at WHERE id = $1`, [T.album]);
+      await undoMerge(here);
+      const c1 = (
+        await here.query(
+          `SELECT quality_rating, remote_updated_at, updated_at > pushed_at AS due FROM captures_all WHERE id = $1`,
+          [H.c1],
+        )
+      ).rows[0];
+      // Back as it was, due to push, and based on the server's merged version so the push isn't refused.
+      expect(c1).toEqual({ quality_rating: 2, remote_updated_at: new Date("2026-07-01Z"), due: true });
+      return (await here.query(`SELECT kind, ref FROM sync_tombstones ORDER BY kind, ref`)).rows;
+    };
+    expect(await run(false)).toEqual([
+      { kind: "album", ref: T.album },
+      { kind: "capture", ref: id(901) },
+    ]);
+    // The other library was on this server too: an album it added may have been there already.
+    expect(await run(true)).toEqual([{ kind: "capture", ref: id(901) }]);
   });
 
   it("a publish destination from the other library waits for its check before sending anything here", async () => {

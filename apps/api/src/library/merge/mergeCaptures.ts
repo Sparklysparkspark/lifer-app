@@ -197,3 +197,12 @@ async function keepOurs(
   if (restore) detail.speciesKept = s.scientificName;
   return true;
 }
+
+/** A photo a merge added turned out to be on the linked server already: Undo never deletes it there. */
+export async function noteOnServer(db: Db, captureId: string): Promise<void> {
+  await db.query(
+    `UPDATE library_merge_log SET detail = COALESCE(detail, '{}') || '{"onServer": true}'
+     WHERE table_name = 'captures_all' AND action = 'added' AND row_key = jsonb_build_object('id', $1::uuid)`,
+    [captureId],
+  );
+}
