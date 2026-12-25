@@ -57,7 +57,7 @@ export function useViewMode(): ViewMode {
       ? "wildlife"
       : ((modes[0] as Mode | undefined) ?? "wildlife");
   // Set while rendering, so the page's first requests already carry it.
-  setViewModeParam(switching && view !== "all" ? view : null);
+  setViewModeParam(switching && view !== "all" ? view : null, modes);
 
   const setView = useCallback(
     (next: View) => {

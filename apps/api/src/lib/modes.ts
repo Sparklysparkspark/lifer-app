@@ -1,7 +1,7 @@
 // Which modes (packages/shared/src/modes.ts) are on, per account and for the install. Cached for
 // the process; whatever changes users.modes calls forgetModes().
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { defaultModesFor, isViewModePath, MODES, type Mode } from "@lifer/shared";
+import { defaultModesFor, isViewModePath, MODES, type Mode, type VehicleKind } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
 import { appBuild } from "./appBuild.js";
 
@@ -79,14 +79,21 @@ export async function viewModes(request: FastifyRequest): Promise<Mode[]> {
 export type ImportOutcome = { status: "settled" } | { status: "unsure" } | { status: "not-wildlife"; sure: boolean };
 
 /** The one place an import decides a photo's mode, so every import path agrees. Null means
- * today's path: set aside, or ask in Review. */
-export async function importModeFor(userId: string, outcome: ImportOutcome): Promise<Mode | null> {
+ * today's path: set aside, or ask in Review. `vehicle` is what vehicleLook read, if anything. */
+export async function importModeFor(
+  userId: string,
+  outcome: ImportOutcome,
+  vehicle?: { named: boolean; kind: VehicleKind | null } | null,
+): Promise<Mode | null> {
   const modes = await userModes(userId);
   // Sports is chosen, never guessed: only an account with nothing else on files there by default.
   if (modes.length === 1 && modes[0] === "sports") return "sports";
   const wildlife = modes.includes("wildlife");
   if (wildlife && outcome.status === "settled") return "wildlife";
-  // MOD-6 adds the vehicle check here, before General.
+  if (modes.includes("vehicles")) {
+    if (vehicle && (vehicle.named || vehicle.kind)) return "vehicles";
+    if (!wildlife && !modes.includes("general")) return "vehicles";
+  }
   if (modes.includes("general") && (!wildlife || (outcome.status === "not-wildlife" && outcome.sure))) return "general";
   return null;
 }

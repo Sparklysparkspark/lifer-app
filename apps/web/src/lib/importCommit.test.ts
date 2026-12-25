@@ -8,6 +8,7 @@ import {
   type ImportTarget,
 } from "./importCommit";
 import type { StagedPlace } from "../components/importReview/importGroups";
+import { setViewModeParam } from "../api/viewMode";
 
 const photo: ImportTarget = {
   speciesId: "sp1",
@@ -25,6 +26,17 @@ describe("importFields", () => {
       ["cullMarks", "skip"],
       ["domain", "general"],
     ]);
+  });
+
+  it("sends the view's mode outside Wildlife, and none in All with Vehicles on", () => {
+    const general = { ...photo, speciesId: null, tripId: undefined, regionId: null, locationLabel: "" };
+    setViewModeParam("vehicles", ["wildlife", "vehicles"]);
+    expect(importFields({ ...general, isVideo: true })).toEqual([["domain", "vehicles"]]);
+    setViewModeParam(null, ["wildlife", "general", "vehicles"]);
+    expect(importFields({ ...general, isVideo: true })).toEqual([]);
+    setViewModeParam("wildlife", ["wildlife", "general"]);
+    expect(importFields({ ...general, isVideo: true })).toEqual([["domain", "general"]]);
+    setViewModeParam(null);
   });
 
   it("sends store mode and cull marks for photos only, and trims the place name", () => {

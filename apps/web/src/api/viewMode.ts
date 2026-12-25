@@ -2,8 +2,17 @@ import { isViewModePath } from "@lifer/shared";
 
 // The mode the view narrows to, set by useViewMode; null (All, Lifer, one mode on) sends none.
 let viewMode: string | null = null;
-export function setViewModeParam(mode: string | null): void {
+let modesOn: readonly string[] = [];
+export function setViewModeParam(mode: string | null, modes: readonly string[] = []): void {
   viewMode = mode;
+  modesOn = modes;
+}
+
+/** The mode an import asks for a photo with no species: the view's own outside Wildlife, else
+ *  General; none with Vehicles on, so the API reads the photo and picks Vehicles or General. */
+export function importDomain(): string | null {
+  if (viewMode && viewMode !== "wildlife") return viewMode;
+  return modesOn.includes("vehicles") ? null : "general";
 }
 
 /** A GET path as sent: on the view's paths it carries `mode=` unless the view is All. Also keys

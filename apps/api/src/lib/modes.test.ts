@@ -136,12 +136,12 @@ describe("importModeFor", () => {
     notWildlife: { status: "not-wildlife", sure: true },
     noAnimal: { status: "not-wildlife", sure: false },
   } as const;
-  const decide = async (modes: string[]) => {
+  const decide = async (modes: string[], vehicle?: { named: boolean; kind: "car" | null } | null) => {
     const answers: Record<string, string | null> = {};
     for (const [name, outcome] of Object.entries(outcomes)) {
       forgetModes();
       users = [modes];
-      answers[name] = await importModeFor("a", outcome);
+      answers[name] = await importModeFor("a", outcome, vehicle);
     }
     return answers;
   };
@@ -195,5 +195,47 @@ describe("importModeFor", () => {
       notWildlife: null,
       noAnimal: null,
     });
+  });
+
+  const sets = [["wildlife"], ["general"], ["wildlife", "general"], ["sports"], ["general", "sports"]];
+  const looks = [undefined, null, { named: true, kind: null }, { named: false, kind: "car" as const }];
+
+  it("answers as without a vehicle check for every set without Vehicles", async () => {
+    for (const modes of sets) {
+      const before = await decide(modes);
+      for (const look of looks) expect(await decide(modes, look)).toEqual(before);
+    }
+  });
+
+  it("files a named or seen vehicle as Vehicles, after a settled wildlife match", async () => {
+    for (const look of looks.slice(2))
+      expect(await decide(["wildlife", "general", "vehicles"], look)).toEqual({
+        settled: "wildlife",
+        unsure: "vehicles",
+        notWildlife: "vehicles",
+        noAnimal: "vehicles",
+      });
+    expect(await decide(["wildlife", "vehicles"], { named: false, kind: null })).toEqual({
+      settled: "wildlife",
+      unsure: null,
+      notWildlife: null,
+      noAnimal: null,
+    });
+    expect(await decide(["general", "vehicles"], { named: false, kind: null })).toEqual({
+      settled: "general",
+      unsure: "general",
+      notWildlife: "general",
+      noAnimal: "general",
+    });
+  });
+
+  it("makes every photo Vehicles with neither Wildlife nor General on", async () => {
+    for (const modes of [["vehicles"], ["vehicles", "sports"]])
+      expect(await decide(modes)).toEqual({
+        settled: "vehicles",
+        unsure: "vehicles",
+        notWildlife: "vehicles",
+        noAnimal: "vehicles",
+      });
   });
 });

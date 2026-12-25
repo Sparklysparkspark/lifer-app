@@ -17,8 +17,10 @@ import {
   captureTimeFromTags,
   extractExif,
   computeExifFingerprint,
+  extractKeywordsWithSidecar,
   readExifTags,
   type CaptureTime,
+  type ExifTags,
   type ExifFingerprint,
   type ExtractedExif,
 } from "./exif.js";
@@ -44,6 +46,7 @@ import type { ImageSource } from "@lifer/core/species/inference.js";
 import { handleRawPrimaryUpload } from "./raw.js";
 import { CULL_MARKS_OPTIONS, MODES, type CullMarks, type CullMarksOption, type Mode } from "@lifer/shared";
 import { importModeFor, userModes } from "../lib/modes.js";
+import { suggestForNewVehicle, vehicleLook, type VehicleLook } from "../vehicles/importing.js";
 import { cullDecision, readCullMarks, readPairCullMarks } from "./cullMarks.js";
 import { prepareWorkingImage, type WorkingImage } from "./workingImage.js";
 import {
@@ -288,24 +291,37 @@ async function undoPreparedFiles(files: Pick<PreparedFiles, "written" | "moved">
 export async function uploadSubject(
   request: FastifyRequest,
   fields: Record<string, string>,
-): Promise<{ domain: Mode; speciesId: string | null } | { error: string }> {
+  /** What the file shows as a vehicle (vehicleLook); asked only when it can matter. */
+  lookAt: () => Promise<VehicleLook | null> = async () => null,
+): Promise<{ domain: Mode; speciesId: string | null; look: VehicleLook | null } | { error: string }> {
   const userId = request.user!.id;
   const sent = fields.domain || null;
   if (sent && !MODES.includes(sent as Mode)) return { error: `domain must be one of ${MODES.join(", ")}` };
+  const sync = !!request.apiKeyScopes?.includes("sync");
+  let look: VehicleLook | null = null;
   const domain =
-    (sent as Mode | null) ?? (fields.speciesId ? "wildlife" : await importModeFor(userId, { status: "unsure" }));
+    (sent as Mode | null) ??
+    (fields.speciesId
+      ? "wildlife"
+      : ((await importModeFor(userId, { status: "unsure" }, (look = await lookAt()))) ??
+        // With Vehicles on the app sends no mode, so the file decides: not a vehicle, it's General if that's on.
+        (look ? await importModeFor(userId, { status: "not-wildlife", sure: true }) : null)));
   if (!domain) return { error: "speciesId field is required" };
-  if (!(await userModes(userId)).includes(domain) && !request.apiKeyScopes?.includes("sync"))
-    return { error: "That mode is off for this account" };
+  if (!(await userModes(userId)).includes(domain) && !sync) return { error: "That mode is off for this account" };
   if (domain !== "wildlife")
-    return fields.speciesId ? { error: "speciesId is only for Wildlife photos" } : { domain, speciesId: null };
+    return fields.speciesId
+      ? { error: "speciesId is only for Wildlife photos" }
+      : { domain, speciesId: null, look: domain === "vehicles" && !sync ? (look ?? (await lookAt())) : null };
   if (!fields.speciesId) return { error: "speciesId field is required" };
-  return { domain, speciesId: fields.speciesId };
+  return { domain, speciesId: fields.speciesId, look: null };
 }
 
-/** How a capture is filed: by its species in Wildlife, by its mode's own rules elsewhere. */
-export const filingSubjectOf = (domain: Mode, speciesId: string | null): FilingSubject =>
-  domain === "wildlife" && speciesId ? { mode: "wildlife", speciesId } : { mode: domain as Exclude<Mode, "wildlife"> };
+/** How a capture is filed: by its species in Wildlife, by its mode's own rules elsewhere (a
+ *  Vehicles capture's own make and model once it exists). */
+export const filingSubjectOf = (domain: Mode, speciesId: string | null, captureId?: string): FilingSubject =>
+  domain === "wildlife" && speciesId
+    ? { mode: "wildlife", speciesId }
+    : { mode: domain as Exclude<Mode, "wildlife">, captureId };
 
 // Returns the response instead of sending it, so the route can release the upload's sources
 // (removing a used resumable upload) before the client hears back.
@@ -322,12 +338,8 @@ export async function importPhoto(
     return result(400, { error: "mode must be store or link" });
   }
   const mode: UploadMode = fields.mode === "link" ? "link" : "store";
-  const subject = await uploadSubject(request, fields);
-  if ("error" in subject) return result(400, { error: subject.error });
-  const { domain, speciesId } = subject;
   const regionId = fields.regionId || null;
   if (regionId !== null && !isUuid(regionId)) return result(400, { error: "regionId must be a region id" });
-  if (speciesId !== null && !isUuid(speciesId)) return result(400, { error: "Unknown species" });
   if (fields.tripId && !isUuid(fields.tripId)) return result(400, { error: "Unknown trip" });
   if (fields.albumId && !isUuid(fields.albumId)) return result(400, { error: "Unknown album" });
   // What to do with a photo a culling app rejected. "ignore" when not sent, so a script keeps
@@ -377,6 +389,33 @@ export async function importPhoto(
   // A resumable upload's own name and type, unless the request names them.
   const fileName = photo ? fields.fileName || photo.filename : null;
   const fileMimetype = photo ? fields.fileType || photo.mimetype : null;
+
+  // After the file is claimed, so a vehicle check can read it; a failed import hands it back.
+  let fileTags: object = {};
+  let keywords: string[] = [];
+  const subject = await uploadSubject(request, fields, () =>
+    (async () => {
+      // A linked path is only read once it's checked against the allowlist: its name alone here.
+      if (photo) {
+        fileTags = await readExifTags(photo.path);
+        keywords = await extractKeywordsWithSidecar(photo.path, fileTags as ExifTags);
+      }
+      return vehicleLook(
+        userId,
+        fields.moveSourcePath || fileName || (mode === "link" ? fields.path : null) || "",
+        keywords,
+        photo ? { image: { path: photo.path }, key: photo.sha256 } : {},
+      );
+    })().catch(() => null),
+  );
+  if ("error" in subject) return result(400, { error: subject.error });
+  const { domain, speciesId, look } = subject;
+  if (speciesId !== null && !isUuid(speciesId)) return result(400, { error: "Unknown species" });
+  const suggestVehicle = (captureId: string) =>
+    look &&
+    suggestForNewVehicle(captureId, look, { tags: fileTags, keywords }).catch((err: unknown) =>
+      request.log.warn({ err, captureId }, "Couldn't suggest what a vehicle photo shows"),
+    );
 
   // Store mode can write onto a registered external drive instead of ORIGINALS_DIR. Resolved
   // first so a disconnected drive fails before any file work.
@@ -453,6 +492,7 @@ export async function importPhoto(
       { regionId, locationLabel: target.locationLabel },
       { marks: rawMarks, hidden: rawDecision === "hide" },
     );
+    if (!rawResult.linkedExisting) await suggestVehicle(rawResult.captureId);
     return result(201, { ...rawResult, hidden: rawDecision === "hide", sha256: photo.sha256 });
   }
 
@@ -528,6 +568,7 @@ export async function importPhoto(
     versionOf,
   });
   await afterCommit(request.log, target, meta, files, captureId, claimedRaw, source.fingerprint);
+  if (!versionOf) await suggestVehicle(captureId);
   return result(201, {
     captureId,
     photoId: files.photoId,

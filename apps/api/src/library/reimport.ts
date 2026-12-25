@@ -55,7 +55,7 @@ import {
   type VolumeTag,
 } from "../storageVolumes/resolve.js";
 import { markCollected } from "../lib/userSpecies.js";
-import type { CullMarksOption, Mode } from "@lifer/shared";
+import type { CullMarksOption, Mode, VehicleKind } from "@lifer/shared";
 import { importModeFor } from "../lib/modes.js";
 import { cullDecision, readPairCullMarks } from "../uploads/cullMarks.js";
 import { matchingSourceRaw } from "../trips/import.js";
@@ -66,6 +66,8 @@ import { moveToFolder } from "@lifer/core/lib/safeFs.js";
 import { computeEmbedding } from "@lifer/core/species/embeddings.js";
 import { isTextModelDownloaded } from "@lifer/core/species/textEmbedding.js";
 import { checkSubject } from "../species/wildlifeCheck.js";
+import { suggestForNewVehicle, vehicleLook, type VehicleLook } from "../vehicles/importing.js";
+import { readVehicleKind } from "../vehicles/picture.js";
 import { prepareWorkingImage } from "../uploads/workingImage.js";
 
 const PHOTO_EXTENSIONS = new Set(ACCEPTED_PHOTO_EXTENSIONS);
@@ -255,15 +257,16 @@ async function moveInIfLeftInPlace(
     managed: boolean;
     domain: Mode;
     species_id: string | null;
+    capture_id: string | null;
     taken_at: Date | null;
   }>(
     `SELECT o.ref, o.managed, COALESCE(c.domain, 'wildlife') AS domain, COALESCE(c.species_id, o.species_id) AS species_id,
-            c.taken_at
+            o.capture_id, c.taken_at
        FROM originals o LEFT JOIN captures_all c ON c.id = o.capture_id WHERE o.id = $1`,
     [originalId],
   );
   const row = res.rows[0];
-  const subject = row && subjectOf(row.domain, row.species_id);
+  const subject = row && subjectOf(row.domain, row.species_id, row.capture_id);
   if (!subject) return false;
   if (!anyCopy && (row.managed || path.resolve(row.ref) !== path.resolve(absolutePath))) return false;
   const { ref: dest, transfers } = await fileIntoMainLibrary(absolutePath, true, userId, subject, kind, row.taken_at);
@@ -375,7 +378,11 @@ export async function lookAtUnnamedPhoto(
   check: boolean,
   /** A RAW's embedded preview, looked at in its place; null when the RAW has none. */
   preview?: Buffer | null,
+  /** Vehicles on: what the text read. A photo the check leaves out, or one whose text names a make,
+   *  is tried as one of its kinds from the same vector. */
+  vehicles: VehicleLook | null = null,
 ): Promise<{
+  vehicle?: { kind: VehicleKind; embedding: number[] };
   leftOut?: { status: "not-wildlife"; sure: boolean; looksLike: string | null };
   checked: boolean;
   filing: Awaited<ReturnType<typeof proposeIdentificationForFile>>;
@@ -403,6 +410,10 @@ export async function lookAtUnnamedPhoto(
     const bytes = preview ?? (await readFile(working?.inferencePath ?? absolutePath));
     const embedding = await computeEmbedding(bytes).catch(() => null);
     const subject = embedding ? await checkSubject(bytes, embedding) : null;
+    if (embedding && vehicles && (subject?.notWildlife || subject?.maybeNotWildlife || vehicles.matches.length > 0)) {
+      const read = await readVehicleKind(embedding, vehicles.kinds);
+      if (read) return { vehicle: { kind: read.kind, embedding }, checked: true, filing: null };
+    }
     if (subject?.notWildlife)
       return {
         leftOut: { status: "not-wildlife", sure: true, looksLike: subject.notWildlife.looksLike },
@@ -527,11 +538,20 @@ async function importJpeg(
   const preview = kind === "raw" ? await extractEmbeddedPreview(absolutePath) : undefined;
 
   const tags: ExifTags = read?.tags ?? (await readExifTagsWithSidecarGps(absolutePath));
-  // Unsure answering General means Wildlife is off: nothing a match could find would change it.
-  let mode: Mode | null = forcedMode ?? (forcedSpeciesId ? null : await importModeFor(userId, { status: "unsure" }));
-  const matching = !mode;
   // Embedded tags, unioned with an XMP sidecar's tags when one exists.
   const candidates = await extractKeywordsWithSidecar(absolutePath, tags);
+  // Vehicles on: the folders and keywords, and the picture too when Wildlife is off.
+  const look =
+    forcedSpeciesId || (forcedMode && forcedMode !== "vehicles")
+      ? null
+      : await vehicleLook(userId, absolutePath, candidates, {
+          image: preview === undefined ? { path: absolutePath } : (preview ?? undefined),
+          key: contentHash,
+        });
+  // Unsure answering General means Wildlife is off: nothing a match could find would change it.
+  let mode: Mode | null =
+    forcedMode ?? (forcedSpeciesId ? null : await importModeFor(userId, { status: "unsure" }, look));
+  const matching = !mode;
   const keywordMatches = forcedSpeciesId
     ? await forcedSpecies(forcedSpeciesId)
     : matching && candidates.length > 0
@@ -561,15 +581,19 @@ async function importJpeg(
         candidates,
         contentHash,
       };
-    const looked = await lookAtUnnamedPhoto(userId, absolutePath, tags, !known, preview);
-    // Sure there's no wildlife, with General on: a General photo (one click from Wildlife).
-    if (looked.leftOut) {
-      mode = await importModeFor(userId, looked.leftOut);
-      if (!mode) return { ...looked.leftOut, candidates, contentHash };
+    const looked = await lookAtUnnamedPhoto(userId, absolutePath, tags, !known, preview, look);
+    if (look && looked.vehicle) Object.assign(look, looked.vehicle);
+    // Sure there's no wildlife, with General on: a General photo (one click from Wildlife). A
+    // vehicle, with Vehicles on: a Vehicles photo.
+    if (looked.leftOut || looked.vehicle) {
+      mode = await importModeFor(userId, looked.leftOut ?? { status: "unsure" }, look);
+      if (!mode && looked.leftOut) return { ...looked.leftOut, candidates, contentHash };
     }
-    wildlifeChecked = !!known || looked.checked;
-    filing = looked.filing;
-    if (filing) matchedRows = await forcedSpecies(filing.speciesId);
+    if (!mode) {
+      wildlifeChecked = !!known || looked.checked;
+      filing = looked.filing;
+      if (filing) matchedRows = await forcedSpecies(filing.speciesId);
+    }
   }
   let species: SpeciesRow | null = null;
   if (!mode) {
@@ -705,6 +729,10 @@ async function importJpeg(
 
   // This photo may just have become the species' cover: frame the card on the animal.
   if (!hidden && species) ensureDefaultCardCropLater(userId, species.id);
+  if (mode === "vehicles" && look)
+    await suggestForNewVehicle(captureId, look, { tags, keywords: candidates }).catch((err: unknown) =>
+      log.warn({ err, captureId }, "Couldn't suggest what a vehicle photo shows"),
+    );
   // Best-effort: a missing or unreadable manifest never fails the recovery.
   await recoverAlbumMembership(userId, finalPath, captureId).catch((err: unknown) =>
     log.warn(
@@ -804,7 +832,7 @@ async function importRaw(
   );
   const fits = candidates.rows.filter(sameTime);
   const match = beside.length === 1 ? beside[0] : fits.length === 1 ? fits[0] : null;
-  const subject = match && subjectOf(match.domain, match.species_id);
+  const subject = match && subjectOf(match.domain, match.species_id, match.id);
   if (!match || !subject) return unmatched;
 
   // The RAW's folder names another species than the photo was filed under from its edited copy's

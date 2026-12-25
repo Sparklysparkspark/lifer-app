@@ -24,6 +24,7 @@ import { MATCHER_VERSION, groupByScientificName, matchSpeciesByKeywords } from "
 import { matchSpeciesFromFilename } from "../../species/matchByFilename.js";
 import { insertCapture } from "../../uploads/captureRows.js";
 import { importModeFor, userModes } from "../../lib/modes.js";
+import { suggestForNewVehicle, vehicleLook } from "../../vehicles/importing.js";
 import { lookAtUnnamedPhoto } from "../../library/reimport.js";
 import type { Mode } from "@lifer/shared";
 import { derivativeFiles, removeFiles, uploadTempPath } from "../../uploads/common.js";
@@ -353,8 +354,15 @@ async function fileAsCapture(
 ): Promise<string | null> {
   const tags = await readExifTags(file);
   const exif = await extractExif(file, tags);
+  const keywords = forcedSpeciesId ? [] : await extractKeywordsWithSidecar(file, tags);
+  // Vehicles on: the name and keywords, and the picture too when Wildlife is off.
+  const look =
+    forcedSpeciesId || (forcedMode && forcedMode !== "vehicles")
+      ? null
+      : await vehicleLook(userId, fileName, keywords, { image: { path: file }, key: contentHash });
   // Unsure answering General means Wildlife is off: no match could change it.
-  let mode: Mode | null = forcedMode ?? (forcedSpeciesId ? null : await importModeFor(userId, { status: "unsure" }));
+  let mode: Mode | null =
+    forcedMode ?? (forcedSpeciesId ? null : await importModeFor(userId, { status: "unsure" }, look));
   let species: { id: string } | null = null;
   let filing: Awaited<ReturnType<typeof proposeIdentificationForFile>> = null;
   if (!mode) {
@@ -365,16 +373,18 @@ async function fileAsCapture(
           ])
         ).rows
       : [
-          ...(await matchSpeciesByKeywords(pool, await extractKeywordsWithSidecar(file, tags))),
+          ...(await matchSpeciesByKeywords(pool, keywords)),
           ...(await matchSpeciesFromFilename(pool, path.basename(fileName, path.extname(fileName)))),
         ];
     if (matches.length === 0 && !forcedSpeciesId) {
-      // The no-wildlife check only with General on, so a Wildlife-only sync is as it was.
-      if ((await userModes(userId)).includes("general")) {
-        const looked = await lookAtUnnamedPhoto(userId, file, tags, true);
-        if (looked.leftOut) mode = await importModeFor(userId, looked.leftOut);
+      // The no-wildlife check only with General or Vehicles on, so a Wildlife-only sync is as it was.
+      if (look || (await userModes(userId)).includes("general")) {
+        const looked = await lookAtUnnamedPhoto(userId, file, tags, true, undefined, look);
+        if (look && looked.vehicle) Object.assign(look, looked.vehicle);
+        if (looked.leftOut || looked.vehicle)
+          mode = await importModeFor(userId, looked.leftOut ?? { status: "unsure" }, look);
         if (looked.leftOut && !mode) return null;
-        filing = looked.filing;
+        if (!mode) filing = looked.filing;
       } else filing = await proposeIdentificationForFile(userId, file, exif.lat, exif.lon, exif.takenAt);
       if (filing) {
         const res = await pool.query(
@@ -426,6 +436,10 @@ async function fileAsCapture(
     if (species) await markCollected(client, userId, species.id, photoId, exif.localTakenAt ?? exif.takenAt);
     await client.query("COMMIT");
     if (species) ensureDefaultCardCropLater(userId, species.id);
+    if (mode === "vehicles" && look)
+      await suggestForNewVehicle(captureId, look, { tags, keywords }).catch((err: unknown) =>
+        log.warn({ err, captureId }, "Couldn't suggest what a vehicle photo shows"),
+      );
     return captureId;
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

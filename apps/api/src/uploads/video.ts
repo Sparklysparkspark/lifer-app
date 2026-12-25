@@ -12,7 +12,16 @@ import { pool } from "@lifer/core/db.js";
 import { requireAuth } from "../auth/session.js";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { generateAudioDerivatives, generateVideoDerivatives } from "@lifer/core/uploads/image.js";
-import { captureTimeFromTags, extractExif, readExifTags, type CaptureTime, type ExtractedExif } from "./exif.js";
+import {
+  captureTimeFromTags,
+  extractExif,
+  extractKeywords,
+  readExifTags,
+  type CaptureTime,
+  type ExifTags,
+  type ExtractedExif,
+} from "./exif.js";
+import { suggestForNewVehicle, vehicleLook } from "../vehicles/importing.js";
 import { filingFolder, filingTarget, tripFolderSql } from "./managedFolders.js";
 import { filingSubjectOf, uploadSubject } from "./photo.js";
 import { insertCapture, insertOriginal } from "./captureRows.js";
@@ -191,9 +200,20 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
           }
         }
 
-        const subject = await uploadSubject(request, fields);
+        // No picture to read before the poster frame: the vehicle check reads the name and keywords.
+        let fileTags: object = {};
+        let keywords: string[] = [];
+        const subject = await uploadSubject(request, fields, () =>
+          (async () => {
+            if (tmpPath) {
+              fileTags = await readExifTags(tmpPath);
+              keywords = await extractKeywords(tmpPath, fileTags as ExifTags);
+            }
+            return vehicleLook(request.user!.id, fields.moveSourcePath || fileName || tmpPath || "", keywords);
+          })().catch(() => null),
+        );
         if ("error" in subject) return reply.code(400).send({ error: subject.error });
-        const { domain, speciesId } = subject;
+        const { domain, speciesId, look } = subject;
         const regionId = fields.regionId || null;
         if (regionId !== null && !isUuid(regionId))
           return reply.code(400).send({ error: "regionId must be a region id" });
@@ -398,6 +418,10 @@ function registerMediaUpload(app: ReturnType<typeof withSchemas>, spec: MediaSpe
         }
         // This photo may just have become the species' cover: frame the card on the animal.
         if (speciesId && spec.kind === "video") ensureDefaultCardCropLater(userId, speciesId);
+        if (look)
+          await suggestForNewVehicle(captureId, look, { tags: fileTags, keywords }).catch((err: unknown) =>
+            request.log.warn({ err, captureId }, "Couldn't suggest what a vehicle video shows"),
+          );
         ok = true;
         return reply.code(201).send({ captureId, photoId });
       } finally {

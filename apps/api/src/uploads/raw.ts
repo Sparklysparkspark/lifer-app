@@ -93,7 +93,7 @@ async function fileRawWithCapture(
     { tripBaseDir: match.trip_folder, chosenVolume, bytes: file.size },
     settings,
   );
-  const subject = filingSubjectOf(match.domain, match.species_id);
+  const subject = filingSubjectOf(match.domain, match.species_id, match.id);
   const folder = await filingFolder(
     userId,
     subject,

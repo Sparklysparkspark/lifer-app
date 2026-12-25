@@ -1,4 +1,5 @@
 import type { CullMarksOption } from "@lifer/shared";
+import { importDomain } from "../api/viewMode";
 import { mapWithConcurrency } from "./concurrency";
 import type { StagedPlace } from "../components/importReview/importGroups";
 
@@ -35,8 +36,9 @@ export function importFields(t: ImportTarget): Array<[string, string]> {
     fields.push(["mode", "store"]);
     fields.push(["cullMarks", t.cullOption]);
   }
+  const domain = t.speciesId ? null : importDomain();
   if (t.speciesId) fields.push(["speciesId", t.speciesId]);
-  else fields.push(["domain", "general"]);
+  else if (domain) fields.push(["domain", domain]);
   if (t.tripId) fields.push(["tripId", t.tripId]);
   if (t.albumId) fields.push(["albumId", t.albumId]);
   if (t.volumeId) fields.push(["volumeId", t.volumeId]);
