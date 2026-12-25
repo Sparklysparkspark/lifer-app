@@ -7956,7 +7956,15 @@
                 "schema": {
                   "type": "object",
                   "required": ["ok"],
-                  "properties": { "ok": { "type": "boolean" }, "updated": { "type": "integer" } }
+                  "properties": {
+                    "ok": { "type": "boolean" },
+                    "updated": { "type": "integer" },
+                    "added": {
+                      "type": "array",
+                      "items": { "type": "string", "format": "uuid" },
+                      "description": "Photos that lacked a tag"
+                    }
+                  }
                 }
               }
             }
@@ -7986,7 +7994,15 @@
               "schema": {
                 "type": "object",
                 "required": ["tag"],
-                "properties": { "tag": { "type": "string" } },
+                "properties": {
+                  "tag": { "type": "string" },
+                  "captureIds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 10000
+                  }
+                },
                 "additionalProperties": false
               }
             }
@@ -45416,7 +45432,7 @@
                 "properties": {
                   "modes": {
                     "type": "array",
-                    "items": { "enum": ["wildlife", "general"] },
+                    "items": { "enum": ["wildlife", "vehicles", "general"] },
                     "minItems": 1,
                     "uniqueItems": true
                   }
@@ -45434,7 +45450,9 @@
                 "schema": {
                   "type": "object",
                   "required": ["modes"],
-                  "properties": { "modes": { "type": "array", "items": { "enum": ["wildlife", "general"] } } }
+                  "properties": {
+                    "modes": { "type": "array", "items": { "enum": ["wildlife", "vehicles", "general"] } }
+                  }
                 }
               }
             }
@@ -51832,6 +51850,76 @@
       }
     },
     "/sports/players/{id}": {
+      "get": {
+        "summary": "GET /sports/players/{id}",
+        "tags": ["sports"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["player", "photoCount", "places", "events"],
+                  "properties": {
+                    "player": {
+                      "type": "object",
+                      "required": ["id", "name"],
+                      "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }
+                    },
+                    "photoCount": {
+                      "type": "integer",
+                      "description": "Photos with the player's tag, in an event or not"
+                    },
+                    "places": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["teamId", "team", "seasonId", "season", "number", "position"],
+                        "properties": {
+                          "teamId": { "type": "string", "format": "uuid" },
+                          "team": { "type": "string" },
+                          "seasonId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                          "season": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "number": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "position": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                        }
+                      }
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["tripId", "seasonId", "photoCount"],
+                        "properties": {
+                          "tripId": { "type": "string", "format": "uuid" },
+                          "seasonId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+                          "photoCount": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
       "patch": {
         "summary": "Rename a player",
         "description": "Renames the Player tag on every photo with it. 409 with `name_taken` and a `suggestion` when another player has the name.",
@@ -68152,6 +68240,13 @@
         "parameters": [
           { "name": "q", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 200 } },
           {
+            "name": "captureId",
+            "in": "query",
+            "required": false,
+            "description": "Just this photo, for the viewer's chips",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
             "name": "by",
             "in": "query",
             "required": false,
@@ -68198,7 +68293,8 @@
                           "qualityRating",
                           "takenAt",
                           "tags",
-                          "subjects"
+                          "subjects",
+                          "event"
                         ],
                         "properties": {
                           "captureId": { "type": "string", "format": "uuid" },
@@ -68232,6 +68328,19 @@
                               }
                             }
                           },
+                          "event": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": ["id", "name"],
+                                "properties": {
+                                  "id": { "type": "string", "format": "uuid" },
+                                  "name": { "type": "string" }
+                                }
+                              },
+                              { "type": "null" }
+                            ]
+                          },
                           "groupValue": { "type": "string", "description": "Its value on the `then` axis" },
                           "groupLabel": { "type": "string" }
                         }
@@ -68260,7 +68369,7 @@
     "/vehicles/photos/subject": {
       "post": {
         "summary": "Confirm, reject or undo a vehicle on photos",
-        "description": "Confirming writes its make and model as keywords; `reset` takes it back to a suggestion, or removes one the user added. 404 for an unknown vehicle.",
+        "description": "Confirming writes its make and model as keywords and takes back any other vehicle confirmed on those photos (listed in `replaced`); `reset` takes it back to a suggestion, or removes one the user added; `restore` confirms without taking others back, to undo. 404 for an unknown vehicle.",
         "tags": ["photos"],
         "security": [{ "apiKey": [] }],
         "x-required-scope": "photos.write",
@@ -68281,8 +68390,8 @@
                   },
                   "subjectId": { "type": "string", "format": "uuid" },
                   "action": {
-                    "enum": ["confirm", "reject", "reset"],
-                    "description": "reset is Undo: a suggestion again, or gone if the user added it"
+                    "enum": ["confirm", "reject", "reset", "restore"],
+                    "description": "reset is Undo: a suggestion again, or gone if the user added it. restore is Undo of a take-back: confirm, keeping the others"
                   }
                 },
                 "additionalProperties": false
@@ -68298,7 +68407,26 @@
                 "schema": {
                   "type": "object",
                   "required": ["updated"],
-                  "properties": { "updated": { "type": "integer" } },
+                  "properties": {
+                    "updated": { "type": "integer" },
+                    "confirmed": {
+                      "type": "array",
+                      "items": { "type": "string", "format": "uuid" },
+                      "description": "Photos it wasn't confirmed on before: reset these to undo"
+                    },
+                    "replaced": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["subjectId", "captureIds"],
+                        "properties": {
+                          "subjectId": { "type": "string", "format": "uuid" },
+                          "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                        }
+                      },
+                      "description": "Vehicles a confirm took back: restore these to undo"
+                    }
+                  },
                   "additionalProperties": true
                 }
               }

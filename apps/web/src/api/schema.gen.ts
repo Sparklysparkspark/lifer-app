@@ -8163,6 +8163,7 @@ export interface paths {
         content: {
           "application/json": {
             tag: string;
+            captureIds?: string[];
           };
         };
       };
@@ -8236,6 +8237,8 @@ export interface paths {
             "application/json": {
               ok: boolean;
               updated?: number;
+              /** @description Photos that lacked a tag */
+              added?: string[];
             };
           };
         };
@@ -44196,7 +44199,7 @@ export interface paths {
       requestBody: {
         content: {
           "application/json": {
-            modes: ("wildlife" | "general")[];
+            modes: ("wildlife" | "vehicles" | "general")[];
           };
         };
       };
@@ -44208,7 +44211,7 @@ export interface paths {
           };
           content: {
             "application/json": {
-              modes: ("wildlife" | "general")[];
+              modes: ("wildlife" | "vehicles" | "general")[];
             };
           };
         };
@@ -52199,7 +52202,79 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** GET /sports/players/{id} */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              player: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+              };
+              /** @description Photos with the player's tag, in an event or not */
+              photoCount: number;
+              places: {
+                /** Format: uuid */
+                teamId: string;
+                team: string;
+                seasonId: string | null;
+                season: string | null;
+                number: string | null;
+                position: string | null;
+              }[];
+              events: {
+                /** Format: uuid */
+                tripId: string;
+                seasonId: string | null;
+                photoCount: number;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
     put?: never;
     post?: never;
     /**
@@ -66995,6 +67070,8 @@ export interface paths {
       parameters: {
         query?: {
           q?: string;
+          /** @description Just this photo, for the viewer's chips */
+          captureId?: string;
           /** @description kind, make, model, variant, year, trip or facet:<name> */
           by?: string;
           value?: string;
@@ -67042,6 +67119,11 @@ export interface paths {
                   source: "folder" | "keyword" | "picture" | "user" | "app";
                   confidence: number | null;
                 }[];
+                event: {
+                  /** Format: uuid */
+                  id: string;
+                  name: string;
+                } | null;
                 /** @description Its value on the `then` axis */
                 groupValue?: string;
                 groupLabel?: string;
@@ -67097,7 +67179,7 @@ export interface paths {
     put?: never;
     /**
      * Confirm, reject or undo a vehicle on photos
-     * @description Confirming writes its make and model as keywords; `reset` takes it back to a suggestion, or removes one the user added. 404 for an unknown vehicle.
+     * @description Confirming writes its make and model as keywords and takes back any other vehicle confirmed on those photos (listed in `replaced`); `reset` takes it back to a suggestion, or removes one the user added; `restore` confirms without taking others back, to undo. 404 for an unknown vehicle.
      */
     post: {
       parameters: {
@@ -67113,10 +67195,10 @@ export interface paths {
             /** Format: uuid */
             subjectId: string;
             /**
-             * @description reset is Undo: a suggestion again, or gone if the user added it
+             * @description reset is Undo: a suggestion again, or gone if the user added it. restore is Undo of a take-back: confirm, keeping the others
              * @enum {unknown}
              */
-            action: "confirm" | "reject" | "reset";
+            action: "confirm" | "reject" | "reset" | "restore";
           };
         };
       };
@@ -67129,6 +67211,14 @@ export interface paths {
           content: {
             "application/json": {
               updated: number;
+              /** @description Photos it wasn't confirmed on before: reset these to undo */
+              confirmed?: string[];
+              /** @description Vehicles a confirm took back: restore these to undo */
+              replaced?: {
+                /** Format: uuid */
+                subjectId: string;
+                captureIds: string[];
+              }[];
             } & {
               [key: string]: unknown;
             };
