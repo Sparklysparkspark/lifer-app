@@ -17362,6 +17362,10 @@ export interface paths {
             mode: "in-place" | "copy";
             /** @description File every photo in this mode (one that's on, not wildlife); left out, as Lifer decides */
             domain?: "vehicles" | "general" | "sports";
+            /** @description The mode per file, by its path relative to the folder, over `domain`. A mode that's off files it as if left out, noted as `domainSkipped` in the job's `files` */
+            domains?: {
+              [key: string]: "wildlife" | "vehicles" | "general" | "sports";
+            };
             /** @description Facet tags per file, by its path relative to the folder, applied as each file is filed */
             tags?: {
               [key: string]: {
@@ -17917,6 +17921,11 @@ export interface paths {
                 path: string;
                 /** Format: uuid */
                 captureId: string;
+                /**
+                 * @description Its mode in `domains` is off for this account, so it was filed as if left out of `domains`
+                 * @constant
+                 */
+                domainSkipped?: "mode_off";
               }[];
             };
           };

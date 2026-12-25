@@ -18265,6 +18265,21 @@
                     ],
                     "description": "File every photo in this mode (one that's on, not wildlife); left out, as Lifer decides"
                   },
+                  "domains": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "anyOf": [
+                          { "type": "string", "const": "wildlife" },
+                          { "type": "string", "const": "vehicles" },
+                          { "type": "string", "const": "general" },
+                          { "type": "string", "const": "sports" }
+                        ]
+                      }
+                    },
+                    "maxProperties": 5000,
+                    "description": "The mode per file, by its path relative to the folder, over `domain`. A mode that's off files it as if left out, noted as `domainSkipped` in the job's `files`"
+                  },
                   "tags": {
                     "type": "object",
                     "patternProperties": {
@@ -18886,7 +18901,12 @@
                             "type": "string",
                             "description": "The file's path: the folder as sent, joined with its place inside it"
                           },
-                          "captureId": { "type": "string", "format": "uuid" }
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "domainSkipped": {
+                            "type": "string",
+                            "const": "mode_off",
+                            "description": "Its mode in `domains` is off for this account, so it was filed as if left out of `domains`"
+                          }
                         }
                       },
                       "description": "Once the import has ended: each file Lifer filed or already had, with its photo. Skipped and failed files are left out."

@@ -197,11 +197,14 @@ async function setPaused(paused: boolean): Promise<void> {
  *  with its capture, relative to the folder. */
 export interface AppImport {
   keyId: string | null;
-  filed: { relativePath: string; captureId: string }[];
+  filed: { relativePath: string; captureId: string; domainSkipped?: "mode_off" }[];
   /** Files it left out on purpose (culling rejects, ignored photos): their staged copies can go. */
   skipped: string[];
   /** The mode every photo is filed in, when the app chose one. */
   domain: Exclude<Mode, "wildlife"> | null;
+  /** Per-file modes by relativeKey, over `domain` (null: as Lifer decides); `off` were asked for a
+   *  mode that's off, so they fell back to `domain`. */
+  domains?: { byPath: Map<string, Exclude<Mode, "wildlife"> | null>; off: Set<string> };
   /** The app's facet tags by file (relativeKey), applied as each file is filed. */
   tagging: { source: string; byPath: Map<string, SourceTagInput[]> } | null;
   /** Run in the job before listing an app's files: those to import, and those left out as copies
@@ -284,8 +287,13 @@ async function runReimportJob(
   const job = reimportJob.status;
   const filed = async (relativePath: string, captureId: string | null | undefined) => {
     if (!app || !captureId) return;
-    app.filed.push({ relativePath, captureId });
-    const tags = app.tagging?.byPath.get(relativeKey(relativePath));
+    const key = relativeKey(relativePath);
+    app.filed.push({
+      relativePath,
+      captureId,
+      ...(app.domains?.off.has(key) && { domainSkipped: "mode_off" as const }),
+    });
+    const tags = app.tagging?.byPath.get(key);
     // A failure here only leaves the photo untagged, never fails its import.
     if (tags)
       await applySourceTags(userId, captureId, app.tagging!.source, tags).catch((err: unknown) =>
@@ -408,7 +416,9 @@ async function runReimportJob(
           { option: cullOption, raws },
           null,
           read,
-          app?.domain ?? null,
+          app?.domains?.byPath.has(relativeKey(relativePath))
+            ? app.domains.byPath.get(relativeKey(relativePath))!
+            : (app?.domain ?? null),
         );
         await noteOutcome(userId, absolutePath, outcome, importCtx(root), versions).catch((err: unknown) =>
           log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
@@ -944,7 +954,7 @@ export function startFolderImport(
   folder: string,
   copy: boolean,
   keyId: string | null,
-  options: Pick<AppImport, "domain" | "tagging" | "narrow"> = { domain: null, tagging: null },
+  options: Pick<AppImport, "domain" | "domains" | "tagging" | "narrow"> = { domain: null, tagging: null },
   /** In place only: just these files (and their same-stem pairs) under `folder`, not the whole folder. */
   only: string[] | null = null,
 ): AppImport | null {

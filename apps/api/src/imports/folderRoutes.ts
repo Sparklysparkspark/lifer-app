@@ -62,6 +62,11 @@ const Progress = Type.Object({
       Type.Object({
         path: Type.String({ description: "The file's path: the folder as sent, joined with its place inside it" }),
         captureId: Type.String({ format: "uuid" }),
+        domainSkipped: Type.Optional(
+          Type.Literal("mode_off", {
+            description: "Its mode in `domains` is off for this account, so it was filed as if left out of `domains`",
+          }),
+        ),
       }),
       {
         description:
@@ -157,6 +162,17 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
                 },
               ),
             ),
+            domains: Type.Optional(
+              Type.Record(
+                Type.String({ minLength: 1, maxLength: 4096 }),
+                Type.Union(MODES.map((m) => Type.Literal(m))),
+                {
+                  maxProperties: MAX_TAGGED_FILES,
+                  description:
+                    "The mode per file, by its path relative to the folder, over `domain`. A mode that's off files it as if left out, noted as `domainSkipped` in the job's `files`",
+                },
+              ),
+            ),
             tags: Type.Optional(
               Type.Record(Type.String({ minLength: 1, maxLength: 4096 }), SourceTags, {
                 maxProperties: MAX_TAGGED_FILES,
@@ -180,8 +196,9 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       if (refusal) return reply.code(400).send({ error: refusal });
 
       const userId = request.user!.id;
-      const { domain, tags } = request.body;
-      if (domain && !(await userModes(userId)).includes(domain))
+      const { domain, domains, tags } = request.body;
+      const modesOn = await userModes(userId);
+      if (domain && !modesOn.includes(domain))
         return reply.code(400).send({ error: `Turn on ${domain} in ${appName()} first.`, code: "mode_off" });
       let tagging: { source: string; byPath: Map<string, Static<typeof SourceTags>> } | null = null;
       if (tags && Object.keys(tags).length > 0) {
@@ -192,6 +209,14 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
         }
         const byPath = new Map(Object.entries(tags).map(([p, list]) => [relativeKey(p), list]));
         tagging = { source: await tagSourceOf(request.apiKeyId), byPath };
+      }
+      let perFile: AppImport["domains"];
+      if (domains && Object.keys(domains).length > 0) {
+        perFile = { byPath: new Map(), off: new Set() };
+        for (const [p, m] of Object.entries(domains)) {
+          if (!modesOn.includes(m)) perFile.off.add(relativeKey(p));
+          else perFile.byPath.set(relativeKey(p), m === "wildlife" ? null : m);
+        }
       }
       // In place only where Lifer already knows the location, so the files can be found again.
       const known =
@@ -208,6 +233,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
       const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null, {
         domain: domain ?? null,
+        domains: perFile,
         tagging,
       });
       if (!started) {
@@ -280,7 +306,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
         ...(inBoth && { inBoth }),
       };
       if (!filed) return progress;
-      const files = filed.map((f) => ({ path: path.join(currentFolder, f.relativePath), captureId: f.captureId }));
+      const files = filed.map(({ relativePath, ...f }) => ({ path: path.join(currentFolder, relativePath), ...f }));
       ended = { ...progress, files };
       return ended;
     },

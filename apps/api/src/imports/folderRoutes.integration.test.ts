@@ -263,6 +263,54 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
     }
   }, 120_000);
 
+  it("files each file in its own mode, a mode that's off and an unlisted file as the import's", async () => {
+    const routes = await import("../library/routes.js");
+    const card = path.join(outside, "mixed");
+    mkdirSync(card, { recursive: true });
+    for (const [i, name] of ["match.jpg", "car.jpg", "other.jpg"].entries())
+      await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 30, g: 60 * i, b: 150 } } })
+        .jpeg()
+        .toFile(path.join(card, name));
+    const domains = { "match.jpg": "sports", "./car.jpg": "vehicles", "gone.jpg": "sports" };
+    const before = await db.query<{ modes: string[] }>(`SELECT modes FROM users WHERE id = $1`, [userId]);
+    const { forgetModes } = await import("../lib/modes.js");
+    const setModes = async (modes: string[]) => {
+      await db.query(`UPDATE users SET modes = $2 WHERE id = $1`, [userId, modes]);
+      forgetModes();
+    };
+    let ids: string[] = [];
+    try {
+      await setModes(["wildlife", "sports", "general"]);
+      expect((await post({ path: card, mode: "copy", domains: { "car.jpg": "boats" } })).statusCode).toBe(400);
+      while (routes.folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+      const res = await post({ path: card, mode: "copy", domain: "general", domains });
+      expect(res.statusCode, res.body).toBe(202);
+      const { id } = res.json() as { id: string };
+      type File = { path: string; captureId: string; domainSkipped?: string };
+      let status = (await job(id)).json() as { running: boolean; files?: File[] };
+      for (let i = 0; i < 400 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        status = (await job(id)).json();
+      }
+      const files = new Map((status.files ?? []).map((f) => [path.basename(f.path), f]));
+      expect(files.get("car.jpg")?.domainSkipped).toBe("mode_off");
+      expect(files.get("match.jpg")).not.toHaveProperty("domainSkipped");
+      expect(files.get("other.jpg")).not.toHaveProperty("domainSkipped");
+      ids = [...files.values()].map((f) => f.captureId);
+      const rows = await db.query<{ id: string; domain: string }>(
+        `SELECT id, domain FROM captures_all WHERE id = ANY($1)`,
+        [ids],
+      );
+      const domainOf = (name: string) => rows.rows.find((r) => r.id === files.get(name)?.captureId)?.domain;
+      expect(["match.jpg", "car.jpg", "other.jpg"].map(domainOf)).toEqual(["sports", "general", "general"]);
+    } finally {
+      await setModes(before.rows[0].modes);
+      await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE id = ANY($1)`, [ids]);
+      await db.query(`DELETE FROM originals WHERE capture_id = ANY($1)`, [ids]);
+      await db.query(`DELETE FROM captures_all WHERE id = ANY($1)`, [ids]);
+    }
+  }, 120_000);
+
   it("lets the app that sends a facet tag the file already held take it off the photo and the file again", async () => {
     const routes = await import("../library/routes.js");
     const { forgetModes } = await import("../lib/modes.js");

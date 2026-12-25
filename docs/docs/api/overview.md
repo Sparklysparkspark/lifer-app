@@ -309,6 +309,9 @@ or `path` (and `takenAt`) instead of `captureId`, matched as `identify/confirm` 
 `{ x, y, w, h }` places it on the upright photo, as fractions. Each send replaces your app's earlier tags on that
 photo and never the user's own or another app's; a tag the user removed comes back as `rejected`. A folder import
 takes the same tags per file in `tags` (by path inside the folder) and files the photos in a mode with `domain`.
+`domains` sets the mode per file the same way, as `{ "half 2/b.jpg": "sports" }` (`wildlife`, `general`, `sports` or
+`vehicles`), over `domain`; files left out of it follow `domain`. A file whose mode is off is filed as if left out, and its
+entry in the job's `files` says `"domainSkipped": "mode_off"`.
 
 ### Uploading large files (photos.write or imports.write) {#large-files}
 
