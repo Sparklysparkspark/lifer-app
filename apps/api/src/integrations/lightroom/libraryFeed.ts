@@ -2,7 +2,7 @@
 // photos the plugin adds to the catalogue, which it rejects into "Deleted in" and back, and which
 // photos go into the collections of the albums the person picked. State, not diffs: each list is
 // what isn't written yet, so a lost or replayed batch can't drift. Desktop only, as the feed is.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
@@ -53,18 +53,6 @@ const LAST = (field: string) => `(SELECT l.value FROM lightroom_sync_ledger l
 export async function newPhotos(userId: string, cat: Catalog, limit = LIBRARY_PAGE) {
   if (!cat.adds_since) return [];
   const scope = await savedScope(userId, cat.path);
-  const rows = (
-    await pool.query<{ id: string; ref: string; volume_id: string | null; volume_relative_path: string | null }>(
-      `SELECT DISTINCT ON (c.id) c.id, o.ref, o.volume_id, o.volume_relative_path
-       FROM library_captures c JOIN originals o ON o.capture_id = c.id AND o.ref_type = 'path'
-       WHERE c.user_id = $1 AND c.created_at > $3
-         AND NOT EXISTS (SELECT 1 FROM lightroom_photos lp WHERE lp.user_id = $1 AND lp.catalog_uuid = $2 AND lp.capture_id = c.id)
-         AND ${LAST("add")} IS NULL
-       ORDER BY c.id, (o.kind = 'raw') DESC, o.ref`,
-      [userId, cat.catalog_uuid, cat.adds_since],
-    )
-  ).rows;
-  const resolved = await resolveOriginalPaths(rows);
   const folders = scope?.folders ?? [];
   const collections = scope?.collections ?? [];
   // A collection-only scope takes a photo filed beside photos it already holds.
@@ -78,7 +66,25 @@ export async function newPhotos(userId: string, cat: Catalog, limit = LIBRARY_PA
         ).rows.map((r) => pathKey(path.dirname(r.path))),
       )
     : null;
+  // A photo found outside the scope is noted with the scope it was outside of, and looked at again
+  // only once the scope changes.
+  const outside = `outside:${createHash("sha1")
+    .update(JSON.stringify([[...folders].sort(), !!scope?.subfolders, known ? [...known].sort() : null]))
+    .digest("hex")}`;
+  const rows = (
+    await pool.query<{ id: string; ref: string; volume_id: string | null; volume_relative_path: string | null }>(
+      `SELECT DISTINCT ON (c.id) c.id, o.ref, o.volume_id, o.volume_relative_path
+       FROM library_captures c JOIN originals o ON o.capture_id = c.id AND o.ref_type = 'path'
+       WHERE c.user_id = $1 AND c.created_at > $3
+         AND NOT EXISTS (SELECT 1 FROM lightroom_photos lp WHERE lp.user_id = $1 AND lp.catalog_uuid = $2 AND lp.capture_id = c.id)
+         AND (SELECT v IS NULL OR (v LIKE 'outside:%' AND v <> $4) FROM (SELECT ${LAST("add")} AS v) last_add)
+       ORDER BY c.id, (o.kind = 'raw') DESC, o.ref`,
+      [userId, cat.catalog_uuid, cat.adds_since, outside],
+    )
+  ).rows;
+  const resolved = await resolveOriginalPaths(rows);
   const out: { captureId: string; path: string; collections: number[] }[] = [];
+  const skipped: string[] = [];
   rows.forEach((r, i) => {
     const file = resolved[i].path;
     if (!resolved[i].connected || !file || out.length >= limit) return;
@@ -90,7 +96,15 @@ export async function newPhotos(userId: string, cat: Catalog, limit = LIBRARY_PA
         ? known.has(pathKey(path.dirname(file)))
         : true;
     if (inScope) out.push({ captureId: r.id, path: file, collections });
+    else skipped.push(r.id);
   });
+  // Bookkeeping only: what the feed already looked at.
+  if (skipped.length)
+    await pool.query(
+      `INSERT INTO lightroom_sync_ledger (user_id, catalog_uuid, batch, capture_id, field, op, value, source)
+       SELECT $1, $2, $3, id, 'add', 'set', $4, 'lifer' FROM unnest($5::uuid[]) AS id`,
+      [userId, cat.catalog_uuid, randomUUID(), outside, skipped],
+    );
   return out;
 }
 
@@ -326,14 +340,12 @@ export async function lightroomLibraryRoutes(fastify: FastifyInstance): Promise<
           [userId, cat.catalog_uuid, batch, JSON.stringify(ledger)],
         );
         // Only the picked albums' collections are kept.
-        const kept = Object.fromEntries(
-          [
-            ...albums.flatMap((a) =>
-              a.collection !== undefined && cat.albums.includes(a.albumId) ? [[a.albumId, a.collection]] : [],
-            ),
-            ...(albumSetCollection !== undefined ? [[SET_KEY, albumSetCollection]] : []),
-          ],
-        );
+        const kept = Object.fromEntries([
+          ...albums.flatMap((a) =>
+            a.collection !== undefined && cat.albums.includes(a.albumId) ? [[a.albumId, a.collection]] : [],
+          ),
+          ...(albumSetCollection !== undefined ? [[SET_KEY, albumSetCollection]] : []),
+        ]);
         if (Object.keys(kept).length)
           await db.query(
             `UPDATE lightroom_catalogs SET album_collections = album_collections || $3::jsonb

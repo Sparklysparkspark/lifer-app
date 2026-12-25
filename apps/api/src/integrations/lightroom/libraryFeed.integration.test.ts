@@ -185,6 +185,28 @@ describe.skipIf(!url)("Lightroom library feed", () => {
     expect((await get()).body.added).toEqual([]);
   });
 
+  it("looks at a photo outside the catalogue's folders once, and again only when the folders change", async () => {
+    const noted = async () =>
+      (
+        await db.query(`SELECT value FROM lightroom_sync_ledger WHERE user_id = $1 AND capture_id = $2`, [
+          USER,
+          ids.outside,
+        ])
+      ).rows.map((r) => r.value);
+    await get();
+    await get();
+    expect(await noted()).toEqual([expect.stringMatching(/^outside:/)]);
+
+    const { setInstallSetting } = await import("../../lib/installSettings.js");
+    const { scopeKey } = await import("./catalog.js");
+    const { pool } = await import("@lifer/core/db.js");
+    const scope = { folders: [`${ROOT}/Animals/`], subfolders: true, collections: [] };
+    await setInstallSetting(pool, scopeKey(USER, CATALOG), { ...scope, folders: [`${ROOT}/`] });
+    expect((await get()).body.added.map((a) => a.captureId)).toEqual([ids.outside]);
+    await setInstallSetting(pool, scopeKey(USER, CATALOG), scope);
+    expect((await get()).body.added).toEqual([]);
+  });
+
   it("rejects a trashed photo once, and puts it back on restore", async () => {
     await db.query(`UPDATE captures_all SET deleted_at = now() WHERE id = $1`, [ids.linked]);
     expect((await get()).body.trashed).toEqual([{ captureId: ids.linked, path: `${ROOT}/Animals/Ducks/IMG_4.jpg` }]);
