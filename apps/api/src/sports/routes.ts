@@ -4,12 +4,23 @@
 // Every route is 404 unless the account has Sports on.
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { defaultEventName } from "@lifer/shared";
 import { requireAuth } from "../auth/session.js";
 import { userModes } from "../lib/modes.js";
-import { IdParams, Nullable, Ok, Open, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
+import { createJob, type Job } from "../lib/job.js";
+import {
+  IdParams,
+  Nullable,
+  Ok,
+  Open,
+  Uuid,
+  jobStatusFields,
+  notFoundOnInvalidId,
+  replies,
+  withSchemas,
+} from "../lib/schema.js";
 import { removeTripRecord } from "../lib/libraryRecords.js";
 import { startTrip } from "../trips/routes.js";
 import { addToTrip, followTripChange, FILES_MOVING } from "../trips/membership.js";
@@ -26,6 +37,7 @@ import {
   toSeason,
   type EventFacts,
 } from "./events.js";
+import { MAX_ICS_BYTES, MAX_ICS_EVENTS, isTimeZone, parseIcs } from "./icsFile.js";
 import { Sport } from "./teamsRoutes.js";
 
 const Text = Type.String({ minLength: 1, maxLength: 500 });
@@ -170,6 +182,136 @@ async function writeFacts(
     }
   }
   if (facts.teams) await setEventTeams(db, userId, tripId, facts.teams);
+}
+
+type CreateBody = Static<typeof CreateEvent>;
+
+/** Makes an event (or gives Sports facts to trip `tripId`) inside `client`'s transaction; a
+ *  Refusal rolls it back. `endDate` is a schedule's last day for an event over several days. */
+export async function createEvent(client: PoolClient, userId: string, body: CreateBody & { endDate?: string }) {
+  const { tripId: givenTrip, name, date, endDate, sport, captureIds, ...rest } = body;
+  let tripId = givenTrip;
+  if (tripId) {
+    const trip = await client.query<{ kind: string; taken: boolean }>(
+      `SELECT kind, EXISTS (SELECT 1 FROM sports_events WHERE trip_id = t.id) AS taken
+         FROM trips t WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [tripId, userId],
+    );
+    if (!trip.rows[0]) throw new Refusal(404, "Trip not found");
+    if (trip.rows[0].kind !== "event") throw new Refusal(400, "That trip isn't an event");
+    if (trip.rows[0].taken) throw new Refusal(409, "That event already has Sports details");
+  } else {
+    const started = await startTrip(client, userId, {
+      name: name ?? defaultEventName({ date, venue: rest.venue }),
+      startDate: date,
+      endDate: endDate ?? date,
+      kind: "event",
+    });
+    if ("error" in started) throw new Refusal(400, started.error);
+    tripId = started.id;
+  }
+  const seasonId = rest.seasonId === undefined ? await pickSeason(client, userId, sport, date) : rest.seasonId;
+  await client.query(`INSERT INTO sports_events (trip_id, user_id, sport) VALUES ($1, $2, $3)`, [
+    tripId,
+    userId,
+    sport,
+  ]);
+  await writeFacts(client, userId, tripId, { ...rest, seasonId });
+  const moved = captureIds ? await addToTrip(client, userId, tripId, captureIds) : { moved: [], versions: [] };
+  return { tripId, seasonId, ...moved };
+}
+
+// ---- Schedules from a calendar file ----
+
+const ScheduleFile = Type.Object(
+  {
+    text: Type.String({ maxLength: MAX_ICS_BYTES, description: "The .ics file's text" }),
+    sport: Sport,
+    timeZone: Type.Optional(
+      Type.String({ maxLength: 100, description: "IANA zone for floating times and all-day dates; default UTC" }),
+    ),
+  },
+  { additionalProperties: false },
+);
+type ScheduleFile = Static<typeof ScheduleFile>;
+
+const ScheduleResult = Open({
+  created: Type.Integer(),
+  existing: Type.Integer({ description: "Events already there, matched on start and name" }),
+  failed: Type.Integer(),
+  tripIds: Type.Array(Uuid(), { description: "The events made: POST /sports/schedule/undo takes them back" }),
+  seasonIds: Type.Array(Uuid(), { description: "Seasons made for them; the Undo takes back the empty ones" }),
+});
+type ScheduleResult = Static<typeof ScheduleResult>;
+
+const scheduleJobs = new Map<string, Job<ScheduleResult>>();
+function scheduleJob(userId: string): Job<ScheduleResult> {
+  let job = scheduleJobs.get(userId);
+  if (!job) scheduleJobs.set(userId, (job = createJob<ScheduleResult>(`sports-schedule-${userId}`)));
+  return job;
+}
+
+/** The file's events with their names, each marked when the user already has it (same start and
+ *  name); repeats within the file are dropped. */
+async function readSchedule(userId: string, { text, timeZone }: ScheduleFile) {
+  const file = parseIcs(text, timeZone && isTimeZone(timeZone) ? timeZone : "UTC");
+  const key = (name: string, startsAt: Date | string | null, date: string) =>
+    `${startsAt ? new Date(startsAt).getTime() : `d${date}`}|${name.toLowerCase()}`;
+  const have = await pool.query<{ name: string; starts_at: Date | null; start_date: string | null }>(
+    `SELECT t.name, se.starts_at, t.start_date::text FROM sports_events se JOIN trips t ON t.id = se.trip_id
+      WHERE se.user_id = $1`,
+    [userId],
+  );
+  const known = new Set(have.rows.map((r) => key(r.name, r.starts_at, r.start_date ?? "")));
+  const seen = new Set<string>();
+  const events = file.events.flatMap((e) => {
+    const name = e.name ?? defaultEventName({ date: e.date, venue: e.venue });
+    const k = key(name, e.startsAt, e.date);
+    if (seen.has(k)) return [];
+    seen.add(k);
+    return [{ ...e, name, existing: known.has(k) }];
+  });
+  return { ...file, skipped: file.skipped + file.events.length - events.length, events };
+}
+
+async function runSchedule(
+  userId: string,
+  body: ScheduleFile,
+  events: Awaited<ReturnType<typeof readSchedule>>["events"],
+  update: (patch: { processed: number }) => void,
+): Promise<ScheduleResult> {
+  const seasonsBefore = await pool.query<{ id: string }>(`SELECT id FROM seasons WHERE user_id = $1`, [userId]);
+  const fresh = events.filter((e) => !e.existing);
+  const tripIds: string[] = [];
+  let failed = 0;
+  for (const [i, e] of fresh.entries()) {
+    // One transaction each, so a bad line costs only itself.
+    const made = await refusable((client) =>
+      createEvent(client, userId, {
+        name: e.name,
+        date: e.date,
+        endDate: e.endDate,
+        sport: body.sport,
+        startsAt: e.startsAt,
+        endsAt: e.endsAt,
+        venue: e.venue,
+      }),
+    );
+    if (made instanceof Refusal) failed++;
+    else tripIds.push(made.tripId);
+    update({ processed: i + 1 });
+  }
+  const seasons = await pool.query<{ id: string }>(
+    `SELECT id FROM seasons WHERE user_id = $1 AND NOT (id = ANY($2::uuid[]))`,
+    [userId, seasonsBefore.rows.map((r) => r.id)],
+  );
+  return {
+    created: tripIds.length,
+    existing: events.length - fresh.length,
+    failed,
+    tripIds,
+    seasonIds: seasons.rows.map((r) => r.id),
+  };
 }
 
 export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
@@ -443,38 +585,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const userId = request.user!.id;
-      const { tripId: givenTrip, date, sport, captureIds, ...rest } = request.body;
-      const made = await refusable(async (client) => {
-        let tripId = givenTrip;
-        if (tripId) {
-          const trip = await client.query<{ kind: string; taken: boolean }>(
-            `SELECT kind, EXISTS (SELECT 1 FROM sports_events WHERE trip_id = t.id) AS taken
-               FROM trips t WHERE id = $1 AND user_id = $2 FOR UPDATE`,
-            [tripId, userId],
-          );
-          if (!trip.rows[0]) throw new Refusal(404, "Trip not found");
-          if (trip.rows[0].kind !== "event") throw new Refusal(400, "That trip isn't an event");
-          if (trip.rows[0].taken) throw new Refusal(409, "That event already has Sports details");
-        } else {
-          const started = await startTrip(client, userId, {
-            name: request.body.name ?? defaultEventName({ date, venue: rest.venue }),
-            startDate: date,
-            endDate: date,
-            kind: "event",
-          });
-          if ("error" in started) throw new Refusal(400, started.error);
-          tripId = started.id;
-        }
-        const seasonId = rest.seasonId === undefined ? await pickSeason(client, userId, sport, date) : rest.seasonId;
-        await client.query(`INSERT INTO sports_events (trip_id, user_id, sport) VALUES ($1, $2, $3)`, [
-          tripId,
-          userId,
-          sport,
-        ]);
-        await writeFacts(client, userId, tripId, { ...rest, seasonId });
-        const moved = captureIds ? await addToTrip(client, userId, tripId, captureIds) : { moved: [], versions: [] };
-        return { tripId, seasonId, ...moved };
-      });
+      const made = await refusable((client) => createEvent(client, userId, request.body));
       if (made instanceof Refusal) return reply.code(made.status).send({ error: made.message });
       return reply.code(201).send({
         tripId: made.tripId,
@@ -617,6 +728,103 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
           captureIds: done.captureIds,
         },
       };
+    },
+  );
+
+  // ---- Schedules ----
+
+  // What a calendar file would add, before anything is saved.
+  app.post(
+    "/sports/schedule/preview",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: ScheduleFile,
+        response: replies(
+          Open({
+            events: Type.Array(
+              Open({
+                name: Type.String(),
+                venue: Nullable(Type.String()),
+                date: Type.String(),
+                endDate: Type.String(),
+                startsAt: Nullable(Type.String()),
+                endsAt: Nullable(Type.String()),
+                existing: Type.Boolean({ description: "Already an event (same start and name); saving skips it" }),
+              }),
+            ),
+            truncated: Type.Boolean({ description: `More than ${MAX_ICS_EVENTS} events; the earliest are kept` }),
+            skipped: Type.Integer({ description: "Cancelled, unreadable or repeated events" }),
+            problem: Nullable(Type.Enum(["too_large", "not_calendar"])),
+          }),
+        ),
+      },
+    },
+    async (request) => readSchedule(request.user!.id, request.body),
+  );
+
+  // Saves a calendar file's new events as a background job; GET .../status follows it.
+  app.post(
+    "/sports/schedule/import",
+    { preValidation: requireAuth, schema: { body: ScheduleFile, response: replies(Ok, 202) } },
+    async (request, reply) => {
+      const userId = request.user!.id;
+      const { events, problem } = await readSchedule(userId, request.body);
+      if (problem) return reply.code(400).send({ error: "That file can't be read as a calendar", code: problem });
+      const total = events.filter((e) => !e.existing).length;
+      const started = scheduleJob(userId).start((ctx) => runSchedule(userId, request.body, events, ctx.update), {
+        phase: "events",
+        total,
+        processed: 0,
+      });
+      if (!started) return reply.code(409).send({ error: "A schedule is already being added" });
+      return reply.code(202).send({ ok: true });
+    },
+  );
+
+  app.get(
+    "/sports/schedule/status",
+    { preValidation: requireAuth, schema: { response: replies(Type.Object(jobStatusFields(ScheduleResult))) } },
+    async (request) => scheduleJob(request.user!.id).status,
+  );
+
+  // Takes back a schedule's events that still hold no photos, and its seasons left empty.
+  app.post(
+    "/sports/schedule/undo",
+    {
+      preValidation: requireAuth,
+      schema: {
+        body: Type.Object(
+          {
+            tripIds: Type.Array(Uuid(), { maxItems: MAX_ICS_EVENTS }),
+            seasonIds: Type.Optional(Type.Array(Uuid(), { maxItems: MAX_ICS_EVENTS })),
+          },
+          { additionalProperties: false },
+        ),
+        response: replies(Open({ removed: Type.Integer(), kept: Type.Integer() })),
+      },
+    },
+    async (request) => {
+      const userId = request.user!.id;
+      const { tripIds, seasonIds = [] } = request.body;
+      const gone = await withTransaction(async (client) => {
+        const res = await client.query<{ id: string; source_folder: string; destination_folder: string | null }>(
+          `DELETE FROM trips t USING sports_events se
+            WHERE t.id = ANY($1::uuid[]) AND t.user_id = $2 AND se.trip_id = t.id
+              AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.trip_id = t.id)
+            RETURNING t.id, t.source_folder, t.destination_folder`,
+          [tripIds, userId],
+        );
+        await client.query(
+          `DELETE FROM seasons s WHERE s.id = ANY($1::uuid[]) AND s.user_id = $2
+              AND NOT EXISTS (SELECT 1 FROM sports_events se WHERE se.season_id = s.id)
+              AND NOT EXISTS (SELECT 1 FROM roster r WHERE r.season_id = s.id)`,
+          [seasonIds, userId],
+        );
+        return res.rows;
+      });
+      for (const t of gone) removeTripRecord(t.id, t.source_folder, t.destination_folder);
+      return { removed: gone.length, kept: new Set(tripIds).size - gone.length };
     },
   );
 }

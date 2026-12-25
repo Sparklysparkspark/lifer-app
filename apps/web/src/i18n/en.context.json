@@ -2699,6 +2699,24 @@
       "description": "One line under the merge dialog title. {name} is this event's name.",
       "none": "Merge dialog when no other event is within a day.",
       "failed": "Merge dialog when looking up nearby events fails."
+    },
+    "schedule": {
+      "button": "Events page header button: add events from a league's calendar file (.ics).",
+      "title": "Title of the dialog that adds events from a calendar file.",
+      "sport": "Field label in the schedule dialog: which sport the calendar's events are.",
+      "prompt": "Drop area in the schedule dialog: pick an .ics file.",
+      "hint": "One line under the drop area: what file to pick and why.",
+      "summary": "Schedule dialog, above the preview list: how many events the file would add. {fresh} is the formatted count.",
+      "summaryExisting": "Like summary, plus how many of the file's events already exist and are skipped. {existing} is that number.",
+      "already": "Muted note on a preview row whose event already exists.",
+      "truncated": "Schedule dialog note when the file holds more than 2,000 events.",
+      "skipped": "Schedule dialog note: events left out because they are cancelled, unreadable or repeated. {n} is the formatted count.",
+      "tooLarge": "Schedule dialog error: the file is bigger than 2 MB.",
+      "notCalendar": "Schedule dialog error: the file isn't an iCalendar file.",
+      "save": "Schedule dialog button: add the new events. {count} is how many.",
+      "progress": "Events page progress label while a schedule's events are being added.",
+      "done": "Toast when a schedule's events were added, with Undo. {n} is the formatted count.",
+      "failed": "Error when a schedule can't be read or added."
     }
   }
 }

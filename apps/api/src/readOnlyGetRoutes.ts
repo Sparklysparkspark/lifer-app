@@ -20,6 +20,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/sports/seasons",
   "/api/sports/events",
   "/api/sports/events/:id",
+  "/api/sports/schedule/status",
   "/api/imports/jobs",
   "/api/imports/jobs/:id/files",
   "/api/uploads/source-folders",

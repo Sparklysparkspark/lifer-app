@@ -1,18 +1,26 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Button from "../../components/Button";
 import CoverImage from "../../components/CoverImage";
 import EmptyState from "../../components/EmptyState";
+import JobProgress from "../../components/JobProgress";
 import { LoadingScreen } from "../../components/LoadingScreen";
 import MediaCard from "../../components/MediaCard";
 import Menu, { MenuItem, MenuPanel } from "../../components/Menu";
 import PageHeader from "../../components/PageHeader";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
+import { useJobPoll } from "../../hooks/useJobPoll";
+import { useToast } from "../../hooks/useToast";
+import { api, apiPath, type ApiResponse } from "../../api/client";
+import { errorMessage } from "../../lib/errorMessage";
 import { formatDate, formatNumber } from "../../lib/format";
 import { backStateFor } from "../../lib/backLabel";
 import { useReadyMarker } from "../../lib/readyMarker";
+import ScheduleImportDialog from "./ScheduleImportDialog";
 import { eventMatchup, useEventActions, useEventList, type Season, type SportsEvent } from "./useSportsEvents";
+
+type ScheduleStatus = ApiResponse<"/sports/schedule/status">;
 
 const CARD_MIN_PX = 240;
 
@@ -103,6 +111,34 @@ export default function EventsPage() {
   const { events, total, seasons, error, loadingMore, loadMore, reload } = useEventList();
   const actions = useEventActions(reload);
   useReadyMarker(events !== null);
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  // A schedule saves in the background; its progress shows here and its end toasts with Undo.
+  const schedule = useJobPoll<ScheduleStatus>("/sports/schedule/status", {
+    onFinish: (status) => {
+      void reload();
+      const result = status.result;
+      if (status.error) toast.error(errorMessage(status.error, t("sportsEvents.schedule.failed")));
+      else if (result)
+        toast.show(t("sportsEvents.schedule.done", { count: result.created, n: formatNumber(result.created) }), {
+          actions: [
+            {
+              label: t("common.undo"),
+              onClick: () =>
+                void api
+                  .post(apiPath("/sports/schedule/undo", {}), { tripIds: result.tripIds, seasonIds: result.seasonIds })
+                  .then(reload)
+                  .catch((err: unknown) => toast.error(errorMessage(err, t("sportsEvents.undoFailed")))),
+            },
+          ],
+        });
+    },
+  });
+  const addSchedule = (
+    <Button variant="secondary" onClick={() => setAdding(true)} disabled={!!schedule.status?.running}>
+      {t("sportsEvents.schedule.button")}
+    </Button>
+  );
   const groups = useMemo(() => (events ? sections(events, seasons) : []), [events, seasons]);
 
   if (!events) {
@@ -119,8 +155,11 @@ export default function EventsPage() {
 
   return (
     <div data-mode="sports">
-      <PageHeader topLevel title={t("nav.events")} />
+      <PageHeader topLevel title={t("nav.events")} actions={addSchedule} />
       <main className="space-y-section p-page">
+        {schedule.status?.running && (
+          <JobProgress status={schedule.status} fallbackLabel={t("sportsEvents.schedule.progress")} />
+        )}
         {events.length === 0 ? (
           <EmptyState
             title={t("sportsEvents.empty.title")}
@@ -168,6 +207,13 @@ export default function EventsPage() {
           </div>
         )}
       </main>
+      {adding && (
+        <ScheduleImportDialog
+          defaultSport={events[0]?.sport ?? ""}
+          onClose={() => setAdding(false)}
+          onSave={(body) => schedule.start("/sports/schedule/import", body)}
+        />
+      )}
     </div>
   );
 }

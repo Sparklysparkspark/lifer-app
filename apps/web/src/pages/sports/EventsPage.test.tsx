@@ -130,4 +130,64 @@ describe("EventsPage", () => {
       ),
     );
   });
+
+  it("previews a calendar file, saves it as a job and offers Undo when it ends", async () => {
+    answer([event(1)]);
+    let status = { running: false, result: null as unknown };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.startsWith("/sports/schedule/status")
+          ? status
+          : path.startsWith("/sports/seasons")
+            ? seasons
+            : { items: [event(1)], total: 1 },
+      ),
+    );
+    post.mockImplementation((path: string) => {
+      if (path === "/sports/schedule/preview")
+        return Promise.resolve({
+          events: [
+            {
+              name: LONG,
+              venue: "Field 1",
+              date: "2026-03-07",
+              endDate: "2026-03-07",
+              startsAt: "2026-03-07T18:00:00.000Z",
+              endsAt: null,
+              existing: false,
+            },
+            {
+              name: "Match 1",
+              venue: null,
+              date: "2026-11-01",
+              endDate: "2026-11-01",
+              startsAt: null,
+              endsAt: null,
+              existing: true,
+            },
+          ],
+          truncated: false,
+          skipped: 1,
+          problem: null,
+        });
+      if (path === "/sports/schedule/import") {
+        status = { running: false, result: { created: 1, existing: 1, failed: 0, tripIds: ["n1"], seasonIds: [] } };
+        return Promise.resolve({ ok: true });
+      }
+      return Promise.resolve({ removed: 1, kept: 0 });
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: i18n.t("sportsEvents.schedule.button") }));
+    const input = document.querySelector<HTMLInputElement>('input[type="file"][accept*=".ics"]')!;
+    fireEvent.change(input, { target: { files: [new File(["BEGIN:VCALENDAR"], "league.ics")] } });
+    expect(await screen.findByText(LONG)).toBeTruthy();
+    expect(screen.getByText(/Already added/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("sportsEvents.schedule.save", { count: 1 }) }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith("/sports/schedule/import", expect.objectContaining({ sport: "soccer" })),
+    );
+    await waitFor(() => expect(toast.show).toHaveBeenCalled());
+    await toast.show.mock.calls[0][1].actions[0].onClick();
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/sports/schedule/undo", { tripIds: ["n1"], seasonIds: [] }));
+  });
 });

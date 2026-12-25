@@ -6832,6 +6832,24 @@
       "description": "Pick an event from the same sport within a day of {name}. Its photos move here.",
       "none": "No other events nearby",
       "failed": "Couldn't look for events"
+    },
+    "schedule": {
+      "button": "Add schedule",
+      "title": "Add a schedule",
+      "sport": "Sport",
+      "prompt": "Choose a calendar file",
+      "hint": "An .ics file from your league or calendar app. Photos you import later go into its events.",
+      "summary": "{count, plural, one {# new event} other {{fresh} new events}}",
+      "summaryExisting": "{count, plural, one {# new event} other {{fresh} new events}}, {existing} already added",
+      "already": "Already added",
+      "truncated": "Only the first 2,000 events are added.",
+      "skipped": "{count, plural, one {# cancelled or unreadable event left out.} other {{n} cancelled or unreadable events left out.}}",
+      "tooLarge": "That file is over 2 MB.",
+      "notCalendar": "That file isn't a calendar file (.ics).",
+      "save": "{count, plural, one {Add # event} other {Add # events}}",
+      "progress": "Adding events",
+      "done": "{count, plural, one {Added # event} other {Added {n} events}}",
+      "failed": "Couldn't add that schedule"
     }
   },
   "sportsTeams": {
