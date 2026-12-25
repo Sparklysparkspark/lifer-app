@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Button from "../../components/Button";
 import { ReadMyFolders } from "../../components/FilingSummary";
 import { chooseFolder } from "../../lib/filingRules";
+import { api } from "../../api/client";
 import { useServerInfo } from "../../hooks/useDeploymentMode";
 import LibraryReimportSection from "./LibraryReimportSection";
 import BringInWorkGroup from "./BringInWorkGroup";
@@ -19,6 +20,7 @@ export default function LibrarySettings() {
     <>
       <SettingsGroup title={t("settings.groups.library")}>
         <LibraryLocationRow />
+        <OtherModesRow />
         <FileNameRow />
       </SettingsGroup>
       <LibraryFilingGroup />
@@ -44,6 +46,20 @@ function LibraryLocationRow() {
   const dataDir = useServerInfo()?.dataDir;
   if (!dataDir) return null;
   return <SettingRow label={t("settings.library.location")} description={<FolderPath path={dataDir} />} />;
+}
+
+// Photos from modes this app doesn't show are kept; says where they are. Nothing for a Wildlife-only library.
+export function OtherModesRow() {
+  const { t } = useTranslation();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    api
+      .get("/settings/library-state")
+      .then((s) => setCount(s.otherModes))
+      .catch(() => setCount(0));
+  }, []);
+  if (count <= 0) return null;
+  return <SettingRow label={t("settings.library.otherModes", { count })} />;
 }
 
 function LibraryPagesGroup() {

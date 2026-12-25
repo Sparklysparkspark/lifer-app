@@ -3425,6 +3425,7 @@
     "library": {
       "pages": {
         "archived": "Archived species",
+      "otherModes": "{count, plural, one {# photo} other {# photos}} in other modes are kept. Open them in Beaver.",
         "hidden": "Hidden species",
         "trash": "Trash",
         "tags": "Tags",

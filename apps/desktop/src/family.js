@@ -37,7 +37,20 @@ if (gone) {
 $("take-over").hidden = library || gone;
 $("setup").hidden = !library;
 
+// Move back's progress, from the job's own status while its command runs.
+function movingText(s) {
+  if (s.phase === "copying") return `Moving your library back… ${Math.round(s.fraction * 100)}%`;
+  if (s.phase === "switching") return "Opening your library…";
+  return s.phase === "verifying" ? "Checking the copy…" : "";
+}
 async function run(command, waiting) {
+  const timer =
+    command === "handover_move_back"
+      ? setInterval(async () => {
+          const text = movingText(await invoke("bring_over_status").catch(() => ({})));
+          if (text) $("status").textContent = text;
+        }, 700)
+      : 0;
   for (const b of buttons) b.disabled = true;
   $("error").hidden = true;
   $("status").textContent = waiting;
@@ -45,6 +58,7 @@ async function run(command, waiting) {
   try {
     await invoke(command);
   } catch (error) {
+    clearInterval(timer);
     $("status").hidden = true;
     $("error").textContent = String(error);
     $("error").hidden = false;
