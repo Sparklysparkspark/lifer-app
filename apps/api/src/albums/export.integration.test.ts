@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Album export copies an album's files into a chosen folder without touching the originals or
 // anything already in that folder.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -209,6 +209,16 @@ describe.skipIf(!url)("album export", () => {
     expect(status.error).toBeNull();
     expect(readdirSync(dest).sort()).toEqual(["Export Bird", "Other photos"]);
     expect(readdirSync(path.join(dest, "Other photos"))).toEqual(["IMG_g.jpg"]);
+  });
+
+  it("clears partial copies an interrupted export left, keeping a recent one that may still be copying", async () => {
+    const dest = freshDest();
+    const old = path.join(dest, ".IMG_9.jpg.lifer-partial");
+    writeFileSync(old, "half");
+    utimesSync(old, new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
+    writeFileSync(path.join(dest, ".IMG_8.jpg.lifer-partial"), "still copying");
+    await exportTo(options(dest));
+    expect(readdirSync(dest).sort()).toEqual([".IMG_8.jpg.lifer-partial", "IMG_1.jpg", "IMG_2.jpg"]);
   });
 
   it("copies a photo's sidecar without its RAW when only sidecars are asked for", async () => {

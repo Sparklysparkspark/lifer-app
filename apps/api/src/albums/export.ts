@@ -304,6 +304,7 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
       totalBytes: plan.reduce((sum, f) => sum + f.size, 0),
     });
     const targets: string[] = [];
+    const swept = new Set<string>();
     for (const [i, file] of plan.entries()) {
       ctx.throwIfCancelled();
       const name =
@@ -312,6 +313,11 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
           : path.basename(file.source);
       ctx.update({ currentItem: name });
       await mkdir(file.dir, { recursive: true });
+      // Partial copies an interrupted export left behind.
+      if (!swept.has(file.dir)) {
+        swept.add(file.dir);
+        await removeStalePartials(file.dir);
+      }
       let outcome: { target: string; copied: boolean };
       try {
         outcome = file.strip
