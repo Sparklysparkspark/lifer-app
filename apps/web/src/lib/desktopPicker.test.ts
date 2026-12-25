@@ -59,6 +59,20 @@ describe("desktop setup page", () => {
     expect(options[0].textContent).toContain("Open Lifer once to finish its update");
   });
 
+  it("offers Open Lifer only for blocks that Lifer opening ends", async () => {
+    const { invoke } = await openPicker({ bring_over_find: { ...found, blocked: "updating" } }, "beaver");
+    const open = document.getElementById("open-other") as HTMLButtonElement;
+    expect(open.hidden).toBe(false);
+    expect(open.textContent).toBe("Open Lifer");
+    open.click();
+    expect(invoke).toHaveBeenCalledWith("bring_over_open_other", undefined);
+
+    await openPicker({ bring_over_find: { ...found, blocked: "no-room" } }, "beaver");
+    expect(document.getElementById("open-other")!.hidden).toBe(true);
+    await openPicker({ bring_over_find: found }, "beaver");
+    expect(document.getElementById("open-other")!.hidden).toBe(true);
+  });
+
   it("is today's page without a Lifer library, and in Lifer", async () => {
     expect((await openPicker({ bring_over_find: null }, "beaver")).options.map((b) => b.id)).toEqual([
       "use-local",

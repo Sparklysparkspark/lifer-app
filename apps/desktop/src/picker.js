@@ -78,6 +78,7 @@ function setBusy(message) {
   statusEl.hidden = false;
   localButton.disabled = true;
   bringOverButton.disabled = true;
+  openOtherButton.disabled = true;
   document.getElementById("show-server-form").disabled = true;
 }
 function clearBusy() {
@@ -85,6 +86,7 @@ function clearBusy() {
   document.getElementById("setup-progress").hidden = true;
   localButton.disabled = false;
   bringOverButton.disabled = bringOverBlocked;
+  openOtherButton.disabled = false;
   document.getElementById("show-server-form").disabled = false;
 }
 
@@ -117,6 +119,9 @@ const BLOCKED = {
   "older-database": "Update Lifer and open it once, then open Beaver again.",
   "no-room": "There isn't enough free space to copy it. Free some up, then open Beaver again.",
 };
+// Blocks that end once Lifer opens its library.
+const OPEN_OTHER = new Set(["updating", "moving", "older-database"]);
+const openOtherButton = document.getElementById("open-other");
 let bringOverBlocked = false;
 let bringing = false;
 let bringPoll = null;
@@ -141,6 +146,9 @@ if (BEAVER) {
         : "Your photos stay where they are.";
       bringOverButton.disabled = bringOverBlocked || localButton.disabled;
       bringOverButton.hidden = false;
+      // Set here, not in the markup, which Beaver's renaming would turn into "Open Beaver".
+      openOtherButton.textContent = "Open Lifer";
+      openOtherButton.hidden = !OPEN_OTHER.has(found.blocked);
     })
     .catch(() => {});
 }
@@ -171,6 +179,12 @@ bringOverButton.addEventListener("click", async () => {
     }
   }, 1000);
 });
+// Opens Lifer and quits Beaver, since only one of the two runs at a time.
+openOtherButton.addEventListener("click", () =>
+  invoke("bring_over_open_other").catch((err) =>
+    showError(typeof err === "string" ? err : "Open Lifer from your applications."),
+  ),
+);
 document.getElementById("show-server-form").addEventListener("click", () => {
   showStep("server");
   serverUrlInput.focus();

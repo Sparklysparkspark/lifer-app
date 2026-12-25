@@ -261,6 +261,9 @@
       .actions {
         margin-top: 32px;
       }
+      #open-other {
+        margin-bottom: 12px;
+      }
       [hidden] {
         display: none !important;
       }
@@ -298,6 +301,8 @@
           <span class="folder" id="bring-over-folder"></span>
           <span id="bring-over-note"></span>
         </button>
+        <!-- Beaver only, when Lifer must open once before its library can come over. -->
+        <button class="primary" id="open-other" hidden></button>
 
         <button class="option" id="use-local">
           <strong id="local-title">On this Mac</strong>
