@@ -131,6 +131,28 @@ connected server's pages, and the command checks the calling page is `tauri://` 
 as well. It then asks again in a native OK/Cancel dialog, so script in the page alone can't
 delete anything.
 
+## Bringing a library over between apps {#bring-over}
+
+`bring_over.rs` (job), `handover.rs` (marker) and `family.rs` (the family lock and its page) move a library between Lifer and Beaver. Each app's own data folder is only read until the switch, and the library folder (originals) is never copied, rewritten or moved.
+
+**The copy.** `COPIED` and `SKIPPED` in `bring_over.rs` list every item of the other app's data folder; anything unlisted is copied, and a fixture test fails on an unlisted name, so add each new item to one list. Skipped: pids, downloads, upgrade work, caches that come again (models, GPU runtime, catalog downloads), earlier backups and the job's own files. The copy goes to a stage beside this app's data (cloned where the disk can, with a size check first). Then the staged database gets paths rewritten from the other app's folder to this one's (never under the library folder), is migrated on a spare port and is compared with the source on `CORE_TABLES`.
+
+**`bring-over.json`.** The phase is written before each step: `copying`, `verifying`, `ready`, `switching`, `done`, `failed`. A quit or crash resumes at the phase (`ready` is reused, the others redo their work), and a source whose `pg_control` changed since the copy is stale and copied again. Switching also records its step.
+
+**The switch order (never two writers).** `ready` stage, then steps 1 to 7, each safe to run twice, recovered forward at startup before the family check:
+
+1. The source app's `handed-over.json` marker, so it never opens the old copy again.
+2. The library folder's owner file names this app (retried at every start if the drive is unplugged: `owner_pending`).
+3. This app's own database is stopped.
+4. This app's items go to `app-data/library-backups/<date> <app> before bring-over` (or `move back`).
+5. The stage moves in; derived images (`MERGED`) join this app's.
+6. `dataDir` and `librarySeen` point at the library, and autostart carries over.
+7. Move back only: this app's own marker is cleared last.
+
+Before step 1 nothing has changed and Cancel removes the stage. After it the switch only goes forward.
+
+**The marker.** `handed-over.json` in an app data folder (`to`, `name`, `exe`, `at`, `libraryFolder`) keeps that app from opening its database or library. A torn marker still counts. The family page shows "now lives in" with Open and Move back, or "isn't on this computer anymore" with Open as it was once the other app's folder is gone.
+
 ## Connected to a server
 
 When the app is connected to a server, the server's pages get access to the app's native features only for the origins saved in the desktop config. That access is granted at runtime in `src-tauri/src/security.rs` (`grant_remote_capabilities`), not in `src-tauri/capabilities/`. A server reached over plain `http://` from the internet can't use the updater or relaunch the app, since anyone on the network path could inject script into its pages. This computer and the local network count as safe (`is_local_network_host`: loopback, private and link-local addresses, Tailscale's 100.64.0.0/10, IPv6 unique-local and link-local, single-label names and `.local`, `.lan`, `.home.arpa`, `.internal`), so a home server at `http://192.168.1.10:4000` can still update the app.

@@ -24,6 +24,10 @@ Stats that only make sense for species, such as the species portfolio, show in W
 
 Turning a mode off only hides it. Its photos stay in your library and come back when you turn it on again, and a toast offers Undo. Turning Wildlife on loads its species list in the background, with progress, and you can keep working.
 
+## Bringing your Lifer library over
+
+Beaver can take your Lifer library over in one go. See [Bring your Lifer library over](./bring-your-library-over.md).
+
 ## With a server
 
 Your modes follow your account, so a Beaver desktop and its [server](./sync.md) agree on them. A server account with only Wildlife on looks exactly like Lifer.

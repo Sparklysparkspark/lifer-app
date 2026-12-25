@@ -40,6 +40,7 @@ const sidebars: SidebarsConfig = {
         "guides/photo-versions",
         "guides/library-folders",
         "guides/modes",
+        "guides/bring-your-library-over",
         "guides/metadata-and-file-names",
         "guides/offline-packs-and-map",
         "guides/trash",
