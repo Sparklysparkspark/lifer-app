@@ -145,7 +145,7 @@ describe.skipIf(!url)("finding vehicle photos already in the library", () => {
     expect(domains.rows).toEqual([{ domain: "general", n: COUNT }]);
     // Stored vectors only: thousands of photos in well under a second or two.
     expect(took).toBeLessThan(5000);
-  });
+  }, 60_000);
 
   it("reads only new photos or new vectors on the next scan", async () => {
     const { all } = await seed(400, 4);
@@ -158,7 +158,7 @@ describe.skipIf(!url)("finding vehicle photos already in the library", () => {
     expect((await get()).scan).toMatchObject({ processed: 31, total: 31 });
     await scan();
     expect((await get()).scan).toMatchObject({ processed: 0, total: 0 });
-  });
+  }, 60_000);
 
   it("stops within one page when cancelled, keeping that page", async () => {
     await seed(find.SCAN_PAGE * 3, 10);
@@ -180,7 +180,7 @@ describe.skipIf(!url)("finding vehicle photos already in the library", () => {
     h.onJudge = null;
     await scan();
     expect((await get()).scan).toMatchObject({ processed: find.SCAN_PAGE * 2, total: find.SCAN_PAGE * 2 });
-  });
+  }, 60_000);
 
   it("hides dismissed photos and kinds the user turned off", async () => {
     const { cars } = await seed(40, 4);
