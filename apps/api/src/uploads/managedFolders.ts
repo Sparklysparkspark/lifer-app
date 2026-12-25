@@ -468,6 +468,9 @@ export interface FilingFacts {
   /** For "name:" levels' {camera}. */
   camera?: string | null;
   allowLocation?: boolean;
+  /** Filed into a trip's or event's own folder; `!allowLocation` when left out. Reimport files
+   *  into the library without location, so it passes false. */
+  tripFolder?: boolean;
   /** A JPEG shot beside a RAW, which follows the camera JPEG rule. */
   cameraJpeg?: boolean;
 }
@@ -484,8 +487,8 @@ export const ruleNamesVehicle = (rule: Pick<FilingRule, "layout" | "branches">) 
  *  root), following its kind's filing rule in the subject's mode. Every caller files through here,
  *  so files of a kind that share a layout always share one folder. `allowLocation: false` leaves
  *  out the trip, country, province and place levels (a trip's own folder, a reimport); outside
- *  Wildlife it leaves out every level, so a trip's or event's own folder takes its photos straight
- *  in. Pass `settings` (the subject's mode's) to reuse ones already read. */
+ *  Wildlife a trip's or event's own folder (`tripFolder`) leaves out every level, taking its photos
+ *  straight in. Pass `settings` (the subject's mode's) to reuse ones already read. */
 export async function filingFolder(
   userId: string,
   subject: FilingSubject,
@@ -530,7 +533,7 @@ export async function filingFolder(
   });
   if (!allowLocation)
     layout =
-      subject.mode === "wildlife"
+      subject.mode === "wildlife" || o.tripFolder === false
         ? layout.filter(
             (l) => !isPlaceLevel(l) && !usesToken([l], /\{(trip|event|trip or place|place|country|province)\}/),
           )

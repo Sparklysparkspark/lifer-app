@@ -298,6 +298,22 @@ describe.skipIf(!url)("filing per mode", () => {
     expect(await reorganizePreview(USER, "general")).toEqual([]);
   });
 
+  it("reimport files a General photo by General's layout, and a trip's own folder still takes it straight in", async () => {
+    const { fileIntoMainLibrary } = await import("./common.js");
+    const { filingFolder } = await import("./managedFolders.js");
+    await setGeneral(await preset("date"));
+    const c = await capture("general", null);
+    const file = path.join(dir, "Found", "IMG_r.jpg");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "bytes IMG_r.jpg");
+    const takenAt = new Date("2026-03-14T12:00:00Z");
+    const { ref } = await fileIntoMainLibrary(file, true, USER, { mode: "general", captureId: c }, "jpeg", takenAt);
+    expect(ref).toBe(path.join(lib, "2026", "2026-03-14", "Adjusted", "IMG_r.jpg"));
+    const trip = path.join(dir, "Kenya trip folder");
+    const facts = { subfolder: "Adjusted" as const, takenAt, allowLocation: false };
+    expect(await filingFolder(USER, { mode: "general", captureId: c }, trip, facts)).toBe(path.join(trip, "Adjusted"));
+  });
+
   it("inserts a General capture with no species, and a Wildlife one as before", async () => {
     const { insertCapture } = await import("./captureRows.js");
     const { pool } = await import("@lifer/core/db.js");

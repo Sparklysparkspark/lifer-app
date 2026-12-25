@@ -221,6 +221,7 @@ export async function fileIntoMainLibrary(
     takenAt,
     wallClock: takenAtWallClock,
     allowLocation: false,
+    tripFolder: false,
   });
   const sourceDir = path.dirname(currentRef);
   // Already filed in the right folder: moving it would only rename it to "-2".
