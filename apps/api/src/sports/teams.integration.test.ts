@@ -200,7 +200,11 @@ describe.skipIf(!url)("sports teams, players and rosters", () => {
       events: [{ tripId: trip.rows[0].id, seasonId: null, photoCount: 1 }],
     });
     await db.query(`UPDATE captures_all SET trip_id = NULL WHERE id = $1`, [managed]);
-    const other = await app.inject({ method: "GET", url: `/api/sports/players/${line.playerId}`, headers: { "x-user": "other" } });
+    const other = await app.inject({
+      method: "GET",
+      url: `/api/sports/players/${line.playerId}`,
+      headers: { "x-user": "other" },
+    });
     expect(other.statusCode).toBe(404);
   });
 
