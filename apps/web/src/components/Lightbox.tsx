@@ -65,6 +65,8 @@ import AddToAlbumModal from "./AddToAlbumModal";
 import AdjustTimeDialog from "../pages/gallery/AdjustTimeDialog";
 import { useDeleteCaptures } from "../hooks/useDeleteCaptures";
 import { useModes } from "../hooks/useModes";
+import VehicleChips, { type VehicleChipKeys } from "../pages/vehicles/VehicleChips";
+import { splitFacet } from "../pages/vehicles/axes";
 
 /** A slide's identity across reloads; trip slides carry no captureId, and their URL is per photo. */
 function slideKey(slide: LightboxSlide | undefined): string | undefined {
@@ -87,6 +89,8 @@ export interface LightboxSlide {
   frameUrl?: string | null;
   /** A RAW file the browser can't decode: shows a badge instead of a broken <img>. */
   noPreview?: boolean;
+  /** The photo's mode: a vehicle photo (with captureId) gets its chip row and Identify. */
+  domain?: Mode | null;
   /** The photo's thumbnail: its sharpest copy already loaded shows at once while `url` decodes. */
   thumbUrl?: string | null;
   /** The photo's upright size. */
@@ -344,7 +348,12 @@ export default function Lightbox({
   const toast = useToast();
   const { t } = useTranslation();
   // Naming a species needs Wildlife on.
-  const wildlifeOn = useModes().includes("wildlife");
+  const modes = useModes();
+  const wildlifeOn = modes.includes("wildlife");
+  // The vehicle routes are only there with Vehicles on.
+  const vehiclesOn = modes.includes("vehicles");
+  const isVehicle = (s: LightboxSlide | undefined) => vehiclesOn && !!s?.captureId && s.domain === "vehicles";
+  const vehicleKeys = useRef<VehicleChipKeys | null>(null);
   const location = useLocation();
   const [controlsIdle, setControlsIdle] = useState(false);
   // shortcut: the caption offers the chosen editor only; the ⋯ menu lists them all.
@@ -589,6 +598,7 @@ export default function Lightbox({
       // A dialog or another viewer over this one takes the keys (a Versions dialog's own viewer).
       if (!isTopLayer()) return;
       const slide = slides[index];
+      const vehicle = vehiclesOn && !!slide?.captureId && slide.domain === "vehicles";
       const video = videoRef.current;
       const hasDuration = !!video && Number.isFinite(video.duration) && video.duration > 0;
       if (versionsRef.current.length > 1 && (matches(e, "versionNext") || matches(e, "versionPrevious"))) {
@@ -628,7 +638,11 @@ export default function Lightbox({
         if (video) video.paused ? video.play() : video.pause();
       } else if (matches(e, "fullScreen") && canToggleFullscreenRef.current) {
         void toggleFullscreenRef.current();
-      } else if (matches(e, "changeSpecies") && slide?.onReassign) setCorrecting(slide);
+      } else if (vehicle && matches(e, "changeSpecies")) vehicleKeys.current?.identify();
+      // A focused chip or link takes Enter for itself.
+      else if (vehicle && matches(e, "reviewConfirm") && !(e.target as Element).closest?.("button, a"))
+        vehicleKeys.current?.acceptAll();
+      else if (matches(e, "changeSpecies") && slide?.onReassign) setCorrecting(slide);
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
@@ -643,6 +657,7 @@ export default function Lightbox({
     versionsRef,
     stepVersionRef,
     isTopLayer,
+    vehiclesOn,
   ]);
 
   // The last photo can leave the list (an ID corrected in a filtered gallery): close rather than
@@ -689,7 +704,11 @@ export default function Lightbox({
   const takenTitle = takenAt ? formatTakenAt(takenAt, slide.info?.takenAtZoned, { full: true }) : undefined;
   // A photo named by its date (no species or place) shows that date once.
   const caption = slide.caption === takenLabel ? null : slide.caption;
+  const vehicle = isVehicle(slide);
+  // On a vehicle photo the details show as chips, so the tag editor keeps to plain tags.
+  const facetTags = vehicle ? (slide.tags ?? []).filter((tag) => splitFacet(tag)) : [];
   const hasCaptionBand = !!(
+    vehicle ||
     caption ||
     slide.speciesId ||
     slides.length > 1 ||
@@ -995,7 +1014,7 @@ export default function Lightbox({
                     </Link>
                   </>
                 )}
-                {slide.onReassign && wildlifeOn && (
+                {slide.onReassign && wildlifeOn && !vehicle && (
                   <>
                     <span className="text-white/40"> · </span>
                     {/* raw-control: a link in the caption, light on the dark backdrop. */}
@@ -1131,14 +1150,22 @@ export default function Lightbox({
                 )}
               </p>
             )}
+            {vehicle && (
+              <VehicleChips
+                key={slide.captureId}
+                captureId={slide.captureId!}
+                keys={vehicleKeys}
+                onChanged={slide.onChanged ?? slide.onVersionsChange}
+              />
+            )}
             {(slide.onTagsChange || slides.length > 1) && (
               <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                 {slide.onTagsChange && (
                   <TagEditor
                     compact
                     dark
-                    tags={slide.tags ?? []}
-                    onChange={slide.onTagsChange}
+                    tags={vehicle ? (slide.tags ?? []).filter((tag) => !splitFacet(tag)) : (slide.tags ?? [])}
+                    onChange={vehicle ? (tags) => slide.onTagsChange!([...tags, ...facetTags]) : slide.onTagsChange}
                     existingTags={tagOptions}
                   />
                 )}

@@ -6542,6 +6542,79 @@
       "from": "From {month}"
     }
   },
+  "vehicles": {
+    "chips": {
+      "label": "Vehicle details",
+      "maybe": "{name}?",
+      "confirm": "Confirm {name}",
+      "reject": "Remove {name}",
+      "confirmed": "Confirmed {name}",
+      "rejected": "Removed {name}",
+      "removeFacet": "Remove {facet} {value}",
+      "removed": "Detail removed",
+      "identify": "Identify",
+      "edit": "Edit",
+      "more": "{shown} more",
+      "fewer": "Show fewer",
+      "noneSure": "No suggestion is sure enough. Confirm one with its check mark.",
+      "failed": "Couldn't save the change"
+    },
+    "source": {
+      "folder": "From the folder name: {name}",
+      "keyword": "From keywords: {name}",
+      "picture": "From how the photo looks: {name}",
+      "user": "Added by you: {name}",
+      "app": "From another app: {name}"
+    },
+    "identify": {
+      "title": "{count, plural, one {Identify # photo} other {Identify {shown} photos}}",
+      "titleOne": "Identify vehicle",
+      "applyTo": "Apply to",
+      "scopePhoto": "This photo",
+      "scopeBurst": "{count, plural, one {Its burst (# photo)} other {Its burst ({shown} photos)}}",
+      "scopeEvent": "{count, plural, one {Its event (# photo)} other {Its event ({shown} photos)}}",
+      "scopeEventLoading": "Its event",
+      "what": "Vehicle",
+      "search": "Search makes and models",
+      "newName": "Name of the new entry",
+      "under": "Adding under {name}.",
+      "addUnder": "Add under this",
+      "noMatch": "Nothing in the catalog matches.",
+      "kind": "Kind",
+      "addRoot": "Add “{name}”",
+      "addChild": "Add “{name}” under {parent}",
+      "details": "Details",
+      "facet": "Detail",
+      "facetValue": "{facet} value",
+      "addFacet": "Add",
+      "noBar": "A detail can't contain | or control characters",
+      "named": "{count, plural, one {{name} on # photo} other {{name} on {shown} photos}}",
+      "tagged": "{count, plural, one {{facet} {value} added to # photo} other {{facet} {value} added to {shown} photos}}",
+      "failed": "Couldn't save"
+    },
+    "facet": {
+      "event": "Event",
+      "team": "Team",
+      "player": "Driver",
+      "car": "Car number",
+      "make": "Make",
+      "model": "Model",
+      "class": "Class",
+      "registration": "Registration",
+      "fleetNumber": "Fleet number",
+      "operator": "Operator",
+      "livery": "Livery",
+      "corner": "Corner",
+      "shot": "Shot",
+      "vesselName": "Vessel name"
+    },
+    "kinds": {
+      "car": "Road vehicles",
+      "aircraft": "Aircraft",
+      "boat": "Boats",
+      "train": "Trains"
+    }
+  },
   "sportsEvents": {
     "loadFailed": "Couldn't load events",
     "empty": {

@@ -2535,6 +2535,79 @@
       "from": "Removable chip under the Gallery heading after jumping on the timeline. {month} is like March 2004."
     }
   },
+  "vehicles": {
+    "chips": {
+      "label": "Accessible name of the row of chips under a vehicle photo in the photo viewer.",
+      "maybe": "A vehicle the picture check is not sure of, shown as a question on its chip. {name} is a make or a make and model.",
+      "confirm": "Accessible name of the check-mark button on a suggested vehicle chip. {name} is the make or model.",
+      "reject": "Accessible name of the x button on a vehicle chip: removes it from this photo.",
+      "confirmed": "Toast after confirming one or more suggested vehicles, with Undo. {name} is a comma-separated list.",
+      "rejected": "Toast after removing a vehicle from a photo, with Undo. {name} is a comma-separated list.",
+      "removeFacet": "Accessible name of the x button on a detail chip (Event, Registration...). {facet} is the detail's name, {value} its value.",
+      "removed": "Toast after removing a detail chip from a photo, with Undo.",
+      "identify": "Button under a vehicle photo with nothing named yet: opens the Identify dialog.",
+      "edit": "Button under a vehicle photo that already has a vehicle: opens the Identify dialog to add or change it.",
+      "more": "Link at the end of a long chip row: shows the rest. {shown} is how many chips are hidden.",
+      "fewer": "Link that folds a long chip row back.",
+      "noneSure": "Toast when the accept key is pressed but every suggestion is a low-confidence picture guess.",
+      "failed": "Error toast when a chip change can't be saved."
+    },
+    "source": {
+      "folder": "Tooltip on a suggested vehicle chip's icon: the vehicle was read from the folder name. {name} is what was read.",
+      "keyword": "Tooltip on a suggested vehicle chip's icon: read from the photo's keywords.",
+      "picture": "Tooltip on a suggested vehicle chip's icon: guessed from what the picture looks like.",
+      "user": "Tooltip on a suggested vehicle chip's icon: the user added it.",
+      "app": "Tooltip on a suggested vehicle chip's icon: sent by a connected culling or catalog app."
+    },
+    "identify": {
+      "title": "Title of the Identify dialog for several selected vehicle photos. {shown} is the formatted count.",
+      "titleOne": "Title of the Identify dialog opened from one vehicle photo in the viewer.",
+      "applyTo": "Label of the select choosing which photos the dialog's choices apply to.",
+      "scopePhoto": "Apply-to option: only the open photo.",
+      "scopeBurst": "Apply-to option: every photo of the open photo's burst. {shown} is the formatted count.",
+      "scopeEvent": "Apply-to option: every vehicle photo in the event the open photo belongs to. {shown} is the formatted count.",
+      "scopeEventLoading": "Apply-to option for the event while its photo count loads.",
+      "what": "Heading of the dialog's section that names the vehicle (make, model).",
+      "search": "Placeholder and accessible name of the catalog search field.",
+      "newName": "Placeholder of the search field while adding a new entry under a chosen make.",
+      "under": "Line above the field while adding a new entry under a make or family. {name} is that parent.",
+      "addUnder": "Link on a catalog row: add a new model under this make or family.",
+      "noMatch": "Shown when the catalog search finds nothing.",
+      "kind": "Label of the select picking the new entry's kind (road vehicle, aircraft, boat, train).",
+      "addRoot": "Button adding the typed name as a new catalog entry of its own. {name} is what was typed.",
+      "addChild": "Button adding the typed name under the chosen make or family. {name} typed, {parent} the parent.",
+      "details": "Heading of the dialog's section that adds details such as event or registration.",
+      "facet": "Label of the select picking which detail to add.",
+      "facetValue": "Placeholder of the detail's value field. {facet} is the detail's name, e.g. Registration.",
+      "addFacet": "Button adding the typed detail to the photos.",
+      "noBar": "Error under the detail field when the value has a | or a control character.",
+      "named": "Success line after naming the vehicle on photos. {name} is the make or model, {shown} the formatted count.",
+      "tagged": "Success line after adding a detail. {facet} the detail's name, {value} its value, {shown} the formatted count.",
+      "failed": "Error line when a choice in the dialog can't be saved."
+    },
+    "facet": {
+      "event": "Name of the vehicle photo detail 'Event' (a keyword facet), on chips and in the Identify dialog.",
+      "team": "Name of the vehicle photo detail 'Team' (a keyword facet), on chips and in the Identify dialog.",
+      "player": "Name of the vehicle photo detail 'Driver, the person driving a race car' (a keyword facet), on chips and in the Identify dialog.",
+      "car": "Name of the vehicle photo detail 'Car number, a race number' (a keyword facet), on chips and in the Identify dialog.",
+      "make": "Name of the vehicle photo detail 'Make' (a keyword facet), on chips and in the Identify dialog.",
+      "model": "Name of the vehicle photo detail 'Model' (a keyword facet), on chips and in the Identify dialog.",
+      "class": "Name of the vehicle photo detail 'Class, a race class' (a keyword facet), on chips and in the Identify dialog.",
+      "registration": "Name of the vehicle photo detail 'Registration, an aircraft's tail registration' (a keyword facet), on chips and in the Identify dialog.",
+      "fleetNumber": "Name of the vehicle photo detail 'Fleet number, a train or bus's own number' (a keyword facet), on chips and in the Identify dialog.",
+      "operator": "Name of the vehicle photo detail 'Operator, an airline or rail company' (a keyword facet), on chips and in the Identify dialog.",
+      "livery": "Name of the vehicle photo detail 'Livery, the paint scheme' (a keyword facet), on chips and in the Identify dialog.",
+      "corner": "Name of the vehicle photo detail 'Corner of a race track' (a keyword facet), on chips and in the Identify dialog.",
+      "shot": "Name of the vehicle photo detail 'Shot, the kind of photo such as panning' (a keyword facet), on chips and in the Identify dialog.",
+      "vesselName": "Name of the vehicle photo detail 'Vessel name, a ship's name' (a keyword facet), on chips and in the Identify dialog."
+    },
+    "kinds": {
+      "car": "Kind of vehicle: cars, motorbikes, trucks and buses.",
+      "aircraft": "Kind of vehicle: planes and helicopters.",
+      "boat": "Kind of vehicle: boats and ships.",
+      "train": "Kind of vehicle: locomotives, trams and metros."
+    }
+  },
   "sportsEvents": {
     "loadFailed": "Heading of the Events and Event pages when loading fails.",
     "empty": {

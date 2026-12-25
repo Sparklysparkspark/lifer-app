@@ -1,3 +1,4 @@
+import type { Mode } from "@lifer/shared";
 import type { LightboxSlide } from "../components/Lightbox";
 import { photoFilePaths } from "./photoFilePaths";
 
@@ -20,6 +21,7 @@ export interface SlidePhoto {
   durationSeconds?: number | string | null;
   originalRef?: string | null;
   rawRef?: string | null;
+  domain?: Mode | null;
 }
 
 /** A library photo as a Lightbox slide, the same on every page: its thumbnail shows at once while
@@ -35,6 +37,7 @@ export function photoSlide(p: SlidePhoto, extra: Partial<LightboxSlide> = {}): L
     videoUrl: p.kind === "video" ? `${base}/video` : null,
     audioUrl: p.kind === "audio" ? `${base}/audio` : null,
     speciesId: p.speciesId ?? null,
+    domain: p.domain ?? null,
     ...(p.captureId ? { captureId: p.captureId } : {}),
     info: {
       cameraModel: p.cameraModel,

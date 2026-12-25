@@ -1,0 +1,251 @@
+import { useImperativeHandle, useState, type KeyboardEvent, type Ref } from "react";
+import { useTranslation } from "react-i18next";
+import { api, apiPath } from "../../api/client";
+import Button, { IconButton } from "../../components/Button";
+import { Tooltip } from "../../components/Tooltip";
+import { useToast } from "../../hooks/useToast";
+import { errorMessage } from "../../lib/errorMessage";
+import { formatNumber } from "../../lib/format";
+import { matches, shortcutLabel } from "../../lib/keymap";
+import { useApiRoute } from "../../lib/resource";
+import { CONFIRM, REJECT, acceptable, detailChips, facetLabel, isSure, type Link } from "./axes";
+import IdentifyVehicleDialog from "./IdentifyVehicleDialog";
+
+// Past this many the row folds, so a photo with hundreds of details keeps the photo in view.
+const FOLDED = 12;
+
+const CHIP = "inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-footnote text-left";
+// design-token: light on the viewer's dark backdrop, as TagEditor's chips there.
+const SOLID = `${CHIP} border-white/30 bg-white/10 text-white`;
+// design-token: as SOLID, dashed while only suggested.
+const DASHED = `${CHIP} border-dashed border-white/40 text-white/90`;
+// design-token: the chip's secondary text on the dark backdrop.
+const DIM = "text-white/60";
+// design-token: a link on the dark backdrop, as the viewer caption's links.
+const MORE_LINK = "text-white/70! hover:text-white!";
+// design-token: the chip's remove and confirm buttons on the dark backdrop.
+const CHIP_BUTTON = "h-4! min-w-4! shrink-0 text-white/70! hover:text-white!";
+
+/** What the viewer's keys reach: Enter accepts the sure suggestions, S opens Identify. */
+export interface VehicleChipKeys {
+  acceptAll: () => void;
+  identify: () => void;
+}
+
+function SourceIcon({ source }: { source: Link["source"] }) {
+  const path = {
+    folder: "M2 4.5h4l1.5 1.5H14v6.5H2z",
+    keyword: "M2 2h6l6 6-6 6-6-6zM5 5h.01",
+    picture: "M2 4h12v9H2zM5 10l2.5-3 2 2 1.5-1.5L13 10",
+    user: "M8 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 14c0-2.8 2.2-4.5 5-4.5s5 1.7 5 4.5",
+    app: "M3 3h10v10H3zM6 6h4v4H6z",
+  }[source];
+  return (
+    <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" aria-hidden="true">
+      <path d={path} strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Under a vehicle photo in the viewer: what it shows and its details, each a chip. A suggestion
+ *  is dashed with where it came from, and is confirmed or removed on its own. */
+export default function VehicleChips({
+  captureId,
+  onChanged,
+  keys,
+}: {
+  captureId: string;
+  /** After a change, so the page's own copy of the photo (its tags) follows. */
+  onChanged?: () => void;
+  keys?: Ref<VehicleChipKeys | null>;
+}) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [identifying, setIdentifying] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const res = useApiRoute(apiPath("/vehicles/photos", {}, new URLSearchParams({ captureId })));
+  const photo = res.data?.items[0] ?? null;
+  const subjects = photo?.subjects ?? [];
+  const kind = subjects[0]?.kind ?? null;
+  const facets = detailChips(photo?.tags ?? [], kind, subjects.length > 0);
+
+  const reading = (link: Link) =>
+    ({
+      folder: t("vehicles.source.folder", { name: link.name }),
+      keyword: t("vehicles.source.keyword", { name: link.name }),
+      picture: t("vehicles.source.picture", { name: link.name }),
+      user: t("vehicles.source.user", { name: link.name }),
+      app: t("vehicles.source.app", { name: link.name }),
+    })[link.source];
+
+  const refresh = () => {
+    void res.reload();
+    onChanged?.();
+  };
+
+  // One call per entry; `undo` puts each back as it was.
+  async function setSubjects(links: Link[], action: "confirm" | "reject" | "reset") {
+    for (const link of links)
+      await api.post("/vehicles/photos/subject", { captureIds: [captureId], subjectId: link.subjectId, action });
+  }
+
+  async function change(links: Link[], action: "confirm" | "reject") {
+    if (links.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      await setSubjects(links, action);
+      refresh();
+      const names = links.map((l) => l.name).join(", ");
+      toast.show(t(action === "confirm" ? "vehicles.chips.confirmed" : "vehicles.chips.rejected", { name: names }), {
+        tone: "success",
+        actions: [
+          {
+            label: t("common.undo"),
+            onClick: () =>
+              void Promise.all(links.map((l) => setSubjects([l], l.state === "confirmed" ? "confirm" : "reset")))
+                .then(refresh)
+                .catch((err) => toast.error(errorMessage(err, t("vehicles.chips.failed")))),
+          },
+        ],
+      });
+    } catch (err) {
+      toast.error(errorMessage(err, t("vehicles.chips.failed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setTags(tags: string[], undoTo?: string[]) {
+    try {
+      await api.patch(apiPath("/captures/{id}/tags", { id: captureId }), { tags });
+      refresh();
+      if (undoTo)
+        toast.show(t("vehicles.chips.removed"), {
+          tone: "success",
+          actions: [{ label: t("common.undo"), onClick: () => void setTags(undoTo) }],
+        });
+    } catch (err) {
+      toast.error(errorMessage(err, t("vehicles.chips.failed")));
+    }
+  }
+
+  useImperativeHandle(keys, () => ({
+    acceptAll: () => {
+      const sure = acceptable(subjects);
+      if (sure.length > 0) void change(sure, CONFIRM);
+      else if (subjects.some((s) => s.state === "suggested")) toast.info(t("vehicles.chips.noneSure"));
+    },
+    identify: () => setIdentifying(true),
+  }));
+
+  // Left and Right step between the chips' buttons, as in a toolbar, instead of paging photos.
+  function stepFocus(e: KeyboardEvent<HTMLDivElement>) {
+    const back = matches(e.nativeEvent, "stepDown");
+    if (!back && !matches(e.nativeEvent, "stepUp")) return;
+    const buttons = [...e.currentTarget.querySelectorAll("button")];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    buttons[Math.max(0, Math.min(buttons.length - 1, at + (back ? -1 : 1)))]?.focus();
+  }
+
+  if (!photo) return null;
+  const chips: Array<{ key: string; link?: Link; facet?: (typeof facets)[number] }> = [
+    ...subjects.map((link) => ({ key: link.subjectId, link })),
+    ...facets.map((f) => ({ key: f.tag, facet: f })),
+  ];
+  const shown = unfolded ? chips : chips.slice(0, FOLDED);
+  const identifyLabel = subjects.length === 0 ? t("vehicles.chips.identify") : t("vehicles.chips.edit");
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={t("vehicles.chips.label")}
+      // Unfolded, hundreds of chips scroll inside the row so the photo stays in view.
+      className={`flex flex-wrap items-center justify-center gap-1.5 pt-2 ${unfolded ? "max-h-48 overflow-y-auto" : ""}`}
+      onKeyDown={stepFocus}
+    >
+      {shown.map(({ key, link, facet }) =>
+        link ? (
+          <span key={key} className={link.state === "confirmed" ? SOLID : DASHED}>
+            {link.state === "suggested" && (
+              <Tooltip content={{ label: reading(link) }}>
+                {(tip) => (
+                  <span {...tip} role="img" aria-label={reading(link)} className={DIM}>
+                    <SourceIcon source={link.source} />
+                  </span>
+                )}
+              </Tooltip>
+            )}
+            <span className="min-w-0 wrap-anywhere">
+              {link.state === "suggested" && !isSure(link) ? t("vehicles.chips.maybe", { name: link.name }) : link.name}
+            </span>
+            {link.state === "suggested" && (
+              <IconButton
+                tone="plain"
+                className={CHIP_BUTTON}
+                aria-label={t("vehicles.chips.confirm", { name: link.name })}
+                tooltip={isSure(link) ? { shortcut: shortcutLabel("reviewConfirm") } : undefined}
+                disabled={busy}
+                onClick={() => void change([link], CONFIRM)}
+              >
+                ✓
+              </IconButton>
+            )}
+            <IconButton
+              tone="plain"
+              className={CHIP_BUTTON}
+              aria-label={t("vehicles.chips.reject", { name: link.name })}
+              disabled={busy}
+              onClick={() => void change([link], REJECT)}
+            >
+              ×
+            </IconButton>
+          </span>
+        ) : (
+          <span key={key} className={SOLID}>
+            <span className={`shrink-0 ${DIM}`}>{facetLabel(facet!.facet)}</span>
+            <span className="min-w-0 wrap-anywhere">{facet!.value}</span>
+            <IconButton
+              tone="plain"
+              className={CHIP_BUTTON}
+              aria-label={t("vehicles.chips.removeFacet", { facet: facetLabel(facet!.facet), value: facet!.value })}
+              onClick={() =>
+                void setTags(
+                  photo.tags.filter((tag) => tag !== facet!.tag),
+                  photo.tags,
+                )
+              }
+            >
+              ×
+            </IconButton>
+          </span>
+        ),
+      )}
+      {chips.length > FOLDED && (
+        <Button variant="link" size="sm" className={MORE_LINK} onClick={() => setUnfolded((u) => !u)}>
+          {unfolded
+            ? t("vehicles.chips.fewer")
+            : t("vehicles.chips.more", { count: chips.length - FOLDED, shown: formatNumber(chips.length - FOLDED) })}
+        </Button>
+      )}
+      <Button
+        variant="secondary"
+        size="sm"
+        tooltip={{ label: identifyLabel, shortcut: shortcutLabel("changeSpecies") }}
+        onClick={() => setIdentifying(true)}
+      >
+        {identifyLabel}
+      </Button>
+      {identifying && (
+        <IdentifyVehicleDialog
+          captureIds={[captureId]}
+          photo={{ captureId, event: photo.event, kind }}
+          onClose={() => setIdentifying(false)}
+          onChanged={refresh}
+        />
+      )}
+    </div>
+  );
+}

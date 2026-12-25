@@ -377,6 +377,7 @@ export default function GalleryPage() {
           frameUrl: i.kind === "video" ? `/photos/${i.photoId}/frame` : null,
           caption: speciesName(i),
           speciesId: i.speciesId,
+          domain: i.domain,
           // Already in its group, the link would lead back here.
           similarHref: readOnly || similarTo ? null : `/gallery?similarTo=${i.captureId}`,
           rating: i.qualityRating,
