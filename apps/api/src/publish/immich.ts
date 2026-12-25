@@ -12,6 +12,8 @@ export function immichAdapter(dest: PublishDestination): PublishAdapter {
   // One link read and one album list per run (an adapter lives for one run).
   let linked: Promise<ImmichClient | null> | undefined;
   let albumIds: Promise<Map<string, string>> | undefined;
+  // Duplicates sitting in Immich's trash, by capture id: not there for the user, so send restores them.
+  const trashed = new Map<string, string>();
 
   const client = () =>
     (linked ??= loadLink(dest.userId).then((l) => (l ? new ImmichClient(l.serverUrl, l.apiKey) : null)));
@@ -39,11 +41,24 @@ export function immichAdapter(dest: PublishDestination): PublishAdapter {
 
     async existing(items) {
       const checks = await (await linkedClient()).checkUploads(items.map((i) => ({ id: i.captureId, sha1: i.sha1 })));
-      return new Map(checks.flatMap((r) => (r.action === "reject" && r.assetId ? [[r.id, r.assetId] as const] : [])));
+      const found = new Map<string, string>();
+      for (const r of checks) {
+        if (r.action !== "reject" || !r.assetId) continue;
+        if (r.isTrashed) trashed.set(r.id, r.assetId);
+        else found.set(r.id, r.assetId);
+      }
+      return found;
     },
 
     async send(file, item) {
       const c = await linkedClient();
+      // Immich refuses an upload of bytes it holds, trashed or not, so the trashed one comes back.
+      const inTrash = trashed.get(item.captureId);
+      if (inTrash) {
+        await c.restoreFromTrash([inTrash]);
+        trashed.delete(item.captureId);
+        return inTrash;
+      }
       const when = (item.takenAt ?? (await stat(file)).mtime).toISOString();
       // render.ts writes a sidecar beside the copy for formats that can't hold metadata (HEIC and the like).
       const dir = path.dirname(file);

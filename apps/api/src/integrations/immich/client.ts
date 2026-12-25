@@ -33,6 +33,8 @@ export interface ImmichUploadCheck {
   action: "accept" | "reject";
   assetId?: string;
   reason?: string;
+  /** Set on a duplicate that sits in Immich's trash. */
+  isTrashed?: boolean;
 }
 
 export interface ImmichAlbum {
@@ -221,6 +223,15 @@ export class ImmichClient {
   addToAlbum(albumId: string, assetIds: string[]): Promise<{ id: string; success: boolean; error?: string }[]> {
     return this.json(`/albums/${encodeURIComponent(albumId)}/assets`, {
       method: "PUT",
+      body: JSON.stringify({ ids: assetIds }),
+      headers: JSON_BODY,
+    });
+  }
+
+  /** Brings trashed assets back from Immich's trash. */
+  async restoreFromTrash(assetIds: string[]): Promise<void> {
+    await this.request("/trash/restore/assets", {
+      method: "POST",
       body: JSON.stringify({ ids: assetIds }),
       headers: JSON_BODY,
     });

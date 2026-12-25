@@ -85,6 +85,22 @@ describe("immich destination", () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /api/assets/bulk-upload-check"]);
   });
 
+  it("restores a duplicate from Immich's trash instead of taking it as already there", async () => {
+    answers["POST /api/assets/bulk-upload-check"] = [
+      200,
+      { results: [{ id: "c1", action: "reject", reason: "duplicate", assetId: "a-trashed", isTrashed: true }] },
+    ];
+    answers["POST /api/trash/restore/assets"] = [200, { count: 1 }];
+    const adapter = immichAdapter(dest);
+    expect((await adapter.existing([item("c1")], new AbortController().signal)).size).toBe(0);
+    expect(await adapter.send("/nowhere/c1.jpg", item("c1"))).toBe("a-trashed");
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "POST /api/assets/bulk-upload-check",
+      "POST /api/trash/restore/assets",
+    ]);
+    expect(calls[1].body).toEqual({ ids: ["a-trashed"] });
+  });
+
   it("uploads a JPEG alone, and a HEIC with the sidecar written beside it", async () => {
     const jpeg = path.join(dir, "jpeg");
     const heic = path.join(dir, "heic");
