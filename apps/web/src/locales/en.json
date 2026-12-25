@@ -5842,7 +5842,8 @@
       "timeSerialSuffix": "Linked: same moment, same camera and name",
       "suggested": "Linked by you from a suggestion",
       "manual": "Linked by you",
-      "versionFolder": "Linked: same name, in a versions folder, same moment and camera"
+      "versionFolder": "Linked: same name, in a versions folder, same moment and camera",
+      "lightroomPublish": "Published from Lightroom"
     },
     "identicalCopy": "Identical copy: matches another file here apart from its tags",
     "useAsPhoto": "Use as the photo",

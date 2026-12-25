@@ -366,6 +366,11 @@ describe("the Versions dialog", () => {
     expect(screen.queryByRole("menuitem", { name: "Use as the photo" })).toBeNull();
   });
 
+  it("says when a version was published from Lightroom", async () => {
+    openDialog([PAIR[0], file("lr", "v1", { evidence: "lightroom_publish" })]);
+    expect(await screen.findByText("Published from Lightroom")).toBeTruthy();
+  });
+
   it("deletes a version on its own, and the group's file with all its versions", async () => {
     post.mockResolvedValue({});
     const files = [

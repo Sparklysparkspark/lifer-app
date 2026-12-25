@@ -2281,6 +2281,9 @@
     }
   },
   "versions": {
+    "evidence": {
+      "lightroomPublish": "Under a version in the Versions dialog: the file was added by publishing it from Lightroom Classic. Keep the name Lightroom."
+    },
     "badge": "A small badge on a photo thumbnail: how many versions (prints, edits, exports) the photo has.",
     "linkToPhoto": "Screen reader label of a photo to pick in the link picker. {name} is its file name, like IMG_1234.jpg.",
     "summary": "Under the Versions dialog title when the photo has edits, prints or exports filed as versions of it.",

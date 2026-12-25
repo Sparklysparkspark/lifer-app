@@ -242,7 +242,9 @@ function PhotoVersionsPanel({
             ? t("versions.evidence.manual")
             : f.evidence === "version_folder"
               ? t("versions.evidence.versionFolder")
-              : null;
+              : f.evidence === "lightroom_publish"
+                ? t("versions.evidence.lightroomPublish")
+                : null;
 
   const copies = new Set(group.data?.versions.filter((v) => v.identicalCopy).map((v) => v.captureId));
 
