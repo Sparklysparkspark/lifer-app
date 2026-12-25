@@ -23,7 +23,7 @@ import {
   extractEmbeddedPreview,
   extractExif,
   extractKeywordsWithSidecar,
-  extractLiferTags,
+  extractLiferTagsWithSidecar,
   extractLocationLabel,
   readExifTagsWithSidecarGps,
   type ExifTags,
@@ -540,6 +540,7 @@ async function importJpeg(
   const tags: ExifTags = read?.tags ?? (await readExifTagsWithSidecarGps(absolutePath));
   // Embedded tags, unioned with an XMP sidecar's tags when one exists.
   const candidates = await extractKeywordsWithSidecar(absolutePath, tags);
+  const photoTags = await extractLiferTagsWithSidecar(absolutePath, tags);
   // Vehicles on: the folders and keywords, and the picture too when Wildlife is off.
   const look =
     forcedSpeciesId || (forcedMode && forcedMode !== "vehicles")
@@ -675,8 +676,8 @@ async function importJpeg(
       fingerprint: contentHash,
       exifFingerprint,
       exif,
-      // The photo tags Lifer wrote into the file, if it did.
-      tags: extractLiferTags(tags),
+      // The photo tags in the file or its sidecar (Lifer's, or an app's facet tags).
+      tags: photoTags,
       // Its place name, from the file's IPTC Sublocation (Lifer's, or one typed in Lightroom).
       locationLabel: extractLocationLabel(tags),
       // Kept as the culling app left them, whatever the reimport did with them.

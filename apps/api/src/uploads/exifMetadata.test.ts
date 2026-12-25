@@ -384,4 +384,25 @@ describe("facet tags in Preen's shape", () => {
       "Player|Pat Ito",
     ]);
   });
+
+  it("reads facet tags from the sidecar beside a RAW, merged with the file's own as a set", async () => {
+    const { extractLiferTagsWithSidecar } = await import("./exif.js");
+    const sidecar = preenSidecar.replaceAll("Riverside Owls", "Lions");
+    const raw = path.join(dir, "owls.CR2");
+    writeFileSync(raw, "not really a raw");
+    writeFileSync(path.join(dir, "owls.xmp"), sidecar);
+    expect(await extractLiferTagsWithSidecar(raw, await readExifTags(raw))).toEqual(["Team|Lions", "Player|Pat Ito"]);
+
+    const jpeg = path.join(dir, "owls2.jpg");
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: "#888" } })
+      .jpeg()
+      .toFile(jpeg);
+    await writeCaptureMetadata(jpeg, { ...data, tags: ["Team|Lions", "dawn"] });
+    writeFileSync(path.join(dir, "owls2.xmp"), sidecar);
+    expect(await extractLiferTagsWithSidecar(jpeg, await readExifTags(jpeg))).toEqual([
+      "Team|Lions",
+      "dawn",
+      "Player|Pat Ito",
+    ]);
+  });
 });

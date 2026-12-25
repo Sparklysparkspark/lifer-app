@@ -356,6 +356,18 @@ export async function extractKeywordsWithSidecar(filePath: string, tags?: ExifTa
   }
 }
 
+// extractLiferTags plus the sidecar's, for apps that tag only in a sidecar (Preen never writes into a RAW).
+export async function extractLiferTagsWithSidecar(filePath: string, tags: ExifTags): Promise<string[]> {
+  const own = extractLiferTags(tags);
+  const sidecarPath = await findSidecarPath(filePath);
+  if (!sidecarPath) return own;
+  try {
+    return [...new Set([...own, ...extractLiferTags(await readExifTags(sidecarPath))])];
+  } catch {
+    return own; // An unreadable sidecar leaves the file's own tags.
+  }
+}
+
 // Not captures.fingerprint (a content hash): a hash of the EXIF fields a RAW and its JPEG share
 // for one shutter press, so a RAW can be matched to its JPEG. Null without DateTimeOriginal.
 // `loose` leaves out SubSecTimeOriginal and SerialNumber, which exports often strip; it's the
