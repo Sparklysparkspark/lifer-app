@@ -8,6 +8,7 @@ return {
   LrToolkitIdentifier = "app.lifer.lightroom-classic",
   LrPluginName = APP,
   LrPluginInfoProvider = "PluginInfo.lua",
+  LrInitPlugin = "InitPlugin.lua",
   LrExportServiceProvider = { title = APP, file = "PublishServiceProvider.lua" },
   LrLibraryMenuItems = {
     {
@@ -22,6 +23,10 @@ return {
     },
     { title = "Send selection to " .. APP .. "...", file = "SendSelection.lua", enabledWhen = "photosSelected" },
     { title = "Connect to " .. APP .. "...", file = "Connect.lua" },
+  },
+  -- File > Plug-in Extras, so the Library menu keeps its four items.
+  LrExportMenuItems = {
+    { title = "Sync with " .. APP .. " now", file = "SyncNow.lua" },
   },
   VERSION = { major = 1, minor = 3, revision = 2 },
 }

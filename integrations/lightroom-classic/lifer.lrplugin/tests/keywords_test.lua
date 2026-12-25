@@ -228,4 +228,57 @@ eq(Publish.fileName("/p/IMG_0001.dng", "Copy 1", "jpg", 3), "IMG_0001-Copy 1 3.j
 eq(Publish.driveOf("/Volumes/Archive A/Lifer Originals/Edits"), "/Volumes/Archive A", "a mac drive")
 eq(Publish.driveOf("D:\\Lifer Originals"), "D:\\", "a windows drive")
 eq(Publish.driveOf("/Users/someone/Pictures/Lifer"), nil, "this computer's own disk")
+-- Keep in step: what a feed page does to one photo's keywords.
+local SyncApply = require("SyncApply")
+local roots = { species = "Species", event = "Events", team = "Teams", player = "Players", place = "Places" }
+local function paths(list)
+  local out = {}
+  for i, p in ipairs(list) do out[i] = table.concat(p, " > ") end
+  return table.concat(out, "|")
+end
+local have = {
+  { "Species", "Ardea herodias" },
+  { "Events", "Old Day" },
+  { "Birds", "heron" },
+  { "Teams", "Lions" },
+  { "dusk" },
+}
+local item = {
+  keywords = {
+    { kind = "species", value = "s1", name = "Ardea herodias" },
+    { kind = "event", value = "e1", name = "Harbour Day" },
+    { kind = "tag", value = "Team|Tigers", name = "Team|Tigers" },
+    { kind = "tag", value = "heron", name = "heron" },
+    { kind = "place", value = "Canada > Ontario > Marsh Trail", name = "Canada > Ontario > Marsh Trail" },
+  },
+  drop = {
+    { kind = "event", value = "Old Day", name = "Old Day" },
+    { kind = "tag", value = "Team|Lions", name = "Team|Lions" },
+    { kind = "tag", value = "never there", name = "never there" },
+  },
+}
+local plan = SyncApply.plan(have, item, "tree", roots)
+eq(paths(plan.add), "Events > Harbour Day|Teams > Tigers|Places > Canada > Ontario > Marsh Trail", "adds what's missing")
+eq(table.concat(plan.remove, ","), "2,4", "removes the dropped keywords only")
+-- "dusk" was never sent by the app, so it stays; "heron" counts where the person keeps it.
+eq(#SyncApply.plan(have, { keywords = { item.keywords[4] }, drop = {} }, "tree", roots).add, 0, "a tag kept elsewhere")
+-- A plain tag of the same name under a root is not that tag.
+local lions = SyncApply.plan(have, { keywords = {}, drop = { { kind = "tag", value = "Lions", name = "Lions" } } }, "tree", roots)
+eq(#lions.remove, 0, "a team isn't a plain tag")
+-- Renamed roots.
+local renamed = { species = "Animals > Birds", event = "Shoots", team = "Clubs", player = "People", place = "Where" }
+local moved = SyncApply.plan({ { "Shoots", "Old Day" } }, item, "tree", renamed)
+eq(paths(moved.add), "Animals > Birds > Ardea herodias|Shoots > Harbour Day|Clubs > Tigers|heron|Where > Canada > Ontario > Marsh Trail",
+  "under the renamed roots")
+eq(table.concat(moved.remove, ","), "1", "the old event under the renamed root")
+local flat = SyncApply.plan({}, item, "flat", roots)
+eq(paths(flat.add), "Ardea herodias|Harbour Day|Tigers|heron|Marsh Trail", "flat")
+-- Marks: 0 clears a rating, flags and labels name Lightroom's own values.
+local marks = SyncApply.marks({ rating = 0, flag = "reject", label = "none", place = { country = "", state = "", name = "" } })
+eq(#marks, 6, "rating, flag, label and three place fields")
+eq(marks[1][2], nil, "rating cleared")
+eq(marks[2][2], -1, "reject")
+eq(#SyncApply.marks({ rating = 3 }), 1, "only what came")
+eq(#SyncApply.written({ captureId = "c", keywords = {}, drop = { item.drop[1] } }, false).drop, 0, "skipped removals aren't reported")
+eq(SyncApply.urlEncode("/Volumes/Archive A/Family Trips.lrcat"), "%2FVolumes%2FArchive%20A%2FFamily%20Trips.lrcat", "url")
 print("ok")
