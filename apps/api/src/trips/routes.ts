@@ -205,7 +205,8 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
     { preValidation: requireScope("trips.read"), schema: { response: replies(TripList) } },
     async (request) => {
       const userId = request.user!.id;
-      const src = capturesFor(await viewModes(request));
+      const modes = await viewModes(request);
+      const src = capturesFor(modes);
       const res = await pool.query(
         `SELECT
          t.id, t.name, t.source_folder, t.destination_folder, t.cover_layout, t.kind, ${DATE_COLUMNS},
@@ -246,8 +247,15 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
          ) sub
        ) quad ON true
        WHERE t.user_id = $1
+         -- Not another mode's: one whose photos are all outside this view, or an event with none
+         -- yet in a view without its mode (a synced account's Sports events never reach Lifer).
+         AND (agg.capture_count > 0 OR (
+           NOT EXISTS (SELECT 1 FROM captures_all x WHERE x.trip_id = t.id AND x.domain <> ALL($2::text[]))
+           AND CASE WHEN EXISTS (SELECT 1 FROM sports_events se WHERE se.trip_id = t.id) THEN 'sports' = ANY($2::text[])
+                    WHEN t.kind = 'event' THEN NOT ($2::text[] <@ ARRAY['wildlife'])
+                    ELSE true END))
        ORDER BY t.created_at DESC`,
-        [userId],
+        [userId, modes],
       );
       return {
         trips: res.rows.map((r) => ({

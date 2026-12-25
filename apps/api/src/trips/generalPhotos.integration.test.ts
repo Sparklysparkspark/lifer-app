@@ -189,4 +189,50 @@ describe.skipIf(!url)("General photos in trips, albums and the trash", () => {
     const stored = await db.query(`SELECT cover_photo_id FROM albums WHERE id = $1`, [album.id]);
     expect(stored.rows[0].cover_photo_id).toBe(general[MIXED]!.photoId);
   });
+
+  it("lists no trip, event or album that only holds another mode's photos", async () => {
+    const newTrip = async (user: string, name: string, kind: string) =>
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO trips (user_id, name, source_folder, destination_folder, kind) VALUES ($1, $2, '/nowhere', '/nowhere', $3) RETURNING id`,
+          [user, name, kind],
+        )
+      ).rows[0].id;
+    const sportsEvent = async (user: string, name: string) => {
+      const id = await newTrip(user, name, "event");
+      await db.query(`INSERT INTO sports_events (trip_id, user_id, sport) VALUES ($1, $2, 'soccer')`, [id, user]);
+      return id;
+    };
+    const listed = async (user: string, what: "trips" | "albums") =>
+      (await call(user, "GET", `/api/${what}`)).json()[what].map((t: { name: string }) => t.name).sort();
+
+    for (const user of [MIXED, WILD]) {
+      // As a synced Beaver account leaves them: a game with its photo, and a scheduled one with none.
+      const game = await sportsEvent(user, "Lions v Tigers");
+      await sportsEvent(user, "Lions v Owls");
+      const { rows } = await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, trip_id, fingerprint, taken_at)
+         VALUES ($1, 'sports', $2, gen_random_uuid()::text, '2026-03-14T10:00:00Z') RETURNING id`,
+        [user, game],
+      );
+      await newTrip(user, "Market day", "event");
+      await newTrip(user, "Next trip", "trip");
+      const gameAlbum = await db.query<{ id: string }>(
+        `INSERT INTO albums (user_id, name) VALUES ($1, 'Match day') RETURNING id`,
+        [user],
+      );
+      await db.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2)`, [
+        gameAlbum.rows[0].id,
+        rows[0].id,
+      ]);
+      await db.query(`INSERT INTO albums (user_id, name) VALUES ($1, 'Empty')`, [user]);
+    }
+
+    // Wildlife alone: none of it, as before Sports; a new empty trip or album still shows.
+    expect(await listed(WILD, "trips")).toEqual(["Harbour", "Next trip"]);
+    expect(await listed(WILD, "albums")).toEqual(["Empty"]);
+    // With General on: its own empty event shows, Sports' don't.
+    expect(await listed(MIXED, "trips")).toEqual(["Harbour", "Market day", "Next trip"]);
+    expect(await listed(MIXED, "albums")).toEqual(["Empty", "Harbour days"]);
+  });
 });

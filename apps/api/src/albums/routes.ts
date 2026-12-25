@@ -197,8 +197,14 @@ export async function albumRoutes(fastify: FastifyInstance): Promise<void> {
          ORDER BY ${AUTO_COVER_ORDER} LIMIT 1
        ) fallback ON true
        WHERE a.user_id = $1 AND ($2::boolean IS NOT TRUE OR a.rules IS NULL)
+         -- Not another mode's: an album whose photos are all outside this view.
+         AND (a.rules IS NOT NULL
+              OR NOT EXISTS (SELECT 1 FROM album_captures ac JOIN captures_all x ON x.id = ac.capture_id
+                              WHERE ac.album_id = a.id AND x.domain <> ALL($3::text[]))
+              OR EXISTS (SELECT 1 FROM album_captures ac JOIN captures_all x ON x.id = ac.capture_id
+                          WHERE ac.album_id = a.id AND x.domain = ANY($3::text[])))
        ORDER BY a.created_at DESC`,
-        [request.user!.id, request.query.handPicked === "true"],
+        [request.user!.id, request.query.handPicked === "true", modes],
       );
       // A smart album's count and cover come from its live matches, not album_captures.
       const smartItems = new Map(
