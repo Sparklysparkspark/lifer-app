@@ -80,7 +80,7 @@ export interface ExportOptions {
   hideSensitiveLocations?: boolean;
 }
 
-interface StripPlan {
+export interface StripPlan {
   placeLabel: string | null;
   caption: string;
 }
@@ -137,8 +137,8 @@ async function copyStripped(file: PlannedFile, name: string, strip: StripPlan) {
   }
 }
 
-/** What to strip from each sensitive species' photo in this album, by capture. */
-async function stripPlans(
+/** What to strip from each sensitive species' photo among these, by capture. */
+export async function stripPlans(
   userId: string,
   items: Array<{ capture_id: string; species_id: string; region_id: string | null }>,
 ): Promise<Map<string, StripPlan>> {

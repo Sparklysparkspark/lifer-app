@@ -27,6 +27,7 @@ import { applyAfterImport, startLightroomSync } from "./integrations/lightroom/r
 import { resumeFolderJobs } from "./imports/importJobs.js";
 import { startAppImportTidy } from "./library/appStaging.js";
 import { startImmichSync } from "./integrations/immich/sync.js";
+import { startPublishing } from "./publish/run.js";
 import { getOrCreateLocalUser } from "./auth/session.js";
 import { runPictureVectorBackfill } from "./species/embeddingBackfill.js";
 import { saveTripRecordsOnStartup } from "./lib/libraryRecords.js";
@@ -114,6 +115,8 @@ export async function startBackgroundJobs(log: FastifyBaseLogger): Promise<void>
         startAppImportTidy();
         // Each linked Immich, hourly (integrations/immich/sync.ts).
         startImmichSync();
+        // Publish destinations, every 15 minutes (publish/run.ts).
+        startPublishing();
       }, STARTUP_QUIET_MS).unref();
     });
 }

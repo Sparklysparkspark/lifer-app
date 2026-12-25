@@ -99,6 +99,7 @@ export default tseslint.config(
       "apps/api/src/photos/hdr/renditions.ts",
       "apps/api/src/photos/routes.ts",
       "apps/api/src/portfolio/routes.ts",
+      "apps/api/src/publish/render.ts",
       "apps/api/src/settings/assets.ts",
       "apps/api/src/smartTags/suggestionPass.ts",
       "apps/api/src/species/**",
