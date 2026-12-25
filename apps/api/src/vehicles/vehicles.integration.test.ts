@@ -278,10 +278,15 @@ describe.skipIf(!url)("vehicles beside wildlife", () => {
         [USER],
       )
     ).rows[0].id;
-    await capture(null, undefined, [], USER, trip);
+    const inEvent = await capture(null, undefined, [], USER, trip);
     await capture(null, undefined, ["Event|Harbour Regatta"], USER, trip);
     const values = (await get("/vehicles/groups?by=facet:Event")).groups.map((g: { value: string }) => g.value);
     expect(values.sort()).toEqual(["Harbour Regatta", "Silverstone Trackday 2026"]);
+    // The viewer reads one photo, with its event.
+    const one = await get(`/vehicles/photos?captureId=${inEvent}`);
+    expect(one.items).toEqual([
+      expect.objectContaining({ captureId: inEvent, event: { id: trip, name: "Silverstone Trackday 2026" } }),
+    ]);
   });
 
   it("confirms, rejects and takes back what a photo shows, for many photos at once", async () => {

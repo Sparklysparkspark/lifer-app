@@ -39,7 +39,7 @@ interface Row extends VehicleRow {
 }
 
 // shortcut: groups in memory over every vehicle photo; move the grouping into SQL if 200,000 photos miss the perf baseline.
-async function loadRows(userId: string): Promise<Row[]> {
+async function loadRows(userId: string, captureId?: string): Promise<Row[]> {
   const res = await pool.query<Row>(
     `SELECT c.id AS "captureId", c.current_photo_id AS "photoId", p.width, p.height, p.kind,
             p.duration_seconds::text AS "durationSeconds", c.quality_rating AS "qualityRating",
@@ -53,9 +53,9 @@ async function loadRows(userId: string): Promise<Row[]> {
        LEFT JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN trips t ON t.id = c.trip_id
        LEFT JOIN capture_embeddings ce ON ce.capture_id = c.id AND ce.model_version = $2
-      WHERE c.user_id = $1
+      WHERE c.user_id = $1 AND ($3::uuid IS NULL OR c.id = $3)
       ORDER BY c.taken_at DESC NULLS LAST, c.id`,
-    [userId, EMBEDDING_MODEL_VERSION],
+    [userId, EMBEDDING_MODEL_VERSION, captureId ?? null],
   );
   return res.rows;
 }
@@ -86,8 +86,8 @@ async function search(rows: Row[], q: string, byId: ReadonlyMap<string, Subject>
   return named.filter((_, i) => (scores[i] ?? -1) >= cutoff);
 }
 
-async function context(userId: string, q: string | undefined) {
-  const [rows, subjects] = await Promise.all([loadRows(userId), loadSubjects(userId)]);
+async function context(userId: string, q: string | undefined, captureId?: string) {
+  const [rows, subjects] = await Promise.all([loadRows(userId, captureId), loadSubjects(userId)]);
   const byId = new Map(subjects.map((s) => [s.id, s]));
   return { rows: await search(rows, q ?? "", byId), all: rows, byId };
 }
@@ -117,6 +117,8 @@ const VehiclePhoto = Type.Object({
   takenAt: Nullable(Type.String()),
   tags: Type.Array(Type.String(), { description: "Facets are 'Name|value'" }),
   subjects: Type.Array(SubjectChip),
+  // The event it's in, for Apply to the event.
+  event: Nullable(Type.Object({ id: Uuid(), name: Type.String() })),
   groupValue: Type.Optional(Type.String({ description: "Its value on the `then` axis" })),
   groupLabel: Type.Optional(Type.String()),
 });
@@ -182,6 +184,7 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
       schema: {
         querystring: Type.Object({
           q: Type.Optional(Type.String({ maxLength: 200 })),
+          captureId: Type.Optional(Uuid({ description: "Just this photo, for the viewer's chips" })),
           by: Type.Optional(AxisParam),
           value: Type.Optional(Type.String({ maxLength: 300 })),
           then: Type.Optional(AxisParam),
@@ -192,9 +195,9 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const { q, by, value, then, offset = 0, limit = 500 } = request.query;
+      const { q, captureId, by, value, then, offset = 0, limit = 500 } = request.query;
       if ((by && !isAxis(by)) || (then && !isAxis(then))) return reply.code(400).send({ error: "Unknown grouping" });
-      const { rows, byId } = await context(request.user!.id, q);
+      const { rows, byId } = await context(request.user!.id, q, captureId);
       let picked = by && value != null ? rows.filter((r) => inGroup(r, by as Axis, value, byId)) : rows;
       const labels = new Map<string, { value: string; label: string }>();
       if (then) {
@@ -223,6 +226,7 @@ export async function vehicleRoutes(fastify: FastifyInstance): Promise<void> {
           qualityRating: r.qualityRating,
           takenAt: r.takenAt,
           tags: r.tags,
+          event: r.tripKind === "event" && r.tripId ? { id: r.tripId, name: r.tripName ?? "" } : null,
           // A confirmed answer hides the suggestions, which come back if it's taken back.
           subjects: shownSubjects(r).flatMap((s) => {
             const subject = byId.get(s.subjectId);
