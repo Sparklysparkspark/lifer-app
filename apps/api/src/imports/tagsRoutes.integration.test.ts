@@ -185,6 +185,8 @@ describe.skipIf(!url)("facet tags from connected apps", () => {
       ["Team|Wolves", "app:com.example.cull"],
       ["Team|Lions", "app:com.example.other"],
       ["Team|Owls", "app:com.example.other"],
+      // The user's own copy is never the app's: no app row, so no app can take it off.
+      ["Team|Tigers", "user"],
     ]);
 
     // A hand-made key is its own source: it can't clear the paired app's tags.
@@ -209,6 +211,8 @@ describe.skipIf(!url)("facet tags from connected apps", () => {
     expect((await rowsOf(id)).map((r) => [r.tag, r.state])).toEqual([
       ["Team|Bears", "suggested"],
       ["Team|Lions", "rejected"],
+      ["Team|Lions", "rejected"],
+      ["Team|Owls", "confirmed"],
     ]);
     const res = await send([{ captureId: id, tags: [team("Lions"), team("Owls"), team("Bears", "suggested")] }]);
     expect(res.json().results[0].tags.map((t: { result: string }) => t.result)).toEqual([
@@ -220,6 +224,27 @@ describe.skipIf(!url)("facet tags from connected apps", () => {
     // Owls is the user's now: the app's next send without it leaves it.
     await send([{ captureId: id, tags: [] }]);
     expect(await tagsOf(id)).toEqual(["Team|Owls"]);
+  }, 60_000);
+
+  it("lets an app adopt a facet tag read from a file, never one the user removed", async () => {
+    const id = await newPhoto();
+    // As an import leaves a tag it read from the file: in the list, with no source row.
+    await db.query(`UPDATE captures_all SET tags = '{Team|Lions,Team|Owls}' WHERE id = $1`, [id]);
+    const adopted = await send([{ captureId: id, tags: [team("Lions")] }]);
+    expect(adopted.json().results[0].tags[0].result).toBe("already");
+    expect((await rowsOf(id)).map((r) => [r.tag, r.source])).toEqual([["Team|Lions", "app:com.example.cull"]]);
+    await send([{ captureId: id, tags: [] }]);
+    expect(await tagsOf(id)).toEqual(["Team|Owls"]);
+
+    await app.inject({
+      method: "PATCH",
+      url: `/api/captures/${id}/tags`,
+      payload: { tags: [] },
+      headers: { "x-api-key": APP_KEY },
+    });
+    const again = await send([{ captureId: id, tags: [team("Owls")] }]);
+    expect(again.json().results[0].tags[0].result).toBe("rejected");
+    expect(await tagsOf(id)).toEqual([]);
   }, 60_000);
 
   it("refuses bad tags, and tags without an app's key", async () => {

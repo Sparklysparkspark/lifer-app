@@ -1,5 +1,6 @@
 // Facet tags a connected app sends (public import API). Each app (source) only ever replaces its own
-// rows on a photo; the user's own tags (no source row) and tags they turned down (rejected) win.
+// rows on a photo. The user's own facet tags (source USER_SOURCE) and tags they turned down
+// (rejected) win; a facet tag with no row at all (read from a file) is adopted by the app that sends it.
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { FACET_KEYS, facetTag, facetValueProblem } from "@lifer/shared";
@@ -7,6 +8,10 @@ import { pool } from "@lifer/core/db.js";
 import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 
 export const MAX_SOURCE_TAGS = 200;
+/** The source of a facet tag the user added, kept or removed in Lifer. Apps' sources have a prefix. */
+export const USER_SOURCE = "user";
+/** SQL regex for a facet tag, so user edits mark only tags an app could send. */
+export const FACET_TAG_SQL_RE = `^(${FACET_KEYS.join("|")})\\|`;
 const Fraction = Type.Number({ minimum: 0, maximum: 1 });
 
 export const SourceTag = Type.Object(
@@ -122,7 +127,9 @@ export async function applySourceTags(
       [captureId],
     );
     const rejected = new Set(rows.rows.filter((r) => r.state === "rejected").map((r) => r.tag));
-    const sourced = new Set(rows.rows.filter((r) => r.state === "confirmed").map((r) => r.tag));
+    const usersOwn = new Set(
+      rows.rows.filter((r) => r.source === USER_SOURCE && r.state === "confirmed").map((r) => r.tag),
+    );
     const ownBefore = rows.rows.filter((r) => r.source === source && r.state !== "rejected");
     const confirmedByOthers = new Set(
       rows.rows.filter((r) => r.source !== source && r.state === "confirmed").map((r) => r.tag),
@@ -133,8 +140,6 @@ export async function applySourceTags(
     );
 
     const tags = new Set(before);
-    // A tag in the list with no source row is the user's own, and stays so.
-    const usersOwn = (tag: string) => tags.has(tag) && !sourced.has(tag);
     results = [];
     const inserts: { tag: string; state: string; region: number[] | null }[] = [];
     for (const [tag, t] of wanted) {
@@ -145,7 +150,7 @@ export async function applySourceTags(
       }
       if (t.state === "confirmed") {
         const had = tags.has(tag);
-        if (!usersOwn(tag)) inserts.push({ tag, state: "confirmed", region: t.region });
+        if (!usersOwn.has(tag)) inserts.push({ tag, state: "confirmed", region: t.region });
         tags.add(tag);
         results.push({ ...out, result: had ? "already" : "added" });
       }

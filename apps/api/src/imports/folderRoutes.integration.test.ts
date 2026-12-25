@@ -262,4 +262,62 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
       await db.query(`DELETE FROM captures_all WHERE id = ANY($1)`, [ids]);
     }
   }, 120_000);
+
+  it("lets the app that sends a facet tag the file already held take it off the photo and the file again", async () => {
+    const routes = await import("../library/routes.js");
+    const { forgetModes } = await import("../lib/modes.js");
+    const { exiftool } = await import("exiftool-vendored");
+    const { readExifTags } = await import("../uploads/exif.js");
+    const card = path.join(outside, "tagged game");
+    mkdirSync(card, { recursive: true });
+    const shot = path.join(card, "c.jpg");
+    await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 30, g: 160, b: 90 } } })
+      .jpeg()
+      .toFile(shot);
+    // As a culling app writes it: the value as a plain keyword, the tag as a top-level hierarchy.
+    await exiftool.write(shot, { "XMP-dc:Subject": ["Lions"], "XMP-lr:HierarchicalSubject": ["Team|Lions"] } as never, {
+      writeArgs: ["-overwrite_original"],
+    });
+    const before = await db.query<{ modes: string[] }>(`SELECT modes FROM users WHERE id = $1`, [userId]);
+    const setModes = async (modes: string[]) => {
+      await db.query(`UPDATE users SET modes = $2 WHERE id = $1`, [userId, modes]);
+      forgetModes();
+    };
+    const tagsCall = (tags: object[], captureId: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/imports/v1/tags",
+        payload: { photos: [{ captureId, tags }] },
+        headers: { ...HOST, "x-api-key": writeKey },
+      });
+    let id = "";
+    try {
+      await setModes(["wildlife", "sports"]);
+      while (routes.folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+      const res = await post({ path: card, mode: "copy", domain: "sports" });
+      expect(res.statusCode, res.body).toBe(202);
+      let status = (await job(res.json().id)).json() as { running: boolean; files?: { captureId: string }[] };
+      for (let i = 0; i < 400 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        status = (await job(res.json().id)).json();
+      }
+      id = status.files![0].captureId;
+      const tagsOf = async () => (await db.query(`SELECT tags FROM captures_all WHERE id = $1`, [id])).rows[0].tags;
+      expect(await tagsOf()).toEqual(["Team|Lions"]);
+
+      const sent = await tagsCall([{ facet: "Team", value: "Lions", state: "confirmed" }], id);
+      expect(sent.json().results[0].tags[0].result).toBe("already");
+      await tagsCall([], id);
+      expect(await tagsOf()).toEqual([]);
+      const ref = (await db.query(`SELECT ref FROM originals WHERE capture_id = $1`, [id])).rows[0].ref as string;
+      const file = (await readExifTags(ref)) as unknown as Record<string, unknown>;
+      expect(file.HierarchicalSubject ?? []).not.toContain("Team|Lions");
+      expect(file.Subject ?? []).not.toContain("Lions");
+    } finally {
+      await setModes(before.rows[0].modes);
+      await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE id = $1`, [id || null]);
+      await db.query(`DELETE FROM originals WHERE capture_id = $1`, [id || null]);
+      await db.query(`DELETE FROM captures_all WHERE id = $1`, [id || null]);
+    }
+  }, 120_000);
 });

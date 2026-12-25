@@ -6,8 +6,24 @@ import { syncCaptureXmpSidecarsLogged } from "../uploads/xmpSidecarSync.js";
 import { IdParams, Uuid, notFoundOnInvalidId, replies, withSchemas } from "../lib/schema.js";
 import { createLimiter } from "@lifer/core/lib/concurrency.js";
 import { capturesFor, viewModes } from "../lib/modes.js";
+import { FACET_TAG_SQL_RE, USER_SOURCE } from "./tagSources.js";
 
 const Tags = Type.Array(Type.String());
+
+/** SQL recording the user's facet tags (`t` from `from`, on capture `capture`) as theirs or rejected. */
+const markFacetTags = (
+  capture: string,
+  from: string,
+  state: "confirmed" | "rejected",
+  user: string,
+  source: string,
+  facetRe: string,
+  where = "true",
+) =>
+  `INSERT INTO capture_tag_sources (capture_id, user_id, tag, source, state)
+   SELECT ${capture}, ${user}, t, ${source}, '${state}' FROM ${from} WHERE t ~ ${facetRe} AND ${where}
+   ON CONFLICT (capture_id, source, tag) DO UPDATE SET state = EXCLUDED.state, updated_at = now()
+   WHERE capture_tag_sources.state <> EXCLUDED.state`;
 const TagList = Type.Object({ tags: Tags });
 const Updated = Type.Object({ ok: Type.Boolean(), updated: Type.Optional(Type.Integer()) });
 
@@ -45,16 +61,20 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const rawTags = request.body.tags;
       const tags = [...new Set(rawTags.map((t) => t.trim()).filter(Boolean))];
 
-      // The user wins over a connected app: tags they keep or add become theirs, and tags they
-      // remove that an app sent are rejected, so a re-send doesn't bring them back.
+      // The user wins over a connected app: facet tags they keep or add become theirs, and tags
+      // they remove are rejected, so an app's re-send doesn't bring them back.
       const res = await pool.query<{ tags: string[] }>(
         `WITH old AS (SELECT id, tags FROM library_captures WHERE id = $2 AND user_id = $3 FOR UPDATE),
               upd AS (UPDATE captures_all c SET tags = $1 FROM old WHERE c.id = old.id RETURNING c.id, c.tags),
-              took AS (DELETE FROM capture_tag_sources s USING upd WHERE s.capture_id = upd.id AND s.tag = ANY($1)),
+              took AS (DELETE FROM capture_tag_sources s USING upd
+                        WHERE s.capture_id = upd.id AND s.tag = ANY($1) AND s.source <> $4),
+              mine AS (${markFacetTags("upd.id", "upd, unnest($1::text[]) t", "confirmed", "$3", "$4", "$5")}),
               gone AS (UPDATE capture_tag_sources s SET state = 'rejected', updated_at = now() FROM old
-                        WHERE s.capture_id = old.id AND s.tag = ANY(old.tags) AND NOT s.tag = ANY($1))
+                        WHERE s.capture_id = old.id AND s.tag = ANY(old.tags) AND NOT s.tag = ANY($1)
+                          AND s.source <> $4),
+              nope AS (${markFacetTags("old.id", "old, unnest(old.tags) t", "rejected", "$3", "$4", "$5", "NOT t = ANY($1)")})
          SELECT tags FROM upd`,
-        [tags, captureId, userId],
+        [tags, captureId, userId, USER_SOURCE, FACET_TAG_SQL_RE],
       );
       const capture = res.rows[0];
       if (!capture) return reply.code(404).send({ error: "Capture not found" });
@@ -97,9 +117,11 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
            SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(tags || $1::text[]) AS t
          ) WHERE id = ANY($2) AND user_id = $3
          RETURNING id),
-         took AS (DELETE FROM capture_tag_sources s USING upd WHERE s.capture_id = upd.id AND s.tag = ANY($1))
+         took AS (DELETE FROM capture_tag_sources s USING upd
+                   WHERE s.capture_id = upd.id AND s.tag = ANY($1) AND s.source <> $4),
+         mine AS (${markFacetTags("upd.id", "upd, unnest($1::text[]) t", "confirmed", "$3", "$4", "$5")})
          SELECT id FROM upd`,
-        [tags, captureIds, userId],
+        [tags, captureIds, userId, USER_SOURCE, FACET_TAG_SQL_RE],
       );
       // Sidecar sync can be slow for a large selection; tags are already saved, so sync in the
       // background, only for rows this user owns.
@@ -164,11 +186,16 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
         [from, to, userId],
       );
       // Both names are the user's now.
+      const renamed = res.rows.map((r) => r.id);
       await pool.query(`DELETE FROM capture_tag_sources WHERE capture_id = ANY($1) AND tag IN ($2, $3)`, [
-        res.rows.map((r) => r.id),
+        renamed,
         from,
         to,
       ]);
+      await pool.query(
+        markFacetTags("c", "unnest($1::uuid[]) c, (SELECT $2::text AS t) n", "confirmed", "$3", "$4", "$5"),
+        [renamed, to, userId, USER_SOURCE, FACET_TAG_SQL_RE],
+      );
       syncFilesInBackground(
         userId,
         res.rows.map((r) => r.id),
@@ -200,9 +227,14 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
         [tag, userId],
       );
       // An app's re-send doesn't bring it back.
+      const removed = res.rows.map((r) => r.id);
       await pool.query(
         `UPDATE capture_tag_sources SET state = 'rejected', updated_at = now() WHERE capture_id = ANY($1) AND tag = $2`,
-        [res.rows.map((r) => r.id), tag],
+        [removed, tag],
+      );
+      await pool.query(
+        markFacetTags("c", "unnest($1::uuid[]) c, (SELECT $2::text AS t) n", "rejected", "$3", "$4", "$5"),
+        [removed, tag, userId, USER_SOURCE, FACET_TAG_SQL_RE],
       );
       syncFilesInBackground(
         userId,
