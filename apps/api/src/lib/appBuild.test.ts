@@ -40,6 +40,18 @@ describe("appBuild", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  it("offers Publish in Beaver, not in Lifer with Wildlife alone", async () => {
+    expect((await load(undefined)).publishAvailable(["wildlife"])).toBe(false);
+    expect((await load("beaver")).publishAvailable(["wildlife"])).toBe(true);
+  });
+
+  it("offers Publish to a Lifer server account that already has another mode", async () => {
+    vi.stubEnv("SINGLE_USER_MODE", "0");
+    expect((await load(undefined)).publishAvailable(["wildlife", "general"])).toBe(true);
+    vi.stubEnv("SINGLE_USER_MODE", "1");
+    expect((await load(undefined)).publishAvailable(["wildlife", "general"])).toBe(false);
+  });
+
   it.each([
     [undefined, ["wildlife"]],
     ["beaver", ["general"]],

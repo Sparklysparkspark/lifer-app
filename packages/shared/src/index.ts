@@ -40,6 +40,7 @@ export * from "./sun.js";
 export * from "./photoFrame.js";
 export * from "./photoSearch.js";
 export * from "./modes.js";
+export * from "./publish.js";
 export * from "./searchRank.js";
 export * from "./speciesRank.js";
 export * from "./imagePrep.js";

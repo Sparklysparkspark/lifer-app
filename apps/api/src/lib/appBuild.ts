@@ -1,6 +1,7 @@
 // Which desktop build this API serves. The Beaver shell sets LIFER_APP_BUILD; everything else
 // (Lifer, the Docker image) is Lifer with zero config.
-import { APP_BUILDS, type AppBuild } from "@lifer/shared";
+import { APP_BUILDS, type AppBuild, type Mode } from "@lifer/shared";
+import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { log } from "@lifer/core/lib/log.js";
 
 let build: AppBuild | null = null;
@@ -17,4 +18,9 @@ export function appBuild(): AppBuild {
 /** The product name in messages people read. */
 export function appName(): string {
   return appBuild() === "beaver" ? "Beaver" : "Lifer";
+}
+
+/** Whether Publish is offered: Beaver, or a server account that already has a non-Wildlife mode (the Settings > Modes rule). */
+export function publishAvailable(modes: readonly Mode[]): boolean {
+  return appBuild() !== "lifer" || (!SINGLE_USER_MODE && modes.some((m) => m !== "wildlife"));
 }
