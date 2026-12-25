@@ -54492,6 +54492,108 @@
         }
       }
     },
+    "/stats/sports": {
+      "get": {
+        "summary": "Sports photos per event, season and player, most first",
+        "description": "Counts the same photos and dates as GET /stats. Players are their `Player|` tags. Empty when the view has no Sports.",
+        "tags": ["stats"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "stats.read",
+        "parameters": [
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "description": "all (default), featured (species cover photos) or topRated (5 stars)",
+            "schema": { "enum": ["all", "featured", "topRated"] }
+          },
+          {
+            "name": "includeRaw",
+            "in": "query",
+            "required": false,
+            "description": "0 to leave out photos whose only original is a RAW (default 1)",
+            "schema": { "enum": ["0", "1"] }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "First month counted, YYYY-MM; photos without a date are left out of any range",
+            "schema": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Last month counted, YYYY-MM",
+            "schema": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["events", "seasons", "players"],
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "name", "count"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "name": { "type": "string" },
+                          "count": { "type": "integer", "description": "Photos" }
+                        }
+                      }
+                    },
+                    "seasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "name", "sport", "count"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "name": { "type": "string" },
+                          "sport": { "type": "string" },
+                          "count": { "type": "integer", "description": "Photos" }
+                        }
+                      }
+                    },
+                    "players": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "count"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "count": { "type": "integer", "description": "Photos" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the stats.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/stats/timeline": {
       "get": {
         "summary": "Photos per month by animal group",
@@ -68605,6 +68707,289 @@
         }
       }
     },
+    "/vehicles/events/{id}/entries": {
+      "get": {
+        "summary": "GET /vehicles/events/{id}/entries",
+        "tags": ["vehicles"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["entries"],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["number", "player", "team", "car", "class"],
+                        "properties": {
+                          "number": { "type": "string", "pattern": "^[0-9A-Za-z-]{1,12}$" },
+                          "player": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          },
+                          "team": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          },
+                          "car": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          },
+                          "class": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace an event's entry list",
+        "description": "Answers the list before, which sent back undoes the change. 400 with `duplicate_number` or `bad_value`.",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["entries"],
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["number", "player", "team", "car", "class"],
+                      "properties": {
+                        "number": { "type": "string", "pattern": "^[0-9A-Za-z-]{1,12}$" },
+                        "player": {
+                          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                        },
+                        "team": {
+                          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                        },
+                        "car": {
+                          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                        },
+                        "class": {
+                          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 5000
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["entries"],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["number", "player", "team", "car", "class"],
+                        "properties": {
+                          "number": { "type": "string", "pattern": "^[0-9A-Za-z-]{1,12}$" },
+                          "player": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          },
+                          "team": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          },
+                          "car": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          },
+                          "class": {
+                            "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/vehicles/events/{id}/entries/export": {
+      "get": {
+        "summary": "GET /vehicles/events/{id}/entries/export",
+        "tags": ["vehicles"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                { "type": "string", "const": "lines" },
+                { "type": "string", "const": "photomechanic" },
+                { "type": "string", "const": "csv" }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "type": "string", "description": "The entry list file" } } }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/vehicles/events/{id}/entries/preview": {
+      "post": {
+        "summary": "Preview an entry list file",
+        "description": "Reads a CSV (`number,name,team,car,class`), a code replacement file or `number name` lines, and answers its entries and each line's problem. Nothing is saved. 404 unless the event is yours.",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["format", "text"],
+                "properties": {
+                  "format": {
+                    "anyOf": [
+                      { "type": "string", "const": "lines" },
+                      { "type": "string", "const": "photomechanic" },
+                      { "type": "string", "const": "csv" }
+                    ]
+                  },
+                  "text": { "type": "string", "maxLength": 1000000 }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["entries", "problems"],
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["number", "player", "team", "car", "class"],
+                        "properties": {
+                          "number": { "type": "string" },
+                          "player": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "team": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "car": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "class": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "line": { "type": "integer" }
+                        }
+                      }
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["line", "code"],
+                        "properties": {
+                          "line": { "type": "integer", "description": "0: the whole file" },
+                          "code": { "type": "string" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/vehicles/find": {
       "get": {
         "summary": "GET /vehicles/find",
@@ -68915,6 +69300,7 @@
                           "takenAt",
                           "tags",
                           "subjects",
+                          "suggestedTags",
                           "event"
                         ],
                         "properties": {
@@ -68949,6 +69335,35 @@
                               }
                             }
                           },
+                          "suggestedTags": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["tag", "sources"],
+                              "properties": {
+                                "tag": {
+                                  "type": "string",
+                                  "description": "A facet tag a connected app suggested, not on the photo yet"
+                                },
+                                "sources": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": ["source", "name"],
+                                    "properties": {
+                                      "source": { "type": "string" },
+                                      "name": {
+                                        "anyOf": [
+                                          { "type": "string", "description": "The app's own name" },
+                                          { "type": "null" }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
                           "event": {
                             "anyOf": [
                               {
@@ -68978,6 +69393,95 @@
           },
           "401": {
             "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/vehicles/photos/entry": {
+      "post": {
+        "summary": "Tag a car number on photos",
+        "description": "Adds `Car|<number>` and, from each photo's event entry list, its driver, team and class. Across several photos, those with another car number are left alone (`skipped`). `added` lists each tag with the photos that lacked it, to undo; `subject` is the catalog entry the list's car names, to offer.",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["captureIds", "number"],
+                "properties": {
+                  "captureIds": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "minItems": 1,
+                    "maxItems": 200000
+                  },
+                  "number": { "type": "string", "pattern": "^[0-9A-Za-z-]{1,12}$" }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["tagged", "skipped", "added", "subject"],
+                  "properties": {
+                    "tagged": {
+                      "type": "array",
+                      "items": { "type": "string", "format": "uuid" },
+                      "description": "Photos it reached"
+                    },
+                    "skipped": {
+                      "type": "integer",
+                      "description": "Photos left alone because they have another car number"
+                    },
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["tag", "captureIds"],
+                        "properties": {
+                          "tag": { "type": "string" },
+                          "captureIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+                        }
+                      },
+                      "description": "Each tag with the photos that lacked it: take it off those to undo"
+                    },
+                    "subject": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["id", "name"],
+                          "properties": { "id": { "type": "string", "format": "uuid" }, "name": { "type": "string" } }
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {
@@ -69049,6 +69553,67 @@
                     }
                   },
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/vehicles/photos/suggestion": {
+      "post": {
+        "summary": "Turn down or restore a connected app's suggested tag",
+        "description": "`reject` turns the photo's suggestion of `tag` down, so a re-send doesn't bring it back, and answers the `sources` it came from. `restore` makes it those sources' suggestion again and takes it off the photo, to undo a reject or an accept. Accepting is adding the tag (PATCH /captures/tags).",
+        "tags": ["photos"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "photos.write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["captureId", "tag", "action"],
+                "properties": {
+                  "captureId": { "type": "string", "format": "uuid" },
+                  "tag": { "type": "string", "minLength": 3, "maxLength": 500 },
+                  "action": { "enum": ["reject", "restore"] },
+                  "sources": {
+                    "type": "array",
+                    "items": { "type": "string", "pattern": "^(app|key):.{1,200}$" },
+                    "maxItems": 20,
+                    "description": "For restore"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["sources"],
+                  "properties": {
+                    "sources": { "type": "array", "items": { "type": "string" }, "description": "Send to restore" }
+                  }
                 }
               }
             }
