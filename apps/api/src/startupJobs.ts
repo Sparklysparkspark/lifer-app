@@ -117,6 +117,11 @@ export async function startBackgroundJobs(log: FastifyBaseLogger): Promise<void>
         startImmichSync();
         // Publish destinations, every 15 minutes (publish/run.ts).
         startPublishing();
+        // A library scan for vehicle photos that a quit cut short carries on.
+        void installHasMode("vehicles")
+          // Loaded only then, so no vehicle code runs for an install without Vehicles.
+          .then(async (on) => (on ? (await import("./vehicles/findInLibrary.js")).resumeVehicleScans() : undefined))
+          .catch((err: unknown) => log.warn({ err }, "Couldn't carry on looking for vehicle photos"));
       }, STARTUP_QUIET_MS).unref();
     });
 }

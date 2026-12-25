@@ -114,7 +114,7 @@ export function judgeSubject(
 
 // Embedded once, in one worker job; a failure is retried on the next photo.
 let kindVectors: Promise<KindVectors> | null = null;
-function kindPrompts(): Promise<KindVectors> {
+export function kindPrompts(): Promise<KindVectors> {
   const kinds = Object.keys(KIND_PROMPTS) as VehicleKind[];
   kindVectors ??= embedTextVectors([...kinds.flatMap((k) => KIND_PROMPTS[k]), ...OTHER_PROMPTS]).then(
     (vectors) => {

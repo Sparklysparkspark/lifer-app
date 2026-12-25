@@ -619,7 +619,7 @@ const NOT_IN_LIFER = `f.user_id = $1
     WHERE o.user_id = f.user_id AND o.content_hash = f.content_hash AND c.deleted_at IS NULL)`;
 const IGNORED_FILE = `EXISTS (SELECT 1 FROM ignored_library_files i WHERE i.user_id = f.user_id AND i.content_hash = f.content_hash)`;
 const IGNORED = `(${IGNORED_FILE} OR ${inIgnoredFolder("f")})`;
-const STILL_SET_ASIDE = `${NOT_IN_LIFER} AND NOT ${IGNORED}`;
+export const STILL_SET_ASIDE = `${NOT_IN_LIFER} AND NOT ${IGNORED}`;
 
 const STATUSES = {
   review: ["ambiguous", "unrecognized"],
