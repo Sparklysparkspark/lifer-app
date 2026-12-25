@@ -56,6 +56,17 @@ export const API_ERROR_MESSAGE_KEYS: Readonly<Record<string, string>> = {
   unreadable: "errors.api.unreadable",
   wrong_state: "errors.api.wrong_state",
   version_link_refused: "errors.api.version_link_refused",
+  bad_file: "errors.api.bad_file",
+  name_taken: "errors.api.name_taken",
+  number_taken: "errors.api.number_taken",
+  pick_team: "errors.api.pick_team",
+  no_species: "errors.api.no_species",
+  not_in_lifer: "errors.api.not_in_lifer",
+  other_photo: "errors.api.other_photo",
+  not_read: "errors.api.not_read",
+  not_confirmed: "errors.api.not_confirmed",
+  paused: "errors.api.paused",
+  publish_unavailable: "errors.api.publish_unavailable",
 };
 
 /**

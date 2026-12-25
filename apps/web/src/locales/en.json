@@ -811,7 +811,18 @@
       "inat_unreachable": "Couldn't reach iNaturalist. Check your connection and try again.",
       "inat_send_failed": "iNaturalist didn't take this observation. Try again later.",
       "already_library_folder": "That's already where your library is.",
-      "library_folder_overlap": "Choose a folder that isn't inside your library and doesn't contain it."
+      "library_folder_overlap": "Choose a folder that isn't inside your library and doesn't contain it.",
+      "bad_file": "That file can't be read as a roster.",
+      "name_taken": "That name is already used.",
+      "number_taken": "Another player already wears that number.",
+      "pick_team": "The file names more than one team. Pick one first.",
+      "no_species": "Give this photo a species in {appName} first.",
+      "not_in_lifer": "{appName} doesn't have this photo.",
+      "other_photo": "That file is already a version of another photo.",
+      "not_read": "{appName} hasn't read that Lightroom catalogue yet.",
+      "not_confirmed": "Preview this destination and press Publish first.",
+      "paused": "Resume this destination first.",
+      "publish_unavailable": "Publish isn't available here."
     },
     "user": {
       "diskFull": "There isn't enough free space on the drive. Free up some space and try again.",
