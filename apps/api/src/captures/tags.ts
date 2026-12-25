@@ -42,6 +42,15 @@ export function syncFilesInBackground(
   );
 }
 
+/** A renamed or deleted Make|/Model| tag relinks its photos to the catalog and re-files them. */
+function followSubjectsInBackground(
+  userId: string,
+  captureIds: string[],
+  log: { error: (obj: object, msg: string) => void },
+): void {
+  linkSubjectsFromTags(userId, captureIds).catch((err) => log.error({ err }, "Linking retagged photos failed"));
+}
+
 type Db = Pick<PoolClient, "query">;
 
 /** Adds tags to the user's photos, keeping what each has; facet tags become the user's. Returns the
@@ -252,6 +261,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
 
       const renamed = await withTransaction((client) => renameTagTx(client, userId, from, to));
       syncFilesInBackground(userId, renamed, request.log);
+      followSubjectsInBackground(userId, renamed, request.log);
       return { ok: true, updated: renamed.length };
     },
   );
@@ -277,6 +287,7 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
 
       const removed = await withTransaction((client) => deleteTagTx(client, userId, tag, request.body.captureIds));
       syncFilesInBackground(userId, removed, request.log);
+      followSubjectsInBackground(userId, removed, request.log);
       return { ok: true, updated: removed.length };
     },
   );

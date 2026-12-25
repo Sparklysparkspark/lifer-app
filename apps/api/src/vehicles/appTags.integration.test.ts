@@ -149,4 +149,35 @@ describe.skipIf(!url)("a connected app's tags on vehicle photos", () => {
     );
     expect(after.rows).toEqual([{ state: "rejected" }]);
   });
+
+  it("renaming a misspelt Model| tag links its photos to the catalog model it now names", async () => {
+    const { id: model, name } = (
+      await db.query<{ id: string; name: string }>(
+        `SELECT m.id, p.name || ' ' || m.name AS name FROM vehicle_subjects m JOIN vehicle_subjects p ON p.id = m.parent_id
+          WHERE m.kind = 'car' AND m.level = 'model' AND m.owner_user_id IS NULL LIMIT 1`,
+      )
+    ).rows[0];
+    const typo = (
+      await db.query<{ id: string }>(
+        `INSERT INTO captures_all (user_id, domain, fingerprint, tags) VALUES ($1, 'vehicles', 'apptags-2', $2) RETURNING id`,
+        [USER, ["Model|Qwzx Typo"]],
+      )
+    ).rows[0].id;
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/api/captures/tags/rename",
+      payload: { from: "Model|Qwzx Typo", to: `Model|${name}` },
+    });
+    expect(res.json()).toEqual({ ok: true, updated: 1 });
+    await vi.waitFor(async () =>
+      expect(
+        (
+          await db.query(
+            `SELECT state, source FROM capture_vehicle_subjects WHERE capture_id = $1 AND subject_id = $2`,
+            [typo, model],
+          )
+        ).rows,
+      ).toEqual([{ state: "confirmed", source: "user" }]),
+    );
+  });
 });
