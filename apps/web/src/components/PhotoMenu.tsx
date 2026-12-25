@@ -117,6 +117,9 @@ export default function PhotoMenu({
   const wildlifeOn = modes.includes("wildlife");
   // Only a photo whose mode is known can move to the others.
   const from = photo.domain ?? (photo.speciesId === undefined ? undefined : photo.speciesId ? "wildlife" : "general");
+  // Species actions belong to Wildlife photos; a General one can still be identified.
+  const wildlifePhoto = from === undefined || from === "wildlife";
+  const identifiable = wildlifePhoto || from === "general";
   const moveTargets = onMoveMode && from ? modes.filter((m) => m !== from) : [];
   const desktop = useDeploymentMode() === "desktop";
   const connectLocation = useConnectLocation();
@@ -146,18 +149,20 @@ export default function PhotoMenu({
               {t("photoMenu.viewSpecies")}
             </MenuLink>
           )}
-          {onToggleFeatured && photo.speciesId !== null && (
+          {onToggleFeatured && wildlifePhoto && photo.speciesId !== null && (
             <MenuItem onSelect={act(onToggleFeatured)}>
               {featured ? t("photoMenu.unfeature") : t("photoMenu.feature")}
             </MenuItem>
           )}
           {coverItems}
-          {onCorrectId && wildlifeOn && (
+          {onCorrectId && wildlifeOn && identifiable && (
             <MenuItem onSelect={act(onCorrectId)}>
               {photo.speciesId === null ? t("photoMenu.identify") : t("photoMenu.correctId")}
             </MenuItem>
           )}
-          {onTagSpecies && wildlifeOn && <MenuItem onSelect={act(onTagSpecies)}>{t("photoMenu.tagSpecies")}</MenuItem>}
+          {onTagSpecies && wildlifeOn && wildlifePhoto && (
+            <MenuItem onSelect={act(onTagSpecies)}>{t("photoMenu.tagSpecies")}</MenuItem>
+          )}
           {moveTargets.map((m) => (
             <MenuItem key={m} onSelect={act(() => onMoveMode!(m))}>
               {t("photoMenu.moveTo", { mode: modeName(t, m) })}
@@ -222,7 +227,7 @@ export default function PhotoMenu({
           )}
         </MenuSection>
         {/* A photo with no species (null, not merely unknown here) has nothing to observe. */}
-        {photo.speciesId !== null && (
+        {wildlifePhoto && photo.speciesId !== null && (
           <MenuSection>
             <SendToInatMenuItem
               captureId={photo.captureId}

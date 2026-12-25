@@ -642,7 +642,7 @@ export default function Lightbox({
       // A focused chip or link takes Enter for itself.
       else if (vehicle && matches(e, "reviewConfirm") && !(e.target as Element).closest?.("button, a"))
         vehicleKeys.current?.acceptAll();
-      else if (matches(e, "changeSpecies") && slide?.onReassign) setCorrecting(slide);
+      else if (matches(e, "changeSpecies") && slide?.onReassign && slide.domain !== "sports") setCorrecting(slide);
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
@@ -735,7 +735,12 @@ export default function Lightbox({
     (standard &&
       ((close: () => void) => (
         <PhotoMenu
-          photo={{ ...standard, rating: slide.rating, speciesId: slide.speciesId ?? standard.speciesId }}
+          photo={{
+            ...standard,
+            rating: slide.rating,
+            speciesId: slide.speciesId ?? standard.speciesId,
+            domain: standard.domain ?? slide.domain ?? undefined,
+          }}
           onClose={close}
           speciesLinkState={backStateFor(location, t, backLabel)}
           onRate={slide.onRate}
@@ -1014,7 +1019,7 @@ export default function Lightbox({
                     </Link>
                   </>
                 )}
-                {slide.onReassign && wildlifeOn && !vehicle && (
+                {slide.onReassign && wildlifeOn && !vehicle && slide.domain !== "sports" && (
                   <>
                     <span className="text-white/40"> · </span>
                     {/* raw-control: a link in the caption, light on the dark backdrop. */}

@@ -99,6 +99,32 @@ describe("PhotoMenu move to another mode", () => {
   });
 });
 
+describe("PhotoMenu species actions by the photo's mode", () => {
+  const species = { onCorrectId: () => {}, onTagSpecies: () => {}, onToggleFeatured: () => {}, speciesLinkState: {} };
+
+  it("hides them on Vehicles and Sports photos", () => {
+    modes = ["wildlife", "vehicles", "sports"];
+    for (const domain of ["vehicles", "sports"] as const) {
+      const { unmount } = renderMenu({ photo: { ...photo, speciesId: null, domain }, ...species });
+      expect(items().filter((i) => /species|ID|Identify|feature/i.test(i))).toEqual([]);
+      expect(items()).not.toContain("Send to iNaturalist");
+      unmount();
+    }
+    modes = ["wildlife"];
+  });
+
+  it("keeps them on Wildlife photos and Identify on General ones", () => {
+    modes = ["wildlife", "general"];
+    const { unmount } = renderMenu({ photo: { ...photo, domain: "wildlife" }, ...species });
+    expect(items().some((i) => /another species/i.test(i))).toBe(true);
+    expect(items()).toContain("Correct the ID");
+    unmount();
+    renderMenu({ photo: { ...photo, speciesId: null, domain: "general" }, ...species });
+    expect(items()).toContain("Identify");
+    modes = ["wildlife"];
+  });
+});
+
 describe("PhotoMenu", () => {
   it("lists every offered item in the one fixed order", () => {
     renderMenu({

@@ -137,3 +137,13 @@ describe("the viewer with a photo that has no species", () => {
     expect(within(viewer).getByRole("link", { name: /^View species/ })).toBeTruthy();
   });
 });
+
+describe("the viewer with a Sports photo", () => {
+  it("offers no Correct the ID, in the caption or the menu", () => {
+    const actions = { rate: vi.fn(), reassign: vi.fn(), changed: vi.fn(), deleted: vi.fn() };
+    const viewer = show([librarySlide({ ...photo, domain: "sports" }, "Match", actions)]);
+    expect(within(viewer).queryByRole("button", { name: "Correct the ID" })).toBeNull();
+    fireEvent.click(within(viewer).getByRole("button", { name: "More options" }));
+    expect(screen.queryByRole("menuitem", { name: "Correct the ID" })).toBeNull();
+  });
+});
