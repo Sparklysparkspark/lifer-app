@@ -147,6 +147,9 @@ jobs:
       # Empty except for the Intel macOS leg; every step of `npm run dist` reads it.
       LIFER_TARGET_TRIPLE: ${{ matrix.target }}
       APP_NAME: ${{ matrix.app == 'beaver' && 'Beaver' || 'Lifer' }}
+      # Binary prefix: <app>-desktop and <app>-node (tauri.beaver.conf.json), so the two .debs never
+      # install the same /usr/bin file.
+      APP_BIN: ${{ matrix.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -317,7 +320,7 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           TAURI_BUILD_ARGS: ${{ runner.os == 'Linux' && '--verbose' || env.TAURI_BUILD_ARGS }}
-      # Every ELF in the .deb (app, lifer-node, FFmpeg, PostgreSQL, native modules) must run on
+      # Every ELF in the .deb (app, its Node, FFmpeg, PostgreSQL, native modules) must run on
       # glibc 2.35, Ubuntu 22.04's.
       - name: Check the Linux glibc floor
         if: runner.os == 'Linux'
@@ -325,7 +328,7 @@ jobs:
         run: |
           dir=$(mktemp -d)
           dpkg-deb -x "$LIFER_BUNDLE_DIR"/deb/*.deb "$dir"
-          objdump -T "$dir/usr/bin/lifer-desktop" | grep GLIBC_ >/dev/null || { echo "::error::objdump found no glibc symbols"; exit 1; }
+          objdump -T "$dir/usr/bin/$APP_BIN-desktop" | grep GLIBC_ >/dev/null || { echo "::error::objdump found no glibc symbols"; exit 1; }
           bad=""
           while IFS= read -r -d '' f; do
             v=$(objdump -T "$f" 2>/dev/null | grep -oE 'GLIBC_2\.(3[6-9]|[4-9][0-9])(\.[0-9]+)?' | sort -uV | tail -1 || true)
@@ -336,18 +339,18 @@ jobs:
             echo "::error::These binaries need a glibc newer than 2.35 (Ubuntu 22.04)"; exit 1
           fi
       # Tauri's .deb puts every externalBin in /usr/bin under its plain name, so a sidecar named
-      # like a distro tool (node, ffmpeg) would clash with that package. Only Lifer's own two belong.
+      # like a distro tool (node, ffmpeg) would clash with that package. Only the app's own two belong.
       - name: Check the .deb's /usr/bin
         if: runner.os == 'Linux'
         shell: bash
         run: |
           listing=$(dpkg -c "$LIFER_BUNDLE_DIR"/deb/*.deb | awk '$NF ~ /^(\.\/)?usr\/bin\/./ {print $1, $NF}')
           echo "$listing"
-          extra=$(echo "$listing" | awk '{print $2}' | grep -vxE '(\./)?usr/bin/(lifer-desktop|lifer-node)' || true)
+          extra=$(echo "$listing" | awk '{print $2}' | grep -vxE "(\./)?usr/bin/$APP_BIN-(desktop|node)" || true)
           if [ -n "$extra" ]; then
-            echo "::error::The .deb installs into /usr/bin more than Lifer's own binaries: $extra"; exit 1
+            echo "::error::The .deb installs into /usr/bin more than $APP_NAME's own binaries: $extra"; exit 1
           fi
-          for bin in lifer-desktop lifer-node; do
+          for bin in "$APP_BIN-desktop" "$APP_BIN-node"; do
             if ! echo "$listing" | grep -qE "^-..x.* (\./)?usr/bin/$bin$"; then
               echo "::error::The .deb's /usr/bin/$bin is missing or not executable"; exit 1
             fi
@@ -363,7 +366,7 @@ jobs:
           ARCH=arm64
           [ "$LIFER_TARGET_TRIPLE" = "x86_64-apple-darwin" ] && ARCH=x86_64
           file "$APP/Contents/MacOS/"*
-          arch -"$ARCH" "$APP/Contents/MacOS/lifer-node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
+          arch -"$ARCH" "$APP/Contents/MacOS/$APP_BIN-node" apps/desktop/scripts/check-bundled-natives.js "$APP/Contents/Resources"
       # The same on Windows (ci.yml's desktop-check also starts the database through the app's code).
       - name: Check the Windows app's native modules
         if: runner.os == 'Windows'
@@ -383,7 +386,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-windows-exe${{ matrix.app == 'beaver' && '-beaver' || '' }}
-          path: apps/desktop/src-tauri/target/release/lifer-desktop.exe
+          path: apps/desktop/src-tauri/target/release/${{ matrix.app }}-desktop.exe
           if-no-files-found: error
       - name: Sign the app exe with SignPath
         if: steps.signpath.outputs.enabled == 'true'
@@ -404,7 +407,7 @@ jobs:
         if: steps.signpath.outputs.enabled == 'true'
         shell: bash
         run: |
-          cp "$RUNNER_TEMP/signed-exe/lifer-desktop.exe" apps/desktop/src-tauri/target/release/lifer-desktop.exe
+          cp "$RUNNER_TEMP/signed-exe/$APP_BIN-desktop.exe" "apps/desktop/src-tauri/target/release/$APP_BIN-desktop.exe"
           cd apps/desktop && npx tauri bundle ${{ matrix.app == 'beaver' && '--config src-tauri/tauri.beaver.conf.json --features beaver' || '' }}
       # Pass two: the NSIS installer users download, which the updater also runs.
       - name: Upload the unsigned installer for SignPath

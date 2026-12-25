@@ -63,7 +63,7 @@ Apply at [signpath.org/apply](https://signpath.org/apply), and check the [condit
 After approval, in SignPath ([docs](https://docs.signpath.io/trusted-build-systems/github)):
 
 1. Add the predefined **GitHub.com** trusted build system to the organization and link it to Lifer's project. Optionally install the SignPath GitHub App on the repository.
-2. Create two **artifact configurations**. `actions/upload-artifact` uploads each file inside a zip, so both have a `<zip-file>` root: one with a `<pe-file>` for `lifer-desktop.exe`, one for the installer (`Lifer_*_x64-setup.exe`). Use the product name and version checks SignPath Foundation requires (see their [artifact configuration docs](https://docs.signpath.io/artifact-configuration)); Tauri sets the product name **Lifer** and the release's version on both files.
+2. Create two **artifact configurations**. `actions/upload-artifact` uploads each file inside a zip, so both have a `<zip-file>` root: one with a `<pe-file>` for `lifer-desktop.exe`, one for the installer (`Lifer_*_x64-setup.exe`). The Beaver build's are `beaver-desktop.exe` and `Beaver_*_x64-setup.exe`, and it uses the same configurations, so match both names. Use the product name and version checks SignPath Foundation requires (see their [artifact configuration docs](https://docs.signpath.io/artifact-configuration)); Tauri sets the product name **Lifer** and the release's version on both files.
 3. Use the **signing policy** for releases that SignPath Foundation set up, with approval required.
 4. Create a CI user with **submitter** permission on that policy, and an API token for it.
 

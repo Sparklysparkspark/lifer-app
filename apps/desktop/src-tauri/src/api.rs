@@ -254,7 +254,7 @@ fn is_orphaned_api(command: &str, parent_comm: &str, own_name: &str) -> bool {
         .file_name()
         .map(|n| n.to_string_lossy())
         .unwrap_or_default();
-    command.contains("lifer-node")
+    command.contains(crate::NODE_SIDECAR)
         && command.trim_end().ends_with("api/dist/index.js")
         && !own_name.is_empty()
         && parent != own_name
@@ -467,7 +467,7 @@ fn spawn_child(app: &AppHandle, spec: &SpawnSpec) -> Result<(), String> {
     use tauri::Manager;
     let (mut rx, child) = app
         .shell()
-        .sidecar("lifer-node")
+        .sidecar(crate::NODE_SIDECAR)
         .map_err(|e| format!("Couldn't resolve the node sidecar: {e}"))?
         .current_dir(&spec.api_dir)
         .env_clear()
@@ -749,7 +749,7 @@ async fn run_migrations(
 
     let (mut rx, child) = app
         .shell()
-        .sidecar("lifer-node")
+        .sidecar(crate::NODE_SIDECAR)
         .map_err(|e| format!("Couldn't resolve the node sidecar for migrations: {e}"))?
         .env_clear()
         .envs(envs)
@@ -1045,7 +1045,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn only_an_orphaned_lifer_api_is_ended() {
-        let api = "/Applications/Lifer.app/Contents/MacOS/lifer-node /Applications/Lifer.app/Contents/Resources/api/dist/index.js";
+        let api = &format!("/Applications/Lifer.app/Contents/MacOS/{} /Applications/Lifer.app/Contents/Resources/api/dist/index.js", crate::NODE_SIDECAR);
         assert!(is_orphaned_api(api, "/sbin/launchd\n", "Lifer"));
         assert!(
             is_orphaned_api(api, "systemd", "lifer-desktop"),
@@ -1060,7 +1060,10 @@ mod tests {
             "a reused pid"
         );
         assert!(!is_orphaned_api(
-            "/x/lifer-node /x/node_modules/data-pipeline/dist/migrate.js",
+            &format!(
+                "/x/{} /x/node_modules/data-pipeline/dist/migrate.js",
+                crate::NODE_SIDECAR
+            ),
             "launchd",
             "Lifer"
         ));

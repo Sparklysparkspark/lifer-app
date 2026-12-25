@@ -53,6 +53,13 @@ pub(crate) const APP_BUILD: &str = if cfg!(feature = "beaver") {
 } else {
     "lifer"
 };
+/// The Node sidecar (tauri.beaver.conf.json externalBin): Linux puts it in /usr/bin, so each
+/// product has its own name.
+pub(crate) const NODE_SIDECAR: &str = if cfg!(feature = "beaver") {
+    "beaver-node"
+} else {
+    "lifer-node"
+};
 /// The API's settings folder in the home folder (localSettings.ts); each product has its own.
 pub(crate) const SETTINGS_DIR: &str = if cfg!(feature = "beaver") {
     ".beaver"
@@ -492,10 +499,15 @@ mod tests {
             .as_str()
             .unwrap();
         assert_eq!(config["productName"], APP_NAME);
+        assert_eq!(
+            config["bundle"]["externalBin"][0],
+            format!("binaries/{NODE_SIDECAR}")
+        );
         if cfg!(feature = "beaver") {
             assert_eq!(config["identifier"], "app.lifer.beaver");
             assert!(endpoint.ends_with("/releases/latest/download/latest-beaver.json"));
             assert_eq!((APP_BUILD, SETTINGS_DIR), ("beaver", ".beaver"));
+            assert_eq!(config["mainBinaryName"], "beaver-desktop");
             assert_eq!(named("Quit Lifer"), "Quit Beaver");
         } else {
             assert_eq!(config["identifier"], "app.lifer.desktop");

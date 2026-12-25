@@ -399,6 +399,11 @@ mod tests {
             Path::new("/opt/lifer-desktop-app")
         ));
         assert!(same_program("/opt/LIFER", Path::new("/opt/Lifer")));
+        // Lifer and Beaver run under their own names, so neither mistakes the other for itself.
+        assert!(!same_program(
+            "lifer-desktop",
+            Path::new("/usr/bin/beaver-desktop")
+        ));
         assert!(!same_program("", exe));
         assert!(!same_program("Lifer", exe));
     }

@@ -1,7 +1,9 @@
 {
   "productName": "Beaver",
   "identifier": "app.lifer.beaver",
+  "mainBinaryName": "beaver-desktop",
   "bundle": {
+    "externalBin": ["binaries/beaver-node"],
     "icon": [
       "icons-beaver/32x32.png",
       "icons-beaver/128x128.png",
