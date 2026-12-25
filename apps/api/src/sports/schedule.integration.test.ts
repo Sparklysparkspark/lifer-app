@@ -180,6 +180,19 @@ describe.skipIf(!url)("sports schedule from a calendar file", () => {
     expect((await call("POST", "/sports/schedule/cancel")).json()).toEqual({ cancelled: false });
   });
 
+  it("saves a 2,000-event schedule in one go, in reasonable time", { timeout: 60_000 }, async () => {
+    const vevent = (i: number) => {
+      const day = new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 4) * 86_400_000).toISOString().slice(0, 10);
+      const at = `${day.replaceAll("-", "")}T${String(8 + (i % 4) * 3).padStart(2, "0")}0000Z`;
+      return `BEGIN:VEVENT\r\nUID:big-${i}@test\r\nDTSTART:${at}\r\nSUMMARY:Game ${i}\r\nEND:VEVENT`;
+    };
+    const text = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${Array.from({ length: 2000 }, (_, i) => vevent(i)).join("\r\n")}\r\nEND:VCALENDAR\r\n`;
+    const started = Date.now();
+    expect(await save(text)).toMatchObject({ created: 2000, existing: 0, failed: 0 });
+    expect(Date.now() - started).toBeLessThan(30_000);
+    expect((await db.query(`SELECT 1 FROM sports_events WHERE user_id = $1`, [USER])).rowCount).toBe(2000);
+  });
+
   it("refuses a file that isn't a calendar; another account's ids undo nothing", async () => {
     const bad = await call("POST", "/sports/schedule/import", { text: "Team,Date\nLions,2026-01-01", sport: "soccer" });
     expect(bad.statusCode).toBe(400);

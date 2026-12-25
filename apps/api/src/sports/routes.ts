@@ -306,6 +306,9 @@ async function newSeasonIds(userId: string, before: string[]): Promise<string[]>
   return seasons.rows.map((r) => r.id);
 }
 
+// Under 64 savepoints per transaction, past which Postgres slows every session's snapshots.
+const SCHEDULE_CHUNK = 50;
+
 async function runSchedule(
   userId: string,
   body: ScheduleFile,
@@ -318,22 +321,34 @@ async function runSchedule(
   const fresh = events.filter((e) => !e.existing);
   const tripIds: string[] = [];
   let failed = 0;
-  for (const [i, e] of fresh.entries()) {
-    // One transaction each, so a bad line costs only itself.
-    const made = await refusable((client) =>
-      createEvent(client, userId, {
-        name: e.name,
-        date: e.date,
-        endDate: e.endDate,
-        sport: body.sport,
-        startsAt: e.startsAt,
-        endsAt: e.endsAt,
-        venue: e.venue,
-      }),
-    );
-    if (made instanceof Refusal) failed++;
-    else tripIds.push(made.tripId);
-    ctx.update({ processed: i + 1 });
+  for (let start = 0; start < fresh.length; start += SCHEDULE_CHUNK) {
+    // One transaction per chunk; a savepoint per event, so a bad line costs only itself.
+    const made = await withTransaction(async (client) => {
+      const ids: string[] = [];
+      for (const [j, e] of fresh.slice(start, start + SCHEDULE_CHUNK).entries()) {
+        await client.query("SAVEPOINT schedule_event");
+        try {
+          const event = await createEvent(client, userId, {
+            name: e.name,
+            date: e.date,
+            endDate: e.endDate,
+            sport: body.sport,
+            startsAt: e.startsAt,
+            endsAt: e.endsAt,
+            venue: e.venue,
+          });
+          await client.query("RELEASE SAVEPOINT schedule_event");
+          ids.push(event.tripId);
+        } catch (err) {
+          if (!(err instanceof Refusal)) throw err;
+          await client.query("ROLLBACK TO SAVEPOINT schedule_event");
+          failed++;
+        }
+        ctx.update({ processed: start + j + 1 });
+      }
+      return ids;
+    });
+    tripIds.push(...made);
     // Cancel adds nothing: the events made so far go again.
     if (ctx.signal.aborted) {
       await takeBackSchedule(userId, tripIds, await newSeasonIds(userId, before));
