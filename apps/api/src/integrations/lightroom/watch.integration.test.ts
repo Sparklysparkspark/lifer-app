@@ -4,8 +4,10 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import cookie from "@fastify/cookie";
+import Fastify, { type FastifyInstance } from "fastify";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
 const USER = "eeeeeeee-0000-4000-8000-000000000941";
@@ -13,6 +15,21 @@ const PRIMA = "eeeeeeee-0000-4000-8000-000000000942";
 const ALBA = "eeeeeeee-0000-4000-8000-000000000943";
 const LR_EPOCH_S = 978_307_200;
 const log = { error: () => {} };
+
+// The desktop app's own credential stands in as a header; without it the real check answers.
+vi.mock("../../auth/session.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../auth/session.js")>();
+  return {
+    ...real,
+    requireAuth: Object.assign(
+      async (request: { headers: Record<string, unknown>; user?: unknown }, reply: unknown) => {
+        if (request.headers["x-test-user"]) request.user = { id: USER, email: "lrwatch@test" };
+        else await real.requireAuth(request as never, reply as never);
+      },
+      { authKind: "session" as const },
+    ),
+  };
+});
 
 const SCHEMA = `
   CREATE TABLE AgLibraryRootFolder (id_local INTEGER PRIMARY KEY, absolutePath TEXT, name TEXT);
@@ -42,6 +59,9 @@ describe.skipIf(!url)("Keep in step re-read", () => {
   let apply: typeof import("./apply.js");
   let readCatalog: typeof import("./catalog.js").readCatalog;
   const captures: string[] = [];
+  let app: FastifyInstance;
+  const call = (method: "GET" | "PUT" | "POST", url: string, payload?: object, signedIn = true) =>
+    app.inject({ method, url: `/api${url}`, payload, headers: signedIn ? { "x-test-user": "1" } : {} });
 
   const edit = (file: string, sql: string) => {
     const lr = new DatabaseSync(file);
@@ -99,6 +119,10 @@ describe.skipIf(!url)("Keep in step re-read", () => {
 
   beforeAll(async () => {
     process.env.DATABASE_URL = url;
+    process.env.SINGLE_USER_MODE = "1";
+    // A request without the app's launch secret is signed out.
+    process.env.LIFER_ALLOW_UNTOKENED_DESKTOP = "0";
+    process.env.LIFER_LAUNCH_TOKEN = "lrwatch-launch-secret";
     dir = mkdtempSync(path.join(tmpdir(), "lifer-lr-watch-"));
     process.env.APP_DATA_DIR = dir;
     db = new pg.Pool({ connectionString: url });
@@ -117,9 +141,14 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     resync = mod.resync;
     apply = await import("./apply.js");
     ({ readCatalog } = await import("./catalog.js"));
+    app = Fastify();
+    await app.register(cookie);
+    await app.register((await import("./routes.js")).lightroomRoutes, { prefix: "/api" });
+    await app.ready();
   });
 
   afterAll(async () => {
+    await app?.close();
     if (db) {
       await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
       await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
@@ -256,6 +285,87 @@ describe.skipIf(!url)("Keep in step re-read", () => {
     expect(await apply.undoSync(USER, renamed.batch!, log)).toBe(true);
     expect((await capture(cat.ids[0])).event).toBe("Autumn Market");
   });
+
+  it("serves Keep in step over HTTP: signed in only, checked input, the right shapes", async () => {
+    const cat = await catalogue("http", 2, () => "general");
+    for (const [method, url, body] of [
+      ["GET", "/lightroom/sync"],
+      ["PUT", "/lightroom/sync", { catalogUuid: cat.uuid, keepInStep: true }],
+      ["GET", `/lightroom/sync/summary?catalog=${cat.uuid}`],
+      ["POST", "/lightroom/sync/undo", { batch: USER }],
+      ["POST", "/lightroom/sync/paused", { catalogUuid: cat.uuid, apply: true }],
+    ] as const)
+      expect((await call(method, url, body, false)).statusCode).toBe(401);
+
+    // Settings
+    expect((await call("PUT", "/lightroom/sync", { catalogUuid: cat.uuid, keepInStep: "yes" })).statusCode).toBe(400);
+    expect((await call("PUT", "/lightroom/sync", { catalogUuid: cat.uuid, extra: 1 })).statusCode).toBe(400);
+    expect((await call("PUT", "/lightroom/sync", { catalogUuid: "CAT-none", keepInStep: true })).statusCode).toBe(404);
+    const put = await call("PUT", "/lightroom/sync", { catalogUuid: cat.uuid, keepInStep: true, ignored: ["KW-9"] });
+    expect(put.json()).toEqual({ ok: true });
+    const list = (await call("GET", "/lightroom/sync")).json<{
+      catalogs: { catalogUuid: string; keepInStep: boolean; ignored: string[]; paused: boolean }[];
+      running: boolean;
+    }>();
+    expect(list.running).toBe(false);
+    expect(list.catalogs.find((c) => c.catalogUuid === cat.uuid)).toMatchObject({
+      path: cat.file,
+      keepInStep: true,
+      ignored: ["KW-9"],
+      paused: false,
+      readThrough: null,
+    });
+
+    // A batch to list and undo.
+    edit(
+      cat.file,
+      `INSERT INTO AgLibraryKeyword VALUES (1, 'KW-1', 'Harbour', NULL);
+       INSERT INTO AgLibraryKeywordImage (image, tag) VALUES (1, 1);`,
+    );
+    const { batch } = await resync(USER, cat.uuid, log);
+    expect((await call("GET", "/lightroom/sync/summary")).statusCode).toBe(400);
+    const summary = await call("GET", `/lightroom/sync/summary?catalog=${cat.uuid}`);
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json()).toMatchObject({
+      error: null,
+      paused: null,
+      batches: [{ batch, photos: 1, tagsAdded: 1, tagsRemoved: 0, newEvents: [], twoEvents: [] }],
+    });
+    expect((await call("POST", "/lightroom/sync/undo", { batch: "not-a-uuid" })).statusCode).toBe(400);
+    expect((await call("POST", "/lightroom/sync/undo", { batch: USER })).statusCode).toBe(404);
+    expect((await call("POST", "/lightroom/sync/undo", { batch })).json()).toEqual({ ok: true });
+    expect((await capture(cat.ids[0])).tags).toEqual([]);
+
+    // A paused read, applied over HTTP.
+    expect((await call("POST", "/lightroom/sync/paused", { catalogUuid: cat.uuid, apply: 1 })).statusCode).toBe(400);
+    expect((await call("POST", "/lightroom/sync/paused", { catalogUuid: cat.uuid, apply: true })).statusCode).toBe(404);
+    await db.query(`UPDATE lightroom_catalogs SET paused = $3 WHERE user_id = $1 AND catalog_uuid = $2`, [
+      USER,
+      cat.uuid,
+      JSON.stringify({
+        plan: {
+          ops: [{ captureId: cat.ids[1], field: "tag", op: "add", value: "Quay", keywordUuid: null }],
+          twoEvents: [],
+          merges: [],
+          removals: { tag: 0, event: 0 },
+          held: { tag: 0, event: 0 },
+        },
+        links: [],
+        dropLinks: [],
+        photoLinks: [],
+        readThrough: null,
+        at: new Date().toISOString(),
+      }),
+    ]);
+    expect(
+      (await call("GET", "/lightroom/sync")).json<typeof list>().catalogs.find((c) => c.catalogUuid === cat.uuid),
+    ).toMatchObject({ paused: true });
+    expect((await call("POST", "/lightroom/sync/paused", { catalogUuid: cat.uuid, apply: true })).json()).toEqual({
+      ok: true,
+    });
+    await mod.syncJob.settled();
+    expect((await capture(cat.ids[1])).tags).toEqual(["Quay"]);
+  }, 60_000);
 
   it("waits while Lightroom has the catalogue open, and for a quiet minute", async () => {
     const file = path.join(dir, "open.lrcat");
