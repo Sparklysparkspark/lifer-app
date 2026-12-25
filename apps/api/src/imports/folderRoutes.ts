@@ -30,6 +30,7 @@ import { chooseFolders, unchooseFolders, unreadableReply } from "../library/setA
 import { identifyRoutes } from "./identifyRoutes.js";
 import { tagsRoutes } from "./tagsRoutes.js";
 import { filesImportRoutes } from "./filesRoutes.js";
+import { versionsImportRoutes } from "./versionsRoutes.js";
 import { SourceTags, sourceTagsProblem, tagSourceOf } from "../captures/tagSources.js";
 import { userModes } from "../lib/modes.js";
 import { appName } from "../lib/appBuild.js";
@@ -127,6 +128,7 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
   await fastify.register(identifyRoutes);
   await fastify.register(tagsRoutes);
   await fastify.register(filesImportRoutes);
+  await fastify.register(versionsImportRoutes);
 
   app.post(
     "/imports/v1/folders",

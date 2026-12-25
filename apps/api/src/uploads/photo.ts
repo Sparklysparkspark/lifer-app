@@ -83,6 +83,7 @@ import {
   classifyFile,
   findEditedVersionTarget,
   linkImportedVersionTx,
+  versionTarget,
   type EditedVersionTarget,
 } from "./versionGrouping.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
@@ -332,6 +333,8 @@ export async function importPhoto(
   rawPart: ReceivedFile | null,
   sources: ReceivedFile[],
   xmpPart: ReceivedFile | null = null,
+  /** A photo this file is a version of, said explicitly (Lightroom's publish service). */
+  versionOfId: string | null = null,
 ): Promise<ImportResult> {
   const userId = request.user!.id;
   if (fields.mode && fields.mode !== "store" && fields.mode !== "link") {
@@ -518,6 +521,7 @@ export async function importPhoto(
 
   // exiftool reads the file where it is: a temp file, a resumable upload or a linked file.
   const tags = await readExifTags(source.path);
+  const fileClass = classifyFile(source.fileName ?? source.path, tags as Record<string, unknown>);
   const meta: PhotoMetadata = {
     exif: await extractExif(source.path, tags),
     time: captureTimeFromTags(tags),
@@ -525,7 +529,7 @@ export async function importPhoto(
     exifFingerprint: await computeExifFingerprint(source.path, tags),
     marks,
     hidden: decision === "hide",
-    cameraOriginal: classifyFile(source.fileName ?? source.path, tags as Record<string, unknown>).role === "original",
+    cameraOriginal: !versionOfId && fileClass.role === "original",
   };
 
   // An edited copy of a RAW already imported joins that photo as a version, under its species,
@@ -533,13 +537,19 @@ export async function importPhoto(
   const versionOf =
     raw || meta.hidden
       ? null
-      : await findEditedVersionTarget(
-          userId,
-          source.fileName ?? path.basename(source.path),
-          tags as Record<string, unknown>,
-          meta.exifFingerprint.strict,
-          domain,
-        ).catch(() => null);
+      : versionOfId
+        ? // Rendered from that photo, so never its camera original whatever the file's XMP says.
+          await versionTarget(userId, versionOfId, domain, "lightroom_publish", {
+            ...fileClass,
+            role: fileClass.role === "original" ? "export" : fileClass.role,
+          })
+        : await findEditedVersionTarget(
+            userId,
+            source.fileName ?? path.basename(source.path),
+            tags as Record<string, unknown>,
+            meta.exifFingerprint.strict,
+            domain,
+          ).catch(() => null);
   if (versionOf) {
     // A head outside Wildlife has no species: the LEFT JOIN still gives its trip folder.
     const joined = await pool.query<SpeciesRow & { trip_folder: string | null }>(

@@ -26,6 +26,7 @@ import {
   startVersionGroupingPass,
   versionGroupingJob,
   versionLabel,
+  type VersionEvidence,
   withVersionChanges,
 } from "../uploads/versionGrouping.js";
 import { appName } from "../lib/appBuild.js";
@@ -44,7 +45,9 @@ const NOT_RAW_ONLY = (captureId: string) =>
   `EXISTS (SELECT 1 FROM originals vo WHERE vo.capture_id = ${captureId} AND vo.kind <> 'raw')`;
 
 const Role = Nullable(Type.Enum(["original", "edit", "export"]));
-const Evidence = Nullable(Type.Enum(["document_id", "time_serial_suffix", "suggested", "manual", "version_folder"]));
+const Evidence = Nullable(
+  Type.Enum(["document_id", "time_serial_suffix", "suggested", "manual", "version_folder", "lightroom_publish"]),
+);
 const LabelKind = Type.Enum(["original", "raw", "edit", "export", "print", "bw", "pano", "enhanced", "hdr"], {
   description: "What the version is, from its file name, folder and role, when the user hasn't named it",
 });
@@ -188,7 +191,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
         ref: string;
         managed: boolean;
         file_size: string;
-        evidence: "document_id" | "time_serial_suffix" | "suggested" | "manual" | null;
+        evidence: VersionEvidence | null;
         displayed: boolean;
         is_group: boolean;
       }>(
@@ -546,7 +549,7 @@ export async function captureVersionRoutes(fastify: FastifyInstance): Promise<vo
       const res = await pool.query<{ versions: number; photos: number; latest: Date | null }>(
         `SELECT count(*)::int AS versions, count(DISTINCT group_capture_id)::int AS photos, date_trunc('milliseconds', max(created_at)) AS latest
          FROM capture_versions
-         WHERE user_id = $1 AND state = 'linked' AND evidence <> 'manual'
+         WHERE user_id = $1 AND state = 'linked' AND evidence NOT IN ('manual', 'lightroom_publish')
            AND ($2::timestamptz IS NULL OR date_trunc('milliseconds', created_at) > $2::timestamptz)`,
         [request.user!.id, since],
       );

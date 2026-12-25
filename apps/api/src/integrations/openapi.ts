@@ -269,6 +269,25 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Body `{ paths, mode: \"in-place\", catalog?, uuids? }`: up to 10,000 absolute file paths on the same computer, imported where they are with their folders kept as they are (a RAW and its edited JPEG beside it come together), as a background import reported by GET /imports/v1/jobs/{id}. Nothing is copied. A drive Lifer doesn't know yet joins Library locations. 400 for a relative path, a missing file, or a file straight in the home folder or its Desktop, Documents or Downloads; 409 while another import runs. Files Lifer already has where they are count as `alreadyHad`; files it holds a copy of elsewhere are left out and come back in `inBoth` (`path`, `captureId`), with `id` null when nothing else was left. With `catalog` (a Lightroom catalogue Lifer has read) and `uuids` (Lightroom's photo id by path), the imported photos are linked to that catalogue.",
     },
   },
+  "/imports/v1/versions/destination": {
+    get: {
+      summary: "Where to render a version of a photo (desktop app)",
+      description:
+        "`path` is a photo Lifer holds: its file where Lifer has it, or the Lightroom file a read catalogue matched to it; a version of a photo answers as that photo. Answers `folder`, where Lifer's edits rule files an edit of it now, and that photo's `captureId`. With `versionId`, a version published before, the folder that version's file is in, so a republish replaces it. 404 `not_in_lifer` for a photo Lifer doesn't hold, 409 `no_species` for a Wildlife photo with no species yet, 400 on a server.",
+    },
+  },
+  "/imports/v1/versions": {
+    post: {
+      summary: "Add a rendered file as a version of a photo (desktop app)",
+      description:
+        "Body `{ exportPath, sourcePath, copyName? }`: a file rendered from the photo at `sourcePath` (as GET /imports/v1/versions/destination matches it), linked where it is as a version of that photo, under its species, trip and place. Nothing is copied or moved, and the photo's own files are never changed. `copyName` (a Lightroom virtual copy's name) becomes the version's label. The same `exportPath` again reads the file's new bytes into the same version (`republished` true), bringing it back from the Trash if it was there. Answers `versionId`. 404 `not_in_lifer` for a source Lifer doesn't hold, 400 for a relative or missing path or on a server.",
+    },
+    delete: {
+      summary: "Send published versions to the Trash (desktop app)",
+      description:
+        "Body `{ ids }`: versions POST /imports/v1/versions added. They go to the Trash, where they can be restored for 7 days; any other id is left alone. Answers the ids `trashed`.",
+    },
+  },
   "/imports/v1/tags": {
     post: {
       summary: "Tag photos Lifer already has with facet tags",

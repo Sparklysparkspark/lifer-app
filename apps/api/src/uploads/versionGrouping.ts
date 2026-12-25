@@ -23,7 +23,14 @@ import { VENDOR_RAW_EXTENSIONS } from "@lifer/core/uploads/formats.js";
 export { baseStem };
 
 export type FileRole = "original" | "edit" | "export";
-export type VersionEvidence = "document_id" | "time_serial_suffix" | "suggested" | "manual" | "version_folder";
+export type VersionEvidence =
+  | "document_id"
+  | "time_serial_suffix"
+  | "suggested"
+  | "manual"
+  | "version_folder"
+  // Named by Lightroom's publish service: explicit, so no rule ever undoes it.
+  | "lightroom_publish";
 
 /** Folders whose files are versions of the original beside them, unless the user lists others. */
 export const DEFAULT_VERSION_FOLDERS = [
@@ -615,21 +622,33 @@ export async function findEditedVersionTarget(
   const matches = res.rows.filter((r) => r.by_document || (baseStem(r.ref) === stem && !(documentId && r.document_id)));
   const heads = [...new Set(matches.map((r) => r.head))];
   if (heads.length !== 1) return null;
-  // Only a photo on show: one the user hid stays out of it.
-  const head = await pool.query<Omit<EditedVersionTarget, "evidence">>(
+  return versionTarget(
+    userId,
+    heads[0],
+    domain,
+    matches.some((r) => r.by_document) ? "document_id" : "time_serial_suffix",
+    classifyFile(fileName, tags),
+  );
+}
+
+/** `headId` as the photo a file being imported joins as a version. Only a photo on show: one the
+ *  user hid stays out of it. */
+export async function versionTarget(
+  userId: string,
+  headId: string,
+  domain: Mode | null,
+  evidence: VersionEvidence,
+  file: EditedVersionTarget["file"],
+): Promise<EditedVersionTarget | null> {
+  const head = await pool.query<Omit<EditedVersionTarget, "evidence" | "file">>(
     `SELECT c.id AS "captureId", c.current_photo_id AS "photoId", c.species_id AS "speciesId",
             s.common_name AS "commonName", s.scientific_name AS "scientificName", c.domain, c.taken_at AS "takenAt",
             c.trip_id AS "tripId", c.region_id AS "regionId", c.location_label AS "locationLabel"
      FROM library_captures c LEFT JOIN species s ON s.id = c.species_id
-     WHERE c.id = $1 AND ($2::text IS NULL OR c.domain = $2)`,
-    [heads[0], domain],
+     WHERE c.id = $1 AND c.user_id = $3 AND ($2::text IS NULL OR c.domain = $2)`,
+    [headId, domain, userId],
   );
-  if (!head.rows[0]) return null;
-  return {
-    ...head.rows[0],
-    evidence: matches.some((r) => r.by_document) ? "document_id" : "time_serial_suffix",
-    file: classifyFile(fileName, tags),
-  };
+  return head.rows[0] ? { ...head.rows[0], evidence, file } : null;
 }
 
 /** Links a just-imported capture as a version of `groupId` inside the import's transaction and

@@ -1506,6 +1506,7 @@
       },
       "leftOut": {
         "importAnyway": "Button on a photo a folder import left out as showing no wildlife: import it after all.",
+        "addVehicles": "Button on a photo left out as showing no wildlife: bring it into the Vehicles mode (cars, aircraft, boats, trains) instead. Vehicles is the mode's name.",
         "maybeWildlife": "Heading of a collapsed group of photos that probably show no wildlife but might (a distant bird in a landscape)."
       }
     },

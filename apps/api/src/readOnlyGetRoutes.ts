@@ -302,6 +302,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/opendata/v1/gallery-vectors",
   "/api/opendata/v1/attribution",
   "/api/imports/v1/jobs/:id",
+  "/api/imports/v1/versions/destination",
   // Hands an approved key to the app once (in memory only), by a secret id no other site can know.
   "/api/plugins/v1/pair-requests/:id",
   "/api/plugins/v1/consents",
