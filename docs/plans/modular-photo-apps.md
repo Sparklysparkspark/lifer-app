@@ -726,11 +726,11 @@ Owner decisions, settled:
 - Separately, at any time: move the keymap, tokens and icon module into the owner-only MIT package, and set up
   Preen's drift check and contract tests in Preen's repo.
 
-**MOD-4a: Bring my Lifer over, into an empty master app (M).** Clone, carry links, verify, hand over, Move back,
+**MOD-4a: Bring my Lifer over, into an empty master app (M). Done on macOS** ([plan](./mod-4-implementation.md); the Windows and Linux runs are still to do). Clone, carry links, verify, hand over, Move back,
 resumable. Spike first on all three desktop systems, including copy-on-write cloning and the Lightroom plugin path.
 
-**MOD-4b: Merge into a master app that already has photos (L).** Sync's fingerprint merge with originals referenced
-in place.
+**MOD-4b: Merge into a master app that already has photos (L). Done on macOS** ([plan](./mod-4-implementation.md); the Windows and Linux runs are still to do). Sync's
+fingerprint merge with originals referenced in place.
 
 **MOD-5: Publish (M per destination).** The ledger and a folder destination first, then Immich from desktop and
 server, then Apple Photos. Google Photos after an API terms check.
