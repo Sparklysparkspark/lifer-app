@@ -9,7 +9,7 @@ import { pool, withTransaction } from "@lifer/core/db.js";
 import { defaultEventName } from "@lifer/shared";
 import { requireAuth } from "../auth/session.js";
 import { userModes } from "../lib/modes.js";
-import { createJob, type Job } from "../lib/job.js";
+import { JobCancelledError, createJob, type Job, type JobContext } from "../lib/job.js";
 import {
   IdParams,
   Nullable,
@@ -274,13 +274,46 @@ async function readSchedule(userId: string, { text, timeZone }: ScheduleFile) {
   return { ...file, skipped: file.skipped + file.events.length - events.length, events };
 }
 
+/** Deletes a schedule's events that hold no photos and its seasons left empty; returns how many
+ *  events went. */
+async function takeBackSchedule(userId: string, tripIds: string[], seasonIds: string[]): Promise<number> {
+  const gone = await withTransaction(async (client) => {
+    const res = await client.query<{ id: string; source_folder: string; destination_folder: string | null }>(
+      `DELETE FROM trips t USING sports_events se
+        WHERE t.id = ANY($1::uuid[]) AND t.user_id = $2 AND se.trip_id = t.id
+          AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.trip_id = t.id)
+        RETURNING t.id, t.source_folder, t.destination_folder`,
+      [tripIds, userId],
+    );
+    await client.query(
+      `DELETE FROM seasons s WHERE s.id = ANY($1::uuid[]) AND s.user_id = $2
+          AND NOT EXISTS (SELECT 1 FROM sports_events se WHERE se.season_id = s.id)
+          AND NOT EXISTS (SELECT 1 FROM roster r WHERE r.season_id = s.id)`,
+      [seasonIds, userId],
+    );
+    return res.rows;
+  });
+  for (const t of gone) removeTripRecord(t.id, t.source_folder, t.destination_folder);
+  return gone.length;
+}
+
+async function newSeasonIds(userId: string, before: string[]): Promise<string[]> {
+  const seasons = await pool.query<{ id: string }>(
+    `SELECT id FROM seasons WHERE user_id = $1 AND NOT (id = ANY($2::uuid[]))`,
+    [userId, before],
+  );
+  return seasons.rows.map((r) => r.id);
+}
+
 async function runSchedule(
   userId: string,
   body: ScheduleFile,
   events: Awaited<ReturnType<typeof readSchedule>>["events"],
-  update: (patch: { processed: number }) => void,
+  ctx: JobContext<ScheduleResult>,
 ): Promise<ScheduleResult> {
-  const seasonsBefore = await pool.query<{ id: string }>(`SELECT id FROM seasons WHERE user_id = $1`, [userId]);
+  const before = (await pool.query<{ id: string }>(`SELECT id FROM seasons WHERE user_id = $1`, [userId])).rows.map(
+    (r) => r.id,
+  );
   const fresh = events.filter((e) => !e.existing);
   const tripIds: string[] = [];
   let failed = 0;
@@ -299,18 +332,19 @@ async function runSchedule(
     );
     if (made instanceof Refusal) failed++;
     else tripIds.push(made.tripId);
-    update({ processed: i + 1 });
+    ctx.update({ processed: i + 1 });
+    // Cancel adds nothing: the events made so far go again.
+    if (ctx.signal.aborted) {
+      await takeBackSchedule(userId, tripIds, await newSeasonIds(userId, before));
+      throw new JobCancelledError();
+    }
   }
-  const seasons = await pool.query<{ id: string }>(
-    `SELECT id FROM seasons WHERE user_id = $1 AND NOT (id = ANY($2::uuid[]))`,
-    [userId, seasonsBefore.rows.map((r) => r.id)],
-  );
   return {
     created: tripIds.length,
     existing: events.length - fresh.length,
     failed,
     tripIds,
-    seasonIds: seasons.rows.map((r) => r.id),
+    seasonIds: await newSeasonIds(userId, before),
   };
 }
 
@@ -772,7 +806,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
       const { events, problem } = await readSchedule(userId, request.body);
       if (problem) return reply.code(400).send({ error: "That file can't be read as a calendar", code: problem });
       const total = events.filter((e) => !e.existing).length;
-      const started = scheduleJob(userId).start((ctx) => runSchedule(userId, request.body, events, ctx.update), {
+      const started = scheduleJob(userId).start((ctx) => runSchedule(userId, request.body, events, ctx), {
         phase: "events",
         total,
         processed: 0,
@@ -780,6 +814,12 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
       if (!started) return reply.code(409).send({ error: "A schedule is already being added" });
       return reply.code(202).send({ ok: true });
     },
+  );
+
+  app.post(
+    "/sports/schedule/cancel",
+    { preValidation: requireAuth, schema: { response: replies(Type.Object({ cancelled: Type.Boolean() })) } },
+    async (request) => ({ cancelled: scheduleJob(request.user!.id).cancel() }),
   );
 
   app.get(
@@ -805,26 +845,9 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request) => {
-      const userId = request.user!.id;
       const { tripIds, seasonIds = [] } = request.body;
-      const gone = await withTransaction(async (client) => {
-        const res = await client.query<{ id: string; source_folder: string; destination_folder: string | null }>(
-          `DELETE FROM trips t USING sports_events se
-            WHERE t.id = ANY($1::uuid[]) AND t.user_id = $2 AND se.trip_id = t.id
-              AND NOT EXISTS (SELECT 1 FROM captures_all c WHERE c.trip_id = t.id)
-            RETURNING t.id, t.source_folder, t.destination_folder`,
-          [tripIds, userId],
-        );
-        await client.query(
-          `DELETE FROM seasons s WHERE s.id = ANY($1::uuid[]) AND s.user_id = $2
-              AND NOT EXISTS (SELECT 1 FROM sports_events se WHERE se.season_id = s.id)
-              AND NOT EXISTS (SELECT 1 FROM roster r WHERE r.season_id = s.id)`,
-          [seasonIds, userId],
-        );
-        return res.rows;
-      });
-      for (const t of gone) removeTripRecord(t.id, t.source_folder, t.destination_folder);
-      return { removed: gone.length, kept: new Set(tripIds).size - gone.length };
+      const removed = await takeBackSchedule(request.user!.id, tripIds, seasonIds);
+      return { removed, kept: new Set(tripIds).size - removed };
     },
   );
 }

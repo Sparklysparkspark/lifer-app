@@ -11,16 +11,19 @@ import Menu, { MenuItem, MenuPanel } from "../../components/Menu";
 import PageHeader from "../../components/PageHeader";
 import { useDropdownMenu } from "../../hooks/useDropdownMenu";
 import { useJobPoll } from "../../hooks/useJobPoll";
-import { useToast } from "../../hooks/useToast";
-import { api, apiPath, type ApiResponse } from "../../api/client";
-import { errorMessage } from "../../lib/errorMessage";
 import { formatDate, formatNumber } from "../../lib/format";
 import { backStateFor } from "../../lib/backLabel";
 import { useReadyMarker } from "../../lib/readyMarker";
 import ScheduleImportDialog from "./ScheduleImportDialog";
+import {
+  SCHEDULE_CANCEL_URL,
+  SCHEDULE_STARTED,
+  SCHEDULE_STATUS_URL,
+  useScheduleDoneToast,
+  useScheduleShownInPage,
+  type ScheduleStatus,
+} from "../../components/ScheduleImportTray";
 import { eventMatchup, useEventActions, useEventList, type Season, type SportsEvent } from "./useSportsEvents";
-
-type ScheduleStatus = ApiResponse<"/sports/schedule/status">;
 
 const CARD_MIN_PX = 240;
 
@@ -111,27 +114,15 @@ export default function EventsPage() {
   const { events, total, seasons, error, loadingMore, loadMore, reload } = useEventList();
   const actions = useEventActions(reload);
   useReadyMarker(events !== null);
-  const toast = useToast();
   const [adding, setAdding] = useState(false);
-  // A schedule saves in the background; its progress shows here and its end toasts with Undo.
-  const schedule = useJobPoll<ScheduleStatus>("/sports/schedule/status", {
+  // A schedule saves in the background; its progress shows here (the tray once the page is left)
+  // and its end toasts with Undo.
+  useScheduleShownInPage();
+  const scheduleDone = useScheduleDoneToast();
+  const schedule = useJobPoll<ScheduleStatus>(SCHEDULE_STATUS_URL, {
     onFinish: (status) => {
       void reload();
-      const result = status.result;
-      if (status.error) toast.error(errorMessage(status.error, t("sportsEvents.schedule.failed")));
-      else if (result)
-        toast.show(t("sportsEvents.schedule.done", { count: result.created, n: formatNumber(result.created) }), {
-          actions: [
-            {
-              label: t("common.undo"),
-              onClick: () =>
-                void api
-                  .post(apiPath("/sports/schedule/undo", {}), { tripIds: result.tripIds, seasonIds: result.seasonIds })
-                  .then(reload)
-                  .catch((err: unknown) => toast.error(errorMessage(err, t("sportsEvents.undoFailed")))),
-            },
-          ],
-        });
+      scheduleDone(status, () => void reload());
     },
   });
   const addSchedule = (
@@ -158,7 +149,12 @@ export default function EventsPage() {
       <PageHeader topLevel title={t("nav.events")} actions={addSchedule} />
       <main className="space-y-section p-page">
         {schedule.status?.running && (
-          <JobProgress status={schedule.status} fallbackLabel={t("sportsEvents.schedule.progress")} />
+          <JobProgress
+            status={schedule.status}
+            fallbackLabel={t("sportsEvents.schedule.progress")}
+            onCancel={() => void schedule.cancel(SCHEDULE_CANCEL_URL)}
+            cancelling={schedule.cancelling}
+          />
         )}
         {events.length === 0 ? (
           <EmptyState
@@ -211,7 +207,12 @@ export default function EventsPage() {
         <ScheduleImportDialog
           defaultSport={events[0]?.sport ?? ""}
           onClose={() => setAdding(false)}
-          onSave={(body) => schedule.start("/sports/schedule/import", body)}
+          onSave={(body) =>
+            schedule.start("/sports/schedule/import", body).then((ok) => {
+              window.dispatchEvent(new Event(SCHEDULE_STARTED));
+              return ok;
+            })
+          }
         />
       )}
     </div>

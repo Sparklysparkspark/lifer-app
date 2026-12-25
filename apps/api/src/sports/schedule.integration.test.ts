@@ -149,6 +149,22 @@ describe.skipIf(!url)("sports schedule from a calendar file", () => {
     expect((await db.query(`SELECT 1 FROM seasons WHERE user_id = $1`, [USER])).rowCount).toBe(1);
   });
 
+  it("cancels: the events made so far and their new seasons go again", async () => {
+    const started = await call("POST", "/sports/schedule/import", { text: google, sport: "soccer" });
+    expect(started.statusCode).toBe(202);
+    expect((await call("POST", "/sports/schedule/cancel")).json()).toEqual({ cancelled: true });
+    let status: Status & { cancelled?: boolean };
+    for (;;) {
+      status = (await call("GET", "/sports/schedule/status")).json() as Status & { cancelled?: boolean };
+      if (!status.running) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(status).toMatchObject({ cancelled: true, result: null, error: null });
+    expect((await db.query(`SELECT 1 FROM trips WHERE user_id = $1`, [USER])).rowCount).toBe(0);
+    expect((await db.query(`SELECT 1 FROM seasons WHERE user_id = $1`, [USER])).rowCount).toBe(0);
+    expect((await call("POST", "/sports/schedule/cancel")).json()).toEqual({ cancelled: false });
+  });
+
   it("refuses a file that isn't a calendar; another account's ids undo nothing", async () => {
     const bad = await call("POST", "/sports/schedule/import", { text: "Team,Date\nLions,2026-01-01", sport: "soccer" });
     expect(bad.statusCode).toBe(400);
