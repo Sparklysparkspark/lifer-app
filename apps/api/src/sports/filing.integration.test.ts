@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database:
 //   TEST_DATABASE_URL=postgres://lifer:lifer@localhost:5432/lifer_test npx vitest run sports/filing
 // Sports folders: a photo joining an event moves its RAW, edit and sidecar together into
-// Sports/<season>/<date> <event>, and renaming the season moves them again.
+// Sports/<season>/<date> <event>, and renaming the season or the event moves them again.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,10 +70,10 @@ describe.skipIf(!url)("Sports filing", () => {
       [USER],
     );
     const { sportsRoutes } = await import("./routes.js");
-    const { tripMembershipRoutes } = await import("../trips/membership.js");
+    const { tripsRoutes } = await import("../trips/routes.js");
     app = Fastify();
     await app.register(sportsRoutes, { prefix: "/api" });
-    await app.register(tripMembershipRoutes, { prefix: "/api" });
+    await app.register(tripsRoutes, { prefix: "/api" });
     await app.ready();
   });
 
@@ -146,5 +146,15 @@ describe.skipIf(!url)("Sports filing", () => {
     expect(hash(path.join(lib, renamed, "RAW", "IMG_1.CR3"))).toBe(rawHash);
     expect(await pixels(path.join(lib, renamed, "Adjusted", "IMG_1.jpg"))).toBe(editPixels);
     expect(existsSync(path.join(lib, renamed, "RAW", "IMG_1.xmp"))).toBe(true);
+
+    // Renaming the event (its trip) moves them too.
+    expect((await call("PATCH", `/trips/${tripId}`, { name: "Lions v Hawks" })).statusCode).toBe(200);
+    const retitled = path.join("Sports", "2026 Spring", "2026-03-14 Lions v Hawks");
+    expect(await refs(captureId)).toEqual({
+      raw: path.join(retitled, "RAW", "IMG_1.CR3"),
+      jpeg: path.join(retitled, "Adjusted", "IMG_1.jpg"),
+    });
+    expect(hash(path.join(lib, retitled, "RAW", "IMG_1.CR3"))).toBe(rawHash);
+    expect(existsSync(path.join(lib, retitled, "RAW", "IMG_1.xmp"))).toBe(true);
   });
 });

@@ -343,7 +343,7 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
       const userId = request.user!.id;
       const { sourceFolder, destinationFolder, name, description, coverLayout, kind } = request.body;
       if (Object.keys(request.body).length === 0) return reply.code(400).send({ error: "Nothing to change" });
-      if ((sourceFolder ?? destinationFolder ?? kind) !== undefined && movingTripId() === request.params.id)
+      if ((sourceFolder ?? destinationFolder ?? kind ?? name) !== undefined && movingTripId() === request.params.id)
         return reply.code(409).send({ error: FILES_MOVING });
       let allowedDestination: string | undefined;
       if (destinationFolder !== undefined) {
@@ -364,10 +364,10 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: "name can't be empty" });
       }
       if (name && name.trim().length > MAX_NAME_LENGTH) return reply.code(400).send({ error: NAME_TOO_LONG });
-      const tripRes = await pool.query<{ kind: string }>(`SELECT kind FROM trips WHERE id = $1 AND user_id = $2`, [
-        request.params.id,
-        userId,
-      ]);
+      const tripRes = await pool.query<{ kind: string; name: string }>(
+        `SELECT kind, name FROM trips WHERE id = $1 AND user_id = $2`,
+        [request.params.id, userId],
+      );
       if (tripRes.rows.length === 0) return reply.code(404).send({ error: "Trip not found" });
 
       // A date, region or override that's sent replaces the stored one, null included.
@@ -410,11 +410,15 @@ export async function tripsRoutes(fastify: FastifyInstance): Promise<void> {
         if (message) return reply.code(400).send({ error: message });
         throw err;
       }
-      // Other modes' layouts branch on trips and events, so their files move; setting it back undoes it.
-      if (kind && kind !== tripRes.rows[0].kind) {
+      // Other modes' layouts branch on trips and events, and any layout can name the trip, so files
+      // move to match; changing it back undoes it.
+      const renamed = name !== undefined && name.trim() !== tripRes.rows[0].name;
+      const rekinded = kind !== undefined && kind !== tripRes.rows[0].kind;
+      if (renamed || rekinded) {
         const moved = await pool.query<{ id: string }>(
-          `SELECT id FROM captures_all WHERE trip_id = $1 AND user_id = $2 AND domain <> 'wildlife' AND deleted_at IS NULL`,
-          [request.params.id, userId],
+          `SELECT id FROM captures_all WHERE trip_id = $1 AND user_id = $2 AND deleted_at IS NULL
+             AND ($3 OR domain <> 'wildlife')`,
+          [request.params.id, userId, renamed],
         );
         refileCaptures(userId, { captureIds: moved.rows.map((r) => r.id) });
       }
