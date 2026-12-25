@@ -660,6 +660,15 @@
       "paused": "Shown when the import stopped because the disk is almost full. {free} and {toFree} are sizes like \"2.1 GB\"; {imported} of {total} photos made it in. Continue is the button beside it.",
       "full": "Shown when the disk is too full to start importing. {free} and {toFree} are sizes like \"2.1 GB\"."
     },
+    "events": {
+      "title": "Card on the Sports Import page offering to make a new event from photos taken close together. {dates} is the date range; {count} is the photos in it.",
+      "titleAt": "The same card title when the place is known. {venue} is the venue name.",
+      "name": "Label of the optional event name field on the new-event card.",
+      "mergeNext": "Button on the new-event card: joins this proposed event with the one after it.",
+      "splitAt": "Button on the new-event card: starts a new event at the photo the user ticked in the list.",
+      "dismissed": "Toast after Not now on a proposed event; it has an Undo.",
+      "added": "Shown once the user chose Create event, before importing. {name} is the new event's name."
+    },
     "tripFit": {
       "one": "Asked above a group of import photos taken during an existing trip. {dates} is the trip's date range, like \"May 3 – 10, 2026\".",
       "added": "Shown on the group once the user chose Add to trip, before importing."

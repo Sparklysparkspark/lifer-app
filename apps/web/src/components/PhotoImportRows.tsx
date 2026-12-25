@@ -68,6 +68,7 @@ import {
 } from "../lib/localInference";
 import { useSettings } from "../hooks/useSettings";
 import { useModes } from "../hooks/useModes";
+import { useViewMode } from "../hooks/useViewMode";
 import { FilingOffer } from "./FilingSummary";
 import { isDefaultFiling } from "../lib/filingRules";
 import { useRegions } from "../hooks/useRegions";
@@ -94,7 +95,9 @@ import CullMarksChoice from "./importReview/CullMarksChoice";
 import { isRejected, rejectedRowNote } from "../lib/cullInfo";
 import { ignore } from "../lib/ignore";
 import Switch from "./Switch";
+import ImportEventCard from "./importReview/ImportEventCard";
 import ImportTripNote, { type OfferedTrip } from "./importReview/ImportTripNote";
+import { useImportEvents } from "./importReview/useImportEvents";
 import ClearKnownFiles from "./importReview/ClearKnownFiles";
 import ImportPickGrid from "./importReview/ImportPickGrid";
 import { pickedFiles, pickItems, pickSession, savePickSession, type PickFile, type PickItem } from "../lib/pickSession";
@@ -1639,6 +1642,21 @@ export default function PhotoImportRows({
     onAllAssignedEnter: () => void importAll(),
     enterStartsImport: !importing && readyCount > 0,
   });
+  // Sports: photos with no event are offered new events, one card each (ImportEventCard).
+  const sportsView = useViewMode().view === "sports";
+  const importEvents = useImportEvents({
+    photos: useMemo(
+      () =>
+        sportsView && !tripId
+          ? orderedRows.flatMap((r) =>
+              r.takenAt && asksAboutTrip(r) && !r.tripId ? [{ key: r.key, takenAt: r.takenAt, gps: r.gps }] : [],
+            )
+          : [],
+      [orderedRows, sportsView, tripId],
+    ),
+    enabled: sportsView && !tripId,
+    stage: (keys, change) => stage(keys, change),
+  });
   const {
     selected,
     bulkKeys,
@@ -2370,6 +2388,7 @@ export default function PhotoImportRows({
 
           <ImportSpaceNotice space={space} paused={paused} onContinue={continueAfterSpace} />
           <Tip id="import-keys" when={rows.some((r) => r.suggestions.length > 0)} className="mb-2" />
+          <ImportEventCard events={importEvents} selected={selected} />
           <ImportPlaceGroups
             groups={groups}
             activeKey={activeRow?.key ?? null}

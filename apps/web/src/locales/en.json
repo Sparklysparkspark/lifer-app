@@ -1663,6 +1663,29 @@
         "notPicked": "The original stays where it is: {appName} can only move files picked with Choose files or Choose a folder, not dragged in."
       }
     },
+    "events": {
+      "label": "New events",
+      "title": "New event: {dates}, {count, plural, one {# photo} other {{formatted} photos}}",
+      "titleAt": "New event: {dates}, {venue}, {count, plural, one {# photo} other {{formatted} photos}}",
+      "name": "Name",
+      "namePlaceholder": "Optional",
+      "sport": "Sport",
+      "chooseSport": "Choose a sport",
+      "accept": "Create event",
+      "mergeNext": "Merge with next",
+      "splitAt": "Split at selected photo",
+      "splitHint": "Select a photo in this event to split it there.",
+      "notNow": "Not now",
+      "more": "{count, plural, one {Show # more event} other {Show {formatted} more events}}",
+      "fewer": "Show fewer events",
+      "merged": "Merged with the next event",
+      "split": "Split the event",
+      "dismissed": "Not now: left these photos out of an event",
+      "accepted": "{count, plural, one {This photo goes into a new event.} other {These photos go into a new event.}}",
+      "acceptFailed": "Couldn't create the event",
+      "added": "{count, plural, one {This photo goes into {name}.} other {These {formatted} photos go into {name}.}}",
+      "remove": "Remove from event"
+    },
     "tripFit": {
       "one": "{count, plural, one {This photo looks like part of {name} ({dates}). Add it to that trip?} other {These {formatted} photos look like part of {name} ({dates}). Add them to that trip?}}",
       "several": "{count, plural, one {This photo looks like part of one of your trips. Add it to one?} other {These {formatted} photos look like part of one of your trips. Add them to one?}}",
