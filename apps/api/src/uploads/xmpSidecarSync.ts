@@ -95,7 +95,8 @@ type SyncOptions = {
   smartTags?: boolean;
 };
 
-/** Everything a write puts into a capture's managed files, and those files; null when it has none.
+/** Everything a write puts into a capture's managed files, and those files; null when it has none
+ *  (a Lightroom photo in scope counts as none).
  *  `skipped`: files on a drive that isn't connected, so a job can count the photo as not done. */
 export async function captureWriteData(
   userId: string,
@@ -125,7 +126,9 @@ export async function captureWriteData(
       WHERE (capture_id = $1 OR capture_id IN (
           SELECT cv.capture_id FROM capture_versions cv WHERE cv.group_capture_id = $1 AND cv.state = 'linked'
             AND NOT EXISTS (SELECT 1 FROM originals vo WHERE vo.capture_id = cv.capture_id AND vo.kind <> 'raw')))
-        AND (managed = true OR $2::boolean)`,
+        AND (managed = true OR $2::boolean)
+        -- A Lightroom photo in scope gets its changes through the plugin, never into its files.
+        AND NOT EXISTS (SELECT 1 FROM lightroom_photos lp WHERE lp.capture_id IN ($1, originals.capture_id))`,
     [captureId, opts.linked === true],
   );
   // Where each file is now (a drive can come back under another letter or name); a file on a drive
