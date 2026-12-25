@@ -6,6 +6,8 @@ export interface RosterRow {
   name: string;
   team: string;
   season: string;
+  /** 1-based line in the file, on a parsed row. */
+  line?: number;
 }
 export type RosterProblemCode =
   | "too_large"
@@ -170,7 +172,7 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
     const key = `${team}\u0000${season}\u0000${number}`;
     if (seen.has(key)) return void problems.push({ line, code: "duplicate_number" });
     seen.add(key);
-    rows.push({ number, name, team, season });
+    rows.push({ number, name, team, season, line });
   });
 
   if (halted) return { rows: [], problems, teams: [] };

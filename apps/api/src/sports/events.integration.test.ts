@@ -71,6 +71,7 @@ describe.skipIf(!url)("sports events and seasons", () => {
     await db.query(`DELETE FROM trips WHERE user_id = ANY($1)`, [[USER, OTHER]]);
     await db.query(`DELETE FROM seasons WHERE user_id = ANY($1)`, [[USER, OTHER]]);
     await db.query(`DELETE FROM teams WHERE user_id = ANY($1)`, [[USER, OTHER]]);
+    await db.query(`DELETE FROM players WHERE user_id = ANY($1)`, [[USER, OTHER]]);
     await db.query(`DELETE FROM sync_tombstones WHERE user_id = ANY($1)`, [[USER, OTHER]]);
   }
 
@@ -131,6 +132,54 @@ describe.skipIf(!url)("sports events and seasons", () => {
     expect(items).toEqual([expect.objectContaining({ name: "2026 Spring", startsOn: "2026-03-01", endsOn: null })]);
     expect((await call("DELETE", `/sports/seasons/${id}`)).statusCode).toBe(200);
     expect((await json<{ items: unknown[] }>("GET", "/sports/seasons")).items).toEqual([]);
+  });
+
+  it("undoes a season delete: the season comes back with its events and roster places; an unknown sport is refused", async () => {
+    expect((await call("POST", "/sports/seasons", { sport: "quidditch", name: "2026" })).statusCode).toBe(400);
+    const season = await json<{ id: string }>("POST", "/sports/seasons", {
+      sport: "soccer",
+      name: "2026 Spring",
+      startsOn: "2026-03-01",
+    });
+    const ev = await json<{ tripId: string }>("POST", "/sports/events", {
+      date: "2026-03-14",
+      sport: "soccer",
+      seasonId: season.id,
+    });
+    const team = (
+      await db.query<{ id: string }>(
+        `INSERT INTO teams (user_id, sport, name) VALUES ($1, 'soccer', 'Riverside Lions') RETURNING id`,
+        [USER],
+      )
+    ).rows[0].id;
+    const player = (
+      await db.query<{ id: string }>(`INSERT INTO players (user_id, name) VALUES ($1, 'Sam Lee') RETURNING id`, [USER])
+    ).rows[0].id;
+    await db.query(
+      `INSERT INTO roster (user_id, team_id, player_id, season_id, number, position) VALUES ($1, $2, $3, $4, '7', 'Keeper')`,
+      [USER, team, player, season.id],
+    );
+
+    const { removed } = await json<{ removed: Record<string, unknown> }>("DELETE", `/sports/seasons/${season.id}`);
+    expect(removed).toEqual({
+      sport: "soccer",
+      name: "2026 Spring",
+      startsOn: "2026-03-01",
+      endsOn: null,
+      eventIds: [ev.tripId],
+      roster: [{ teamId: team, playerId: player, number: "7", position: "Keeper" }],
+    });
+    expect((await event(ev.tripId)).seasonId).toBeNull();
+    expect((await db.query(`SELECT 1 FROM roster WHERE player_id = $1`, [player])).rowCount).toBe(0);
+
+    const back = await call("POST", "/sports/seasons", removed);
+    expect(back.statusCode).toBe(201);
+    const id = (back.json() as { id: string }).id;
+    expect((await event(ev.tripId)).seasonId).toBe(id);
+    expect(
+      (await db.query(`SELECT number, position FROM roster WHERE player_id = $1 AND season_id = $2`, [player, id]))
+        .rows,
+    ).toEqual([{ number: "7", position: "Keeper" }]);
   });
 
   it("makes an event as a trip of kind event, in the season its date falls in or a year season; Undo deletes it", async () => {

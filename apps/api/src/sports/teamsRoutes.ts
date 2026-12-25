@@ -23,13 +23,15 @@ import {
   putRosterLine,
   renamePlayer,
   restore,
+  rosterClashes,
   rosterOf,
+  suggestPlayerName,
   unapply,
   updateTeam,
 } from "./teams.js";
 
 const MAX_PHOTOS = 5000;
-const Sport = Type.Union(
+export const Sport = Type.Union(
   SPORTS.map((s) => Type.Literal(s.id)),
   { description: "A sport id from the shared list" },
 );
@@ -99,6 +101,11 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
   });
   const write = { preValidation: requireScope("photos.write") };
   const taken = { error: "That name is already used", code: "name_taken" };
+  // One name is one Player| tag, so a second player of that name gets a distinct one to offer.
+  const playerTaken = async (userId: string, name: string, at: Parameters<typeof suggestPlayerName>[3]) => ({
+    ...taken,
+    suggestion: await suggestPlayerName(pool, userId, name, at),
+  });
 
   app.get(
     "/sports/teams",
@@ -223,7 +230,7 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
         syncFilesInBackground(userId, out.captureIds, request.log);
         return { player: out.player, updated: out.captureIds.length };
       } catch (err) {
-        if (err instanceof NameTaken) return reply.code(409).send(taken);
+        if (err instanceof NameTaken) return reply.code(409).send(await playerTaken(userId, n.name, request.params.id));
         throw err;
       }
     },
@@ -268,6 +275,9 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
         syncFilesInBackground(userId, out.captureIds, request.log);
         return { id: out.id, updated: out.captureIds.length };
       } catch (err) {
+        const place = removed.roster[0];
+        if (err instanceof NameTaken && kind === "player")
+          return reply.code(409).send(await playerTaken(userId, n.name, place));
         if (err instanceof NameTaken) return reply.code(409).send(taken);
         throw err;
       }
@@ -358,18 +368,40 @@ export async function sportsTeamRoutes(fastify: FastifyInstance): Promise<void> 
         response: replies(
           Type.Object({
             rows: Type.Array(
-              Type.Object({ number: Type.String(), name: Type.String(), team: Type.String(), season: Type.String() }),
+              Type.Object({
+                number: Type.String(),
+                name: Type.String(),
+                team: Type.String(),
+                season: Type.String(),
+                line: Type.Optional(Type.Integer()),
+              }),
             ),
-            problems: Type.Array(Type.Object({ line: Type.Integer(), code: Type.String() })),
+            problems: Type.Array(
+              Type.Object({
+                line: Type.Integer(),
+                code: Type.String({
+                  description:
+                    "name_taken: only another team's player has this name (one name is one Player tag); number_taken: another player wears it here",
+                }),
+                suggestion: Type.Optional(
+                  Nullable(Type.String({ description: "With name_taken: a distinct name to offer for editing" })),
+                ),
+              }),
+            ),
             teams: Type.Array(Type.String(), { description: "More than one: ask which team the file means" }),
           }),
         ),
       },
     },
     async (request, reply) => {
-      if (!(await ownsTeam(pool, request.user!.id, request.params.id)))
-        return reply.code(404).send({ error: "Team not found" });
-      return parseRoster(request.body.text, request.body.format);
+      const userId = request.user!.id;
+      if (!(await ownsTeam(pool, userId, request.params.id))) return reply.code(404).send({ error: "Team not found" });
+      const { text, format, team, seasonId } = request.body;
+      const parsed = parseRoster(text, format);
+      // The lines an import of this file would save.
+      const saving = parsed.rows.filter((r) => parsed.teams.length <= 1 || !r.team || r.team === team);
+      const clashes = await rosterClashes(pool, userId, request.params.id, seasonId ?? null, saving);
+      return { ...parsed, problems: [...parsed.problems, ...clashes].sort((a, b) => a.line - b.line) };
     },
   );
 

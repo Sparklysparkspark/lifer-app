@@ -18,7 +18,7 @@ describe("parseRoster", () => {
 
   it("reads Photo Mechanic files with a BOM, CRLF and tabs", () => {
     const r = parseRoster(fx("roster-pm-bom.txt"), "photomechanic");
-    expect(r.rows).toEqual([row("7", "Sam Lee"), row("12", "Ana Ortiz")]);
+    expect(r.rows).toMatchObject([row("7", "Sam Lee"), row("12", "Ana Ortiz")]);
     expect(r.problems).toEqual([]);
   });
 
@@ -52,7 +52,8 @@ describe("parseRoster", () => {
     expect(parseRoster("7,Sam Lee\n", "csv").problems).toEqual([{ line: 1, code: "bad_header" }]);
     const r = parseRoster('number,name\n7,"Sam\n8,Ana\n', "csv");
     expect(r.problems).toEqual([{ line: 2, code: "bad_quotes" }]);
-    expect(r.rows).toEqual([row("8", "Ana")]);
+    expect(r.rows).toMatchObject([row("8", "Ana")]);
+    expect(r.rows[0]!.line).toBe(3);
   });
 
   it("handles 300 lines, and refuses 5,001 lines", () => {
@@ -75,7 +76,7 @@ describe("parseRoster", () => {
 
   it("handles odd encodings: UTF-16 with a BOM, invalid UTF-8", () => {
     const u16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("7 Sam Lee\n", "utf16le")]);
-    expect(parseRoster(u16, "lines").rows).toEqual([row("7", "Sam Lee")]);
+    expect(parseRoster(u16, "lines").rows).toMatchObject([row("7", "Sam Lee")]);
     expect(parseRoster(new Uint8Array([0x37, 0x20, 0xff, 0xfe, 0xfd]), "lines").problems).toEqual([
       { line: 0, code: "bad_encoding" },
     ]);
@@ -109,7 +110,7 @@ describe("formatRoster", () => {
     const out = formatRoster(rows, "csv");
     expect(out).toContain('"Lee, Sam"');
     const back = parseRoster(out, "csv");
-    expect(back.rows).toEqual(rows);
+    expect(back.rows).toMatchObject(rows);
     expect(formatRoster(back.rows, "csv")).toBe(out);
   });
 
@@ -124,7 +125,7 @@ describe("formatRoster", () => {
     expect(out).toContain("''=Already quoted");
     expect(out).toContain("'Ohana Kai,'-,");
     const back = parseRoster(out, "csv");
-    expect(back.rows).toEqual(rows);
+    expect(back.rows).toMatchObject(rows);
     expect(formatRoster(back.rows, "csv")).toBe(out);
   });
 
@@ -134,6 +135,6 @@ describe("formatRoster", () => {
       { line: 1, code: "bad_name" },
       { line: 2, code: "bad_name" },
     ]);
-    expect(res.rows).toEqual([row("3", "Sam Lee")]);
+    expect(res.rows).toMatchObject([row("3", "Sam Lee")]);
   });
 });

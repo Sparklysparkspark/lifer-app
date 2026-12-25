@@ -233,4 +233,49 @@ describe.skipIf(!url)("sports teams, players and rosters", () => {
     const refused = await call("POST", `/sports/teams/${team.id}/roster`, { name: "Zed", seasonId: theirs.rows[0].id });
     expect(refused.statusCode).toBe(404);
   });
+
+  it("offers a distinct name when two players share one, and flags shared names and worn numbers in a roster preview", async () => {
+    const hawks = (await call("POST", "/sports/teams", { sport: "basketball", name: "Lake Hawks" })).json();
+    const owls = (await call("POST", "/sports/teams", { sport: "basketball", name: "Bay Owls" })).json();
+    const seasonId = (
+      await db.query<{ id: string }>(
+        `INSERT INTO seasons (user_id, sport, name) VALUES ($1, 'basketball', '2027 Fall') RETURNING id`,
+        [USER],
+      )
+    ).rows[0].id;
+    const alex = (
+      await call("POST", `/sports/teams/${hawks.id}/roster`, { name: "Alex Smith", number: "5", seasonId })
+    ).json();
+    const jo = (
+      await call("POST", `/sports/teams/${owls.id}/roster`, { name: "Jo Park", number: "9", seasonId })
+    ).json();
+
+    const clash = await call("PATCH", `/sports/players/${jo.playerId}`, { name: "Alex Smith" });
+    expect(clash.statusCode).toBe(409);
+    expect(clash.json()).toMatchObject({ code: "name_taken", suggestion: "Alex Smith (Bay Owls)" });
+
+    const preview = () =>
+      call("POST", `/sports/teams/${owls.id}/roster/preview`, {
+        format: "lines",
+        text: "9 Kim Lee\n12 Alex Smith\n",
+        seasonId,
+      });
+    expect((await preview()).json().problems).toEqual([
+      { line: 1, code: "number_taken" },
+      { line: 2, code: "name_taken", suggestion: "Alex Smith (Bay Owls)" },
+    ]);
+    // With the team's form taken, the number is next.
+    await call("PATCH", `/sports/players/${jo.playerId}`, { name: "Alex Smith (Bay Owls)" });
+    expect((await preview()).json().problems).toEqual([
+      { line: 1, code: "number_taken" },
+      { line: 2, code: "name_taken", suggestion: "Alex Smith (12)" },
+    ]);
+
+    // Undo of a delete whose name was taken meanwhile is offered a distinct name too.
+    const { removed } = (await call("DELETE", `/sports/players/${alex.playerId}`)).json();
+    await call("POST", `/sports/teams/${owls.id}/roster`, { name: "Alex Smith", number: "12", seasonId });
+    const back = await call("POST", "/sports/restore", { kind: "player", removed });
+    expect(back.statusCode).toBe(409);
+    expect(back.json()).toMatchObject({ suggestion: "Alex Smith (Lake Hawks)" });
+  });
 });

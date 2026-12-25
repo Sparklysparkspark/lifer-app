@@ -2,7 +2,7 @@
 // add the roster behind them. Every write that changes a name changes its tag in the same
 // transaction, so tags and tables never drift. Callers write the photos' files afterwards.
 import type { PoolClient } from "pg";
-import { facetTag } from "@lifer/shared";
+import { facetTag, facetValueProblem } from "@lifer/shared";
 import { addTagsTx, deleteTagTx, renameTagTx } from "../captures/tags.js";
 import { USER_SOURCE } from "../captures/tagSources.js";
 import { parseRoster, type RosterFormat, type RosterRow } from "./rosterFiles.js";
@@ -57,6 +57,58 @@ async function nameTaken(db: Db, table: "teams" | "players", userId: string, nam
   );
   // One tag per name, so two teams (or players) with one name would share their photos.
   if (res.rows.length > 0) throw new NameTaken();
+}
+
+/** A name for a second player called `name`, for the user to edit: "Name (Team)", else "(Number)",
+ *  else "(Season)", the first that's free and can be a tag. Null when none is. */
+export async function distinctNames(
+  db: Db,
+  userId: string,
+  wants: { name: string; team?: string | null; number?: string | null; season?: string | null }[],
+): Promise<(string | null)[]> {
+  const options = wants.map((w) =>
+    [w.team, w.number, w.season]
+      .filter((x): x is string => !!x)
+      .map((x) => `${w.name} (${x})`)
+      .filter((n) => !facetValueProblem(n)),
+  );
+  const taken = new Set(
+    (
+      await db.query<{ key: string }>(
+        `SELECT lower(name) AS key FROM players WHERE user_id = $1 AND lower(name) = ANY($2::text[])`,
+        [userId, options.flat().map((n) => n.toLowerCase())],
+      )
+    ).rows.map((r) => r.key),
+  );
+  return options.map((o) => o.find((n) => !taken.has(n.toLowerCase())) ?? null);
+}
+
+/** distinctNames for one player at a roster place; a player id means their latest place. */
+export async function suggestPlayerName(
+  db: Db,
+  userId: string,
+  name: string,
+  at: string | { teamId: string; number: string | null; seasonId: string | null } | undefined,
+): Promise<string | null> {
+  const place =
+    typeof at === "string"
+      ? (
+          await db.query<{ teamId: string; number: string | null; seasonId: string | null }>(
+            `SELECT team_id AS "teamId", number, season_id AS "seasonId" FROM roster
+              WHERE player_id = $1 AND user_id = $2 ORDER BY updated_at DESC LIMIT 1`,
+            [at, userId],
+          )
+        ).rows[0]
+      : at;
+  if (!place) return null;
+  const res = await db.query<{ team: string; season: string | null }>(
+    `SELECT t.name AS team, s.name AS season FROM teams t
+       LEFT JOIN seasons s ON s.id = $3 AND s.user_id = $1
+      WHERE t.id = $2 AND t.user_id = $1`,
+    [userId, place.teamId, place.seasonId],
+  );
+  const names = res.rows[0];
+  return names ? (await distinctNames(db, userId, [{ name, number: place.number, ...names }]))[0]! : null;
 }
 
 /** True when the team (and the season, when given) are the user's. */
@@ -314,6 +366,57 @@ export async function importRoster(
     ],
   );
   return { saved: res.rowCount ?? 0 };
+}
+
+export interface RosterClash {
+  line: number;
+  code: "name_taken" | "number_taken";
+  suggestion?: string | null;
+}
+
+/** Roster file rows worth a look before saving, by line: a name only another team's player has
+ *  (`name_taken`, with a distinct name to offer), or a number another player wears on this team
+ *  that season (`number_taken`). Saving still goes ahead: the user decides. */
+export async function rosterClashes(
+  db: Db,
+  userId: string,
+  teamId: string,
+  seasonId: string | null,
+  rows: RosterRow[],
+): Promise<RosterClash[]> {
+  if (rows.length === 0) return [];
+  const shared = await db.query<{ key: string }>(
+    `SELECT lower(p.name) AS key FROM players p JOIN roster r ON r.player_id = p.id
+      WHERE p.user_id = $1 AND lower(p.name) = ANY($2::text[])
+      GROUP BY 1 HAVING NOT bool_or(r.team_id = $3)`,
+    [userId, rows.map((r) => r.name.toLowerCase()), teamId],
+  );
+  const worn = await db.query<{ number: string; key: string }>(
+    `SELECT r.number, lower(p.name) AS key FROM roster r JOIN players p ON p.id = r.player_id
+      WHERE r.team_id = $1 AND r.user_id = $2 AND r.season_id IS NOT DISTINCT FROM $3 AND r.number = ANY($4::text[])`,
+    [teamId, userId, seasonId, rows.map((r) => r.number)],
+  );
+  const named = await db.query<{ team: string; season: string | null }>(
+    `SELECT t.name AS team, s.name AS season FROM teams t LEFT JOIN seasons s ON s.id = $3 AND s.user_id = $1
+      WHERE t.id = $2 AND t.user_id = $1`,
+    [userId, teamId, seasonId],
+  );
+  const sharedKeys = new Set(shared.rows.map((r) => r.key));
+  const clashing = rows.filter((r) => sharedKeys.has(r.name.toLowerCase()));
+  const suggestions = await distinctNames(
+    db,
+    userId,
+    clashing.map((r) => ({ name: r.name, number: r.number, ...named.rows[0] })),
+  );
+  const out: RosterClash[] = clashing.map((r, i) => ({
+    line: r.line!,
+    code: "name_taken",
+    suggestion: suggestions[i],
+  }));
+  for (const r of rows)
+    if (worn.rows.some((w) => w.number === r.number && w.key !== r.name.toLowerCase()))
+      out.push({ line: r.line!, code: "number_taken" });
+  return out;
 }
 
 /** Tags a team or player onto photos. A player brings their number and, unless the photo has a

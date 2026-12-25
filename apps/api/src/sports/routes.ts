@@ -25,6 +25,7 @@ import {
   toSeason,
   type EventFacts,
 } from "./events.js";
+import { Sport } from "./teamsRoutes.js";
 
 const Text = Type.String({ minLength: 1, maxLength: 500 });
 const Day = Type.String({ format: "date" });
@@ -51,11 +52,25 @@ const CreateEvent = Type.Object(
     tripId: Type.Optional(Uuid({ description: "An existing trip of kind event to give Sports facts" })),
     name: Type.Optional(Type.String({ minLength: 1 })),
     date: Day,
-    sport: Text,
+    sport: Sport,
     ...FactFields,
     captureIds: Type.Optional(CaptureIds),
   },
   { additionalProperties: false },
+);
+
+// A season's roster places, without the season: a season delete's Undo.
+const SeasonRoster = Type.Array(
+  Type.Object(
+    {
+      teamId: Uuid(),
+      playerId: Uuid(),
+      number: Nullable(Type.String({ pattern: "^[0-9A-Za-z-]{1,8}$" })),
+      position: Nullable(Type.String({ maxLength: 500 })),
+    },
+    { additionalProperties: false },
+  ),
+  { maxItems: 10000 },
 );
 
 const SeasonSchema = Open({
@@ -159,7 +174,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
     {
       preValidation: requireAuth,
       schema: {
-        querystring: Type.Object({ sport: Type.Optional(Text) }, { additionalProperties: false }),
+        querystring: Type.Object({ sport: Type.Optional(Sport) }, { additionalProperties: false }),
         response: replies(Open({ items: Type.Array(SeasonSchema) })),
       },
     },
@@ -174,35 +189,64 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
+  // `eventIds` and `roster` are a delete's Undo: those events (still with no season) and roster
+  // places (whose team and player still exist) come back into the new season.
   app.post(
     "/sports/seasons",
     {
       preValidation: requireAuth,
       schema: {
         body: Type.Object(
-          { sport: Text, name: Text, startsOn: Type.Optional(Nullable(Day)), endsOn: Type.Optional(Nullable(Day)) },
+          {
+            sport: Sport,
+            name: Text,
+            startsOn: Type.Optional(Nullable(Day)),
+            endsOn: Type.Optional(Nullable(Day)),
+            eventIds: Type.Optional(Type.Array(Uuid(), { maxItems: 100_000 })),
+            roster: Type.Optional(SeasonRoster),
+          },
           { additionalProperties: false },
         ),
         response: replies(SeasonSchema, 201),
       },
     },
     async (request, reply) => {
-      const { sport, startsOn, endsOn } = request.body;
+      const userId = request.user!.id;
+      const { sport, startsOn, endsOn, eventIds, roster } = request.body;
       const name = request.body.name.trim();
       if (!name) return reply.code(400).send({ error: "name can't be empty" });
       if (startsOn && endsOn && endsOn < startsOn)
         return reply.code(400).send({ error: "The end date can't be before the start date" });
-      try {
-        const res = await pool.query(
-          `INSERT INTO seasons (user_id, sport, name, starts_on, ends_on) VALUES ($1, $2, $3, $4, $5)
-           RETURNING id, sport, name, starts_on::text, ends_on::text`,
-          [request.user!.id, sport, name, startsOn ?? null, endsOn ?? null],
-        );
-        return reply.code(201).send(toSeason(res.rows[0]));
-      } catch (err) {
-        if (isUniqueViolation(err)) return reply.code(409).send({ error: SEASON_TAKEN });
-        throw err;
-      }
+      const made = await refusable(async (client) => {
+        const res = await client
+          .query(
+            `INSERT INTO seasons (user_id, sport, name, starts_on, ends_on) VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, sport, name, starts_on::text, ends_on::text`,
+            [userId, sport, name, startsOn ?? null, endsOn ?? null],
+          )
+          .catch((err: unknown) => {
+            throw isUniqueViolation(err) ? new Refusal(409, SEASON_TAKEN) : err;
+          });
+        const id = res.rows[0].id;
+        if (eventIds?.length)
+          await client.query(
+            `UPDATE sports_events SET season_id = $1 WHERE trip_id = ANY($2::uuid[]) AND user_id = $3 AND season_id IS NULL`,
+            [id, eventIds, userId],
+          );
+        if (roster?.length)
+          await client.query(
+            `INSERT INTO roster (user_id, team_id, player_id, season_id, number, position)
+             SELECT $1, v."teamId", v."playerId", $2, v.number, v.position
+               FROM jsonb_to_recordset($3::jsonb) AS v("teamId" uuid, "playerId" uuid, number text, position text)
+              WHERE EXISTS (SELECT 1 FROM teams t WHERE t.id = v."teamId" AND t.user_id = $1)
+                AND EXISTS (SELECT 1 FROM players p WHERE p.id = v."playerId" AND p.user_id = $1)
+             ON CONFLICT DO NOTHING`,
+            [userId, id, JSON.stringify(roster)],
+          );
+        return toSeason(res.rows[0]);
+      });
+      if (made instanceof Refusal) return reply.code(made.status).send({ error: made.message });
+      return reply.code(201).send(made);
     },
   );
 
@@ -255,21 +299,60 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // Its events stay, with no season.
+  // Its events stay, with no season; its roster places go. `removed` is a POST body that undoes it.
   app.delete(
     "/sports/seasons/:id",
     {
       preValidation: requireAuth,
       config: seasonNotFound,
-      schema: { params: IdParams, response: replies(Ok) },
+      schema: {
+        params: IdParams,
+        response: replies(
+          Open({
+            removed: Open({
+              sport: Type.String(),
+              name: Type.String(),
+              startsOn: Nullable(Type.String()),
+              endsOn: Nullable(Type.String()),
+              eventIds: Type.Array(Uuid()),
+              roster: SeasonRoster,
+            }),
+          }),
+        ),
+      },
     },
     async (request, reply) => {
-      const res = await pool.query(`DELETE FROM seasons WHERE id = $1 AND user_id = $2`, [
-        request.params.id,
-        request.user!.id,
-      ]);
-      if (!res.rowCount) return reply.code(404).send({ error: "Season not found" });
-      return { ok: true };
+      const res = await pool.query<{
+        sport: string;
+        name: string;
+        starts_on: string | null;
+        ends_on: string | null;
+        event_ids: string[];
+        roster: Array<{ teamId: string; playerId: string; number: string | null; position: string | null }>;
+      }>(
+        // The CTEs read the rows as they were before the delete.
+        `WITH gone AS (DELETE FROM seasons WHERE id = $1 AND user_id = $2
+                       RETURNING sport, name, starts_on::text, ends_on::text)
+         SELECT gone.*,
+                ARRAY(SELECT trip_id FROM sports_events WHERE season_id = $1 ORDER BY trip_id)::text[] AS event_ids,
+                COALESCE((SELECT json_agg(json_build_object('teamId', team_id, 'playerId', player_id,
+                                                            'number', number, 'position', position) ORDER BY id)
+                            FROM roster WHERE season_id = $1), '[]') AS roster
+           FROM gone`,
+        [request.params.id, request.user!.id],
+      );
+      const gone = res.rows[0];
+      if (!gone) return reply.code(404).send({ error: "Season not found" });
+      return {
+        removed: {
+          sport: gone.sport,
+          name: gone.name,
+          startsOn: gone.starts_on,
+          endsOn: gone.ends_on,
+          eventIds: gone.event_ids,
+          roster: gone.roster,
+        },
+      };
     },
   );
 
@@ -284,7 +367,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
         querystring: Type.Object(
           {
             seasonId: Type.Optional(Uuid()),
-            sport: Type.Optional(Text),
+            sport: Type.Optional(Sport),
             from: Type.Optional(Day),
             to: Type.Optional(Day),
             limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 100 })),
@@ -394,7 +477,7 @@ export async function sportsRoutes(fastify: FastifyInstance): Promise<void> {
       schema: {
         params: IdParams,
         body: Type.Object(
-          { sport: Type.Optional(Text), ...FactFields },
+          { sport: Type.Optional(Sport), ...FactFields },
           { additionalProperties: false, minProperties: 1 },
         ),
         response: replies(Ok),
