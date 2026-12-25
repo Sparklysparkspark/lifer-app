@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { request as playwrightRequest, type APIRequestContext, type Page } from "@playwright/test";
+import { request as playwrightRequest, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import sharp from "sharp";
 import { DESKTOP_URL, startDesktopApi, type DesktopApi } from "../support/desktopServer.js";
 import { SPECIES } from "../support/fixtureCatalog.js";
@@ -149,10 +149,18 @@ test("runs two folders at once, each paused and cancelled on its own, through a 
   await picker.fill("chickadee");
   const option = page.getByRole("option", { name: new RegExp(SPECIES.chickadee.commonName) });
   await option.waitFor();
-  const before = Date.now();
+  // Confirming is the page's own: it shows with every API answer held back, so the busy jobs can't slow it.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const hold = async (route: Route) => {
+    await held;
+    await route.continue();
+  };
+  await page.route("**/api/**", hold);
   await option.click();
   await expect(page.getByText(/1 ready to import/).first()).toBeVisible();
-  expect(Date.now() - before).toBeLessThan(1500);
+  release();
+  await page.unroute("**/api/**", hold);
   // The API answers quickly while both run.
   const asked = Date.now();
   await listJobs();
