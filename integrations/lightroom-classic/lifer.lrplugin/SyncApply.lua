@@ -114,6 +114,9 @@ function SyncApply.marks(item)
   if item.rating ~= nil then out[#out + 1] = { "rating", item.rating > 0 and item.rating or nil } end
   if item.flag ~= nil then out[#out + 1] = { "pickStatus", PICK[item.flag] or 0 } end
   if item.label ~= nil then out[#out + 1] = { "colorNameForLabel", item.label } end
+  if item.gps ~= nil then
+    out[#out + 1] = { "gps", item.gps ~= "none" and { latitude = item.gps.latitude, longitude = item.gps.longitude } or nil }
+  end
   if item.place ~= nil then
     out[#out + 1] = { "country", item.place.country or "" }
     out[#out + 1] = { "stateProvince", item.place.state or "" }
@@ -122,11 +125,29 @@ function SyncApply.marks(item)
   return out
 end
 
--- What the app is told was written: the page's own values, without removals that were skipped.
-function SyncApply.written(item, removals)
+-- The text a templated field gets, by the app's write rule, or nil to leave `have` as it is.
+-- `want.own` is the value sent last time, so the app's own earlier text can be replaced.
+function SyncApply.textValue(have, want)
+  have = have or ""
+  local value, own, rule = want.value, want.own, want.rule
+  if value == "" or have == value then return nil end
+  if rule == "overwrite" then return value end
+  if rule == "fillEmpty" then return have == "" and value or nil end
+  if have == "" or (own and have == own) then return value end
+  if rule ~= "append" then return nil end
+  if own then
+    local tail = " " .. own
+    return have:sub(-#tail) == tail and (have:sub(1, #have - #tail) .. " " .. value) or nil
+  end
+  return have:sub(-#value) ~= value and (have .. " " .. value) or nil
+end
+
+-- What the app is told was written: the page's own values, without removals that were skipped,
+-- and the templated fields that now hold what was sent.
+function SyncApply.written(item, removals, text)
   return {
     captureId = item.captureId, keywords = item.keywords or {}, drop = removals and item.drop or {},
-    rating = item.rating, flag = item.flag, label = item.label,
+    rating = item.rating, flag = item.flag, label = item.label, gps = item.gps, text = text,
   }
 end
 
@@ -190,7 +211,14 @@ function SyncApply.round(interactive)
           end
           local plan = SyncApply.plan(have, item, layout, page.roots)
           removals = removals + #plan.remove
-          work[#work + 1] = { photo = photo, item = item, plan = plan, objects = objects }
+          local sets, text = {}, {}
+          for _, want in ipairs(item.text or {}) do
+            local current = photo:getFormattedMetadata(want.key) or ""
+            local value = SyncApply.textValue(current, want)
+            if value then sets[#sets + 1] = { want.key, value } end
+            if value or current == want.value then text[#text + 1] = { key = want.key, value = want.value } end
+          end
+          work[#work + 1] = { photo = photo, item = item, plan = plan, objects = objects, sets = sets, text = text }
         end
       end
       local takeOff = removals <= SyncApply.MASS_REMOVALS or LrDialogs.confirm(
@@ -216,12 +244,13 @@ function SyncApply.round(interactive)
           end
           -- A field this Lightroom can't set leaves the rest of the photo to be written.
           for _, mark in ipairs(SyncApply.marks(w.item)) do pcall(w.photo.setRawMetadata, w.photo, mark[1], mark[2]) end
+          for _, set in ipairs(w.sets) do pcall(w.photo.setRawMetadata, w.photo, set[1], set[2]) end
         end
       end, { timeout = 30 })
       if result == "aborted" then say("Lightroom was busy", "Nothing was synced this time. It tries again in a few minutes."); return end
 
       local photos = {}
-      for _, w in ipairs(work) do photos[#photos + 1] = SyncApply.written(w.item, takeOff) end
+      for _, w in ipairs(work) do photos[#photos + 1] = SyncApply.written(w.item, takeOff, w.text) end
       local told, tellErr = LiferApi.call("POST", "/api/lightroom/v1/changes/applied",
         { catalog = catalogPath, cursor = page.cursor, photos = photos }, true)
       if not told then say("Couldn't sync with " .. app, tellErr, "warning"); return end

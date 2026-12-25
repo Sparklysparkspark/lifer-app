@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
-import type { Mode } from "@lifer/shared";
+import type { Mode, WriteRule } from "@lifer/shared";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { requireScope } from "../../auth/session.js";
@@ -15,17 +15,25 @@ import { Ok, Uuid, replies, withSchemas } from "../../lib/schema.js";
 import { placesOfPhotos, type PlaceForPrivacy } from "../../places/placePrivacy.js";
 import { photoPlaceForRegion } from "../../regions/photoPlace.js";
 import { getFileWriteSettings } from "../../settings/fileWriteSettings.js";
+import { getMetadataFields, getMetadataTemplate, sensitiveCapturesAmong } from "../../settings/metadataSettings.js";
+import { captureTemplated } from "../../uploads/xmpSidecarSync.js";
 import { pathKey } from "./catalog.js";
 import type { Roots } from "./keywordMap.js";
 
 export const FEED_PAGE = 200;
-// Lightroom's own colour labels; Lifer's others have nowhere to go there.
+// Lightroom's own colour labels. Lifer's orange, gray, black and white have no counterpart (a
+// stand-in would come back as the wrong label), so Lightroom's label is left as it is for those.
 const LABELS = ["red", "yellow", "green", "blue", "purple", "none"] as const;
 const LR_LABELS: ReadonlySet<string> = new Set(LABELS);
 const KINDS = ["species", "event", "tag", "place"] as const;
 type Kind = (typeof KINDS)[number];
 type Value = { kind: Kind; value: string; name: string };
 type Label = (typeof LABELS)[number];
+// Lightroom's metadata keys for the templated fields file writes carry.
+const TEXT_KEYS = ["title", "headline", "caption", "creator", "copyright", "provider", "rightsUsageTerms"] as const;
+type TextKey = (typeof TEXT_KEYS)[number];
+const gpsKey = (g: { latitude: number; longitude: number } | "none") =>
+  g === "none" ? "" : `${g.latitude.toFixed(6)},${g.longitude.toFixed(6)}`;
 const TS = (col: string) => `to_char(${col} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 // Opaque to the plugin: "<updated_at>|<capture id>", base64url.
@@ -63,6 +71,37 @@ const Label = Type.Union([
   Type.Literal("purple"),
   Type.Literal("none"),
 ]);
+const Gps = Type.Union(
+  [
+    Type.Object({
+      latitude: Type.Number({ minimum: -90, maximum: 90 }),
+      longitude: Type.Number({ minimum: -180, maximum: 180 }),
+    }),
+    Type.Literal("none"),
+  ],
+  { description: '"none" clears the coordinates' },
+);
+const TextKeySchema = Type.Union([
+  Type.Literal("title"),
+  Type.Literal("headline"),
+  Type.Literal("caption"),
+  Type.Literal("creator"),
+  Type.Literal("copyright"),
+  Type.Literal("provider"),
+  Type.Literal("rightsUsageTerms"),
+]);
+const Text = Type.Object({
+  key: TextKeySchema,
+  value: Type.String({ minLength: 1, maxLength: 4000 }),
+  rule: Type.Union(
+    [Type.Literal("fillEmpty"), Type.Literal("replace"), Type.Literal("append"), Type.Literal("overwrite")],
+    {
+      description:
+        "fillEmpty: only an empty field; replace: an empty field or the value last sent; append: after the field's own text; overwrite: always",
+    },
+  ),
+  own: Type.Optional(Type.String({ description: "The value last sent for this field" })),
+});
 const Applied = Type.Object(
   {
     captureId: Uuid(),
@@ -71,6 +110,13 @@ const Applied = Type.Object(
     rating: Type.Optional(Rating),
     flag: Type.Optional(Flag),
     label: Type.Optional(Label),
+    gps: Type.Optional(Gps),
+    text: Type.Optional(
+      Type.Array(
+        Type.Object({ key: TextKeySchema, value: Type.String({ maxLength: 4000 }) }, { additionalProperties: false }),
+        { maxItems: TEXT_KEYS.length, description: "Templated fields now holding the value sent" },
+      ),
+    ),
   },
   { additionalProperties: false },
 );
@@ -83,6 +129,8 @@ const Item = Type.Object({
   rating: Type.Optional(Rating),
   flag: Type.Optional(Flag),
   label: Type.Optional(Label),
+  gps: Type.Optional(Gps),
+  text: Type.Optional(Type.Array(Text, { description: "Title, caption and credit templates, by Lightroom's key" })),
   place: Type.Optional(
     Type.Object(
       { country: Type.String(), state: Type.String(), name: Type.String() },
@@ -198,6 +246,12 @@ export async function feedPage(
   const modes = new Set(await userModes(userId));
   const eventsOn = [...modes].some((m) => m !== "wildlife");
   const { smartTags } = await getFileWriteSettings(userId);
+  const saved = { template: await getMetadataTemplate(userId), fields: await getMetadataFields(userId) };
+  // Coordinates of a sensitive species' photo stay out of Lightroom, as they do out of every share.
+  const sensitive = await sensitiveCapturesAmong(
+    userId,
+    page.flatMap((r) => (r.species_id ? [{ capture_id: r.id, species_id: r.species_id, region_id: r.region_id }] : [])),
+  );
   const [species, ledger, spots] = await Promise.all([
     pool.query<{ capture_id: string; id: string; name: string }>(
       `SELECT c.id AS capture_id, s.id, s.scientific_name AS name FROM captures_all c JOIN species s ON s.id = c.species_id
@@ -223,7 +277,8 @@ export async function feedPage(
                     id, capture_id, field, value, op
              FROM lightroom_sync_ledger
              WHERE user_id = $1 AND catalog_uuid = $2 AND capture_id = ANY($3::uuid[])
-               AND field IN ('species', 'event', 'event_keyword', 'tag', 'place', 'rating', 'flag', 'label')
+               AND (field IN ('species', 'event', 'event_keyword', 'tag', 'place', 'rating', 'flag', 'label', 'gps')
+                    OR field LIKE 'text:%')
              ORDER BY capture_id, field, CASE WHEN op = 'set' THEN '' ELSE lower(value) END, id DESC) l
        LEFT JOIN species s ON l.field = 'species' AND s.id::text = l.value
        LEFT JOIN trips t ON l.field = 'event' AND t.id::text = l.value`,
@@ -238,6 +293,9 @@ export async function feedPage(
   const places = new Map<string, Awaited<ReturnType<typeof photoPlaceForRegion>>>();
   for (const r of page)
     if (r.region_id && !places.has(r.region_id)) places.set(r.region_id, await photoPlaceForRegion(pool, r.region_id));
+
+  const templated = new Map<string, Awaited<ReturnType<typeof captureTemplated>>>();
+  for (const r of page) templated.set(r.id, await captureTemplated(userId, r.id, saved));
 
   const items = page.map((r) => {
     const keywords: Value[] = species.rows
@@ -289,6 +347,34 @@ export async function feedPage(
       return last === undefined ? (value === none ? undefined : value) : last === String(value) ? undefined : value;
     };
     const lastPlace = own.find((l) => l.field === "place" && l.op === "add")?.value ?? null;
+    const hidden = isPrivate || sensitive.has(r.id);
+    const gpsNow = r.lat != null && r.lon != null ? { latitude: r.lat, longitude: r.lon } : ("none" as const);
+    const gpsLast = sent("gps");
+    const gps = hidden || gpsKey(gpsNow) === (gpsLast ?? "") ? undefined : gpsNow;
+    const t = templated.get(r.id);
+    const wants: { key: TextKey; value: string; rule: WriteRule | "overwrite" }[] = t
+      ? [
+          { key: "title", ...t.fields.title },
+          { key: "headline", ...t.fields.headline },
+          { key: "caption", ...t.fields.caption },
+        ]
+      : [];
+    if (t?.credits) {
+      const rule = t.credits.replaceExisting ? ("overwrite" as const) : ("fillEmpty" as const);
+      wants.push(
+        { key: "creator", value: t.credits.creator, rule },
+        { key: "copyright", value: t.credits.copyright, rule },
+        { key: "provider", value: t.credits.credit, rule },
+        { key: "rightsUsageTerms", value: t.credits.usageTerms, rule },
+      );
+    }
+    const text = wants.flatMap((w) => {
+      const last = sent(`text:${w.key}`);
+      if (w.rule === "off" || w.value === "" || last === w.value) return [];
+      return [
+        { key: w.key, value: w.value, rule: w.rule as Exclude<typeof w.rule, "off">, ...(last ? { own: last } : {}) },
+      ];
+    });
     return {
       captureId: r.id,
       path: r.path,
@@ -300,6 +386,8 @@ export async function feedPage(
       // A label Lightroom lacks is left alone there.
       label:
         r.cull_label && !LR_LABELS.has(r.cull_label) ? undefined : mark("label", r.cull_label as Label | null, "none"),
+      gps,
+      text: text.length ? text : undefined,
       place:
         place !== (lastPlace ?? "") && (place || lastPlace)
           ? {
@@ -319,7 +407,16 @@ export async function recordApplied(
   userId: string,
   catalogUuid: string,
   cursor: { time: string },
-  photos: { captureId: string; keywords: Value[]; drop: Value[]; rating?: number; flag?: string; label?: string }[],
+  photos: {
+    captureId: string;
+    keywords: Value[];
+    drop: Value[];
+    rating?: number;
+    flag?: string;
+    label?: string;
+    gps?: { latitude: number; longitude: number } | "none";
+    text?: { key: string; value: string }[];
+  }[],
 ): Promise<void> {
   const batch = randomUUID();
   const rows: { captureId: string; field: string; op: string; value: string }[] = [];
@@ -337,6 +434,9 @@ export async function recordApplied(
       });
     for (const field of ["rating", "flag", "label"] as const)
       if (p[field] !== undefined) rows.push({ captureId: p.captureId, field, op: "set", value: String(p[field]) });
+    if (p.gps !== undefined) rows.push({ captureId: p.captureId, field: "gps", op: "set", value: gpsKey(p.gps) });
+    for (const t of p.text ?? [])
+      rows.push({ captureId: p.captureId, field: `text:${t.key}`, op: "set", value: t.value });
   }
   await withTransaction(async (db) => {
     // Only this catalogue's own photos.

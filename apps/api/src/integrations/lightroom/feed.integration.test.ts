@@ -32,6 +32,8 @@ type Item = {
   flag?: string;
   label?: string;
   place?: { country: string; state: string; name: string };
+  gps?: { latitude: number; longitude: number } | "none";
+  text?: { key: string; value: string; rule: string; own?: string }[];
 };
 type Page = { keepInStep: boolean; items: Item[]; deleted: string[]; cursor: string | null; more: boolean };
 
@@ -85,6 +87,7 @@ describe.skipIf(!url)("Lightroom change feed", () => {
     await db.query(`DELETE FROM captures_all WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM trips WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM sync_tombstones WHERE user_id = $1`, [USER]);
+    await db.query(`DELETE FROM install_settings WHERE key LIKE '%:' || $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
   }
 
@@ -265,6 +268,51 @@ describe.skipIf(!url)("Lightroom change feed", () => {
     expect(renamed.map((i) => i.captureId)).toEqual([ids.event]);
     expect(renamed[0].keywords).toContainEqual({ kind: "event", value: ids.trip, name: "Harbour Night" });
     expect(renamed[0].drop).toEqual([{ kind: "event", value: "Harbour Day", name: "Harbour Day" }]);
+  });
+
+  it("carries coordinates and templated fields as file writes did, never a hidden place's coordinates", async () => {
+    const { setMetadataTemplate, setSensitiveSettings } = await import("../../settings/metadataSettings.js");
+    const { cursor } = await all();
+    await setMetadataTemplate(USER, {
+      creator: "Pat Example",
+      copyright: "",
+      credit: "Example Press",
+      usageTerms: "",
+      caption: "",
+      replaceExisting: true,
+    });
+    await setSensitiveSettings(USER, { enabled: true, added: [], removed: [] });
+    await db.query(`UPDATE captures_all SET lat = 47.5, lon = -122.25, tags = '{gps}' WHERE id = $1`, [ids.confirmed]);
+    // Inside the private spot.
+    await db.query(`UPDATE captures_all SET lat = 10, lon = 10, tags = '{secret}' WHERE id = $1`, [ids.event]);
+    const page = await get(`&since=${cursor}`);
+    const byId = new Map(page.body.items.map((i) => [i.captureId, i]));
+    const confirmed = byId.get(ids.confirmed)!;
+    expect(confirmed.gps).toEqual({ latitude: 47.5, longitude: -122.25 });
+    expect(confirmed.text).toEqual(
+      expect.arrayContaining([
+        { key: "title", value: species.scientific_name, rule: "replace" },
+        { key: "creator", value: "Pat Example", rule: "overwrite" },
+        { key: "provider", value: "Example Press", rule: "overwrite" },
+      ]),
+    );
+    expect(byId.get(ids.event)!.gps).toBeUndefined();
+
+    // Once written, neither comes again until it changes; a sensitive species' coordinates never come.
+    const written = page.body.items.map((i) => ({
+      ...echo(i),
+      gps: i.gps,
+      text: i.text?.map(({ key, value }) => ({ key, value })),
+    }));
+    expect((await applied(page.body.cursor!, written)).statusCode).toBe(200);
+    await db.query(`UPDATE captures_all SET tags = '{gps2}' WHERE id = $1`, [ids.confirmed]);
+    const same = (await get(`&since=${page.body.cursor}`)).body.items[0];
+    expect([same.gps, same.text]).toEqual([undefined, undefined]);
+    await setSensitiveSettings(USER, { enabled: true, added: [species.id], removed: [] });
+    await db.query(`UPDATE captures_all SET lat = 1, lon = 1 WHERE id = $1`, [ids.confirmed]);
+    expect((await get(`&since=${page.body.cursor}`)).body.items[0].gps).toBeUndefined();
+    await setSensitiveSettings(USER, { enabled: true, added: [], removed: [] });
+    expect((await get(`&since=${page.body.cursor}`)).body.items[0].gps).toEqual({ latitude: 1, longitude: 1 });
   });
 
   it("lists photos deleted since the cursor", async () => {
