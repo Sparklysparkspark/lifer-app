@@ -2,6 +2,7 @@
 // add-only access can't read photos back or write keywords. Keywords travel in the copy's own
 // metadata, which Photos reads on import. Photos' dictionary has no delete, so a replaced edit
 // gets a "Replaced" keyword instead.
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { appName } from "../lib/appBuild.js";
@@ -30,7 +31,7 @@ import {
   type Runner,
 } from "../integrations/applePhotos/send.js";
 import type { PublishAdapter, PublishDestination, PublishItem } from "./destination.js";
-import { keepCopy } from "./render.js";
+import { keepCopy, removeKept } from "./render.js";
 
 const REPLACED_KEYWORD = "Replaced";
 
@@ -45,6 +46,21 @@ export function problemMessage(problem: PhotosProblem): string {
 /** Where imported copies live. With "Copy items to the Photos library" off, Photos only references
  *  the file it imported, so the copy must outlive the run's temp folder. */
 export const PHOTOS_KEEP_DIR = path.join(APP_DATA_DIR, "publish-photos");
+
+/** Bytes of the copies kept for a destination; 0 when there are none. */
+export async function keptCopiesBytes(destinationId: string, keepDir: string = PHOTOS_KEEP_DIR): Promise<number> {
+  const dir = path.join(keepDir, destinationId);
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
+  let total = 0;
+  for (const e of entries)
+    if (e.isFile()) total += (await stat(path.join(e.parentPath, e.name)).catch(() => null))?.size ?? 0;
+  return total;
+}
+
+/** Removes a destination's kept copies. Photos may still point at them. */
+export async function freeKeptCopies(destinationId: string, keepDir: string = PHOTOS_KEEP_DIR): Promise<void> {
+  await removeKept(path.join(keepDir, destinationId));
+}
 
 export function applePhotosAdapter(
   dest: PublishDestination,

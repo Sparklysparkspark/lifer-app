@@ -1,7 +1,7 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Publish routes on a server: 404 for an account Publish isn't offered to, album export's folder
 // checks, no send before the preview is accepted, and nobody else's destinations.
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -170,6 +170,30 @@ describe.skipIf(!url)("publish routes", () => {
     }
     expect((await db.query(`SELECT * FROM publish_destinations WHERE id = $1`, [destId])).rows).toEqual(before.rows);
     expect((await db.query(`SELECT 1 FROM publish_destinations WHERE user_id = $1`, [WILDLIFE_ONLY])).rowCount).toBe(0);
+  });
+
+  it("an Apple Photos destination shows the space its kept copies take, and frees them only when asked", async () => {
+    const ids: string[] = [];
+    for (const name of ["Keep copies", "Free copies"]) {
+      const id = (
+        await db.query<{ id: string }>(
+          `INSERT INTO publish_destinations (user_id, kind, name) VALUES ($1, 'applePhotos', $2) RETURNING id`,
+          [OWNER, name],
+        )
+      ).rows[0].id;
+      const dir = path.join(dataDir, "app-data", "publish-photos", id, "moment", "sha1");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "IMG_0001.jpg"), Buffer.alloc(1234));
+      ids.push(id);
+    }
+    const listed = (await call(OWNER, "GET", "/api/publish/destinations")).json().destinations;
+    expect(listed.find((d: { id: string }) => d.id === ids[0]).keptBytes).toBe(1234);
+    expect(listed.find((d: { id: string }) => d.id === destId).keptBytes).toBeNull();
+    const kept = path.join(dataDir, "app-data", "publish-photos");
+    expect((await call(OWNER, "DELETE", `/api/publish/destinations/${ids[0]}`)).statusCode).toBe(200);
+    expect(existsSync(path.join(kept, ids[0]))).toBe(true);
+    expect((await call(OWNER, "DELETE", `/api/publish/destinations/${ids[1]}?freeCopies=1`)).statusCode).toBe(200);
+    expect(existsSync(path.join(kept, ids[1]))).toBe(false);
   });
 
   it("removes a destination and its ledger", async () => {

@@ -92,3 +92,8 @@ export async function keepCopy(file: string, dir: string, sha1: string): Promise
   await rename(partial, target);
   return target;
 }
+
+/** Removes a folder of copies `keepCopy` made. */
+export async function removeKept(dir: string): Promise<void> {
+  await rm(dir, { recursive: true, force: true });
+}

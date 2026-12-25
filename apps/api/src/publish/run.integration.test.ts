@@ -73,7 +73,11 @@ describe.skipIf(!url)("publish engine", () => {
         [OWNER, opts.species ?? SPECIES[0], `publish-${name}`, opts.lat ?? null],
       )
     ).rows[0].id;
-    const src = path.join(dataDir, "library", `${name}.${{ raw: "CR3", video: "mp4", jpeg: "jpg" }[opts.kind ?? "jpeg"]}`);
+    const src = path.join(
+      dataDir,
+      "library",
+      `${name}.${{ raw: "CR3", video: "mp4", jpeg: "jpg" }[opts.kind ?? "jpeg"]}`,
+    );
     copyFileSync(path.join(FIXTURES, files[nextFile++ % files.length]), src);
     await db.query(
       `INSERT INTO originals (capture_id, user_id, kind, ref_type, ref, managed, content_hash, file_size)

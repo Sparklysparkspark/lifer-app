@@ -9,6 +9,7 @@ import { requireAuth } from "../auth/session.js";
 import {
   IdParams,
   Nullable,
+  Flag,
   Ok,
   Open,
   Uuid,
@@ -24,6 +25,7 @@ import { checkExportFolder } from "../albums/export.js";
 import { loadLink } from "../integrations/immich/sync.js";
 import { applePhotosAvailable } from "../integrations/applePhotos/routes.js";
 import { listDestinations, loadDestination, type PublishDestination } from "./destination.js";
+import { freeKeptCopies, keptCopiesBytes } from "./applePhotos.js";
 import { dropPublishJob, publishJob, requestPublish } from "./run.js";
 
 async function available(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -77,6 +79,9 @@ const Destination = Type.Object({
   lastReason: Nullable(Type.String()),
   lastCounts: Nullable(Counts),
   running: Type.Boolean(),
+  keptBytes: Nullable(
+    Type.Integer({ description: "applePhotos: space the copies Photos imported take in the app's data folder" }),
+  ),
 });
 
 const Name = Type.String({ minLength: 1, maxLength: MAX_NAME_LENGTH });
@@ -98,7 +103,7 @@ const Status = Open({
   counts: Counts,
 });
 
-const toJson = (d: PublishDestination) => ({
+const toJson = async (d: PublishDestination) => ({
   id: d.id,
   kind: d.kind,
   name: d.name,
@@ -113,6 +118,7 @@ const toJson = (d: PublishDestination) => ({
   lastReason: d.lastReason,
   lastCounts: d.lastCounts,
   running: publishJob(d.id).status.running,
+  keptBytes: d.kind === "applePhotos" ? await keptCopiesBytes(d.id) : null,
 });
 
 /** Whether `next` can take in photos `prev` didn't, so the user previews it again first. */
@@ -135,7 +141,7 @@ export async function publishRoutes(fastify: FastifyInstance): Promise<void> {
   app.get(
     "/publish/destinations",
     { ...guard, schema: { response: replies(Type.Object({ destinations: Type.Array(Destination) })) } },
-    async (request) => ({ destinations: (await listDestinations(request.user!.id)).map(toJson) }),
+    async (request) => ({ destinations: await Promise.all((await listDestinations(request.user!.id)).map(toJson)) }),
   );
 
   app.post(
@@ -189,7 +195,7 @@ export async function publishRoutes(fastify: FastifyInstance): Promise<void> {
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
         [userId, kind, name.trim(), stored, rule ?? {}, hideSensitive, retireReplaced],
       );
-      return toJson((await loadDestination(res.rows[0].id, userId))!);
+      return await toJson((await loadDestination(res.rows[0].id, userId))!);
     },
   );
 
@@ -242,14 +248,23 @@ export async function publishRoutes(fastify: FastifyInstance): Promise<void> {
       const next = (await loadDestination(dest.id, dest.userId))!;
       if (next.paused) publishJob(next.id).cancel();
       else if (next.confirmedAt) requestPublish(next);
-      return toJson(next);
+      return await toJson(next);
     },
   );
 
   // Removes the destination and its ledger; whatever was sent stays where it went.
   app.delete(
     "/publish/destinations/:id",
-    { ...byId, schema: { params: IdParams, response: replies(Ok) } },
+    {
+      ...byId,
+      schema: {
+        params: IdParams,
+        querystring: Type.Object({
+          freeCopies: Flag("1 to also delete an Apple Photos destination's kept copies, which Photos may still use"),
+        }),
+        response: replies(Ok),
+      },
+    },
     async (request, reply) => {
       const dest = await owned(request, reply);
       if (!dest) return reply;
@@ -258,6 +273,7 @@ export async function publishRoutes(fastify: FastifyInstance): Promise<void> {
       await job.settled();
       await pool.query(`DELETE FROM publish_destinations WHERE id = $1`, [dest.id]);
       dropPublishJob(dest.id);
+      if (dest.kind === "applePhotos" && request.query.freeCopies === "1") await freeKeptCopies(dest.id);
       return { ok: true };
     },
   );
@@ -327,7 +343,7 @@ export async function publishRoutes(fastify: FastifyInstance): Promise<void> {
         const next = (await loadDestination(dest.id, dest.userId))!;
         if (paused) publishJob(dest.id).cancel();
         else if (next.confirmedAt) requestPublish(next);
-        return toJson(next);
+        return await toJson(next);
       },
     );
   }
