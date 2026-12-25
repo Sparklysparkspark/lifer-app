@@ -3937,7 +3937,8 @@
         "undone": "{count, plural, one {# photo} other {# photos}} skipped again",
         "undoFailed": "Couldn't undo that import",
         "none": "No photos match",
-        "looksLike": "Looks like {what}"
+        "looksLike": "Looks like {what}",
+        "addingTray": "Adding left-out photos"
       }
     },
     "retry": "Retry",

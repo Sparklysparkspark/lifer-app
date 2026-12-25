@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, apiPath, type ApiResponse } from "../../api/client";
 import type { TreeNode } from "../../components/FolderTree";
+import { SET_ASIDE_ADD_STARTED } from "../../components/SetAsideAddTray";
 import { refreshReviewCount } from "../../hooks/useReviewCount";
 import { useToast } from "../../hooks/useToast";
 import { errorMessage } from "../../lib/errorMessage";
@@ -159,6 +160,7 @@ export function useAddAsGeneral(onChanged: () => void) {
           );
           if (res.batchId) batchIds.push(res.batchId);
         }
+        window.dispatchEvent(new Event(SET_ASIDE_ADD_STARTED));
         let status = await api.get("/library/set-aside/add-as-general/status");
         while (status.running) {
           await sleep(POLL_MS);

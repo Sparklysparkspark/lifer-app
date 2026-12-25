@@ -22723,6 +22723,35 @@
         }
       }
     },
+    "/library/set-aside/add-as-general/cancel": {
+      "post": {
+        "summary": "POST /library/set-aside/add-as-general/cancel",
+        "tags": ["library"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
     "/library/set-aside/add-as-general/status": {
       "get": {
         "summary": "GET /library/set-aside/add-as-general/status",

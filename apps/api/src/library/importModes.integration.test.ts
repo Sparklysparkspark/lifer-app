@@ -378,6 +378,35 @@ describe.skipIf(!url)("imports land in the right mode", () => {
     expect(await setAsideIn("Unsure")).toEqual([{ name: "owl.jpg", status: "unrecognized" }]);
   });
 
+  it("Cancel leaves photos not yet added out again as before, with nothing left to resume", async () => {
+    await setModes(["wildlife", "general"]);
+    await photo("Stopped", "heron.jpg", 251);
+    await walk("Stopped");
+    // Queued as addAsGeneral does, but not started, so Cancel finds it still waiting.
+    const batch = await db.query<{ id: string }>(
+      `INSERT INTO set_aside_import_batches (user_id, mode) VALUES ($1, 'general') RETURNING id`,
+      [USER],
+    );
+    const like = `${path.join(dataDir, "Stopped")}/%`;
+    await db.query(
+      `INSERT INTO set_aside_import_batch_files (batch_id, set_aside_id, snapshot)
+       SELECT $1, id, to_jsonb(f) FROM set_aside_files f WHERE path LIKE $2`,
+      [batch.rows[0].id, like],
+    );
+    await db.query(`UPDATE set_aside_files SET import_batch_id = $1, status = 'not_wildlife' WHERE path LIKE $2`, [
+      batch.rows[0].id,
+      like,
+    ]);
+
+    expect((await call("POST", "/api/library/set-aside/add-as-general/cancel")).json()).toEqual({ ok: true });
+    expect(await setAsideIn("Stopped")).toEqual([{ name: "heron.jpg", status: "unrecognized" }]);
+    expect(await capturesIn("Stopped")).toEqual([]);
+    expect((await call("GET", "/api/library/set-aside/add-as-general/status")).json()).toMatchObject({
+      running: false,
+      left: 0,
+    });
+  });
+
   it("adds left-out photos, an Immich one too, as Vehicles only with Vehicles on, and resumes a Vehicles batch as Vehicles", async () => {
     await setModes(["wildlife"]);
     for (const [name, red] of [

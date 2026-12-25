@@ -473,6 +473,22 @@ export async function addAsGeneral(
   return result;
 }
 
+/** Stops adding this user's photos to a mode. Photos already added stay (Undo still takes them
+ *  back); the rest are left out again exactly as before, so no later pass picks them up. */
+export async function cancelAddToMode(userId: string): Promise<void> {
+  // One run serves every user: stop it, put this user's back, then resume anyone else's.
+  generalJob.cancel();
+  await generalJob.settled();
+  await pool.query(
+    `UPDATE set_aside_files f SET import_batch_id = NULL, status = COALESCE(s.snapshot->>'status', f.status)
+       FROM set_aside_import_batch_files s
+      WHERE s.batch_id = f.import_batch_id AND s.set_aside_id = f.id AND f.user_id = $1 AND ${PENDING_MODE}`,
+    [userId],
+  );
+  const others = await pool.query(`SELECT 1 FROM set_aside_files f WHERE ${PENDING_MODE} LIMIT 1`);
+  if (others.rows.length > 0) generalJob.start(runAddToMode);
+}
+
 // Starts a pass when a file tried with older rules or an older catalog can be reached.
 async function tick(): Promise<void> {
   if (undoing > 0 || retryJob.status.running || PAUSE_JOBS.some((name) => runningJobNames.has(name))) return;
@@ -1277,6 +1293,21 @@ export async function setAsideRoutes(fastify: FastifyInstance): Promise<void> {
       if (!(await userModes(request.user!.id)).includes(mode))
         return reply.code(400).send({ error: mode === "general" ? "Turn on General first" : "Turn on Vehicles first" });
       return addAsGeneral(request.user!.id, ids ?? null, kind ?? null, mode);
+    },
+  );
+
+  app.post(
+    "/library/set-aside/add-as-general/cancel",
+    {
+      preValidation: requireAuth,
+      schema: {
+        description: "Stops adding photos to a mode; those already added stay, the rest are left out again.",
+        response: replies(Ok),
+      },
+    },
+    async (request) => {
+      await cancelAddToMode(request.user!.id);
+      return { ok: true };
     },
   );
 
