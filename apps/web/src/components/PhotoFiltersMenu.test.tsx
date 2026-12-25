@@ -143,3 +143,33 @@ describe("Animals section", () => {
     expect(screen.getByText(i18n.t("collection.toolbar.animals"))).toBeTruthy();
   });
 });
+
+describe("Wildlife-only sections", () => {
+  const render_ = (wildlifeShown: boolean, tiers: string[] = []) => {
+    const filters = {
+      query: { regionIds: [], tiers, selectedTaxa: new Set(), animalsMin: null },
+      shotActions: new Set(),
+      shotFramings: new Set(),
+    } as unknown as GalleryFilters;
+    render(
+      <PhotoFilterFields
+        filters={filters}
+        facets={{ wildlifeShown } as GalleryFacets}
+        tagOptions={[]}
+        sections={["animalCount", "rarity", "shotKind"]}
+      />,
+    );
+  };
+  const headings = () =>
+    ["gallery.toolbar.animalCount", "gallery.toolbar.tier", "gallery.toolbar.shotKind"].map(
+      (k) => !!screen.queryByText(i18n.t(k)),
+    );
+  it("shows number of animals, rarity and shot type where Wildlife photos show", () => {
+    render_(true);
+    expect(headings()).toEqual([true, true, true]);
+  });
+  it("hides them in a view without Wildlife, unless one is on", () => {
+    render_(false, ["rare"]);
+    expect(headings()).toEqual([false, true, false]);
+  });
+});

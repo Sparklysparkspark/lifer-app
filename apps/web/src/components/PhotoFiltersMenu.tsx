@@ -109,6 +109,8 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
   const showAnimals = animalClasses.length > 0 || facets.otherTaxaClasses.length > 0 || selectedTaxa.size > 0;
 
   const { ratingMin, ratingMax } = query;
+  // A Wildlife-only filter still shows while it's on, so it can be cleared.
+  const wildlife = facets.wildlifeShown;
   const animalsMode = query.animalsMin === null ? "" : query.animalsMin === query.animalsMax ? "exactly" : "atLeast";
 
   return (
@@ -200,7 +202,7 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
         </div>
       )}
 
-      {on.has("animalCount") && (
+      {on.has("animalCount") && (wildlife || query.animalsMin !== null) && (
         <div>
           <FilterSectionHeading>{t("gallery.toolbar.animalCount")}</FilterSectionHeading>
           <div className="flex flex-wrap items-center gap-2">
@@ -234,7 +236,7 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
         </div>
       )}
 
-      {on.has("rarity") && (
+      {on.has("rarity") && (wildlife || tiers.length > 0) && (
         <div>
           <FilterSectionHeading>
             {tierRegion ? t("gallery.toolbar.tierIn", { region: tierRegion }) : t("gallery.toolbar.tier")}
@@ -256,7 +258,7 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
       )}
 
       {/* The explicit filter only: a typed "flight" stays a search. */}
-      {on.has("shotKind") && (
+      {on.has("shotKind") && (wildlife || filters.shotActions.size > 0 || filters.shotFramings.size > 0) && (
         <div className="space-y-1.5">
           <FilterSectionHeading>{t("gallery.toolbar.shotKind")}</FilterSectionHeading>
           <ShotTypeGroup

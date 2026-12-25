@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAccountCaches } from "../lib/resource";
-import { itWildlifeAlone } from "../i18n/testModes";
+import { itWildlife, itWildlifeAlone } from "../i18n/testModes";
 
 const get = vi.fn();
 const post = vi.fn();
@@ -296,7 +296,7 @@ describe("GalleryPage Filters from Stats", () => {
     ]);
   });
 
-  it("sets a shot type that a search narrows within", async () => {
+  itWildlife("sets a shot type that a search narrows within", async () => {
     renderGallery();
     await screen.findByRole("img", { name: "Mallard" });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));

@@ -82,6 +82,8 @@ export function useGalleryFacets() {
       .catch(ignore("Couldn't load gallery filters"));
   }, [sportsShown, view]);
   const sports = sportsShown && sportsOf?.view === view ? sportsOf.facets : null;
+  // Animal count, rarity and shot type only mean something for Wildlife photos.
+  const wildlifeShown = view === "wildlife" || (view === "all" && modes.includes("wildlife"));
 
   return {
     hiddenCount,
@@ -93,6 +95,7 @@ export function useGalleryFacets() {
     regionsWithPhotos,
     appearance,
     sports,
+    wildlifeShown,
     libraryEmpty: hasPhotos === false,
   };
 }
