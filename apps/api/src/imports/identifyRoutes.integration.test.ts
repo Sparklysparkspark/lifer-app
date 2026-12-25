@@ -112,7 +112,10 @@ describe.skipIf(!url)("identify routes", () => {
        VALUES ($1, 930101, 'Testus identifyus', 'Test Eagle', 'aves'), ($2, 930102, 'Testus otherus', 'Other Eagle', 'aves')`,
       SP,
     );
-    await db.query(`INSERT INTO users (id, email, password_hash) VALUES ($1, 'identify-file@test', 'x')`, [USER]);
+    await db.query(
+      `INSERT INTO users (id, email, password_hash, modes) VALUES ($1, 'identify-file@test', 'x', '{wildlife}')`,
+      [USER],
+    );
     await db.query(`INSERT INTO user_species (user_id, species_id, state) VALUES ($1, $2, 'collected')`, [USER, SP[1]]);
     const { hashApiKey } = await import("../auth/apiKeys.js");
     await db.query(
@@ -191,6 +194,38 @@ describe.skipIf(!url)("identify routes", () => {
     fake.ready = false;
     const notReady = await post("identify", { path: photoPath });
     expect([notReady.statusCode, notReady.json().code]).toEqual([409, "models_not_ready"]);
+  });
+
+  it("asks for Wildlife when the account has it off, before anything else", async () => {
+    const { forgetModes } = await import("../lib/modes.js");
+    await db.query(`UPDATE users SET modes = '{general}' WHERE id = $1`, [USER]);
+    forgetModes();
+    try {
+      fake.ready = false;
+      const onDisk = await post("identify", { path: photoPath });
+      expect([onDisk.statusCode, onDisk.json()]).toEqual([
+        409,
+        { code: "mode_off", error: expect.stringMatching(/^Turn on Wildlife in \w+ to identify species\.$/) },
+      ]);
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([new Uint8Array(await sharp(photoPath).toBuffer())], { type: "image/jpeg" }),
+        "x.jpg",
+      );
+      const req = new Response(form);
+      const uploaded = await app.inject({
+        method: "POST",
+        url: "/api/imports/v1/identify/upload",
+        headers: { "x-api-key": KEY, "content-type": req.headers.get("content-type")! },
+        payload: Buffer.from(await req.arrayBuffer()),
+      });
+      expect([uploaded.statusCode, uploaded.json().code]).toEqual([409, "mode_off"]);
+      expect(fake.calls).toEqual([]);
+    } finally {
+      await db.query(`UPDATE users SET modes = '{wildlife}' WHERE id = $1`, [USER]);
+      forgetModes();
+    }
   });
 
   it("ranks an uploaded copy and keeps nothing", async () => {

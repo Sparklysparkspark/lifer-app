@@ -16,6 +16,7 @@ import {
   SpeciesNameDisplay,
 } from "../settings/speciesNameDisplay.js";
 import { userdataWriteRoutes } from "./writeRoutes.js";
+import { vocabularyRoutes } from "./vocabularyRoutes.js";
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
@@ -40,6 +41,7 @@ function decodeCursor(cursor: string): { time: string; key: string } | null {
 export async function userdataRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
   await app.register(userdataWriteRoutes);
+  await app.register(vocabularyRoutes);
 
   // Every species the user marked or photographed, oldest change first, then removed marks.
   app.get(

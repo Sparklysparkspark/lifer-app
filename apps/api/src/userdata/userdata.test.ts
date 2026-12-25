@@ -26,7 +26,7 @@ describe("userdata routes", () => {
 
   it("are guarded by userdata.read (reads) or userdata.write (writes) and return no catalog field", () => {
     const routes = [...routeCatalog.values()].filter((r) => r.url.startsWith("/api/userdata/"));
-    expect(routes.length).toBe(12);
+    expect(routes.length).toBe(14);
     for (const r of routes) {
       const writes = ["PATCH", "PUT", "DELETE"].includes(r.method);
       expect([r.method, r.url, r.scope]).toEqual([r.method, r.url, writes ? "userdata.write" : "userdata.read"]);

@@ -26,6 +26,7 @@ import { NotWildlife, SpeciesSuggestion } from "../uploads/responses.js";
 import { receiveMultipartFile, type ReceivedFile } from "../uploads/uploadSource.js";
 import { prepareWorkingImage, type WorkingImage } from "../uploads/workingImage.js";
 import { appName } from "../lib/appBuild.js";
+import { userModes } from "../lib/modes.js";
 
 // The read-only routes also take imports.write, so a plugin paired before `identify` existed works.
 const IDENTIFY = requireScope("identify", ["imports.write"], { missingScope403: true });
@@ -175,7 +176,14 @@ export const UNREADABLE: Refusal = {
   code: "unreadable",
   error: `${appName()} can't read this file's format.`,
 };
-const isRefusal = (err: unknown): err is Refusal => err === MODELS_NOT_READY || err === UNREADABLE;
+const MODE_OFF: Refusal = {
+  status: 409,
+  code: "mode_off",
+  error: `Turn on Wildlife in ${appName()} to identify species.`,
+};
+const isRefusal = (err: unknown): err is Refusal => err === MODELS_NOT_READY || err === UNREADABLE || err === MODE_OFF;
+// Ahead of the model check, so an account without Wildlife isn't sent to download a model it doesn't need.
+const wildlifeOff = async (userId: string) => !(await userModes(userId)).includes("wildlife");
 
 const wallClockDate = (s: string | undefined) => {
   const d = s ? new Date(`${s.slice(0, 19)}Z`) : null;
@@ -360,6 +368,7 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
+      if (await wildlifeOff(request.user!.id)) return refuse(reply, MODE_OFF);
       const { path: sent, ...hints } = request.body;
       if (!path.isAbsolute(sent)) return reply.code(400).send({ error: "path must be an absolute file path" });
       let file: string;
@@ -385,6 +394,7 @@ export async function identifyRoutes(fastify: FastifyInstance): Promise<void> {
     "/imports/v1/identify/upload",
     { preValidation: IDENTIFY, schema: { response: replies(Identified) } },
     async (request, reply) => {
+      if (await wildlifeOff(request.user!.id)) return refuse(reply, MODE_OFF);
       let received: ReceivedFile | null = null;
       const fields: Record<string, string> = {};
       try {

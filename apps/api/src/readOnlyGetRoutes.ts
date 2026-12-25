@@ -276,6 +276,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/userdata/v1/photos/:id/thumb",
   "/api/userdata/v1/species/:id/photos",
   "/api/userdata/v1/species/:id/featured",
+  "/api/userdata/v1/modes",
+  "/api/userdata/v1/vocabulary",
   "/api/opendata/v1/regions",
   "/api/opendata/v1/regions/at",
   "/api/opendata/v1/regions/tree",
