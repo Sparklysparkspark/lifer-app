@@ -25,6 +25,7 @@ import AppInstallWatcher from "./components/AppInstallWatcher";
 import { AppSidebar, AppToolbar, useSidebarHidden, useSidebarLayout } from "./components/AppSidebar";
 import PairingConsentModal from "./components/PairingConsentModal";
 import HostOpenListener from "./components/HostOpenListener";
+import { BroughtOverToast } from "./pages/settings/BringOverGroup";
 import UpdatesBanner from "./components/UpdatesBanner";
 import { useCommandPalette } from "./hooks/useCommandPalette";
 import { isTauri } from "./lib/tauri";
@@ -250,6 +251,7 @@ function AppLayout() {
         {isTauri() && <PairingConsentModal />}
         {isTauri() && <HostOpenListener />}
         {isTauri() && <TaskbarProgress />}
+        {isTauri() && <BroughtOverToast />}
         {/* Browsers have their own swipe back; apps use horizontal swipes themselves. */}
         {window.liferSetup && pluginIdFromPath(pathname) === null && <SwipeBack />}
         {/* One tree for both layouts, so resizing across the breakpoint keeps the page mounted. */}

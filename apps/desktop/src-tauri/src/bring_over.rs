@@ -23,6 +23,7 @@ const LAST_STEP: u8 = 7;
 const SWITCH_WHEN_EMPTY: bool = true;
 // The source opened since the copy: copy again before switching.
 const STALE: &str = "stale";
+const LIFER_ID: &str = "app.lifer.desktop";
 
 // The app a library comes from: Beaver brings Lifer's over (Move back, MOD4-06, the reverse).
 const OTHER_ID: &str = if cfg!(feature = "beaver") {
@@ -1054,7 +1055,13 @@ fn switch(job: &Job, sw: &Switch) -> Result<(), String> {
         }
         let at = now();
         let backups = crate::handover::backups_dir(&job.target);
-        let base = format!("{} {} before bring-over", date(at), crate::APP_NAME);
+        // Lifer taking its library back is a Move back; any other switch is a bring-over.
+        let what = if sw.me.identifier == LIFER_ID {
+            "move back"
+        } else {
+            "bring-over"
+        };
+        let base = format!("{} {} before {what}", date(at), crate::APP_NAME);
         let backup = (1..)
             .map(|n| match n {
                 1 => backups.join(&base),
@@ -2266,6 +2273,10 @@ mod tests {
         );
         let lifer_backups = backups(&back, LIFER);
         assert_eq!(lifer_backups.len(), 2, "{lifer_backups:?}");
+        assert!(
+            lifer_backups[0].id.ends_with(" before move back"),
+            "{lifer_backups:?}"
+        );
 
         // And over to Beaver again, from Beaver's moved page.
         let again = staged(&dir, LIFER, BEAVER, &lib, "lifer-again");

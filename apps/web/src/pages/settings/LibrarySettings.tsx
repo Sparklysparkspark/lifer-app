@@ -14,6 +14,7 @@ import { SettingLinkRow, SettingRow, SettingsGroup } from "./shared";
 import FolderPath from "../../components/FolderPath";
 import { FileNameRow } from "./MetadataSettings";
 import WhereFilesGo from "./WhereFilesGo";
+import BringOverGroup from "./BringOverGroup";
 
 export default function LibrarySettings() {
   const { t } = useTranslation();
@@ -29,6 +30,7 @@ export default function LibrarySettings() {
       <WatchedFoldersGroup />
       <BringInWorkGroup />
       <LibraryReimportSection />
+      <BringOverGroup />
     </>
   );
 }
