@@ -79,6 +79,8 @@ describe("the API error code audit", () => {
       "../../../../packages/core/src/**/*.ts",
       "!../../../api/src/**/*.test.ts",
       "!../../../../packages/core/src/**/*.test.ts",
+      // A roster file's per-line problems, part of a parse result rather than an error reply.
+      "!../../../api/src/sports/rosterFiles.ts",
     ],
     { query: "?raw", import: "default", eager: true },
   );
