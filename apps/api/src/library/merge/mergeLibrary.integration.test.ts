@@ -424,6 +424,28 @@ describe.skipIf(!url)("library merge", () => {
     await expect(runMerge(options())).rejects.toThrow("undone");
   });
 
+  it("undo keeps what the person built on the merge since", async () => {
+    await seedHere();
+    await seedThere();
+    await runMerge(options());
+    // Their own photo into the merged album; an edit to the photo in both, which holds the merged trip.
+    await here.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2)`, [T.album, H.c2]);
+    await here.query(`UPDATE captures_all SET quality_rating = 1 WHERE id = $1`, [H.c1]);
+    await undoMerge(here);
+    expect(
+      (await here.query(`SELECT capture_id FROM album_captures WHERE album_id = $1 ORDER BY 1`, [T.album])).rows.map(
+        (r) => r.capture_id,
+      ),
+    ).toEqual([H.c1, H.c2]);
+    expect((await here.query(`SELECT trip_id FROM captures_all WHERE id = $1`, [H.c1])).rows[0].trip_id).toBe(T.trip);
+    // Nothing else of the merge stays: its photos go, the one in the kept album too.
+    expect((await here.query(`SELECT id FROM captures_all ORDER BY id`)).rows.map((r) => r.id)).toEqual([
+      H.c1,
+      H.c2,
+      H.c3,
+    ]);
+  });
+
   it("undo takes back the modes it added, and a refused merge adds none", async () => {
     await seedHere();
     const person = `SELECT modes, mode_filing_rules FROM users WHERE id = '${H.user}'`;
@@ -476,6 +498,9 @@ describe.skipIf(!url)("library merge", () => {
       console.log(`[merge scale] ${n} photos there, ${n / 2} here: ${seconds.toFixed(1)} s`, summary);
       expect(summary.alreadyThere).toBe(n / 20 + 1);
       expect(seconds).toBeLessThan(600);
+      const undoStarted = Date.now();
+      await undoMerge(here);
+      console.log(`[merge scale] undo: ${((Date.now() - undoStarted) / 1000).toFixed(1)} s`);
     },
     1_800_000,
   );

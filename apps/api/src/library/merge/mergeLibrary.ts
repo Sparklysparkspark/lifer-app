@@ -24,6 +24,7 @@ import {
   copyOrder,
   fillDeferred,
   insertRows,
+  keyJson,
   matchExisting,
   q,
   readPage,
@@ -487,44 +488,94 @@ export async function undoMerge(db: Pool): Promise<{ restored: number; removed: 
         restored += res.rowCount ?? 0;
         keptChanged += logged.rows[0].n - (res.rowCount ?? 0);
       }
-      // Photos first (their own rows go with them), then the rest, children before parents. A row
-      // still in use stays: a photo edited since, and whatever it or anything kept points at.
+      // What stays of the rows added: one edited since, one something not from the merge (or
+      // staying) points at, and a staying row's own rows that point at nothing else going (a kept
+      // photo's versions, a kept album's photos here). A row's derived data never holds it.
+      await client.query(
+        `CREATE TEMP TABLE merge_undo ON COMMIT DROP AS SELECT DISTINCT table_name AS t, row_key AS k, false AS kept
+         FROM library_merge_log WHERE merge_id = $1 AND action = 'added'`,
+        [state.mergeId],
+      );
+      await client.query(`CREATE INDEX ON merge_undo (t, k)`);
+      const added = new Set(
+        (await client.query<{ t: string }>(`SELECT DISTINCT t FROM merge_undo`)).rows.map((r) => r.t),
+      );
+      const tables = order.filter((t) => added.has(t));
+      const keyCols = (meta: TableMeta) => (meta.pk.length > 0 ? meta.pk : meta.columns.map((c) => c.name));
+      const lit = (name: string) => `'${name.replace(/'/g, "''")}'`;
+      const undoRow = (table: string, alias: string, kept: string) =>
+        `EXISTS (SELECT 1 FROM merge_undo v WHERE v.t = ${lit(table)} AND v.k = ${keyJson(keyCols(schema.get(table)!), alias)} AND ${kept})`;
+      const on = (fk: Fk, child: string, parent: string) =>
+        fk.columns.map((c, i) => `${child}.${q(c)} = ${parent}.${q(fk.refColumns[i])}`).join(" AND ");
+      const holds = (child: TableMeta, fk: Fk) =>
+        fk.onDelete !== "c" ||
+        child.fks.some((o) => o.refTable !== fk.refTable && o.refTable in COPIED && !COPIED[o.refTable].referencedOnly);
+      const mark = (table: string, cond: string, args: unknown[] = []) =>
+        client.query(
+          `UPDATE merge_undo u SET kept = true FROM ${q(table)} x
+           WHERE u.t = ${lit(table)} AND NOT u.kept AND u.k = ${keyJson(keyCols(schema.get(table)!), "x")} AND (${cond})`,
+          args,
+        );
+      for (const table of tables)
+        if (schema.get(table)!.columns.some((c) => c.name === "updated_at"))
+          await mark(table, `x.updated_at > $1::timestamptz`, [state.finishedAt]);
+      for (let changed = true; changed;) {
+        changed = false;
+        for (const table of tables) {
+          const meta = schema.get(table)!;
+          const conds = [...schema.values()].flatMap((child) =>
+            child.fks
+              .filter((fk) => fk.refTable === table && holds(child, fk))
+              .map((fk) => {
+                const self =
+                  child.name === table
+                    ? ` AND (${keyCols(meta)
+                        .map((c) => `c.${q(c)} IS DISTINCT FROM x.${q(c)}`)
+                        .join(" OR ")})`
+                    : "";
+                const going = added.has(child.name) ? ` AND NOT ${undoRow(child.name, "c", "NOT v.kept")}` : "";
+                return `EXISTS (SELECT 1 FROM ${q(child.name)} c WHERE ${on(fk, "c", "x")}${self}${going})`;
+              }),
+          );
+          const parents = meta.fks.filter((fk) => added.has(fk.refTable) && fk.refTable !== table);
+          const parent = (fk: Fk, kept: string) =>
+            `EXISTS (SELECT 1 FROM ${q(fk.refTable)} p WHERE ${on(fk, "x", "p")} AND ${undoRow(fk.refTable, "p", kept)})`;
+          const owners = parents.filter((fk) => fk.onDelete === "c");
+          if (owners.length > 0)
+            conds.push(
+              `(${owners.map((fk) => parent(fk, "v.kept")).join(" OR ")}) AND NOT (${parents.map((fk) => parent(fk, "NOT v.kept")).join(" OR ")})`,
+            );
+          if (conds.length > 0 && ((await mark(table, conds.join(" OR "))).rowCount ?? 0) > 0) changed = true;
+        }
+      }
+      // Children before parents, again until nothing more goes, so a row another going row still
+      // points at (no cascade) goes on a later pass.
       let removed = 0;
-      for (const table of ["captures_all", ...[...order].reverse().filter((t) => t !== "captures_all")]) {
-        const meta = schema.get(table)!;
-        const key = meta.pk.length > 0 ? meta.pk : meta.columns.map((c) => c.name);
-        const match = key.map((c) => `t.${q(c)} = k.${q(c)}`).join(" AND ");
-        const guards = [
-          ...(meta.columns.some((c) => c.name === "updated_at") ? [`t.updated_at <= $3::timestamptz`] : []),
-          ...[...schema.values()].flatMap((child) =>
+      for (let pass = -1; pass !== 0;) {
+        pass = 0;
+        for (const table of [...tables].reverse()) {
+          const meta = schema.get(table)!;
+          const blocked = [...schema.values()].flatMap((child) =>
             child.fks
               .filter((fk) => fk.refTable === table && (fk.onDelete === "a" || fk.onDelete === "r"))
               .map(
                 (fk) =>
-                  `NOT EXISTS (SELECT 1 FROM ${q(child.name)} c WHERE ${fk.columns
-                    .map((col, i) => `c.${q(col)} = t.${q(fk.refColumns[i])}`)
-                    .join(
-                      " AND ",
-                    )}${child.name === table ? ` AND (${key.map((col) => `c.${q(col)} IS DISTINCT FROM t.${q(col)}`).join(" OR ")})` : ""})`,
+                  ` AND NOT EXISTS (SELECT 1 FROM ${q(child.name)} c WHERE ${on(fk, "c", "t")}${
+                    child.name === table
+                      ? ` AND (${keyCols(meta)
+                          .map((c) => `c.${q(c)} IS DISTINCT FROM t.${q(c)}`)
+                          .join(" OR ")})`
+                      : ""
+                  })`,
               ),
-          ),
-          ...meta.fks
-            .filter((fk) => fk.refTable === "captures_all" && fk.onDelete === "c" && table !== "captures_all")
-            .map(
-              (fk) =>
-                `NOT EXISTS (SELECT 1 FROM library_merge_log a WHERE a.merge_id = $1 AND a.table_name = 'captures_all'
-                   AND a.action = 'added' AND a.row_key = jsonb_build_object('id', t.${q(fk.columns[0])})
-                   AND EXISTS (SELECT 1 FROM captures_all kept WHERE kept.id = t.${q(fk.columns[0])}))`,
-            ),
-        ];
-        const res = await client.query(
-          `DELETE FROM ${q(table)} t USING (
-             SELECT k.* FROM library_merge_log l, jsonb_populate_record(NULL::${q(table)}, l.row_key) k
-             WHERE l.merge_id = $1 AND l.table_name = $2 AND l.action = 'added' AND $3::timestamptz IS NOT NULL) k
-           WHERE ${match}${guards.map((g) => ` AND ${g}`).join("")}`,
-          [state.mergeId, table, state.finishedAt],
-        );
-        removed += res.rowCount ?? 0;
+          );
+          const res = await client.query(
+            `DELETE FROM ${q(table)} t USING merge_undo u
+             WHERE u.t = ${lit(table)} AND NOT u.kept AND u.k = ${keyJson(keyCols(meta), "t")}${blocked.join("")}`,
+          );
+          pass += res.rowCount ?? 0;
+        }
+        removed += pass;
       }
       // A mode the merge added goes again unless the person chose modes since or has photos in it.
       if (state.modes?.added.length)

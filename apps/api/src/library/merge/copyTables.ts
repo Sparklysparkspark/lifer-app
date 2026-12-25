@@ -177,7 +177,7 @@ function reseal(ctx: CopyContext, value: string): string | null {
   return null;
 }
 
-const keyJson = (cols: string[], alias: string) =>
+export const keyJson = (cols: string[], alias: string) =>
   `jsonb_build_object(${cols.map((c) => `'${c}', ${alias}.${q(c)}`).join(", ")})`;
 
 /** The SQL condition that a row's references all point at rows here (MATCH SIMPLE: one null
