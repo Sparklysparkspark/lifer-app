@@ -965,15 +965,26 @@ pub async fn report_picked_files(paths: &[String]) -> Result<(), String> {
 
 /// The shell's own call to the local API (`path` under /api), signed like report_picked_files.
 pub async fn shell_call(post: bool, path: &str) -> Result<serde_json::Value, String> {
+    shell_send(post.then(|| serde_json::json!({})), path).await
+}
+
+/// A shell-only POST with a body (the library merge's source).
+pub async fn shell_post(path: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    shell_send(Some(body), path).await
+}
+
+async fn shell_send(
+    body: Option<serde_json::Value>,
+    path: &str,
+) -> Result<serde_json::Value, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())?;
     let url = format!("http://127.0.0.1:{LOCAL_PORT}/api{path}");
-    let req = if post {
-        client.post(url).json(&serde_json::json!({}))
-    } else {
-        client.get(url)
+    let req = match body {
+        Some(body) => client.post(url).json(&body),
+        None => client.get(url),
     };
     let res = req
         .header("x-lifer-client", "1")

@@ -496,6 +496,7 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
                 companion::stop(app_handle);
                 api::stop_api(app_handle);
+                bring_over::stop_merge_server();
                 local_inference::stop(app_handle);
                 app_handle.state::<plugins::PluginHost>().stop_all();
                 family::release(app_handle);

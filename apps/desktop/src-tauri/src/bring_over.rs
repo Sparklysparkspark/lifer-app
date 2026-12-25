@@ -2,6 +2,9 @@
 // a stage, then rewrite, migrate and check the staged database on a spare port. The other app's
 // folders are only read; the library itself is never touched. The switch (MOD4-06) moves the
 // stage into place. Every phase is recorded in bring-over.json, so a quit or crash resumes.
+// When this app had photos of its own, its set-aside database is then merged into the library
+// (MOD4-13): opened read-only on a spare port while the API's merge job runs, again at each start
+// until it finishes.
 use crate::fsutil::{self, clone_tree, clone_tree_fits};
 use crate::pg_upgrade::{self, Servers};
 use serde::{Deserialize, Serialize};
@@ -241,6 +244,12 @@ struct State {
     owner_pending: bool,
     #[serde(default)]
     plugin: bool,
+    // This app's own photos, set aside at the switch, still to merge into the library.
+    #[serde(default)]
+    merging: bool,
+    // The merge's summary once it finished: { added, alreadyThere, keptBoth, reconnect, ... }.
+    #[serde(default)]
+    merge_summary: Option<serde_json::Value>,
 }
 
 /// Everything the job reads and writes, so tests can run it on temp folders.
@@ -403,6 +412,7 @@ fn set_live(phase: &'static str, done: u64, total: u64) {
         let label = match phase {
             "copying" => format!("Copying your {OTHER_NAME} library…"),
             "switching" => "Opening your library…".to_string(),
+            "merging" => "Merging your libraries…".to_string(),
             _ => "Checking the copy…".to_string(),
         };
         pg_upgrade::report_setup(&label, fraction);
@@ -458,14 +468,31 @@ fn status(job: &Job) -> Status {
         },
         Some(State {
             phase: Phase::Done,
-            at,
+            merging: true,
+            error,
             ..
         }) => Status {
-            phase: "done",
-            fraction: 1.0,
-            summary: Some(serde_json::json!({ "broughtOverAt": at })),
+            phase: "merging",
+            error,
             ..Default::default()
         },
+        Some(State {
+            phase: Phase::Done,
+            at,
+            merge_summary,
+            ..
+        }) => {
+            let mut summary = merge_summary
+                .filter(serde_json::Value::is_object)
+                .unwrap_or_else(|| serde_json::json!({}));
+            summary["broughtOverAt"] = at.into();
+            Status {
+                phase: "done",
+                fraction: 1.0,
+                summary: Some(summary),
+                ..Default::default()
+            }
+        }
         // Nothing, or a run a quit interrupted: Start resumes it.
         _ => Status {
             phase: "idle",
@@ -978,6 +1005,8 @@ struct Switch<'a> {
     /// This app's own modes and mode filing rules (`{ modes, rules }`), carried into the stage.
     own: Option<serde_json::Value>,
     source_autostart: bool,
+    /// This app has photos of its own: merge them in after the switch.
+    merge: bool,
     stop: &'a dyn Fn(),
     autostart: &'a dyn Fn(),
     // Called before each step; tests return an error to stop there, as a crash would.
@@ -1082,6 +1111,8 @@ fn switch(job: &Job, sw: &Switch) -> Result<(), String> {
         state.at = at;
         state.backup = Some(backup);
         state.autostart = sw.source_autostart;
+        state.merging = sw.merge;
+        state.merge_summary = None;
         state.error = None;
         job.write_state(&state)?;
     }
@@ -1287,6 +1318,205 @@ fn recover_with(job: &Job, sw: &Switch) -> Result<(), String> {
     }
 }
 
+// ---- The merge -------------------------------------------------------------------------------
+
+const MERGE_PATH: &str = "/library/merge";
+const MERGE_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// What the merge needs from the running app, so tests can fake the API and the spare server.
+struct Merge<'a> {
+    /// Starts the set-aside database (the backup folder) on a spare port: its URL.
+    start: &'a dyn Fn(&Path) -> Result<String, String>,
+    stop: &'a dyn Fn(&Path),
+    /// POST /library/merge with this body.
+    post: &'a dyn Fn(serde_json::Value) -> Result<(), String>,
+    /// GET /library/merge.
+    get: &'a dyn Fn() -> Result<serde_json::Value, String>,
+    /// Between polls; an error stops here (a quit), to resume at the next start.
+    wait: &'a dyn Fn() -> Result<(), String>,
+}
+
+/// Merges this app's set-aside photos into the library, resuming the API's job where it stopped.
+/// The spare server runs only while this does; the merge is done once the job returns its summary.
+fn merge(job: &Job, m: &Merge) -> Result<(), String> {
+    let Some(mut state) = job
+        .read_state()
+        .filter(|s| s.phase == Phase::Done && s.merging)
+    else {
+        return Ok(());
+    };
+    let backup = state.backup.clone().unwrap_or_default();
+    let result = if backup.join("app-data/postgres-data/PG_VERSION").exists() {
+        (m.start)(&backup).and_then(|url| {
+            let result = drive_merge(job, &backup, &url, m);
+            (m.stop)(&backup);
+            result
+        })
+    } else {
+        Err("The photos set aside for the merge are missing.".into())
+    };
+    match result {
+        Ok(summary) => {
+            state.merging = false;
+            state.merge_summary = Some(summary);
+            state.error = None;
+        }
+        Err(e) => {
+            eprintln!("[bring_over] merge: {e}");
+            state.error = Some(e);
+        }
+    }
+    job.write_state(&state)?;
+    Ok(())
+}
+
+fn drive_merge(
+    job: &Job,
+    backup: &Path,
+    url: &str,
+    m: &Merge,
+) -> Result<serde_json::Value, String> {
+    let body = serde_json::json!({
+        "sourceUrl": url,
+        "sourceSecretsDir": backup.join("app-data").join("secrets"),
+        // The set-aside rows point at derived images in this app's data folder, where they stayed.
+        "sourceAppData": job.target.join("app-data"),
+    });
+    let start = || match (m.post)(body.clone()) {
+        // Already running: this run carries on with it.
+        Err(e) if e.contains("409") => Ok(()),
+        other => other,
+    };
+    start()?;
+    loop {
+        (m.wait)()?;
+        let s = (m.get)()?;
+        let n = |k: &str| s[k].as_u64().unwrap_or(0);
+        set_live("merging", n("processed"), n("total"));
+        if s["running"] == true {
+            continue;
+        }
+        if let Some(error) = s["error"].as_str() {
+            return Err(error.to_string());
+        }
+        if s["result"].is_object() {
+            return Ok(s["result"].clone());
+        }
+        // Nothing running and nothing finished: the API restarted. The job resumes from its record.
+        start()?;
+    }
+}
+
+// Read-only for every session, so the backup's data is never changed (the API opens it read-only too).
+fn merge_server_options(port: u16) -> String {
+    format!("-p {port} -c listen_addresses=127.0.0.1 -c default_transaction_read_only=on")
+}
+
+fn merge_url(password: &str, port: u16) -> String {
+    let mut url =
+        url::Url::parse(&format!("postgres://127.0.0.1:{port}/{DB_NAME}")).expect("a valid URL");
+    let _ = url.set_username("postgres");
+    let _ = url.set_password(Some(password));
+    url.to_string()
+}
+
+// The spare server, so a quit stops it: (bin, data folder).
+static MERGE_SERVER: Mutex<Option<(PathBuf, PathBuf)>> = Mutex::new(None);
+
+fn start_merge_server(job: &Job, backup: &Path) -> Result<String, String> {
+    let failed = |e: String| {
+        eprintln!("[bring_over] merge server: {e}");
+        "Couldn't open the photos set aside for the merge. Quit and open the app to try again."
+            .to_string()
+    };
+    let bin = job
+        .install
+        .as_ref()
+        .ok_or("This build of the app can't merge libraries.")?
+        .join("bin");
+    let data = backup.join("app-data").join("postgres-data");
+    let logs = job.work().join("logs");
+    std::fs::create_dir_all(&logs).map_err(|e| failed(e.to_string()))?;
+    // A crash can leave it running from the last start.
+    crate::embedded_db::clear_stale_lock_if_dead(&data);
+    if data.join("postmaster.pid").exists() {
+        pg_upgrade::stop_server(&bin, &data);
+    }
+    let port = pg_upgrade::free_port().map_err(failed)?;
+    let out = pg_upgrade::command(&bin.join(exe("pg_ctl")))
+        .arg("start")
+        .arg("-w")
+        .args(["-t", "300"])
+        .arg("-D")
+        .arg(&data)
+        .arg("-l")
+        .arg(logs.join("merge-server.log"))
+        .arg("-o")
+        .arg(merge_server_options(port))
+        .output()
+        .map_err(|e| failed(e.to_string()))?;
+    if !out.status.success() {
+        return Err(failed(String::from_utf8_lossy(&out.stderr).into_owned()));
+    }
+    *crate::api::lock(&MERGE_SERVER) = Some((bin.clone(), data));
+    let mut servers = Servers {
+        old_bin: bin.clone(),
+        new_bin: bin,
+        socket_dir: None,
+        old_port: 0,
+        new_port: port,
+        work: logs,
+        password: String::new(),
+    };
+    let mut password = None;
+    for candidate in crate::embedded_db::password_candidates(backup) {
+        servers.password = candidate;
+        if servers.psql(port, DB_NAME, "SELECT 1").is_ok() {
+            password = Some(servers.password);
+            break;
+        }
+    }
+    match password {
+        Some(p) => Ok(merge_url(&p, port)),
+        None => {
+            stop_merge_server();
+            Err(failed("no password opens it".into()))
+        }
+    }
+}
+
+/// Stops the merge's spare server, if one runs (after the merge, and when the app quits).
+pub(crate) fn stop_merge_server() {
+    if let Some((bin, data)) = crate::api::lock(&MERGE_SERVER).take() {
+        pg_upgrade::stop_server(&bin, &data);
+    }
+}
+
+fn spawn_merge(job: Job) {
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    *crate::api::lock(&LIVE) = None;
+    std::thread::spawn(move || {
+        let m = Merge {
+            start: &|backup| start_merge_server(&job, backup),
+            stop: &|_| stop_merge_server(),
+            post: &|body| {
+                tauri::async_runtime::block_on(crate::api::shell_post(MERGE_PATH, body)).map(|_| ())
+            },
+            get: &|| tauri::async_runtime::block_on(crate::api::shell_call(false, MERGE_PATH)),
+            wait: &|| {
+                std::thread::sleep(MERGE_POLL);
+                Ok(())
+            },
+        };
+        if let Err(e) = merge(&job, &m) {
+            eprintln!("[bring_over] merge: {e}");
+        }
+        RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
 // ---- Backups ---------------------------------------------------------------------------------
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -1349,8 +1579,24 @@ fn backups(job: &Job, me: &str) -> Vec<Backup> {
     out
 }
 
+const WAIT_FOR_MERGE: &str = "Wait for the merge to finish.";
+
+fn merging(job: &Job) -> bool {
+    job.read_state()
+        .is_some_and(|s| s.phase == Phase::Done && s.merging)
+}
+
 // Only an id `backups` lists; the library folder is never under either kind.
 fn remove_backup(job: &Job, me: &str, id: &str) -> Result<(), String> {
+    // The merge reads this app's own photos from their backup until it finishes.
+    if merging(job)
+        && job
+            .read_state()
+            .and_then(|s| s.backup)
+            .is_some_and(|b| b.file_name() == Some(std::ffi::OsStr::new(id)))
+    {
+        return Err(WAIT_FOR_MERGE.into());
+    }
     let failed = |e: std::io::Error| {
         eprintln!("[bring_over] remove backup: {e}");
         "Couldn't remove the backup. Try again.".to_string()
@@ -1460,6 +1706,7 @@ fn own_library(app: &AppHandle, job: &Job) -> Option<serde_json::Value> {
 fn live_switch<'a>(
     app: &AppHandle,
     own: Option<serde_json::Value>,
+    merge: bool,
     stop: &'a dyn Fn(),
     autostart: &'a dyn Fn(),
 ) -> Switch<'a> {
@@ -1469,14 +1716,16 @@ fn live_switch<'a>(
         cache: app.path().app_cache_dir().ok(),
         own,
         source_autostart: other_autostart(app),
+        merge,
         stop,
         autostart,
         before: &|_| Ok(()),
     }
 }
 
-/// Copies and checks (or resumes), then switches when this app's library is empty (MOD-4a) or
-/// this is a Move back (this app's copy is the stale one). True once switched.
+/// Copies and checks (or resumes), then switches; this app's own photos, if any, are merged in
+/// once the library is open (MOD-4b). A Move back takes no merge (this app's copy is the stale
+/// one). True once switched.
 fn bring_and_switch(app: &AppHandle, job: &Job, auto: bool) -> Result<bool, String> {
     let resources = crate::api::resources_root(app);
     let migrate = |url: &str| {
@@ -1509,7 +1758,7 @@ fn bring_and_switch(app: &AppHandle, job: &Job, auto: bool) -> Result<bool, Stri
                 crate::APP_NAME
             ));
         }
-        // Merging into a library with photos comes later (MOD-4b): the stage waits at Ready.
+        // Unknown (its database didn't answer) counts as photos: they are merged, never left behind.
         let empty = match &own {
             Some(o) => o["photos"].as_i64() == Some(0),
             None => !job
@@ -1517,10 +1766,8 @@ fn bring_and_switch(app: &AppHandle, job: &Job, auto: bool) -> Result<bool, Stri
                 .join("app-data/postgres-data/PG_VERSION")
                 .exists(),
         };
-        if !moving_back && !empty {
-            return Ok(false);
-        }
-        match switch(job, &live_switch(app, own, &stop, &autostart)) {
+        let merge = !moving_back && !empty;
+        match switch(job, &live_switch(app, own, merge, &stop, &autostart)) {
             Err(e) if e == STALE => continue,
             result => return result.map(|_| true),
         }
@@ -1584,14 +1831,15 @@ pub(crate) fn recover(app: &AppHandle) -> Result<(), String> {
     let autostart = || {
         let _ = app.autolaunch().enable();
     };
-    recover_with(&job, &live_switch(app, None, &|| {}, &autostart)).map_err(|e| {
+    recover_with(&job, &live_switch(app, None, false, &|| {}, &autostart)).map_err(|e| {
         eprintln!("[bring_over] recover: {e}");
         finishing()
     })
 }
 
 /// Once the API answers after a switch: a Lightroom plugin stamped for the source app shows
-/// as older here, so it is installed again as this app (once, best effort).
+/// as older here, so it is installed again as this app (once, best effort), and a merge still
+/// to do starts or resumes.
 pub(crate) async fn after_start(app: &AppHandle) {
     if !crate::app_data_dir(app)
         .join("app-data")
@@ -1603,6 +1851,15 @@ pub(crate) async fn after_start(app: &AppHandle) {
     let Some(job) = job_for(app) else {
         return;
     };
+    if job
+        .read_state()
+        .is_some_and(|s| s.phase == Phase::Done && s.merging)
+    {
+        let Some(again) = job_for(app) else {
+            return;
+        };
+        spawn_merge(again);
+    }
     let Some(mut state) = job
         .read_state()
         .filter(|s| s.phase == Phase::Done && s.plugin)
@@ -1652,7 +1909,12 @@ pub(crate) fn bring_over_start(window: WebviewWindow, app: AppHandle) -> Result<
         return Err("Not available in this app.".into());
     }
     let job = job_for(&app).ok_or(format!("{OTHER_NAME}'s library isn't on this computer."))?;
-    spawn_job(app, job, true);
+    // A merge that stopped on an error tries again.
+    if merging(&job) {
+        spawn_merge(job);
+    } else {
+        spawn_job(app, job, true);
+    }
     Ok(())
 }
 
@@ -1678,6 +1940,17 @@ pub(crate) async fn handover_move_back(
 ) -> Result<(), String> {
     allowed(&window)?;
     let job = job_for(&app).ok_or(format!("{OTHER_NAME}'s library isn't on this computer."))?;
+    if merging(&job) {
+        return Err(WAIT_FOR_MERGE.into());
+    }
+    // The other app holds the library and hasn't finished merging into it.
+    let theirs: Option<State> =
+        std::fs::read_to_string(job.source.join("app-data").join(STATE_FILE))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+    if theirs.is_some_and(|s| s.phase == Phase::Done && s.merging) {
+        return Err(format!("Open {OTHER_NAME} and let its merge finish first."));
+    }
     if crate::handover::read(&job.target).is_none() {
         let elsewhere = || format!("Open {OTHER_NAME}, then choose Move back there.");
         let exe = job
@@ -2074,6 +2347,7 @@ mod tests {
             cache: Some(dir.join(format!("cache/{me}"))),
             own: None,
             source_autostart: false,
+            merge: false,
             stop,
             autostart: &|| {},
             before,
@@ -2656,5 +2930,143 @@ mod tests {
             "{thumb}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn this_apps_own_photos_merge_after_the_switch_and_a_quit_resumes_the_merge() {
+        use std::cell::{Cell, RefCell};
+        let (dir, lib) = two_apps("merge");
+        let job = staged(&dir, LIFER, BEAVER, &lib, "lifer");
+        let mut sw = switch_to(&dir, BEAVER, &|| {}, &|_| Ok(()));
+        sw.merge = true;
+        switch(&job, &sw).unwrap();
+        let state = job.read_state().unwrap();
+        assert!(state.phase == Phase::Done && state.merging);
+        assert_eq!(status(&job).phase, "merging");
+        let backup = state.backup.unwrap();
+        let before = snapshot(&backup);
+        assert!(!before.is_empty());
+
+        // Its backup stays while the merge reads it, and Move back waits.
+        let id = backup.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(remove_backup(&job, BEAVER, &id), Err(WAIT_FOR_MERGE.into()));
+        assert!(merging(&job));
+
+        let (starts, stops) = (Cell::new(0), Cell::new(0));
+        let posts = RefCell::new(Vec::new());
+        let answers = RefCell::new(Vec::<serde_json::Value>::new());
+        let polls = Cell::new(0);
+        let quit_at = Cell::new(Some(1));
+        let start = |b: &Path| {
+            assert_eq!(b, backup);
+            starts.set(starts.get() + 1);
+            Ok(format!(
+                "postgres://postgres:pw@127.0.0.1:{}/lifer",
+                5500 + starts.get()
+            ))
+        };
+        let stop = |_: &Path| stops.set(stops.get() + 1);
+        let post = |body: serde_json::Value| {
+            posts.borrow_mut().push(body);
+            Ok(())
+        };
+        let get = || Ok(answers.borrow_mut().remove(0));
+        let wait = || {
+            polls.set(polls.get() + 1);
+            if quit_at.get() == Some(polls.get()) {
+                Err("quit".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        let m = Merge {
+            start: &start,
+            stop: &stop,
+            post: &post,
+            get: &get,
+            wait: &wait,
+        };
+
+        // A quit while the job runs: the spare server stops and the merge stays to do.
+        merge(&job, &m).unwrap();
+        assert_eq!((starts.get(), stops.get(), posts.borrow().len()), (1, 1, 1));
+        assert!(merging(&job));
+        let body = posts.borrow()[0].clone();
+        assert_eq!(
+            body["sourceUrl"],
+            "postgres://postgres:pw@127.0.0.1:5501/lifer"
+        );
+        assert_eq!(
+            body["sourceSecretsDir"],
+            backup.join("app-data/secrets").to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            body["sourceAppData"],
+            job.target.join("app-data").to_string_lossy().as_ref()
+        );
+
+        // The next start: the server starts again and the job resumes, through an API restart.
+        quit_at.set(None);
+        let summary = serde_json::json!({ "added": 12400, "alreadyThere": 35, "keptBoth": [], "reconnect": [] });
+        *answers.borrow_mut() = vec![
+            serde_json::json!({ "running": true, "processed": 3, "total": 90, "result": null, "error": null }),
+            serde_json::json!({ "running": false, "result": null, "error": null }),
+            serde_json::json!({ "running": false, "result": summary, "error": null }),
+        ];
+        merge(&job, &m).unwrap();
+        assert_eq!((starts.get(), stops.get(), posts.borrow().len()), (2, 2, 3));
+        assert!(!merging(&job));
+        let done = status(&job);
+        assert_eq!(done.phase, "done");
+        assert_eq!(done.summary.as_ref().unwrap()["added"], 12400);
+        assert!(done.summary.unwrap()["broughtOverAt"].as_u64().unwrap() > 0);
+        // Nothing more to do, and the backup was only read.
+        merge(&job, &m).unwrap();
+        assert_eq!(starts.get(), 2);
+        assert_eq!(snapshot(&backup), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_merge_the_api_refuses_waits_with_its_reason_and_stops_the_server() {
+        let (dir, lib) = two_apps("merge-refused");
+        let job = staged(&dir, LIFER, BEAVER, &lib, "lifer");
+        let mut sw = switch_to(&dir, BEAVER, &|| {}, &|_| Ok(()));
+        sw.merge = true;
+        switch(&job, &sw).unwrap();
+        let stops = std::cell::Cell::new(0);
+        let m = Merge {
+            start: &|_| Ok("postgres://postgres:pw@127.0.0.1:5501/lifer".into()),
+            stop: &|_| stops.set(stops.get() + 1),
+            // A job already running (an earlier start's) is carried on with.
+            post: &|_| Err("/library/merge: 409 Conflict".into()),
+            get: &|| {
+                Ok(
+                    serde_json::json!({ "running": false, "error": "The two libraries are on different versions." }),
+                )
+            },
+            wait: &|| Ok(()),
+        };
+        merge(&job, &m).unwrap();
+        assert_eq!(stops.get(), 1);
+        let s = status(&job);
+        assert_eq!(s.phase, "merging");
+        assert_eq!(
+            s.error.as_deref(),
+            Some("The two libraries are on different versions.")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_merge_server_is_read_only_and_its_url_takes_any_password() {
+        assert!(merge_server_options(5433).contains("-c default_transaction_read_only=on"));
+        let url = merge_url("p@ss/w?rd#1", 5433);
+        let parsed = url::Url::parse(&url).unwrap();
+        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
+        assert_eq!(parsed.port(), Some(5433));
+        assert_eq!(parsed.path(), "/lifer");
+        assert!(parsed.query().is_none() && parsed.fragment().is_none());
+        assert_eq!(parsed.password(), Some("p%40ss%2Fw%3Frd%231"));
     }
 }
