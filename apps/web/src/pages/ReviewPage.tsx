@@ -21,7 +21,7 @@ import { holdReviewCount, refreshReviewCount } from "../hooks/useReviewCount";
 import ImportCompareView from "../components/importReview/ImportCompareView";
 import type { CompareTarget } from "../components/importReview/useImportReview";
 import IgnoredPhotos from "./review/IgnoredPhotos";
-import LightroomFolders from "../components/LightroomFolders";
+import LightroomFolders, { useLightroomCatalog } from "../components/LightroomFolders";
 import ReviewFolders from "./review/ReviewFolders";
 import SetAsideItem from "./review/SetAsideItem";
 import VehicleCandidates from "./review/VehicleCandidates";
@@ -77,6 +77,7 @@ export default function ReviewPage() {
   const name = useSpeciesName();
   // Species suggestions and set-aside photos are Wildlife; folders and ignored photos stay.
   const modes = useModes();
+  const lightroomCatalog = useLightroomCatalog();
   const wildlife = modes.includes("wildlife");
   const [wildQueue, setQueue] = useState<Queue | null>(null);
   const queue = wildlife ? wildQueue : NO_SIGHTINGS;
@@ -568,18 +569,23 @@ export default function ReviewPage() {
 
   const total = queue.confirmedCount + queue.suggestedCount;
   const confirmed = queue.confirmedCount + confirmedExtra;
+  // No actions, no bar: an empty one would sit above the page.
+  const hasActions =
+    (wildlife && files.total > 0) || !!lightroomCatalog || files.ignored > 0 || files.ignoredFolders > 0;
   const header = (
     <PageHeader
       topLevel
       title={t("review.title")}
       actions={
-        <>
-          {wildlife && files.total > 0 && <ReviewFolders onIgnore={(paths) => void ignoreFolders(paths)} />}
-          <LightroomFolders onChanged={filesChanged} />
-          {(files.ignored > 0 || files.ignoredFolders > 0) && (
-            <IgnoredPhotos count={files.ignored} onChanged={filesChanged} />
-          )}
-        </>
+        hasActions && (
+          <>
+            {wildlife && files.total > 0 && <ReviewFolders onIgnore={(paths) => void ignoreFolders(paths)} />}
+            <LightroomFolders onChanged={filesChanged} />
+            {(files.ignored > 0 || files.ignoredFolders > 0) && (
+              <IgnoredPhotos count={files.ignored} onChanged={filesChanged} />
+            )}
+          </>
+        )
       }
     >
       {/* Only while there's something left to confirm: a full bar says nothing. */}
@@ -611,21 +617,24 @@ export default function ReviewPage() {
     return (
       <main className="space-y-section p-page">
         {header}
-        <VehicleCandidates />
-        <EmptyState
-          title={t("review.emptyTitle")}
-          description={
-            wildlife
-              ? t("review.emptyDescription")
-              : // The buttons it points to show only when something was ignored.
-                files?.ignored || files?.ignoredFolders
-                ? t("review.emptyDescriptionNoWildlife")
-                : undefined
-          }
-          action={
-            wildlife
-              ? { label: t("review.toCollection"), onClick: () => navigate("/") }
-              : { label: t("review.toLibrary"), onClick: () => navigate("/gallery") }
+        <VehicleCandidates
+          whenNothing={
+            <EmptyState
+              title={t("review.emptyTitle")}
+              description={
+                wildlife
+                  ? t("review.emptyDescription")
+                  : // The buttons it points to show only when something was ignored.
+                    files?.ignored || files?.ignoredFolders
+                    ? t("review.emptyDescriptionNoWildlife")
+                    : undefined
+              }
+              action={
+                wildlife
+                  ? { label: t("review.toCollection"), onClick: () => navigate("/") }
+                  : { label: t("review.toLibrary"), onClick: () => navigate("/gallery") }
+              }
+            />
           }
         />
       </main>

@@ -50,3 +50,29 @@ describe("ReviewPage with Wildlife off", () => {
     expect(paths.some((p) => p.includes("/identifications/suggested") || p.includes("suggestions"))).toBe(false);
   });
 });
+
+describe("ReviewPage with only Possibly vehicles to show", () => {
+  it("shows no empty bar and no empty state while it has candidates", async () => {
+    modes = ["general", "vehicles"];
+    get.mockImplementation(async (path: unknown) =>
+      String(path).includes("/vehicles/find")
+        ? {
+            scan: { running: false, processed: 0, total: 0, scannedAt: "2026-12-24", error: null },
+            total: 3,
+            items: [],
+            setAside: { total: 0, ids: [] },
+          }
+        : { total: 0, files: [], leftOut: { notWildlife: 0, maybeWildlife: 0 }, ignored: 0, ignoredFolders: 0 },
+    );
+    const { container } = render(
+      <ToastContext.Provider value={toast}>
+        <MemoryRouter>
+          <ReviewPage />
+        </MemoryRouter>
+      </ToastContext.Provider>,
+    );
+    await screen.findByText(/3 photos/);
+    expect(screen.queryByText("Nothing to review")).toBeNull();
+    expect(container.querySelector("header")).toBeNull();
+  });
+});

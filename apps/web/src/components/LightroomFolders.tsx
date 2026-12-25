@@ -18,13 +18,19 @@ const WHOLE: Scope = { folders: [], subfolders: true, collections: [] };
 
 type Props = { row?: boolean; onChanged?: () => void };
 
-export default function LightroomFolders(props: Props) {
+/** The Lightroom catalogue path, or null off the desktop app or with none found. */
+export function useLightroomCatalog(): string | null {
   const desktop = useDeploymentMode() === "desktop";
   const [catalog, setCatalog] = useState<string | null>(null);
   useEffect(() => {
     if (desktop)
       api.get("/lightroom/catalog").then((r) => setCatalog(r.path), ignore("Couldn't look up the catalogue"));
   }, [desktop]);
+  return catalog;
+}
+
+export default function LightroomFolders(props: Props) {
+  const catalog = useLightroomCatalog();
   return catalog ? <Chooser {...props} catalog={catalog} /> : null;
 }
 
