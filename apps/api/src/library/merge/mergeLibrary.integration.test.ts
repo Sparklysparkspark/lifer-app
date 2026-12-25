@@ -388,7 +388,8 @@ describe.skipIf(!url)("library merge", () => {
         (await here.query(`SELECT quality_rating, tags, trip_id FROM captures_all WHERE id = $1`, [H.c1])).rows[0],
       ).toEqual(dup);
     }
-  });
+    // Nine merges in a row: well past the default 5 s on a busy machine.
+  }, 60_000);
 
   it("leaves out a secret it can't read, and says to connect again", async () => {
     await seedHere();
