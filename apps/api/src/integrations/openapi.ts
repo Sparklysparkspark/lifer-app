@@ -262,6 +262,13 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Starts a background import of a folder on the same computer: ratings, picks, labels and species keywords in the files' XMP are read as in Lifer's own import, and photos Lifer already has are skipped. `mode` `in-place` leaves the files where they are, but only inside a folder or drive Lifer already knows; anywhere else (or with `copy`) Lifer files a copy by species and the answer's `mode` says which happened. 409 while another import runs. Optional `domain` files every photo in that mode (`general`, `sports`, ...; one that's on, else 400 `mode_off`; not `wildlife`, which keeps species matching). Optional `tags` maps a file's path relative to the folder to its facet tags (up to 5,000 files, the same tag rules as POST /imports/v1/tags), applied as that file is filed, so tags never arrive before their photo; a file skipped or left out gets none.",
     },
   },
+  "/imports/v1/files": {
+    post: {
+      summary: "Import photo files where they are (desktop app)",
+      description:
+        "Body `{ paths, mode: \"in-place\", catalog?, uuids? }`: up to 10,000 absolute file paths on the same computer, imported where they are with their folders kept as they are (a RAW and its edited JPEG beside it come together), as a background import reported by GET /imports/v1/jobs/{id}. Nothing is copied. A drive Lifer doesn't know yet joins Library locations. 400 for a relative path, a missing file, or a file straight in the home folder or its Desktop, Documents or Downloads; 409 while another import runs. Files Lifer already has where they are count as `alreadyHad`; files it holds a copy of elsewhere are left out and come back in `inBoth` (`path`, `captureId`), with `id` null when nothing else was left. With `catalog` (a Lightroom catalogue Lifer has read) and `uuids` (Lightroom's photo id by path), the imported photos are linked to that catalogue.",
+    },
+  },
   "/imports/v1/tags": {
     post: {
       summary: "Tag photos Lifer already has with facet tags",
