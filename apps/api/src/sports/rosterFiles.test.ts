@@ -112,4 +112,28 @@ describe("formatRoster", () => {
     expect(back.rows).toEqual(rows);
     expect(formatRoster(back.rows, "csv")).toBe(out);
   });
+
+  it("guards CSV cells a spreadsheet would run as a formula, and reads them back exactly", () => {
+    const rows = [
+      row("-5", "=HYPERLINK(1)", "+Lions", "@2026"),
+      row("6", "'=Already quoted", "Harbor Hawks", ""),
+      row("7", "'Ohana Kai", "-", ""),
+    ];
+    const out = formatRoster(rows, "csv");
+    expect(out.split("\n")[1]).toBe("'-5,'=HYPERLINK(1),'+Lions,'@2026");
+    expect(out).toContain("''=Already quoted");
+    expect(out).toContain("'Ohana Kai,'-,");
+    const back = parseRoster(out, "csv");
+    expect(back.rows).toEqual(rows);
+    expect(formatRoster(back.rows, "csv")).toBe(out);
+  });
+
+  it("flags names that can't be a Player tag", () => {
+    const res = parseRoster(`1 Sam|Lee\n2 ${"x".repeat(201)}\n3 Sam Lee\n`, "lines");
+    expect(res.problems).toEqual([
+      { line: 1, code: "bad_name" },
+      { line: 2, code: "bad_name" },
+    ]);
+    expect(res.rows).toEqual([row("3", "Sam Lee")]);
+  });
 });

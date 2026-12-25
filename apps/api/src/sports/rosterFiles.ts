@@ -1,3 +1,5 @@
+import { facetValueProblem } from "@lifer/shared";
+
 export type RosterFormat = "lines" | "photomechanic" | "csv";
 export interface RosterRow {
   number: string;
@@ -14,6 +16,7 @@ export type RosterProblemCode =
   | "missing_number"
   | "bad_number"
   | "missing_name"
+  | "bad_name"
   | "bad_quotes"
   | "duplicate_number";
 export interface RosterProblem {
@@ -144,7 +147,7 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
         cols = Object.fromEntries(CSV_HEADER.map((h) => [h, head.indexOf(h)]));
         return;
       }
-      const at = (h: string) => (cols![h]! >= 0 ? clean(f[cols![h]!] ?? "") : "");
+      const at = (h: string) => (cols![h]! >= 0 ? unguard(clean(f[cols![h]!] ?? "")) : "");
       number = at("number");
       name = at("name");
       team = at("team");
@@ -162,6 +165,8 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
     if (!number) return void problems.push({ line, code: "missing_number" });
     if (!NUMBER_RE.test(number)) return void problems.push({ line, code: "bad_number" });
     if (!name) return void problems.push({ line, code: "missing_name" });
+    // Names become Player| tags.
+    if (facetValueProblem(name)) return void problems.push({ line, code: "bad_name" });
     const key = `${team}\u0000${season}\u0000${number}`;
     if (seen.has(key)) return void problems.push({ line, code: "duplicate_number" });
     seen.add(key);
@@ -173,7 +178,14 @@ export function parseRoster(input: string | Uint8Array, format: RosterFormat): R
   return { rows, problems, teams };
 }
 
-const csvField = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+// A spreadsheet runs a cell starting = + - @ as a formula, so export prefixes ' and parse drops it.
+// Leading quotes before one of those get one more, so a name that really starts with ' survives.
+const FORMULA_RE = /^'*[=+\-@]/;
+const unguard = (s: string) => (FORMULA_RE.test(s) && s.startsWith("'") ? s.slice(1) : s);
+const csvField = (raw: string) => {
+  const s = FORMULA_RE.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 
 export function formatRoster(rows: RosterRow[], format: RosterFormat): string {
   const out =
