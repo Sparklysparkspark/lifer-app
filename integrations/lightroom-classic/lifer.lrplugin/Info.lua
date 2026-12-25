@@ -8,6 +8,7 @@ return {
   LrToolkitIdentifier = "app.lifer.lightroom-classic",
   LrPluginName = APP,
   LrPluginInfoProvider = "PluginInfo.lua",
+  LrExportServiceProvider = { title = APP, file = "PublishServiceProvider.lua" },
   LrLibraryMenuItems = {
     {
       title = SPECIES_ONLY and ("Identify species with " .. APP .. "...") or ("Identify with " .. APP .. "..."),
