@@ -334,8 +334,10 @@ describe.skipIf(!url)("importing into a library folder on another drive", () => 
       setLibraryProbe(null);
     }
     await checkLibraryFolder();
-    await processFilingQueue();
-    expect((await original())[0].ref.startsWith(lib + path.sep)).toBe(true);
+    // A pass that meets the import still writing its keywords leaves the file for the next one.
+    const moved = async () => (await original())[0].ref.startsWith(lib + path.sep);
+    for (let pass = 0; pass < 10 && !(await moved()); pass++) await processFilingQueue();
+    expect(await moved()).toBe(true);
   }, 60_000);
 
   it("files a held import once the folder answers, even past a pass that started before it did", async () => {
