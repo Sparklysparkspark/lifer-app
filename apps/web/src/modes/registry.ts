@@ -4,7 +4,8 @@ import type { Mode } from "@lifer/shared";
 export type View = "all" | Mode;
 
 /** The main pages a view's sidebar and top bar list. */
-export type NavItem = "collection" | "gallery" | "library" | "map" | "albums" | "stats" | "review" | "inaturalist";
+export type NavItem =
+  "collection" | "events" | "teams" | "gallery" | "library" | "map" | "albums" | "stats" | "review" | "inaturalist";
 
 export interface ViewEntry {
   /** Its symbol in the sidebar's icon set (AppSidebar's ICONS). */
@@ -41,6 +42,13 @@ export const VIEWS: Partial<Record<View, ViewEntry>> = {
     home: "/gallery",
     items: ["library", "map", "albums", "stats"],
     owns: [],
+  },
+  sports: {
+    symbol: "sports",
+    label: "library.modes.sports",
+    home: "/sports",
+    items: ["events", "teams", "library", "map", "albums", "stats", "review"],
+    owns: ["/sports"],
   },
 };
 

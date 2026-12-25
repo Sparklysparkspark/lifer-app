@@ -79,6 +79,16 @@ export default function AppNav() {
               {t("nav.collection")}
             </NavLink>
           )}
+          {show.events && (
+            <NavLink to="/sports" end state={from} className={linkClass}>
+              {t("nav.events")}
+            </NavLink>
+          )}
+          {show.teams && (
+            <NavLink to="/sports/teams" state={from} className={linkClass}>
+              {t("nav.teams")}
+            </NavLink>
+          )}
           {/* The sidebar's order (AppSidebar). Gallery and Map share a path, so the view decides. */}
           <NavLink
             to="/gallery"

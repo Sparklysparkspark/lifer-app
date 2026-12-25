@@ -82,6 +82,8 @@ export type ImportOutcome = { status: "settled" } | { status: "unsure" } | { sta
  * today's path: set aside, or ask in Review. */
 export async function importModeFor(userId: string, outcome: ImportOutcome): Promise<Mode | null> {
   const modes = await userModes(userId);
+  // Sports is chosen, never guessed: only an account with nothing else on files there by default.
+  if (modes.length === 1 && modes[0] === "sports") return "sports";
   const wildlife = modes.includes("wildlife");
   if (wildlife && outcome.status === "settled") return "wildlife";
   // MOD-6 adds the vehicle check here, before General.

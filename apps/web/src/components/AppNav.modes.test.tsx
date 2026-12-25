@@ -21,9 +21,9 @@ const { default: AppNav } = await import("./AppNav");
 
 afterEach(cleanup);
 
-function links() {
+function links(at = "/") {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <AppNav />
     </MemoryRouter>,
   );
@@ -36,6 +36,7 @@ it("shows Collection, Review and iNaturalist with Wildlife on", () => {
   expect(names).toMatch(/Collection/);
   expect(names).toMatch(/Review/);
   expect(names).toMatch(/iNaturalist/);
+  expect(names).not.toMatch(/Events|Teams/);
 });
 
 it("hides Collection, Review and iNaturalist without Wildlife, showing the Library", () => {
@@ -45,4 +46,17 @@ it("hides Collection, Review and iNaturalist without Wildlife, showing the Libra
   expect(names).not.toMatch(/Review/);
   expect(names).not.toMatch(/iNaturalist/);
   expect(names).toMatch(/Library/);
+});
+
+it("shows Events and Teams in the Sports view only", () => {
+  (window as { __LIFER_APP__?: string }).__LIFER_APP__ = "beaver";
+  modes = ["general", "sports"];
+  const inSports = links("/sports").join("|");
+  expect(inSports).toMatch(/Events/);
+  expect(inSports).toMatch(/Teams/);
+  cleanup();
+  const inAll = links("/gallery").join("|");
+  expect(inAll).not.toMatch(/Events/);
+  expect(inAll).not.toMatch(/Teams/);
+  delete (window as { __LIFER_APP__?: string }).__LIFER_APP__;
 });

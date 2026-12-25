@@ -172,4 +172,28 @@ describe("importModeFor", () => {
       noAnimal: null,
     });
   });
+
+  it("makes every photo Sports with Sports alone", async () => {
+    expect(await decide(["sports"])).toEqual({
+      settled: "sports",
+      unsure: "sports",
+      notWildlife: "sports",
+      noAnimal: "sports",
+    });
+  });
+
+  it("never guesses Sports when another mode is on", async () => {
+    expect(await decide(["general", "sports"])).toEqual({
+      settled: "general",
+      unsure: "general",
+      notWildlife: "general",
+      noAnimal: "general",
+    });
+    expect(await decide(["wildlife", "sports"])).toEqual({
+      settled: "wildlife",
+      unsure: null,
+      notWildlife: null,
+      noAnimal: null,
+    });
+  });
 });

@@ -7,7 +7,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
-import type { CullMarksOption } from "@lifer/shared";
+import type { CullMarksOption, Mode } from "@lifer/shared";
 import { pool, withTransaction } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { mapWithConcurrency } from "@lifer/core/lib/concurrency.js";
@@ -219,7 +219,7 @@ async function tryAgain(
   row: Row,
   versions: Versions,
   forcedSpeciesId: string | null = null,
-  forcedMode: "general" | null = null,
+  forcedMode: Exclude<Mode, "wildlife"> | null = null,
 ): Promise<JpegOutcome["status"] | "waiting" | "gone" | "busy"> {
   if (row.immich_asset_id) {
     if (busy.has(row.immich_asset_id)) return "busy";

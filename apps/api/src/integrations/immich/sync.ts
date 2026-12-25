@@ -258,7 +258,7 @@ export async function retryImmichAsset(
   assetId: string,
   label: string,
   forcedSpeciesId: string | null,
-  forcedMode: "general" | null = null,
+  forcedMode: Exclude<Mode, "wildlife"> | null = null,
 ): Promise<"recovered" | "unrecognized" | "waiting" | "gone"> {
   const link = await loadLink(userId);
   if (!link) return "waiting";
@@ -349,7 +349,7 @@ async function fileAsCapture(
   fileName: string,
   contentHash: string,
   forcedSpeciesId: string | null = null,
-  forcedMode: "general" | null = null,
+  forcedMode: Exclude<Mode, "wildlife"> | null = null,
 ): Promise<string | null> {
   const tags = await readExifTags(file);
   const exif = await extractExif(file, tags);

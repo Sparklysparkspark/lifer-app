@@ -112,6 +112,7 @@ export const ICONS = {
   general: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 16l5-5 5 5 3-3 5 5M8.5 8h.01",
   sports:
     "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6c2.5 2.5 2.5 10.3 0 12.8M18.4 5.6c-2.5 2.5-2.5 10.3 0 12.8",
+  team: "M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M18 14.5a6 6 0 0 1 3 5.5",
   map: "M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10zM12 8.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
 };
 
@@ -398,6 +399,8 @@ export function AppSidebar() {
           {show.collection && (
             <SidebarLink to="/" end icon={ICONS.collection} label={t("nav.collection")} tour="collection" />
           )}
+          {show.events && <SidebarLink to="/sports" end icon={ICONS.sports} label={t("nav.events")} />}
+          {show.teams && <SidebarLink to="/sports/teams" icon={ICONS.team} label={t("nav.teams")} />}
           <SidebarLink
             to="/gallery"
             icon={show.gallery ? ICONS.gallery : ICONS.library}
@@ -483,6 +486,8 @@ function usePageTitle(): string {
     ...SETTINGS_PAGES.map((p): [string, string] => [p, t("nav.settings")]),
     ["/inaturalist", t("nav.inaturalist")],
     ["/species", t("nav.collection")],
+    ["/sports/teams", t("nav.teams")],
+    ["/sports", t("nav.events")],
   ];
   const appId = pluginIdFromPath(pathname);
   // The page's own title (host protocol `title`), else its sidebar label.

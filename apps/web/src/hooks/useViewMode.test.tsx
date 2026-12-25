@@ -24,7 +24,6 @@ const { AppSidebar } = await import("../components/AppSidebar");
 const { default: SegmentedControl } = await import("../components/SegmentedControl");
 const { useRememberViewMode } = await import("./useViewMode");
 const { api } = await import("../api/client");
-const { VIEWS } = await import("../modes/registry");
 
 const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
 beforeAll(() => {
@@ -107,7 +106,6 @@ describe("the mode switcher", () => {
   });
 
   it("lands in All when the shown mode is switched off", () => {
-    VIEWS.sports = { ...VIEWS.general!, symbol: "sports", label: "library.modes.sports" };
     modes = ["wildlife", "general", "sports"];
     open();
     pick("General");
@@ -117,7 +115,6 @@ describe("the mode switcher", () => {
     open();
     expect(within(switcher()!).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
     expect(document.documentElement.hasAttribute("data-mode")).toBe(false);
-    delete VIEWS.sports;
   });
 
   it("switches to Wildlife when a species page opens from All", () => {
