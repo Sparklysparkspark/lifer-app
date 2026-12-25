@@ -44,7 +44,7 @@ once it is strong on its own (see [Branded downloads](#branded-downloads-later-a
 4. MOD-4: bring my Lifer over.
 5. MOD-5: publish edits (a folder and Immich first).
 
-Vehicles (MOD-6), the phone (MOD-7) and branded downloads (MOD-8) follow.
+Vehicles (MOD-6, done), the phone (MOD-7) and branded downloads (MOD-8) follow.
 
 ## The research: hub, one app with modes, or sister apps
 
@@ -735,7 +735,7 @@ in place.
 **MOD-5: Publish (M per destination).** The ledger and a folder destination first, then Immich from desktop and
 server, then Apple Photos. Google Photos after an API terms check.
 
-**MOD-6: Vehicles as a mode (M).** Rebase VEH-1 onto the MOD-1 seams and add vehicle folder levels. Only with the
+**MOD-6: Vehicles as a mode (M). Done** ([plan](./mod-6-implementation.md)). Rebase VEH-1 onto the MOD-1 seams and add vehicle folder levels. Only with the
 owner's go on the branch.
 
 **MOD-7: Phone (M).** Tabs follow the desktop's modes (Identify only with Wildlife), plus General browse by date and

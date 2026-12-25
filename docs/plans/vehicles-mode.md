@@ -1,7 +1,12 @@
-# Vehicles mode: cars, aircraft and boats in Lifer
+# Vehicles mode: cars, aircraft, boats and trains in Lifer
 
 Status: plan, for approval. Written 2026-12-21, reworked 2026-12-24 for the split with a culling app. Prefix
 `VEH-`. No app code yet.
+
+**Status, 2026-12-25: VEH-1 is done in Beaver** as MOD-6 ([plan](./mod-6-implementation.md), guide
+`docs/docs/guides/vehicles.md`). Trains joined the kinds (cars, aircraft, boats, trains) and the starter catalog,
+with a Train spotting preset. The `vehicles-mode` branch is superseded: it was ported, not merged, and stays
+read only.
 
 Since this was written the owner chose one archive app with modes ([modular-photo-apps.md](./modular-photo-apps.md)):
 the combined app is **Beaver**, and its vehicles mode is named **Clutch** (slate blue `#4a6a8a`). Standalone Lifer

@@ -12,6 +12,7 @@ Beaver asks "What do you photograph?" on first run, and you can change the answe
 ## What each mode does
 
 - **Wildlife:** photos by species, with the life list, rarity, regions, Explore, Collection and iNaturalist.
+- **Vehicles:** cars, aircraft, boats and trains, by make, model, event and car number. See [Vehicles](./vehicles.md).
 - **General:** everything else, by date and folder, with the Library, Map, Albums and Stats.
 
 ## Switching

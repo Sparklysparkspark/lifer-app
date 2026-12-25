@@ -354,6 +354,8 @@ beside MOD-2: the culling app depends on it and Vehicles reuses it. SPT-1 and th
 
 #### SPT2-05 Facet tags in the public import API
 
+Vehicles reuses SPT2-03 (entry lists) and SPT2-05 (an app's suggested tags as chips) in MOD6-13 and MOD6-14.
+
 - **Model:** Opus. **Review:** Opus. **Size:** M.
 - **Files:** `packages/data-pipeline/migrations/<next free>_capture_tag_sources.sql` and its integration test;
   `apps/api/src/captures/tagSources.ts` (new); `apps/api/src/imports/folderRoutes.ts` (per-file `tags`); `apps/api/src/uploads/routes.ts` (a `tags` field on `POST /uploads`);
