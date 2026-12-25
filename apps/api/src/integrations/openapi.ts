@@ -867,6 +867,13 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   "/stats/gear-species-breakdown": { get: { summary: "Species by camera and lens" } },
   "/stats/exif-bucket": { get: { summary: "Every photo behind one EXIF chart bar" } },
   "/stats/timeline": { get: { summary: "Photos per month by animal group" } },
+  "/stats/sports": {
+    get: {
+      summary: "Sports photos per event, season and player, most first",
+      description:
+        "Counts the same photos and dates as GET /stats. Players are their `Player|` tags. Empty when the view has no Sports.",
+    },
+  },
   "/moved-photos/status": { get: { summary: "Whether photos moved on disk were found again, and what needs review" } },
   "/stats/year-comparison": { get: { summary: "Year-over-year comparison" } },
 

@@ -262,6 +262,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/stats/export.csv",
   "/api/stats/exif-bucket",
   "/api/stats/timeline",
+  "/api/stats/sports",
   "/api/stats/species-portfolio",
   "/api/stats/archive-health",
   "/api/stats/gear-species-breakdown",

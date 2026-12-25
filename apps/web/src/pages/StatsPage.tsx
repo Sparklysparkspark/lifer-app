@@ -43,6 +43,7 @@ import {
   TimeOfDayChart,
 } from "./stats/StatsCharts";
 import CollectionIntelligence from "./stats/CollectionIntelligence";
+import SportsStats from "./stats/SportsStats";
 import { usePhotoName } from "../lib/speciesName";
 import { useScrollMemory } from "../hooks/useScrollMemory";
 import { useUrlParam } from "../hooks/useSearchParamsKeepingState";
@@ -78,7 +79,8 @@ export default function StatsPage() {
   const location = useLocation();
   const speciesName = usePhotoName();
   // Species stats read Wildlife whatever the view, so they show only in it.
-  const wildlife = useViewMode().view === "wildlife";
+  const { view } = useViewMode();
+  const wildlife = view === "wildlife";
   const [filter, setFilter] = useState<PhotoFilter>("all");
   // Matches the rest of the app, which shows RAW-only photos by default.
   const [includeRaw, setIncludeRaw] = usePersistedState("stats.includeRaw", true);
@@ -263,6 +265,7 @@ export default function StatsPage() {
           {wildlife && <CollectionStatsPanel />}
           {timeline}
           <StatsHighlights stats={stats} headlines={headlines} wildlife={wildlife} />
+          {view === "sports" && <SportsStats includeRaw={includeRaw} range={range} />}
           {wildlife && <MonthlyChart perMonth={stats.perMonth} />}
           <PhotoScatterChart
             points={scatterPoints}

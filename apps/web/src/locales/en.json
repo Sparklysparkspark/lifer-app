@@ -4761,6 +4761,16 @@
   },
   "stats": {
     "yearInReview": "Year in review",
+    "sports": {
+      "events": "Photos per event",
+      "players": "Photos per player",
+      "seasons": "Photos per season",
+      "noEvents": "No events yet",
+      "noPlayers": "No players tagged yet",
+      "noSeasons": "No seasons yet",
+      "showAll": "{count, plural, other {Show all #}}",
+      "showTop": "{count, plural, other {Show top #}}"
+    },
     "timeline": {
       "title": "Photos over time",
       "groupBy": "Group by",

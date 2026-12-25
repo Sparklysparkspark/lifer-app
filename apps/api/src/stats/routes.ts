@@ -5,6 +5,7 @@ import { requireScope } from "../auth/session.js";
 import { replies, withSchemas } from "../lib/schema.js";
 import { getObscurityPreferences } from "../species/obscurity.js";
 import { viewModes } from "../lib/modes.js";
+import { SportsStats, loadSportsStats } from "./sports.js";
 import { statsInsightRoutes } from "./insights.js";
 import { yearInReviewRoutes } from "./yearInReview.js";
 import {
@@ -220,6 +221,18 @@ export async function statsRoutes(fastify: FastifyInstance): Promise<void> {
       if (!source) return reply.code(400).send(refused);
       const scope = scopeOf(request.query);
       return { photoIds: await loadExifBucketPhotoIds(pool, request.user!.id, scope, dim, bucket, source.src) };
+    },
+  );
+
+  // The Sports section: photos per event, season and player. Empty in a view without Sports.
+  app.get(
+    "/stats/sports",
+    { ...filtered, schema: { ...filtered.schema, response: replies(SportsStats) } },
+    async (request, reply) => {
+      const modes = await viewModes(request);
+      if (!statsSource(modes, request.query.filter)) return reply.code(400).send(refused);
+      if (!modes.includes("sports")) return { events: [], seasons: [], players: [] };
+      return loadSportsStats(pool, request.user!.id, scopeOf(request.query));
     },
   );
 
