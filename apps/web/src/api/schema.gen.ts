@@ -13846,6 +13846,7 @@ export interface paths {
             "application/json": {
               hasVideo: boolean;
               hasAudio: boolean;
+              hasPhotos: boolean;
             };
           };
         };

@@ -13475,8 +13475,12 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["hasVideo", "hasAudio"],
-                  "properties": { "hasVideo": { "type": "boolean" }, "hasAudio": { "type": "boolean" } }
+                  "required": ["hasVideo", "hasAudio", "hasPhotos"],
+                  "properties": {
+                    "hasVideo": { "type": "boolean" },
+                    "hasAudio": { "type": "boolean" },
+                    "hasPhotos": { "type": "boolean" }
+                  }
                 }
               }
             }
