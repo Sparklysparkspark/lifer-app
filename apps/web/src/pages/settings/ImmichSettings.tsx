@@ -9,14 +9,13 @@ import Button from "../../components/Button";
 import Checkbox from "../../components/Checkbox";
 import FormMessage from "../../components/FormMessage";
 import JobProgress from "../../components/JobProgress";
-import PasswordInput from "../../components/PasswordInput";
 import SearchInput from "../../components/SearchInput";
 import Switch from "../../components/Switch";
-import TextField from "../../components/TextField";
 import { useDeploymentMode } from "../../hooks/useDeploymentMode";
 import { useJobPoll } from "../../hooks/useJobPoll";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatRelativeTime } from "../../lib/format";
+import ImmichLinkForm from "./ImmichLinkForm";
 import { SettingRow, SettingsGroup } from "./shared";
 
 // Album lists longer than this get a filter and Select all.
@@ -52,61 +51,8 @@ export default function ImmichSettings() {
   if (mode !== "server" || !status) return null;
   return (
     <SettingsGroup title={IMMICH}>
-      {status.linked ? <Linked status={status} onChanged={load} /> : <LinkForm onLinked={load} />}
+      {status.linked ? <Linked status={status} onChanged={load} /> : <ImmichLinkForm onLinked={load} />}
     </SettingsGroup>
-  );
-}
-
-function LinkForm({ onLinked }: { onLinked: () => void }) {
-  const { t } = useTranslation();
-  const [serverUrl, setServerUrl] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function link() {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post("/immich/link", { serverUrl, apiKey });
-      onLinked();
-    } catch (err) {
-      setError(errorMessage(err, t("settings.immich.linkFailed")));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <SettingRow
-      label={t("settings.immich.server")}
-      description={t("settings.immich.linkDescription")}
-      control={
-        <Button size="sm" onClick={() => void link()} loading={busy} disabled={!serverUrl.trim() || !apiKey.trim()}>
-          {t("settings.immich.link")}
-        </Button>
-      }
-    >
-      <TextField
-        aria-label={t("settings.immich.addressLabel")}
-        placeholder={t("settings.immich.addressPlaceholder")}
-        value={serverUrl}
-        onChange={(e) => setServerUrl(e.target.value)}
-        type="url"
-        autoComplete="url"
-        className="w-full"
-      />
-      <PasswordInput
-        ariaLabel={t("settings.immich.keyLabel")}
-        placeholder={t("settings.immich.keyLabel")}
-        value={apiKey}
-        onChange={setApiKey}
-        autoComplete="off"
-        className="w-full"
-      />
-      <p className="text-footnote text-muted">{t("settings.immich.keyHelp")}</p>
-      <FormMessage error={error} />
-    </SettingRow>
   );
 }
 

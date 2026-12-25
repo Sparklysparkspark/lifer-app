@@ -10,6 +10,7 @@ import LibrarySettings from "./LibrarySettings";
 import MetadataSettings from "./MetadataSettings";
 import ModesSettings from "./ModesSettings";
 import OfflineDataSettings from "./OfflineDataSettings";
+import PublishSettings from "./PublishSettings";
 import ServerSettings from "./ServerSettings";
 import SpeciesImportSettings from "./SpeciesImportSettings";
 import StorageSettings from "./StorageSettings";
@@ -102,6 +103,15 @@ export const GROUPS: SettingsGroup[] = [
     },
     visible: () => true,
     Component: IntegrationsSettings,
+  },
+  {
+    id: "publish",
+    get label() {
+      return i18n.t("settings.groups.publish");
+    },
+    // Same rule as Modes, and the Publish routes 404 where it is false. Never in Lifer with Wildlife only.
+    visible: ({ mode, modes }) => appBuild() === "beaver" || (mode === "server" && modes.some((m) => m !== "wildlife")),
+    Component: PublishSettings,
   },
   {
     id: "offline-data",
