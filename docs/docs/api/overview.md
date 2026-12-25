@@ -271,6 +271,7 @@ original on a drive that isn't connected returns `409`.
 | `regionId`, `locationLabel`, `albumId`, `tripId` | Optional                                                                                                                                                                                                                                                                   |
 | `skipDuplicates`                                 | `1` to return the existing photo (`200`, `"duplicate": true`) when you already have this exact file, instead of importing it again. Use this in any script that might resend files                                                                                         |
 | `cullMarks`                                      | What to do with a photo a culling app rejected: `ignore` (the default) imports it, `skip` answers `200` with `"skipped": "rejected"` and imports nothing, `hide` imports it hidden (`"hidden": true`). See [Culling with other apps](../guides/culling-with-other-apps.md) |
+| `tags`                                           | Optional facet tags, a JSON list as in [`POST /api/imports/v1/tags`](#facet-tags). Needs an API key                                                                                                                                                                        |
 
 Capture time, GPS, camera details and the **star rating** are read from the file itself, so ratings
 set in Lightroom, digiKam or a culling tool come along, and so do a culling app's pick or reject
@@ -298,6 +299,16 @@ species found there; `keywords` naming one species put it first. The answer's `s
 `confident`, `matchPercent`, `probably` and `newForLifeList`. Nothing is kept.
 `POST /api/imports/v1/identify/confirm` (identify only) then tells Lifer the species you chose for
 photos it already has; it never imports one, and never changes a species you confirmed in Lifer.
+
+### `POST /api/imports/v1/tags` (imports.write): facet tags {#facet-tags}
+
+Send `{ "photos": [{ "captureId": "…", "tags": [{ "facet": "Team", "value": "Riverside Lions", "state": "confirmed" }] }] }`,
+or `path` (and `takenAt`) instead of `captureId`, matched as `identify/confirm` matches. `facet` is one of `Event`,
+`Team`, `Player`, `Number`, `Car`, `Make`, `Model`, `Class`; a `confirmed` tag joins the photo's tags as
+`Team|Riverside Lions` (and its XMP keywords), a `suggested` one is only offered to the user. An optional `region`
+`{ x, y, w, h }` places it on the upright photo, as fractions. Each send replaces your app's earlier tags on that
+photo and never the user's own or another app's; a tag the user removed comes back as `rejected`. A folder import
+takes the same tags per file in `tags` (by path inside the folder) and files the photos in a mode with `domain`.
 
 ### Uploading large files (photos.write or imports.write) {#large-files}
 

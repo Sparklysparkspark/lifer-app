@@ -149,6 +149,22 @@ describe("API documentation", () => {
     }
   });
 
+  // The tag contract other apps build on: additive only, so existing callers keep working.
+  it("pins the facet tag route and fields", () => {
+    const body = (p: string) => doc.paths[p].post.requestBody!.content["application/json"].schema as never;
+    expect(propertiesOf(body("/imports/v1/tags"))).toEqual(["photos"]);
+    expect(propertiesOf(body("/imports/v1/folders"))).toEqual(["path", "mode", "domain", "tags"]);
+    expect(requiredOf(body("/imports/v1/folders"))).toEqual(["path", "mode"]);
+    const tag = routeFor("POST", "/imports/v1/tags")!.schema!.body as {
+      properties: { photos: { items: { anyOf: { properties: { tags: { items: unknown } } }[] } } };
+    };
+    const item = tag.properties.photos.items.anyOf[0].properties.tags.items;
+    expect(propertiesOf(item)).toEqual(["facet", "value", "state", "region"]);
+    expect(JSON.stringify(item)).toContain('"Event"');
+    const multipart = OPS["/uploads"].post!.multipart as { properties: Record<string, unknown> };
+    expect(Object.keys(multipart.properties)).toContain("tags");
+  });
+
   it("lists the import form's fields as the document does", () => {
     const section = guide.split(/^### /m).find((s) => s.startsWith("`POST /api/uploads` "))!;
     // The first column of its "| Field |" table.

@@ -252,7 +252,14 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     post: {
       summary: "Import a folder of photos (desktop app)",
       description:
-        "Starts a background import of a folder on the same computer: ratings, picks, labels and species keywords in the files' XMP are read as in Lifer's own import, and photos Lifer already has are skipped. `mode` `in-place` leaves the files where they are, but only inside a folder or drive Lifer already knows; anywhere else (or with `copy`) Lifer files a copy by species and the answer's `mode` says which happened. 409 while another import runs.",
+        "Starts a background import of a folder on the same computer: ratings, picks, labels and species keywords in the files' XMP are read as in Lifer's own import, and photos Lifer already has are skipped. `mode` `in-place` leaves the files where they are, but only inside a folder or drive Lifer already knows; anywhere else (or with `copy`) Lifer files a copy by species and the answer's `mode` says which happened. 409 while another import runs. Optional `domain` files every photo in that mode (`general`, `sports`, ...; one that's on, else 400 `mode_off`; not `wildlife`, which keeps species matching). Optional `tags` maps a file's path relative to the folder to its facet tags (up to 5,000 files, the same tag rules as POST /imports/v1/tags), applied as that file is filed, so tags never arrive before their photo; a file skipped or left out gets none.",
+    },
+  },
+  "/imports/v1/tags": {
+    post: {
+      summary: "Tag photos Lifer already has with facet tags",
+      description:
+        "Body `{ photos: [{ captureId, tags } | { path, takenAt?, tags }] }`, up to 500; a path is matched as POST /imports/v1/identify/confirm matches. Each tag is `{ facet, value, state, region? }`: `facet` one of `Event`, `Team`, `Player`, `Number`, `Car`, `Make`, `Model`, `Class`; `value` free text, trimmed, 1 to 200 characters, no `|` or control characters; `state` `confirmed` (joins the photo's tags as `Facet|Value` and its XMP keywords) or `suggested` (only offered to the user, never written to a file); `region` `{ x, y, w, h }` as fractions of the upright photo. At most 200 tags per photo. Each send replaces this app's earlier tags on that photo, never the user's own or another app's; an empty list clears them. A tag the user removed is not added again. Per photo `status` `applied` or `not_in_lifer`; per tag `result` `added`, `already` or `rejected` (the user turned it down). Needs an API key: tags belong to the app whose key sent them. Never imports a photo.",
     },
   },
   "/imports/v1/species-lookup": {
@@ -509,6 +516,11 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         xmpUploadId: { ...str, description: "Instead of `xmpFile`: the sidecar as a finished resumable upload" },
         rawUploadId: { ...str, description: "Instead of `rawFile`: the RAW as a finished resumable upload" },
         stagedId: { ...str, description: "Instead of `file`: the `stagedId` from POST /uploads/inspect" },
+        tags: {
+          ...str,
+          description:
+            "Optional facet tags as a JSON list, as in POST /imports/v1/tags (needs an API key). Also applied to a duplicate you already have",
+        },
         fileName: {
           ...str,
           description: "With `stagedId`: the original file name (optional with `uploadId`, which knows its own)",

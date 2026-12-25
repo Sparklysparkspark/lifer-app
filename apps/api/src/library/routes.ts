@@ -1,7 +1,7 @@
 // Library reimport. Reading every file's EXIF and rebuilding derivatives takes minutes, so it's a
 // single background job the client polls.
 import { libraryMoving } from "../settings/storageMove.js";
-import { CULL_MARKS_OPTIONS, idleJobStatus, outermostFolders, type CullMarksOption } from "@lifer/shared";
+import { CULL_MARKS_OPTIONS, idleJobStatus, outermostFolders, type CullMarksOption, type Mode } from "@lifer/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { cp, rm, stat } from "node:fs/promises";
 import path from "node:path";
@@ -47,6 +47,7 @@ import { log } from "@lifer/core/lib/log.js";
 import { stemOf } from "../trips/rawLink.js";
 import { catchUpPhotoBackfills } from "../species/embeddingBackfill.js";
 import { markImportedByKey } from "../uploads/captureRows.js";
+import { applySourceTags, type SourceTagInput } from "../captures/tagSources.js";
 import {
   ImportReply,
   LikeId,
@@ -199,7 +200,13 @@ export interface AppImport {
   filed: { relativePath: string; captureId: string }[];
   /** Files it left out on purpose (culling rejects, ignored photos): their staged copies can go. */
   skipped: string[];
+  /** The mode every photo is filed in, when the app chose one. */
+  domain: Exclude<Mode, "wildlife"> | null;
+  /** The app's facet tags by file (relativeKey), applied as each file is filed. */
+  tagging: { source: string; byPath: Map<string, SourceTagInput[]> } | null;
 }
+/** A folder-relative path as the app and the scan both spell it. */
+export const relativeKey = (p: string) => p.replace(/\\/g, "/").replace(/^(\.?\/)+/, "");
 // The current scan's, when a connected app started it.
 let appImport: AppImport | null = null;
 /** Still the latest scan's: false once any other scan has started since. */
@@ -271,8 +278,15 @@ async function runReimportJob(
   only: string[] | null = null,
 ): Promise<ReimportResult> {
   const job = reimportJob.status;
-  const filed = (relativePath: string, captureId: string | null | undefined) => {
-    if (app && captureId) app.filed.push({ relativePath, captureId });
+  const filed = async (relativePath: string, captureId: string | null | undefined) => {
+    if (!app || !captureId) return;
+    app.filed.push({ relativePath, captureId });
+    const tags = app.tagging?.byPath.get(relativeKey(relativePath));
+    // A failure here only leaves the photo untagged, never fails its import.
+    if (tags)
+      await applySourceTags(userId, captureId, app.tagging!.source, tags).catch((err: unknown) =>
+        log.warn({ err, captureId }, "Couldn't apply an app's tags to an imported photo"),
+      );
   };
   try {
     // Several folders run as one: every JPEG first, then every RAW, folder by folder. A folder
@@ -385,11 +399,12 @@ async function runReimportJob(
           { option: cullOption, raws },
           null,
           read,
+          app?.domain ?? null,
         );
         await noteOutcome(userId, absolutePath, outcome, importCtx(root), versions).catch((err: unknown) =>
           log.warn({ err, file: relativePath }, "[set-aside] Couldn't keep track of a set-aside photo"),
         );
-        if ("captureId" in outcome) filed(relativePath, outcome.captureId);
+        if ("captureId" in outcome) await filed(relativePath, outcome.captureId);
         if ("captureId" in outcome && outcome.captureId) addEdited(inLifer, absolutePath);
         // A failure here only leaves the app unable to tag the photo, never fails its import.
         if (outcome.status === "recovered" && app?.keyId)
@@ -492,7 +507,7 @@ async function runReimportJob(
       ctx.update({ currentItem: relativePath });
       try {
         const outcome = await recoverRaw(userId, absolutePath, volumeContext, organize, foreign);
-        if ("captureId" in outcome) filed(relativePath, outcome.captureId);
+        if ("captureId" in outcome) await filed(relativePath, outcome.captureId);
         if (outcome.status === "recovered") {
           job.rawsRecovered++;
           folder.added++;
@@ -919,8 +934,9 @@ export function startFolderImport(
   folder: string,
   copy: boolean,
   keyId: string | null,
+  options: Pick<AppImport, "domain" | "tagging"> = { domain: null, tagging: null },
 ): AppImport | null {
-  const app: AppImport = { keyId, filed: [], skipped: [] };
+  const app: AppImport = { keyId, filed: [], skipped: [], ...options };
   if (!copy) return startScan(userId, folder, null, false, true, "skip", app) ? app : null;
   if (setAsideImporting()) return null;
   const started = reimportJob.start(async (ctx) => {

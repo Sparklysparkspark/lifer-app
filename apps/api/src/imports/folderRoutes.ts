@@ -20,6 +20,7 @@ import {
   folderImportProgress,
   isCurrentAppImport,
   libraryMoving,
+  relativeKey,
   scanRunning,
   startFolderImport,
   type AppImport,
@@ -27,7 +28,11 @@ import {
 import { tagWithRegisteredVolume } from "../storageVolumes/resolve.js";
 import { chooseFolders, unchooseFolders, unreadableReply } from "../library/setAside.js";
 import { identifyRoutes } from "./identifyRoutes.js";
+import { tagsRoutes } from "./tagsRoutes.js";
+import { SourceTags, sourceTagsProblem, tagSourceOf } from "../captures/tagSources.js";
+import { userModes } from "../lib/modes.js";
 import { appName } from "../lib/appBuild.js";
+import { MODES } from "@lifer/shared";
 
 const Started = Type.Object({
   id: Type.String(),
@@ -58,6 +63,7 @@ const Progress = Type.Object({
   ),
 });
 
+const MAX_TAGGED_FILES = 5000;
 const MAX_LOOKUP_NAMES = 500;
 const SpeciesLookupBody = Type.Object(
   {
@@ -107,6 +113,7 @@ let currentImport: AppImport | null = null;
 export async function folderImportRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
   await fastify.register(identifyRoutes);
+  await fastify.register(tagsRoutes);
 
   app.post(
     "/imports/v1/folders",
@@ -120,6 +127,21 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
               description:
                 "in-place files stay where they are (only inside a library folder or drive); copy files a copy by species",
             }),
+            domain: Type.Optional(
+              Type.Union(
+                MODES.filter((m) => m !== "wildlife").map((m) => Type.Literal(m)),
+                {
+                  description:
+                    "File every photo in this mode (one that's on, not wildlife); left out, as Lifer decides",
+                },
+              ),
+            ),
+            tags: Type.Optional(
+              Type.Record(Type.String({ minLength: 1, maxLength: 4096 }), SourceTags, {
+                maxProperties: MAX_TAGGED_FILES,
+                description: "Facet tags per file, by its path relative to the folder, applied as each file is filed",
+              }),
+            ),
           },
           { additionalProperties: false },
         ),
@@ -137,6 +159,19 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       if (refusal) return reply.code(400).send({ error: refusal });
 
       const userId = request.user!.id;
+      const { domain, tags } = request.body;
+      if (domain && !(await userModes(userId)).includes(domain))
+        return reply.code(400).send({ error: `Turn on ${domain} in ${appName()} first.`, code: "mode_off" });
+      let tagging: { source: string; byPath: Map<string, Static<typeof SourceTags>> } | null = null;
+      if (tags && Object.keys(tags).length > 0) {
+        if (!request.apiKeyId) return reply.code(400).send({ error: "Tags are sent with a connected app's API key." });
+        for (const list of Object.values(tags)) {
+          const problem = sourceTagsProblem(list);
+          if (problem) return reply.code(400).send({ error: problem });
+        }
+        const byPath = new Map(Object.entries(tags).map(([p, list]) => [relativeKey(p), list]));
+        tagging = { source: await tagSourceOf(request.apiKeyId), byPath };
+      }
       // In place only where Lifer already knows the location, so the files can be found again.
       const known =
         isWithin(path.resolve(ORIGINALS_DIR), dir) || (await tagWithRegisteredVolume(userId, dir)).volumeId !== null;
@@ -150,7 +185,10 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       if (scanRunning()) return reply.code(409).send({ error: "An import is already running." });
       const { chosen, unreadable } = await chooseFolders(userId, [dir]);
       if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
-      const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null);
+      const started = startFolderImport(userId, dir, mode === "copy", request.apiKeyId ?? null, {
+        domain: domain ?? null,
+        tagging,
+      });
       if (!started) {
         // Another scan started meanwhile: the ignored folders go back as they were.
         await unchooseFolders(userId, chosen);

@@ -45,8 +45,15 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       const rawTags = request.body.tags;
       const tags = [...new Set(rawTags.map((t) => t.trim()).filter(Boolean))];
 
+      // The user wins over a connected app: tags they keep or add become theirs, and tags they
+      // remove that an app sent are rejected, so a re-send doesn't bring them back.
       const res = await pool.query<{ tags: string[] }>(
-        `UPDATE library_captures SET tags = $1 WHERE id = $2 AND user_id = $3 RETURNING tags`,
+        `WITH old AS (SELECT id, tags FROM library_captures WHERE id = $2 AND user_id = $3 FOR UPDATE),
+              upd AS (UPDATE captures_all c SET tags = $1 FROM old WHERE c.id = old.id RETURNING c.id, c.tags),
+              took AS (DELETE FROM capture_tag_sources s USING upd WHERE s.capture_id = upd.id AND s.tag = ANY($1)),
+              gone AS (UPDATE capture_tag_sources s SET state = 'rejected', updated_at = now() FROM old
+                        WHERE s.capture_id = old.id AND s.tag = ANY(old.tags) AND NOT s.tag = ANY($1))
+         SELECT tags FROM upd`,
         [tags, captureId, userId],
       );
       const capture = res.rows[0];
@@ -86,10 +93,12 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       if (tags.length === 0) return { ok: true };
 
       const res = await pool.query<{ id: string }>(
-        `UPDATE library_captures SET tags = (
+        `WITH upd AS (UPDATE library_captures SET tags = (
            SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(tags || $1::text[]) AS t
          ) WHERE id = ANY($2) AND user_id = $3
-         RETURNING id`,
+         RETURNING id),
+         took AS (DELETE FROM capture_tag_sources s USING upd WHERE s.capture_id = upd.id AND s.tag = ANY($1))
+         SELECT id FROM upd`,
         [tags, captureIds, userId],
       );
       // Sidecar sync can be slow for a large selection; tags are already saved, so sync in the
@@ -154,6 +163,12 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
        RETURNING id`,
         [from, to, userId],
       );
+      // Both names are the user's now.
+      await pool.query(`DELETE FROM capture_tag_sources WHERE capture_id = ANY($1) AND tag IN ($2, $3)`, [
+        res.rows.map((r) => r.id),
+        from,
+        to,
+      ]);
       syncFilesInBackground(
         userId,
         res.rows.map((r) => r.id),
@@ -183,6 +198,11 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
          UPDATE captures_all SET tags = array_remove(tags, $1)
           WHERE user_id = $2 AND $1 = ANY(tags) AND deleted_at IS NULL RETURNING id`,
         [tag, userId],
+      );
+      // An app's re-send doesn't bring it back.
+      await pool.query(
+        `UPDATE capture_tag_sources SET state = 'rejected', updated_at = now() WHERE capture_id = ANY($1) AND tag = $2`,
+        [res.rows.map((r) => r.id), tag],
       );
       syncFilesInBackground(
         userId,

@@ -6,6 +6,7 @@ import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";
 import cookie from "@fastify/cookie";
 import pg from "pg";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -201,4 +202,64 @@ describe.skipIf(!url)("folder imports for connected apps", () => {
       await db.query(`DELETE FROM set_aside_files WHERE user_id = $1 AND path LIKE $2`, [userId, `${dataDir}%`]);
     }
   }, 60_000);
+
+  it("files a folder in the mode sent and tags each filed photo, refusing Wildlife and a mode that's off", async () => {
+    const routes = await import("../library/routes.js");
+    const card = path.join(outside, "game");
+    mkdirSync(path.join(card, "half 2"), { recursive: true });
+    for (const [i, name] of ["a.jpg", "half 2/b.jpg"].entries())
+      await sharp({ create: { width: 40, height: 30, channels: 3, background: { r: 200, g: 20 * i, b: 90 } } })
+        .jpeg()
+        .toFile(path.join(card, name));
+    const lions = [{ facet: "Team", value: "Riverside Lions", state: "confirmed" }];
+    const tags = {
+      "a.jpg": lions,
+      "half 2/b.jpg": [{ facet: "Player", value: "Sam Lee", state: "suggested" }],
+      "gone.jpg": lions,
+    };
+    const before = await db.query<{ modes: string[] }>(`SELECT modes FROM users WHERE id = $1`, [userId]);
+    const { forgetModes } = await import("../lib/modes.js");
+    const setModes = async (modes: string[]) => {
+      await db.query(`UPDATE users SET modes = $2 WHERE id = $1`, [userId, modes]);
+      forgetModes();
+    };
+    let ids: string[] = [];
+    try {
+      await setModes(["wildlife"]);
+      expect((await post({ path: card, mode: "copy", domain: "sports", tags })).json()).toMatchObject({
+        code: "mode_off",
+      });
+      await setModes(["wildlife", "sports"]);
+      expect((await post({ path: card, mode: "copy", domain: "wildlife" })).statusCode).toBe(400);
+      while (routes.folderImportProgress(userId).running) await new Promise((r) => setTimeout(r, 50));
+      const res = await post({ path: card, mode: "copy", domain: "sports", tags });
+      expect(res.statusCode, res.body).toBe(202);
+      const { id } = res.json() as { id: string };
+      let status = (await job(id)).json() as { running: boolean; files?: { path: string; captureId: string }[] };
+      for (let i = 0; i < 400 && status.running; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        status = (await job(id)).json();
+      }
+      const files = [...(status.files ?? [])].sort((x, y) => x.path.localeCompare(y.path));
+      expect(files.map((f) => f.path)).toEqual([path.join(card, "a.jpg"), path.join(card, "half 2", "b.jpg")]);
+      ids = files.map((f) => f.captureId);
+      const rows = await db.query(
+        `SELECT c.id, c.domain, c.tags, (SELECT array_agg(s.tag || ':' || s.state) FROM capture_tag_sources s WHERE s.capture_id = c.id) AS sources
+           FROM captures_all c WHERE c.id = ANY($1)`,
+        [ids],
+      );
+      const byId = new Map(rows.rows.map((r) => [r.id, r]));
+      expect(byId.get(ids[0])).toMatchObject({
+        domain: "sports",
+        tags: ["Team|Riverside Lions"],
+        sources: ["Team|Riverside Lions:confirmed"],
+      });
+      expect(byId.get(ids[1])).toMatchObject({ domain: "sports", tags: [], sources: ["Player|Sam Lee:suggested"] });
+    } finally {
+      await setModes(before.rows[0].modes);
+      await db.query(`UPDATE captures_all SET current_photo_id = NULL WHERE id = ANY($1)`, [ids]);
+      await db.query(`DELETE FROM originals WHERE capture_id = ANY($1)`, [ids]);
+      await db.query(`DELETE FROM captures_all WHERE id = ANY($1)`, [ids]);
+    }
+  }, 120_000);
 });

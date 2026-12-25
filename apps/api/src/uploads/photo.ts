@@ -83,6 +83,7 @@ import {
   type EditedVersionTarget,
 } from "./versionGrouping.js";
 import { invalidateUserVectors } from "@lifer/core/species/embeddings.js";
+import { applySourceTags, parseSourceTagsField, tagSourceOf, type SourceTagInput } from "../captures/tagSources.js";
 
 type UploadMode = "store" | "link";
 
@@ -117,6 +118,7 @@ export async function photoUploadRoutes(fastify: FastifyInstance): Promise<void>
       let xmp: ReceivedFile | null = null;
       let ok = false;
       let outcome: ImportResult;
+      let sourceTags: SourceTagInput[] | null = null;
       try {
         for await (const part of request.parts()) {
           if (part.type === "file") {
@@ -128,6 +130,14 @@ export async function photoUploadRoutes(fastify: FastifyInstance): Promise<void>
           } else {
             fields[part.fieldname] = String(part.value);
           }
+        }
+        // Checked before importing, so bad tags import nothing.
+        if (fields.tags !== undefined) {
+          const parsed = request.apiKeyId
+            ? parseSourceTagsField(fields.tags)
+            : { error: "Tags are sent with a connected app's API key." };
+          if ("error" in parsed) return reply.code(400).send(parsed);
+          sourceTags = parsed;
         }
         outcome = await whileImporting(() => importPhoto(request, fields, photo, raw, sources, xmp));
         ok = outcome.code < 400;
@@ -142,6 +152,17 @@ export async function photoUploadRoutes(fastify: FastifyInstance): Promise<void>
           request.log.warn({ err, captureId: created.captureId }, "Couldn't record which key imported this capture"),
         );
       }
+      // A photo already in Lifer (a duplicate) takes the tags too: a re-send replaces the app's own.
+      if (sourceTags && outcome.code < 300 && created.captureId)
+        // A failure only leaves the photo untagged, never fails its import.
+        await applySourceTags(
+          request.user!.id,
+          created.captureId,
+          await tagSourceOf(request.apiKeyId!),
+          sourceTags,
+        ).catch((err: unknown) =>
+          request.log.warn({ err, captureId: created.captureId }, "Couldn't apply an app's tags"),
+        );
       if (outcome.code === 201 && fields.moveSourcePath) outcome = await moveSourceAway(request, fields, outcome);
       // Any of the route's answers, each serialized through its status's schema.
       return reply.code(outcome.code).send(outcome.body as never);
