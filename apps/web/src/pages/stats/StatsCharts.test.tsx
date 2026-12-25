@@ -13,9 +13,22 @@ vi.stubGlobal(
   },
 );
 
-const { CountriesCard, ScatterCard } = await import("./StatsCharts");
+const { CountriesCard, ExifChart, ScatterCard } = await import("./StatsCharts");
 
 describe("StatsCharts", () => {
+  it("says so when no photo has camera settings, instead of empty axes", () => {
+    render(
+      <ExifChart
+        data={{ key: "count", rows: [{ label: "100", count: 0 }] }}
+        metric="iso"
+        onMetricChange={() => {}}
+        onOpenBucket={() => {}}
+        wildlife
+      />,
+    );
+    expect(screen.getByText("No camera settings in these photos yet.")).toBeTruthy();
+  });
+
   it("gives a dot's card one number: the heading's, with a plain View all", () => {
     const photo = (i: number) =>
       ({

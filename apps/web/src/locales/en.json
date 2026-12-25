@@ -4630,6 +4630,7 @@
       "gearMetric": "Gear metric",
       "exifDistribution": "EXIF distribution",
       "exifField": "EXIF field",
+      "noExif": "No camera settings in these photos yet.",
       "species": "Species",
       "photos": "Photos",
       "downloading": "Downloading…",

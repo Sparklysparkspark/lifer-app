@@ -572,7 +572,10 @@ export function ExifChart({
   onOpenBucket,
   wildlife,
 }: {
-  data: { key: "count" | "species"; rows: Array<{ label: string; photoIds?: string[] }> };
+  data: {
+    key: "count" | "species";
+    rows: Array<{ label: string; count?: number; species?: number; photoIds?: string[] }>;
+  };
   metric: ExifMetric;
   onMetricChange: (metric: ExifMetric) => void;
   wildlife: boolean;
@@ -592,42 +595,46 @@ export function ExifChart({
         />
       }
     >
-      <ResponsiveContainer width="100%" height={200}>
-        <BarChart data={data.rows}>
-          <XAxis
-            dataKey="label"
-            tick={{ fontSize: 10, fill: MUTED }}
-            axisLine={{ stroke: LINE }}
-            tickLine={false}
-            interval={0}
-            angle={-20}
-            textAnchor="end"
-            height={45}
-          />
-          <YAxis tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} allowDecimals={false} />
-          <Tooltip
-            content={
-              <ValueTooltip name={data.key === "species" ? t("stats.charts.species") : t("stats.charts.photos")} />
-            }
-            cursor={HOVER_CURSOR}
-          />
-          <Bar
-            dataKey={data.key}
-            fill={ACCENT}
-            radius={[3, 3, 0, 0]}
-            cursor={metric === "hitRate" ? undefined : "pointer"}
-            onClick={(row: { payload?: { label: string; count?: number; photoIds?: string[] } }) => {
-              const payload = row.payload;
-              if (!payload?.photoIds?.length) return;
-              onOpenBucket(data.rows.indexOf(payload), {
-                label: payload.label,
-                count: payload.count ?? payload.photoIds.length,
-                photoIds: payload.photoIds,
-              });
-            }}
-          />
-        </BarChart>
-      </ResponsiveContainer>
+      {data.rows.every((r) => !r[data.key]) ? (
+        <EmptyState compact title={t("stats.charts.noExif")} />
+      ) : (
+        <ResponsiveContainer width="100%" height={200}>
+          <BarChart data={data.rows}>
+            <XAxis
+              dataKey="label"
+              tick={{ fontSize: 10, fill: MUTED }}
+              axisLine={{ stroke: LINE }}
+              tickLine={false}
+              interval={0}
+              angle={-20}
+              textAnchor="end"
+              height={45}
+            />
+            <YAxis tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} allowDecimals={false} />
+            <Tooltip
+              content={
+                <ValueTooltip name={data.key === "species" ? t("stats.charts.species") : t("stats.charts.photos")} />
+              }
+              cursor={HOVER_CURSOR}
+            />
+            <Bar
+              dataKey={data.key}
+              fill={ACCENT}
+              radius={[3, 3, 0, 0]}
+              cursor={metric === "hitRate" ? undefined : "pointer"}
+              onClick={(row: { payload?: { label: string; count?: number; photoIds?: string[] } }) => {
+                const payload = row.payload;
+                if (!payload?.photoIds?.length) return;
+                onOpenBucket(data.rows.indexOf(payload), {
+                  label: payload.label,
+                  count: payload.count ?? payload.photoIds.length,
+                  photoIds: payload.photoIds,
+                });
+              }}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      )}
     </ChartCard>
   );
 }
