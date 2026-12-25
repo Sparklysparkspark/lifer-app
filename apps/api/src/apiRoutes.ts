@@ -30,6 +30,7 @@ import { settingsRoutes } from "./settings/routes.js";
 import { vehicleRoutes } from "./vehicles/routes.js";
 import { sportsRoutes } from "./sports/routes.js";
 import { modesRoutes } from "./settings/modesRoutes.js";
+import { libraryStateRoutes } from "./settings/libraryState.js";
 import { metadataSettingsRoutes } from "./settings/metadataRoutes.js";
 import { fileWriteRoutes } from "./settings/fileWriteRoutes.js";
 import { applePhotosRoutes } from "./integrations/applePhotos/routes.js";
@@ -116,6 +117,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(sportsTeamRoutes);
   await api.register(sportsRoutes);
   await api.register(modesRoutes);
+  await api.register(libraryStateRoutes);
   await api.register(metadataSettingsRoutes);
   await api.register(fileWriteRoutes);
   await api.register(applePhotosRoutes);
