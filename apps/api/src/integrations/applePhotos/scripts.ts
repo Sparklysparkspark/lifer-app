@@ -69,6 +69,47 @@ export const SET_KEYWORDS_SCRIPT = `on run argv
 	return ((removed as text) & linefeed & (added as text))
 end run`;
 
+/** Asks Photos its version: a cheap check that it opens and that the app may control it. */
+export const REACH_SCRIPT = `tell application "Photos" to return version as text`;
+
+/** Imports the files in argv (POSIX paths) without Photos' duplicate dialog, printing each new
+ *  media item's id, one per line. */
+export const IMPORT_SCRIPT = `on run argv
+	set toImport to {}
+	repeat with p in argv
+		set end of toImport to (POSIX file (p as text)) as alias
+	end repeat
+	set out to {}
+	tell application "Photos"
+		set imported to import toImport skip check duplicates true
+		if imported is not missing value then
+			repeat with m in imported
+				set end of out to (id of m)
+			end repeat
+		end if
+	end tell
+	set AppleScript's text item delimiters to linefeed
+	return out as text
+end run`;
+
+/** Adds media items (argv: album name, then ids) to the album of that name, made if it's missing. */
+export const ADD_TO_ALBUM_SCRIPT = `on run argv
+	set albumName to item 1 of argv
+	tell application "Photos"
+		if exists album albumName then
+			set a to album albumName
+		else
+			set a to make new album named albumName
+		end if
+		set ms to {}
+		repeat with i from 2 to count of argv
+			set end of ms to media item id (item i of argv)
+		end repeat
+		add ms to a
+	end tell
+	return ""
+end run`;
+
 /** Reads SET_KEYWORDS_SCRIPT's output. */
 export function parseSetKeywords(output: string): { removed: number; added: string[] } {
   const [first = "0", ...rest] = output.split(/\r?\n/);

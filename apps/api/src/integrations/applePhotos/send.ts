@@ -47,14 +47,14 @@ export const SEND_IDLE: SendExtra = {
 export const applePhotosJob = createJob<null, SendExtra>("apple-photos", SEND_IDLE);
 
 // Photos fails on long runs of events with no pause (error -10000); small batches with a breath.
-const LOOKUP_BATCH = 20;
-const PAUSE_MS = 150;
+export const LOOKUP_BATCH = 20;
+export const PAUSE_MS = 150;
 
 export interface Runner {
   run: (script: string, args: string[], signal?: AbortSignal) => Promise<string>;
   pause: (ms: number) => Promise<unknown>;
 }
-const realRunner: Runner = { run: runOsascript, pause: (ms) => sleep(ms) };
+export const realRunner: Runner = { run: runOsascript, pause: (ms) => sleep(ms) };
 
 interface PhotoToSend {
   captureId: string;
@@ -89,7 +89,7 @@ export async function photosToSend(userId: string, captureIds: string[]): Promis
 }
 
 /** The keywords Lifer added to these Photos items on earlier sends. */
-async function keywordsLiferAdded(userId: string, photosIds: string[]): Promise<Map<string, string[]>> {
+export async function keywordsLiferAdded(userId: string, photosIds: string[]): Promise<Map<string, string[]>> {
   const res = await pool.query<{ photos_id: string; keywords: string[] }>(
     `SELECT photos_id, keywords FROM apple_photos_keywords WHERE user_id = $1 AND photos_id = ANY($2::text[])`,
     [userId, photosIds],
@@ -97,7 +97,7 @@ async function keywordsLiferAdded(userId: string, photosIds: string[]): Promise<
   return new Map(res.rows.map((r) => [r.photos_id, r.keywords]));
 }
 
-async function rememberKeywords(userId: string, photosId: string, keywords: string[]): Promise<void> {
+export async function rememberKeywords(userId: string, photosId: string, keywords: string[]): Promise<void> {
   if (keywords.length === 0) {
     await pool.query(`DELETE FROM apple_photos_keywords WHERE user_id = $1 AND photos_id = $2`, [userId, photosId]);
     return;
