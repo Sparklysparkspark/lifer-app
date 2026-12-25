@@ -12,10 +12,11 @@ import { syncAlbumIndexForCaptures } from "../../albums/albumIndex.js";
 import { syncCaptureXmpSidecarsLogged } from "../../uploads/xmpSidecarSync.js";
 import { sanitizeForFilesystem } from "../../uploads/speciesFolderName.js";
 import { confirmIdentifications } from "../../captures/identification.js";
+import { LIGHTROOM_SOURCE, applySourceTags } from "../../captures/tagSources.js";
 import { reassignCaptureSpecies } from "../../captures/routes.js";
 import { MAX_NAME_LENGTH } from "../../lib/defaultName.js";
 import type { JobContext } from "../../lib/job.js";
-import { applyLightroomFaces, saveMadeAlbums } from "./catalog.js";
+import { applyLightroomFaces, saveMadeAlbums, type FacesChanged } from "./catalog.js";
 import { planEdits, plannedAlbums, type CaptureEdit, type Group, type SyncPlan } from "./plan.js";
 import type { MappedRules } from "./smartRules.js";
 import type { ChangeSet, LightroomFlag } from "./types.js";
@@ -40,6 +41,8 @@ interface Step {
   joined?: { id: string; members: string[] }[];
   /** Captures this import first linked to the catalogue for sync. */
   links?: { catalogUuid: string; captureIds: string[] };
+  /** Sports photos whose players this import read from Lightroom's People faces, with the ones before. */
+  faces?: FacesChanged[];
 }
 
 interface Undo {
@@ -212,9 +215,9 @@ export async function applyChangeSet(
     db.release();
   }
 
-  // People keywords on Sports photos become players; a later re-read replaces them, Undo leaves them.
+  // People keywords on Sports photos become players; a later re-read replaces them, Undo takes them back.
   // Best-effort: the import above has already committed.
-  if (groups.has("keywords")) await applyLightroomFaces(userId, cs.photos).catch(() => 0);
+  if (groups.has("keywords")) step.faces = await applyLightroomFaces(userId, cs.photos).catch(() => []);
   // Added to the catalogue's imports not undone yet, so an apply that changes nothing doesn't lose the earlier ones.
   const all = await readUndoFile(userId);
   const earlier = all.catalogs[file.toLowerCase()];
@@ -301,7 +304,9 @@ export async function undoSummary(
   const undo = await readUndo(userId, file);
   if (!undo) return null;
   const photos = new Set(
-    undo.steps.flatMap((s) => [...s.ratings, ...s.flags, ...s.tags, ...s.locations].map((r) => r.id)),
+    undo.steps.flatMap((s) =>
+      [...s.ratings, ...s.flags, ...s.tags, ...s.locations, ...(s.faces ?? [])].map((r) => r.id),
+    ),
   );
   return {
     createdAt: undo.createdAt,
@@ -364,6 +369,9 @@ export async function undoImport(userId: string, file: string): Promise<boolean>
   } finally {
     db.release();
   }
+  // The players each photo had from Lightroom before, newest import first, so the oldest wins.
+  for (const step of [...undo.steps].reverse())
+    for (const f of step.faces ?? []) await applySourceTags(userId, f.id, LIGHTROOM_SOURCE, f.before);
   syncFiles(
     userId,
     undo.steps.flatMap((s) => [...s.ratings, ...s.tags, ...s.flags].map((r) => r.id)),

@@ -221,6 +221,28 @@ describe.skipIf(!url)("Lightroom change feed", () => {
     expect(event.label).toBeUndefined();
   });
 
+  it("leaves out a player only Lightroom's People faces gave, so it doesn't come back as a keyword", async () => {
+    await db.query(`UPDATE captures_all SET tags = '{Team|Lions,Player|Sam Lee,Player|Jo Park}' WHERE id = $1`, [
+      ids.event,
+    ]);
+    await db.query(
+      `INSERT INTO capture_tag_sources (capture_id, user_id, tag, source, state) VALUES
+         ($1, $2, 'Player|Sam Lee', 'lightroom', 'confirmed'), ($1, $2, 'Player|Jo Park', 'lightroom', 'confirmed'),
+         ($1, $2, 'Player|Jo Park', 'user', 'confirmed')`,
+      [ids.event, USER],
+    );
+    try {
+      const event = (await all()).items.find((i) => i.captureId === ids.event)!;
+      expect(event.keywords.filter((k) => k.kind === "tag").map((k) => k.value)).toEqual([
+        "Team|Lions",
+        "Player|Jo Park",
+      ]);
+    } finally {
+      await db.query(`DELETE FROM capture_tag_sources WHERE capture_id = $1`, [ids.event]);
+      await db.query(`UPDATE captures_all SET tags = '{Team|Lions}' WHERE id = $1`, [ids.event]);
+    }
+  });
+
   it("records a written page, then sends only what changed and what to take off", async () => {
     const { items, cursor } = await all();
     expect((await applied(cursor, items.map(echo))).statusCode).toBe(200);

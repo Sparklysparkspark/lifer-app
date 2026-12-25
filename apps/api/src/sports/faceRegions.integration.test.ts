@@ -192,10 +192,20 @@ describe.skipIf(!url)("face regions as players", () => {
     expect(g.keywords).toEqual(["Sam Lee"]);
     expect(g.faces).toBeUndefined();
 
-    expect(await catalog.applyLightroomFaces(USER, cs.photos)).toBe(1);
+    expect(await catalog.applyLightroomFaces(USER, cs.photos)).toEqual([{ id: sportsId, before: [] }]);
     expect(await tagsOf(sportsId)).toEqual(["Player|Sam Lee", "Player|Jo Park"]);
     expect((await rowsOf(sportsId)).every((r) => r.source === "lightroom")).toBe(true);
     expect(await tagsOf(generalId)).toEqual([]);
-    expect(await catalog.applyLightroomFaces(USER, (await catalog.readCatalog(file, USER)).photos)).toBe(0);
+    expect(await catalog.applyLightroomFaces(USER, (await catalog.readCatalog(file, USER)).photos)).toEqual([]);
+
+    // An import's Undo takes back the players it read, and only those.
+    await sources.applySourceTags(USER, sportsId, "lightroom", []);
+    const apply = await import("../integrations/lightroom/apply.js");
+    const ctx = { signal: new AbortController().signal, update: () => {}, throwIfCancelled: () => {} };
+    await apply.applyChangeSet(ctx, USER, file, cs, new Set(["keywords"] as const), false);
+    expect(await tagsOf(sportsId)).toEqual(expect.arrayContaining(["Player|Sam Lee", "Player|Jo Park"]));
+    expect(await apply.undoImport(USER, file)).toBe(true);
+    expect((await tagsOf(sportsId)).filter((t) => t.startsWith("Player|"))).toEqual([]);
+    expect(await rowsOf(sportsId)).toEqual([]);
   });
 });

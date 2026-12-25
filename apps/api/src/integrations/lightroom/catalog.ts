@@ -28,7 +28,7 @@ import type {
 import { appName } from "../../lib/appBuild.js";
 import { facetValueProblem } from "@lifer/shared";
 import { uprightBox } from "../../uploads/exif.js";
-import { LIGHTROOM_SOURCE, applyFaceNames } from "../../captures/tagSources.js";
+import { LIGHTROOM_SOURCE, applyFaceNames, type SourceTagInput } from "../../captures/tagSources.js";
 
 const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the server room to answer
 
@@ -920,15 +920,21 @@ function mapCollections(
   return { albums, unmapped };
 }
 
+/** A photo whose Lightroom players a read replaced, with the ones it had before. */
+export interface FacesChanged {
+  id: string;
+  before: SourceTagInput[];
+}
+
 const regionKey = (r: ArrayLike<number> | null | undefined) =>
   r ? Array.from(r, (v) => Number(v).toFixed(4)).join(",") : "";
 
 /** Lightroom's named faces on Sports photos become their players (LIGHTROOM_SOURCE), replacing what
  *  an earlier read gave. Photos whose faces are as last read are left alone, so a re-read every few
  *  minutes changes nothing. Names are people's: never logged. */
-export async function applyLightroomFaces(userId: string, photos: PhotoChange[]): Promise<number> {
+export async function applyLightroomFaces(userId: string, photos: PhotoChange[]): Promise<FacesChanged[]> {
   const sports = photos.filter((p) => p.captureId && p.faces);
-  if (sports.length === 0) return 0;
+  if (sports.length === 0) return [];
   const rows = await pool.query<{
     capture_id: string;
     tag: string;
@@ -940,16 +946,25 @@ export async function applyLightroomFaces(userId: string, photos: PhotoChange[])
       WHERE user_id = $1 AND capture_id = ANY($2::uuid[]) AND (source = $3 OR state = 'rejected')`,
     [userId, sports.map((p) => p.captureId), LIGHTROOM_SOURCE],
   );
-  const had = new Map<string, { rejected: Set<string>; keys: string[] }>();
+  const had = new Map<string, { rejected: Set<string>; keys: string[]; before: SourceTagInput[] }>();
   for (const r of rows.rows) {
-    const h = had.get(r.capture_id) ?? { rejected: new Set(), keys: [] };
+    const h = had.get(r.capture_id) ?? { rejected: new Set(), keys: [], before: [] };
     if (r.state === "rejected") h.rejected.add(r.tag.toLowerCase());
-    else if (r.source === LIGHTROOM_SOURCE) h.keys.push(`${r.tag.toLowerCase()}@${regionKey(r.region)}`);
+    else if (r.source === LIGHTROOM_SOURCE) {
+      h.keys.push(`${r.tag.toLowerCase()}@${regionKey(r.region)}`);
+      const [x, y, w, hh] = r.region ?? [];
+      h.before.push({
+        facet: "Player" as SourceTagInput["facet"],
+        value: r.tag.slice(r.tag.indexOf("|") + 1),
+        state: r.state as SourceTagInput["state"],
+        ...(r.region && { region: { x, y, w, h: hh } }),
+      });
+    }
     had.set(r.capture_id, h);
   }
-  let changed = 0;
+  const changed: FacesChanged[] = [];
   for (const p of sports) {
-    const h = had.get(p.captureId!) ?? { rejected: new Set<string>(), keys: [] };
+    const h = had.get(p.captureId!) ?? { rejected: new Set<string>(), keys: [], before: [] };
     const wanted = new Map<string, string>();
     for (const f of p.faces!) {
       const tag = `player|${f.name.trim().toLowerCase()}`;
@@ -959,7 +974,7 @@ export async function applyLightroomFaces(userId: string, photos: PhotoChange[])
     const same = [...wanted.values()].sort().join("\n") === [...h.keys].sort().join("\n");
     if (same) continue;
     await applyFaceNames(userId, p.captureId!, LIGHTROOM_SOURCE, p.faces!);
-    changed++;
+    changed.push({ id: p.captureId!, before: h.before });
   }
   return changed;
 }

@@ -14,6 +14,7 @@ import { userModes } from "../../lib/modes.js";
 import { Ok, Uuid, replies, withSchemas } from "../../lib/schema.js";
 import { placesOfPhotos, type PlaceForPrivacy } from "../../places/placePrivacy.js";
 import { photoPlaceForRegion } from "../../regions/photoPlace.js";
+import { LIGHTROOM_SOURCE } from "../../captures/tagSources.js";
 import { getFileWriteSettings } from "../../settings/fileWriteSettings.js";
 import { getMetadataFields, getMetadataTemplate, sensitiveCapturesAmong } from "../../settings/metadataSettings.js";
 import { captureTemplated } from "../../uploads/xmpSidecarSync.js";
@@ -217,6 +218,7 @@ export async function feedPage(
       trip_id: string | null;
       trip_name: string | null;
       tags: string[];
+      lightroom_players: string[];
       smart_tags_accepted: Record<string, string>;
       quality_rating: number | null;
       cull_verdict: string | null;
@@ -230,6 +232,11 @@ export async function feedPage(
     }>(
       `SELECT c.id, lp.path, ${TS("GREATEST(c.updated_at, t.updated_at)")} AS ts, c.domain, c.species_id, c.identification_state,
               t.id AS trip_id, t.name AS trip_name, c.tags, c.smart_tags_accepted, c.quality_rating, c.cull_verdict,
+              ARRAY(SELECT s.tag FROM capture_tag_sources s
+                     WHERE s.capture_id = c.id AND s.source = '${LIGHTROOM_SOURCE}' AND s.state = 'confirmed'
+                       AND s.tag LIKE 'Player|%'
+                       AND NOT EXISTS (SELECT 1 FROM capture_tag_sources o WHERE o.capture_id = c.id AND o.tag = s.tag
+                                         AND o.source <> s.source AND o.state = 'confirmed')) AS lightroom_players,
               c.cull_label, c.region_id, c.location_label, c.location_source,
               c.location_accuracy_m::float8 AS location_accuracy_m, c.lat::float8 AS lat, c.lon::float8 AS lon
        FROM lightroom_photos lp JOIN captures_all c ON c.id = lp.capture_id
@@ -316,7 +323,9 @@ export async function feedPage(
     if (eventsOn && r.trip_id && r.trip_name) keywords.push({ kind: "event", value: r.trip_id, name: r.trip_name });
     // Accepted smart tags only when the person writes them into files.
     const smart = smartTags ? new Set<string>() : new Set(Object.values(r.smart_tags_accepted ?? {}));
-    for (const t of r.tags) if (!smart.has(t)) keywords.push({ kind: "tag", value: t, name: t });
+    // A player only Lightroom's People faces gave is already there: a keyword would echo it.
+    const echo = new Set(r.lightroom_players);
+    for (const t of r.tags) if (!smart.has(t) && !echo.has(t)) keywords.push({ kind: "tag", value: t, name: t });
     // A place marked private is never sent.
     const isPrivate = placesOfPhotos(spots.rows, [r]).length > 0;
     const region = !isPrivate && r.region_id ? (places.get(r.region_id) ?? null) : null;
