@@ -104,6 +104,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/gallery",
   "/api/gallery/ids",
   "/api/gallery/appearance",
+  "/api/gallery/sports",
   "/api/gallery/has-video",
   "/api/gallery/similar",
   "/api/captures/:id/scene",

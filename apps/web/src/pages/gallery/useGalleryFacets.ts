@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { ALL_TAXON_CLASSES } from "@lifer/shared";
-import { api } from "../../api/client";
+import { api, type ApiResponse } from "../../api/client";
 import { useSettings } from "../../hooks/useSettings";
+import { useModes } from "../../hooks/useModes";
+import { useViewMode } from "../../hooks/useViewMode";
 import { ignore } from "../../lib/ignore";
 import type { AppearanceKind } from "./types";
+
+/** The Sports filter's choices: the events, seasons, sports and facet tags the view's Sports photos
+ *  hold, each with its photo count. */
+export type SportsFacets = ApiResponse<"/gallery/sports">;
 
 /** Each appearance value the library holds, with its photo count. */
 export type AppearanceFacets = Record<AppearanceKind, ReadonlyArray<{ value: string; count: number }>>;
@@ -59,6 +65,19 @@ export function useGalleryFacets() {
   useEffect(() => {
     api.get<AppearanceFacets>("/gallery/appearance").then(setAppearance).catch(ignore("Couldn't load gallery filters"));
   }, []);
+  // Only asked for where Sports photos can show: the Sports view, or All with Sports on.
+  const { view } = useViewMode();
+  const modes = useModes();
+  const sportsShown = view === "sports" || (view === "all" && modes.includes("sports"));
+  const [sportsOf, setSportsOf] = useState<{ view: string; facets: SportsFacets } | null>(null);
+  useEffect(() => {
+    if (!sportsShown) return;
+    api
+      .get<SportsFacets>("/gallery/sports")
+      .then((facets) => setSportsOf({ view, facets }))
+      .catch(ignore("Couldn't load gallery filters"));
+  }, [sportsShown, view]);
+  const sports = sportsShown && sportsOf?.view === view ? sportsOf.facets : null;
 
   return {
     hiddenCount,
@@ -69,7 +88,12 @@ export function useGalleryFacets() {
     namingStyles,
     regionsWithPhotos,
     appearance,
-    libraryEmpty: availableTaxa !== null && availableTaxa.size === 0,
+    sports,
+    // Taxa are Wildlife's only, so Sports photos in events or with tags count too.
+    libraryEmpty:
+      availableTaxa !== null &&
+      availableTaxa.size === 0 &&
+      !(sports && (sports.event.length > 0 || sports.facet.length > 0)),
   };
 }
 

@@ -18,16 +18,19 @@ import { normalizeForSearch } from "../lib/searchNormalize";
 import { useAppearanceLabels } from "../lib/appearance";
 import { DateRangeField, FilterCheckbox, MediaFilterField, RawFilterFields } from "./PhotoGridControls";
 import {
+  NO_SPORTS_FILTER,
   SHOT_ACTION_LABELS,
   SHOT_FRAMING_LABELS,
   UNCATEGORIZED_REGION_ID,
+  facetChipLabel,
+  sportName,
   soleRegionId,
   toggleInList,
   toggleInSet,
 } from "../pages/gallery/galleryHelpers";
 import type { GalleryFacets } from "../pages/gallery/useGalleryFacets";
 import type { GalleryFilters } from "../pages/gallery/useGalleryFilters";
-import type { AppearanceKind } from "../pages/gallery/types";
+import type { AppearanceKind, SportsFilterKind } from "../pages/gallery/types";
 import type { PhotoFilterSection } from "../lib/photoGridSections";
 
 // Choices for the Number of animals filter; larger groups are better found by searching ("50 geese").
@@ -121,6 +124,8 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
           )}
         </div>
       )}
+
+      {on.has("sports") && <SportsFilterField filters={filters} facets={facets} />}
 
       {on.has("species") && species && species.options.length > 1 && (
         <ChecklistField
@@ -509,6 +514,82 @@ function AppearanceFilterField({ filters, facets }: Pick<FilterFieldsProps, "fil
       )}
       {plumage}
       {morph}
+    </div>
+  );
+}
+
+// Sports chips as checklists with photo counts, only the values the view's Sports photos hold (plus
+// any already picked). Values of one list are alternatives; lists combine, so a team and #23 narrow.
+function SportsFilterField({ filters, facets }: Pick<FilterFieldsProps, "filters" | "facets">) {
+  const { t } = useTranslation();
+  const chosen = filters.query.sports ?? NO_SPORTS_FILTER;
+  const held = facets.sports;
+  const multiSport = new Set(held?.season.map((s) => s.sport)).size > 1;
+  const checklist = (
+    kind: SportsFilterKind,
+    prefix: string | null,
+    labelOf: (value: string, sport?: string) => string,
+    [label, find, clear]: [string, string, string],
+  ) => {
+    const mine = (v: string) => !prefix || v.startsWith(prefix);
+    const counted = (held?.[kind] ?? []).filter((c) => mine(c.value));
+    const picked = chosen[kind].filter(mine);
+    const options = [
+      ...picked.filter((v) => !counted.some((c) => c.value === v)).map((v) => ({ id: v, label: labelOf(v), count: 0 })),
+      ...counted.map((c) => ({ id: c.value, label: labelOf(c.label, c.sport), count: c.count })),
+    ];
+    if (options.length === 0) return null;
+    return (
+      <ChecklistField
+        key={prefix ?? kind}
+        options={options}
+        selected={new Set(picked)}
+        onChange={(next) => filters.setSports(kind, [...chosen[kind].filter((v) => !mine(v)), ...next])}
+        heading={<FilterFieldLabel>{label}</FilterFieldLabel>}
+        label={label}
+        searchLabel={find}
+        clearLabel={clear}
+      />
+    );
+  };
+  const same = (v: string) => v;
+  const lists = [
+    checklist("event", null, same, [
+      t("photoFilters.sports.event"),
+      t("photoFilters.sports.findEvent"),
+      t("photoFilters.sports.clearEvents"),
+    ]),
+    checklist("season", null, (name, sport) => (multiSport && sport ? `${name} ${sportName(sport)}` : name), [
+      t("photoFilters.sports.season"),
+      t("photoFilters.sports.findSeason"),
+      t("photoFilters.sports.clearSeasons"),
+    ]),
+    checklist("sport", null, sportName, [
+      t("photoFilters.sports.sport"),
+      t("photoFilters.sports.findSport"),
+      t("photoFilters.sports.clearSports"),
+    ]),
+    checklist("facet", "Team|", facetChipLabel, [
+      t("photoFilters.sports.team"),
+      t("photoFilters.sports.findTeam"),
+      t("photoFilters.sports.clearTeams"),
+    ]),
+    checklist("facet", "Player|", facetChipLabel, [
+      t("photoFilters.sports.player"),
+      t("photoFilters.sports.findPlayer"),
+      t("photoFilters.sports.clearPlayers"),
+    ]),
+    checklist("facet", "Number|", facetChipLabel, [
+      t("photoFilters.sports.number"),
+      t("photoFilters.sports.findNumber"),
+      t("photoFilters.sports.clearNumbers"),
+    ]),
+  ].filter(Boolean);
+  if (lists.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      <FilterSectionHeading>{t("library.modes.sports")}</FilterSectionHeading>
+      {lists}
     </div>
   );
 }

@@ -800,6 +800,13 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
   "/gallery/appearance": {
     get: { summary: "The life stages, sexes, plumages and morphs in the library, with photo counts" },
   },
+  "/gallery/sports": {
+    get: {
+      summary: "The Sports events, seasons, sports and Team, Player and Number tags in the library, with photo counts",
+      description:
+        "Each choice's `value` is what GET /gallery's `event`, `season`, `sport` or `facet` filter takes. Empty when the view has no Sports.",
+    },
+  },
   "/gallery/map": {
     get: {
       summary: "Where the photos matching the GET /gallery filters are, for a map",

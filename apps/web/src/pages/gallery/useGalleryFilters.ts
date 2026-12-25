@@ -13,13 +13,15 @@ import {
 import { SHOT_ACTIONS, SHOT_FRAMINGS, parseShotList } from "@lifer/shared";
 import {
   NO_APPEARANCE_FILTER,
+  NO_SPORTS_FILTER,
   appearanceFromParams,
+  sportsFromParams,
   countActiveFilters,
   shotTypeForKind,
   shotTypeForSearch,
   shotTypeValues,
 } from "./galleryHelpers";
-import type { AppearanceFilter, AppearanceKind, GalleryQuery } from "./types";
+import type { AppearanceFilter, AppearanceKind, GalleryQuery, SportsFilter, SportsFilterKind } from "./types";
 import { ignore } from "../../lib/ignore";
 
 type Scope = { id: string; name: string | null };
@@ -151,6 +153,10 @@ export function useGalleryFilters(
   // ?lifeStage=, ?sex=, ?plumage= and ?morph=, each repeated for several values.
   const [appearance, setAppearanceState] = useState<AppearanceFilter>(() =>
     seed ? seed.appearance : appearanceFromParams(searchParams),
+  );
+  // Sports chips: ?event=, ?season=, ?sport= and ?facet= (Team|Lions), each repeated for several values.
+  const [sports, setSportsState] = useState<SportsFilter>(() =>
+    seed ? (seed.sports ?? NO_SPORTS_FILTER) : sportsFromParams(searchParams),
   );
   // The Library's folder panel: ?folder=, repeated, each a key from GET /gallery/folders.
   const [folders, setFoldersState] = useState<readonly string[]>(() =>
@@ -299,6 +305,10 @@ export function useGalleryFilters(
     setAppearanceState((prev) => ({ ...prev, [kind]: value }));
     writeParams({ [kind]: value });
   }
+  function setSports(kind: SportsFilterKind, value: readonly string[]) {
+    setSportsState((prev) => ({ ...prev, [kind]: value }));
+    writeParams({ [kind]: value });
+  }
   function setFolders(value: readonly string[]) {
     setFoldersState(value);
     writeParams({ folder: value });
@@ -391,6 +401,7 @@ export function useGalleryFilters(
     tags,
     places,
     appearance,
+    sports,
     bbox,
     folders,
     startAt,
@@ -421,6 +432,7 @@ export function useGalleryFilters(
     setTagsState([]);
     setPlacesState([]);
     setAppearanceState(NO_APPEARANCE_FILTER);
+    setSportsState(NO_SPORTS_FILTER);
     setBboxState(null);
     setFoldersState([]);
     setMissingDateState(false);
@@ -448,6 +460,10 @@ export function useGalleryFilters(
       sex: null,
       plumage: null,
       morph: null,
+      event: null,
+      season: null,
+      sport: null,
+      facet: null,
       bbox: null,
       folder: null,
       startAt: null,
@@ -477,6 +493,7 @@ export function useGalleryFilters(
     setTagsState(q.tags);
     setPlacesState(q.places);
     setAppearanceState(q.appearance);
+    setSportsState(q.sports ?? NO_SPORTS_FILTER);
     setBboxState(q.bbox ?? null);
     setFoldersState(q.folders ?? []);
     setMissingDateState(q.missingDate);
@@ -503,6 +520,7 @@ export function useGalleryFilters(
       tag: q.tags,
       place: q.places,
       ...q.appearance,
+      ...(q.sports ?? NO_SPORTS_FILTER),
       bbox: q.bbox ?? null,
       folder: q.folders ?? [],
     });
@@ -532,6 +550,7 @@ export function useGalleryFilters(
     setTags,
     setPlaces,
     setAppearance,
+    setSports,
     setBbox,
     setFolders,
     setStartAt,

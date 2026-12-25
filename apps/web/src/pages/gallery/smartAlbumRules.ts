@@ -21,7 +21,9 @@ import {
   SHOT_FRAMING_LABELS,
   UNCATEGORIZED_REGION_ID,
   animalsLabel,
+  facetChipLabel,
   galleryParams,
+  sportName,
   ratingLabel,
   summarizeValues,
   shotTypeForKind,
@@ -84,6 +86,10 @@ export function queryFromRules({ query: r }: SmartAlbumRules): Omit<GalleryQuery
     tags: r.tag ?? [],
     places: r.place ?? [],
     appearance: { lifeStage: r.lifeStage ?? [], sex: r.sex ?? [], plumage: r.plumage ?? [], morph: r.morph ?? [] },
+    // Only rules with a Sports chip carry the Sports filter.
+    ...((r.event ?? r.season ?? r.sport ?? r.facet) && {
+      sports: { event: r.event ?? [], season: r.season ?? [], sport: r.sport ?? [], facet: r.facet ?? [] },
+    }),
     bbox: r.bbox ?? null,
     scopeTripId: r.tripId?.[0] ?? null,
     scopeAlbumId: r.albumId?.[0] ?? null,
@@ -133,6 +139,10 @@ export function rulesSummary(
     summarizeValues(q.appearance.plumage),
     summarizeValues(q.appearance.morph),
     q.tags.length > 0 && t("albums.smart.summary.tag", { tag: summarizeValues(q.tags) }),
+    q.sports && summarizeValues(q.sports.facet.map(facetChipLabel)),
+    q.sports && formatList(q.sports.sport.map(sportName), "disjunction"),
+    q.sports?.season.length && t("albums.smart.summary.inSeasons", { count: q.sports.season.length }),
+    q.sports?.event.length && t("albums.smart.summary.inEvents", { count: q.sports.event.length }),
     q.dateFrom && q.dateTo
       ? t("albums.smart.summary.dateRange", { from: q.dateFrom, to: q.dateTo })
       : q.dateFrom

@@ -2,7 +2,7 @@ import { shotDataLine } from "../../lib/shotData";
 import { mediaNoun } from "../../lib/mediaNoun";
 import { DEFAULT_RAW_FILES, rawFilterParams, type MediaFilter } from "../../lib/photoListFilters";
 import i18n from "../../i18n";
-import type { AppearanceFilter, GalleryItem, GalleryQuery, SearchInterpretation } from "./types";
+import type { AppearanceFilter, GalleryItem, GalleryQuery, SearchInterpretation, SportsFilter } from "./types";
 import { formatList, formatNumber, formatWallClock } from "../../lib/format";
 import { groupInto } from "../../lib/groupInto";
 import { tierLabel } from "../../lib/speciesGroups";
@@ -10,6 +10,9 @@ import { orderGroupKeys, speciesGroupKey, type SpeciesGroupBy } from "../../lib/
 import {
   APPEARANCE_FIELDS,
   LEGACY_SHOT_KINDS,
+  SPORTS,
+  SPORTS_FILTER_FIELDS,
+  parseFacetTag,
   SHOT_ACTIONS,
   SHOT_FRAMINGS,
   type LegacyShotKind,
@@ -25,6 +28,25 @@ export function appearanceFromParams(params: URLSearchParams): AppearanceFilter 
   const all = (kind: string) => params.getAll(kind);
   return { lifeStage: all("lifeStage"), sex: all("sex"), plumage: all("plumage"), morph: all("morph") };
 }
+
+/** No Sports chip set. */
+export const NO_SPORTS_FILTER: SportsFilter = { event: [], season: [], sport: [], facet: [] };
+
+/** The Sports chips a URL carries. */
+export function sportsFromParams(params: URLSearchParams): SportsFilter {
+  const all = (kind: string) => params.getAll(kind);
+  return { event: all("event"), season: all("season"), sport: all("sport"), facet: all("facet") };
+}
+
+/** A facet tag as its chip reads: the value, a number as `#23`. */
+export function facetChipLabel(tag: string): string {
+  const facet = parseFacetTag(tag);
+  if (!facet) return tag;
+  return facet.facet === "Number" ? `#${facet.value}` : facet.value;
+}
+
+/** A sport id's name from the shared list. */
+export const sportName = (id: string) => SPORTS.find((s) => s.id === id)?.name ?? id;
 
 // Matches the API's UNCATEGORIZED_REGION_ID sentinel (gallery/routes.ts): captures with no region.
 export const UNCATEGORIZED_REGION_ID = "uncategorized";
@@ -77,6 +99,7 @@ export function galleryParams(q: Omit<GalleryQuery, "sortBy">): URLSearchParams 
   for (const tag of q.tags) params.append("tag", tag);
   for (const place of q.places) params.append("place", place);
   for (const kind of APPEARANCE_FIELDS) for (const v of q.appearance[kind]) params.append(kind, v);
+  for (const kind of SPORTS_FILTER_FIELDS) for (const v of q.sports?.[kind] ?? []) params.append(kind, v);
   if (q.bbox) params.set("bbox", q.bbox);
   for (const folder of q.folders ?? []) params.append("folder", folder);
   if (q.scopeTripId) params.set("tripId", q.scopeTripId);
@@ -104,6 +127,7 @@ export function countActiveFilters(q: GalleryQuery): number {
     (q.tags.length > 0 ? 1 : 0) +
     (q.places.length > 0 ? 1 : 0) +
     APPEARANCE_FIELDS.filter((kind) => q.appearance[kind].length > 0).length +
+    SPORTS_FILTER_FIELDS.filter((kind) => (q.sports?.[kind].length ?? 0) > 0).length +
     (q.bbox ? 1 : 0) +
     ((q.folders?.length ?? 0) > 0 ? 1 : 0) +
     (q.shotActions.size > 0 || q.shotFramings.size > 0 ? 1 : 0) +

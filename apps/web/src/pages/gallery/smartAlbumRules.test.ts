@@ -137,3 +137,19 @@ describe("smart album rules", () => {
     expect(resaved.query).toEqual({ action: "flying" });
   });
 });
+
+describe("Sports chips in smart album rules", () => {
+  const sports = {
+    event: ["11111111-1111-4111-8111-111111111113"],
+    season: [],
+    sport: ["soccer"],
+    facet: ["Player|Sam Lee", "Team|Riverside Lions", "Number|23"],
+  };
+
+  it("round-trips as repeated params and reads in the summary", () => {
+    const rules = rulesFromQuery({ ...base, sports });
+    expect(rules.query).toMatchObject({ event: sports.event, sport: ["soccer"], facet: sports.facet });
+    expect(queryFromRules(rules).sports).toEqual(sports);
+    expect(rulesSummary(rules, { regionNames: [], namingStyles: [] })).toBe("Sam Lee + 2 more · Soccer · In an event");
+  });
+});

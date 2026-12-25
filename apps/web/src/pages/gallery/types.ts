@@ -1,4 +1,4 @@
-import type { APPEARANCE_FIELDS } from "@lifer/shared";
+import type { APPEARANCE_FIELDS, SPORTS_FILTER_FIELDS } from "@lifer/shared";
 import type { ApiResponse } from "../../api/client";
 import type { EditedRawFilter, MediaFilter, PhotoSort, RawFilesFilter } from "../../lib/photoListFilters";
 
@@ -51,6 +51,8 @@ export interface GalleryQuery {
   places: readonly string[];
   /** Appearance values by the API's param name; plumage and morph match ignoring case. */
   appearance: AppearanceFilter;
+  /** Sports chips by the API's param name: events, seasons, sports and facet tags (`Team|Lions`). */
+  sports?: SportsFilter;
   /** A map area, "west,south,east,north", from a point clicked on the map view. */
   bbox?: string | null;
   /** A photo whose near-identical group is shown on its own, every other filter set aside. */
@@ -66,3 +68,5 @@ export interface GalleryQuery {
 
 export type AppearanceKind = (typeof APPEARANCE_FIELDS)[number];
 export type AppearanceFilter = Readonly<Record<AppearanceKind, readonly string[]>>;
+export type SportsFilterKind = (typeof SPORTS_FILTER_FIELDS)[number];
+export type SportsFilter = Readonly<Record<SportsFilterKind, readonly string[]>>;

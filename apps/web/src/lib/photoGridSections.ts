@@ -68,6 +68,8 @@ export type ViewSection =
 /** The Filters menu's sections, always shown in this order. */
 export type PhotoFilterSection =
   | "animals"
+  // Events, seasons, sports, teams, players and numbers; only where Sports photos show.
+  | "sports"
   // A page's own species list (a trip's); only pages that pass the choices show it.
   | "species"
   | "scope"
@@ -87,6 +89,7 @@ export type PhotoFilterSection =
 /** Every section, as the Gallery and the smart album builder show them. */
 export const ALL_PHOTO_FILTER_SECTIONS: readonly PhotoFilterSection[] = [
   "animals",
+  "sports",
   "scope",
   "showOnly",
   "rating",

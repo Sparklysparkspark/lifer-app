@@ -35,6 +35,7 @@ import { capturesFor, userModes, viewModes } from "../lib/modes.js";
 import { folderFilterSql, galleryFolderRoutes } from "./folders.js";
 import {
   MODES,
+  FACET_KEYS,
   APPEARANCE_TEXT_MAX,
   LEGACY_SHOT_KINDS,
   LIFE_STAGES,
@@ -183,6 +184,12 @@ export interface GalleryFilters {
   // that is set must match (OR within a filter, AND across filters).
   regionIds: string[];
   tags: string[];
+  /** Facet tags (`Team|Lions`): any value of one facet, and every facet chosen (AND across facets). */
+  facets: string[];
+  /** Sports: only photos in these events (trips), or in events of these seasons or sports. */
+  eventIds: string[];
+  seasonIds: string[];
+  sports: string[];
   /** Only photos with exactly one of these place names (location_label). */
   places: string[];
   /** Appearance (migration 196): life stage and sex exactly, plumage and morph ignoring case. */
@@ -262,6 +269,13 @@ export const GalleryFilterQuery = Type.Object({
     Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}", description: "Taken on or before (YYYY-MM-DD)" }),
   ),
   tag: Many(Type.String(), "Only photos with this tag"),
+  facet: Many(
+    Type.String({ pattern: `^(${FACET_KEYS.join("|")})\\|.`, maxLength: 300 }),
+    "Only photos with this facet tag (Team|Lions): any value of one facet, and every facet given",
+  ),
+  event: Many(Uuid(), "Only photos in this Sports event"),
+  season: Many(Uuid(), "Only photos in an event of this Sports season"),
+  sport: Many(Type.String({ maxLength: 500 }), "Only photos in an event of this sport"),
   place: Many(Type.String({ maxLength: PLACE_NAME_MAX }), "Only photos with this place name"),
   lifeStage: Many(Type.Enum([...LIFE_STAGES]), "Only photos of this life stage"),
   sex: Many(Type.Enum([...SEXES]), "Only photos of this sex"),
@@ -417,6 +431,10 @@ export function parseGalleryFilters(q: GalleryFilterQuery): GalleryFilters | { e
     dateTo,
     regionIds: distinct(q.regionId),
     tags: distinct(q.tag),
+    facets: distinct(q.facet),
+    eventIds: distinct(q.event),
+    seasonIds: distinct(q.season),
+    sports: distinct(q.sport),
     places: distinct(q.place?.map((p) => p.trim())),
     lifeStages: distinct(q.lifeStage),
     sexes: distinct(q.sex),
@@ -540,6 +558,18 @@ export function galleryFilterSql(f: GalleryFilters, param: (v: unknown) => strin
           .join(" OR ")})`
       : "",
     f.tags.length > 0 ? `AND c.tags && ${param(f.tags)}::text[]` : "",
+    ...FACET_KEYS.map((key) => f.facets.filter((tag) => tag.startsWith(`${key}|`))).map((values) =>
+      values.length > 0 ? `AND c.tags && ${param(values)}::text[]` : "",
+    ),
+    f.eventIds.length > 0 ? `AND c.trip_id = ANY(${param(f.eventIds)}::uuid[])` : "",
+    f.seasonIds.length > 0 || f.sports.length > 0
+      ? `AND c.trip_id IN (SELECT se.trip_id FROM sports_events se WHERE ${[
+          f.seasonIds.length > 0 ? `se.season_id = ANY(${param(f.seasonIds)}::uuid[])` : "",
+          f.sports.length > 0 ? `se.sport = ANY(${param(f.sports)}::text[])` : "",
+        ]
+          .filter(Boolean)
+          .join(" AND ")})`
+      : "",
     f.places.length > 0 ? placeClause(param(f.places)) : "",
     f.lifeStages.length > 0 ? `AND c.life_stage = ANY(${param(f.lifeStages)}::text[])` : "",
     f.sexes.length > 0 ? `AND c.sex = ANY(${param(f.sexes)}::text[])` : "",
@@ -1585,6 +1615,66 @@ export async function galleryRoutes(fastify: FastifyInstance): Promise<void> {
         Array<{ value: string; count: number }>
       >;
       for (const r of res.rows) out[r.kind].push({ value: r.value, count: r.count });
+      return out;
+    },
+  );
+
+  // The Sports filter's choices with photo counts: events, seasons and sports the view's Sports
+  // photos are in, and their Team, Player and Number tags. Empty outside a view with Sports.
+  const SportsChoice = Type.Array(
+    Type.Object({
+      value: Type.String(),
+      label: Type.String(),
+      count: Type.Integer(),
+      sport: Type.Optional(Type.String({ description: "A season's sport" })),
+    }),
+  );
+  app.get(
+    "/gallery/sports",
+    {
+      preValidation: requireScope("gallery.read"),
+      schema: {
+        response: replies(
+          Type.Object({
+            event: SportsChoice,
+            season: SportsChoice,
+            sport: SportsChoice,
+            facet: SportsChoice,
+          }),
+        ),
+      },
+    },
+    async (request) => {
+      const out = { event: [], season: [], sport: [], facet: [] } as Record<
+        "event" | "season" | "sport" | "facet",
+        Array<{ value: string; label: string; count: number; sport?: string }>
+      >;
+      if (!(await viewModes(request)).includes("sports")) return out;
+      const res = await pool.query<{
+        kind: keyof typeof out;
+        value: string;
+        label: string;
+        count: number;
+        sport: string | null;
+      }>(
+        `WITH c AS (SELECT trip_id, tags FROM ${capturesFor(["sports"])} c WHERE user_id = $1),
+              ev AS (SELECT c.trip_id, count(*)::int AS n FROM c WHERE trip_id IS NOT NULL GROUP BY c.trip_id),
+              se AS (SELECT se.*, t.name, ev.n FROM ev JOIN sports_events se ON se.trip_id = ev.trip_id
+                       JOIN trips t ON t.id = se.trip_id)
+         SELECT 'event' AS kind, trip_id::text AS value, name AS label, n AS count, NULL AS sport FROM se
+         UNION ALL
+         SELECT 'season', s.id::text, s.name, sum(se.n)::int, s.sport FROM se JOIN seasons s ON s.id = se.season_id
+          GROUP BY s.id
+         UNION ALL
+         SELECT 'sport', sport, sport, sum(n)::int, NULL FROM se GROUP BY sport
+         UNION ALL
+         SELECT 'facet', tag, tag, count(*)::int, NULL FROM c, unnest(c.tags) tag
+          WHERE tag ~ '^(Team|Player|Number)\\|' GROUP BY tag
+         ORDER BY 1, 4 DESC, 3`,
+        [request.user!.id],
+      );
+      for (const r of res.rows)
+        out[r.kind].push({ value: r.value, label: r.label, count: r.count, ...(r.sport ? { sport: r.sport } : {}) });
       return out;
     },
   );
