@@ -73,7 +73,11 @@ describe("Vehicles presets", () => {
 
   it("file by kind, make and model, and by date before anything is confirmed", () => {
     expect(pathFor(preset("makeAndModel"), a320)).toBe("Vehicles/Aircraft/Airbus/A320neo");
-    expect(pathFor(preset("makeAndModel"), { day, vehicle: vehicle({ kind: "car" }) })).toBe("Vehicles/Road vehicles");
+    expect(pathFor(preset("makeAndModel"), { day, place: "Duxford", vehicle: vehicle({ kind: "car" }) })).toBe(
+      "Vehicles/2026/2026-03-14 Duxford",
+    );
+    expect(pathFor(preset("makeAndModel"), { day })).toBe("Vehicles/2026/2026-03-14");
+    expect(pathFor(preset("makeAndModel"), { vehicle: vehicle({ model: "Spitfire" }) })).toBe("Vehicles/Spitfire");
     expect(pathFor(preset("yearAndDate"), { day, place: "Duxford" })).toBe("Vehicles/2026/2026-03-14 Duxford");
   });
 

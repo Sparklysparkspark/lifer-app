@@ -479,6 +479,9 @@ export interface FilingFacts {
 const usesToken = (layout: readonly string[], token: RegExp) =>
   layout.some((l) => l.startsWith("name:") && token.test(l));
 const VEHICLE_TOKEN = /\{(kind|make|model|registration|fleet number|car number|vessel name)\}/;
+/** Whether a rule's layout or any branch names a vehicle level. */
+export const ruleNamesVehicle = (rule: Pick<FilingRule, "layout" | "branches">) =>
+  [rule.layout, ...(rule.branches ?? []).map((b) => b.levels)].some((l) => usesToken(l, VEHICLE_TOKEN));
 
 /** The folder a new or refiled original goes in under `base` (filingTarget's, or the file's own
  *  root), following its kind's filing rule in the subject's mode. Every caller files through here,
@@ -509,9 +512,16 @@ export async function filingFolder(
         ).rows[0]
       : undefined;
   const tripName = trip?.name ?? null;
-  let layout = rule.branches
-    ? levelsForPhoto(rule, { day: null, trip: tripName ? { name: tripName, kind: trip!.kind } : null })
-    : rule.layout;
+  // Only Vehicles reads its catalog, and only for a rule that names it.
+  const vehicle =
+    subject.mode === "vehicles" && subject.captureId && ruleNamesVehicle(rule)
+      ? (await vehicleFacts([subject.captureId])).get(subject.captureId)
+      : undefined;
+  let layout = levelsForPhoto(rule, {
+    day: null,
+    trip: tripName ? { name: tripName, kind: trip!.kind } : null,
+    vehicle,
+  });
   if (!allowLocation)
     layout =
       subject.mode === "wildlife"
@@ -527,11 +537,6 @@ export async function filingFolder(
     subject.mode === "wildlife"
       ? await speciesFolderParts(userId, subject.speciesId, s.namingStyles)
       : { speciesFolderName: "", taxonClass: null };
-  // Only Vehicles reads its catalog, and only for a layout that names it.
-  const vehicle =
-    subject.mode === "vehicles" && subject.captureId && usesToken(layout, VEHICLE_TOKEN)
-      ? (await vehicleFacts([subject.captureId])).get(subject.captureId)
-      : undefined;
   return originalsFolder(base, {
     ...taxa,
     layout,
@@ -925,7 +930,10 @@ function modeLayoutExample(
   const branches = whens.map((when) => {
     const trip = SAMPLE_TRIPS[when];
     const folder = originalsFolder("", {
-      layout: levelsForPhoto({ ...DEFAULT_FILING_RULES.edit, ...rule }, { day: null, trip }),
+      layout: levelsForPhoto(
+        { ...DEFAULT_FILING_RULES.edit, ...rule },
+        { day: null, trip, vehicle: mode === "vehicles" ? SAMPLE_VEHICLE : undefined },
+      ),
       topFolder: rule.topFolder,
       speciesFolderName: "",
       taxonClass: null,

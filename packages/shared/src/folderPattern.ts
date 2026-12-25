@@ -227,12 +227,21 @@ export function safeFolderName(name: string): string | null {
   return s.replace(RESERVED, (_, device: string, rest = "") => `${device}_${rest}`);
 }
 
+const NAMES_VEHICLE = /\{(kind|make|model)\}/;
+const NAMES_MAKE_OR_MODEL = /\{(make|model)\}/;
+const usesPattern = (level: string, re: RegExp) => level.startsWith("name:") && re.test(level);
+
 /** The levels a photo files under: the branch for its trip's kind, else the "other" branch,
- *  else the rule's layout. */
+ *  else the rule's layout. A vehicle whose make and model aren't confirmed yet files by date
+ *  instead of its make and model levels, until a refile moves it. */
 export function levelsForPhoto(rule: FilingRule, facts: PhotoFacts): string[] {
   const when = facts.trip?.name.trim() ? facts.trip.kind : "other";
   const branch = rule.branches?.find((b) => b.when === when) ?? rule.branches?.find((b) => b.when === "other");
-  return branch?.levels ?? rule.layout;
+  const levels = branch?.levels ?? rule.layout;
+  if (facts.vehicle?.make || facts.vehicle?.model || !levels.some((l) => usesPattern(l, NAMES_MAKE_OR_MODEL)))
+    return levels;
+  const first = levels.findIndex((l) => usesPattern(l, NAMES_VEHICLE));
+  return [...levels.slice(0, first), "name:{year}", "name:{date} {trip or place}"];
 }
 
 // "?" date tokens: today's date levels make no folder, and no date, for an undated photo.

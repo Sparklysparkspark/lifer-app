@@ -116,8 +116,8 @@ describe.skipIf(!url)("vehicle filing", () => {
     const id = await capture("vehicles");
     expect(await folderOf(id)).toBe(path.join("Vehicles", "2026", "2026-03-14 Duxford", "Adjusted"));
     await setVehicles("makeAndModel");
-    // Nothing confirmed: the levels make no folder.
-    expect(await folderOf(id)).toBe(path.join("Vehicles", "Adjusted"));
+    // Nothing confirmed: still by date.
+    expect(await folderOf(id)).toBe(path.join("Vehicles", "2026", "2026-03-14 Duxford", "Adjusted"));
     await confirm(id, a320neo);
     expect(await folderOf(id)).toBe(path.join("Vehicles", "Aircraft", "Airbus", "A320neo", "Adjusted"));
   });
