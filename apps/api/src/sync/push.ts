@@ -16,6 +16,8 @@ import { log } from "@lifer/core/lib/log.js";
 import { encodeVector, type ClientVectors, type PhotoVectorKind } from "@lifer/core/species/clientVectors.js";
 import { contentHash } from "@lifer/core/species/inference.js";
 import { photoVectors } from "@lifer/core/species/vectorCache.js";
+import { clipModel } from "@lifer/core/species/clipModel.js";
+import { idModel } from "@lifer/core/species/idModel.js";
 import { getOrCreateLocalUser } from "../auth/session.js";
 import { createJob, type JobContext } from "../lib/job.js";
 import { TUS_INITIAL_CHUNK_SIZE } from "../lib/tusClient.js";
@@ -119,7 +121,8 @@ export async function clientVectorsForFile(filePath: string): Promise<string | n
     const { vectors, subjectUnsure } = photoVectors(bytes, {
       kinds,
       key: contentHash(bytes),
-      subject: true,
+      // Without a vector model only the subject check would run, and nothing is sent for that alone.
+      subject: clipModel.isDownloaded() || idModel.isDownloaded(),
       priority: "background",
     });
     const out: ClientVectors = { pipelineVersion: EMBED_PIPELINE_VERSION, contentHash: contentHash(bytes) };

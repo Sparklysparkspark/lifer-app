@@ -19,7 +19,8 @@ const SERVER_SPECIES = "eeeeeeee-0000-4000-8000-00000000086b";
 const GENERAL = "eeeeeeee-0000-4000-8000-000000000862";
 const GENERAL_ON_SERVER = "eeeeeeee-0000-4000-8000-000000000863";
 
-describe.skipIf(!url || !wildlifeOn)("push job", () => {
+// Room for the jobs' 20 s waits, so a slow push fails on its wait, not the test clock.
+describe.skipIf(!url || !wildlifeOn)("push job", { timeout: 25_000 }, () => {
   let db: pg.Pool;
   let server: Server;
   const dir = process.env.APP_DATA_DIR!;
