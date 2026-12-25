@@ -24,7 +24,8 @@ export interface BringOverStatus {
   bytesTotal: number;
   error: string | null;
   // Once done; a merge adds its own counts, which GET /library/merge keeps current.
-  summary: { broughtOverAt?: number; added?: number } | null;
+  // libraryInOtherAppData: the library still sits inside Lifer's app data folder.
+  summary: { broughtOverAt?: number; added?: number; libraryInOtherAppData?: boolean } | null;
 }
 
 export interface LibraryBackup {

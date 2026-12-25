@@ -177,6 +177,14 @@ describe("BringOverGroup", () => {
     expect(screen.queryByRole("button", { name: "Undo merge" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Move back to Lifer" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("handover_move_back", undefined));
+    expect(screen.queryByText("Your library folder is inside Lifer's app folder")).toBeNull();
+  });
+
+  it("offers to move a library the shell finds inside Lifer's app folder", async () => {
+    const summary = { ...done.summary, libraryInOtherAppData: true };
+    replies = { bring_over_find: null, bring_over_status: { ...done, summary }, library_backups: [] };
+    show();
+    expect(await screen.findByText("Your library folder is inside Lifer's app folder")).toBeTruthy();
   });
 
   it("sums up a merge: counts, 300 same-name albums with a filter, and apps to connect again", async () => {
@@ -257,7 +265,12 @@ describe("BringOverGroup", () => {
       bring_over_find: null,
       bring_over_status: idle,
       library_backups: [
-        { id: "2026-12-25 Beaver before bring-over", label: "2026-12-25 Beaver before bring-over", bytes: 1024, createdAt: 0 },
+        {
+          id: "2026-12-25 Beaver before bring-over",
+          label: "2026-12-25 Beaver before bring-over",
+          bytes: 1024,
+          createdAt: 0,
+        },
         { id: "other", label: "Your Lifer library before it came over", bytes: 2048, createdAt: 0 },
       ],
     };

@@ -486,6 +486,7 @@ fn status(job: &Job) -> Status {
                 .filter(serde_json::Value::is_object)
                 .unwrap_or_else(|| serde_json::json!({}));
             summary["broughtOverAt"] = at.into();
+            summary["libraryInOtherAppData"] = library_in_source(job).into();
             Status {
                 phase: "done",
                 fraction: 1.0,
@@ -499,6 +500,14 @@ fn status(job: &Job) -> Status {
             ..Default::default()
         },
     }
+}
+
+// This app's library still sits inside the other app's data folder (older installs). Path's
+// starts_with compares whole components, so a folder that only shares a name doesn't count.
+fn library_in_source(job: &Job) -> bool {
+    crate::store::read_config(&job.target)
+        .and_then(|c| c.data_dir)
+        .is_some_and(|d| Path::new(&d).starts_with(&job.source))
 }
 
 fn cancelled() -> Result<(), String> {
@@ -2160,6 +2169,26 @@ mod tests {
             .into_iter()
             .filter(|rel| classify(rel).is_none())
             .collect()
+    }
+
+    #[test]
+    fn a_library_counts_as_inside_the_other_apps_data_only_by_whole_folders() {
+        let dir = scratch("inside");
+        let job = job_in(&dir, 18);
+        let at = |lib: PathBuf| {
+            let config = crate::store::DesktopConfig {
+                mode: Some("local".into()),
+                data_dir: Some(lib.to_string_lossy().into_owned()),
+                ..Default::default()
+            };
+            crate::store::write_config(&job.target, &config).unwrap();
+            library_in_source(&job)
+        };
+        assert!(at(job.source.join("data")));
+        // Same name, another place; and a sibling that only starts with the same text.
+        assert!(!at(dir.join("Archive/app.lifer.desktop/data")));
+        assert!(!at(dir.join("app.lifer.desktop-old/data")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -8,7 +8,6 @@ import FolderPath from "../../components/FolderPath";
 import FormMessage from "../../components/FormMessage";
 import JobProgress, { type JobProgressStatus } from "../../components/JobProgress";
 import SearchInput from "../../components/SearchInput";
-import { useServerInfo } from "../../hooks/useDeploymentMode";
 import { useConfirm } from "../../hooks/useConfirm";
 import { useToast } from "../../hooks/useToast";
 import {
@@ -30,8 +29,6 @@ const POLL_MS = 1000;
 const MERGE_POLL_MS = 2000;
 // A plain copy this big runs long enough to say why.
 const SLOW_COPY_BYTES = 10 * 1024 ** 3;
-// Lifer's app data folder, by its identifier on every system.
-const LIFER_APP_DATA = /[\\/]app\.lifer\.desktop[\\/]/;
 // Before the API's merge job reports: an indeterminate bar.
 const MERGE_STARTING: JobProgressStatus = {
   running: true,
@@ -70,7 +67,6 @@ function BringOver() {
   const confirm = useConfirm();
   const toast = useToast();
   const navigate = useNavigate();
-  const dataDir = useServerInfo()?.dataDir;
   const [found, setFound] = useState<BringOverFound | null>(null);
   const [status, setStatus] = useState<BringOverStatus | null>(null);
   const [backups, setBackups] = useState<LibraryBackup[]>([]);
@@ -392,7 +388,7 @@ function BringOver() {
         </>
       )}
 
-      {done && dataDir && LIFER_APP_DATA.test(dataDir) && (
+      {done && status?.summary?.libraryInOtherAppData && (
         <SettingLinkRow
           to="/settings/storage"
           label={t("settings.library.bringOver.insideAppData")}
