@@ -261,6 +261,8 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/albums/:id/exclusions",
   "/api/albums/:id/shares",
   "/api/albums/export/status",
+  "/api/publish/destinations",
+  "/api/publish/destinations/:id/status",
   "/api/share/:token",
   "/api/share/:token/photos/:photoId/display",
   "/api/share/:token/photos/:photoId/thumb",

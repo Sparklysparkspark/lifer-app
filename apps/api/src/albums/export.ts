@@ -287,6 +287,22 @@ async function runExport(ctx: JobContext<null, ExportExtra>, userId: string, alb
   }
 }
 
+/** The checks a folder passes before anything is copied into it: the resolved folder, or why not. */
+export async function checkExportFolder(destination: string): Promise<{ dir: string } | { error: string }> {
+  if (!path.isAbsolute(destination)) return { error: "destination must be an absolute folder path" };
+  // A server only writes where Lifer is allowed to (throws a 403); desktop takes any picked folder.
+  const dir = assertAllowedPath(destination);
+  if (!(await isDirectory(dir))) return { error: "That folder doesn't exist" };
+  // Copies inside the library would be found again by a rescan as more photos.
+  if (isWithinResolved(ORIGINALS_DIR, dir)) return { error: `Choose a folder outside your ${appName()} library` };
+  const writable = await access(dir, constants.W_OK).then(
+    () => true,
+    () => false,
+  );
+  if (!writable) return { error: `${appName()} can't write to that folder` };
+  return { dir };
+}
+
 export async function albumExportRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
@@ -335,21 +351,9 @@ export async function albumExportRoutes(fastify: FastifyInstance): Promise<void>
       if (owned.rowCount === 0) return reply.code(404).send({ error: "Album not found" });
 
       const { destination, include, structure, hideSensitiveLocations } = request.body;
-      if (!path.isAbsolute(destination))
-        return reply.code(400).send({ error: "destination must be an absolute folder path" });
-      // A server only writes where Lifer is allowed to (throws a 403); desktop takes any picked folder.
-      const dir = assertAllowedPath(destination);
-      if (!(await isDirectory(dir))) return reply.code(400).send({ error: "That folder doesn't exist" });
-      // Copies inside the library would be found again by a rescan as more photos.
-      if (isWithinResolved(ORIGINALS_DIR, dir))
-        return reply.code(400).send({ error: `Choose a folder outside your ${appName()} library` });
-      if (
-        !(await access(dir, constants.W_OK).then(
-          () => true,
-          () => false,
-        ))
-      )
-        return reply.code(400).send({ error: `${appName()} can't write to that folder` });
+      const checked = await checkExportFolder(destination);
+      if ("error" in checked) return reply.code(400).send({ error: checked.error });
+      const { dir } = checked;
 
       const albumId = request.params.id;
       const started = albumExportJob.start(

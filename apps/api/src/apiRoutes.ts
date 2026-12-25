@@ -61,6 +61,7 @@ import { pinnedFilterRoutes } from "./albums/pinnedFilters.js";
 import { changeRoutes } from "./changes/routes.js";
 import { identificationRoutes } from "./captures/identification.js";
 import { albumExportRoutes } from "./albums/export.js";
+import { publishRoutes } from "./publish/routes.js";
 import { albumShareRoutes } from "./shares/routes.js";
 import { portfolioRoutes } from "./portfolio/routes.js";
 import { integrationRoutes } from "./integrations/routes.js";
@@ -135,6 +136,7 @@ export async function apiRoutes(api: FastifyInstance): Promise<void> {
   await api.register(changeRoutes);
   await api.register(identificationRoutes);
   await api.register(albumExportRoutes);
+  await api.register(publishRoutes);
   await api.register(albumShareRoutes);
   await api.register(portfolioRoutes);
   await api.register(apiKeyRoutes);
