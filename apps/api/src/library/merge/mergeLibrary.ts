@@ -553,11 +553,14 @@ const DecisionSchema = Type.Object({
   detail: Nullable(Type.Unknown()),
 });
 
-// Only a database the shell started on this computer.
-function localDatabaseUrl(raw: string): boolean {
+// Only a database the shell started on this computer. No query string: pg lets ?host= and
+// ?options= override the host and the read-only setting.
+export function localDatabaseUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return /^postgres(ql)?:$/.test(u.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    return (
+      /^postgres(ql)?:$/.test(u.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname) && !u.search
+    );
   } catch {
     return false;
   }

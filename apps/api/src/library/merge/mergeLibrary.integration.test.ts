@@ -10,7 +10,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SECRET_CONTEXT, SecretBox } from "../../lib/secretBox.js";
 import { copyOrder, readSchema } from "./copyTables.js";
 import { COPIED, SKIPPED, unplannedTables } from "./mergePlan.js";
-import { mergeSummary, runMerge, undoMerge, type MergeOptions } from "./mergeLibrary.js";
+import { localDatabaseUrl, mergeSummary, runMerge, undoMerge, type MergeOptions } from "./mergeLibrary.js";
+
+it("takes only a plain database URL on this computer", () => {
+  expect(localDatabaseUrl("postgres://lifer@localhost:5433/lifer")).toBe(true);
+  // Query parameters override the host and the read-only option, so none are taken.
+  expect(localDatabaseUrl("postgres://localhost/lifer?host=db.example.com")).toBe(false);
+  expect(localDatabaseUrl("postgres://localhost/lifer?options=-c%20default_transaction_read_only%3Doff")).toBe(false);
+  expect(localDatabaseUrl("postgres://db.example.com/lifer")).toBe(false);
+});
 
 const url = process.env.TEST_DATABASE_URL;
 const base = url ? new URL(url).pathname.slice(1) : "lifer_test";
