@@ -46057,7 +46057,7 @@
                 "properties": {
                   "modes": {
                     "type": "array",
-                    "items": { "enum": ["wildlife", "vehicles", "general"] },
+                    "items": { "enum": ["wildlife", "vehicles", "sports", "general"] },
                     "minItems": 1,
                     "uniqueItems": true
                   }
@@ -46076,7 +46076,7 @@
                   "type": "object",
                   "required": ["modes"],
                   "properties": {
-                    "modes": { "type": "array", "items": { "enum": ["wildlife", "vehicles", "general"] } }
+                    "modes": { "type": "array", "items": { "enum": ["wildlife", "vehicles", "sports", "general"] } }
                   }
                 }
               }
@@ -52805,6 +52805,330 @@
           },
           "401": {
             "description": "Missing key, or the key lacks the photos.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/sports/schedule/import": {
+      "post": {
+        "summary": "POST /sports/schedule/import",
+        "tags": ["sports"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text", "sport"],
+                "properties": {
+                  "text": { "type": "string", "maxLength": 2000000, "description": "The .ics file's text" },
+                  "sport": {
+                    "anyOf": [
+                      { "type": "string", "const": "soccer" },
+                      { "type": "string", "const": "basketball" },
+                      { "type": "string", "const": "baseball" },
+                      { "type": "string", "const": "softball" },
+                      { "type": "string", "const": "american-football" },
+                      { "type": "string", "const": "ice-hockey" },
+                      { "type": "string", "const": "field-hockey" },
+                      { "type": "string", "const": "volleyball" },
+                      { "type": "string", "const": "rugby" },
+                      { "type": "string", "const": "cricket" },
+                      { "type": "string", "const": "lacrosse" },
+                      { "type": "string", "const": "netball" },
+                      { "type": "string", "const": "handball" },
+                      { "type": "string", "const": "water-polo" },
+                      { "type": "string", "const": "tennis" },
+                      { "type": "string", "const": "athletics" },
+                      { "type": "string", "const": "cross-country" },
+                      { "type": "string", "const": "swimming" },
+                      { "type": "string", "const": "gymnastics" },
+                      { "type": "string", "const": "wrestling" },
+                      { "type": "string", "const": "cycling" },
+                      { "type": "string", "const": "golf" },
+                      { "type": "string", "const": "other" }
+                    ],
+                    "description": "A sport id from the shared list"
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "IANA zone for floating times and all-day dates; default UTC"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/sports/schedule/preview": {
+      "post": {
+        "summary": "POST /sports/schedule/preview",
+        "tags": ["sports"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text", "sport"],
+                "properties": {
+                  "text": { "type": "string", "maxLength": 2000000, "description": "The .ics file's text" },
+                  "sport": {
+                    "anyOf": [
+                      { "type": "string", "const": "soccer" },
+                      { "type": "string", "const": "basketball" },
+                      { "type": "string", "const": "baseball" },
+                      { "type": "string", "const": "softball" },
+                      { "type": "string", "const": "american-football" },
+                      { "type": "string", "const": "ice-hockey" },
+                      { "type": "string", "const": "field-hockey" },
+                      { "type": "string", "const": "volleyball" },
+                      { "type": "string", "const": "rugby" },
+                      { "type": "string", "const": "cricket" },
+                      { "type": "string", "const": "lacrosse" },
+                      { "type": "string", "const": "netball" },
+                      { "type": "string", "const": "handball" },
+                      { "type": "string", "const": "water-polo" },
+                      { "type": "string", "const": "tennis" },
+                      { "type": "string", "const": "athletics" },
+                      { "type": "string", "const": "cross-country" },
+                      { "type": "string", "const": "swimming" },
+                      { "type": "string", "const": "gymnastics" },
+                      { "type": "string", "const": "wrestling" },
+                      { "type": "string", "const": "cycling" },
+                      { "type": "string", "const": "golf" },
+                      { "type": "string", "const": "other" }
+                    ],
+                    "description": "A sport id from the shared list"
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "IANA zone for floating times and all-day dates; default UTC"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["events", "truncated", "skipped", "problem"],
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "venue", "date", "endDate", "startsAt", "endsAt", "existing"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "venue": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "date": { "type": "string" },
+                          "endDate": { "type": "string" },
+                          "startsAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "endsAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                          "existing": {
+                            "type": "boolean",
+                            "description": "Already an event (same start and name); saving skips it"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    },
+                    "truncated": { "type": "boolean", "description": "More than 2000 events; the earliest are kept" },
+                    "skipped": { "type": "integer", "description": "Cancelled, unreadable or repeated events" },
+                    "problem": { "anyOf": [{ "enum": ["too_large", "not_calendar"] }, { "type": "null" }] }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/sports/schedule/status": {
+      "get": {
+        "summary": "GET /sports/schedule/status",
+        "tags": ["sports"],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "running",
+                    "phase",
+                    "downloadedBytes",
+                    "totalBytes",
+                    "processed",
+                    "total",
+                    "currentItem",
+                    "error",
+                    "finishedAt",
+                    "cancelRequested",
+                    "cancelled",
+                    "result"
+                  ],
+                  "properties": {
+                    "running": { "type": "boolean" },
+                    "phase": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "downloadedBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "totalBytes": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "processed": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "total": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "currentItem": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "finishedAt": {
+                      "anyOf": [
+                        { "type": "number", "description": "Epoch ms of the last completion" },
+                        { "type": "null" }
+                      ]
+                    },
+                    "cancelRequested": { "type": "boolean" },
+                    "cancelled": { "type": "boolean" },
+                    "result": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": ["created", "existing", "failed", "tripIds", "seasonIds"],
+                          "properties": {
+                            "created": { "type": "integer" },
+                            "existing": {
+                              "type": "integer",
+                              "description": "Events already there, matched on start and name"
+                            },
+                            "failed": { "type": "integer" },
+                            "tripIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "description": "The events made: POST /sports/schedule/undo takes them back"
+                            },
+                            "seasonIds": {
+                              "type": "array",
+                              "items": { "type": "string", "format": "uuid" },
+                              "description": "Seasons made for them; the Undo takes back the empty ones"
+                            }
+                          },
+                          "additionalProperties": true
+                        },
+                        { "type": "null" }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/sports/schedule/undo": {
+      "post": {
+        "summary": "POST /sports/schedule/undo",
+        "tags": ["sports"],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tripIds"],
+                "properties": {
+                  "tripIds": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 2000 },
+                  "seasonIds": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 2000 }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["removed", "kept"],
+                  "properties": { "removed": { "type": "integer" }, "kept": { "type": "integer" } },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
           },
           "default": {

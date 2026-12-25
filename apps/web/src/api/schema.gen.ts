@@ -44431,7 +44431,7 @@ export interface paths {
       requestBody: {
         content: {
           "application/json": {
-            modes: ("wildlife" | "vehicles" | "general")[];
+            modes: ("wildlife" | "vehicles" | "sports" | "general")[];
           };
         };
       };
@@ -44443,7 +44443,7 @@ export interface paths {
           };
           content: {
             "application/json": {
-              modes: ("wildlife" | "vehicles" | "general")[];
+              modes: ("wildlife" | "vehicles" | "sports" | "general")[];
             };
           };
         };
@@ -52809,6 +52809,386 @@ export interface paths {
         };
       };
     };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/schedule/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /sports/schedule/import */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The .ics file's text */
+            text: string;
+            /** @description A sport id from the shared list */
+            sport:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            /** @description IANA zone for floating times and all-day dates; default UTC */
+            timeZone?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        202: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/schedule/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /sports/schedule/preview */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            /** @description The .ics file's text */
+            text: string;
+            /** @description A sport id from the shared list */
+            sport:
+              | "soccer"
+              | "basketball"
+              | "baseball"
+              | "softball"
+              | "american-football"
+              | "ice-hockey"
+              | "field-hockey"
+              | "volleyball"
+              | "rugby"
+              | "cricket"
+              | "lacrosse"
+              | "netball"
+              | "handball"
+              | "water-polo"
+              | "tennis"
+              | "athletics"
+              | "cross-country"
+              | "swimming"
+              | "gymnastics"
+              | "wrestling"
+              | "cycling"
+              | "golf"
+              | "other";
+            /** @description IANA zone for floating times and all-day dates; default UTC */
+            timeZone?: string;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              events: ({
+                name: string;
+                venue: string | null;
+                date: string;
+                endDate: string;
+                startsAt: string | null;
+                endsAt: string | null;
+                /** @description Already an event (same start and name); saving skips it */
+                existing: boolean;
+              } & {
+                [key: string]: unknown;
+              })[];
+              /** @description More than 2000 events; the earliest are kept */
+              truncated: boolean;
+              /** @description Cancelled, unreadable or repeated events */
+              skipped: number;
+              problem: ("too_large" | "not_calendar") | null;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/schedule/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /sports/schedule/status */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              running: boolean;
+              phase: string | null;
+              downloadedBytes: number | null;
+              totalBytes: number | null;
+              processed: number | null;
+              total: number | null;
+              currentItem: string | null;
+              error: string | null;
+              finishedAt: number | null;
+              cancelRequested: boolean;
+              cancelled: boolean;
+              result:
+                | ({
+                    created: number;
+                    /** @description Events already there, matched on start and name */
+                    existing: number;
+                    failed: number;
+                    /** @description The events made: POST /sports/schedule/undo takes them back */
+                    tripIds: string[];
+                    /** @description Seasons made for them; the Undo takes back the empty ones */
+                    seasonIds: string[];
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | null;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/sports/schedule/undo": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /sports/schedule/undo */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            tripIds: string[];
+            seasonIds?: string[];
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              removed: number;
+              kept: number;
+            } & {
+              [key: string]: unknown;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Not signed in */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
