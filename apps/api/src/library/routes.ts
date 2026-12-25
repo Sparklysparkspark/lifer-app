@@ -184,11 +184,11 @@ const wake = () => waits.splice(0).forEach((go) => go());
 async function whilePaused(signal: AbortSignal): Promise<void> {
   while (reimportJob.status.paused && !signal.aborted) await new Promise<void>((r) => waits.push(r));
 }
-function setPaused(paused: boolean): void {
+async function setPaused(paused: boolean): Promise<void> {
   reimportJob.status.paused = paused;
   if (!paused) wake();
   if (currentJob)
-    void pool
+    await pool
       .query(`UPDATE import_jobs SET state = $2 WHERE id = $1`, [currentJob.id, paused ? "paused" : "running"])
       .catch((err: unknown) => log.warn({ err }, "[import-jobs] couldn't save a pause"));
 }
@@ -691,10 +691,11 @@ export function libraryJobProgress(id: string) {
 }
 
 /** Pause, Resume or Cancel from the list of imports. False when `id` isn't running. */
-export function controlLibraryJob(id: string, action: "pause" | "resume" | "cancel"): boolean {
+export async function controlLibraryJob(id: string, action: "pause" | "resume" | "cancel"): Promise<boolean> {
   if (currentJob?.id !== id || !reimportJob.status.running) return false;
   if (action === "cancel") return cancelReimport();
-  setPaused(action === "pause");
+  // Saved before the reply, so a quit right after still finds it paused.
+  await setPaused(action === "pause");
   return true;
 }
 

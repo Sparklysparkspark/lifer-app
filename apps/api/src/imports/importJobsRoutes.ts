@@ -249,7 +249,7 @@ export async function importJobsRoutes(fastify: FastifyInstance): Promise<void> 
         if (!job) return reply.code(404).send({ error: "That import is gone" });
         const run = folderRun(userId, job.id);
         if (run) await (action === "pause" ? pauseFolderJob(run) : resumeFolderJob(run));
-        else if (job.kind !== "folder" && !controlLibraryJob(job.id, action))
+        else if (job.kind !== "folder" && !(await controlLibraryJob(job.id, action)))
           return reply.code(409).send({ error: "That import isn't running" });
         return { ok: true };
       },
@@ -265,7 +265,7 @@ export async function importJobsRoutes(fastify: FastifyInstance): Promise<void> 
       if (!job) return { ok: true };
       const run = folderRun(userId, job.id);
       if (run) await removeFolderJob(run);
-      else if (job.kind === "folder" || !controlLibraryJob(job.id, "cancel"))
+      else if (job.kind === "folder" || !(await controlLibraryJob(job.id, "cancel")))
         await pool.query(`DELETE FROM import_jobs WHERE id = $1`, [job.id]);
       return reply.send({ ok: true });
     },
