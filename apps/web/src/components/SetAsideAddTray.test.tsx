@@ -22,7 +22,7 @@ describe("SetAsideAddTray", () => {
   it("shows photos being added with their progress, and Cancel stops the job", async () => {
     get.mockResolvedValue({ running: true, left: 7, added: 3, error: null });
     render(<SetAsideAddTray />);
-    const tray = await screen.findByRole("status", { name: "Adding left-out photos" });
+    const tray = await screen.findByRole("status", { name: "Adding photos" });
     expect(tray.textContent).toContain("3 of 10");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(post).toHaveBeenCalledWith("/library/set-aside/add-as-general/cancel", {});
