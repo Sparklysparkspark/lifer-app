@@ -20,6 +20,7 @@ import {
   freeName,
   HiddenTermPageSchema,
   KeptPageSchema,
+  linksNotReady,
   MemberPageSchema,
   PlayerPageSchema,
   ROW_TABLES,
@@ -92,13 +93,15 @@ export interface LibraryPull {
 }
 
 /** Writes the server's rows of one table here. `force` also replaces rows with an edit not pushed
- *  (a conflict the server won). Returns how many were written. */
+ *  (a conflict the server won). Returns how many were written; ones naming a row not here yet go
+ *  into `waiting`. */
 export async function applyRows(
   db: Db,
   userId: string,
   name: RowsName,
   items: RowChange[],
   force = false,
+  waiting: RowChange[] = [],
 ): Promise<number> {
   const spec = specOf(name);
   const { id: key, fields } = spec;
@@ -107,8 +110,10 @@ export async function applyRows(
   const sets = fields.map((f, i) => `${f.column} = ${params[i]}`).join(", ");
   let written = 0;
   for (const item of items) {
-    // Names something not here: the next change to it brings it again.
-    if (spec.ready && !(await spec.ready(db, userId, item))) continue;
+    if (spec.ready && !(await spec.ready(db, userId, item))) {
+      waiting.push(item);
+      continue;
+    }
     // The server's copy wins over a twin here, unless the twin has an edit not pushed yet.
     const twin = spec.twin && (await spec.twin(db, userId, item));
     if (twin) {
@@ -236,13 +241,93 @@ interface StoredCursor extends LibraryCursor {
   instanceId: string;
 }
 
-/** Pulls one feed to its end, a page per transaction, saving the cursor after each. */
+// shortcut: rows waiting on a parent are capped per feed, oldest dropped first; a parent that never
+// comes (only a server fault) would otherwise grow the list without end.
+const MAX_WAITING = 10_000;
+
+/** The key a feed's item and its removal ref share. */
+function refOf(name: FeedName, item: Record<string, unknown>): string {
+  if (name === "event_teams") return `${item.tripId}:${item.teamId}`;
+  if (name === "album_captures" || name === "album_exclusions") return `${item.albumId}:${item.captureId}`;
+  return String(item.id ?? item.captureId ?? item.termId);
+}
+
+/** Applies a page of one feed's items; returns how many were written and the ones that name a
+ *  row not here yet, to try again on the next pull. */
+async function applyItems(
+  client: PoolClient,
+  userId: string,
+  name: FeedName,
+  items: unknown[],
+): Promise<{ applied: number; waiting: unknown[] }> {
+  if (name === "smart_tag_hidden_terms")
+    return {
+      applied: await applyHidden(
+        client,
+        userId,
+        (items as { termId: string }[]).map((h) => h.termId),
+      ),
+      waiting: [],
+    };
+  if (name === "species_split_kept")
+    return {
+      applied: await applyKept(
+        client,
+        userId,
+        (items as { captureId: string }[]).map((k) => k.captureId),
+      ),
+      waiting: [],
+    };
+  if (isRows(name)) {
+    const waiting: RowChange[] = [];
+    return { applied: await applyRows(client, userId, name, items as RowChange[], false, waiting), waiting };
+  }
+  const links = items as Record<string, unknown>[];
+  const missing = new Set(
+    await linksNotReady(
+      client,
+      userId,
+      name === "event_teams" ? "event" : "album",
+      links.map((l) => refOf(name, l)),
+    ),
+  );
+  const waiting = links.filter((l) => missing.has(refOf(name, l)));
+  const applied =
+    name === "event_teams"
+      ? (await applyEventTeams(client, userId, items as PushedEventTeam[], true)).applied
+      : await applyMembers(client, userId, name, items as PushedMember[]);
+  return { applied, waiting };
+}
+
+/** Pulls one feed to its end, a page per transaction, saving the cursor after each. Items that
+ *  named a row not here yet are kept beside the cursor and tried again first. */
 async function pullFeed(server: LinkedServer, userId: string, name: FeedName): Promise<LibraryPull> {
   const [url, schema] = FEEDS[name];
   const key = CURSOR_PREFIX + name;
+  const waitingKey = `${CURSOR_PREFIX}waiting_${name}`;
   const saved = await getInstallSetting<StoredCursor>(pool, key);
   let position: LibraryCursor = saved?.instanceId === server.instanceId ? saved : FIRST_LIBRARY_CURSOR;
+  const held = await getInstallSetting<{ instanceId: string; items: Record<string, unknown>[] }>(pool, waitingKey);
+  let waiting = new Map(
+    (held?.instanceId === server.instanceId ? held.items : []).map((i) => [refOf(name, i), i] as const),
+  );
+  const saveWaiting = () =>
+    setInstallSetting(pool, waitingKey, {
+      instanceId: server.instanceId,
+      items: [...waiting.values()].slice(-MAX_WAITING),
+    });
   const totals: LibraryPull = { applied: 0, removed: 0 };
+  if (waiting.size > 0) {
+    const retried = await withTransaction(async (client) => {
+      await asSyncApply(client);
+      return applyItems(client, userId, name, [...waiting.values()]);
+    });
+    totals.applied += retried.applied;
+    waiting = new Map(
+      retried.waiting.map((i) => [refOf(name, i as Record<string, unknown>), i as Record<string, unknown>]),
+    );
+    await saveWaiting();
+  }
   for (;;) {
     assertStillLinked(server);
     const res = await serverFetch(
@@ -251,13 +336,13 @@ async function pullFeed(server: LinkedServer, userId: string, name: FeedName): P
     );
     if (!res.ok) throw serverRefused(res, `${name.replace("_", " ")} list`);
     const page = parseRemoteJson(schema, await res.json(), `server's ${name} list`) as unknown as {
-      items: unknown[];
+      items: Record<string, unknown>[];
       purged: { ref: string }[];
       last: LibraryCursor | null;
       next: LibraryCursor | null;
     };
     if (!page.last) break;
-    await withTransaction(async (client) => {
+    const result = await withTransaction(async (client) => {
       await asSyncApply(client);
       totals.removed += await applyRemovals(
         client,
@@ -265,25 +350,15 @@ async function pullFeed(server: LinkedServer, userId: string, name: FeedName): P
         name,
         page.purged.map((p) => p.ref),
       );
-      if (name === "smart_tag_hidden_terms")
-        totals.applied += await applyHidden(
-          client,
-          userId,
-          (page.items as { termId: string }[]).map((h) => h.termId),
-        );
-      else if (name === "species_split_kept")
-        totals.applied += await applyKept(
-          client,
-          userId,
-          (page.items as { captureId: string }[]).map((k) => k.captureId),
-        );
-      else if (name === "event_teams")
-        totals.applied += (await applyEventTeams(client, userId, page.items as PushedEventTeam[], true)).applied;
-      else if (isRows(name)) totals.applied += await applyRows(client, userId, name, page.items as RowChange[]);
-      else totals.applied += await applyMembers(client, userId, name, page.items as PushedMember[]);
+      return applyItems(client, userId, name, page.items);
     });
+    totals.applied += result.applied;
+    // A newer copy or a removal replaces what was waiting.
+    for (const ref of [...page.items.map((i) => refOf(name, i)), ...page.purged.map((p) => p.ref)]) waiting.delete(ref);
+    for (const i of result.waiting as Record<string, unknown>[]) waiting.set(refOf(name, i), i);
     position = page.last;
     await setInstallSetting(pool, key, { ...position, instanceId: server.instanceId } satisfies StoredCursor);
+    await saveWaiting();
     if (!page.next) break;
   }
   return totals;
@@ -446,17 +521,27 @@ async function pushEventTeams(userId: string, send: SendLibrary): Promise<number
     `SELECT trip_id, team_id, side, updated_at::text AS stamp FROM event_teams x WHERE user_id = $1 AND ${DUE("x")}`,
     [userId],
   );
+  let sent = 0;
   for (let i = 0; i < due.rows.length; i += BATCH) {
-    const batch = due.rows.slice(i, i + BATCH);
-    await send({ eventTeams: batch.map((r) => ({ tripId: r.trip_id, teamId: r.team_id, side: r.side })) });
+    const reply = await send({
+      eventTeams: due.rows.slice(i, i + BATCH).map((r) => ({ tripId: r.trip_id, teamId: r.team_id, side: r.side })),
+    });
+    const batch = taken(due.rows.slice(i, i + BATCH), reply?.notReady?.eventTeams, (r) => `${r.trip_id}:${r.team_id}`);
     await pool.query(
       `UPDATE event_teams m SET pushed_at = v.stamp
        FROM unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) AS v(trip_id, team_id, stamp)
        WHERE m.trip_id = v.trip_id AND m.team_id = v.team_id`,
       [batch.map((b) => b.trip_id), batch.map((b) => b.team_id), batch.map((b) => b.stamp)],
     );
+    sent += batch.length;
   }
-  return due.rows.length;
+  return sent;
+}
+
+/** The links the server took: one it skipped as not ready stays due for the next round. */
+function taken<T>(batch: T[], notReady: string[] | undefined, ref: (row: T) => string): T[] {
+  const waiting = new Set(notReady ?? []);
+  return waiting.size ? batch.filter((row) => !waiting.has(ref(row))) : batch;
 }
 
 interface DueMember extends PushedMember {
@@ -483,8 +568,10 @@ export async function pushLibraryMembers(userId: string, send: SendLibrary): Pro
   ] as const) {
     const due = await dueMembers(userId, table);
     for (let i = 0; i < due.length; i += BATCH) {
-      const batch = due.slice(i, i + BATCH);
-      await send({ [key]: batch.map(({ albumId, captureId }) => ({ albumId, captureId })) });
+      const reply = await send({
+        [key]: due.slice(i, i + BATCH).map(({ albumId, captureId }) => ({ albumId, captureId })),
+      });
+      const batch = taken(due.slice(i, i + BATCH), reply?.notReady?.[key], (m) => `${m.albumId}:${m.captureId}`);
       await pool.query(
         `UPDATE ${table} m SET pushed_at = v.stamp
          FROM unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) AS v(album_id, capture_id, stamp), captures_all c

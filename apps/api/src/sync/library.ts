@@ -564,6 +564,14 @@ export const LibraryReplySchema = Type.Object({
   roster: Type.Optional(Type.Array(RowOutcomeSchema)),
   /** Membership rows written, and ones skipped because the album or capture isn't here yet. */
   members: Type.Object({ applied: Type.Integer(), skipped: Type.Integer() }),
+  /** The skipped links, as "<album or event>:<capture or team>": the sender keeps them due. */
+  notReady: Type.Optional(
+    Type.Object({
+      albumCaptures: Type.Array(Type.String()),
+      albumExclusions: Type.Array(Type.String()),
+      eventTeams: Type.Array(Type.String()),
+    }),
+  ),
   deleted: Type.Integer({ description: "Albums, trips, saved spots, Sports rows and membership rows removed" }),
 });
 export type LibraryReply = Static<typeof LibraryReplySchema>;
@@ -695,6 +703,29 @@ export async function applyEventTeams(
   return { applied: written, skipped: rows.length - written };
 }
 
+/** The links of these refs ("<album>:<capture>" or "<event>:<team>") whose two ends aren't both
+ *  here yet. A capture goes by its id here or the server's. */
+export async function linksNotReady(
+  db: Db,
+  userId: string,
+  kind: "album" | "event",
+  refs: string[],
+): Promise<string[]> {
+  if (refs.length === 0) return [];
+  const pairs = refs.map((r) => r.split(":"));
+  const ends =
+    kind === "album"
+      ? `EXISTS (SELECT 1 FROM albums WHERE id = v.a AND user_id = $1)
+         AND EXISTS (SELECT 1 FROM captures_all c WHERE (c.id = v.b OR c.remote_id = v.b) AND c.user_id = $1)`
+      : `EXISTS (SELECT 1 FROM sports_events WHERE trip_id = v.a AND user_id = $1)
+         AND EXISTS (SELECT 1 FROM teams WHERE id = v.b AND user_id = $1)`;
+  const res = await db.query<{ ref: string }>(
+    `SELECT v.a || ':' || v.b AS ref FROM unnest($2::uuid[], $3::uuid[]) AS v(a, b) WHERE NOT (${ends})`,
+    [userId, pairs.map((p) => p[0]), pairs.map((p) => p[1])],
+  );
+  return res.rows.map((r) => r.ref);
+}
+
 /** Marks the sender's kept-after-split photos that exist here; idempotent. */
 export async function applyPushedKept(db: Db, userId: string, captureIds: string[]): Promise<number> {
   if (captureIds.length === 0) return 0;
@@ -804,6 +835,17 @@ export async function applyPushedLibrary(
   const savedSpots = await applyPushedRows(db, userId, "savedSpots", body.savedSpots ?? []);
   const sports: Partial<Record<RowsName, RowOutcome[]>> = {};
   for (const name of SPORTS_ROWS) if (body[name]) sports[name] = await applyPushedRows(db, userId, name, body[name]);
+  const memberRefs = (rows: PushedMember[] = []) => rows.map((m) => `${m.albumId}:${m.captureId}`);
+  const notReady = {
+    albumCaptures: await linksNotReady(db, userId, "album", memberRefs(body.albumCaptures)),
+    albumExclusions: await linksNotReady(db, userId, "album", memberRefs(body.albumExclusions)),
+    eventTeams: await linksNotReady(
+      db,
+      userId,
+      "event",
+      (body.eventTeams ?? []).map((e) => `${e.tripId}:${e.teamId}`),
+    ),
+  };
   const a = await applyPushedMembers(db, userId, "album_captures", body.albumCaptures ?? []);
   const b = await applyPushedMembers(db, userId, "album_exclusions", body.albumExclusions ?? []);
   const e = await applyEventTeams(db, userId, body.eventTeams ?? []);
@@ -821,6 +863,7 @@ export async function applyPushedLibrary(
       applied: a.applied + b.applied + e.applied + k + hidden.length,
       skipped: a.skipped + b.skipped + e.skipped + kept.length - k,
     },
+    notReady,
     deleted: removed,
   };
 }

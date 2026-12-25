@@ -48,6 +48,8 @@ const ALEX_LAPTOP = "eeeeeeee-0000-4000-8000-00000000f563";
 const ALEX_DESKTOP = "eeeeeeee-0000-4000-8000-00000000f564";
 const SUMMER = "eeeeeeee-0000-4000-8000-00000000f534";
 const SUMMER_TWIN = "eeeeeeee-0000-4000-8000-00000000f533";
+const KITES = "eeeeeeee-0000-4000-8000-00000000f543";
+const GAME_2 = "eeeeeeee-0000-4000-8000-00000000f522";
 
 const server5 = { instanceId: "sports-sync", syncProtocol: 5 } as LinkedServer;
 const server4 = { instanceId: "sports-sync", syncProtocol: 4 } as LinkedServer;
@@ -406,5 +408,49 @@ describe.skipIf(!url)("Sports facts and tag sources between two desktops and a s
     expect(await rows(server, `SELECT tag, source, state FROM capture_tag_sources`)).toEqual([
       { tag: "Team|Riverside Lions", source: "user", state: "confirmed" },
     ]);
+  });
+
+  it("a row whose parent isn't there yet waits for the next round, both ways", async () => {
+    const { laptop, desktop } = installs;
+    await laptop.pool.query(
+      `INSERT INTO trips (id, user_id, name, source_folder, destination_folder, kind) VALUES ($1, $2, 'Game 2', '/in', '/out', 'event')`,
+      [GAME_2, laptop.user],
+    );
+    await laptop.pool.query(`INSERT INTO sports_events (trip_id, user_id, sport) VALUES ($1, $2, 'Soccer')`, [
+      GAME_2,
+      laptop.user,
+    ]);
+    await push(laptop);
+    // A team the server doesn't have, but the laptop thinks it sent.
+    await laptop.pool.query(`INSERT INTO teams (id, user_id, sport, name) VALUES ($1, $2, 'Soccer', 'Kites')`, [
+      KITES,
+      laptop.user,
+    ]);
+    await laptop.pool.query(`UPDATE teams SET pushed_at = now() + interval '1 hour' WHERE id = $1`, [KITES]);
+    await laptop.pool.query(`INSERT INTO event_teams (trip_id, team_id, user_id, side) VALUES ($1, $2, $3, NULL)`, [
+      GAME_2,
+      KITES,
+      laptop.user,
+    ]);
+    await push(laptop);
+    expect(await rows(server, `SELECT 1 FROM event_teams WHERE team_id = $1`, [KITES])).toEqual([]);
+    expect(
+      await rows(laptop.pool, `SELECT pushed_at IS NULL AS due FROM event_teams WHERE team_id = $1`, [KITES]),
+    ).toEqual([{ due: true }]);
+    await laptop.pool.query(`UPDATE teams SET pushed_at = NULL WHERE id = $1`, [KITES]);
+    await push(laptop);
+    expect(await rows(server, `SELECT 1 FROM event_teams WHERE team_id = $1`, [KITES])).toHaveLength(1);
+
+    // The desktop's trips feed is past the event's trip: the event and its team wait for it.
+    await desktop.pool.query(
+      `UPDATE install_settings SET value = jsonb_set(value, '{since}', '"2100-01-01T00:00:00.000Z"') WHERE key = 'mirror_cursor_trips'`,
+    );
+    await pull(desktop);
+    expect(await rows(desktop.pool, `SELECT 1 FROM sports_events WHERE trip_id = $1`, [GAME_2])).toEqual([]);
+    await desktop.pool.query(`DELETE FROM install_settings WHERE key = 'mirror_cursor_trips'`);
+    await pull(desktop);
+    expect(await rows(desktop.pool, `SELECT 1 FROM sports_events WHERE trip_id = $1`, [GAME_2])).toHaveLength(1);
+    expect(await rows(desktop.pool, `SELECT 1 FROM event_teams WHERE team_id = $1`, [KITES])).toHaveLength(1);
+    expect(await due(desktop)).toBe(0);
   });
 });
