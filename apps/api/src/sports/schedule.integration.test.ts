@@ -149,6 +149,21 @@ describe.skipIf(!url)("sports schedule from a calendar file", () => {
     expect((await db.query(`SELECT 1 FROM seasons WHERE user_id = $1`, [USER])).rowCount).toBe(1);
   });
 
+  it("takes an event made by hand, with no start time, as the game of that name on that day", async () => {
+    const made = await call("POST", "/sports/events", {
+      name: "Riverside Lions v Harbor Hawks",
+      date: "2026-03-07",
+      sport: "soccer",
+    });
+    expect(made.statusCode).toBe(201);
+    const shown = (await call("POST", "/sports/schedule/preview", { text: google, sport: "soccer" })).json() as {
+      events: Array<{ name: string; existing: boolean }>;
+    };
+    expect(shown.events.filter((e) => e.existing).map((e) => e.name)).toEqual(["Riverside Lions v Harbor Hawks"]);
+    expect(await save(google)).toMatchObject({ created: 3, existing: 1 });
+    expect((await db.query(`SELECT 1 FROM sports_events WHERE user_id = $1`, [USER])).rowCount).toBe(4);
+  });
+
   it("cancels: the events made so far and their new seasons go again", async () => {
     const started = await call("POST", "/sports/schedule/import", { text: google, sport: "soccer" });
     expect(started.statusCode).toBe(202);

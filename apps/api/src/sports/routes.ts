@@ -252,7 +252,8 @@ function scheduleJob(userId: string): Job<ScheduleResult> {
 }
 
 /** The file's events with their names, each marked when the user already has it (same start and
- *  name); repeats within the file are dropped. */
+ *  name, or same day and name for an event with no start time, as one made by hand); repeats
+ *  within the file are dropped. */
 async function readSchedule(userId: string, { text, timeZone }: ScheduleFile) {
   const file = parseIcs(text, timeZone && isTimeZone(timeZone) ? timeZone : "UTC");
   const key = (name: string, startsAt: Date | string | null, date: string) =>
@@ -269,7 +270,7 @@ async function readSchedule(userId: string, { text, timeZone }: ScheduleFile) {
     const k = key(name, e.startsAt, e.date);
     if (seen.has(k)) return [];
     seen.add(k);
-    return [{ ...e, name, existing: known.has(k) }];
+    return [{ ...e, name, existing: known.has(k) || known.has(key(name, null, e.date)) }];
   });
   return { ...file, skipped: file.skipped + file.events.length - events.length, events };
 }
