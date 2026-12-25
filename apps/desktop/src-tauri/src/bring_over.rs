@@ -1901,6 +1901,27 @@ pub(crate) fn bring_over_find(
     Ok(job_for(&app).and_then(|job| find(&job)))
 }
 
+/// Blocked until the other app finishes its update or move: opens it, then this app quits, as
+/// only one of the two runs at a time.
+#[tauri::command]
+pub(crate) fn bring_over_open_other(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    allowed(&window)?;
+    let elsewhere = || format!("Open {OTHER_NAME} from your applications.");
+    let exe = job_for(&app)
+        .and_then(|job| {
+            let config = crate::store::read_config(&job.source)?;
+            library_folder(&job.source, &config)
+        })
+        .and_then(|folder| crate::family::library_owner_app(&folder))
+        .filter(|o| o.identifier == OTHER_ID && o.exe.exists())
+        .ok_or_else(elsewhere)?
+        .exe;
+    crate::family::release(&app);
+    crate::family::launch(&exe, &[]).map_err(|_| elsewhere())?;
+    app.exit(0);
+    Ok(())
+}
+
 /// Starts the job, or resumes it from where it stopped; returns at once.
 #[tauri::command]
 pub(crate) fn bring_over_start(window: WebviewWindow, app: AppHandle) -> Result<(), String> {

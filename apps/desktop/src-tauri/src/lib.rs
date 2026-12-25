@@ -299,6 +299,7 @@ pub fn run() {
             bring_over::bring_over_status,
             bring_over::bring_over_cancel,
             bring_over::bring_over_open,
+            bring_over::bring_over_open_other,
             bring_over::handover_move_back,
             bring_over::library_backups,
             bring_over::library_backup_remove,

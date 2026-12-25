@@ -77,6 +77,7 @@ commands.allow = [
   "bring_over_status",
   "bring_over_cancel",
   "bring_over_open",
+  "bring_over_open_other",
   # bring_over.rs, both builds: Move back (from the moved page too), the backups list and Remove; each checks is_app_page.
   "handover_move_back",
   "library_backups",
