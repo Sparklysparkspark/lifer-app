@@ -15,20 +15,22 @@ const OWNER_FILE: &str = "library-owner.json";
 const PAGE: &str = "family.html";
 /// Asks the running app (through its single-instance handler) to quit so this one can open.
 pub(crate) const YIELD_ARG: &str = "--yield";
+/// Opens the moved page with its Move back already started (the other app's Move back).
+pub(crate) const MOVE_BACK_ARG: &str = "--move-back";
 const OWNED_PREFIX: &str = "This library belongs to ";
 const MOVED: &str = "This library now lives in another app.";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub(crate) struct FamilyApp {
-    identifier: String,
-    name: String,
+    pub(crate) identifier: String,
+    pub(crate) name: String,
     // What to launch for Open.
-    exe: PathBuf,
+    pub(crate) exe: PathBuf,
     // Only in running.json: the pid and the program it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pid: Option<u32>,
+    pub(crate) pid: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    program: Option<PathBuf>,
+    pub(crate) program: Option<PathBuf>,
 }
 
 // The app the family page's buttons act on.
@@ -178,7 +180,11 @@ fn claim_library(library: &Path, me: &FamilyApp) -> Result<(), FamilyApp> {
 
 /// The identifier of the app that owns the library at `folder`, if it records one.
 pub(crate) fn library_owner(folder: &Path) -> Option<String> {
-    read::<FamilyApp>(&folder.join(OWNER_FILE)).map(|owner| owner.identifier)
+    library_owner_app(folder).map(|owner| owner.identifier)
+}
+
+pub(crate) fn library_owner_app(folder: &Path) -> Option<FamilyApp> {
+    read::<FamilyApp>(&folder.join(OWNER_FILE))
 }
 
 /// Makes `to` the library's owner: after a bring-over or Move back, the old owner then refuses it.
@@ -205,7 +211,11 @@ pub(crate) fn check_library_owner(app: &AppHandle, library: &Path) -> Result<(),
     check_owner_in(&crate::app_data_dir(app), library, &this_app(app, None))
 }
 
-fn check_owner_in(app_data: &Path, library: &Path, me: &FamilyApp) -> Result<(), String> {
+pub(crate) fn check_owner_in(
+    app_data: &Path,
+    library: &Path,
+    me: &FamilyApp,
+) -> Result<(), String> {
     if handover::read(app_data).is_some() {
         return Err(MOVED.into());
     }
@@ -242,6 +252,8 @@ fn show_moved(window: &WebviewWindow, marker: &handover::Marker) {
         program: None,
     });
     let at = marker.at.to_string();
+    // Launched by the other app's Move back: the page starts it at once.
+    let move_back = std::env::args().any(|a| a == MOVE_BACK_ARG);
     show_page(
         window,
         &[
@@ -249,6 +261,7 @@ fn show_moved(window: &WebviewWindow, marker: &handover::Marker) {
             ("moved", "1"),
             ("gone", if gone { "1" } else { "0" }),
             ("at", &at),
+            ("moveBack", if move_back { "1" } else { "0" }),
         ],
     );
 }
@@ -295,7 +308,7 @@ pub(crate) fn claim_at_startup(window: &WebviewWindow) -> bool {
     }
 }
 
-fn launch(exe: &Path, args: &[&str]) -> std::io::Result<()> {
+pub(crate) fn launch(exe: &Path, args: &[&str]) -> std::io::Result<()> {
     // Through Launch Services on macOS, so the app comes to the front; -n hands the arguments to
     // a copy that passes them to the running one.
     #[cfg(target_os = "macos")]
@@ -355,6 +368,22 @@ pub(crate) fn start_after_page(app: &AppHandle, window: &WebviewWindow) -> Resul
         .map_err(|holder| format!("{} is open. Quit it, then try again.", holder.name))?;
     start(app, window);
     Ok(())
+}
+
+/// Takes the family lock from the moved page, waiting while the other app quits.
+pub(crate) async fn claim_waiting(app: &AppHandle) -> Result<(), String> {
+    let dir = family_dir(app).ok_or("Couldn't find your home folder.")?;
+    let me = this_app(app, Some(std::process::id()));
+    let mut holder = None;
+    for _ in 0..120 {
+        match claim(&dir, &me) {
+            Ok(()) => return Ok(()),
+            Err(h) => holder = Some(h),
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let name = holder.map_or_else(|| "The other app".to_string(), |h| h.name);
+    Err(format!("{name} is still open. Quit it, then try again."))
 }
 
 /// Quit the other and open this one: it quits cleanly on --yield, and this app starts once its

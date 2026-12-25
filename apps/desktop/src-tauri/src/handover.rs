@@ -36,7 +36,6 @@ pub(crate) fn read(app_data: &Path) -> Option<Marker> {
 }
 
 // The bring-over switch writes it.
-#[allow(dead_code)]
 pub(crate) fn write(app_data: &Path, marker: &Marker) -> std::io::Result<()> {
     let json = serde_json::to_vec_pretty(marker).map_err(std::io::Error::other)?;
     crate::fsutil::write_atomic(&app_data.join(MARKER), &json, None)

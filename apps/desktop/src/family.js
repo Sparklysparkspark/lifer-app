@@ -60,3 +60,5 @@ $("take-over").addEventListener("click", () =>
     : run("family_take_over", `Waiting for ${other} to quit…`),
 );
 $("setup").addEventListener("click", () => location.assign("picker.html#choose"));
+// Opened by the other app's Move back: it is already chosen.
+if (moved && !gone && params.get("moveBack") === "1") $("take-over").click();

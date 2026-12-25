@@ -76,6 +76,11 @@ commands.allow = [
   "bring_over_start",
   "bring_over_status",
   "bring_over_cancel",
+  "bring_over_open",
+  # bring_over.rs, both builds: Move back (from the moved page too), the backups list and Remove; each checks is_app_page.
+  "handover_move_back",
+  "library_backups",
+  "library_backup_remove",
   # plugins.rs: companion apps found on this computer, and starting and stopping them; each checks is_app_page.
   "plugins_list",
   "plugin_start",

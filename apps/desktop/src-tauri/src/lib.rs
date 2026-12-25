@@ -74,7 +74,7 @@ pub(crate) fn named(text: &str) -> String {
     text.replace("Lifer", APP_NAME)
 }
 
-const WINDOW_LABEL: &str = "main";
+pub(crate) const WINDOW_LABEL: &str = "main";
 const PICKER_PAGE: &str = "picker.html";
 
 // A saved or typed address that doesn't parse must never panic the shell.
@@ -107,6 +107,13 @@ fn setup_error_url(app: &AppHandle, error: &str) -> String {
     )
 }
 
+/// The setup page with `error`, from outside apply_config (a bring-over that couldn't finish).
+pub(crate) fn show_setup_error(app: &AppHandle, error: &str) {
+    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
+        navigate_or_picker(&window, &setup_error_url(app, error));
+    }
+}
+
 fn error_fragment(error: &str) -> String {
     url::form_urlencoded::Serializer::new(String::new())
         .append_pair("error", error)
@@ -122,6 +129,7 @@ pub(crate) async fn apply_config(app: AppHandle, window: WebviewWindow) {
                     navigate_or_picker(&window, &format!("http://127.0.0.1:{}", api::LOCAL_PORT));
                     // Phones paired earlier can sync again, with or without the window.
                     companion::reconcile(&app).await;
+                    bring_over::after_start(&app).await;
                 }
                 // Another app of the family owns the library: the family page offers it.
                 Err(e) if family::show_if_owned_library(&window, &e) => {}
@@ -290,6 +298,10 @@ pub fn run() {
             bring_over::bring_over_start,
             bring_over::bring_over_status,
             bring_over::bring_over_cancel,
+            bring_over::bring_over_open,
+            bring_over::handover_move_back,
+            bring_over::library_backups,
+            bring_over::library_backup_remove,
             menu::set_plugin_menu
         ])
         .setup(|app| {
@@ -416,6 +428,12 @@ pub fn run() {
             let handle2 = handle.clone();
             let window2 = window.clone();
             tauri::async_runtime::spawn(async move {
+                // A bring-over switch a quit stopped finishes first: it decides which app's
+                // marker the family check reads.
+                if let Err(e) = bring_over::recover(&handle2) {
+                    show_setup_error(&handle2, &e);
+                    return;
+                }
                 // Before the database or the API: another app of the family may be open.
                 if family::claim_at_startup(&window2) {
                     apply_config(handle2, window2).await;

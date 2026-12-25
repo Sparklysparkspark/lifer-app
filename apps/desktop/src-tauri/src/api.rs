@@ -963,6 +963,37 @@ pub async fn report_picked_files(paths: &[String]) -> Result<(), String> {
     }
 }
 
+/// The shell's own call to the local API (`path` under /api), signed like report_picked_files.
+pub async fn shell_call(post: bool, path: &str) -> Result<serde_json::Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!("http://127.0.0.1:{LOCAL_PORT}/api{path}");
+    let req = if post {
+        client.post(url).json(&serde_json::json!({}))
+    } else {
+        client.get(url)
+    };
+    let res = req
+        .header("x-lifer-client", "1")
+        .header(
+            "x-lifer-launch-token",
+            crate::local_credential::launch_token(),
+        )
+        .header(
+            "x-lifer-shell-token",
+            crate::local_credential::shell_token(),
+        )
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !res.status().is_success() {
+        return Err(format!("{path}: {}", res.status()));
+    }
+    res.json().await.map_err(|e| e.to_string())
+}
+
 // Checks credentials against a remote server's /auth/login natively, avoiding CORS, and returns
 // the Set-Cookie values of the session it made, for the window to carry over (commands.rs
 // test_login), so the user doesn't sign in a second time once the window is on the server.
