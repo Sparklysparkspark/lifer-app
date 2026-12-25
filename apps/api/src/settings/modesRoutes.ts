@@ -5,15 +5,13 @@ import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
 import { log } from "@lifer/core/lib/log.js";
 import { SINGLE_USER_MODE } from "@lifer/core/config.js";
+import { BUILT_MODES } from "@lifer/shared";
 import { requireAuth } from "../auth/session.js";
 import { appBuild } from "../lib/appBuild.js";
 import { forgetModes, userModes } from "../lib/modes.js";
 import { catalogLoadProgress } from "../species/catalogSeedUpdate.js";
 import { startWildlifeWork, wildlifeLoad } from "../lib/wildlifeWork.js";
 import { jobStatusFields, LoadProgress, Nullable, Open, replies, withSchemas } from "../lib/schema.js";
-
-// The modes this build has pages for; MOD-6 and Sports add theirs.
-const BUILT_MODES = ["wildlife", "general"] as const;
 
 // Lifer has no Modes page, except on a server account that already has another mode (synced from Beaver).
 async function modesAvailable(request: FastifyRequest): Promise<boolean> {

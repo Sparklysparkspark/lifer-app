@@ -11,6 +11,7 @@ import MetadataSettings from "./MetadataSettings";
 import ModesSettings from "./ModesSettings";
 import OfflineDataSettings from "./OfflineDataSettings";
 import PublishSettings from "./PublishSettings";
+import VehiclesSettings from "./VehiclesSettings";
 import ServerSettings from "./ServerSettings";
 import SpeciesImportSettings from "./SpeciesImportSettings";
 import StorageSettings from "./StorageSettings";
@@ -55,6 +56,14 @@ export const GROUPS: SettingsGroup[] = [
     // Beaver always; a server only once an account has a non-Wildlife mode (the API 404s otherwise). Never in Lifer.
     visible: ({ mode, modes }) => appBuild() === "beaver" || (mode === "server" && modes.some((m) => m !== "wildlife")),
     Component: ModesSettings,
+  },
+  {
+    id: "vehicles",
+    get label() {
+      return i18n.t("settings.groups.vehicles");
+    },
+    visible: ({ modes }) => modes.includes("vehicles"),
+    Component: VehiclesSettings,
   },
   {
     id: "species",

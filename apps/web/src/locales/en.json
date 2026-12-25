@@ -2333,6 +2333,11 @@
   "onboarding": {
     "back": "Back",
     "backFailed": "Couldn't go back to setup",
+    "skip": "Skip",
+    "vehicles": {
+      "title": "What do you photograph?",
+      "description": "This sets what imports look for and how the Vehicles page groups photos at first. You can change it any time in Settings."
+    },
     "continue": "Continue",
     "done": {
       "bringingBack": "Bringing back your photos…",
@@ -2409,6 +2414,7 @@
       "description": "Pick everything that applies. You can change this any time in Settings.",
       "wildlife": "Birds and other animals, by species",
       "general": "Everything else, by date and folder",
+      "vehicles": "Cars, aircraft, boats and trains, by make and model",
       "saveFailed": "Couldn't save your choice"
     },
     "filing": {
@@ -3195,6 +3201,7 @@
       "general": "General",
       "integrations": "Integrations",
       "library": "Library",
+      "vehicles": "Vehicles",
       "offlineData": "Offline data",
       "server": "Server",
       "species": "Species and import",
@@ -3207,12 +3214,44 @@
     "modes": {
       "wildlife": "Birds and other animals, by species",
       "general": "Everything else, by date and folder",
+      "vehicles": "Cars, aircraft, boats and trains",
       "footer": "Turning a mode off only hides it. Its photos stay in your library and come back when you turn it on again.",
       "loading": "Loading the species list. You can keep working.",
       "loadingCount": "Loading the species list: {done} of {total}. You can keep working.",
       "off": "{mode} is off. Its photos are kept.",
       "undo": "Undo",
       "saveFailed": "Couldn't change your modes"
+    },
+    "vehicles": {
+      "kinds": "Kinds",
+      "kindsDescription": "What imports look for. At least one stays on.",
+      "kindNames": {
+        "car": "Road vehicles",
+        "aircraft": "Aircraft",
+        "boat": "Boats",
+        "train": "Trains"
+      },
+      "preset": "How you shoot",
+      "presetDescription": "Sets how the Vehicles page groups photos at first.",
+      "presets": {
+        "spotter": "Spotter",
+        "motorsport": "Motorsport",
+        "carShow": "Car shows",
+        "planeSpotter": "Plane spotting",
+        "shipSpotter": "Ship spotting",
+        "trainSpotter": "Train spotting",
+        "video": "Video"
+      },
+      "presetLines": {
+        "spotter": "Kind, then make.",
+        "motorsport": "Event, then car number.",
+        "carShow": "Event, then make.",
+        "planeSpotter": "Make, then model.",
+        "shipSpotter": "Make, then vessel name.",
+        "trainSpotter": "Model, then fleet number.",
+        "video": "Year, then trip."
+      },
+      "saveFailed": "Couldn't save your Vehicles settings"
     },
     "help": "Help",
     "publish": {

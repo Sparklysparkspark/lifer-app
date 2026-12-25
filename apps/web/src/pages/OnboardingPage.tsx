@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { SPECIES_DOWNLOADS_PATH } from "../lib/speciesDownloads";
 import type { FilingKind, LoadProgress, Mode, RegionSummary, TaxonClass } from "@lifer/shared";
-import { taxonDisplayLabel, TAXON_GROUPS, GROUPED_TAXON_CLASSES } from "@lifer/shared";
+import { taxonDisplayLabel, TAXON_GROUPS, GROUPED_TAXON_CLASSES, BUILT_MODES } from "@lifer/shared";
 import { api } from "../api/client";
 import { Logo } from "../components/Logo";
 import Button from "../components/Button";
@@ -42,7 +42,8 @@ import { chooseFolder } from "../lib/filingRules";
 import WhereFilesGo from "./settings/WhereFilesGo";
 import { appBuild } from "../lib/appBuild";
 import FilingStep from "./onboarding/FilingStep";
-import ModesStep, { FIRST_RUN_MODES } from "./onboarding/ModesStep";
+import ModesStep from "./onboarding/ModesStep";
+import VehiclesStep from "./onboarding/VehiclesStep";
 
 // Pre-selected animal groups: what most people photograph. Anything else is one click away.
 
@@ -794,7 +795,7 @@ function YourPhotos({ lightroom, generic = false }: { lightroom: boolean; generi
   );
 }
 
-type Stage = "modes" | "setup" | "photos" | "filing";
+type Stage = "modes" | "vehicles" | "setup" | "photos" | "filing";
 
 /** Lifer's first run is the Wildlife setup alone. Beaver asks what you photograph first, then
  *  sets up only what the answer needs. */
@@ -822,9 +823,13 @@ function BeaverFirstRun() {
   }
   if (!stage) return <Spinner />;
 
-  const modes = FIRST_RUN_MODES.filter((m) => picked.has(m));
+  const modes = BUILT_MODES.filter((m) => picked.has(m));
   const wildlife = picked.has("wildlife");
-  const total = wildlife ? 5 : 3;
+  // Vehicles asks one more question, right after the modes.
+  const vehicles = picked.has("vehicles");
+  const extra = vehicles ? 1 : 0;
+  const total = (wildlife ? 5 : 3) + extra;
+  const afterModes = vehicles ? "vehicles" : wildlife ? "setup" : "photos";
 
   async function saveModes() {
     setSaving(true);
@@ -833,7 +838,7 @@ function BeaverFirstRun() {
       const res = await api.put("/settings/modes", { modes });
       setLocal({ modes: res.modes, modesChosen: true });
       setResume(false);
-      setStep(wildlife ? "setup" : "photos");
+      setStep(afterModes);
     } catch (err) {
       setError(errorMessage(err, t("onboarding.modes.saveFailed")));
     } finally {
@@ -845,25 +850,27 @@ function BeaverFirstRun() {
     return (
       <SetupFlow
         beaver={{
-          offset: 1,
+          offset: 1 + extra,
           total,
           resume,
-          onBack: () => setStep("modes"),
+          onBack: () => setStep(vehicles ? "vehicles" : "modes"),
           onFinish: () => setStep("filing"),
         }}
       />
     );
 
   const back =
-    stage === "photos"
+    stage === "vehicles"
       ? () => setStep("modes")
-      : stage === "filing"
-        ? () => {
-            setResume(true);
-            setStep(wildlife ? "setup" : "photos");
-          }
-        : null;
-  const number = stage === "modes" ? 1 : stage === "photos" ? 2 : total;
+      : stage === "photos"
+        ? () => setStep(vehicles ? "vehicles" : "modes")
+        : stage === "filing"
+          ? () => {
+              setResume(true);
+              setStep(wildlife ? "setup" : "photos");
+            }
+          : null;
+  const number = stage === "modes" ? 1 : stage === "vehicles" ? 2 : stage === "photos" ? 2 + extra : total;
 
   return (
     <div className="page-top flex min-h-screen flex-col bg-canvas px-page pb-16">
@@ -887,6 +894,7 @@ function BeaverFirstRun() {
             error={error}
           />
         )}
+        {stage === "vehicles" && <VehiclesStep onDone={() => setStep(wildlife ? "setup" : "photos")} />}
         {stage === "photos" && (
           <section className="mt-8 space-y-section" aria-labelledby="onboarding-title">
             <h1 id="onboarding-title" className="text-large-title font-bold text-ink">

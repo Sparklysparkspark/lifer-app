@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { JobStatus, Mode } from "@lifer/shared";
+import { BUILT_MODES, type BuiltMode, type JobStatus, type Mode } from "@lifer/shared";
 import { api } from "../../api/client";
 import FormMessage from "../../components/FormMessage";
 import ProgressBar from "../../components/ProgressBar";
@@ -10,13 +10,10 @@ import { setLocalSettings } from "../../hooks/useSettings";
 import { useModes } from "../../hooks/useModes";
 import { useToast } from "../../hooks/useToast";
 import { ICONS } from "../../components/AppSidebar";
+import { modeText } from "../../modes/builtModes";
 import { errorMessage } from "../../lib/errorMessage";
 import { formatNumber } from "../../lib/format";
 import { SettingRow, SettingsGroup } from "./shared";
-
-// The modes this build has code for, in display order (the API accepts the same two).
-const ROWS = ["wildlife", "general"] as const;
-type RowMode = (typeof ROWS)[number];
 
 type WildlifeStatus = JobStatus & { catalogProgress: { processed: number; total: number } | null };
 
@@ -48,8 +45,7 @@ function WildlifeLoad() {
 
 export default function ModesSettings() {
   const { t } = useTranslation();
-  const names = { wildlife: t("library.modes.wildlife"), general: t("library.modes.general") };
-  const lines = { wildlife: t("settings.modes.wildlife"), general: t("settings.modes.general") };
+  const name = (mode: string) => t(modeText(mode).name);
   const toast = useToast();
   const modes = useModes();
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +54,7 @@ export default function ModesSettings() {
   async function save(next: Mode[]): Promise<boolean> {
     setSaving(true);
     try {
-      const res = await api.put("/settings/modes", { modes: next as RowMode[] });
+      const res = await api.put("/settings/modes", { modes: next as BuiltMode[] });
       setLocalSettings({ modes: res.modes });
       setError(null);
       return true;
@@ -70,12 +66,12 @@ export default function ModesSettings() {
     }
   }
 
-  async function toggle(mode: RowMode, on: boolean) {
+  async function toggle(mode: BuiltMode, on: boolean) {
     const before = [...modes];
     const next = on ? [...before, mode] : before.filter((m) => m !== mode);
     if (!(await save(next))) return;
     if (!on) {
-      toast.show(t("settings.modes.off", { mode: names[mode] }), {
+      toast.show(t("settings.modes.off", { mode: name(mode) }), {
         actions: [{ label: t("settings.modes.undo"), onClick: () => void save(before) }],
       });
     }
@@ -83,7 +79,7 @@ export default function ModesSettings() {
 
   return (
     <SettingsGroup title={t("settings.groups.modes")}>
-      {ROWS.map((mode) => {
+      {BUILT_MODES.map((mode) => {
         const on = modes.includes(mode);
         return (
           <SettingRow
@@ -104,15 +100,15 @@ export default function ModesSettings() {
                 >
                   <path d={ICONS[mode]} />
                 </svg>
-                <span className="min-w-0 break-words">{names[mode]}</span>
+                <span className="min-w-0 break-words">{name(mode)}</span>
               </span>
             }
-            description={lines[mode]}
+            description={t(modeText(mode).settings)}
             control={
               // This row's own accent, whatever the view (theme.css).
               <span data-mode={mode} className="contents">
                 <Switch
-                  label={names[mode]}
+                  label={name(mode)}
                   checked={on}
                   // The last mode on can't go off: the app always has one.
                   disabled={saving || (on && modes.length === 1)}

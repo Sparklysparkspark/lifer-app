@@ -6,8 +6,7 @@ import FolderPath from "../../components/FolderPath";
 import Panel from "../../components/Panel";
 import { useSettings } from "../../hooks/useSettings";
 import { useModeExamples } from "../../lib/filingRules";
-
-const NAME = { wildlife: "library.modes.wildlife", general: "library.modes.general" } as const;
+import { modeText } from "../../modes/builtModes";
 
 function ModeRow({ mode, onChange }: { mode: Mode; onChange: () => void }) {
   const { t } = useTranslation();
@@ -33,8 +32,13 @@ function ModeRow({ mode, onChange }: { mode: Mode; onChange: () => void }) {
         <path d={ICONS[mode as keyof typeof ICONS]} />
       </svg>
       <div className="min-w-0 flex-1">
-        <p className="text-headline font-semibold text-ink">{t(NAME[mode as keyof typeof NAME])}</p>
+        <p className="text-headline font-semibold text-ink">{t(modeText(mode).name)}</p>
         {example && <FolderPath path={example} className="text-callout" />}
+        {mode === "vehicles" && settings?.vehiclePreset && (
+          <p className="break-words text-callout text-muted">
+            {t(`settings.vehicles.presets.${settings.vehiclePreset}`)}
+          </p>
+        )}
       </div>
       <Button variant="ghost" size="sm" onClick={onChange}>
         {t("onboarding.filing.change")}

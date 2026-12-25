@@ -1,16 +1,11 @@
 import { useTranslation } from "react-i18next";
-import type { Mode } from "@lifer/shared";
+import { BUILT_MODES, type Mode } from "@lifer/shared";
 import { ICONS } from "../../components/AppSidebar";
 import Button from "../../components/Button";
 import Checkbox from "../../components/Checkbox";
 import FormMessage from "../../components/FormMessage";
 import Panel from "../../components/Panel";
-
-/** The modes a first run offers, in the order shown. */
-export const FIRST_RUN_MODES = ["wildlife", "general"] as const;
-
-const NAME = { wildlife: "library.modes.wildlife", general: "library.modes.general" } as const;
-const LINE = { wildlife: "onboarding.modes.wildlife", general: "onboarding.modes.general" } as const;
+import { modeText } from "../../modes/builtModes";
 
 /** Beaver's first question: one card per mode, nothing ticked until the person ticks it. */
 export default function ModesStep({
@@ -36,7 +31,7 @@ export default function ModesStep({
         <p className="mt-2 max-w-2xl text-title-3 text-muted">{t("onboarding.modes.description")}</p>
       </div>
       <ul className="grid gap-3 sm:grid-cols-2">
-        {FIRST_RUN_MODES.map((mode) => (
+        {BUILT_MODES.map((mode) => (
           <li key={mode}>
             <Panel
               className={`flex h-full items-start gap-3 ${picked.has(mode) ? "border-accent" : ""}`}
@@ -58,10 +53,10 @@ export default function ModesStep({
                 checked={picked.has(mode)}
                 onChange={() => onToggle(mode)}
                 disabled={saving}
-                description={t(LINE[mode])}
+                description={t(modeText(mode).firstRun)}
                 className="min-w-0"
               >
-                {t(NAME[mode])}
+                {t(modeText(mode).name)}
               </Checkbox>
             </Panel>
           </li>

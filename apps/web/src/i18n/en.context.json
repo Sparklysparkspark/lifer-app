@@ -1312,7 +1312,8 @@
       "general": "A tab in the Settings sidebar (also listed in the command palette). Keep tab names short.",
       "offlineData": "Settings tab for the downloaded species catalog, downloaded regions and maps.",
       "publish": "Settings tab for sending finished edits to a folder, Immich or Apple Photos.",
-      "modes": "Settings tab where each kind of photography (Wildlife, General) is switched on or off."
+      "modes": "Settings tab where each kind of photography (Wildlife, General) is switched on or off.",
+      "vehicles": "Sidebar entry for the Vehicles settings, shown only while Vehicles is on."
     },
     "publish": {
       "intro": "One line in Settings > Publish when no destination exists yet.",
@@ -1409,7 +1410,8 @@
       "loadingCount": "Same, with counts; {done} and {total} are numbers.",
       "off": "Toast after turning a mode off; {mode} is its name (Wildlife or General).",
       "undo": "Toast button that turns the mode back on.",
-      "saveFailed": "Error under the mode switches when saving fails."
+      "saveFailed": "Error under the mode switches when saving fails.",
+      "vehicles": "One line under the Vehicles switch in Settings > Modes."
     },
     "help": "Link at the bottom of the Settings sidebar to the online Settings documentation.",
     "integrations": {
@@ -1697,6 +1699,37 @@
         "names": "Token menu item and chip: the names of every species in the photo.",
         "count": "Token menu item and chip: how many species the photo shows."
       }
+    },
+    "vehicles": {
+      "kinds": "Heading of the vehicle kinds checkboxes in Settings and first run.",
+      "kindsDescription": "Line under it.",
+      "kindNames": {
+        "car": "Checkbox: every road vehicle, cars, motorbikes and lorries.",
+        "aircraft": "Checkbox.",
+        "boat": "Checkbox.",
+        "train": "Checkbox."
+      },
+      "preset": "Label of the dropdown for how the person shoots.",
+      "presetDescription": "Line under it.",
+      "presets": {
+        "spotter": "Option in the how-you-shoot dropdown.",
+        "motorsport": "Option in the how-you-shoot dropdown.",
+        "carShow": "Option in the how-you-shoot dropdown.",
+        "planeSpotter": "Option in the how-you-shoot dropdown.",
+        "shipSpotter": "Option in the how-you-shoot dropdown.",
+        "trainSpotter": "Option in the how-you-shoot dropdown.",
+        "video": "Option in the how-you-shoot dropdown."
+      },
+      "presetLines": {
+        "spotter": "One line under the dropdown saying how the Vehicles page first groups photos for this preset.",
+        "motorsport": "One line under the dropdown saying how the Vehicles page first groups photos for this preset.",
+        "carShow": "One line under the dropdown saying how the Vehicles page first groups photos for this preset.",
+        "planeSpotter": "One line under the dropdown saying how the Vehicles page first groups photos for this preset.",
+        "shipSpotter": "One line under the dropdown saying how the Vehicles page first groups photos for this preset.",
+        "trainSpotter": "One line under the dropdown saying how the Vehicles page first groups photos for this preset.",
+        "video": "One line under the dropdown saying how the Vehicles page first groups photos for this preset."
+      },
+      "saveFailed": "Error when saving the Vehicles settings fails."
     }
   },
   "share": {
@@ -2194,6 +2227,14 @@
       "addingMarks": "Status tray line after a Lightroom catalogue's photos imported, while their ratings, flags, keywords and collections are added.",
       "needSpecies": "Notice once photos imported where they are (setup's folders or a Lightroom catalogue): this many photos had no species folder or keyword Lifer knows, so they wait on the Review page instead of the Gallery.",
       "matchSpecies": "Button on that notice: opens the Review page, where each photo gets a suggested species to confirm."
+    },
+    "modes": {
+      "vehicles": "First-run card line for Vehicles, under its name."
+    },
+    "skip": "First-run button that moves on with the default choices.",
+    "vehicles": {
+      "title": "Heading of the first-run step that asks what kinds of vehicle the person photographs.",
+      "description": "Under that heading."
     }
   },
   "movedPhotos": {
