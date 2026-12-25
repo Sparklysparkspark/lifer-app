@@ -240,7 +240,11 @@ describe.skipIf(!url || !wildlifeOn)("captures trash and reassign", () => {
     const bulk = (body: unknown) => call("PATCH", "/api/captures/tags", body);
     expect(invalid(await bulk({ captureIds: ["nope"], tags: ["a"] }))).toEqual([400, "invalid_request"]);
     expect(invalid(await bulk({ captureIds: [], tags: ["a"] }))).toEqual([400, "invalid_request"]);
-    expect((await bulk({ captureIds: [captures[2]], tags: ["perched"] })).json()).toEqual({ ok: true, updated: 1 });
+    expect((await bulk({ captureIds: [captures[2]], tags: ["perched"] })).json()).toEqual({
+      ok: true,
+      updated: 1,
+      added: [captures[2]],
+    });
     expect(invalid(await call("PATCH", "/api/captures/tags/rename", { from: "perched" }))).toEqual([
       400,
       "invalid_request",
