@@ -173,6 +173,9 @@ fn settings_for(data_dir: &Path, password: &str, installation: Option<&Path>) ->
         // A free loopback port. Left at 0, postgresql_embedded probes one on 0.0.0.0, and a listen
         // on every network makes Windows Firewall ask the user about Lifer on first setup.
         port: pg_upgrade::free_port().unwrap_or(0),
+        // The crate gives initdb and pg_ctl 5 seconds each; a first launch on a slow Windows disk,
+        // with Defender scanning every new file, takes far longer.
+        timeout: Some(Duration::from_secs(180)),
         ..Settings::default()
     };
     // Run the bundled server in place: setup() then skips its download entirely and only runs
