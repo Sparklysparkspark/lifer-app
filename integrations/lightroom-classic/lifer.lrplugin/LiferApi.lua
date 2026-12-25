@@ -126,6 +126,41 @@ end
 
 LiferApi.call = call
 
+-- Which library answers is kept per address at pairing. Prefs only notice a new table, hence the copy.
+local function rememberInstance(id)
+  if not id then return end
+  local all = {}
+  for address, known in pairs(prefs().instances or {}) do all[address] = known end
+  all[LiferApi.address()] = id
+  prefs().instances = all
+end
+
+-- "changed" only when both ids are known and differ: an older server or a database still starting
+-- has none. Pure.
+function LiferApi.instanceState(stored, answered)
+  if stored == nil or answered == nil then return "unknown" end
+  return stored == answered and "same" or "changed"
+end
+
+-- A sentence when the library at this address isn't the one the plugin paired with, else nil.
+-- Keys already belong to one database; this catches a library restored at the same address.
+function LiferApi.instanceProblem()
+  local answered = (LiferApi.server(true) or {}).instanceId
+  local stored = (prefs().instances or {})[LiferApi.address()]
+  if LiferApi.instanceState(stored, answered) == "changed" then
+    return LiferApi.appName() .. "'s library at this address has changed. Connect again."
+  end
+  -- Paired before this check existed: the library answering now is the one the key belongs to.
+  if stored == nil then rememberInstance(answered) end
+  return nil
+end
+
+local function paired(key)
+  LiferApi.saveKey(key)
+  rememberInstance((LiferApi.server(true) or {}).instanceId)
+  return true
+end
+
 -- Desktop: ask the app to show a code and wait for the user to Allow it in its window.
 -- `onCode` is told the code to show; `cancelled` is polled between checks.
 function LiferApi.pairOnDesktop(onCode, cancelled)
@@ -141,8 +176,7 @@ function LiferApi.pairOnDesktop(onCode, cancelled)
     local status, problem = call("GET", "/api/plugins/v1/pair-requests/" .. started.id, nil, false)
     if not status then return nil, problem end
     if status.status == "approved" then
-      LiferApi.saveKey(status.key)
-      return true
+      return paired(status.key)
     elseif status.status == "denied" then
       return nil, LiferApi.appName() .. " said no. Nothing was connected."
     elseif status.status == "expired" then
@@ -154,15 +188,14 @@ end
 
 -- Server: the code comes from the server's Settings > Connected apps > Pair an app.
 function LiferApi.pairWithCode(code)
-  local paired, err = call("POST", "/api/plugins/v1/pair", {
+  local result, err = call("POST", "/api/plugins/v1/pair", {
     pluginId = LiferApi.PLUGIN_ID,
     name = LiferApi.appName() .. " for Lightroom Classic",
     scopes = LiferApi.SCOPES,
     code = code,
   }, false)
-  if not paired then return nil, err end
-  LiferApi.saveKey(paired.key)
-  return true
+  if not result then return nil, err end
+  return paired(result.key)
 end
 
 -- Every species the user has marked or photographed, deletions left out.

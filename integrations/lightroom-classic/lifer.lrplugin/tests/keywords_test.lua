@@ -163,4 +163,10 @@ eq(LiferApi.appNameFrom({ app = "lifer" }, false, "Beaver"), "Beaver", "a server
 eq(LiferApi.appNameFrom({ app = "other" }, true, "Lifer"), "Lifer", "an unknown build: the stamp")
 eq(LiferApi.menuTitle("Identify.lua"), "Identify species with Lifer", "menu title from Info.lua")
 eq(LiferApi.menuTitle("Connect.lua"), "Connect to Lifer", "connect title")
+
+-- Instance check: only two known, different ids are a change.
+eq(LiferApi.instanceState("a", "a"), "same", "same library")
+eq(LiferApi.instanceState("a", "b"), "changed", "another library")
+eq(LiferApi.instanceState(nil, "b"), "unknown", "paired before the check")
+eq(LiferApi.instanceState("a", nil), "unknown", "an older server or one still starting")
 print("ok")

@@ -68,11 +68,17 @@ function ConnectDialog.show()
   return LrFunctionContext.callWithContext("liferConnect", connect)
 end
 
--- True once the plugin has a key. With the app on this computer it pairs right here: the
--- user chooses Allow in the app and the command carries on. A server needs its code, so the dialog.
+-- True once the plugin has a key for the library it paired with. With the app on this computer it
+-- pairs right here: the user chooses Allow in the app and the command carries on. A server needs
+-- its code, so the dialog. A library that changed stops the command with the Connect dialog.
 function ConnectDialog.ensure()
   local key = LiferApi.key()
-  if key and key ~= "" then return true end
+  if key and key ~= "" then
+    local problem = LiferApi.instanceProblem()
+    if not problem then return true end
+    if LrDialogs.confirm(problem, nil, LiferApi.menuTitle("Connect.lua") .. "...") == "ok" then ConnectDialog.show() end
+    return false
+  end
   if not LiferApi.isDesktop() then
     ConnectDialog.show()
     key = LiferApi.key()
