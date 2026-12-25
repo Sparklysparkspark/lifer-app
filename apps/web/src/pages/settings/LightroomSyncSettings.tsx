@@ -65,6 +65,7 @@ function Rows({ file, group }: { file: string; group?: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [editingAlbums, setEditingAlbums] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
 
   // Bumped to look again: after a change, and while a read or a choice is being applied.
@@ -96,7 +97,13 @@ function Rows({ file, group }: { file: string; group?: string }) {
   if (!catalog) return null;
   const uuid = catalog.catalogUuid;
 
-  async function put(body: { keepInStep?: boolean; roots?: Roots; ignored?: string[] }) {
+  async function put(body: {
+    keepInStep?: boolean;
+    roots?: Roots;
+    ignored?: string[];
+    albums?: string[];
+    albumSet?: string | null;
+  }) {
     await api.put("/lightroom/sync", { catalogUuid: uuid, ...body });
     reload();
   }
@@ -157,6 +164,29 @@ function Rows({ file, group }: { file: string; group?: string }) {
           </Button>
         }
       />
+      <SettingRow
+        label={t("lightroom.sync.albums")}
+        description={t("lightroom.sync.albumsDescription", { count: catalog.albums.length })}
+        control={
+          <Button size="sm" variant="secondary" onClick={() => setEditingAlbums(true)}>
+            {t("lightroom.sync.choose")}
+          </Button>
+        }
+      />
+      {editingAlbums && (
+        <AlbumsDialog
+          catalog={catalog}
+          onClose={() => setEditingAlbums(false)}
+          onSave={async (next) => {
+            const before = { albums: catalog.albums, albumSet: catalog.albumSet };
+            await put(next);
+            setEditingAlbums(false);
+            toast.show(t("lightroom.sync.saved"), {
+              actions: [{ label: t("common.undo"), onClick: () => void put(before).catch(() => {}) }],
+            });
+          }}
+        />
+      )}
       {editing && (
         <KeywordsDialog
           catalog={catalog}
@@ -335,6 +365,135 @@ function KeywordsDialog({
             )
           )}
         </section>
+        <FormMessage error={error} />
+      </div>
+    </Modal>
+  );
+}
+
+/** The albums kept as collections in Lightroom, inside one collection set the person can rename. */
+function AlbumsDialog({
+  catalog,
+  onClose,
+  onSave,
+}: {
+  catalog: Catalog;
+  onClose: () => void;
+  onSave: (next: { albums: string[]; albumSet: string | null }) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [albums, setAlbums] = useState<{ id: string; name: string; captureCount: number }[] | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set(catalog.albums));
+  const [set, setSet] = useState(catalog.albumSet ?? "");
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Smart albums have no members of their own to keep in step, so only hand-picked ones are listed.
+  useEffect(() => {
+    api.get(apiPath("/albums", {}, { handPicked: "true" })).then(
+      (r) => setAlbums(r.albums),
+      (err: unknown) => setFailed(err ?? new Error()),
+    );
+  }, []);
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const all = (albums ?? []).filter((a) => !q || a.name.toLowerCase().includes(q));
+    return [...all.filter((a) => picked.has(a.id)), ...all.filter((a) => !picked.has(a.id))];
+  }, [albums, query, picked]);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave({ albums: [...picked], albumSet: set.trim() || null });
+    } catch (err) {
+      setError(errorMessage(err, t("lightroom.sync.saveFailed")));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title={t("lightroom.sync.albums")}
+      onSubmit={() => void save()}
+      footer={
+        <>
+          <Button size="sm" variant="secondary" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          <Button size="sm" type="submit" loading={busy}>
+            {t("common.save")}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-6">
+        <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-item">
+          <span className="shrink-0 text-body text-ink">{t("lightroom.sync.albumSet")}</span>
+          <TextField
+            value={set}
+            maxLength={200}
+            placeholder={t("lightroom.sync.albumSetDefault")}
+            className="w-full min-w-0 sm:flex-1"
+            onChange={(e) => setSet(e.target.value)}
+          />
+        </label>
+        {failed != null ? (
+          <p className="text-callout text-muted">{errorMessage(failed, t("lightroom.sync.albumsFailed"))}</p>
+        ) : (
+          albums && (
+            <section className="space-y-3">
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                placeholder={t("lightroom.sync.searchAlbums")}
+                aria-label={t("lightroom.sync.searchAlbums")}
+              />
+              {matches.length === 0 ? (
+                <p className="text-callout text-muted">
+                  {t(query ? "lightroom.sync.noMatch" : "lightroom.sync.noAlbums")}
+                </p>
+              ) : (
+                <ul className="max-h-80 divide-y divide-line overflow-y-auto rounded-panel border border-line">
+                  {matches.slice(0, SHOWN).map((a) => (
+                    <li key={a.id} className="px-panel py-2">
+                      <Checkbox
+                        checked={picked.has(a.id)}
+                        labelClassName="wrap-anywhere"
+                        onChange={(on) =>
+                          setPicked((prev) => {
+                            const next = new Set(prev);
+                            if (on) next.add(a.id);
+                            else next.delete(a.id);
+                            return next;
+                          })
+                        }
+                      >
+                        <span>
+                          {a.name}{" "}
+                          <span className="whitespace-nowrap text-muted">
+                            {t("lightroom.sync.albumPhotos", { count: a.captureCount })}
+                          </span>
+                        </span>
+                      </Checkbox>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {matches.length > SHOWN && (
+                <p className="text-footnote text-muted">
+                  {t("lightroom.sync.more", { shown: SHOWN, total: matches.length })}
+                </p>
+              )}
+            </section>
+          )
+        )}
         <FormMessage error={error} />
       </div>
     </Modal>

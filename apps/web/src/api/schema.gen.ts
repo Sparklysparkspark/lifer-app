@@ -24047,6 +24047,9 @@ export interface paths {
                 readThrough: string | null;
                 /** @description A read that would remove many keywords or merge events waits to be applied */
                 paused: boolean;
+                /** @description The albums kept as collections in Lightroom */
+                albums: string[];
+                albumSet: string | null;
               }[];
               running: boolean;
             };
@@ -24104,6 +24107,8 @@ export interface paths {
             };
             /** @description Lightroom keyword ids never read */
             ignored?: string[];
+            albums?: string[];
+            albumSet?: string | null;
           };
         };
       };
@@ -25052,6 +25057,212 @@ export interface paths {
             cursor?: string;
             /** @description How many keywords the page would take off */
             removals: number;
+          };
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              ok: boolean;
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.write scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/v1/library": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Photos to add to, reject in, or file into collections of a Lightroom catalogue (desktop app)
+     * @description For the Lightroom Classic plugin's Keep in step. `added`: photos imported since Keep in step was first turned on that the catalogue doesn't have, inside its chosen folders, each by one file `path` (its RAW first); add it with catalog:addPhoto when it sits under one of the catalogue's folders, and to the one of `collections` (the chosen collections' Lightroom ids) its folder's photos sit in most. `trashed`: photos moved to Lifer's Trash; reject them and add them to `deletedCollection`. `restored`: back out of the Trash; undo that. `albumAdds` and `albumRemoves`: membership of the albums the person picked, as collections named after them inside the collection set `albumSet`. Each list holds up to 200 and only what isn't written yet; post what was written to POST /lightroom/v1/library/applied and ask again until every list is empty. `keepInStep` false: nothing comes. 400 on a server.
+     */
+    get: {
+      parameters: {
+        query: {
+          /** @description The .lrcat path or id of a catalogue the app has read */
+          catalog: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": {
+              /** @description False: nothing comes until Keep in step is turned on */
+              keepInStep: boolean;
+              added: {
+                /** Format: uuid */
+                captureId: string;
+                /** @description The file to add to the catalogue */
+                path: string;
+                /** @description The chosen collections' Lightroom ids; add the photo to the one its folder's photos sit in most */
+                collections: number[];
+              }[];
+              /** @description Moved to the app's Trash: reject it and add it to `deletedCollection` */
+              trashed: {
+                /** Format: uuid */
+                captureId: string;
+                path: string;
+              }[];
+              /** @description Back out of the Trash: undo that */
+              restored: {
+                /** Format: uuid */
+                captureId: string;
+                path: string;
+              }[];
+              deletedCollection: string;
+              /** @description The collection set the picked albums' collections live in */
+              albumSet: string;
+              albumAdds: {
+                /** Format: uuid */
+                captureId: string;
+                path: string;
+                /** Format: uuid */
+                albumId: string;
+                name: string;
+              }[];
+              /** @description Only ever from the picked albums' own collections */
+              albumRemoves: {
+                /** Format: uuid */
+                captureId: string;
+                path: string;
+                /** Format: uuid */
+                albumId: string;
+                name: string;
+              }[];
+            };
+          };
+        };
+        /** @description The request doesn't match this operation's parameters or body */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Missing key, or the key lacks the userdata.read scope */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+        /** @description Any other error */
+        default: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["Error"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lightroom/v1/library/applied": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Tell Lifer what the plugin added, rejected and filed in Lightroom (desktop app)
+     * @description Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written; `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": {
+            catalog: string;
+            added?: {
+              /** Format: uuid */
+              captureId: string;
+              path: string;
+              imageUuid: string;
+            }[];
+            /** @description Photos outside the catalogue's folders, never offered again */
+            skipped?: string[];
+            trash?: {
+              /** Format: uuid */
+              captureId: string;
+              trashed: boolean;
+            }[];
+            albums?: {
+              /** Format: uuid */
+              captureId: string;
+              /** Format: uuid */
+              albumId: string;
+              op: "add" | "remove";
+            }[];
           };
         };
       };

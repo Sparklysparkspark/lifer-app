@@ -36,6 +36,7 @@ import {
 } from "./catalog.js";
 import { installPlugin, PluginFolderError, pluginState } from "./plugin.js";
 import { lightroomFeedRoutes, settleFeedPause } from "./feed.js";
+import { lightroomLibraryRoutes } from "./libraryFeed.js";
 import { buildPreview, GROUPS, type Group, type Preview } from "./plan.js";
 import type { Roots } from "./keywordMap.js";
 import { LR_EPOCH_S, settlePaused, startLightroomWatch, syncJob, syncSummary } from "./watch.js";
@@ -223,6 +224,7 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
   const guard = { preValidation: [requireAuth, desktopOnly] };
   await app.register(lightroomFeedRoutes);
+  await app.register(lightroomLibraryRoutes);
 
   app.post(
     "/lightroom/tree",
@@ -631,6 +633,8 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
                 paused: Type.Boolean({
                   description: "A read that would remove many keywords or merge events waits to be applied",
                 }),
+                albums: Type.Array(Uuid(), { description: "The albums kept as collections in Lightroom" }),
+                albumSet: Nullable(Type.String({ description: "Their collection set; null is the app's name" })),
               }),
             ),
             running: Type.Boolean(),
@@ -647,8 +651,10 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
         keep_in_step: boolean;
         read_through: number | null;
         paused: boolean;
+        albums: string[];
+        album_set: string | null;
       }>(
-        `SELECT catalog_uuid, path, roots, ignored, keep_in_step, read_through, paused IS NOT NULL AS paused
+        `SELECT catalog_uuid, path, roots, ignored, keep_in_step, read_through, paused IS NOT NULL AS paused, albums, album_set
          FROM lightroom_catalogs WHERE user_id = $1 ORDER BY updated_at DESC`,
         [request.user!.id],
       );
@@ -661,6 +667,8 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
           keepInStep: r.keep_in_step,
           readThrough: r.read_through === null ? null : new Date((r.read_through + LR_EPOCH_S) * 1000).toISOString(),
           paused: r.paused,
+          albums: r.albums,
+          albumSet: r.album_set,
         })),
         running: syncJob.status.running,
       };
@@ -683,6 +691,8 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
                 description: "Lightroom keyword ids never read",
               }),
             ),
+            albums: Type.Optional(Type.Array(Uuid(), { maxItems: 10_000 })),
+            albumSet: Type.Optional(Nullable(Type.String({ minLength: 1, maxLength: 200 }))),
           },
           { additionalProperties: false },
         ),
@@ -690,12 +700,24 @@ export async function lightroomRoutes(fastify: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const { catalogUuid, keepInStep, roots, ignored } = request.body;
+      const { catalogUuid, keepInStep, roots, ignored, albums, albumSet } = request.body;
+      // New photos go across only from the first time Keep in step is agreed, never the library before it.
       const res = await pool.query(
         `UPDATE lightroom_catalogs SET keep_in_step = COALESCE($3, keep_in_step), roots = COALESCE($4, roots),
-                ignored = COALESCE($5, ignored), updated_at = now()
+                ignored = COALESCE($5, ignored), albums = COALESCE($6, albums),
+                album_set = CASE WHEN $7 THEN $8 ELSE album_set END,
+                adds_since = CASE WHEN $3 THEN COALESCE(adds_since, now()) ELSE adds_since END, updated_at = now()
          WHERE user_id = $1 AND catalog_uuid = $2`,
-        [request.user!.id, catalogUuid, keepInStep ?? null, roots ? JSON.stringify(roots) : null, ignored ?? null],
+        [
+          request.user!.id,
+          catalogUuid,
+          keepInStep ?? null,
+          roots ? JSON.stringify(roots) : null,
+          ignored ?? null,
+          albums ?? null,
+          albumSet !== undefined,
+          albumSet ?? null,
+        ],
       );
       if (!res.rowCount) return reply.code(404).send({ error: "Read that catalogue first" });
       return { ok: true };

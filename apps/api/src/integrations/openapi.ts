@@ -159,6 +159,20 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
         "Body `{ catalog, cursor?, removals }`: the person chose to keep keywords a page would take off. Nothing comes from GET /lightroom/v1/changes (`paused` true) until they choose in Lifer to take them off or keep them; `cursor` is the last one written, so no change is lost. 400 on a server.",
     },
   },
+  "/lightroom/v1/library": {
+    get: {
+      summary: "Photos to add to, reject in, or file into collections of a Lightroom catalogue (desktop app)",
+      description:
+        "For the Lightroom Classic plugin's Keep in step. `added`: photos imported since Keep in step was first turned on that the catalogue doesn't have, inside its chosen folders, each by one file `path` (its RAW first); add it with catalog:addPhoto when it sits under one of the catalogue's folders, and to the one of `collections` (the chosen collections' Lightroom ids) its folder's photos sit in most. `trashed`: photos moved to Lifer's Trash; reject them and add them to `deletedCollection`. `restored`: back out of the Trash; undo that. `albumAdds` and `albumRemoves`: membership of the albums the person picked, as collections named after them inside the collection set `albumSet`. Each list holds up to 200 and only what isn't written yet; post what was written to POST /lightroom/v1/library/applied and ask again until every list is empty. `keepInStep` false: nothing comes. 400 on a server.",
+    },
+  },
+  "/lightroom/v1/library/applied": {
+    post: {
+      summary: "Tell Lifer what the plugin added, rejected and filed in Lightroom (desktop app)",
+      description:
+        "Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written; `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.",
+    },
+  },
   "/userdata/v1/species/{id}/card-crop": {
     put: {
       summary: "Set the crop of a species' featured photo",

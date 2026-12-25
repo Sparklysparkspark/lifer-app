@@ -33,6 +33,7 @@ function serve({
   summary = EMPTY,
   preview = { firstSync: true, photos: 12, keywords: 30 },
   keywords = [] as { uuid: string; path: string }[],
+  albums = [] as { id: string; name: string; captureCount: number }[],
 } = {}) {
   get.mockImplementation((p: string) =>
     Promise.resolve(
@@ -47,6 +48,8 @@ function serve({
                 keepInStep,
                 readThrough: null,
                 paused: false,
+                albums: [],
+                albumSet: null,
               },
             ],
             running: false,
@@ -57,7 +60,9 @@ function serve({
             ? preview
             : p.startsWith("/lightroom/sync/keywords")
               ? { keywords }
-              : { path: FILE },
+              : p.startsWith("/albums")
+                ? { albums }
+                : { path: FILE },
     ),
   );
 }
@@ -109,7 +114,7 @@ describe("LightroomSyncSettings", () => {
   it("offers only the roots of modes that are on", async () => {
     serve();
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Species")).toBeTruthy();
     expect(within(dialog).getByText("Places")).toBeTruthy();
@@ -121,7 +126,7 @@ describe("LightroomSyncSettings", () => {
     modes = ["wildlife", "general"];
     serve();
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Events")).toBeTruthy();
     expect(within(dialog).queryByText("Teams")).toBeNull();
@@ -132,7 +137,7 @@ describe("LightroomSyncSettings", () => {
     const keywords = Array.from({ length: 5000 }, (_, i) => ({ uuid: `KW-${i}`, path: `${long} ${i}` }));
     serve({ keywords });
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     await screen.findByText("Showing 200 of 5,000. Search to find the rest.");
     expect(screen.getAllByRole("checkbox")).toHaveLength(200);
     fireEvent.change(screen.getByRole("textbox", { name: "Search keywords, e.g. Family" }), {
@@ -151,10 +156,42 @@ describe("LightroomSyncSettings", () => {
     );
   });
 
+  it("keeps picked albums as collections in a named set, with Undo", async () => {
+    const long = "Summer at the Harbour ".repeat(10).trim();
+    const albums = Array.from({ length: 300 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+      name: `${long} ${i}`,
+      captureCount: i,
+    }));
+    serve({ albums });
+    show();
+    expect(await screen.findByText("Pick albums to keep as collections in Lightroom.")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+    await screen.findByText("Showing 200 of 300. Search to find the rest.");
+    fireEvent.change(screen.getByRole("textbox", { name: "Search albums" }), { target: { value: " 299" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: `${long} 299 299 photos` }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Collection set" }), {
+      target: { value: " From the Archive " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/lightroom/sync", {
+        catalogUuid: "CAT-1",
+        albums: [albums[299].id],
+        albumSet: "From the Archive",
+      }),
+    );
+    await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
+    toast.show.mock.calls[0][1].actions[0].onClick();
+    await vi.waitFor(() =>
+      expect(put).toHaveBeenLastCalledWith("/lightroom/sync", { catalogUuid: "CAT-1", albums: [], albumSet: null }),
+    );
+  });
+
   it("won't save a root left blank", async () => {
     serve();
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getAllByRole("combobox")[0], { target: { value: "  " } });
     expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);

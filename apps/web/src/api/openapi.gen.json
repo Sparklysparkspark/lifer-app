@@ -23897,7 +23897,17 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["catalogUuid", "path", "roots", "ignored", "keepInStep", "readThrough", "paused"],
+                        "required": [
+                          "catalogUuid",
+                          "path",
+                          "roots",
+                          "ignored",
+                          "keepInStep",
+                          "readThrough",
+                          "paused",
+                          "albums",
+                          "albumSet"
+                        ],
                         "properties": {
                           "catalogUuid": { "type": "string" },
                           "path": { "type": "string" },
@@ -23925,6 +23935,17 @@
                           "paused": {
                             "type": "boolean",
                             "description": "A read that would remove many keywords or merge events waits to be applied"
+                          },
+                          "albums": {
+                            "type": "array",
+                            "items": { "type": "string", "format": "uuid" },
+                            "description": "The albums kept as collections in Lightroom"
+                          },
+                          "albumSet": {
+                            "anyOf": [
+                              { "type": "string", "description": "Their collection set; null is the app's name" },
+                              { "type": "null" }
+                            ]
                           }
                         }
                       }
@@ -23981,7 +24002,9 @@
                     "items": { "type": "string", "minLength": 1, "maxLength": 200 },
                     "maxItems": 50000,
                     "description": "Lightroom keyword ids never read"
-                  }
+                  },
+                  "albums": { "type": "array", "items": { "type": "string", "format": "uuid" }, "maxItems": 10000 },
+                  "albumSet": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }] }
                 },
                 "additionalProperties": false
               }
@@ -24993,6 +25016,235 @@
                     "type": "integer",
                     "minimum": 0,
                     "description": "How many keywords the page would take off"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" } } }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the userdata.write scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/lightroom/v1/library": {
+      "get": {
+        "summary": "Photos to add to, reject in, or file into collections of a Lightroom catalogue (desktop app)",
+        "description": "For the Lightroom Classic plugin's Keep in step. `added`: photos imported since Keep in step was first turned on that the catalogue doesn't have, inside its chosen folders, each by one file `path` (its RAW first); add it with catalog:addPhoto when it sits under one of the catalogue's folders, and to the one of `collections` (the chosen collections' Lightroom ids) its folder's photos sit in most. `trashed`: photos moved to Lifer's Trash; reject them and add them to `deletedCollection`. `restored`: back out of the Trash; undo that. `albumAdds` and `albumRemoves`: membership of the albums the person picked, as collections named after them inside the collection set `albumSet`. Each list holds up to 200 and only what isn't written yet; post what was written to POST /lightroom/v1/library/applied and ask again until every list is empty. `keepInStep` false: nothing comes. 400 on a server.",
+        "tags": ["userdata"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "userdata.read",
+        "parameters": [
+          {
+            "name": "catalog",
+            "in": "query",
+            "required": true,
+            "description": "The .lrcat path or id of a catalogue the app has read",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "keepInStep",
+                    "added",
+                    "trashed",
+                    "restored",
+                    "deletedCollection",
+                    "albumSet",
+                    "albumAdds",
+                    "albumRemoves"
+                  ],
+                  "properties": {
+                    "keepInStep": {
+                      "type": "boolean",
+                      "description": "False: nothing comes until Keep in step is turned on"
+                    },
+                    "added": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "path", "collections"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "path": { "type": "string", "description": "The file to add to the catalogue" },
+                          "collections": {
+                            "type": "array",
+                            "items": { "type": "integer" },
+                            "description": "The chosen collections' Lightroom ids; add the photo to the one its folder's photos sit in most"
+                          }
+                        }
+                      }
+                    },
+                    "trashed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "path"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "path": { "type": "string" }
+                        }
+                      },
+                      "description": "Moved to the app's Trash: reject it and add it to `deletedCollection`"
+                    },
+                    "restored": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "path"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "path": { "type": "string" }
+                        }
+                      },
+                      "description": "Back out of the Trash: undo that"
+                    },
+                    "deletedCollection": { "type": "string" },
+                    "albumSet": {
+                      "type": "string",
+                      "description": "The collection set the picked albums' collections live in"
+                    },
+                    "albumAdds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "path", "albumId", "name"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "path": { "type": "string" },
+                          "albumId": { "type": "string", "format": "uuid" },
+                          "name": { "type": "string" }
+                        }
+                      }
+                    },
+                    "albumRemoves": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["captureId", "path", "albumId", "name"],
+                        "properties": {
+                          "captureId": { "type": "string", "format": "uuid" },
+                          "path": { "type": "string" },
+                          "albumId": { "type": "string", "format": "uuid" },
+                          "name": { "type": "string" }
+                        }
+                      },
+                      "description": "Only ever from the picked albums' own collections"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request doesn't match this operation's parameters or body",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "401": {
+            "description": "Missing key, or the key lacks the userdata.read scope",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "default": {
+            "description": "Any other error",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/lightroom/v1/library/applied": {
+      "post": {
+        "summary": "Tell Lifer what the plugin added, rejected and filed in Lightroom (desktop app)",
+        "description": "Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written; `albums` the memberships written (`op` add or remove). Other users' photos are ignored. 400 on a server.",
+        "tags": ["userdata"],
+        "security": [{ "apiKey": [] }],
+        "x-required-scope": "userdata.write",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["catalog"],
+                "properties": {
+                  "catalog": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                  "added": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["captureId", "path", "imageUuid"],
+                      "properties": {
+                        "captureId": { "type": "string", "format": "uuid" },
+                        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+                        "imageUuid": { "type": "string", "minLength": 1, "maxLength": 200 }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 200
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "maxItems": 200,
+                    "description": "Photos outside the catalogue's folders, never offered again"
+                  },
+                  "trash": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["captureId", "trashed"],
+                      "properties": {
+                        "captureId": { "type": "string", "format": "uuid" },
+                        "trashed": { "type": "boolean" }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 400
+                  },
+                  "albums": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["captureId", "albumId", "op"],
+                      "properties": {
+                        "captureId": { "type": "string", "format": "uuid" },
+                        "albumId": { "type": "string", "format": "uuid" },
+                        "op": {
+                          "anyOf": [
+                            { "type": "string", "const": "add" },
+                            { "type": "string", "const": "remove" }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 400
                   }
                 },
                 "additionalProperties": false

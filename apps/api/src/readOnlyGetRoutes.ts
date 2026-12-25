@@ -311,6 +311,7 @@ export const AUDITED_GET_ROUTES: readonly string[] = [
   "/api/userdata/v1/modes",
   "/api/userdata/v1/vocabulary",
   "/api/lightroom/v1/changes",
+  "/api/lightroom/v1/library",
   "/api/opendata/v1/regions",
   "/api/opendata/v1/regions/at",
   "/api/opendata/v1/regions/tree",

@@ -1,6 +1,6 @@
 -- Keep in step, the app to Lightroom: each page of the app's change feed is compared with the
--- photos' keywords and written in one go. The functions above `round` are pure, so they run outside
--- Lightroom; `round` does the talking and the writing.
+-- photos' keywords and written in one go. The functions above `library` are pure, so they run
+-- outside Lightroom; `library` and `round` do the talking and the writing.
 local Keywords = require "Keywords"
 
 local SyncApply = {}
@@ -151,8 +151,161 @@ function SyncApply.written(item, removals, text)
   }
 end
 
+-- What Sync now says when a round ends.
+function SyncApply.doneLine(written, added)
+  local function photos(n) return n == 1 and "1 photo" or (n .. " photos") end
+  if written == 0 and added == 0 then return "Nothing to change." end
+  local parts = {}
+  if written > 0 then parts[#parts + 1] = photos(written) .. " brought up to date." end
+  if added > 0 then parts[#parts + 1] = photos(added) .. " added to Lightroom." end
+  return table.concat(parts, " ")
+end
+
 function SyncApply.urlEncode(text)
   return (text:gsub("[^%w%-%._~]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+
+local function slashes(path) return (path:gsub("\\", "/")):lower() end
+
+function SyncApply.dirOf(path) return slashes(path):match("^(.*)/[^/]*$") or "" end
+
+-- Whether a file sits inside one of the catalogue's top folders, so adding it never reaches past them.
+function SyncApply.inFolders(file, folders)
+  local f = slashes(file)
+  for _, folder in ipairs(folders) do
+    local root = slashes(folder):gsub("/+$", "") .. "/"
+    if f:sub(1, #root) == root then return true end
+  end
+  return false
+end
+
+-- Of the chosen collections (`counts` maps each id to { [folder] = photos }), the one holding the
+-- most photos from `dir`, or nil when none holds any.
+function SyncApply.bestCollection(dir, ids, counts)
+  local best, most = nil, 0
+  for _, id in ipairs(ids) do
+    local n = (counts[id] or {})[dir] or 0
+    if n > most then best, most = id, n end
+  end
+  return best
+end
+
+-- Whether any list of a library answer has work in it.
+function SyncApply.libraryWork(page)
+  for _, key in ipairs({ "added", "trashed", "restored", "albumAdds", "albumRemoves" }) do
+    if #(page[key] or {}) > 0 then return true end
+  end
+  return false
+end
+
+local function allCollections(parent, out)
+  for _, c in ipairs(parent:getChildCollections()) do out[#out + 1] = c end
+  for _, set in ipairs(parent:getChildCollectionSets()) do allCollections(set, out) end
+  return out
+end
+
+-- New photos into Lightroom, the app's Trash as rejected photos in a "Deleted in" collection (files
+-- are never deleted), and the picked albums as collections. Returns photos added, or nil and why.
+function SyncApply.library(catalog, catalogPath, app)
+  local LiferApi = require "LiferApi"
+  local route = "/api/lightroom/v1/library?catalog=" .. SyncApply.urlEncode(catalogPath)
+  local total = 0
+  for _ = 1, 50 do
+    local page, err = LiferApi.call("GET", route, nil, true)
+    if not page then return nil, err end
+    if not page.keepInStep or not SyncApply.libraryWork(page) then return total end
+
+    local folders = {}
+    for _, folder in ipairs(catalog:getFolders()) do folders[#folders + 1] = folder:getPath() end
+    local adds, skipped, wanted = {}, {}, {}
+    for _, a in ipairs(page.added or {}) do
+      if SyncApply.inFolders(a.path, folders) then
+        adds[#adds + 1] = a
+        for _, id in ipairs(a.collections or {}) do wanted[id] = true end
+      else
+        skipped[#skipped + 1] = a.captureId
+      end
+    end
+    -- Where each chosen collection's photos sit, to file a new photo beside its neighbours.
+    local byId, counts = {}, {}
+    if next(wanted) then
+      for _, c in ipairs(allCollections(catalog, {})) do
+        if wanted[c.localIdentifier] and not c:isSmartCollection() then
+          byId[c.localIdentifier] = c
+          local n = {}
+          for _, meta in pairs(catalog:batchGetRawMetadata(c:getPhotos(), { "path" })) do
+            local dir = SyncApply.dirOf(meta.path or "")
+            n[dir] = (n[dir] or 0) + 1
+          end
+          counts[c.localIdentifier] = n
+        end
+      end
+    end
+
+    local done = { added = {}, trash = {}, albums = {} }
+    local result = catalog:withWriteAccessDo("Sync with " .. app, function()
+      for _, a in ipairs(adds) do
+        local ok, photo = pcall(function() return catalog:findPhotoByPath(a.path) or catalog:addPhoto(a.path) end)
+        if ok and photo then
+          local id = SyncApply.bestCollection(SyncApply.dirOf(a.path), a.collections or {}, counts)
+          if id and byId[id] then byId[id]:addPhotos({ photo }) end
+          done.added[#done.added + 1] = a
+        end
+      end
+      if #(page.trashed or {}) + #(page.restored or {}) > 0 then
+        local deleted = catalog:createCollection(page.deletedCollection, nil, true)
+        for _, d in ipairs(page.trashed or {}) do
+          local photo = catalog:findPhotoByPath(d.path)
+          if photo then
+            photo:setRawMetadata("pickStatus", -1)
+            deleted:addPhotos({ photo })
+          end
+          done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = true }
+        end
+        for _, d in ipairs(page.restored or {}) do
+          local photo = catalog:findPhotoByPath(d.path)
+          if photo then
+            if photo:getRawMetadata("pickStatus") == -1 then photo:setRawMetadata("pickStatus", 0) end
+            deleted:removePhotos({ photo })
+          end
+          done.trash[#done.trash + 1] = { captureId = d.captureId, trashed = false }
+        end
+      end
+      if #(page.albumAdds or {}) + #(page.albumRemoves or {}) > 0 then
+        -- shortcut: collections are found by the album's name, so a renamed album starts a new one; keep its id in the collection if that bites.
+        local set = catalog:createCollectionSet(page.albumSet, nil, true)
+        local made = {}
+        local function collectionOf(name)
+          made[name] = made[name] or catalog:createCollection(name, set, true)
+          return made[name]
+        end
+        for _, op in ipairs({ { "albumAdds", "add", "addPhotos" }, { "albumRemoves", "remove", "removePhotos" } }) do
+          for _, m in ipairs(page[op[1]] or {}) do
+            local photo = catalog:findPhotoByPath(m.path)
+            if photo then
+              local c = collectionOf(m.name)
+              c[op[3]](c, { photo })
+            end
+            done.albums[#done.albums + 1] = { captureId = m.captureId, albumId = m.albumId, op = op[2] }
+          end
+        end
+      end
+    end, { timeout = 30 })
+    if result == "aborted" then return total end
+
+    local added = {}
+    for _, a in ipairs(done.added) do
+      local photo = catalog:findPhotoByPath(a.path)
+      if photo then added[#added + 1] = { captureId = a.captureId, path = a.path, imageUuid = photo:getRawMetadata("uuid") } end
+    end
+    local told, tellErr = LiferApi.call("POST", "/api/lightroom/v1/library/applied",
+      { catalog = catalogPath, added = added, skipped = skipped, trash = done.trash, albums = done.albums }, true)
+    if not told then return nil, tellErr end
+    total = total + #added
+    -- A file Lightroom couldn't add comes again next round rather than looping now.
+    if #added + #skipped + #done.trash + #done.albums == 0 then return total end
+  end
+  return total
 end
 
 -- One round: every page since the cursor kept for this catalogue, each written in one
@@ -272,8 +425,9 @@ function SyncApply.round(interactive)
       written = written + #work
       if not page.more then break end
     end
-    say("In step with " .. app, written == 0 and "Nothing to change." or
-      ((written == 1 and "1 photo" or (written .. " photos")) .. " brought up to date."))
+    local added, addErr = SyncApply.library(catalog, catalogPath, app)
+    if not added then say("Couldn't sync with " .. app, addErr, "warning"); return end
+    say("In step with " .. app, SyncApply.doneLine(written, added))
   end)
   prefs.syncRunningSince = nil
   if not ok then say("Couldn't sync with " .. app, tostring(err), "warning") end
