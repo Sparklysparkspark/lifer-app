@@ -104,17 +104,21 @@ export function PhotoFilterFields({ filters, facets, tagOptions, sections, speci
     </Pill>
   );
 
+  // No heading over nothing: the library has no animals outside Wildlife.
+  const animalClasses = ALL_TAXON_CLASSES.filter((tc) => !facets.availableTaxa || facets.availableTaxa.has(tc));
+  const showAnimals = animalClasses.length > 0 || facets.otherTaxaClasses.length > 0 || selectedTaxa.size > 0;
+
   const { ratingMin, ratingMax } = query;
   const animalsMode = query.animalsMin === null ? "" : query.animalsMin === query.animalsMax ? "exactly" : "atLeast";
 
   return (
     // A line between sections, whichever ones a page shows.
     <div className="space-y-2 [&>*+*]:border-t [&>*+*]:border-line [&>*+*]:pt-2">
-      {on.has("animals") && (
+      {on.has("animals") && showAnimals && (
         <div>
           <FilterSectionHeading>{t("collection.toolbar.animals")}</FilterSectionHeading>
           <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
-            {ALL_TAXON_CLASSES.filter((tc) => !facets.availableTaxa || facets.availableTaxa.has(tc)).map(taxonPill)}
+            {animalClasses.map(taxonPill)}
             {facets.otherTaxaClasses.map(taxonPill)}
           </div>
           {selectedTaxa.size > 0 && (

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import i18n from "../i18n";
 import PhotoFiltersMenu, { PhotoFilterFields } from "./PhotoFiltersMenu";
 import type { GalleryFilters } from "../pages/gallery/useGalleryFilters";
 import type { AppearanceFacets, GalleryFacets } from "../pages/gallery/useGalleryFacets";
@@ -118,5 +119,27 @@ describe("RAW files filter", () => {
     expect(screen.getByText("RAW photos with no edited version. Edits Lifer has linked count.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Only" }));
     expect(filters.setRawFiles).toHaveBeenCalledWith("only");
+  });
+});
+
+describe("Animals section", () => {
+  const render_ = (facets: Partial<GalleryFacets>) => {
+    const filters = { query: { regionIds: [], tiers: [], selectedTaxa: new Set() } } as unknown as GalleryFilters;
+    render(
+      <PhotoFilterFields
+        filters={filters}
+        facets={{ otherTaxaClasses: [], ...facets } as GalleryFacets}
+        tagOptions={[]}
+        sections={["animals"]}
+      />,
+    );
+  };
+  it("has no heading when the library holds no animals", () => {
+    render_({ availableTaxa: new Set() });
+    expect(screen.queryByText(i18n.t("collection.toolbar.animals"))).toBeNull();
+  });
+  it("shows the classes the library holds", () => {
+    render_({ availableTaxa: new Set(["aves"]) });
+    expect(screen.getByText(i18n.t("collection.toolbar.animals"))).toBeTruthy();
   });
 });
