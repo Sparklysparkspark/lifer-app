@@ -33,6 +33,8 @@ interface Step {
   albums: { id: string; name: string; rules: MappedRules | null; members: string[] }[];
   /** Photos added to albums an earlier import made. */
   joined?: { id: string; members: string[] }[];
+  /** Captures this import first linked to the catalogue for sync. */
+  links?: { catalogUuid: string; captureIds: string[] };
 }
 
 interface Undo {
@@ -187,6 +189,14 @@ export async function applyChangeSet(
     step.joined = albums.joined;
     albumMembers = albums.members;
     await saveMadeAlbums(db, userId, file, albums.byCollection);
+    if (cs.catalogUuid) {
+      const rows = cs.photos.flatMap((p) =>
+        p.captureId && p.lightroom
+          ? [{ captureId: p.captureId, imageUuid: p.lightroom.imageUuid, path: p.lightroom.catalogPath }]
+          : [],
+      );
+      step.links = { catalogUuid: cs.catalogUuid, captureIds: await linkPhotos(db, userId, cs.catalogUuid, rows) };
+    }
     if (ratings.length > 0) await recomputeBestQuality(db, userId);
     ctx.throwIfCancelled();
     await db.query("COMMIT");
@@ -211,6 +221,38 @@ export async function applyChangeSet(
   );
   void syncAlbumIndexForCaptures([...new Set(albumMembers)]).catch(() => {});
   return { photos: edits.length, albums: step.albums.length };
+}
+
+/** Links each Lifer photo in the change set to its Lightroom photo; the captures newly linked. */
+export async function linkPhotos(
+  db: PoolClient | typeof pool,
+  userId: string,
+  catalogUuid: string,
+  rows: { captureId: string; imageUuid: string; path: string }[],
+): Promise<string[]> {
+  const added: string[] = [];
+  for (const part of chunks(rows)) {
+    const res = await db.query<{ capture_id: string; inserted: boolean }>(
+      `INSERT INTO lightroom_photos (user_id, catalog_uuid, capture_id, image_uuid, path)
+       SELECT $1, $2, v."captureId", v."imageUuid", v.path
+       FROM jsonb_to_recordset($3::jsonb) AS v("captureId" uuid, "imageUuid" text, path text)
+       JOIN captures_all c ON c.id = v."captureId" AND c.user_id = $1
+       ON CONFLICT (user_id, catalog_uuid, capture_id)
+         DO UPDATE SET image_uuid = EXCLUDED.image_uuid, path = EXCLUDED.path
+       RETURNING capture_id, (xmax = 0) AS inserted`,
+      [userId, catalogUuid, JSON.stringify(part)],
+    );
+    for (const r of res.rows) if (r.inserted) added.push(r.capture_id);
+  }
+  return added;
+}
+
+export async function unlinkPhotos(db: PoolClient | typeof pool, userId: string, links: Step["links"]) {
+  if (!links?.captureIds.length) return;
+  await db.query(
+    `DELETE FROM lightroom_photos WHERE user_id = $1 AND catalog_uuid = $2 AND capture_id = ANY($3::uuid[])`,
+    [userId, links.catalogUuid, links.captureIds],
+  );
 }
 
 async function recomputeBestQuality(db: PoolClient, userId: string) {
@@ -304,6 +346,7 @@ export async function undoImport(userId: string, file: string): Promise<boolean>
            AND NOT EXISTS (SELECT 1 FROM album_captures ac WHERE ac.album_id = a.id AND NOT (v.members ? ac.capture_id::text))`,
         [userId, JSON.stringify(step.albums)],
       );
+      await unlinkPhotos(db, userId, step.links);
     }
     if (undo.steps.some((s) => s.ratings.length > 0)) await recomputeBestQuality(db, userId);
     await db.query("COMMIT");

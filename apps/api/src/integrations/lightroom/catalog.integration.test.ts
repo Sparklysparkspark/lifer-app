@@ -84,6 +84,9 @@ const SCHEMA = `
   CREATE TABLE AgLibraryCollectionImage (id_local INTEGER PRIMARY KEY, collection INTEGER, image INTEGER);
 `;
 
+// 2026-01-01T00:00:00Z in Lightroom's seconds from 2001.
+const TOUCHED_2026 = 788_918_400;
+
 const sha = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 describe.skipIf(!url)("readCatalog", () => {
@@ -124,6 +127,16 @@ describe.skipIf(!url)("readCatalog", () => {
       INSERT INTO AgLibraryCollectionImage VALUES (1, 2, 1), (2, 2, 2), (3, 2, 3);
     `);
     extra?.(lr);
+    // Lightroom's own ids and touch times, added last so the fixtures' positional inserts stay short.
+    lr.exec(`
+      ALTER TABLE Adobe_images ADD COLUMN id_global TEXT;
+      ALTER TABLE Adobe_images ADD COLUMN touchTime REAL;
+      UPDATE Adobe_images SET id_global = 'IMG-' || id_local, touchTime = ${TOUCHED_2026} + id_local;
+      ALTER TABLE AgLibraryKeyword ADD COLUMN id_global TEXT;
+      UPDATE AgLibraryKeyword SET id_global = 'KW-' || id_local;
+      CREATE TABLE Adobe_variablesTable (id_local INTEGER PRIMARY KEY, id_global TEXT, name TEXT, value TEXT);
+      INSERT INTO Adobe_variablesTable (name, value) VALUES ('Adobe_DBID', 'CAT-${path.basename(file)}');
+    `);
     lr.close();
   }
 
@@ -235,6 +248,27 @@ describe.skipIf(!url)("readCatalog", () => {
     expect(set.unmapped).toEqual([
       { kind: "smartCollection", name: "Any camera", reason: expect.stringMatching(/camera/) },
     ]);
+  });
+
+  it("reads Lightroom's ids and touch times, and keeps one sync row per catalogue", async () => {
+    const file = path.join(dir, "ids.lrcat");
+    build(file);
+    const set = await readCatalog(file, USER);
+    expect(set.catalogUuid).toBe("CAT-ids.lrcat");
+    expect(set.photos[0].lightroom).toEqual({
+      imageUuid: "IMG-1",
+      catalogPath: path.normalize("/photos/2024/pond/IMG_0001.CR3"),
+      touchedAt: "2026-01-01T00:00:01.000Z",
+      keywordUuids: ["KW-3"],
+    });
+    expect(set.inBoth[0].imageUuid).toBe("IMG-1");
+    await readCatalog(file, USER);
+    const rows = await db.query(
+      `SELECT path, keep_in_step, roots->>'event' AS events FROM lightroom_catalogs
+      WHERE user_id = $1 AND catalog_uuid = 'CAT-ids.lrcat'`,
+      [USER],
+    );
+    expect(rows.rows).toEqual([{ path: file, keep_in_step: false, events: "Events" }]);
   });
 
   it("matches a photo from any mode, so a general photo's file isn't offered for import again", async () => {
@@ -865,11 +899,20 @@ describe.skipIf(!url)("readCatalog", () => {
     // Use Lightroom's file: the photo keeps its species and albums; Lifer's copy waits out the Trash window.
     const linked = await fix("useLightroom");
     expect(linked.count).toBe(1);
+    const lrLinks = async () =>
+      (
+        await db.query(
+          `SELECT capture_id, image_uuid FROM lightroom_photos WHERE user_id = $1 AND catalog_uuid = 'CAT-both.lrcat'`,
+          [USER],
+        )
+      ).rows;
+    expect(await lrLinks()).toEqual([{ capture_id: copy, image_uuid: "IMG-21" }]);
     expect(await original(copy)).toEqual({ ref: path.join(lr, "COPY.CR3"), managed: false });
     expect((await db.query(`SELECT 1 FROM album_captures WHERE capture_id = $1`, [copy])).rowCount).toBe(1);
     expect(existsSync(path.join(lib, "COPY.CR3"))).toBe(true);
     expect((await undo(linked.batchId)).statusCode).toBe(200);
     expect(await original(copy)).toEqual({ ref: path.join(lib, "COPY.CR3"), managed: true });
+    expect(await lrLinks()).toEqual([]);
 
     // Past the window Lifer's copy goes, never Lightroom's, and Undo has nothing left to put back.
     const again = await fix("useLightroom", [copy]);

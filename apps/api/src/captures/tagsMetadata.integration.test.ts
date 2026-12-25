@@ -139,4 +139,34 @@ describe.skipIf(!url)("photo tags in file metadata", () => {
     });
     expect(readFileSync(linkedFile).equals(linkedBytes)).toBe(true);
   }, 30_000);
+
+  it("keeps one Lightroom link through a rename and drops it with the tag", async () => {
+    await db.query(
+      `INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path) VALUES ($1, 'cat-761', '/c/a.lrcat')`,
+      [USER],
+    );
+    await db.query(
+      `INSERT INTO lightroom_keyword_links (user_id, catalog_uuid, keyword_uuid, kind, tag, name_seen)
+       VALUES ($1, 'cat-761', 'kw-1', 'tag', 'sunset', 'sunset'), ($1, 'cat-761', 'kw-2', 'tag', 'rain', 'rain')`,
+      [USER],
+    );
+    const links = async () =>
+      (
+        await db.query(
+          `SELECT keyword_uuid, tag FROM lightroom_keyword_links WHERE user_id = $1 ORDER BY keyword_uuid`,
+          [USER],
+        )
+      ).rows;
+    await app.inject({
+      method: "PATCH",
+      url: "/api/captures/tags/rename",
+      payload: { from: "sunset", to: "dusk" },
+    });
+    expect(await links()).toEqual([
+      { keyword_uuid: "kw-1", tag: "dusk" },
+      { keyword_uuid: "kw-2", tag: "rain" },
+    ]);
+    await app.inject({ method: "DELETE", url: "/api/captures/tags", payload: { tag: "rain" } });
+    expect(await links()).toEqual([{ keyword_uuid: "kw-1", tag: "dusk" }]);
+  });
 });

@@ -19,6 +19,9 @@ export interface PhotoChange {
   lon: number | null;
   /** Taken time as Lightroom stores it (local, no zone), ISO text. */
   takenAt: string | null;
+  /** Lightroom's own ids for the photo and its keywords (same order as keywords), and the path the
+   *  catalogue has (before any found folder), for sync links. Absent in hand-built change sets. */
+  lightroom?: { imageUuid: string; catalogPath: string; touchedAt: string | null; keywordUuids: string[] };
   /** What Lifer has for the same photo; null when the photo isn't there. */
   current: null | {
     rating: number | null;
@@ -77,11 +80,15 @@ export interface InBoth extends InBothFile {
   managed: boolean;
   /** "double": Lifer's other captures of the same file, merged into this one. */
   others: InBothFile[];
+  /** Lightroom's id for the photo. */
+  imageUuid?: string;
   /** "pending": Lifer's hashes of its file, to compare Lightroom's with. */
   check?: { quickHash: string | null; contentHash: string };
 }
 
 export interface ChangeSet {
+  /** The catalogue's own id (Adobe_DBID), which sync links are kept by; null when it has none. */
+  catalogUuid?: string | null;
   photos: PhotoChange[];
   /** Every photo in scope Lifer already has, and how. */
   inBoth: InBoth[];

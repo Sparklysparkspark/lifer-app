@@ -143,8 +143,12 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       if (!from || !to) return reply.code(400).send({ error: "from and to are both required" });
       if (from === to) return { ok: true, updated: 0 };
 
+      // Lightroom keyword links follow in the same statement, so they never point at the old name.
       const res = await pool.query<{ id: string }>(
-        `UPDATE captures_all SET tags = (
+        `WITH links AS (
+           UPDATE lightroom_keyword_links SET tag = $2, updated_at = now() WHERE user_id = $3 AND kind = 'tag' AND tag = $1
+         )
+         UPDATE captures_all SET tags = (
          SELECT array_agg(DISTINCT t ORDER BY t) FROM unnest(array_replace(tags, $1, $2)) AS t
        ) WHERE user_id = $3 AND $1 = ANY(tags) AND deleted_at IS NULL
        RETURNING id`,
@@ -175,7 +179,8 @@ export async function captureTagRoutes(fastify: FastifyInstance): Promise<void> 
       if (!tag) return reply.code(400).send({ error: "tag is required" });
 
       const res = await pool.query<{ id: string }>(
-        `UPDATE captures_all SET tags = array_remove(tags, $1)
+        `WITH links AS (DELETE FROM lightroom_keyword_links WHERE user_id = $2 AND kind = 'tag' AND tag = $1)
+         UPDATE captures_all SET tags = array_remove(tags, $1)
           WHERE user_id = $2 AND $1 = ANY(tags) AND deleted_at IS NULL RETURNING id`,
         [tag, userId],
       );

@@ -31,6 +31,8 @@ const YIELD_EVERY = 2000; // node:sqlite is synchronous, so long reads give the 
 
 interface ImageRow {
   id: number;
+  uuid: string;
+  touchTime: number | null;
   rating: number | null;
   pick: number | null;
   label: string | null;
@@ -103,6 +105,10 @@ async function* rowsOf<T>(db: DatabaseSync, sql: string): AsyncGenerator<T> {
     if (++n % YIELD_EVERY === 0) await yieldToLoop();
   }
 }
+
+// Lightroom counts touchTime in seconds from 2001-01-01 UTC.
+const LR_EPOCH_S = 978_307_200;
+const touchedAt = (t: number | null) => (t ? new Date((t + LR_EPOCH_S) * 1000).toISOString() : null);
 
 const flagOf = (pick: number | null): LightroomFlag | null => (pick === 1 ? "pick" : pick === -1 ? "reject" : null);
 const ratingOf = (r: number | null) => (r && r >= 1 ? Math.min(5, Math.round(r)) : null);
@@ -576,12 +582,12 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     };
 
     // Keywords: each photo's names and their paths through the hierarchy.
-    const keywords = new Map<number, { name: string; parent: number | null }>();
-    for await (const k of rowsOf<{ id: number; name: string | null; parent: number | null }>(
+    const keywords = new Map<number, { name: string; parent: number | null; uuid: string }>();
+    for await (const k of rowsOf<{ id: number; name: string | null; parent: number | null; uuid: string }>(
       db,
-      `SELECT id_local AS id, name, parent FROM AgLibraryKeyword`,
+      `SELECT id_local AS id, name, parent, id_global AS uuid FROM AgLibraryKeyword`,
     ))
-      if (k.name) keywords.set(k.id, { name: k.name, parent: k.parent });
+      if (k.name) keywords.set(k.id, { name: k.name, parent: k.parent, uuid: k.uuid });
     const keywordPath = (id: number): string => {
       const names: string[] = [];
       // The hierarchy's root is Lightroom's own unnamed one; a depth cap guards a damaged loop.
@@ -611,7 +617,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     // Virtual copies share their master's file and are left out.
     for await (const row of rowsOf<ImageRow>(
       db,
-      `SELECT i.id_local AS id, i.rating, i.pick, i.colorLabels AS label, i.captureTime,
+      `SELECT i.id_local AS id, i.id_global AS uuid, i.touchTime, i.rating, i.pick, i.colorLabels AS label, i.captureTime,
               f.baseName, f.extension, fo.pathFromRoot, r.absolutePath,
               ex.gpsLatitude AS lat, ex.gpsLongitude AS lon, ip.caption
        FROM Adobe_images i
@@ -635,6 +641,7 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         inBoth.push({
           ...fileOf(found.lifer),
           kind,
+          imageUuid: row.uuid,
           lrPath: filePath,
           catalogPath: ownPath,
           managed: found.lifer.managed,
@@ -658,6 +665,12 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
         lat: row.lat ?? null,
         lon: row.lon ?? null,
         takenAt: row.captureTime,
+        lightroom: {
+          imageUuid: row.uuid,
+          catalogPath: ownPath,
+          touchedAt: touchedAt(row.touchTime),
+          keywordUuids: tags.flatMap((id) => (keywords.has(id) ? [keywords.get(id)!.uuid] : [])),
+        },
         current: match
           ? { rating: match.rating, flag: match.flag, lat: match.lat, lon: match.lon, tags: match.tags }
           : null,
@@ -701,7 +714,9 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     const leftOut = notInLifer.filter((p) => setAside.get(stemKey(p)) === true).length;
     const needSpecies = notInLifer.filter((p) => setAside.get(stemKey(p)) === false);
     const addFolders = foldersToAdd(waiting, roots);
+    const catalogUuid = await rememberCatalog(db, userId, file);
     return {
+      catalogUuid,
       photos,
       inBoth,
       albums,
@@ -719,6 +734,21 @@ export async function readCatalog(file: string, userId: string, scope?: Scope | 
     db.close();
     await cleanup();
   }
+}
+
+/** The catalogue's own id, with its sync row made the first time a read finds it. */
+async function rememberCatalog(db: DatabaseSync, userId: string, file: string): Promise<string | null> {
+  const row = db.prepare(`SELECT value FROM Adobe_variablesTable WHERE name = 'Adobe_DBID'`).get() as
+    { value: string | null } | undefined;
+  const uuid = row?.value?.trim() || null;
+  if (uuid)
+    await pool.query(
+      `INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, catalog_uuid) DO UPDATE SET path = EXCLUDED.path, updated_at = now()
+       WHERE lightroom_catalogs.path IS DISTINCT FROM EXCLUDED.path`,
+      [userId, uuid, file],
+    );
+  return uuid;
 }
 
 /** Collections as albums; in a scoped read, only those holding a photo in scope, and no smart ones,

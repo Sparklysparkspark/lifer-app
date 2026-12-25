@@ -78,7 +78,25 @@ describe.skipIf(!url)("applyChangeSet", () => {
   });
 
   it("writes new values, keeps Lifer's own, makes albums, and undoes it all", async () => {
+    await db.query(`INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path) VALUES ($1, 'CAT-apply', $2)`, [
+      USER,
+      CATALOG,
+    ]);
+    const lr = (n: number) => ({
+      imageUuid: `IMG-${n}`,
+      catalogPath: `/lr/${n}.CR3`,
+      touchedAt: null,
+      keywordUuids: [],
+    });
+    const links = async () =>
+      (
+        await db.query(
+          `SELECT capture_id, image_uuid, path FROM lightroom_photos WHERE user_id = $1 ORDER BY image_uuid`,
+          [USER],
+        )
+      ).rows;
     const cs: ChangeSet = {
+      catalogUuid: "CAT-apply",
       inBoth: [],
       photos: [
         photo(a, {
@@ -88,8 +106,13 @@ describe.skipIf(!url)("applyChangeSet", () => {
           lat: 49.1,
           lon: -123.1,
           current: { rating: null, flag: null, lat: null, lon: null, tags: ["pond"] },
+          lightroom: lr(1),
         }),
-        photo(b, { rating: 5, current: { rating: 2, flag: null, lat: null, lon: null, tags: ["pond"] } }),
+        photo(b, {
+          rating: 5,
+          current: { rating: 2, flag: null, lat: null, lon: null, tags: ["pond"] },
+          lightroom: lr(2),
+        }),
       ],
       albums: [
         { lrId: 1, albumId: null, name: "Herons", path: [], captureIds: [a, b], missing: 0, rules: null },
@@ -119,8 +142,13 @@ describe.skipIf(!url)("applyChangeSet", () => {
     const albums = await db.query(`SELECT name FROM albums WHERE user_id = $1 ORDER BY name`, [USER]);
     expect(albums.rows.map((r) => r.name)).toEqual(["Good", "Herons"]);
     expect(await mod.undoSummary(USER, CATALOG)).toMatchObject({ photos: 1, albums: 2 });
+    expect(await links()).toEqual([
+      { capture_id: a, image_uuid: "IMG-1", path: "/lr/1.CR3" },
+      { capture_id: b, image_uuid: "IMG-2", path: "/lr/2.CR3" },
+    ]);
 
     expect(await mod.undoImport(USER, CATALOG)).toBe(true);
+    expect(await links()).toEqual([]);
     expect(await row(a)).toMatchObject({ quality_rating: null, cull_verdict: null, tags: ["pond"], lat: null });
     expect((await db.query(`SELECT 1 FROM albums WHERE user_id = $1`, [USER])).rowCount).toBe(0);
     expect(await mod.undoImport(USER, CATALOG)).toBe(false);

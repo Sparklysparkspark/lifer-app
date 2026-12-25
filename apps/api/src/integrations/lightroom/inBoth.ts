@@ -14,6 +14,7 @@ import { quickHash } from "../../movedPhotos/fingerprint.js";
 import { applyRelinks, undoBatch } from "../../movedPhotos/relink.js";
 import { resolveOriginalPaths } from "../../storageVolumes/resolve.js";
 import { computeContentHash } from "../../uploads/fileFingerprint.js";
+import { linkPhotos, unlinkPhotos } from "./apply.js";
 import { choiceKey, loadChoices, pathKey } from "./catalog.js";
 import type { ChangeSet, InBoth, InBothKind } from "./types.js";
 
@@ -84,6 +85,8 @@ interface Merged {
 interface Undo {
   managed?: ManagedCopy[];
   merges?: Merged[];
+  /** Captures the relink first linked to the catalogue for sync. */
+  links?: { catalogUuid: string; captureIds: string[] };
 }
 
 export interface InBothResult {
@@ -112,7 +115,11 @@ async function ownAgain(copies: ManagedCopy[]): Promise<void> {
 }
 
 /** Points each copy's original at Lightroom's file; Lifer's own copy waits out the Trash window. */
-async function useLightroomFiles(userId: string, items: InBoth[]): Promise<InBothResult> {
+async function useLightroomFiles(
+  userId: string,
+  items: InBoth[],
+  catalogUuid: string | null | undefined,
+): Promise<InBothResult> {
   const now = await pool.query<{
     id: string;
     ref: string;
@@ -159,10 +166,16 @@ async function useLightroomFiles(userId: string, items: InBoth[]): Promise<InBot
     await ownAgain(managed);
   }
   if (relinked.count === 0) return { action: "useLightroom", count: 0, batchId: null };
+  const rows = live.flatMap((b) =>
+    b.imageUuid ? [{ captureId: b.captureId, imageUuid: b.imageUuid, path: b.catalogPath }] : [],
+  );
+  const links = catalogUuid
+    ? { catalogUuid, captureIds: await linkPhotos(pool, userId, catalogUuid, rows) }
+    : undefined;
   return {
     action: "useLightroom",
     count: relinked.count,
-    batchId: await newBatch(userId, { managed }, relinked.batchId),
+    batchId: await newBatch(userId, { managed, links }, relinked.batchId),
   };
 }
 
@@ -258,7 +271,7 @@ export async function actOnInBoth(
   const only = captureIds && new Set(captureIds);
   const items = cs.inBoth.filter((b) => FOR[action].includes(b.kind) && (!only || only.has(b.captureId)));
   if (items.length === 0) return { action, count: 0, batchId: null };
-  if (action === "useLightroom") return useLightroomFiles(userId, items);
+  if (action === "useLightroom") return useLightroomFiles(userId, items, cs.catalogUuid);
   if (action === "merge") return mergeDoubles(userId, items);
   return remember(userId, action, items);
 }
@@ -275,6 +288,7 @@ export async function undoInBoth(userId: string, batchId: string): Promise<boole
   if (!b) return false;
   if (b.relink_batch_id) await undoBatch(userId, b.relink_batch_id);
   await ownAgain(b.undo.managed ?? []);
+  await unlinkPhotos(pool, userId, b.undo.links);
   for (const m of b.undo.merges ?? []) {
     // The doubles first, so their species stay on the life list while the kept photo lets go.
     await restoreCaptures(userId, m.dups);
