@@ -109,13 +109,16 @@ export default function ModesSettings() {
             }
             description={lines[mode]}
             control={
-              <Switch
-                label={names[mode]}
-                checked={on}
-                // The last mode on can't go off: the app always has one.
-                disabled={saving || (on && modes.length === 1)}
-                onChange={(next) => void toggle(mode, next)}
-              />
+              // This row's own accent, whatever the view (theme.css).
+              <span data-mode={mode} className="contents">
+                <Switch
+                  label={names[mode]}
+                  checked={on}
+                  // The last mode on can't go off: the app always has one.
+                  disabled={saving || (on && modes.length === 1)}
+                  onChange={(next) => void toggle(mode, next)}
+                />
+              </span>
             }
           >
             {mode === "wildlife" && on && <WildlifeLoad />}
