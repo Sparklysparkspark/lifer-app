@@ -1,6 +1,7 @@
-// Settings > Integrations > Immich, server only: link a server, pick albums, sync in the background
-// (hourly, and right after the albums change).
-// The desktop app answers 404 to all of it. Nothing is sent to Immich until the user links one.
+// Settings > Integrations > Immich: link a server, pick albums, sync in the background (hourly, and
+// right after the albums change). The sync is server only; a desktop where Publish is offered can link
+// Immich to publish to it, and the Lifer desktop answers 404 to all of it. Nothing is sent to Immich
+// until the user links one.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type } from "typebox";
 import { pool } from "@lifer/core/db.js";
@@ -17,13 +18,20 @@ import {
 } from "./client.js";
 import { loadLink, requestSync, saveLink, syncJob } from "./sync.js";
 import { inIgnoredFolder } from "../../library/setAside.js";
-import { appName } from "../../lib/appBuild.js";
+import { appName, publishAvailable } from "../../lib/appBuild.js";
+import { publishJob } from "../../publish/run.js";
+import { RELINK_REASON } from "../../publish/immich.js";
 
 async function serverOnly(_request: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (SINGLE_USER_MODE)
     await reply.code(404).send({ error: `Immich is for a ${appName()} server`, code: "server_only" });
 }
 const guard = { preValidation: [serverOnly, requireAuth] };
+// On the desktop, Publish depends only on the build, never on the account's modes.
+async function serverOrPublish(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (SINGLE_USER_MODE && !publishAvailable([])) await serverOnly(request, reply);
+}
+const linkGuard = { preValidation: [serverOrPublish, requireAuth] };
 
 const SyncResult = Type.Object({
   imported: Type.Integer(),
@@ -59,7 +67,7 @@ function immichFailure(reply: FastifyReply, err: unknown) {
 export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
   const app = withSchemas(fastify);
 
-  app.get("/immich/status", { ...guard, schema: { response: replies(Status) } }, async (request) => {
+  app.get("/immich/status", { ...linkGuard, schema: { response: replies(Status) } }, async (request) => {
     const userId = request.user!.id;
     const link = await loadLink(userId);
     const counts = await pool.query<{ imported: number; unrecognized: number; skipped: number }>(
@@ -94,7 +102,7 @@ export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
   app.post(
     "/immich/link",
     {
-      ...guard,
+      ...linkGuard,
       schema: {
         body: Type.Object(
           {
@@ -133,25 +141,36 @@ export async function immichRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // Photos already brought in stay in Lifer; their link rows stay too, so linking again doesn't repeat them.
-  app.delete("/immich/link", { ...guard, schema: { response: replies(Ok) } }, async (request, reply) => {
-    if (syncJob(request.user!.id).status.running)
-      return reply.code(409).send({ error: "Wait for the sync to finish." });
-    await pool.query(`DELETE FROM immich_links WHERE user_id = $1`, [request.user!.id]);
+  // Publishing to Immich stops too: its destinations pause until the user links again.
+  app.delete("/immich/link", { ...linkGuard, schema: { response: replies(Ok) } }, async (request, reply) => {
+    const userId = request.user!.id;
+    if (syncJob(userId).status.running) return reply.code(409).send({ error: "Wait for the sync to finish." });
+    await pool.query(`DELETE FROM immich_links WHERE user_id = $1`, [userId]);
+    const paused = await pool.query<{ id: string }>(
+      `UPDATE publish_destinations SET paused = true, last_reason = $2 WHERE user_id = $1 AND kind = 'immich'
+       RETURNING id`,
+      [userId, RELINK_REASON],
+    );
+    for (const { id } of paused.rows) publishJob(id).cancel();
     return { ok: true };
   });
 
-  app.get("/immich/albums", { ...guard, schema: { response: replies(Type.Array(Album)) } }, async (request, reply) => {
-    const link = await loadLink(request.user!.id);
-    if (!link) return reply.code(404).send({ error: "Link an Immich server first." });
-    try {
-      const albums = await new ImmichClient(link.serverUrl, link.apiKey).albums();
-      return albums
-        .map((a) => ({ id: a.id, name: a.albumName, assetCount: a.assetCount }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-    } catch (err) {
-      return immichFailure(reply, err);
-    }
-  });
+  app.get(
+    "/immich/albums",
+    { ...linkGuard, schema: { response: replies(Type.Array(Album)) } },
+    async (request, reply) => {
+      const link = await loadLink(request.user!.id);
+      if (!link) return reply.code(404).send({ error: "Link an Immich server first." });
+      try {
+        const albums = await new ImmichClient(link.serverUrl, link.apiKey).albums();
+        return albums
+          .map((a) => ({ id: a.id, name: a.albumName, assetCount: a.assetCount }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      } catch (err) {
+        return immichFailure(reply, err);
+      }
+    },
+  );
 
   app.put(
     "/immich/settings",

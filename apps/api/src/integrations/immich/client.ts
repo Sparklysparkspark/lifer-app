@@ -190,10 +190,11 @@ export class ImmichClient {
     return results;
   }
 
-  /** Uploads the file at `path`, streamed from disk. Immich answers "duplicate" when it has the bytes already. */
+  /** Uploads the file at `path`, streamed from disk, with its XMP `sidecar` when there is one (every supported
+   *  version takes `sidecarData`). Immich answers "duplicate" when it has the bytes already. */
   async upload(
     path: string,
-    meta: { fileCreatedAt: string; fileModifiedAt: string; filename: string },
+    meta: { fileCreatedAt: string; fileModifiedAt: string; filename: string; sidecar?: string },
   ): Promise<{ id: string; status: "created" | "duplicate" }> {
     const [file, version] = await Promise.all([openAsBlob(path), this.cachedVersion()]);
     const form = new FormData();
@@ -204,6 +205,7 @@ export class ImmichClient {
     form.append("fileCreatedAt", meta.fileCreatedAt);
     form.append("fileModifiedAt", meta.fileModifiedAt);
     form.append("assetData", file, meta.filename);
+    if (meta.sidecar) form.append("sidecarData", await openAsBlob(meta.sidecar), `${meta.filename}.xmp`);
     return this.json("/assets", { method: "POST", body: form });
   }
 

@@ -288,10 +288,15 @@ describe.skipIf(!url || !wildlifeOn)("immich routes", () => {
     expect(status.counts.imported).toBe(4);
   });
 
-  it("unlinks, keeping the photos already brought in", async () => {
+  it("unlinks, keeping the photos already brought in and pausing publishing to Immich", async () => {
+    await db.query(`INSERT INTO publish_destinations (user_id, kind, name) VALUES ($1, 'immich', 'Family Immich')`, [
+      USER,
+    ]);
     expect((await call("DELETE", "/immich/link")).statusCode).toBe(200);
     expect((await call("GET", "/immich/status")).json().linked).toBe(false);
     const count = await db.query(`SELECT count(*)::int AS n FROM captures_all WHERE user_id = $1`, [USER]);
     expect(count.rows[0].n).toBe(3);
+    const dest = await db.query(`SELECT paused, last_reason FROM publish_destinations WHERE user_id = $1`, [USER]);
+    expect(dest.rows).toEqual([{ paused: true, last_reason: "Link Immich again" }]);
   });
 });
