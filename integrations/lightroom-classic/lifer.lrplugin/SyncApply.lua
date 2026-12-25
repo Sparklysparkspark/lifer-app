@@ -211,6 +211,15 @@ local function allCollections(parent, out)
   return out
 end
 
+-- A collection set by its Lightroom id, wherever the person moved it.
+local function findSet(parent, id)
+  for _, set in ipairs(parent:getChildCollectionSets()) do
+    if set.localIdentifier == id then return set end
+    local found = findSet(set, id)
+    if found then return found end
+  end
+end
+
 -- New photos into Lightroom, the app's Trash as rejected photos in a "Deleted in" collection (files
 -- are never deleted), and the picked albums as collections. Returns photos added, or nil and why.
 function SyncApply.library(catalog, catalogPath, app)
@@ -220,7 +229,11 @@ function SyncApply.library(catalog, catalogPath, app)
   for _ = 1, 50 do
     local page, err = LiferApi.call("GET", route, nil, true)
     if not page then return nil, err end
-    if not page.keepInStep or not SyncApply.libraryWork(page) then return total end
+    if not page.keepInStep then return total end
+    -- The albums' set renamed in the app is work too, so a rename alone reaches Lightroom.
+    local oldSet = page.albumSetCollection and findSet(catalog, page.albumSetCollection)
+    local renameSet = oldSet and oldSet:getName() ~= page.albumSet
+    if not renameSet and not SyncApply.libraryWork(page) then return total end
 
     local folders = {}
     for _, folder in ipairs(catalog:getFolders()) do folders[#folders + 1] = folder:getPath() end
@@ -256,9 +269,15 @@ function SyncApply.library(catalog, catalogPath, app)
     local function collections()
       local deleted = #(page.trashed or {}) + #(page.restored or {}) > 0
         and catalog:createCollection(page.deletedCollection, nil, true) or nil
-      local albums = {}
-      if #(page.albumAdds or {}) + #(page.albumRemoves or {}) > 0 then
-        local set = catalog:createCollectionSet(page.albumSet, nil, true)
+      local albums, set = {}, nil
+      if renameSet or #(page.albumAdds or {}) + #(page.albumRemoves or {}) > 0 then
+        -- The set made before, renamed with the setting; made anew if deleted.
+        set = oldSet
+        if set then
+          if set:getName() ~= page.albumSet then pcall(set.setName, set, page.albumSet) end
+        else
+          set = catalog:createCollectionSet(page.albumSet, nil, true)
+        end
         for _, list in ipairs({ page.albumAdds or {}, page.albumRemoves or {} }) do
           for _, m in ipairs(list) do
             if not albums[m.albumId] then
@@ -274,7 +293,7 @@ function SyncApply.library(catalog, catalogPath, app)
           end
         end
       end
-      return deleted, albums
+      return deleted, albums, set
     end
 
     -- The SDK makes a new photo or collection usable only once its gate returns: add and make first, then file.
@@ -288,7 +307,8 @@ function SyncApply.library(catalog, catalogPath, app)
 
     local done = { added = {}, trash = {}, albums = {} }
     result = catalog:withWriteAccessDo("Sync with " .. app, function()
-      local deleted, albums = collections()
+      local deleted, albums, set = collections()
+      done.set = set and set.localIdentifier
       for _, a in ipairs(adds) do
         local photo = find(a.path)
         if photo then
@@ -332,11 +352,12 @@ function SyncApply.library(catalog, catalogPath, app)
       added[#added + 1] = { captureId = d.a.captureId, path = d.photo:getRawMetadata("path") or d.a.path, imageUuid = d.photo:getRawMetadata("uuid") }
     end
     local told, tellErr = LiferApi.call("POST", "/api/lightroom/v1/library/applied",
-      { catalog = catalogPath, added = added, skipped = skipped, trash = done.trash, albums = done.albums }, true)
+      { catalog = catalogPath, added = added, skipped = skipped, trash = done.trash, albums = done.albums,
+        albumSetCollection = done.set }, true)
     if not told then return nil, tellErr end
     total = total + #added
     -- A file Lightroom couldn't add comes again next round rather than looping now.
-    if #added + #skipped + #done.trash + #done.albums == 0 then return total end
+    if #added + #skipped + #done.trash + #done.albums == 0 and not renameSet then return total end
   end
   return total
 end

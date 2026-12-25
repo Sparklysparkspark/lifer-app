@@ -25553,7 +25553,7 @@ export interface paths {
     };
     /**
      * Photos to add to, reject in, or file into collections of a Lightroom catalogue (desktop app)
-     * @description For the Lightroom Classic plugin's Keep in step. `added`: photos imported since Keep in step was first turned on that the catalogue doesn't have, inside its chosen folders, each by one file `path` (its RAW first); add it with catalog:addPhoto when it sits under one of the catalogue's folders, and to the one of `collections` (the chosen collections' Lightroom ids) its folder's photos sit in most. `trashed`: photos moved to Lifer's Trash; reject them and add them to `deletedCollection`. `restored`: back out of the Trash; undo that. `albumAdds` and `albumRemoves`: membership of the albums the person picked, as collections named after them inside the collection set `albumSet`; `collection` is the album's collection made before (Lightroom's id), to find and rename rather than make again. Each list holds up to 200 and only what isn't written yet; post what was written to POST /lightroom/v1/library/applied and ask again until every list is empty. `keepInStep` false: nothing comes. 400 on a server.
+     * @description For the Lightroom Classic plugin's Keep in step. `added`: photos imported since Keep in step was first turned on that the catalogue doesn't have, inside its chosen folders, each by one file `path` (its RAW first); add it with catalog:addPhoto when it sits under one of the catalogue's folders, and to the one of `collections` (the chosen collections' Lightroom ids) its folder's photos sit in most. `trashed`: photos moved to Lifer's Trash; reject them and add them to `deletedCollection`. `restored`: back out of the Trash; undo that. `albumAdds` and `albumRemoves`: membership of the albums the person picked, as collections named after them inside the collection set `albumSet` (`albumSetCollection` is that set made before, by Lightroom's id: find and rename it); `collection` is the album's collection made before (Lightroom's id), to find and rename rather than make again. Each list holds up to 200 and only what isn't written yet; post what was written to POST /lightroom/v1/library/applied and ask again until every list is empty. `keepInStep` false: nothing comes. 400 on a server.
      */
     get: {
       parameters: {
@@ -25600,6 +25600,7 @@ export interface paths {
               deletedCollection: string;
               /** @description The collection set the picked albums' collections live in */
               albumSet: string;
+              albumSetCollection: number | null;
               albumAdds: {
                 /** Format: uuid */
                 captureId: string;
@@ -25670,7 +25671,7 @@ export interface paths {
     put?: never;
     /**
      * Tell Lifer what the plugin added, rejected and filed in Lightroom (desktop app)
-     * @description Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written, with its pick status before a rejection as `prior` (a restore puts it back); `albums` the memberships written (`op` add or remove), each with its `collection` id. Other users' photos are ignored. 400 on a server.
+     * @description Body `{ catalog, added?, skipped?, trash?, albums? }`: `added` the photos added, each with its `captureId`, the `path` the catalogue has and its `imageUuid`; `skipped` photos outside the catalogue's folders, never offered again; `trash` each photo's `trashed` state now written, with its pick status before a rejection as `prior` (a restore puts it back); `albums` the memberships written (`op` add or remove), each with its `collection` id; `albumSetCollection` the collection set's id. Other users' photos are ignored. 400 on a server.
      */
     post: {
       parameters: {
@@ -25698,6 +25699,8 @@ export interface paths {
               /** @description Its pick status before it was rejected */
               prior?: number;
             }[];
+            /** @description The albums' collection set (Lightroom's id) */
+            albumSetCollection?: number;
             albums?: {
               /** Format: uuid */
               captureId: string;

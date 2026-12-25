@@ -30,6 +30,7 @@ type Library = {
   restored: { captureId: string; path: string; prior: number | null }[];
   deletedCollection: string;
   albumSet: string;
+  albumSetCollection: number | null;
   albumAdds: { captureId: string; albumId: string; name: string; collection: number | null }[];
   albumRemoves: { captureId: string; albumId: string; name: string }[];
 };
@@ -223,6 +224,7 @@ describe.skipIf(!url)("Lightroom library feed", () => {
     ]);
     const { body } = await get();
     expect(body.albumSet).toBe("From the Archive");
+    expect(body.albumSetCollection).toBeNull();
     expect(body.albumAdds).toEqual([
       {
         captureId: ids.linked,
@@ -232,8 +234,11 @@ describe.skipIf(!url)("Lightroom library feed", () => {
         collection: null,
       },
     ]);
-    await applied({ albums: [{ captureId: ids.linked, albumId: picked, op: "add", collection: 42 }] });
-    expect((await get()).body.albumAdds).toEqual([]);
+    await applied({
+      albums: [{ captureId: ids.linked, albumId: picked, op: "add", collection: 42 }],
+      albumSetCollection: 7,
+    });
+    expect((await get()).body).toMatchObject({ albumAdds: [], albumSetCollection: 7 });
 
     // A renamed album keeps its collection, found by Lightroom's id and renamed to match.
     await db.query(`UPDATE albums SET name = 'Harbour Ducks' WHERE id = $1`, [picked]);

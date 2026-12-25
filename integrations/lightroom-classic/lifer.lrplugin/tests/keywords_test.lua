@@ -357,7 +357,7 @@ local function fakeCatalog(files)
   end
   function cat:getFolders() return { { getPath = function() return "/Vol/Pics" end } } end
   function cat:getChildCollections() return {} end
-  function cat:getChildCollectionSets() return {} end
+  function cat:getChildCollectionSets() return self.sets end
   function cat:findPhotoByPath(path, caseSensitive)
     for _, p in ipairs(self.photos) do
       if p.path == path or (caseSensitive == false and p.path:lower() == path:lower()) then
@@ -375,7 +375,12 @@ local function fakeCatalog(files)
   function cat:createCollectionSet(name, parent, prior)
     assert(self.inGate)
     for _, s in ipairs(self.sets) do if s.name == name then return s end end
-    local s = { name = name }
+    local s = { name = name, localIdentifier = self.nextId }
+    self.nextId = self.nextId + 1
+    function s:getName() return self.name end
+    function s:setName(n) assert(cat.inGate); self.name = n end
+    function s:getChildCollections() return {} end
+    function s:getChildCollectionSets() return {} end
     self.sets[#self.sets + 1] = s
     return s
   end
@@ -458,5 +463,17 @@ do
   eq(#cat.collections, before, "no new collection")
   eq(ducks.name, "Harbour Ducks", "renamed")
   eq(ducks.members[cat.photos[3]], nil, "taken off")
+  local set = cat.sets[1]
+  eq(posts[1].albumSetCollection, set.localIdentifier, "the set's id goes back")
+
+  -- The set was renamed in the app, with no album changes: the same set is renamed.
+  posts = libraryRound(cat, { {
+    keepInStep = true, deletedCollection = "Deleted in App", albumSet = "Shared albums",
+    albumSetCollection = set.localIdentifier,
+    added = {}, trashed = {}, restored = {}, albumAdds = {}, albumRemoves = {},
+  } })
+  eq(#cat.sets, 1, "no new set")
+  eq(set.name, "Shared albums", "set renamed")
+  eq(posts[1].albumSetCollection, set.localIdentifier, "and its id reported")
 end
 print("ok")

@@ -24,8 +24,12 @@ type Catalog = {
   adds_since: Date | null;
   albums: string[];
   album_set: string | null;
+  // Album id to its collection's Lightroom id; SET_KEY holds the collection set's.
   album_collections: Record<string, number>;
 };
+
+// Not a uuid, so never an album's id.
+const SET_KEY = "set";
 
 async function catalogOf(userId: string, catalog: string): Promise<Catalog | null> {
   const rows = (
@@ -177,6 +181,9 @@ const Library = Type.Object({
   ),
   deletedCollection: Type.String(),
   albumSet: Type.String({ description: "The collection set the picked albums' collections live in" }),
+  albumSetCollection: Nullable(
+    Type.Integer({ description: "That set (Lightroom's id) when made before; rename it to `albumSet`" }),
+  ),
   albumAdds: Type.Array(AlbumPhoto),
   albumRemoves: Type.Array(AlbumPhoto, { description: "Only ever from the picked albums' own collections" }),
 });
@@ -217,6 +224,7 @@ const AppliedBody = Type.Object(
         { maxItems: LIBRARY_PAGE * 2 },
       ),
     ),
+    albumSetCollection: Type.Optional(Type.Integer({ description: "The albums' collection set (Lightroom's id)" })),
     albums: Type.Optional(
       Type.Array(
         Type.Object(
@@ -260,7 +268,11 @@ export async function lightroomLibraryRoutes(fastify: FastifyInstance): Promise<
       const userId = request.user!.id;
       const cat = await catalogOf(userId, request.query.catalog);
       if (!cat) return reply.code(404).send({ error: notRead(), code: "not_read" });
-      const base = { deletedCollection: `Deleted in ${appName()}`, albumSet: cat.album_set ?? appName() };
+      const base = {
+        deletedCollection: `Deleted in ${appName()}`,
+        albumSet: cat.album_set ?? appName(),
+        albumSetCollection: cat.album_collections[SET_KEY] ?? null,
+      };
       if (!cat.keep_in_step)
         return { keepInStep: false, added: [], trashed: [], restored: [], albumAdds: [], albumRemoves: [], ...base };
       const [added, trash, albums] = await Promise.all([
@@ -283,7 +295,7 @@ export async function lightroomLibraryRoutes(fastify: FastifyInstance): Promise<
       const userId = request.user!.id;
       const cat = await catalogOf(userId, request.body.catalog);
       if (!cat) return reply.code(404).send({ error: notRead(), code: "not_read" });
-      const { added = [], skipped = [], trash = [], albums = [] } = request.body;
+      const { added = [], skipped = [], trash = [], albums = [], albumSetCollection } = request.body;
       const batch = randomUUID();
       const ledger = [
         ...skipped.map((id) => ({ captureId: id, field: "add", op: "set", value: "skipped" })),
@@ -315,9 +327,12 @@ export async function lightroomLibraryRoutes(fastify: FastifyInstance): Promise<
         );
         // Only the picked albums' collections are kept.
         const kept = Object.fromEntries(
-          albums.flatMap((a) =>
-            a.collection !== undefined && cat.albums.includes(a.albumId) ? [[a.albumId, a.collection]] : [],
-          ),
+          [
+            ...albums.flatMap((a) =>
+              a.collection !== undefined && cat.albums.includes(a.albumId) ? [[a.albumId, a.collection]] : [],
+            ),
+            ...(albumSetCollection !== undefined ? [[SET_KEY, albumSetCollection]] : []),
+          ],
         );
         if (Object.keys(kept).length)
           await db.query(
