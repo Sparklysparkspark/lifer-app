@@ -1,7 +1,16 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // The folder destination: never overwrites, never retires a file the user changed, waits for an
 // unplugged drive, and files long names within the filing code's limits.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
@@ -119,6 +128,26 @@ describe.skipIf(!url)("folder destination", () => {
     // Same size, other bytes: still a new name.
     const edited = await rendered("bird.jpg", "lifer cop2");
     expect(await a.send(edited.file, edited.item)).toBe("bird (3).jpg");
+  });
+
+  it("copies land whole under the photo's name; partials a crash left are cleared, nothing else", async () => {
+    const d = path.join(out, "partials");
+    mkdirSync(d);
+    const a = folder.folderAdapter(await destWith({ path: d, layout: "flat" }));
+    const old = new Date(Date.now() - 3600_000);
+    for (const name of [".crane.jpg.lifer-partial", ".gone.jpg.lifer-partial", "notes.lifer-partial"]) {
+      writeFileSync(path.join(d, name), "half");
+      utimesSync(path.join(d, name), old, old);
+    }
+    writeFileSync(path.join(d, ".fresh.jpg.lifer-partial"), "still copying");
+    const r = await rendered("crane.jpg", "crane", "crane.jpg.xmp");
+    expect(refOf(await a.send(r.file, r.item))).toBe("crane.jpg");
+    expect(readdirSync(d).sort()).toEqual([
+      ".fresh.jpg.lifer-partial",
+      "crane.jpg",
+      "crane.jpg.xmp",
+      "notes.lifer-partial",
+    ]);
   });
 
   it("a sidecar render wrote goes beside the copy, paired with its name", async () => {

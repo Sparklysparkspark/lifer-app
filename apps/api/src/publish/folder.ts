@@ -2,7 +2,7 @@
 // share), filed as the library files it or all in one folder. Nothing there is ever overwritten,
 // and a replaced copy goes to the system trash only while it's still the very file Lifer wrote.
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, readdir, rename, stat } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Mode } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
@@ -11,7 +11,7 @@ import { filingFolderForCapture, filingTarget, tripFolderSql } from "../uploads/
 import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { moveToSystemTrash } from "../lib/originalsWrite.js";
 import { appName } from "../lib/appBuild.js";
-import { copyWithoutOverwrite } from "../albums/export.js";
+import { copyWithoutOverwrite, partialPath, placeNew, removeStalePartials } from "../albums/export.js";
 import type { PublishAdapter, PublishDestination } from "./destination.js";
 import { fileSha1 } from "./render.js";
 
@@ -66,19 +66,16 @@ async function placeSidecars(
       log.warn({ name }, "[publish] a file already has the sidecar's name; left as it is");
       continue;
     }
-    try {
-      if (there === null) await copyFile(src, target, constants.COPYFILE_EXCL);
-      else {
-        // Lifer's own older sidecar: the new one is written beside it, then swapped in whole.
-        const partial = `${target}.lifer-partial`;
-        await copyFile(src, partial);
-        await rename(partial, target);
-      }
-      placedNow[ref] = sha1;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    // Written whole under a hidden name, then given its own; Lifer's older sidecar is swapped out.
+    const partial = partialPath(target);
+    await copyFile(src, partial);
+    if (there !== null) await rename(partial, target);
+    else if (!(await placeNew(partial, target))) {
+      await rm(partial, { force: true });
       log.warn({ name }, "[publish] a file already has the sidecar's name; left as it is");
+      continue;
     }
+    placedNow[ref] = sha1;
   }
   return placedNow;
 }
@@ -87,6 +84,7 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
   const picked = typeof dest.config.path === "string" ? dest.config.path : "";
   const root = path.isAbsolute(picked) ? path.resolve(picked) : "";
   const flat = dest.config.layout === "flat";
+  const swept = new Set<string>();
   // Ledger refs are relative to the folder; one that leads out of it is never touched.
   const inside = (ref: string) => {
     const full = path.resolve(root, ref);
@@ -133,6 +131,10 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
     async send(file, item) {
       const dir = path.join(root, flat ? "" : await subfolder(item.captureId));
       await mkdir(dir, { recursive: true });
+      if (!swept.has(dir)) {
+        swept.add(dir);
+        await removeStalePartials(dir);
+      }
       // A file already there with the same bytes is this copy (a run stopped before its ledger write).
       const placed = (await copyWithoutOverwrite(file, dir, item.filename, item.sha1)).target;
       const ref = path.relative(root, placed);

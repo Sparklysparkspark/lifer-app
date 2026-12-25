@@ -3,7 +3,7 @@
 // One background job per instance, polled via /albums/export/status.
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, rm, stat, unlink } from "node:fs/promises";
+import { access, copyFile, link, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
@@ -86,9 +86,50 @@ export interface StripPlan {
   caption: string;
 }
 
+/** The hidden name a file is copied to before it takes `target`'s name. */
+export const partialPath = (target: string) =>
+  path.join(path.dirname(target), `.${path.basename(target)}.lifer-partial`);
+const PARTIAL = /^\..+\.lifer-partial$/;
+
+/** Removes partial copies Lifer left in `dir` (a crash mid-copy), by their exact name only. One
+ *  written to in the last few minutes may still be copying, so it stays. */
+export async function removeStalePartials(dir: string): Promise<void> {
+  const entries = await readdir(dir).catch(() => [] as string[]);
+  for (const entry of entries.filter((e) => PARTIAL.test(e))) {
+    const file = path.join(dir, entry);
+    const s = await stat(file).catch(() => null);
+    if (s?.isFile() && Date.now() - s.mtimeMs > 10 * 60_000) await rm(file, { force: true });
+  }
+}
+
+/** Gives the complete `partial` the name `target` unless something already has it; answers whether
+ *  it did. */
+export async function placeNew(partial: string, target: string): Promise<boolean> {
+  try {
+    // A hard link fails on an existing name, so nothing there is ever replaced.
+    await link(partial, target);
+    await rm(partial, { force: true });
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+  }
+  // shortcut: a file system without hard links (exFAT, some shares) checks then renames, so a file
+  // made in between would be replaced; upgrade if Node gains rename without replace.
+  if (
+    await lstat(target).then(
+      () => true,
+      () => false,
+    )
+  )
+    return false;
+  await rename(partial, target);
+  return true;
+}
+
 /** Copies src into dir as `name`, never replacing anything: a file already there with the same
  *  bytes counts as this one copied before (so a rerun continues), any other gets " (2)", " (3)"...
- *  Pass `sha1` when the source's SHA-1 is already known. */
+ *  The copy is made whole under a hidden name first, so a crash never leaves part of a file under
+ *  the photo's name. Pass `sha1` when the source's SHA-1 is already known. */
 export async function copyWithoutOverwrite(
   src: string,
   dir: string,
@@ -98,23 +139,28 @@ export async function copyWithoutOverwrite(
   const ext = path.extname(name);
   const stem = path.basename(name, ext);
   const size = (await stat(src)).size;
-  for (let n = 1; ; n++) {
-    const target = path.join(dir, n === 1 ? name : `${stem} (${n})${ext}`);
-    try {
-      // EXCL: a file already there is never overwritten.
-      await copyFile(src, target, constants.COPYFILE_EXCL);
-      return { target, copied: true };
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") {
-        // Only a partial copy of ours can be there: EXCL refused anything that already existed.
-        await unlink(target).catch(() => {});
-        throw err;
+  const partial = partialPath(path.join(dir, name));
+  let copied = false;
+  try {
+    for (let n = 1; ; n++) {
+      const target = path.join(dir, n === 1 ? name : `${stem} (${n})${ext}`);
+      const existing = await lstat(target).catch(() => null);
+      if (!existing) {
+        if (!copied) {
+          // Replaces a partial a crash left under this name.
+          await copyFile(src, partial);
+          copied = true;
+        }
+        if (await placeNew(partial, target)) return { target, copied: true };
+        n--; // taken meanwhile: compare it like any other
+        continue;
       }
+      // Same size isn't enough: an edited copy can keep its size.
+      if (existing.isFile() && existing.size === size && (await sha1Of(target)) === (sha1 ??= await fileSha1(src)))
+        return { target, copied: false };
     }
-    // Same size isn't enough: an edited copy can keep its size.
-    const existing = await stat(target).catch(() => null);
-    if (existing?.isFile() && existing.size === size && (await sha1Of(target)) === (sha1 ??= await fileSha1(src)))
-      return { target, copied: false };
+  } finally {
+    if (copied) await rm(partial, { force: true });
   }
 }
 
