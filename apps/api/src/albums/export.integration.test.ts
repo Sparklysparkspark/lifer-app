@@ -1,7 +1,16 @@
 // Runs only with TEST_DATABASE_URL pointing at a migrated, disposable database.
 // Album export copies an album's files into a chosen folder without touching the originals or
 // anything already in that folder.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify, { type FastifyInstance } from "fastify";

@@ -70,7 +70,9 @@ describe("mapKeyword", () => {
   it("reads the fixed facet keys, and Vehicles' own with Vehicles on, before any photo is tagged with them", () => {
     expect(mapKeyword(kw("m", "Model", "911 GT3"), ctx({}, ["wildlife"]))).toMatchObject({ tag: "Model|911 GT3" });
     expect(mapKeyword(kw("n", "Car number", "46"), ctx({}, ["vehicles"]))).toMatchObject({ tag: "Car|46" });
-    expect(mapKeyword(kw("o", "Operator", "Ryanair"), ctx({}, ["vehicles"]))).toMatchObject({ tag: "Operator|Ryanair" });
+    expect(mapKeyword(kw("o", "Operator", "Ryanair"), ctx({}, ["vehicles"]))).toMatchObject({
+      tag: "Operator|Ryanair",
+    });
     // Without Vehicles they're ordinary keywords; a bare facet keyword the person doesn't use stays theirs.
     expect(mapKeyword(kw("o", "Operator", "Ryanair"), ctx({}, ["wildlife"]))).toMatchObject({ tag: "Ryanair" });
     expect(mapKeyword(kw("c", "Class"), ctx({}, ["wildlife"]))).toMatchObject({ tag: "Class" });
