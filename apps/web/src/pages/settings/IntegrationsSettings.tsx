@@ -11,8 +11,6 @@ import { useInatStatus, useRefreshInatStatus, type InatStatus } from "../../hook
 import { useInatConnect } from "../../hooks/useInatConnect";
 import ConnectedAppsSettings from "./ConnectedAppsSettings";
 import ImmichSettings from "./ImmichSettings";
-import { appBuild } from "../../lib/appBuild";
-import { useModes } from "../../hooks/useModes";
 import PhonesSettings from "./PhonesSettings";
 import Modal from "../../components/Modal";
 import { formatDate } from "../../lib/format";
@@ -24,7 +22,6 @@ export default function IntegrationsSettings() {
   const { t } = useTranslation();
   const status = useInatStatus();
   const available = !!status?.available;
-  const wildlife = useModes().includes("wildlife");
 
   return (
     <>
@@ -42,7 +39,7 @@ export default function IntegrationsSettings() {
           description={t("settings.account.apiKeysDescription")}
         />
       </SettingsGroup>
-      {(appBuild() !== "beaver" || wildlife) && <PhonesSettings />}
+      <PhonesSettings />
       <ConnectedAppsSettings />
     </>
   );

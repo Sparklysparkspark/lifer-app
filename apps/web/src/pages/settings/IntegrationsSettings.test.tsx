@@ -9,7 +9,7 @@ vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
   api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
 }));
-vi.mock("./PhonesSettings", () => ({ default: () => null }));
+vi.mock("./PhonesSettings", () => ({ default: () => <p>Connect phone</p> }));
 vi.mock("./ConnectedAppsSettings", () => ({ default: () => null }));
 
 const { default: IntegrationsSettings } = await import("./IntegrationsSettings");
@@ -115,5 +115,18 @@ describe("iNaturalist under Integrations", () => {
     expect(await screen.findByText("Finish signing in on iNaturalist, then come back to Lifer.")).toBeTruthy();
     expect(post).toHaveBeenCalledWith("/inaturalist/connect");
     open.mockRestore();
+  });
+});
+
+describe("phone pairing", () => {
+  afterEach(() => delete (window as { __LIFER_APP__?: string }).__LIFER_APP__);
+
+  it("shows in Lifer and in Beaver whatever the modes", async () => {
+    show();
+    expect(await screen.findByText("Connect phone")).toBeTruthy();
+    cleanup();
+    (window as { __LIFER_APP__?: string }).__LIFER_APP__ = "beaver";
+    show();
+    expect(await screen.findByText("Connect phone")).toBeTruthy();
   });
 });
