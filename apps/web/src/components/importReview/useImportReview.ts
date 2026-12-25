@@ -4,7 +4,7 @@ import { isTypingTarget } from "../../hooks/useKeyboardShortcuts";
 import { matches } from "../../lib/keymap";
 import type { SpeciesResult, SuggestedSpecies } from "../SpeciesPicker";
 import type { PossibleDuplicate } from "../../lib/uploadQueue";
-import type { CullMarks } from "@lifer/shared";
+import type { CullMarks, Mode } from "@lifer/shared";
 import { useSpeciesName, type PhotoNameFields } from "../../lib/speciesName";
 import { nextToConfirm } from "./compareQueue";
 
@@ -28,7 +28,7 @@ export interface ReviewRowBase {
   /** Probably not wildlife, short of the flag: the row asks, and is never left out on its own. */
   maybeNotWildlife?: { looksLike: string; share: number } | null;
   /** A RAW of a photo already imported: it's filed with that photo, so its species is set. */
-  rawMatch?: ({ captureId: string; speciesId: string | null } & PhotoNameFields) | null;
+  rawMatch?: ({ captureId: string; speciesId: string | null; domain?: Mode } & PhotoNameFields) | null;
   /** An edited copy of a RAW already imported: it joins that photo as a version, so its species is set. */
   editedVersionOf?: ({ captureId: string } & PhotoNameFields) | null;
   /** An insect, spider or the like (wildlifeCheck.ts), which the checklists rarely cover. */

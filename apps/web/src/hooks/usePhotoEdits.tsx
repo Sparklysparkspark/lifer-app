@@ -1,3 +1,4 @@
+import type { Mode } from "@lifer/shared";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -181,7 +182,7 @@ export function usePhotoEdits({
       // Coordinates, places, and the place name and region: the map's dialog.
       onSetLocation: () => setPlacing(captureId),
       onHide: () => void hide([captureId]),
-      onMoveMode: (mode: "wildlife" | "general") => void mover.move([captureId], mode),
+      onMoveMode: (mode: Mode) => void mover.move([captureId], mode),
     };
   }
 

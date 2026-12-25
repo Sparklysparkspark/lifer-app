@@ -80,6 +80,16 @@ describe("PhotoMenu move to another mode", () => {
     modes = ["wildlife"];
   });
 
+  it("offers every other mode that's on, by the photo's own mode", () => {
+    modes = ["wildlife", "vehicles", "general"];
+    const onMoveMode = vi.fn();
+    renderMenu({ photo: { ...photo, speciesId: null, domain: "general" }, onMoveMode });
+    expect(items().filter((i) => i.startsWith("Move to"))).toEqual(["Move to Wildlife", "Move to Vehicles"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Vehicles" }));
+    expect(onMoveMode).toHaveBeenCalledWith("vehicles");
+    modes = ["wildlife"];
+  });
+
   it("offers no species actions with Wildlife off", () => {
     modes = ["general"];
     renderMenu({ photo: { ...photo, speciesId: null }, onCorrectId: () => {}, onTagSpecies: () => {} });

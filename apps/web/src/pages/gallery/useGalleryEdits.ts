@@ -1,7 +1,7 @@
 import { useCallback, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { dateOnlyToTakenAt } from "@lifer/shared";
+import { dateOnlyToTakenAt, type Mode } from "@lifer/shared";
 import type { useGoBack } from "../../hooks/useGoBack";
 import { api, apiPath, type ApiResponse } from "../../api/client";
 import { useToast } from "../../hooks/useToast";
@@ -496,8 +496,8 @@ export function useGalleryEdits({
     setPlacingCaptureId,
     setAddingToAlbumCaptureId,
     exitSelectMode,
-    /** Moves photos between Wildlife and General; Undo is on the toast. */
-    moveMode: async (captureIds: string[], mode: "wildlife" | "general") => {
+    /** Moves photos to another mode that's on; Undo is on the toast. */
+    moveMode: async (captureIds: string[], mode: Mode) => {
       if (await mover.move(captureIds, mode)) exitSelectMode();
     },
     /** Asks for a species when a move into Wildlife has none to use; the page renders it. */

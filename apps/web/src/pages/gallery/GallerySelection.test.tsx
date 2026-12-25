@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastContext, type ToastApi } from "../../hooks/useToast";
+import type { Mode } from "@lifer/shared";
 import type { GalleryEdits } from "./useGalleryEdits";
 
 vi.stubGlobal(
@@ -39,7 +40,7 @@ const edits = {
   addingToTargetAlbum: false,
 } as unknown as GalleryEdits;
 
-function renderBar(count: number, regionFirst = false, selectedHaveRaw = false) {
+function renderBar(count: number, regionFirst = false, selectedHaveRaw = false, selectedModes?: Set<Mode>) {
   return render(
     <MemoryRouter>
       <ToastContext.Provider value={toast}>
@@ -51,6 +52,7 @@ function renderBar(count: number, regionFirst = false, selectedHaveRaw = false) 
           suggestedRegionIds={[]}
           regionFirst={regionFirst}
           selectedHaveRaw={selectedHaveRaw}
+          selectedModes={selectedModes}
         />
       </ToastContext.Provider>
     </MemoryRouter>,
@@ -111,6 +113,24 @@ describe("GallerySelectBar", () => {
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete with RAW files" }));
     expect(edits.deleteSelected).toHaveBeenCalledWith(true);
+  });
+
+  it("moves a mixed selection to any other mode that's on in one step", () => {
+    modes = ["wildlife", "vehicles", "general"];
+    const moveMode = vi.fn();
+    Object.assign(edits, { moveMode });
+    layout(5000, 100);
+    renderBar(2, false, false, new Set<Mode>(["wildlife", "general"]));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const moves = screen
+      .getAllByRole("menuitem")
+      .map((b) => b.textContent)
+      .filter((l) => l?.startsWith("Move to"));
+    expect(moves).toEqual(["Move to Wildlife", "Move to Vehicles", "Move to General"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to Vehicles" }));
+    expect(moveMode).toHaveBeenCalledOnce();
+    expect(moveMode).toHaveBeenCalledWith(["c0", "c1"], "vehicles");
+    modes = ["wildlife"];
   });
 
   it("keeps Add coordinates, Set appearance and Adjust date and time in More even when the row has room", () => {

@@ -2063,7 +2063,11 @@ export default function PhotoImportRows({
         reassign: (captureId, speciesId) =>
           speciesId
             ? api.patch(apiPath("/captures/{id}/reassign", { id: captureId }), { speciesId })
-            : api.post("/captures/move-mode", { captureIds: [captureId], mode: "general" }),
+            : api.post("/captures/move-mode", {
+                captureIds: [captureId],
+                // Back to the mode the photo the RAW joined was in.
+                mode: rows.find((r) => r.rawMatch?.captureId === captureId)?.rawMatch?.domain ?? "general",
+              }),
       },
       UPLOAD_CONCURRENCY,
     );

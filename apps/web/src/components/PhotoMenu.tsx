@@ -1,3 +1,4 @@
+import type { Mode } from "@lifer/shared";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import StarRating from "./StarRating";
@@ -13,6 +14,7 @@ import { useModes } from "../hooks/useModes";
 import { useConnectLocation } from "../lib/libraryLocations";
 import { isPhotoVersionsOpen, openPhotoVersions } from "../lib/photoVersions";
 import { fileNameOf, photoFilePaths } from "../lib/photoFilePaths";
+import { modeName } from "../lib/modeName";
 
 /** What the menu needs to know about one photo; every page maps its own item to this. */
 export interface PhotoMenuPhoto {
@@ -21,6 +23,8 @@ export interface PhotoMenuPhoto {
   kind?: "image" | "video" | "audio" | null;
   rating?: number | null;
   speciesId?: string | null;
+  /** Its mode; without it, a species means Wildlife and none means General. */
+  domain?: Mode;
   originalRef?: string | null;
   /** The RAW beside an edited original, offered in Show in Finder too. */
   rawRef?: string | null;
@@ -80,8 +84,8 @@ export default function PhotoMenu({
   onEditTags?: () => void;
   onCorrectId?: () => void;
   onTagSpecies?: () => void;
-  /** Moves the photo to the other mode; offered only with Wildlife and General both on. */
-  onMoveMode?: (mode: "wildlife" | "general") => void;
+  /** Moves the photo to another mode that's on. */
+  onMoveMode?: (mode: Mode) => void;
   location?: string | null;
   /** Coordinates, places, and the place name and region (CoordinatesModal), as on the map. */
   onSetLocation?: () => void;
@@ -111,13 +115,9 @@ export default function PhotoMenu({
   const modes = useModes();
   // Naming a species needs Wildlife on.
   const wildlifeOn = modes.includes("wildlife");
-  // Only a photo known to be in one of the two (a species or none) can move to the other.
-  const moveTarget =
-    onMoveMode && modes.includes("wildlife") && modes.includes("general") && photo.speciesId !== undefined
-      ? photo.speciesId === null
-        ? "wildlife"
-        : "general"
-      : null;
+  // Only a photo whose mode is known can move to the others.
+  const from = photo.domain ?? (photo.speciesId === undefined ? undefined : photo.speciesId ? "wildlife" : "general");
+  const moveTargets = onMoveMode && from ? modes.filter((m) => m !== from) : [];
   const desktop = useDeploymentMode() === "desktop";
   const connectLocation = useConnectLocation();
   const download = (path: string, name: string) =>
@@ -158,11 +158,11 @@ export default function PhotoMenu({
             </MenuItem>
           )}
           {onTagSpecies && wildlifeOn && <MenuItem onSelect={act(onTagSpecies)}>{t("photoMenu.tagSpecies")}</MenuItem>}
-          {moveTarget && (
-            <MenuItem onSelect={act(() => onMoveMode!(moveTarget))}>
-              {moveTarget === "wildlife" ? t("photoMenu.moveToWildlife") : t("photoMenu.moveToGeneral")}
+          {moveTargets.map((m) => (
+            <MenuItem key={m} onSelect={act(() => onMoveMode!(m))}>
+              {t("photoMenu.moveTo", { mode: modeName(t, m) })}
             </MenuItem>
-          )}
+          ))}
         </MenuSection>
         <MenuSection>
           {onAddToAlbum && <MenuItem onSelect={act(onAddToAlbum)}>{t("photoMenu.addToAlbum")}</MenuItem>}

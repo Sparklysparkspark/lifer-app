@@ -485,15 +485,10 @@ export default function GalleryPage() {
     [items, selectedIds, selectAllMeta],
   );
 
-  // Which way the selection can move: a species means Wildlife, none means General; photos not
-  // loaded yet (Select all) could be either.
-  const moveTargets = useMemo(() => {
+  // The modes the selection is in; null while some (Select all) aren't loaded, so any could be.
+  const selectedModes = useMemo(() => {
     const picked = (items ?? []).filter((it) => selectedIds.has(it.captureId));
-    const unknown = picked.length < selectedIds.size;
-    return {
-      general: unknown || picked.some((it) => typeof it.speciesId === "string"),
-      wildlife: unknown || picked.some((it) => it.speciesId === null),
-    };
+    return picked.length < selectedIds.size ? null : new Set(picked.map((it) => it.domain));
   }, [items, selectedIds]);
 
   // A version's link back to its photo: opened here when it's loaded, else its Versions panel.
@@ -626,7 +621,7 @@ export default function GalleryPage() {
               !!items && items.filter((it) => selectedIds.has(it.captureId) && !it.regionId).length === selectedIds.size
             }
             revealRefs={[soleSelected?.originalRef, soleSelected?.rawRef]}
-            moveTargets={moveTargets}
+            selectedModes={selectedModes}
             onSelectBursts={burstsToFill.length > 0 ? () => void selectWholeBursts() : undefined}
             suggestedRegionIds={[
               soleSelected?.regionId,

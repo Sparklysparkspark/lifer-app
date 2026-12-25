@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useOpenInEditors } from "../../hooks/useOpenInEditors";
 import { useRevealFiles } from "../../hooks/useRevealOriginal";
 import { useInatStatus } from "../../hooks/useInatStatus";
+import { modeName } from "../../lib/modeName";
 import { useSendToInat } from "../../hooks/useSendToInat";
 import SetRegionDialog from "../../components/SetRegionDialog";
 import SpeciesPicker from "../../components/SpeciesPicker";
@@ -16,7 +17,7 @@ import AdjustTimeDialog from "./AdjustTimeDialog";
 import ApplePhotosDialog from "../../components/ApplePhotosDialog";
 import { useApplePhotosAvailable } from "../../hooks/useApplePhotosAvailable";
 import CoordinatesModal from "../../components/CoordinatesModal";
-import type { Appearance } from "@lifer/shared";
+import type { Appearance, Mode } from "@lifer/shared";
 import { AppearanceModal } from "../../components/Appearance";
 import { SelectionBar, type BarAction } from "../../components/SelectionActionRow";
 import { deleteBarActions } from "../../hooks/useDeleteCaptures";
@@ -49,7 +50,7 @@ export function GallerySelectBar({
   onDeselectAll,
   revealRefs,
   onSelectBursts,
-  moveTargets,
+  selectedModes,
 }: {
   selectedIds: ReadonlySet<string>;
   selectingAll: boolean;
@@ -86,13 +87,17 @@ export function GallerySelectBar({
   revealRefs?: ReadonlyArray<string | null | undefined>;
   /** Adds the rest of each selected photo's burst; set while some burst is only partly selected. */
   onSelectBursts?: () => void;
-  /** Which other mode some selected photos can move to. */
-  moveTargets?: { general: boolean; wildlife: boolean };
+  /** The modes the selected photos are in; null when not all are loaded. */
+  selectedModes?: ReadonlySet<Mode> | null;
 }) {
   const { t } = useTranslation();
   const { bulk } = edits;
   const modes = useModes();
-  const bothModes = modes.includes("wildlife") && modes.includes("general");
+  // Every mode on that some selected photo isn't in yet.
+  const moveTargets =
+    selectedModes === undefined || modes.length < 2
+      ? []
+      : modes.filter((m) => !selectedModes || [...selectedModes].some((d) => d !== m));
   const openInEditors = useOpenInEditors();
   const reveals = useRevealFiles(selectedIds.size === 1 ? (revealRefs ?? []) : []);
   const inat = useInatStatus();
@@ -150,26 +155,12 @@ export function GallerySelectBar({
               },
             ]
           : []),
-        ...(bothModes && moveTargets?.wildlife
-          ? [
-              {
-                key: "moveToWildlife",
-                label: t("photoMenu.moveToWildlife"),
-                onClick: () => void edits.moveMode([...selectedIds], "wildlife"),
-                menuOnly: true,
-              },
-            ]
-          : []),
-        ...(bothModes && moveTargets?.general
-          ? [
-              {
-                key: "moveToGeneral",
-                label: t("photoMenu.moveToGeneral"),
-                onClick: () => void edits.moveMode([...selectedIds], "general"),
-                menuOnly: true,
-              },
-            ]
-          : []),
+        ...moveTargets.map((m) => ({
+          key: `moveTo-${m}`,
+          label: t("photoMenu.moveTo", { mode: modeName(t, m) }),
+          onClick: () => void edits.moveMode([...selectedIds], m),
+          menuOnly: true,
+        })),
         { key: "tag", label: t("gallery.select.addTag"), onClick: () => setDialog("tag") },
         { key: "rate", label: t("gallery.select.rate"), onClick: () => setDialog("rate") },
         ...(regionFirst ? [] : [regionAction]),

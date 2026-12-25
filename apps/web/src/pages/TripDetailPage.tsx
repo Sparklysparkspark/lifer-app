@@ -512,7 +512,7 @@ function TripDetail() {
           onSaveDescription={edits.saveDescription}
         />
         <TripDatesBar trip={trip} onChanged={() => void load()} />
-        {modes.includes("general") && (
+        {modes.some((m) => m !== "wildlife") && (
           <SegmentedControl
             label={t("trips.kind.label")}
             value={trip.kind}

@@ -2871,8 +2871,6 @@
     "dismiss": "Don't show again"
   },
   "moveMode": {
-    "general": "General",
-    "wildlife": "Wildlife",
     "moved": "{count, plural, one {# photo} other {# photos}} moved to {where}",
     "background": "Moving {count, plural, one {# photo} other {# photos}} in the background. You can keep working",
     "failed": "Couldn't move the photos",
@@ -2880,8 +2878,7 @@
     "pickTitle": "Which species {count, plural, one {is this photo} other {are these photos}}?"
   },
   "photoMenu": {
-    "moveToGeneral": "Move to General",
-    "moveToWildlife": "Move to Wildlife",
+    "moveTo": "Move to {mode}",
     "identify": "Identify",
     "versions": "Versions",
     "addToAlbum": "Add to album",

@@ -1,3 +1,4 @@
+import type { Mode } from "@lifer/shared";
 import { useCallback, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -6,15 +7,14 @@ import Button from "../components/Button";
 import Modal from "../components/Modal";
 import SpeciesPicker from "../components/SpeciesPicker";
 import { errorMessage } from "../lib/errorMessage";
+import { modeName } from "../lib/modeName";
 import { useSpeciesName } from "../lib/speciesName";
 import { useToast } from "./useToast";
-
-type Target = "wildlife" | "general";
 
 const POLL_MS = 2000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Moves photos (their version groups with them) between Wildlife and General, with the move's own
+/** Moves photos (their version groups with them) to another mode that's on, with the move's own
  *  Undo on the toast. Into Wildlife with no remembered species it asks for one. `speciesDialog` must
  *  be rendered by the page. */
 export function useMoveMode(reload: () => void) {
@@ -25,7 +25,7 @@ export function useMoveMode(reload: () => void) {
   const [needSpecies, setNeedSpecies] = useState<string[] | null>(null);
 
   const move = useCallback(
-    async (captureIds: string[], mode: Target, species?: { id: string; name?: string }): Promise<boolean> => {
+    async (captureIds: string[], mode: Mode, species?: { id: string; name?: string }): Promise<boolean> => {
       try {
         const res = await api.post("/captures/move-mode", {
           captureIds,
@@ -57,7 +57,7 @@ export function useMoveMode(reload: () => void) {
         }
         reload();
         const count = res.background ? captureIds.length : res.moved;
-        const where = species?.name ?? t(mode === "general" ? "moveMode.general" : "moveMode.wildlife");
+        const where = species?.name ?? modeName(t, mode);
         toast.show(t("moveMode.moved", { count, where }), {
           tone: "success",
           actions: [

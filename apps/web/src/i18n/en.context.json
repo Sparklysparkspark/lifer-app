@@ -1165,15 +1165,12 @@
     "dismiss": "Accessible label of the close button on the library location notice; once closed it never shows again for that share."
   },
   "moveMode": {
-    "general": "The name of the General mode, as the end of the sentence 'N photos moved to General'.",
-    "wildlife": "The name of the Wildlife mode, as the end of the sentence 'N photos moved to Wildlife'.",
-    "moved": "Toast after photos change mode, with Undo. {where} is General, Wildlife or a species name.",
+    "moved": "Toast after photos change mode, with Undo. {where} is a mode's name (library.modes) or a species name.",
     "background": "Toast while a very large move runs in the background.",
     "pickTitle": "Dialog title asking which species photos moving into Wildlife show."
   },
   "photoMenu": {
-    "moveToGeneral": "Menu item: move this photo out of Wildlife into General, the mode for photos that aren't wildlife.",
-    "moveToWildlife": "Menu item: move this General photo into Wildlife; a species is asked for if none is remembered.",
+    "moveTo": "Menu item: move this photo into another mode. {mode} is the mode's name (library.modes); into Wildlife, a species is asked for if none is remembered.",
     "identify": "Menu item on a photo with no species: name the species it shows (moves it into Wildlife).",
     "feature": "Menu item: set this photo as the species' featured photo, the one its card shows.",
     "correctId": "Menu item: move the photo to the species it really shows.",
