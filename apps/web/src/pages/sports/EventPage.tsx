@@ -122,7 +122,7 @@ function EditPanel({
         </label>
         <label className="block space-y-1">
           <span className="text-footnote font-medium">{t("sportsEvents.edit.season")}</span>
-          <Select value={seasonId} onChange={(e) => setSeasonId(e.target.value)}>
+          <Select className="w-full" value={seasonId} onChange={(e) => setSeasonId(e.target.value)}>
             <option value="">{t("sportsEvents.noSeason")}</option>
             {seasons
               .filter((s) => s.sport === event.sport)
@@ -264,6 +264,7 @@ function EventDetail() {
       <PageHeader
         title={<span className="line-clamp-2 break-words">{event.name}</span>}
         backFallbackTo="/sports"
+        backLabel={t("nav.events")}
         actions={
           <div className="flex items-center gap-2">
             <SelectModeToggle
@@ -278,6 +279,7 @@ function EventDetail() {
               open={menu.openKey !== null}
               onToggle={() => menu.setOpenKey(menu.openKey ? null : true)}
               menuRef={menu.ref}
+              trigger="toolbar"
               className="relative"
             >
               <MenuPanel className="w-44">

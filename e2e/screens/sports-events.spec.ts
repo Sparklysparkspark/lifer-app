@@ -78,7 +78,11 @@ test.beforeAll(async () => {
   }
 });
 
-async function signedIn(browser: import("@playwright/test").Browser, theme: "light" | "dark", size: { width: number; height: number } = SIZES[1]) {
+async function signedIn(
+  browser: import("@playwright/test").Browser,
+  theme: "light" | "dark",
+  size: { width: number; height: number } = SIZES[1],
+) {
   const context = await browser.newContext({ viewport: size, colorScheme: theme });
   await context.addInitScript((t) => localStorage.setItem("lifer-theme", t), theme);
   expect((await context.request.post("/api/auth/login", { headers: HEADERS, data: EXTREME_ACCOUNT })).ok()).toBe(true);
@@ -156,7 +160,7 @@ for (const theme of THEMES) {
       await page.waitForTimeout(300);
       await shot("event-filtered");
       await page.getByRole("button", { name: "Edit", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "Event details" })).toBeVisible();
+      await expect(page.getByRole("complementary", { name: "Event details" })).toBeVisible();
       await page.waitForTimeout(300);
       await shot("event-edit");
       await page.keyboard.press("Escape");
