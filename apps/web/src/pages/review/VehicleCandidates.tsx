@@ -109,7 +109,7 @@ function Candidates({ whenNothing }: { whenNothing?: ReactNode }) {
         ) : scan.error ? (
           <p role="alert" className="text-callout text-ink">
             {scan.error}{" "}
-            <Button variant="link" onClick={start}>
+            <Button variant="link" className="text-link! underline" onClick={start}>
               {t("common.retry")}
             </Button>
           </p>
@@ -117,7 +117,7 @@ function Candidates({ whenNothing }: { whenNothing?: ReactNode }) {
           total === 0 && (
             <p className="text-callout text-ink">
               {t(scan.scannedAt ? "review.vehicles.noneFound" : "review.vehicles.find")}{" "}
-              <Button variant="link" onClick={start}>
+              <Button variant="link" className="text-link! underline" onClick={start}>
                 {t(scan.scannedAt ? "review.vehicles.lookAgain" : "review.vehicles.look")}
               </Button>
             </p>
@@ -126,7 +126,7 @@ function Candidates({ whenNothing }: { whenNothing?: ReactNode }) {
         {total > 0 && (
           <p role="status" className="text-callout text-ink">
             {t("review.vehicles.found", { count: total })}{" "}
-            <Button variant="link" onClick={review}>
+            <Button variant="link" className="text-link! underline" onClick={review}>
               {t("review.vehicles.review")}
             </Button>
           </p>
@@ -134,7 +134,7 @@ function Candidates({ whenNothing }: { whenNothing?: ReactNode }) {
         {setAside.total > 0 && (
           <p className="text-callout text-ink">
             {t("review.vehicles.setAside", { count: setAside.total })}{" "}
-            <Button variant="link" loading={adding} onClick={addSetAside}>
+            <Button variant="link" className="text-link! underline" loading={adding} onClick={addSetAside}>
               {t("review.vehicles.addSetAside")}
             </Button>
           </p>

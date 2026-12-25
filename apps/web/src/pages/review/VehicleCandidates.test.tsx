@@ -59,7 +59,10 @@ describe("VehicleCandidates", () => {
 
   it("moves nothing until Move, then every ticked photo at once", async () => {
     renderIt();
-    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByRole("button", { name: "Review" });
+    // Inline in a sentence: the link colour (4.5:1 in both themes) and an underline, not muted text.
+    expect(review.className).toContain("text-link!");
+    fireEvent.click(review);
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Move 2 photos to Vehicles" }));
     await waitFor(() =>
@@ -73,7 +76,9 @@ describe("VehicleCandidates", () => {
   it("offers the scan when none has run, and isn't there with Vehicles off", async () => {
     get.mockResolvedValue(found({ total: 0, items: [], scan: { ...found().scan, scannedAt: null } }));
     const { unmount } = renderIt();
-    fireEvent.click(await screen.findByRole("button", { name: "Look" }));
+    const look = await screen.findByRole("button", { name: "Look" });
+    expect(look.className).toContain("text-link!");
+    fireEvent.click(look);
     await waitFor(() => expect(post).toHaveBeenCalledWith("/vehicles/find"));
     unmount();
     modes = ["general"];
