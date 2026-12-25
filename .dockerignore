@@ -32,6 +32,8 @@ docker/docker-compose*.yml
 # Tests and fixtures never run in the container.
 **/*.test.ts
 **/*.test.tsx
+apps/web/src/i18n/testModes.ts
+apps/web/src/i18n/testSetup.ts
 **/__fixtures__
 **/fixtures
 apps/api/vitest*.config.*
