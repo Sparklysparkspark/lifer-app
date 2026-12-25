@@ -53,6 +53,20 @@ describe("mapKeyword", () => {
     expect(mapKeyword(kw("a", "Species", "Ardea herodias"), ctx({}, ["general"]))).toMatchObject({ kind: "tag" });
   });
 
+  it("reads facet keywords the feed wrote back as facet tags, whatever modes are on", () => {
+    const facets = new Map([
+      ["team", "Team"],
+      ["car number", "Car number"],
+    ]);
+    const c = ctx({ facets }, ["wildlife"]);
+    expect(mapKeyword(kw("d", "Teams", "Lions"), c)).toMatchObject({ kind: "tag", tag: "Team|Lions" });
+    expect(mapKeyword(kw("n", "Car number", "46"), c)).toMatchObject({ kind: "tag", tag: "Car number|46" });
+    expect(mapKeyword(kw("n", "car number", "46"), ctx({ facets }))).toMatchObject({ tag: "Car number|46" });
+    expect(mapKeyword(kw("r", "Car number"), c)).toBeNull();
+    // A player root nobody's tags use stays plain with Sports off.
+    expect(mapKeyword(kw("e", "Players", "Sam Lee"), c)).toMatchObject({ tag: "Sam Lee" });
+  });
+
   it("follows a root renamed or pointed at a nested keyword", () => {
     const c = ctx({ roots: { ...ctx().roots, species: "Animals > Birds" } });
     expect(mapKeyword(kw("a", "Animals", "Birds", "Ardea herodias"), c)).toMatchObject({ speciesId: "sp-heron" });

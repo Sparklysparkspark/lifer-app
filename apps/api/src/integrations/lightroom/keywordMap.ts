@@ -32,6 +32,9 @@ export interface KeywordContext {
   species: ReadonlyMap<string, string>;
   /** Lowercased names to the user's event of that name (trips of kind `event` only). */
   events: ReadonlyMap<string, string>;
+  /** Lowercased facets of the user's "Facet|value" tags to the facet as kept, which the feed writes as
+   *  "Facet > value". */
+  facets?: ReadonlyMap<string, string>;
 }
 
 export interface PhotoKeyword {
@@ -87,11 +90,19 @@ export function mapKeyword(k: PhotoKeyword, ctx: KeywordContext): Mapped | null 
   }
   if (eventsOn(modes) && under(k.path, roots.event))
     return { kind: "event", uuid: k.uuid, eventId: ctx.events.get(leaf.toLowerCase()) ?? null, name: leaf };
-  if (modes.has("sports") && under(k.path, roots.team)) return { kind: "tag", uuid: k.uuid, tag: `Team|${leaf}` };
-  if (modes.has("sports") && under(k.path, roots.player)) return { kind: "tag", uuid: k.uuid, tag: `Player|${leaf}` };
+  // Facet keywords come back as the facet tags they were written from, whatever modes are on.
+  const facets = ctx.facets ?? new Map<string, string>();
+  if ((modes.has("sports") || facets.has("team")) && under(k.path, roots.team))
+    return { kind: "tag", uuid: k.uuid, tag: `Team|${leaf}` };
+  if ((modes.has("sports") || facets.has("player")) && under(k.path, roots.player))
+    return { kind: "tag", uuid: k.uuid, tag: `Player|${leaf}` };
+  const facet = k.path.length > 1 ? facets.get(k.path[0].trim().toLowerCase()) : undefined;
+  if (facet) return { kind: "tag", uuid: k.uuid, tag: `${facet}|${leaf}` };
   // A root keyword on its own says nothing; anything else is a plain tag, as the catalogue import reads it.
   const own = k.path.map((p) => p.trim().toLowerCase()).join();
-  const isRoot = [...Object.values(roots), STATUS_ROOT].some((r) => parts(r).join() === own);
+  const isRoot =
+    [...Object.values(roots), STATUS_ROOT].some((r) => parts(r).join() === own) ||
+    (k.path.length === 1 && facets.has(own));
   return isRoot ? null : { kind: "tag", uuid: k.uuid, tag: leaf };
 }
 

@@ -174,7 +174,16 @@ export async function resync(userId: string, catalogUuid: string, log: Log = roo
     )
   ).rows)
     if (!events.has(e.name.toLowerCase())) events.set(e.name.toLowerCase(), e.id);
-  const ctx: KeywordContext = { ...ctxBase, species, events };
+  const facets = new Map(
+    (
+      await pool.query<{ facet: string }>(
+        `SELECT DISTINCT split_part(t, '|', 1) AS facet FROM captures_all c, unnest(c.tags) t
+         WHERE c.user_id = $1 AND c.deleted_at IS NULL AND t LIKE '_%|_%'`,
+        [userId],
+      )
+    ).rows.map((r) => [r.facet.trim().toLowerCase(), r.facet.trim()]),
+  );
+  const ctx: KeywordContext = { ...ctxBase, species, events, facets };
 
   const ledger = await pool.query<{ capture_id: string; field: string; value: string | null }>(
     `SELECT capture_id, field, value FROM (
