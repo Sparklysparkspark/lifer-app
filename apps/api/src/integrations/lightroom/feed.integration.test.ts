@@ -18,6 +18,7 @@ vi.mock("@lifer/core/config.js", async (importOriginal) => {
 const url = process.env.TEST_DATABASE_URL;
 const USER = "abcdabcd-0000-4000-8000-0000000f3e01";
 const PLUGIN = "com.example.lrm3-03-feed";
+const SPECIES = "abcdabcd-0000-4000-8000-0000000f3e02";
 const HOST = { host: "127.0.0.1:4310", "x-lifer-client": "1" };
 const CATALOG = "/Volumes/Archive A/Family Trips.lrcat";
 const OTHER = "/Volumes/Archive A/Other.lrcat";
@@ -97,6 +98,7 @@ describe.skipIf(!url)("Lightroom change feed", () => {
     await db.query(`DELETE FROM sync_tombstones WHERE user_id = $1`, [USER]);
     await db.query(`DELETE FROM install_settings WHERE key LIKE '%:' || $1`, [USER]);
     await db.query(`DELETE FROM users WHERE id = $1`, [USER]);
+    await db.query(`DELETE FROM species WHERE id = $1`, [SPECIES]);
   }
 
   async function photo(name: string, catalog: string, cols: Record<string, unknown>) {
@@ -128,7 +130,14 @@ describe.skipIf(!url)("Lightroom change feed", () => {
       `INSERT INTO users (id, email, password_hash, modes) VALUES ($1, 'lrm3-03@test', 'x', '{wildlife,general}')`,
       [USER],
     );
-    species = (await db.query(`SELECT id, scientific_name FROM species ORDER BY scientific_name LIMIT 1`)).rows[0];
+    // Its own species with no common name, so the default title is the scientific name.
+    species = (
+      await db.query(
+        `INSERT INTO species (id, gbif_key, scientific_name, taxon_class) VALUES ($1, 915939, 'Lrfeedia plana', 'aves')
+         RETURNING id, scientific_name`,
+        [SPECIES],
+      )
+    ).rows[0];
     for (const c of [CATALOG, OTHER])
       await db.query(
         `INSERT INTO lightroom_catalogs (user_id, catalog_uuid, path, keep_in_step) VALUES ($1, $2, $2, true)`,
