@@ -15,6 +15,19 @@ vi.mock("@lifer/core/config.js", async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>();
   return Object.defineProperty({ ...real }, "SINGLE_USER_MODE", { get: () => desktop.on });
 });
+// Stands in for an edits drive that isn't connected: the rule's folder is then the holding folder.
+const driveAway = vi.hoisted(() => ({ on: false }));
+vi.mock("../uploads/managedFolders.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../uploads/managedFolders.js")>();
+  const { join } = await import("node:path");
+  return {
+    ...real,
+    filingFolderForCapture: (id: string, kind: Parameters<typeof real.filingFolderForCapture>[1]) =>
+      driveAway.on
+        ? Promise.resolve(join(real.LOCAL_HOLD_DIR, "edit", "Family Trips"))
+        : real.filingFolderForCapture(id, kind),
+  };
+});
 
 const url = process.env.TEST_DATABASE_URL;
 const PLUGIN = "com.example.publish-versions";
@@ -144,6 +157,21 @@ describe.skipIf(!url)("published versions", () => {
       headers: headers(),
     });
     expect([missing.statusCode, missing.json().code]).toEqual([404, "not_in_lifer"]);
+  });
+
+  it("answers drive_missing instead of the holding folder while the edits drive is away", async () => {
+    driveAway.on = true;
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/imports/v1/versions/destination?path=${encodeURIComponent(source)}`,
+        headers: headers(),
+      });
+      expect([res.statusCode, res.json().code]).toEqual([409, "drive_missing"]);
+      expect(res.json().error).toBe("The drive Lifer keeps edits on isn't connected. Connect it, then publish again.");
+    } finally {
+      driveAway.on = false;
+    }
   });
 
   it("links an export as a version, never touching the photo's own file", async () => {

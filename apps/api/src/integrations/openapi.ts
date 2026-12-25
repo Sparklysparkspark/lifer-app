@@ -294,7 +294,7 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     get: {
       summary: "Where to render a version of a photo (desktop app)",
       description:
-        "`path` is a photo Lifer holds: its file where Lifer has it, or the Lightroom file a read catalogue matched to it; a version of a photo answers as that photo. Answers `folder`, where Lifer's edits rule files an edit of it now, and that photo's `captureId`. With `versionId`, a version published before, the folder that version's file is in, so a republish replaces it. 404 `not_in_lifer` for a photo Lifer doesn't hold, 409 `no_species` for a Wildlife photo with no species yet, 400 on a server.",
+        "`path` is a photo Lifer holds: its file where Lifer has it, or the Lightroom file a read catalogue matched to it; a version of a photo answers as that photo. Answers `folder`, where Lifer's edits rule files an edit of it now, and that photo's `captureId`. With `versionId`, a version published before, the folder that version's file is in, so a republish replaces it. 404 `not_in_lifer` for a photo Lifer doesn't hold, 409 `no_species` for a Wildlife photo with no species yet, 409 `drive_missing` while the drive edits go to isn't connected, 400 on a server.",
     },
   },
   "/imports/v1/versions": {

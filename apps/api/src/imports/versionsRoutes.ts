@@ -17,7 +17,7 @@ import { restoreCaptures, trashCaptures } from "../captures/trash.js";
 import { fingerprintFile } from "../movedPhotos/fingerprint.js";
 import { importPhoto } from "../uploads/photo.js";
 import { whileImporting } from "../uploads/preparedAhead.js";
-import { filingFolderForCapture } from "../uploads/managedFolders.js";
+import { filingFolderForCapture, isHeld } from "../uploads/managedFolders.js";
 import { personalFolderRefusal } from "./folderRoutes.js";
 
 const FilePath = (description: string) => Type.String({ minLength: 1, maxLength: 4096, description });
@@ -133,6 +133,12 @@ export async function versionsImportRoutes(fastify: FastifyInstance): Promise<vo
       const folder = before ? path.dirname(before.ref) : await filingFolderForCapture(photo.id, "edit");
       if (!folder)
         return reply.code(409).send({ error: `Give this photo a species in ${appName()} first.`, code: "no_species" });
+      // The holding folder stands in for a drive that isn't connected; a version left there would stay.
+      if (isHeld(folder))
+        return reply.code(409).send({
+          error: `The drive ${appName()} keeps edits on isn't connected. Connect it, then publish again.`,
+          code: "drive_missing",
+        });
       return { folder, file: before?.ref ?? null, captureId: photo.id };
     },
   );
