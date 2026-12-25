@@ -80,7 +80,8 @@ describe.skipIf(!url)("migrations 243 and 244: per-mode filing, trip kinds, kept
     await db.query(`DROP VIEW library_captures`);
     await db.query(`DROP VIEW captures`);
     await db.query(`ALTER TABLE captures_all DROP COLUMN wildlife_species_id`);
-    await db.query(`ALTER TABLE trips DROP COLUMN kind`);
+    // CASCADE: later migrations (Sports) hang a trigger on trips.kind.
+    await db.query(`ALTER TABLE trips DROP COLUMN kind CASCADE`);
     await db.query(`ALTER TABLE users DROP COLUMN mode_filing_rules`);
     await db.query(
       `CREATE VIEW captures AS SELECT * FROM captures_all
