@@ -3,6 +3,12 @@
 The plugin lives in `lifer.lrplugin` (Lua, Lightroom Classic SDK 6.0). The user guide is
 `docs/docs/guides/lightroom.md`.
 
+One plugin serves Lifer and Beaver: `Info.lua` and `AppName.lua` are stamped for the build that installs
+it (`apps/api/src/integrations/lightroom/stamp.ts`), so the menu titles name the app, and Beaver's Identify
+and Tag selection titles drop "species". The repo copy is Lifer's. Besides the three commands it has the
+publish service (`PublishServiceProvider.lua`) and Keep in step (`SyncApply.lua`, run by `InitPlugin.lua`
+every two minutes and by **Sync with Lifer now**).
+
 ## Tests
 
 The pure modules (`Json.lua`, `Keywords.lua`, `Suggestions.lua`) run outside Lightroom:
@@ -60,3 +66,12 @@ Setup: File > Plug-in Manager > Add `lifer.lrplugin`, then Library > Plug-in Ext
 16. **Old pairing.** With a key paired before the identify scope (userdata.read and imports.write
     only): identifying works; the closing message asks to connect again so Lifer can take the species.
 17. **Tag selection still works.** Tag selection with a Lifer species, including the rating checkbox.
+18. **Players (Sports).** With Sports on and a photo the app holds with named players: Identify lists them
+    ticked beside the species and Apply writes them under the Players keyword. With Sports on and Wildlife
+    off the dialog asks only about players. With Sports off the answer is unchanged.
+19. **Keep in step.** With it on in the app, tag a photo in the app: within two minutes (or on File >
+    Plug-in Extras > Sync with Lifer now) the keyword is in Lightroom, and Edit > Undo removes the page.
+    A change of more than 500 keyword removals asks Take them off or Keep them and holds syncing until
+    chosen in the app.
+20. **Publish service.** Publish a photo, then a virtual copy: each shows in the app as a version.
+    Republish replaces the file; removing it from the service moves the version to the app's Trash.
