@@ -51,6 +51,12 @@ const Progress = Type.Object({
   notWildlife: Type.Optional(Type.Integer({ description: "Photos left out because they show no wildlife" })),
   error: Type.Optional(Nullable(Type.String())),
   cancelled: Type.Optional(Type.Boolean()),
+  inBoth: Type.Optional(
+    Type.Array(Type.Object({ path: Type.String(), captureId: Type.String({ format: "uuid" }) }), {
+      description:
+        "Files sent by path that Lifer already holds a copy of elsewhere: left out, for the in-both relink. Comes once they've been checked",
+    }),
+  ),
   files: Type.Optional(
     Type.Array(
       Type.Object({
@@ -267,7 +273,12 @@ export async function folderImportRoutes(fastify: FastifyInstance): Promise<void
       // Another scan started before this one's end was seen: its counts aren't this import's.
       if (!currentImport || !isCurrentAppImport(currentImport))
         return reply.code(404).send({ error: "No such import." });
-      const { filed, ...progress } = { filed: undefined, ...folderImportProgress(request.user!.id) };
+      const { inBoth } = currentImport;
+      const { filed, ...progress } = {
+        filed: undefined,
+        ...folderImportProgress(request.user!.id),
+        ...(inBoth && { inBoth }),
+      };
       if (!filed) return progress;
       const files = filed.map((f) => ({ path: path.join(currentFolder, f.relativePath), captureId: f.captureId }));
       ended = { ...progress, files };

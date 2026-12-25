@@ -38,6 +38,7 @@ describe.skipIf(!url)("file imports for connected apps", () => {
     imported?: number;
     alreadyHad?: number;
     files?: { path: string; captureId: string }[];
+    inBoth?: { path: string; captureId: string }[];
   };
   const ended = async (id: string): Promise<Status> => {
     const get = async () =>
@@ -172,7 +173,7 @@ describe.skipIf(!url)("file imports for connected apps", () => {
     expect(linked).toEqual([{ image_uuid: "LR-1", path: files[0] }]);
   }, 180_000);
 
-  it("leaves out a file Lifer holds a copy of elsewhere and offers it for the relink", async () => {
+  it("leaves out a file Lifer holds a copy of elsewhere and offers it for the relink, checked in the job", async () => {
     const held = await db.query<{ ref: string; capture_id: string }>(
       `SELECT ref, capture_id FROM originals WHERE capture_id = ANY($1) LIMIT 1`,
       [ids],
@@ -182,9 +183,12 @@ describe.skipIf(!url)("file imports for connected apps", () => {
     const copy = path.join(copyDir, path.basename(held.rows[0].ref));
     copyFileSync(held.rows[0].ref, copy);
     const res = await post({ paths: [copy], mode: "in-place" });
-    expect([res.statusCode, res.json()]).toEqual([
-      202,
-      { id: null, mode: "in-place", inBoth: [{ path: copy, captureId: held.rows[0].capture_id }] },
-    ]);
+    expect([res.statusCode, res.json()]).toEqual([202, { id: expect.any(String), mode: "in-place", inBoth: [] }]);
+    expect(await ended(res.json().id)).toMatchObject({
+      running: false,
+      imported: 0,
+      inBoth: [{ path: copy, captureId: held.rows[0].capture_id }],
+      files: [],
+    });
   });
 });

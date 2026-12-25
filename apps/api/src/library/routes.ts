@@ -204,6 +204,10 @@ export interface AppImport {
   domain: Exclude<Mode, "wildlife"> | null;
   /** The app's facet tags by file (relativeKey), applied as each file is filed. */
   tagging: { source: string; byPath: Map<string, SourceTagInput[]> } | null;
+  /** Run in the job before listing an app's files: those to import, and those left out as copies
+   *  Lifer holds elsewhere (kept in `inBoth`). Slow work, such as hashing, belongs here. */
+  narrow?: (files: string[]) => Promise<{ keep: string[]; inBoth: { path: string; captureId: string }[] }>;
+  inBoth?: { path: string; captureId: string }[];
 }
 /** A folder-relative path as the app and the scan both spell it. */
 export const relativeKey = (p: string) => p.replace(/\\/g, "/").replace(/^(\.?\/)+/, "");
@@ -308,6 +312,11 @@ async function runReimportJob(
     const entries = walkDirs.map((dir) => entry(dir, false));
     if (foreign) job.folders.push(...entries, ...goneAlready.map((dir) => entry(dir, true)));
     const ignored = await ignoredFolderTest(userId, volumeContext);
+    if (app?.narrow && only) {
+      const narrowed = await app.narrow(only);
+      only = narrowed.keep;
+      app.inBoth = narrowed.inBoth;
+    }
     for (const [i, dir] of walkDirs.entries()) {
       const folder = entries[i];
       if (multi && !(await isDirectory(dir))) {
@@ -934,7 +943,7 @@ export function startFolderImport(
   folder: string,
   copy: boolean,
   keyId: string | null,
-  options: Pick<AppImport, "domain" | "tagging"> = { domain: null, tagging: null },
+  options: Pick<AppImport, "domain" | "tagging" | "narrow"> = { domain: null, tagging: null },
   /** In place only: just these files (and their same-stem pairs) under `folder`, not the whole folder. */
   only: string[] | null = null,
 ): AppImport | null {

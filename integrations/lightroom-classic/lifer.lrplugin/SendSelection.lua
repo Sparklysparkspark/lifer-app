@@ -87,14 +87,18 @@ LrTasks.startAsyncTask(function()
     LrDialogs.message("Couldn't send to " .. app, err, "warning")
     return
   end
-  local copies = #(started.inBoth or {})
-  local copiesNote = copies > 0
-    and (plural(copies, "photo") .. " already in " .. app .. " as a copy " .. (copies == 1 and "was" or "were") .. " left out. To use Lightroom's files for them instead, read this catalogue on " .. app .. "'s Lightroom import page.")
-    or nil
-  if not started.id then
-    LrDialogs.message("Already in " .. app, copiesNote, "info")
-    return
+  LrDialogs.message("Sent to " .. app, app .. " is adding the photos in the background. You can keep working.", "info")
+  if not started.id then return end
+
+  -- The app checks for copies it already holds as part of the import; say so once it knows.
+  for _ = 1, 1440 do
+    LrTasks.sleep(5)
+    local job = LiferApi.call("GET", "/api/imports/v1/jobs/" .. started.id, nil, true)
+    if not job then return end
+    local copies = job.inBoth and #job.inBoth or 0
+    if copies > 0 then
+      LrDialogs.message("Already in " .. app, plural(copies, "photo") .. " already in " .. app .. " as a copy " .. (copies == 1 and "was" or "were") .. " left out. To use Lightroom's files for them instead, read this catalogue on " .. app .. "'s Lightroom import page.", "info")
+    end
+    if job.inBoth or not job.running then return end
   end
-  local sent = app .. " is adding the photos in the background. You can keep working."
-  LrDialogs.message("Sent to " .. app, copiesNote and (sent .. "\n\n" .. copiesNote) or sent, "info")
 end)

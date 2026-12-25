@@ -287,7 +287,7 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     post: {
       summary: "Import photo files where they are (desktop app)",
       description:
-        "Body `{ paths, mode: \"in-place\", catalog?, uuids? }`: up to 10,000 absolute file paths on the same computer, imported where they are with their folders kept as they are (a RAW and its edited JPEG beside it come together), as a background import reported by GET /imports/v1/jobs/{id}. Nothing is copied. A drive Lifer doesn't know yet joins Library locations. 400 for a relative path, a missing file, or a file straight in the home folder or its Desktop, Documents or Downloads; 409 while another import runs. Files Lifer already has where they are count as `alreadyHad`; files it holds a copy of elsewhere are left out and come back in `inBoth` (`path`, `captureId`), with `id` null when nothing else was left. With `catalog` (a Lightroom catalogue Lifer has read) and `uuids` (Lightroom's photo id by path), the imported photos are linked to that catalogue.",
+        "Body `{ paths, mode: \"in-place\", catalog?, uuids? }`: up to 10,000 absolute file paths on the same computer, imported where they are with their folders kept as they are (a RAW and its edited JPEG beside it come together), as a background import reported by GET /imports/v1/jobs/{id}. Nothing is copied. A drive Lifer doesn't know yet joins Library locations. 400 for a relative path, a missing file, or a file straight in the home folder or its Desktop, Documents or Downloads; 409 while another import runs. Files Lifer already has where they are count as `alreadyHad`; files it holds a copy of elsewhere are left out and listed in the job's `inBoth` once the import has checked them (`inBoth` here stays empty). With `catalog` (a Lightroom catalogue Lifer has read) and `uuids` (Lightroom's photo id by path), the imported photos are linked to that catalogue.",
     },
   },
   "/imports/v1/versions/destination": {
@@ -355,7 +355,7 @@ export const OPS: Record<string, Partial<Record<Method, OpText>>> = {
     get: {
       summary: "Progress of a folder import",
       description:
-        "Counts of photos looked at, imported, already in Lifer, skipped and waiting for review. Once `running` is false, `files` lists each file Lifer filed or already had as `{ path, captureId }`: `path` is the folder as you sent it joined with the file's place inside it. Skipped and failed files are left out. 404 for any id but the latest import's.",
+        "Counts of photos looked at, imported, already in Lifer, skipped and waiting for review. Once `running` is false, `files` lists each file Lifer filed or already had as `{ path, captureId }`: `path` is the folder as you sent it joined with the file's place inside it. Skipped and failed files are left out. For files sent by path, `inBoth` lists those Lifer holds a copy of elsewhere (`path`, `captureId`), left out, once they've been checked. 404 for any id but the latest import's.",
     },
   },
 

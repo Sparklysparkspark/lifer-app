@@ -43,12 +43,10 @@ const Body = Type.Object(
   { additionalProperties: false },
 );
 const Started = Type.Object({
-  id: Nullable(
-    Type.String({ description: "The import, for /imports/v1/jobs/:id; null when nothing was left to import" }),
-  ),
+  id: Nullable(Type.String({ description: "The import, for /imports/v1/jobs/:id" })),
   mode: Type.Literal("in-place"),
   inBoth: Type.Array(Type.Object({ path: Type.String(), captureId: Uuid() }), {
-    description: "Files Lifer already holds a copy of elsewhere: left out, for the in-both relink",
+    description: "Always empty: files Lifer holds a copy of are listed in the job's `inBoth` once checked",
   }),
 });
 
@@ -135,19 +133,20 @@ export async function filesImportRoutes(fastify: FastifyInstance): Promise<void>
       if (libraryMoving()) return reply.code(409).send({ error: "Wait for the library move to finish." });
       if (scanRunning()) return reply.code(409).send({ error: "An import is already running." });
 
-      const inBoth = await heldElsewhere(userId, files);
-      const copies = new Set(inBoth.map((b) => b.path));
-      const toImport = files.filter((f) => !copies.has(f));
-      if (toImport.length === 0) return reply.code(202).send({ id: null, mode: "in-place", inBoth });
-
-      const dirs = [...new Set(toImport.map((f) => path.dirname(f)))];
+      const dirs = [...new Set(files.map((f) => path.dirname(f)))];
       await registerDrivesOf(userId, dirs);
       // Sending a file wins over an ignored folder holding it, as choosing a folder does.
       const { chosen, unreadable } = await chooseFolders(userId, dirs);
       if (unreadable) return reply.code(409).send(unreadableReply(unreadable));
       const root = commonFolder(dirs);
       const keyId = request.apiKeyId ?? null;
-      const started = startFolderImport(userId, root, false, keyId, undefined, toImport);
+      // Reading every file for the copy check is slow on a network drive, so the job does it.
+      const narrow = async (all: string[]) => {
+        const inBoth = await heldElsewhere(userId, all);
+        const copies = new Set(inBoth.map((b) => b.path));
+        return { keep: all.filter((f) => !copies.has(f)), inBoth };
+      };
+      const started = startFolderImport(userId, root, false, keyId, { domain: null, tagging: null, narrow }, files);
       if (!started) {
         await unchooseFolders(userId, chosen);
         return reply.code(409).send({ error: "An import is already running." });
@@ -171,7 +170,7 @@ export async function filesImportRoutes(fastify: FastifyInstance): Promise<void>
             await linkPhotos(pool, userId, catalogUuid, rows);
           })
           .catch((err: unknown) => log.warn({ err }, "Couldn't link sent photos to their Lightroom catalogue"));
-      return reply.code(202).send({ id: trackAppImport(started, keyId, root), mode: "in-place", inBoth });
+      return reply.code(202).send({ id: trackAppImport(started, keyId, root), mode: "in-place", inBoth: [] });
     },
   );
 }
