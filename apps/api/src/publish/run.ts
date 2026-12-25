@@ -288,6 +288,7 @@ async function sendBatch(
           filename: path.basename(r.file),
           takenAt: p.moment.takenAt,
           sha1: r.sha1,
+          file: r.file,
           albums: albumsTracked ? p.moment.albums : [],
           previousRef: p.moment.ledger?.remoteRef ?? null,
           previousSidecars: p.moment.ledger?.sidecars ?? {},

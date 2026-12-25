@@ -27,6 +27,7 @@ const url = process.env.TEST_DATABASE_URL;
 const OWNER = "eeeeeeee-0000-4000-8000-000000000b01";
 const SPECIES = "eeeeeeee-0000-4000-8000-000000000b11";
 const LONG = "Long".repeat(50);
+const OTHER = "eeeeeeee-0000-4000-8000-000000000b21";
 
 describe.skipIf(!url)("folder destination", () => {
   let db: pg.Pool;
@@ -230,6 +231,32 @@ describe.skipIf(!url)("folder destination", () => {
     writeFileSync(path.join(out, ref), "edited by the user");
     expect((await a.existing([r.item], signal)).size).toBe(0);
     await db.query(`DELETE FROM publish_ledger WHERE destination_id = $1`, [destId]);
+  });
+
+  it("with the ledger lost, identical copies and sidecars on disk are already there; nothing is written", async () => {
+    const d = path.join(out, "lost-ledger");
+    mkdirSync(d);
+    const a = folder.folderAdapter(await destWith({ path: d, layout: "flat" }));
+    const signal = new AbortController().signal;
+    writeFileSync(path.join(d, "ibis.jpg"), "the user's own");
+    const jpg = await rendered("ibis.jpg", "ibis copy");
+    const heic = await rendered("teal.heic", "teal bytes", "teal.heic.xmp");
+    const jpgRef = refOf(await a.send(jpg.file, jpg.item));
+    const heicSent = await a.send(heic.file, heic.item);
+    const before = readdirSync(d).map((f) => [f, readFileSync(path.join(d, f), "utf8")]);
+    const items = [
+      { ...jpg.item, file: jpg.file },
+      { ...heic.item, captureId: OTHER, file: heic.file },
+    ];
+    const there = await a.existing(items, signal);
+    expect(there.get(captureId)).toBe(jpgRef);
+    expect(there.get(OTHER)).toEqual(heicSent);
+    expect(jpgRef).toBe("ibis (2).jpg");
+    // A sidecar that differs now goes to send, which leaves the user's version alone.
+    writeFileSync(path.join(d, "teal.heic.xmp"), "<xmp>user</xmp>");
+    expect((await a.existing(items, signal)).has(OTHER)).toBe(false);
+    writeFileSync(path.join(d, "teal.heic.xmp"), "<xmp/>");
+    expect(readdirSync(d).map((f) => [f, readFileSync(path.join(d, f), "utf8")])).toEqual(before);
   });
 
   it("a file the user edited in the folder is never retired; Lifer's own goes to the trash", async () => {

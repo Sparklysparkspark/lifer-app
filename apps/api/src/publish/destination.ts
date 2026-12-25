@@ -33,6 +33,8 @@ export interface PublishItem {
   filename: string;
   takenAt: Date | null;
   sha1: string;
+  /** The rendered copy on disk, for a destination that compares files. */
+  file?: string;
   /** Lifer album names the moment is in, for kinds that place photos in albums. */
   albums: string[];
   /** What the ledger says was sent for this moment before, if anything. */
@@ -52,8 +54,8 @@ export type Reachability = { ok: true } | { ok: false; reason: string };
 export interface PublishAdapter {
   /** Whether the destination can take photos now, or why not (a drive unplugged, Immich down). */
   reachable(signal: AbortSignal): Promise<Reachability>;
-  /** Which items are already there (by SHA-1 or lookup), as capture id to remote ref. */
-  existing(items: PublishItem[], signal: AbortSignal): Promise<Map<string, string>>;
+  /** Which items are already there (by SHA-1 or lookup), as capture id to what send would answer. */
+  existing(items: PublishItem[], signal: AbortSignal): Promise<Map<string, Sent>>;
   /** Sends one rendered file; answers its remote ref. Never overwrites anything Lifer did not send. */
   send(file: string, item: PublishItem): Promise<Sent>;
   addToAlbums(refs: string[], names: string[]): Promise<void>;

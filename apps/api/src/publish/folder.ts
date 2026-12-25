@@ -3,7 +3,7 @@
 // overwritten: a copy is replaced in place, or a replaced one goes to the system trash, only while
 // it's still the very file Lifer wrote.
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { access, copyFile, lstat, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Mode } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
@@ -13,7 +13,7 @@ import { getUserFileSettings } from "../lib/userFileSettings.js";
 import { moveToSystemTrash } from "../lib/originalsWrite.js";
 import { appName } from "../lib/appBuild.js";
 import { copyWithoutOverwrite, partialPath, placeNew, removeStalePartials } from "../albums/export.js";
-import type { PublishAdapter, PublishDestination } from "./destination.js";
+import type { PublishAdapter, PublishDestination, Sent } from "./destination.js";
 import { fileSha1 } from "./render.js";
 
 const sha1Of = (file: string) => fileSha1(file).catch(() => null);
@@ -37,6 +37,23 @@ async function subfolder(captureId: string): Promise<string> {
   return c.trip ? path.join(path.basename(c.trip), rel) : rel;
 }
 
+/** The .xmp sidecars render.ts wrote beside `rendered`, each with the path that pairs it with `placed`. */
+async function sidecarsFor(rendered: string, placed: string): Promise<Array<{ src: string; target: string }>> {
+  const from = path.basename(rendered);
+  const fromStem = path.basename(from, path.extname(from));
+  const to = path.basename(placed);
+  const toStem = path.basename(to, path.extname(to));
+  return (await readdir(path.dirname(rendered)))
+    .filter((entry) => entry !== from && path.extname(entry).toLowerCase() === ".xmp")
+    .map((entry) => ({
+      src: path.join(path.dirname(rendered), entry),
+      target: path.join(
+        path.dirname(placed),
+        entry.startsWith(from) ? to + entry.slice(from.length) : toStem + entry.slice(fromStem.length),
+      ),
+    }));
+}
+
 /** Places the .xmp sidecars render.ts wrote beside a copy whose format can't hold the metadata,
  *  each renamed to pair with `placed`. One already there is replaced only while its bytes are still
  *  what Lifer wrote (`ours`, ref to SHA-1). Answers the sidecars that are now Lifer's, by ref. */
@@ -46,16 +63,9 @@ async function placeSidecars(
   refOf: (full: string) => string,
   ours: Record<string, string>,
 ): Promise<Record<string, string>> {
-  const from = path.basename(rendered);
-  const fromStem = path.basename(from, path.extname(from));
-  const to = path.basename(placed);
-  const toStem = path.basename(to, path.extname(to));
   const placedNow: Record<string, string> = {};
-  for (const entry of await readdir(path.dirname(rendered))) {
-    if (entry === from || path.extname(entry).toLowerCase() !== ".xmp") continue;
-    const name = entry.startsWith(from) ? to + entry.slice(from.length) : toStem + entry.slice(fromStem.length);
-    const src = path.join(path.dirname(rendered), entry);
-    const target = path.join(path.dirname(placed), name);
+  for (const { src, target } of await sidecarsFor(rendered, placed)) {
+    const name = path.basename(target);
     const ref = refOf(target);
     const sha1 = await fileSha1(src);
     const there = await sha1Of(target);
@@ -92,6 +102,30 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
     return full.startsWith(root + path.sep) ? full : null;
   };
 
+  /** The identical copy send would land on (the names copyWithoutOverwrite tries, in order), with
+   *  every sidecar beside it identical too; else null, so send places what's missing. */
+  async function onDisk(file: string, item: { captureId: string; filename: string; sha1: string }) {
+    const dir = path.join(root, flat ? "" : await subfolder(item.captureId));
+    const size = (await stat(file)).size;
+    const ext = path.extname(item.filename);
+    const stem = path.basename(item.filename, ext);
+    for (let n = 1; ; n++) {
+      const target = path.join(dir, n === 1 ? item.filename : `${stem} (${n})${ext}`);
+      const there = await lstat(target).catch(() => null);
+      if (!there) return null;
+      // Size first, so only a likely match is hashed.
+      if (!there.isFile() || there.size !== size || (await sha1Of(target)) !== item.sha1) continue;
+      const sidecars: Record<string, string> = {};
+      for (const { src, target: beside } of await sidecarsFor(file, target)) {
+        const sha1 = await fileSha1(src);
+        if ((await sha1Of(beside)) !== sha1) return null;
+        sidecars[path.relative(root, beside)] = sha1;
+      }
+      const ref = path.relative(root, target);
+      return Object.keys(sidecars).length > 0 ? { ref, sidecars } : ref;
+    }
+  }
+
   return {
     async reachable() {
       if (!root) return { ok: false, reason: "Choose the folder to publish to." };
@@ -117,14 +151,18 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
           WHERE destination_id = $1 AND capture_id = ANY($2::uuid[]) AND sidecars = '{}'::jsonb`,
         [dest.id, items.map((i) => i.captureId)],
       );
-      // A copy with sidecars always goes to send, which refreshes them for a metadata change.
+      // A ledger copy with sidecars is checked on disk instead, against the sidecars rendered now.
       const refs = new Map(res.rows.map((r) => [r.capture_id, r.remote_ref]));
-      const out = new Map<string, string>();
+      const out = new Map<string, Sent>();
       for (const item of items) {
         if (signal.aborted) break;
         const ref = refs.get(item.captureId);
         const full = ref && inside(ref);
         if (full && (await sha1Of(full)) === item.sha1) out.set(item.captureId, ref);
+        else if (item.file) {
+          const found = await onDisk(item.file, item);
+          if (found) out.set(item.captureId, found);
+        }
       }
       return out;
     },
