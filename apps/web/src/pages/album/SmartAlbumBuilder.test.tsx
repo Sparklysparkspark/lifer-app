@@ -45,7 +45,9 @@ beforeEach(() => {
     Promise.resolve(
       path === "/albums/suggestions"
         ? { suggestions: [lifers], dismissedCount: 0 }
-        : { items: [], total: 0, tags: [], places: [] },
+        : path === "/gallery/sports"
+          ? { event: [], season: [], sport: [], facet: [] }
+          : { items: [], total: 0, tags: [], places: [] },
     ),
   );
   post.mockResolvedValue({ id: "new1" });

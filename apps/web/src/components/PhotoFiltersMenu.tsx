@@ -528,7 +528,7 @@ function SportsFilterField({ filters, facets }: Pick<FilterFieldsProps, "filters
   const { t } = useTranslation();
   const chosen = filters.query.sports ?? NO_SPORTS_FILTER;
   const held = facets.sports;
-  const multiSport = new Set(held?.season.map((s) => s.sport)).size > 1;
+  const multiSport = new Set((held?.season ?? []).map((s) => s.sport)).size > 1;
   const checklist = (
     kind: SportsFilterKind,
     prefix: string | null,
