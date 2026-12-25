@@ -1,0 +1,104 @@
+name: Clone spike
+
+# MOD4-01 (docs/plans/mod-4-implementation.md): how long copying a Lifer app data folder with its
+# database takes, how much extra disk it uses, and whether the copy starts, on each system and
+# file system. Runs fsutil.rs's ignored clone_spike test; read the [clone_spike] lines in the log.
+# Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      gb:
+        description: Database size in GB
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    name: Clone spike (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop/src-tauri
+    env:
+      LIFER_CLONE_SPIKE_GB: ${{ inputs.gb }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Same pinned commit and named toolchain as ci.yml's desktop jobs.
+      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Free disk space and install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf btrfs-progs xfsprogs
+      - name: Stage resources
+        run: |
+          for dir in api web lightroom mcp node_modules catalog-seed postgres postgres-previous; do
+            mkdir -p "resources-staging/$dir" && touch "resources-staging/$dir/.placeholder"
+          done
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          mkdir -p binaries && touch "binaries/lifer-node-$(rustc -vV | sed -n 's/^host: //p')$ext"
+          if [ "$RUNNER_OS" != macOS ]; then
+            node --input-type=module -e "import { stagePostgres } from '../scripts/stage-postgres.js'; await stagePostgres('resources-staging', { platform: process.platform, arch: process.arch });"
+          fi
+      - run: cargo test --lib --locked --no-run
+
+      # macOS staging wants a build-postgres-macos.sh build; theseus's own build of the bundled
+      # release runs on macos-15 and is enough here.
+      - name: APFS
+        if: runner.os == 'macOS'
+        run: |
+          v=$(node -p "require('fs').readFileSync('../scripts/stage-postgres.js','utf8').match(/POSTGRES_VERSION = \"([^\"]+)/)[1]")
+          mkdir -p "$RUNNER_TEMP/pg"
+          curl -fsSL "https://github.com/theseus-rs/postgresql-binaries/releases/download/$v/postgresql-$v-aarch64-apple-darwin.tar.gz" | tar -xz -C "$RUNNER_TEMP/pg"
+          ln -s "$RUNNER_TEMP/pg/postgresql-$v-aarch64-apple-darwin" "$RUNNER_TEMP/pg/postgres"
+          LIFER_CLONE_SPIKE_RESOURCES="$RUNNER_TEMP/pg" LIFER_CLONE_SPIKE_DIR="$RUNNER_TEMP/spike" cargo test --lib --locked clone_spike -- --ignored --nocapture
+
+      - name: ext4
+        if: runner.os == 'Linux'
+        run: LIFER_CLONE_SPIKE_DIR="$RUNNER_TEMP/spike" cargo test --lib --locked clone_spike -- --ignored --nocapture
+      - name: Btrfs and XFS
+        if: runner.os == 'Linux'
+        run: |
+          for fs in btrfs xfs; do
+            img="$RUNNER_TEMP/$fs.img"
+            truncate -s 16G "$img"
+            "mkfs.$fs" -q "$img"
+            sudo mkdir -p "/mnt/$fs" && sudo mount -o loop "$img" "/mnt/$fs" && sudo chown "$USER" "/mnt/$fs"
+            echo "== $fs"
+            LIFER_CLONE_SPIKE_DIR="/mnt/$fs/spike" cargo test --lib --locked clone_spike -- --ignored --nocapture
+            sudo umount "/mnt/$fs" && rm "$img"
+          done
+
+      - name: NTFS
+        if: runner.os == 'Windows'
+        run: LIFER_CLONE_SPIKE_DIR="$RUNNER_TEMP/spike" cargo test --lib --locked clone_spike -- --ignored --nocapture
+      # A Dev Drive needs Windows 11 or Server 2025; if it can't be made, the NTFS answer stands.
+      - name: Make a ReFS Dev Drive
+        id: devdrive
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $vhd = "$env:RUNNER_TEMP\devdrive.vhdx"
+          "create vdisk file=`"$vhd`" maximum=20480 type=expandable`nselect vdisk file=`"$vhd`"`nattach vdisk`nconvert gpt`ncreate partition primary`nassign letter=R" | Set-Content "$env:RUNNER_TEMP\dp.txt"
+          diskpart /s "$env:RUNNER_TEMP\dp.txt"
+          Format-Volume -DriveLetter R -DevDrive -Confirm:$false -Force
+          fsutil devdrv query R:
+      - name: ReFS Dev Drive
+        if: runner.os == 'Windows' && steps.devdrive.outcome == 'success'
+        run: LIFER_CLONE_SPIKE_DIR="R:/spike" cargo test --lib --locked clone_spike -- --ignored --nocapture

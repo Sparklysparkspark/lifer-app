@@ -575,7 +575,86 @@ bring-over/` on a spare port (its own password file), call `POST /library/merge`
 
 ## Spike findings
 
-To be filled in by MOD4-01.
+MOD4-01, 2026-12-24. macOS measured on the owner's Mac (APFS, Apple silicon) in a scratch folder, never the real app
+data or Lightroom. Windows and Linux are ready to measure but **not yet run**: the `Clone spike` workflow
+(`.github/workflows/clone-spike.yml`, started by hand only) runs the same test, `fsutil::tests::clone_spike`
+(`cargo test --lib clone_spike -- --ignored --nocapture` with `LIFER_CLONE_SPIKE_DIR` and, optionally,
+`LIFER_CLONE_SPIKE_GB` and `LIFER_CLONE_SPIKE_RESOURCES`), on ext4, Btrfs and XFS (loop devices), NTFS and a ReFS Dev
+Drive (if the runner can make one). The test builds a real cluster with the bundled PostgreSQL, fills it to the size
+asked, copies the whole app data folder with each method, and starts each copy.
+
+| Question                                  | macOS (measured)                                                                                               | Windows, Linux                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1. Clone method, time and extra disk      | 6.49 GB, 1,747 files: `clonefile` 0.3 s, `std::fs::copy` 0.2 s, **0.00 GB extra for both**                     | Workflow run pending                         |
+| 2. A copy starts elsewhere                | Yes, both methods: mode 0700 kept, a stale `postmaster.pid` (dead pid) cleared, old `postmaster.opts` harmless | Workflow (NTFS ACLs, Dev Drive) pending      |
+| 3. `pg_control` changes on start and stop | Yes, the hash changes on start and again on clean stop, and is stable at rest                                  | Same file format; the workflow checks it too |
+| 4. App-data paths in the database         | See below                                                                                                      | Same code                                    |
+| 5. Lightroom keeps working                | Yes by code and a scratch `Modules` install; one change needed, see below                                      | Same code; Lightroom itself not run          |
+| 6. The phone finds Beaver                 | Yes by code, no phone run                                                                                      | Same code                                    |
+| 7. Autostart can be read and switched off | Yes by code                                                                                                    | Yes by code                                  |
+
+**1. The clone call (MOD4-02).** Rust's `std::fs::copy` already clones on APFS (it calls `fclonefileat`), so macOS
+needs nothing more for speed. MOD4-02 still uses an explicit clone per file, because the job and `clone_tree_fits`
+need a reliable "was it cloned" answer for the space check, which `std::fs::copy` can't give:
+
+- macOS: `libc::clonefile(from, to, CLONE_NOFOLLOW)` (the constant is `1`; libc doesn't export it), keeps modes.
+- Linux: `ioctl(dst, libc::FICLONE, src)` then copy the mode; `EOPNOTSUPP`/`EXDEV` on ext4 falls back to
+  `std::fs::copy` (which itself reflinks through `copy_file_range` where the kernel can; the workflow shows how much).
+- Windows: `std::fs::copy` (`CopyFileExW`), reported as not cloned; whether a Dev Drive block-clones by itself is the
+  workflow's Dev Drive step. If it does, `clone_tree_fits` should measure free space before and after its one-file
+  test rather than trust `cloned`.
+- The spike's `clone_file` in `fsutil.rs`'s tests is the shape to lift.
+
+**2. Starting a copy.** Skip `postmaster.pid` in the copy list anyway (a copy of a stopped cluster has none, and the
+job already refuses a live one); `postmaster.opts` is rewritten at every start and can be copied.
+
+**3. "Lifer ran since the copy".** The SHA-256 of `global/pg_control` is enough on its own; size and mtime add
+nothing.
+
+**4. Path inventory (MOD4-05).** `lifer_test` holds no derived-file rows to grep (tests clean them up), so the list
+comes from every `path.join(APP_DATA_DIR, ...)` in `apps/api` and `packages/core` that reaches a row:
+
+- The five expected: `photos.display_path`, `thumb_path`, `preview_path`; `species.reference_display_path`,
+  `reference_thumb_path`; `species_reference_photos.display_path`, `thumb_path`.
+- **New: `originals.ref`** for a file waiting on this computer for an unplugged library drive
+  (`app-data/library-incoming`, `uploads/managedFolders.ts` `LOCAL_HOLD_DIR`, moved by `filingQueue.ts`). The copy
+  carries `library-incoming`, so the generic rewrite is right for it.
+- Staged phone imports (`app-data/app-imports`) can sit in `import_job_files.path` while an import runs; the job
+  should refuse while an import is running, like "moving".
+- Everything else under app data (`medium`, `card`, `full`, `hdr`, `phone`, `square`, `cover-clip`, `video-preview`,
+  `reference-gallery-*`) is found by photo id, never stored.
+- **Two rewrite fixes for MOD4-05:** compare with `starts_with(c, $old)`, not `LIKE $old || '%'` (on Windows the
+  backslashes in the path are `LIKE` escapes, and `_` in a folder name matches any character). And when the library
+  folder sits inside Lifer's app data (`<app data>/data`), paths under it must **not** be rewritten (those originals
+  stay where they are), so the rewrite skips values that start with the library folder. Beaver's Remove backup must
+  skip that folder too, like `remove_data` (MOD4-03, MOD4-06).
+
+**5. Lightroom.** Installed by "Lifer" into a scratch `Modules` (`LIFER_LIGHTROOM_SUPPORT_DIR`), then read as
+Beaver: the plugin keeps working with no reinstall and no pairing, because it talks to `127.0.0.1:4310`, keeps its
+key in `LrPasswords` by that address and the paired instance id in its prefs (both the same after a copy), and reads
+the app's name from `/health`. Uninstalling Lifer leaves `Modules` alone. But **Beaver's Connected apps says
+"older" (Update), not "current"**: `pluginState` treats a copy stamped for the other build as out of date, and the
+menus still read "Identify species with Lifer". A hand-installed copy from Lifer's release zip is the same. Running
+Install as Beaver restamps it in place (`LrToolkitIdentifier` unchanged, so prefs and the key stay). **Task change:**
+MOD4-06's switch calls the API's plugin install once after the switch when a Lifer-stamped plugin is installed
+(best effort, a failure only leaves the Update button), and MOD4-11 expects "current" after that. Running Identify
+and Send inside Lightroom itself is still the owner's check in MOD4-11.
+
+**6. The phone.** The listener's certificate is `companion-cert.pem`/`companion-key.pem` at the app data root
+(`companion_listener.rs` `load_or_create_identity`), the pin the phone holds is that certificate's SHA-256, the mDNS
+name and TXT carry the instance id from the API's `/health` (the copied database), the service type and port 4311 are
+the same in both builds, and paired devices live in the database. A copy therefore answers as the same computer.
+Not run with a real phone; MOD4-11 does.
+
+**7. Autostart.** `tauri-plugin-autostart` names the entry after the product name: macOS
+`~/Library/LaunchAgents/Lifer.plist` (enabled means the file exists; no `launchctl` call), Windows `HKCU\...\Run`
+value `Lifer` plus its `StartupApproved` entry, Linux `~/.config/autostart/Lifer.desktop`. Beaver reads Lifer's with
+`auto_launch` (already in the lock file through the plugin) built with the name `Lifer`, or by checking those three
+places. Lifer switches its own off at a hidden start with `app.autolaunch().disable()`, as MOD4-03 plans. Read only
+by code; MOD4-11 checks it on each system.
+
+**Nothing stops MOD-4 on macOS.** If the workflow shows a system that can't start a copied cluster, MOD-4 stops there
+and the owner is told.
 
 ## Risks
 
