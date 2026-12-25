@@ -70,11 +70,15 @@ vi.mock("./library/routes.js", () => ({
   startLibraryRescan: job("startLibraryRescan", true),
 }));
 vi.mock("./library/rawCatchUp.js", () => ({ queueRawCatchUp: asyncJob("queueRawCatchUp") }));
-vi.mock("./integrations/lightroom/routes.js", () => ({ applyAfterImport: asyncJob("applyAfterImport") }));
+vi.mock("./integrations/lightroom/routes.js", () => ({
+  applyAfterImport: asyncJob("applyAfterImport"),
+  startLightroomSync: job("startLightroomSync"),
+}));
 vi.mock("./imports/importJobs.js", () => ({ resumeFolderJobs: asyncJob("resumeFolderJobs") }));
 vi.mock("./library/setAside.js", () => ({ startSetAsideRetries: job("startSetAsideRetries") }));
 vi.mock("./library/appStaging.js", () => ({ startAppImportTidy: job("startAppImportTidy") }));
 vi.mock("./integrations/immich/sync.js", () => ({ startImmichSync: job("startImmichSync") }));
+vi.mock("./publish/run.js", () => ({ startPublishing: job("startPublishing") }));
 vi.mock("./collection/tree.js", () => ({ startTreeWarming: job("startTreeWarming") }));
 vi.mock("./auth/session.js", () => ({ getOrCreateLocalUser: async () => ({ id: "u1" }) }));
 vi.mock("./lib/collectionState.js", () => ({
@@ -125,6 +129,7 @@ describe("startup background jobs", () => {
     expect(await runStartup([["wildlife"]])).toEqual([
       "watchLibraryFolder",
       "startWatchedFolders",
+      "startLightroomSync",
       "startFilingQueue",
       "resumeFolderJobs",
       "resumeLibraryJobs",
@@ -165,6 +170,7 @@ describe("startup background jobs", () => {
       "startSetAsideRetries",
       "startAppImportTidy",
       "startImmichSync",
+      "startPublishing",
     ]);
   });
 
