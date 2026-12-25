@@ -1,6 +1,9 @@
 // The Apple Photos destination with a fake script runner and database: no script ever reaches a
 // real Photos library.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const query = vi.fn();
 vi.mock("@lifer/core/db.js", () => ({ pool: { query: (...args: unknown[]) => query(...args) } }));
@@ -18,6 +21,7 @@ import {
 import type { Runner } from "../integrations/applePhotos/send.js";
 import type { PublishDestination, PublishItem } from "./destination.js";
 import { applePhotosAdapter } from "./applePhotos.js";
+import { fileSha1 } from "./render.js";
 
 const USER = "00000000-0000-4000-8000-000000000001";
 const CAP = "00000000-0000-4000-8000-00000000000a";
@@ -71,19 +75,48 @@ function fakePhotos(inPhotos: Record<string, string> = {}, fail?: Error) {
 const signal = new AbortController().signal;
 
 describe("applePhotosAdapter", () => {
+  let dir: string;
+  let keep: string;
+  let file: string;
+  let sha1: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), "lifer-publish-photos-"));
+    keep = path.join(dir, "keep");
+    file = path.join(dir, 'Eagle "1".JPG');
+    await writeFile(file, "jpeg bytes");
+    sha1 = await fileSha1(file);
+  });
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+
   it("passes paths and album names as arguments, never inside the script text", async () => {
     const { runner, calls } = fakePhotos();
-    const a = applePhotosAdapter(dest, runner);
-    const file = '/tmp/publish-x/Eagle "1".JPG';
-    expect(await a.send(file, item())).toBe("NEW-1");
+    const a = applePhotosAdapter(dest, runner, keep);
+    expect(await a.send(file, item({ sha1 }))).toBe("NEW-1");
     await a.addToAlbums(["NEW-1"], ['Family "Trips"', 'Family "Trips"']);
     expect(calls).toEqual([
-      { script: IMPORT_SCRIPT, args: [file] },
+      { script: IMPORT_SCRIPT, args: [path.join(keep, "d1", CAP, sha1, 'Eagle "1".JPG')] },
       { script: ADD_TO_ALBUM_SCRIPT, args: ['Family "Trips"', "NEW-1"] },
     ]);
     for (const s of [IMPORT_SCRIPT, ADD_TO_ALBUM_SCRIPT]) expect(s).not.toMatch(/Eagle|Trips/);
     // Photos read the keywords from the file; remembered as Lifer's for a later update.
     expect(remembered.get("NEW-1")).toEqual(["Bald Eagle", "Family Trips"]);
+  });
+
+  it("imports a lasting copy that outlives the temp file and a retire, since Photos may only reference it", async () => {
+    const { runner, calls } = fakePhotos();
+    const a = applePhotosAdapter(dest, runner, keep);
+    await a.send(file, item({ sha1 }));
+    const imported = calls[0].args[0];
+    await a.retire("NEW-1", sha1);
+    expect(imported.startsWith(keep + path.sep)).toBe(true);
+    expect(await readFile(imported, "utf8")).toBe("jpeg bytes");
+    // A later version of the moment gets its own copy beside it, never over it.
+    const edited = path.join(dir, "edited", 'Eagle "1".JPG');
+    await mkdir(path.dirname(edited), { recursive: true });
+    await writeFile(edited, "edited bytes");
+    await a.send(edited, item({ sha1: await fileSha1(edited) }));
+    expect(calls.at(-1)!.args[0]).not.toBe(imported);
+    expect(await readFile(imported, "utf8")).toBe("jpeg bytes");
   });
 
   it("a denied Automation permission is not reachable, with the plain message", async () => {

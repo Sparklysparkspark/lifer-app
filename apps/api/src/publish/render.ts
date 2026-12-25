@@ -4,7 +4,7 @@
 // same bytes, so a SHA-1 found at the destination means "already there".
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { XmpSidecarData } from "../uploads/exif.js";
 import { stripPreciseLocation, writeCaptureMetadata } from "../uploads/exif.js";
@@ -75,4 +75,16 @@ export async function renderMoment(
     await dispose();
     throw err;
   }
+}
+
+/** A lasting copy of `file` (SHA-1 `sha1`) in `dir`, reused when a whole one is already there. */
+export async function keepCopy(file: string, dir: string, sha1: string): Promise<string> {
+  const target = path.join(dir, path.basename(file));
+  if ((await fileSha1(target).catch(() => null)) === sha1) return target;
+  await mkdir(dir, { recursive: true });
+  // Only a copy cut short before it was used can be there, so it's replaced whole.
+  const partial = `${target}.partial`;
+  await copyFile(file, partial);
+  await rename(partial, target);
+  return target;
 }

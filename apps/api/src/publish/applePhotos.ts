@@ -2,6 +2,8 @@
 // add-only access can't read photos back or write keywords. Keywords travel in the copy's own
 // metadata, which Photos reads on import. Photos' dictionary has no delete, so a replaced edit
 // gets a "Replaced" keyword instead.
+import path from "node:path";
+import { APP_DATA_DIR } from "@lifer/core/config.js";
 import { appName } from "../lib/appBuild.js";
 import { extractKeywords } from "../uploads/exif.js";
 import { applePhotosAvailable } from "../integrations/applePhotos/routes.js";
@@ -28,6 +30,7 @@ import {
   type Runner,
 } from "../integrations/applePhotos/send.js";
 import type { PublishAdapter, PublishDestination, PublishItem } from "./destination.js";
+import { keepCopy } from "./render.js";
 
 const REPLACED_KEYWORD = "Replaced";
 
@@ -39,7 +42,15 @@ export function problemMessage(problem: PhotosProblem): string {
     : "Photos couldn't be opened. Open Photos, then try again.";
 }
 
-export function applePhotosAdapter(dest: PublishDestination, runner: Runner = realRunner): PublishAdapter {
+/** Where imported copies live. With "Copy items to the Photos library" off, Photos only references
+ *  the file it imported, so the copy must outlive the run's temp folder. */
+export const PHOTOS_KEEP_DIR = path.join(APP_DATA_DIR, "publish-photos");
+
+export function applePhotosAdapter(
+  dest: PublishDestination,
+  runner: Runner = realRunner,
+  keepDir: string = PHOTOS_KEEP_DIR,
+): PublishAdapter {
   const run = async (script: string, args: string[], signal?: AbortSignal) => {
     try {
       return await runner.run(script, args, signal);
@@ -100,7 +111,9 @@ export function applePhotosAdapter(dest: PublishDestination, runner: Runner = re
         await rememberKeywords(dest.userId, existingId, [...new Map(after.map((k) => [k.toLowerCase(), k])).values()]);
         id = existingId;
       } else {
-        const ids = (await run(IMPORT_SCRIPT, [file])).split(/\r?\n/).filter(Boolean);
+        // One per destination, moment and sent bytes: a later version never replaces a file Photos uses.
+        const kept = await keepCopy(file, path.join(keepDir, dest.id, item.captureId, item.sha1), item.sha1);
+        const ids = (await run(IMPORT_SCRIPT, [kept])).split(/\r?\n/).filter(Boolean);
         if (ids.length === 0) throw new Error(`Photos didn't import ${item.filename}`);
         id = ids[0];
         // Photos read these from the file; remembered so a later update can replace them.
@@ -117,6 +130,7 @@ export function applePhotosAdapter(dest: PublishDestination, runner: Runner = re
       }
     },
 
+    // The kept copy stays: the retired item is still in Photos and may only reference it.
     async retire(ref) {
       try {
         await run(SET_KEYWORDS_SCRIPT, [ref, "0", REPLACED_KEYWORD]);
