@@ -642,8 +642,9 @@ export default function GalleryPage() {
         </div>
       )}
 
-      {/* The timeline strip is fixed at the right edge: keep photos and tips out from under it. */}
-      <main className={`space-y-section p-page${scrubberShown ? " pr-16" : ""}`}>
+      {/* The timeline strip is fixed at the right edge: keep photos and tips out from under it. The phone grid
+          bleeds past the page padding, so it needs the padding and that bleed on top of the strip. */}
+      <main className={`space-y-section p-page${scrubberShown ? " pr-16 max-sm:pr-22" : ""}`}>
         <VersionNotice notice={versionNotice} />
         <Tip id="gallery-select" when={!!items && items.length > 0 && !selectMode && layout === "grid"} />
         {/* Once, whether or not anything is grouped yet; the notice above says what just happened first. */}
