@@ -111,17 +111,29 @@ async function writeLedger(
   sha1: string,
   remoteRef: string,
   albums: string[],
+  sidecars: Record<string, string>,
   checkedAt: Date,
 ) {
   await pool.query(
     `INSERT INTO publish_ledger (destination_id, capture_id, original_id, source_sha256, sent_sha1, metadata_hash,
-                                 remote_ref, albums, sent_at, checked_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), $9)
+                                 remote_ref, albums, sidecars, sent_at, checked_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10)
      ON CONFLICT (destination_id, capture_id) DO UPDATE SET
        original_id = EXCLUDED.original_id, source_sha256 = EXCLUDED.source_sha256, sent_sha1 = EXCLUDED.sent_sha1,
        metadata_hash = EXCLUDED.metadata_hash, remote_ref = EXCLUDED.remote_ref, albums = EXCLUDED.albums,
-       sent_at = now(), checked_at = EXCLUDED.checked_at`,
-    [dest.id, m.captureId, m.original!.id, m.original!.contentHash, sha1, meta.hash, remoteRef, albums, checkedAt],
+       sidecars = EXCLUDED.sidecars, sent_at = now(), checked_at = EXCLUDED.checked_at`,
+    [
+      dest.id,
+      m.captureId,
+      m.original!.id,
+      m.original!.contentHash,
+      sha1,
+      meta.hash,
+      remoteRef,
+      albums,
+      JSON.stringify(sidecars),
+      checkedAt,
+    ],
   );
 }
 
@@ -274,6 +286,7 @@ async function sendBatch(
           sha1: r.sha1,
           albums: albumsTracked ? p.moment.albums : [],
           previousRef: p.moment.ledger?.remoteRef ?? null,
+          previousSidecars: p.moment.ledger?.sidecars ?? {},
         };
         rendered.push({ p, r, item });
       } catch (err) {
@@ -300,9 +313,11 @@ async function sendBatch(
       // Between files only, so nothing is half sent.
       ctx.throwIfCancelled();
       ctx.update({ currentItem: item.filename });
-      const ref = known ?? (await adapter.send(r.file, item));
+      const sent = known ?? (await adapter.send(r.file, item));
+      const ref = typeof sent === "string" ? sent : sent.ref;
+      const sidecars = typeof sent === "string" ? {} : sent.sidecars;
       if (item.albums.length > 0) await adapter.addToAlbums([ref], item.albums);
-      await writeLedger(dest, m, p.meta, r.sha1, ref, item.albums, checkedAt);
+      await writeLedger(dest, m, p.meta, r.sha1, ref, item.albums, sidecars, checkedAt);
       if (known) counts.alreadyThere++;
       else {
         counts.sent++;
@@ -313,7 +328,7 @@ async function sendBatch(
       if (dest.retireReplaced && old && old.remoteRef !== ref) {
         // The adapter leaves the old item alone unless its bytes are still what Lifer sent.
         await adapter
-          .retire(old.remoteRef, old.sentSha1)
+          .retire(old.remoteRef, old.sentSha1, old.sidecars)
           .catch((err: unknown) =>
             log.warn({ err, captureId: m.captureId }, "[publish] couldn't retire a replaced edit"),
           );

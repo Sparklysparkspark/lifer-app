@@ -37,7 +37,12 @@ export interface PublishItem {
   albums: string[];
   /** What the ledger says was sent for this moment before, if anything. */
   previousRef: string | null;
+  /** Sidecars the ledger says were written beside that copy, by ref to SHA-1. */
+  previousSidecars?: Record<string, string>;
 }
+
+/** A send's remote ref, with the sidecars written beside it (ref to SHA-1) when there are any. */
+export type Sent = string | { ref: string; sidecars: Record<string, string> };
 
 export type Reachability = { ok: true } | { ok: false; reason: string };
 
@@ -47,10 +52,11 @@ export interface PublishAdapter {
   /** Which items are already there (by SHA-1 or lookup), as capture id to remote ref. */
   existing(items: PublishItem[], signal: AbortSignal): Promise<Map<string, string>>;
   /** Sends one rendered file; answers its remote ref. Never overwrites anything already there. */
-  send(file: string, item: PublishItem): Promise<string>;
+  send(file: string, item: PublishItem): Promise<Sent>;
   addToAlbums(refs: string[], names: string[]): Promise<void>;
-  /** Retires an item Lifer sent and later replaced; leaves it alone unless its bytes are still `sentSha1`. */
-  retire(ref: string, sentSha1: string): Promise<void>;
+  /** Retires an item Lifer sent and later replaced, with its `sidecars`; leaves it alone unless its
+   *  bytes are still `sentSha1`. */
+  retire(ref: string, sentSha1: string, sidecars?: Record<string, string>): Promise<void>;
 }
 
 /** Whether a destination places photos in albums, so a moment added to an album goes again. */

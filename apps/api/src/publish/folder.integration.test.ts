@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { PublishDestination, PublishItem } from "./destination.js";
+import type { PublishDestination, PublishItem, Sent } from "./destination.js";
 
 const trashed: string[][] = [];
 vi.mock("../lib/originalsWrite.js", async (load) => ({
@@ -49,6 +49,8 @@ describe.skipIf(!url)("folder destination", () => {
     };
     return { file, item };
   };
+
+  const refOf = (s: Sent) => (typeof s === "string" ? s : s.ref);
 
   async function cleanup() {
     await db.query(`DELETE FROM users WHERE id = $1`, [OWNER]);
@@ -123,14 +125,54 @@ describe.skipIf(!url)("folder destination", () => {
     const a = folder.folderAdapter(await destWith({ path: out, layout: "flat" }));
     writeFileSync(path.join(out, "frog.heic"), "taken");
     const r = await rendered("frog.heic", "heic bytes", "frog.heic.xmp");
-    expect(await a.send(r.file, r.item)).toBe("frog (2).heic");
+    expect(refOf(await a.send(r.file, r.item))).toBe("frog (2).heic");
     expect(existsSync(path.join(out, "frog (2).heic.xmp"))).toBe(true);
+  });
+
+  it("a metadata change refreshes Lifer's sidecar beside the same copy; a retire takes it along", async () => {
+    const a = folder.folderAdapter(await destWith({ path: out, layout: "flat" }));
+    const first = await rendered("newt.heic", "newt bytes", "newt.heic.xmp");
+    const sent = await a.send(first.file, first.item);
+    expect(sent).toEqual({ ref: "newt.heic", sidecars: { "newt.heic.xmp": expect.any(String) } });
+    const { sidecars } = sent as Exclude<Sent, string>;
+    await db.query(
+      `INSERT INTO publish_ledger (destination_id, capture_id, original_id, source_sha256, sent_sha1, metadata_hash,
+                                   remote_ref, sidecars) VALUES ($1, $2, gen_random_uuid(), 's', $3, 'm', $4, $5)`,
+      [destId, captureId, first.item.sha1, "newt.heic", JSON.stringify(sidecars)],
+    );
+    // Same image bytes: not taken as already there, so send can refresh the sidecar.
+    expect((await a.existing([first.item], new AbortController().signal)).size).toBe(0);
+    await db.query(`DELETE FROM publish_ledger WHERE destination_id = $1`, [destId]);
+    const changed = await rendered("newt.heic", "newt bytes");
+    writeFileSync(path.join(path.dirname(changed.file), "newt.heic.xmp"), "<xmp>new</xmp>");
+    const again = await a.send(changed.file, { ...changed.item, previousRef: "newt.heic", previousSidecars: sidecars });
+    expect(refOf(again)).toBe("newt.heic");
+    expect(readFileSync(path.join(out, "newt.heic.xmp"), "utf8")).toBe("<xmp>new</xmp>");
+    // One the user edited since is theirs: left as it is.
+    writeFileSync(path.join(out, "newt.heic.xmp"), "<xmp>user</xmp>");
+    const third = await rendered("newt.heic", "newt bytes", "newt.heic.xmp");
+    const kept = await a.send(third.file, {
+      ...third.item,
+      previousSidecars: (again as Exclude<Sent, string>).sidecars,
+    });
+    expect(kept).toBe("newt.heic");
+    expect(readFileSync(path.join(out, "newt.heic.xmp"), "utf8")).toBe("<xmp>user</xmp>");
+    // Retired with Lifer's sidecar while its bytes are Lifer's; a sidecar the user changed stays.
+    trashed.length = 0;
+    const toad = await rendered("toad.heic", "toad bytes", "toad.heic.xmp");
+    const toadSent = (await a.send(toad.file, toad.item)) as Exclude<Sent, string>;
+    await a.retire(toadSent.ref, toad.item.sha1, toadSent.sidecars);
+    expect(trashed).toEqual([[path.join(out, "toad.heic"), path.join(out, "toad.heic.xmp")]]);
+    trashed.length = 0;
+    await a.retire("newt.heic", first.item.sha1, sidecars);
+    expect(trashed).toEqual([[path.join(out, "newt.heic")]]);
+    trashed.length = 0;
   });
 
   it("existing matches by ledger path and SHA-1", async () => {
     const a = folder.folderAdapter(await destWith({ path: out, layout: "flat" }));
     const r = await rendered("owl.jpg", "owl");
-    const ref = await a.send(r.file, r.item);
+    const ref = refOf(await a.send(r.file, r.item));
     await db.query(
       `INSERT INTO publish_ledger (destination_id, capture_id, original_id, source_sha256, sent_sha1, metadata_hash,
                                    remote_ref) VALUES ($1, $2, gen_random_uuid(), 's', $3, 'm', $4)`,
@@ -146,12 +188,12 @@ describe.skipIf(!url)("folder destination", () => {
   it("a file the user edited in the folder is never retired; Lifer's own goes to the trash", async () => {
     const a = folder.folderAdapter(await destWith({ path: out, layout: "flat" }));
     const r = await rendered("hawk.jpg", "hawk");
-    const ref = await a.send(r.file, r.item);
+    const ref = refOf(await a.send(r.file, r.item));
     writeFileSync(path.join(out, ref), "cropped by the user");
     await a.retire(ref, r.item.sha1);
     expect(trashed).toEqual([]);
     const ours = await rendered("kite.jpg", "kite");
-    const kite = await a.send(ours.file, ours.item);
+    const kite = refOf(await a.send(ours.file, ours.item));
     await a.retire(kite, ours.item.sha1);
     expect(trashed).toEqual([[path.join(out, kite)]]);
     await a.retire("../outside.jpg", ours.item.sha1);
@@ -171,7 +213,7 @@ describe.skipIf(!url)("folder destination", () => {
   it("200-character species and trip names stay within the filing path limits", async () => {
     const a = folder.folderAdapter(await destWith({ path: out, layout: "library" }));
     const r = await rendered("long.jpg", "long");
-    const ref = await a.send(r.file, r.item);
+    const ref = refOf(await a.send(r.file, r.item));
     expect(existsSync(path.join(out, ref))).toBe(true);
     const parts = ref.split(path.sep);
     // Filed under the trip's own folder, as the library files it.

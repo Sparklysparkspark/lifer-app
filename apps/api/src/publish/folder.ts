@@ -2,7 +2,7 @@
 // share), filed as the library files it or all in one folder. Nothing there is ever overwritten,
 // and a replaced copy goes to the system trash only while it's still the very file Lifer wrote.
 import { constants } from "node:fs";
-import { access, copyFile, mkdir, readdir, stat } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, rename, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Mode } from "@lifer/shared";
 import { pool } from "@lifer/core/db.js";
@@ -35,25 +35,51 @@ async function subfolder(captureId: string): Promise<string> {
   return c.trip ? path.join(path.basename(c.trip), rel) : rel;
 }
 
-/** The .xmp sidecars render.ts wrote beside a copy whose format can't hold the metadata, each
- *  renamed to pair with `placed`, never replacing a file already there. */
-async function placeSidecars(rendered: string, placed: string): Promise<void> {
+/** Places the .xmp sidecars render.ts wrote beside a copy whose format can't hold the metadata,
+ *  each renamed to pair with `placed`. One already there is replaced only while its bytes are still
+ *  what Lifer wrote (`ours`, ref to SHA-1). Answers the sidecars that are now Lifer's, by ref. */
+async function placeSidecars(
+  rendered: string,
+  placed: string,
+  refOf: (full: string) => string,
+  ours: Record<string, string>,
+): Promise<Record<string, string>> {
   const from = path.basename(rendered);
   const fromStem = path.basename(from, path.extname(from));
   const to = path.basename(placed);
   const toStem = path.basename(to, path.extname(to));
+  const placedNow: Record<string, string> = {};
   for (const entry of await readdir(path.dirname(rendered))) {
     if (entry === from || path.extname(entry).toLowerCase() !== ".xmp") continue;
     const name = entry.startsWith(from) ? to + entry.slice(from.length) : toStem + entry.slice(fromStem.length);
-    await copyFile(
-      path.join(path.dirname(rendered), entry),
-      path.join(path.dirname(placed), name),
-      constants.COPYFILE_EXCL,
-    ).catch((err: NodeJS.ErrnoException) => {
-      if (err.code !== "EEXIST") throw err;
+    const src = path.join(path.dirname(rendered), entry);
+    const target = path.join(path.dirname(placed), name);
+    const ref = refOf(target);
+    const sha1 = await fileSha1(src);
+    const there = await sha1Of(target);
+    if (there === sha1) {
+      placedNow[ref] = sha1;
+      continue;
+    }
+    if (there !== null && there !== ours[ref]) {
       log.warn({ name }, "[publish] a file already has the sidecar's name; left as it is");
-    });
+      continue;
+    }
+    try {
+      if (there === null) await copyFile(src, target, constants.COPYFILE_EXCL);
+      else {
+        // Lifer's own older sidecar: the new one is written beside it, then swapped in whole.
+        const partial = `${target}.lifer-partial`;
+        await copyFile(src, partial);
+        await rename(partial, target);
+      }
+      placedNow[ref] = sha1;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      log.warn({ name }, "[publish] a file already has the sidecar's name; left as it is");
+    }
   }
+  return placedNow;
 }
 
 export function folderAdapter(dest: PublishDestination): PublishAdapter {
@@ -87,9 +113,11 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
 
     async existing(items, signal) {
       const res = await pool.query<{ capture_id: string; remote_ref: string }>(
-        `SELECT capture_id, remote_ref FROM publish_ledger WHERE destination_id = $1 AND capture_id = ANY($2::uuid[])`,
+        `SELECT capture_id, remote_ref FROM publish_ledger
+          WHERE destination_id = $1 AND capture_id = ANY($2::uuid[]) AND sidecars = '{}'::jsonb`,
         [dest.id, items.map((i) => i.captureId)],
       );
+      // A copy with sidecars always goes to send, which refreshes them for a metadata change.
       const refs = new Map(res.rows.map((r) => [r.capture_id, r.remote_ref]));
       const out = new Map<string, string>();
       for (const item of items) {
@@ -106,18 +134,29 @@ export function folderAdapter(dest: PublishDestination): PublishAdapter {
       await mkdir(dir, { recursive: true });
       // A file already there with the same bytes is this copy (a run stopped before its ledger write).
       const placed = (await copyWithoutOverwrite(file, dir, item.filename, item.sha1)).target;
-      await placeSidecars(file, placed);
-      return path.relative(root, placed);
+      const ref = path.relative(root, placed);
+      const sidecars = await placeSidecars(
+        file,
+        placed,
+        (full) => path.relative(root, full),
+        item.previousSidecars ?? {},
+      );
+      return Object.keys(sidecars).length > 0 ? { ref, sidecars } : ref;
     },
 
     // A folder has no albums.
     addToAlbums: async () => {},
 
-    async retire(ref, sentSha1) {
+    async retire(ref, sentSha1, sidecars) {
       const full = inside(ref);
-      // Gone, or changed since Lifer wrote it: the user's now, so left alone.
+      // Gone, or changed since Lifer wrote it: the user's now, so left alone (sidecars too).
       if (!full || (await sha1Of(full)) !== sentSha1) return;
-      await moveToSystemTrash([full]);
+      const ours: string[] = [];
+      for (const [r, sha1] of Object.entries(sidecars ?? {})) {
+        const f = inside(r);
+        if (f && (await sha1Of(f)) === sha1) ours.push(f);
+      }
+      await moveToSystemTrash([full, ...ours]);
     },
   };
 }

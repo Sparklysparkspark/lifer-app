@@ -18,6 +18,7 @@ export interface LedgerRow {
   metadataHash: string;
   remoteRef: string;
   albums: string[];
+  sidecars: Record<string, string>;
 }
 
 export interface DueMoment {
@@ -81,6 +82,7 @@ export async function selectDue(
     metadata_hash: string;
     remote_ref: string;
     l_albums: string[];
+    l_sidecars: Record<string, string>;
   }>(
     // The due ids first, with no LIMIT inside, so the planner hashes over the whole library once
     // instead of walking it in id order; only the page's rows are then looked at one by one.
@@ -107,7 +109,7 @@ export async function selectDue(
                    WHERE ac.capture_id = c.id AND a.rules IS NULL ORDER BY a.name) AS albums,
             f.id AS original_id, f.ref, f.volume_id, f.volume_relative_path, f.content_hash,
             l.original_id AS l_original_id, l.source_sha256, l.sent_sha1, l.metadata_hash, l.remote_ref,
-            l.albums AS l_albums
+            l.albums AS l_albums, l.sidecars AS l_sidecars
        FROM page JOIN captures_all c ON c.id = page.id
        LEFT JOIN publish_ledger l ON l.destination_id = $1 AND l.capture_id = c.id
        -- The shown file, as album export picks it: the JPEG, else another non-RAW file.
@@ -152,6 +154,7 @@ export async function selectDue(
           metadataHash: r.metadata_hash,
           remoteRef: r.remote_ref,
           albums: r.l_albums,
+          sidecars: r.l_sidecars,
         }
       : null,
   }));
