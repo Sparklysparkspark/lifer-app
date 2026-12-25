@@ -24,7 +24,10 @@ vi.mock("@lifer/core/localSettings.js", () => ({
   writeLocalSettings: job("writeLocalSettings"),
 }));
 vi.mock("./storageVolumes/networkShares.js", () => ({ initNetworkShares: asyncJob("initNetworkShares") }));
-vi.mock("./species/embeddingBackfill.js", () => ({ runEmbeddingBackfill: asyncJob("runEmbeddingBackfill") }));
+vi.mock("./species/embeddingBackfill.js", () => ({
+  runEmbeddingBackfill: asyncJob("runEmbeddingBackfill"),
+  runPictureVectorBackfill: asyncJob("runPictureVectorBackfill"),
+}));
 vi.mock("./captures/takenAtLocal.js", () => ({ backfillTakenAtOffsets: asyncJob("backfillTakenAtOffsets") }));
 vi.mock("./originals/health.js", () => ({ scheduleArchiveHealth: job("scheduleArchiveHealth") }));
 vi.mock("./movedPhotos/relink.js", () => ({ scheduleMovedPhotos: job("scheduleMovedPhotos") }));
@@ -174,6 +177,11 @@ describe("startup background jobs", () => {
     const wildlife = await runStartup([["wildlife"]]);
     const general = await runStartup([["general"]]);
     expect(general.filter((j) => WILDLIFE_JOBS.includes(j))).toEqual([]);
-    expect(general).toEqual(wildlife.filter((j) => !WILDLIFE_JOBS.includes(j)));
+    // Picture vectors are core: without Wildlife they start where Wildlife's catch-up would.
+    expect(general).toEqual(
+      wildlife
+        .map((j) => (j === "runEmbeddingBackfill" ? "runPictureVectorBackfill" : j))
+        .filter((j) => !WILDLIFE_JOBS.includes(j)),
+    );
   });
 });

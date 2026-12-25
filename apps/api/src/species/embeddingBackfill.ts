@@ -28,11 +28,12 @@ async function backfillOne(photoId: string, displayPath: string): Promise<void> 
   if (captureId) await storeCaptureEmbedding(pool, captureId, embedding);
 }
 
-export async function runEmbeddingBackfill(): Promise<void> {
+/** Every mode's photos: search, the vehicle check and the library scan read these vectors too. */
+export async function runPictureVectorBackfill(): Promise<void> {
   embeddingBackfillJob.start(async (ctx) => {
     const missingRes = await pool.query<{ photo_id: string; display_path: string }>(
       `SELECT p.id AS photo_id, p.display_path
-       FROM captures c
+       FROM library_captures c
        JOIN photos p ON p.id = c.current_photo_id
        LEFT JOIN capture_embeddings ce ON ce.capture_id = c.id AND ce.model_version = $1
        WHERE ce.capture_id IS NULL AND p.display_path IS NOT NULL`,
@@ -55,6 +56,9 @@ export async function runEmbeddingBackfill(): Promise<void> {
   });
   await embeddingBackfillJob.settled();
 }
+
+/** The same catch-up, started at its place among Wildlife's jobs (wildlifeWork.ts). */
+export const runEmbeddingBackfill = runPictureVectorBackfill;
 
 // Species enriched while the model wasn't downloaded have no reference vector; this fills
 // them in once it is.
@@ -238,7 +242,7 @@ export async function runSubjectCountBackfill(): Promise<void> {
  *  vectors and scene reading here. Only what's missing is computed. */
 export function catchUpPhotoBackfills(): void {
   if (!isModelDownloaded()) return;
-  runEmbeddingBackfill()
+  runPictureVectorBackfill()
     .then(() => runIdEmbeddingBackfill())
     .then(() => runSceneBackfill())
     .then(() => runSubjectCountBackfill())

@@ -28,6 +28,7 @@ import { resumeFolderJobs } from "./imports/importJobs.js";
 import { startAppImportTidy } from "./library/appStaging.js";
 import { startImmichSync } from "./integrations/immich/sync.js";
 import { getOrCreateLocalUser } from "./auth/session.js";
+import { runPictureVectorBackfill } from "./species/embeddingBackfill.js";
 import { saveTripRecordsOnStartup } from "./lib/libraryRecords.js";
 
 // How long background upkeep waits after the catalog is ready: the first screens load first.
@@ -70,6 +71,8 @@ export async function startBackgroundJobs(log: FastifyBaseLogger): Promise<void>
   // Background, best-effort startup work: never delays listening, and a failure only means the
   // feature waits for the next restart (or a manual retry in Settings).
   if (wildlife) w.embeddingBackfill();
+  // Picture vectors for every mode; with Wildlife on its own step starts the same job just above.
+  else runPictureVectorBackfill().catch((err) => log.warn({ err }, "Picture vector backfill failed to start"));
   backfillTakenAtOffsets().catch((err) => log.warn({ err }, "Filling in photos' time zone offsets failed"));
   scheduleArchiveHealth();
   // A quiet look for photos the user moved or renamed, a few minutes after launch.
