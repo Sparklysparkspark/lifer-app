@@ -24,12 +24,13 @@ type Catalog = {
   adds_since: Date | null;
   albums: string[];
   album_set: string | null;
+  album_collections: Record<string, number>;
 };
 
 async function catalogOf(userId: string, catalog: string): Promise<Catalog | null> {
   const rows = (
     await pool.query<Catalog>(
-      `SELECT catalog_uuid, path, adds_since, albums, album_set, keep_in_step FROM lightroom_catalogs
+      `SELECT catalog_uuid, path, adds_since, albums, album_set, album_collections, keep_in_step FROM lightroom_catalogs
        WHERE user_id = $1 ORDER BY updated_at DESC`,
       [userId],
     )
@@ -137,12 +138,21 @@ export async function albumChanges(userId: string, cat: Catalog, limit = LIBRARY
     path: r.path,
     albumId: r.album_id,
     name: r.name,
+    collection: cat.album_collections[r.album_id] ?? null,
   });
   return { adds: rows.filter((r) => r.member).map(shape), removes: rows.filter((r) => !r.member).map(shape) };
 }
 
 const Photo = Type.Object({ captureId: Uuid(), path: Type.String() });
-const AlbumPhoto = Type.Object({ captureId: Uuid(), path: Type.String(), albumId: Uuid(), name: Type.String() });
+const AlbumPhoto = Type.Object({
+  captureId: Uuid(),
+  path: Type.String(),
+  albumId: Uuid(),
+  name: Type.String(),
+  collection: Nullable(
+    Type.Integer({ description: "The album's collection (Lightroom's id) when made before; rename it to `name`" }),
+  ),
+});
 const Library = Type.Object({
   keepInStep: Type.Boolean({ description: "False: nothing comes until Keep in step is turned on" }),
   added: Type.Array(
@@ -210,7 +220,12 @@ const AppliedBody = Type.Object(
     albums: Type.Optional(
       Type.Array(
         Type.Object(
-          { captureId: Uuid(), albumId: Uuid(), op: Type.Union([Type.Literal("add"), Type.Literal("remove")]) },
+          {
+            captureId: Uuid(),
+            albumId: Uuid(),
+            op: Type.Union([Type.Literal("add"), Type.Literal("remove")]),
+            collection: Type.Optional(Type.Integer({ description: "The album's collection (Lightroom's id)" })),
+          },
           { additionalProperties: false },
         ),
         { maxItems: LIBRARY_PAGE * 2 },
@@ -298,6 +313,18 @@ export async function lightroomLibraryRoutes(fastify: FastifyInstance): Promise<
            JOIN captures_all c ON c.id = v."captureId" AND c.user_id = $1`,
           [userId, cat.catalog_uuid, batch, JSON.stringify(ledger)],
         );
+        // Only the picked albums' collections are kept.
+        const kept = Object.fromEntries(
+          albums.flatMap((a) =>
+            a.collection !== undefined && cat.albums.includes(a.albumId) ? [[a.albumId, a.collection]] : [],
+          ),
+        );
+        if (Object.keys(kept).length)
+          await db.query(
+            `UPDATE lightroom_catalogs SET album_collections = album_collections || $3::jsonb
+             WHERE user_id = $1 AND catalog_uuid = $2`,
+            [userId, cat.catalog_uuid, JSON.stringify(kept)],
+          );
       });
       return { ok: true };
     },

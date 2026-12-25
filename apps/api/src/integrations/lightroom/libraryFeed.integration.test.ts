@@ -30,7 +30,7 @@ type Library = {
   restored: { captureId: string; path: string; prior: number | null }[];
   deletedCollection: string;
   albumSet: string;
-  albumAdds: { captureId: string; albumId: string; name: string }[];
+  albumAdds: { captureId: string; albumId: string; name: string; collection: number | null }[];
   albumRemoves: { captureId: string; albumId: string; name: string }[];
 };
 
@@ -224,10 +224,32 @@ describe.skipIf(!url)("Lightroom library feed", () => {
     const { body } = await get();
     expect(body.albumSet).toBe("From the Archive");
     expect(body.albumAdds).toEqual([
-      { captureId: ids.linked, path: `${ROOT}/Animals/Ducks/IMG_4.jpg`, albumId: picked, name: "Ducks of the Harbour" },
+      {
+        captureId: ids.linked,
+        path: `${ROOT}/Animals/Ducks/IMG_4.jpg`,
+        albumId: picked,
+        name: "Ducks of the Harbour",
+        collection: null,
+      },
     ]);
-    await applied({ albums: [{ captureId: ids.linked, albumId: picked, op: "add" }] });
+    await applied({ albums: [{ captureId: ids.linked, albumId: picked, op: "add", collection: 42 }] });
     expect((await get()).body.albumAdds).toEqual([]);
+
+    // A renamed album keeps its collection, found by Lightroom's id and renamed to match.
+    await db.query(`UPDATE albums SET name = 'Harbour Ducks' WHERE id = $1`, [picked]);
+    await db.query(`INSERT INTO album_captures (album_id, capture_id) VALUES ($1, $2)`, [picked, ids.new]);
+    expect((await get()).body.albumAdds).toEqual([
+      {
+        captureId: ids.new,
+        path: `${ROOT}/Animals/Ducks/IMG_2.jpg`,
+        albumId: picked,
+        name: "Harbour Ducks",
+        collection: 42,
+      },
+    ]);
+    await applied({ albums: [{ captureId: ids.new, albumId: picked, op: "add", collection: 42 }] });
+    await db.query(`DELETE FROM album_captures WHERE album_id = $1 AND capture_id = $2`, [picked, ids.new]);
+    await applied({ albums: [{ captureId: ids.new, albumId: picked, op: "remove", collection: 42 }] });
 
     await db.query(`DELETE FROM album_captures WHERE album_id = $1`, [picked]);
     expect((await get()).body.albumRemoves.map((r) => r.albumId)).toEqual([picked]);

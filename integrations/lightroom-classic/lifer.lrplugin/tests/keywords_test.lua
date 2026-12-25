@@ -445,5 +445,18 @@ do
   end
   eq(deleted.members[cat.photos[2]], true, "into Deleted in, made the same round")
   eq(ducks.members[cat.photos[3]], true, "a new photo into a new album collection, the same round")
+  eq(posts[1].albums[1].collection, ducks.localIdentifier, "the collection's id goes back")
+
+  -- The album was renamed: its collection is found by id and renamed, not made again.
+  local before = #cat.collections
+  posts = libraryRound(cat, { {
+    keepInStep = true, deletedCollection = "Deleted in App", albumSet = "App",
+    added = {}, trashed = {}, restored = {}, albumAdds = {},
+    albumRemoves = { { captureId = "b", path = "/Vol/Pics/Ducks/IMG_3.jpg", albumId = "al", name = "Harbour Ducks",
+      collection = ducks.localIdentifier } },
+  } })
+  eq(#cat.collections, before, "no new collection")
+  eq(ducks.name, "Harbour Ducks", "renamed")
+  eq(ducks.members[cat.photos[3]], nil, "taken off")
 end
 print("ok")

@@ -258,10 +258,20 @@ function SyncApply.library(catalog, catalogPath, app)
         and catalog:createCollection(page.deletedCollection, nil, true) or nil
       local albums = {}
       if #(page.albumAdds or {}) + #(page.albumRemoves or {}) > 0 then
-        -- shortcut: collections are found by the album's name, so a renamed album starts a new one; keep its id in the collection if that bites.
         local set = catalog:createCollectionSet(page.albumSet, nil, true)
         for _, list in ipairs({ page.albumAdds or {}, page.albumRemoves or {} }) do
-          for _, m in ipairs(list) do albums[m.name] = albums[m.name] or catalog:createCollection(m.name, set, true) end
+          for _, m in ipairs(list) do
+            if not albums[m.albumId] then
+              -- The album's own collection wherever the person keeps it, renamed with the album; made anew if deleted.
+              local c = m.collection and catalog:getCollectionByLocalIdentifier(m.collection)
+              if c and c:type() == "LrCollection" then
+                if c:getName() ~= m.name then pcall(c.setName, c, m.name) end
+              else
+                c = catalog:createCollection(m.name, set, true)
+              end
+              albums[m.albumId] = c
+            end
+          end
         end
       end
       return deleted, albums
@@ -309,11 +319,9 @@ function SyncApply.library(catalog, catalogPath, app)
       for _, op in ipairs({ { "albumAdds", "add", "addPhotos" }, { "albumRemoves", "remove", "removePhotos" } }) do
         for _, m in ipairs(page[op[1]] or {}) do
           local photo = find(m.path)
-          if photo then
-            local c = albums[m.name]
-            c[op[3]](c, { photo })
-          end
-          done.albums[#done.albums + 1] = { captureId = m.captureId, albumId = m.albumId, op = op[2] }
+          local c = albums[m.albumId]
+          if photo then c[op[3]](c, { photo }) end
+          done.albums[#done.albums + 1] = { captureId = m.captureId, albumId = m.albumId, op = op[2], collection = c.localIdentifier }
         end
       end
     end, { timeout = 30 })
